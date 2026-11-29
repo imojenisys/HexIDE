@@ -428,6 +428,17 @@ public class FormSerializer
             {
                 if (instance.TryGetBoxedProperty(prop, out var boxedValue))
                 {
+                    if (prop == VBProperties.TextProperty && instance.BaseClass is TextBoxComponentClass
+                        && boxedValue is string text)
+                    {
+                        var multiLine = VBLoader.RawDouble(instance, "MultiLine") is { } mode && mode != 0;
+                        if (TextBoxTextPersistence.Encode(text, multiLine) is { } record)
+                        {
+                            vb.WriteRawProperty(prop.Name, (multiLine ? "" : "$") + citations.Cite(record));
+                            continue;
+                        }
+                    }
+
                     if (prop == VBProperties.DrawModeProperty && boxedValue is int drawMode)
                     {
                         if (drawMode != 13)

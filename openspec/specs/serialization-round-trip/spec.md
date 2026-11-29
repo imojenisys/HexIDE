@@ -295,6 +295,27 @@ not look for and one it cannot read, so the resources are lost even though they 
 - **WHEN** a designer type with its own companion convention is saved with binary resources
 - **THEN** the companion is written under that type's extension, not a form's
 
+### Requirement: TextBox text in a form companion
+
+A `VB.TextBox` SHALL load ASCII `Text` from a companion citation when its declared length accounts
+for the entire record. A plain citation uses a one-byte length, with `FF` introducing a two-byte
+little-endian length. A dollar-prefixed citation uses a four-byte little-endian length. A missing,
+malformed or non-ASCII record SHALL keep the form unsaveable. On save, ASCII text up to 65,535 bytes
+SHALL use the measured inline and companion forms. Measurements:
+[#5843](https://github.com/hexide-io/HexIDE/issues/5843) and
+[the TextBox oracle](../../../docs/vb6-fidelity-oracle/a-textboxs-multiline-and-scrollbars.md).
+
+#### Scenario: Saving multi-line text
+- **WHEN** a multi-line TextBox holds non-empty ASCII text within the supported range
+- **THEN** the form writes a plain citation, with a one-byte length through 254 bytes and `FF` followed by a two-byte length from 255 bytes
+- **AND** multiple records are laid out in control order
+
+#### Scenario: Saving single-line or empty text
+- **WHEN** a single-line TextBox holds 131 or more ASCII characters within the supported range
+- **THEN** the form writes a dollar-prefixed citation with a four-byte length
+- **WHEN** a single-line TextBox holds 130 or fewer ASCII characters, or a multi-line TextBox is empty
+- **THEN** the text is quoted in the form and produces no companion record
+
 ### Requirement: A save SHALL NOT be able to destroy the previous version
 Writing a file SHALL be arranged so that the previous content survives intact until the new content is
 complete. Where a designer file has a binary companion, the two SHALL be treated as one artifact: a save
