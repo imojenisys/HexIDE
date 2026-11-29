@@ -85,7 +85,7 @@ public class FormSerializer
         // written in the order they appear here, which is the order of three unrelated lists rather than
         // any order VB6 has ever produced.
         vb.BeginSortedProperties();
-        WriteAllProperties(vb, form, citations, isFormRoot: element.RootVBTypeName == "VB.Form");
+        WriteSortedProperties(vb, form, citations, isFormRoot: element.RootVBTypeName == "VB.Form");
         if (element.LockControls)
             vb.WriteProperty("LockControls", typeof(bool), true);
         WriteFormMeasurements(vb, form, element.OuterRect, element.Scale);
@@ -152,8 +152,11 @@ public class FormSerializer
             var inBox = component.BaseClass as InBoxComponentClass;
             vb.Begin(inBox?.TypeNameOf(component) ?? component.BaseClass.VBTypeName, component.GetPropertyOrDefault(VBProperties.NameProperty)!);
             vb.BeginSortedProperties();
-            WriteAllProperties(vb, component, citations, isSubMenu);
+            var userControlOwnProperties = WriteSortedProperties(vb, component, citations, isSubMenu);
             vb.EndSortedProperties();
+            if (userControlOwnProperties is not null)
+                foreach (var raw in userControlOwnProperties)
+                    WriteCarriedProperty(vb, raw, citations);
             if (component.BaseClass is RichTextBoxComponentClass)
                 RichTextBoxPersistence.Write(vb, component, citations);
             else if (inBox is not null)
@@ -316,7 +319,8 @@ public class FormSerializer
         "Copy Pen", "Merge Pen Not", "Merge Pen"
     ];
 
-    private void WriteAllProperties(VbFrmFormatSerializer vb, ComponentInstance instance, CompanionCitations citations, bool isSubMenu = false, bool isFormRoot = false)
+    private List<ComponentInstance.UnknownRawProperty>? WriteSortedProperties(VbFrmFormatSerializer vb,
+        ComponentInstance instance, CompanionCitations citations, bool isSubMenu = false, bool isFormRoot = false)
     {
         var inBox = instance.BaseClass as InBoxComponentClass;
         var userControl = instance.BaseClass as UserControlComponentClass;
@@ -453,8 +457,15 @@ public class FormSerializer
         // One of them may be a known property whose value HexIDE could not read (an invalid system colour). It is kept
         // only while nothing replaced it: once the designer sets that property, the modelled value is written and the
         // raw line is not, or the file would carry the property twice.
-        foreach (var raw in instance.UnknownRawProperties)
+        //
+        // A project UserControl's own run follows _ExtentY (#5844). Until its bag can run WriteProperties,
+        // keep the order FormDeserializer read. Edited extender lines, including a newly added Index, still sort.
+        var extentY = userControl is null ? -1 : instance.UnknownRawProperties.FindIndex(
+            raw => raw.Name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase));
+        List<ComponentInstance.UnknownRawProperty>? userControlOwnProperties = null;
+        for (var i = 0; i < instance.UnknownRawProperties.Count; i++)
         {
+            var raw = instance.UnknownRawProperties[i];
             if (instance.BaseClass is TreeViewComponentClass && TreeViewPersistence.IsOwn(raw.Name))
                 continue;
             if (instance.BaseClass is RichTextBoxComponentClass && RichTextBoxPersistence.IsOwnProperty(raw.Name))
@@ -468,10 +479,17 @@ public class FormSerializer
                 continue;
             if (raw.EditedValue is { } editedValue)
                 vb.WriteRawProperty(raw.Name, editedValue);
+            else if (extentY >= 0 && i > extentY)
+                (userControlOwnProperties ??= []).Add(raw);
             else
-                vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
+                WriteCarriedProperty(vb, raw, citations);
         }
+        return userControlOwnProperties;
     }
+
+    private static void WriteCarriedProperty(VbFrmFormatSerializer vb, ComponentInstance.UnknownRawProperty raw,
+        CompanionCitations citations) =>
+        vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
 
     private static readonly string[] SSTabOwnOrder =
         ["TabOrientation", "Style", "MousePointer", "Tabs", "Tab", "TabsPerRow", "TabHeight", "TabMaxWidth",
