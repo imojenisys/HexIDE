@@ -147,7 +147,7 @@ public class VBListBox : ListBox
                 presenter.Bind(Avalonia.Controls.Presenters.ContentPresenter.ContentTemplateProperty, item.GetObservable(ContentTemplateProperty));
                 presenter.Bind(ForegroundProperty, item.GetObservable(ForegroundProperty));
                 presenter.Bind(PaddingProperty, item.GetObservable(PaddingProperty));
-                presenter.VerticalContentAlignment = VerticalAlignment.Center;
+                presenter.Bind(VerticalContentAlignmentProperty, item.GetObservable(VerticalContentAlignmentProperty));
                 var panel = new Grid();
                 panel.Children.Add(presenter);
                 mark = new FocusMark(this) { IsHitTestVisible = false };
