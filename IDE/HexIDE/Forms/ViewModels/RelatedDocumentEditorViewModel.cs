@@ -34,7 +34,7 @@ namespace HexIDE.Forms.ViewModels;
 /// </para>
 /// </summary>
 public partial class RelatedDocumentEditorViewModel(ILspClient lspClient, IWindowManager windowManager,
-    ILocalizationService localization, ISettingsService settings, Func<IEditorService>? editors = null)
+    ILocalizationService localization, ISettingsService settings, Func<IEditorService>? editors)
     : BaseEditorWindowViewModel, ISearchableDocument, IOutlineDocument, HexIDE.Forms.Views.IEditorDocumentQueries
 {
     internal event EventHandler? LinksRefreshed;
