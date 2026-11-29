@@ -77,7 +77,8 @@ public sealed class DocumentLinkTests : IDisposable
             launches++;
             return Task.FromResult(true);
         });
-        editors = new EditorService(dock, () => throw new InvalidOperationException(), () => throw new InvalidOperationException(),
+        editors = new EditorService(Substitute.For<IWindowManager>(), dock,
+            () => throw new InvalidOperationException(), () => throw new InvalidOperationException(),
             () => throw new InvalidOperationException(), () => throw new InvalidOperationException(), () => projects, localization,
             followExternalLink: uri => external.ShowExternalAsync("Server", uri, default), linkStatus: status);
         destination = Carried("other.txt", "first\nsecond\nthird");
