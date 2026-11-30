@@ -185,6 +185,18 @@ options {
         return identifierStarts.Contains(TokenStream.LA(key));
     }
 
+    // In a bang chain, an adjacent `!key` is another lookup. In an output list, taking the bang as
+    // the previous key's Single suffix would let the next key parse as a separate item (#5875).
+    private bool BangTypeHintAhead()
+    {
+        var current = Context is TypeHintContext ? Context.Parent : Context;
+        if (current is not DictionaryCallStmtContext bang) return true;
+        if (bang.Parent is not DictionaryCallTailContext && bang.Parent.Parent?.Parent is not VsICSContext) return true;
+        if (bang.Parent is not (DictionaryCallTailContext or ICS_S_VariableOrProcedureCallContext or ICS_S_ProcedureOrArrayCallContext))
+            return true;
+        return !DictionaryCallAhead(1);
+    }
+
     // In output lists a name followed by parentheses stays a call (#3248), never two items.
     private bool OutputBareNameAhead(bool standalone = false)
     {
@@ -1073,13 +1085,14 @@ implicitCallStmt_InStmt
 iCS_S_VariableOrProcedureCall
     : {OutputBareNameAhead()}? ambiguousIdentifier
         // A bang before a key stays dictionary access, rather than a Single suffix and another item.
-        ({TokenStream.LA(1) != EXCLAMATIONMARK || !DictionaryCallAhead(1)}? typeHint)? dictionaryCallStmt?
+        ({TokenStream.LA(1) != EXCLAMATIONMARK || !DictionaryCallAhead(1)}? typeHint)?
+        (dictionaryCallStmt dictionaryCallTail?)?
     ;
 
 iCS_S_ProcedureOrArrayCall
     : (ambiguousIdentifier | baseType | iCS_S_NestedProcedureCall) typeHint? WS? (
         LPAREN WS? (argsCall WS?)? RPAREN
-    )+ dictionaryCallStmt?
+    )+ (dictionaryCallStmt dictionaryCallTail?)?
     ;
 
 iCS_S_NestedProcedureCall
@@ -1115,6 +1128,11 @@ dictionaryCallStmt
 
 continuedMemberWhitespace
     : {MemberContinuationBefore(1)}? WS
+    ;
+
+// #5875 measures reads of a chain. Keep assignment targets and dot-member segments on their existing rules.
+dictionaryCallTail
+    : {$ctx.Parent.Parent.Parent is VsICSContext}? dictionaryCallStmt+ (WS? LPAREN WS? argsCall WS? RPAREN)?
     ;
 
 // atomic rules for statements
@@ -1270,7 +1288,7 @@ typeHint
     : AMPERSAND
     | AT
     | DOLLAR
-    | EXCLAMATIONMARK
+    | {BangTypeHintAhead()}? EXCLAMATIONMARK
     | HASH
     | PERCENT
     | POW
