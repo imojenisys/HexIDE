@@ -114,6 +114,9 @@ must identify the specific fixture and explain why it is safe, without broad pat
   names the packs, and the warning does not fail the build. Ticking *Allow edits by maintainers* on
   the PR lets the translations go straight onto your branch. If you do speak one of the languages, a
   translation from you is welcome.
+  When a merge, cherry-pick or rebase stops on conflicts in the language packs, run
+  `python3 scripts/resolve-pack-conflicts.py` to resolve and stage clean unions of added keys; it says
+  why it left any other pack conflicted.
 - **Tests** assert with **AwesomeAssertions** (`value.Should().Be(...)`) and mock with **NSubstitute** —
   not xUnit `Assert.*` and not Moq.
 
