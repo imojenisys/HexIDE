@@ -1,3 +1,5 @@
+using Antlr4.Runtime;
+using Antlr4.Runtime.Tree;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
@@ -31,6 +33,28 @@ public class MemberAccessContinuationTests : BaseVBTestFixture
         Func<Task> run = () => RunMain(statement);
 
         await run.Should().ThrowAsync<VBCompileErrorException>().WithMessage("*Parser:*");
+    }
+
+    [Fact]
+    public void ContinuedBangAndAdjacentBangParseAsOneOutputItem()
+    {
+        // The combination of #5871 and #5875 is unmeasured. Check only the parse tree.
+        var parser = new VB6Parser(new CommonTokenStream(new VB6Lexer(new AntlrInputStream("""
+            Sub Main()
+                Debug.Print c _
+                    ! _
+                    x!y
+            End Sub
+            """))));
+        parser.RemoveErrorListeners();
+        var tree = parser.startRule();
+
+        parser.NumberOfSyntaxErrors.Should().Be(0);
+        var list = Trees.FindAllRuleNodes(tree, VB6Parser.RULE_outputList)
+            .Cast<VB6Parser.OutputListContext>().Single();
+        var item = list.outputList_Expression().Should().ContainSingle().Subject;
+        Trees.FindAllRuleNodes(item, VB6Parser.RULE_dictionaryCallStmt).Should().HaveCount(2);
+        Trees.FindAllRuleNodes(item, VB6Parser.RULE_typeHint).Should().BeEmpty();
     }
 
     private Task RunMain(string statement) =>

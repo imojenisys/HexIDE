@@ -1,3 +1,4 @@
+using Antlr4.Runtime.Tree;
 using HexIDE.VbLspServer;
 
 namespace HexIDE.VbLspServer.Tests;
@@ -27,6 +28,26 @@ public class MemberAccessContinuationGrammarTests
     public void InvalidMemberAccessProducesASyntaxDiagnostic(string statement)
     {
         VbDiagnosticsProvider.GetDiagnostics(ModuleWith(statement)).Should().Contain(d => d.Severity == 1);
+    }
+
+    [Fact]
+    public void ContinuedBangAndAdjacentBangParseAsOneOutputItem()
+    {
+        // The combination of #5871 and #5875 is unmeasured. Check only the parse tree.
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree("""
+            Sub Main()
+                Debug.Print c _
+                    ! _
+                    x!y
+            End Sub
+            """);
+
+        diagnostics.Should().BeEmpty();
+        var list = Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_outputList)
+            .Cast<VisualBasic6Parser.OutputListContext>().Single();
+        var item = list.outputList_Expression().Should().ContainSingle().Subject;
+        Trees.FindAllRuleNodes(item, VisualBasic6Parser.RULE_dictionaryCallStmt).Should().HaveCount(2);
+        Trees.FindAllRuleNodes(item, VisualBasic6Parser.RULE_typeHint).Should().BeEmpty();
     }
 
     private static string ModuleWith(string statement) => $"""
