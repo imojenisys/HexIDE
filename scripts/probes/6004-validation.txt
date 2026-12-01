@@ -1,0 +1,543 @@
+Issue #6004 validation — 2026-12-01, WSL/Linux
+Base: upstream/main 28c94cbf8 (the clean task branch matched it at startup).
+Fidelity source: docs/vb6-fidelity-oracle/how-deep-controls-nest-in-a-form.md
+Latest supervisor brief: issue #6004, round 2 (NoSuchLib.Gadget carried fixture).
+
+BEFORE THE LOADER CHANGE
+New runtime cases on unchanged product code: 23 total; 15 failed, 8 passed; none skipped.
+New project-service cases on unchanged product code: 2 total; both failed; none skipped.
+These 17 failures are the teeth count. Exact first failure messages follow.
+
+HexIDE.Runtime.Tests.FormNestingTests.A_final_Font_block_ends_before_the_reported_line(hasChild: False)
+  Expected form.Components to contain 25 item(s), but found 26:
+
+HexIDE.Runtime.Tests.FormNestingTests.A_final_Font_block_ends_before_the_reported_line(hasChild: True)
+  Expected form.Components to contain 25 item(s), but found 27:
+
+HexIDE.Runtime.Tests.FormNestingTests.The_form_keeps_control_levels_through_24(depth: 26)
+  Expected form.Components to contain 25 item(s), but found 26:
+
+HexIDE.Runtime.Tests.FormNestingTests.Only_kept_citations_count_towards_the_binary_save_gate(shared: True, missing: False)
+  Expected var error = sink.Errors to contain a single item, but the collection is empty.
+
+HexIDE.Runtime.Tests.FormNestingTests.Only_kept_citations_count_towards_the_binary_save_gate(shared: False, missing: False)
+  Expected var error = sink.Errors to contain a single item, but the collection is empty.
+
+HexIDE.Runtime.Tests.FormNestingTests.Only_kept_citations_count_towards_the_binary_save_gate(shared: True, missing: True)
+  Expected var error = sink.Errors to contain a single item, but the collection is empty.
+
+HexIDE.Runtime.Tests.FormNestingTests.Menus_follow_the_measured_boundary_and_line_61(levels: 25)
+  Expected form.Components to contain 25 item(s), but found 26:
+
+HexIDE.Runtime.Tests.FormNestingTests.The_saved_form_contains_only_the_25_kept_components_and_reloads_cleanly
+  Expected var error = sink.Errors to contain a single item, but the collection is empty.
+
+HexIDE.Runtime.Tests.FormNestingTests.Depth_10000_is_cut_before_recursive_loading_on_a_one_MB_stack(carried: False)
+  Expected form not to be <null>.
+
+HexIDE.Runtime.Tests.FormNestingTests.Depth_10000_is_cut_before_recursive_loading_on_a_one_MB_stack(carried: True)
+  Expected form not to be <null>.
+
+HexIDE.Runtime.Tests.FormNestingTests.Two_siblings_are_reported_in_file_order
+  Expected form.Components to contain 25 item(s), but found 27:
+
+HexIDE.Runtime.Tests.FormNestingTests.Dropped_controls_are_removed_before_TabStrip_validation
+  Expected form not to be <null>.
+
+HexIDE.Runtime.Tests.FormNestingTests.A_missing_record_cited_only_inside_the_drop_does_not_block_Save_As
+  Expected form.CanSaveFaithfully to be True, but found False.
+
+HexIDE.Runtime.Tests.FormNestingTests.PictureBox25_and_its_child_are_dropped_at_measured_line_161
+  Expected form.Components to contain 25 item(s), but found 27:
+
+HexIDE.Runtime.Tests.FormNestingTests.Command1_at_level_25_is_dropped_at_measured_line_162
+  Expected form.Components to contain 25 item(s), but found 26:
+
+HexIDE.Tests.Projects.FormNestingSaveTests.Plain_Save_uses_the_picker_and_writes_only_kept_controls
+  Expected to receive exactly 1 call matching: SaveFilePickerAsync(any FilePickerSaveOptions, any String). Actually received no matching calls.
+
+HexIDE.Tests.Projects.FormNestingSaveTests.Opening_a_saved_project_shows_the_nesting_line_and_keeps_the_original
+  Expected opened.LoadedWithErrors to be True, but found False.
+
+Already passing on main, retained as regression guards:
+- The_form_keeps_control_levels_through_24(depth: 25): measured accepted boundary.
+- Menus_follow_the_measured_boundary_and_line_61(levels: 24): measured accepted menu boundary.
+- Other_roots_keep_the_depth_100_crash_guard: each of VB.UserControl, VB.PropertyPage and
+  VB.MDIForm at depths 26 and 101 (six HexIDE-policy guards; not VB6 measurements).
+
+The carried-block fixture also logs the existing Str.ProjectLoad.UnknownControl diagnostic.
+It has exactly one Str.ProjectLoad.NestingLimit diagnostic; reloading the saved block has
+only the existing unknown-class diagnostic. The fabricated class is deliberately never modelled.
+
+AFTER THE CHANGE
+- Focused runtime FormNestingTests: 23 passed, none failed or skipped.
+- Focused project-service FormNestingSaveTests: 2 passed, none failed or skipped.
+- Focused runtime integration FormNestingTests: 1 passed, none failed or skipped.
+- ShippedPackParityTests: 32 passed, none failed or skipped.
+- LocalizationCoverageTests: 13 passed, none failed or skipped.
+- MissingLanguageDocTests: 20 passed, none failed or skipped; coverage counts unchanged.
+- ProviderTestSortTests: 11 passed after copying the generated catalogue into ProviderTestSort.md.
+  The first full IDE run found the missing row for Projects/FormNestingSaveTests.cs; the
+  correction changes that generated Markdown row only. Its sole assertion lives in this class.
+- Full HexIDE.Runtime.Tests: 14,686 passed, 30 skipped, 0 failed (14,716 total).
+- Full HexIDE.Runtime.Integration.Tests: 7,361 passed, 51 skipped, 0 failed (7,412 total).
+- Full HexIDE.Tests: 11,533 passed, 97 skipped, 1 failed (11,631 total), 35m 43s.
+  The failure was the generated ProviderTestSort.md catalogue missing the new test file.
+  After regenerating that single row, its complete ProviderTestSortTests class passed 11/11.
+  The full suite was not repeated after this catalogue-only correction.
+- All three full-run xUnit reports: zero framework errors and no lost tests; the IDE report
+  retains the one catalogue assertion failure above.
+- OpenSpec normal validation: passes. Its 24 existing length warnings also fail strict
+  validation on unchanged upstream/main; this change adds no new length warning.
+- Tree hygiene: passes with 9 existing warnings; identity scan is unconfigured.
+- No new add-in API, constructor parameters, grammar edits or package references.
+
+FULL RUN COMMANDS
+Before each build/test: Windows PATH entries removed; UseSharedCompilation=false,
+MSBUILDDISABLENODEREUSE=1 and DOTNET_CLI_USE_MSBUILD_SERVER=0 exported; a writable
+XDG_RUNTIME_DIR exported under this clone’s ignored artifacts folder (mktemp for full runs).
+Commands run from IDE/:
+dotnet test HexIDE.Runtime.Tests/ -- --report-xunit --report-xunit-filename 6004-runtime.xml --results-directory HexIDE.Runtime.Tests/TestResults
+dotnet test HexIDE.Runtime.Integration.Tests/ -- --hangdump --hangdump-timeout 10m --report-xunit --report-xunit-filename 6004-runtime-integration.xml --results-directory HexIDE.Runtime.Integration.Tests/TestResults
+dotnet test HexIDE.Tests/ --no-build -- --hangdump --hangdump-timeout 45m --report-xunit --report-xunit-filename 6004-ide.xml --results-directory HexIDE.Tests/TestResults
+The IDE suite used the successful build from the immediately preceding focused service tests.
+
+LIVE CHECK FOR THE SUPERVISOR
+Open the 25-PictureBox probe with Command1 inside PictureBox25. Confirm one nesting line
+naming PictureBox25 at line 161, no PictureBox25/Command1 in the designer, and plain Save
+opening Save As. Save to a new path: it must contain only PictureBox1..PictureBox24, and
+the original form’s bytes and modification time must stay unchanged. A 24-level form
+must open without this error. The message is IDE-facing and localized in all 39 complete
+runtime packs plus the differing pt-BR override.
+
+UNMEASURED / UNCHANGED
+VB6’s limits for the other three roots, its handling of carried OCX controls and multiple
+over-deep siblings, and the companion bytes it saves after dropping a picture are not
+measured. The brief explicitly prescribes reasoned recovery policies for the latter cases.
+Tab-index normalization and dropped controls’ event procedures retain today’s handling.
+No gesture re-parents a control (ReparentCommand); no change was needed for moving controls.
+No implementation part remains blocked or unimplemented. Live verification belongs to
+the supervisor. Oracle pages, API manifests and test-count floors are untouched.
+Possible drift: none.
+
+SKIPPED TESTS — NOT CLAIMED AS COVERAGE
+
+HexIDE.Runtime.Tests:
+- HexIDE.Runtime.Tests.MenuHierarchySaveTests.Vb6sOwnMenuTemplates_AreNoLongerHeldReadOnly
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.MenuHierarchySaveTests.RoundTrip_OfVb6sOwnMenuTemplates_ReproducesTheMenuShape
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.DeclareCallTests.Windows_KeepsRefusal
+  Windows-only refusal
+- HexIDE.Runtime.Tests.Vb6TextFileTests.The_one_corpus_file_with_high_bytes_round_trips
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.ErrorFidelityTests.KeptHresult_WindowsMessagesMatchMeasurements
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.Vb6OracleRoundTripTests.HexIDE_output_still_builds_in_vb6
+  Set HEXIDE_ORACLE=1 to compile round-tripped forms with VB6.
+- HexIDE.Runtime.Tests.ClassHeaderPreservationTests.A_renamed_module_retargets_VB_Name_but_keeps_everything_else
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.ClassHeaderPreservationTests.Instancing_and_data_binding_settings_survive
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.ClassHeaderPreservationTests.A_real_vb6_class_round_trips_byte_for_byte
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.WindowsDateLocaleTests.Date_output_matches_GetDateFormatEx
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.WindowsDateLocaleTests.Era_date_output_matches_GetDateFormatEx_and_reads_without_a_wrong_date
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.CompanionReachTests.A_companion_on_a_projects_share_that_links_to_another_host_is_not_read
+  Needs this machine's administrative share, \\localhost\<drive>$.
+- HexIDE.Runtime.Tests.CompanionReachTests.A_companion_beside_a_project_opened_from_a_share_is_read
+  Needs this machine's administrative share, \\localhost\<drive>$.
+- HexIDE.Runtime.Tests.CompanionReachTests.A_companion_linked_to_a_share_is_not_read
+  A link to a share is a Windows path.
+- HexIDE.Runtime.Tests.FileSystemTests.Windows_numeric_rows
+  Windows filesystem attributes required.
+- HexIDE.Runtime.Tests.FileSystemTests.Windows_error_rows
+  Windows filesystem attributes required.
+- HexIDE.Runtime.Tests.FileSystemTests.Windows_attribute_rows
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.FileSystemTests.Windows_name_rows
+  Windows filesystem attributes required.
+- HexIDE.Runtime.Tests.FileSystemTests.CurDir_uses_only_the_first_drive_character
+  Windows filesystem attributes required.
+- HexIDE.Runtime.Tests.ContainerHierarchySaveTests.RoundTrip_OfVb6sOwnNestedTemplates_ReproducesTheBeginStructure
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Runtime.Tests.VbSettingsStoreTests.The_registry_keeps_each_setting_as_text_as_vb6_exe_does
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.VbSettingsStoreTests.A_value_another_program_wrote_that_is_not_text_reads_as_no_text
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.UiThreadTests.Child_ReportsTheUiThreadsStack
+  Runs only as the child of OnLinux_TheUiThreadsStack_IsTheSameWhateverUlimitSays
+- HexIDE.Runtime.Tests.LocaleCompareTests.StrComp_matches_every_measured_cell_on_Windows
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.ShellTests.RecordsMeasuredStylesAndDefault
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.ShellTests.BatchFileRuns
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.ShellTests.ConvertedPathFindsExecutableInCurrentDirectory
+  Windows filesystem attributes required.
+- HexIDE.Runtime.Tests.ShellTests.ExecuteDeniedIs5
+  Windows-only: this pins behaviour the product deliberately varies by host.
+- HexIDE.Runtime.Tests.RecursionCostProbe.MeasureCollectionsWithTheSameActivationsRetainedAfterReturn
+  Opt-in diagnostic: set HEXIDE_RECURSION_STACK_GC_PROBE=1
+- HexIDE.Runtime.Tests.RecursionCostProbe.Measure
+  Opt-in diagnostic: set HEXIDE_RECURSION_PROBE=1
+
+HexIDE.Runtime.Integration.Tests:
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Set b = Toolbar1.Buttons.Add(, , \"Alpha\", 5)", property: "b.Width", measured: 794.8347)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Toolbar1.TextAlignment = 1: Set b = Toolbar1.Butto"···, property: "Toolbar1.Height", measured: 420)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Set b = Toolbar1.Buttons.Add(, , \"Alpha\")", property: "b.Width", measured: 569.76379999999995)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Set b = Toolbar1.Buttons.Add(, , \"Alpha\")", property: "Toolbar1.Height", measured: 660)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Toolbar1.TextAlignment = 1", property: "Toolbar1.ButtonHeight", measured: 569.76430000000005)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Toolbar1.TextAlignment = 1: Set b = Toolbar1.Butto"···, property: "b.Height", measured: 329.95280000000002)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Set b = Toolbar1.Buttons.Add(, , \"Alpha\")", property: "b.Height", measured: 569.76379999999995)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarRuntimeTests.Running_bar_uses_console_message_font(setup: "Toolbar1.TextAlignment = 1: Set b = Toolbar1.Butto"···, property: "b.Width", measured: 870.23630000000003)
+  Requires Windows with Segoe UI 9 message font
+- HexIDE.Runtime.Integration.Tests.Views.SavePictureTests.ExistingHiddenDestinationRaises75
+  Requires Windows hidden file attributes
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarCaptionTests.Windows_caption_width_follows_installed_fonts_Gdi_extent
+  Requires Windows GDI
+- HexIDE.Runtime.Integration.Tests.Views.ToolbarCaptionTests.Segoe_UI_nine_point_matches_console_measurements
+  Requires the oracle's Windows Segoe UI font build
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "thorn", added: ["þ", "th"], kept: ["th", "þ"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "printable characters", added: [" ", "!", "\"", "#", "$", ···], kept: ["­", "'", "-", " ", " ", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "sharp s first", added: ["ß", "ss"], kept: ["ss", "ß"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "41 items", added: ["b", "B", "a", "A", "10", ···], kept: ["", " a", "_a", "{a", "~a", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "binary search midpoint", added: ["ae", "AE", "Æ"], kept: ["Æ", "AE", "ae"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "three ligatures", added: ["Æ", "æ", "ae"], kept: ["ae", "æ", "Æ"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "accents, ligatures and hyphens", added: ["u", "ü", "v", "U", "Ü", ···], kept: ["a", "Å", "å", "a b", "a.b", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "symbols", added: ["m", "[a", "]a", "\a", "^a", ···], kept: ["\a", "!a", "\"a", "#a", "$a", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "sharp s last", added: ["ss", "ß"], kept: ["ß", "ss"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "bracket added first", added: ["[a", "z", "a", "m", "_a", ···], kept: ["_a", "0", "a", "m", "Z", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "ae", added: ["æ", "ae"], kept: ["ae", "æ"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "leading brackets", added: ["a", "z", "m", "[b", "[A", ···], kept: ["]a", "a", "a[b", "ab", "ac", ···])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.SortedListItemsTests.Windows_keeps_every_measured_code_point(row: "oe", added: ["œ", "oe"], kept: ["oe", "œ"])
+  #5059: exact en-GB order requires Windows NLS.
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"i\"", width: 30, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"two\" & vbCrLf & \"lines\"", width: 315, height: 390, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 435, height: 240, properties: "", family: "Arial", size: 9.75, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"&File\"", width: 240, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"x\"", width: 75, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 360, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 855, height: 435, properties: "", family: "MS Sans Serif", size: 18, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"a\" & vbLf & \"b\"", width: 90, height: 390, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"a\" & vbTab & \"b\"", width: 360, height: 240, properties: "", family: "Arial", size: 9.75, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"a\" & vbTab & \"b\"", width: 225, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 450, height: null, properties: "", family: "MS Sans Serif", size: 8.25, weight: 700)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 345, height: 195, properties: "", family: "Tahoma", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"&File\"", width: 330, height: 195, properties: "UseMnemonic = 0", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"a&&b\"", width: 270, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 420, height: 255, properties: "BorderStyle = 1", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"\"", width: 45, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "vbCrLf", width: 15, height: 390, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello\"", width: 390, height: 225, properties: "BorderStyle = 1\nAppearance = 0", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_measured_caption(caption: "\"Hello, world, a longer caption\"", width: 2055, height: 195, properties: "", family: "MS Sans Serif", size: 8.25, weight: 400)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_wrapping_and_center_divergence(scaling: 1.5, alignment: 2, left1: 600, width1: 1005, left2: 90, width2: 2025, left3: 90, width3: 2025)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_wrapping_and_center_divergence(scaling: 1.5, alignment: 0, left1: 600, width1: 1005, left2: 600, width2: 1995, left3: 600, width3: 1995)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_wrapping_and_center_divergence(scaling: 1, alignment: 2, left1: 600, width1: 1005, left2: 90, width2: 2025, left3: 90, width3: 2025)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_wrapping_and_center_divergence(scaling: 1, alignment: 0, left1: 600, width1: 1005, left2: 600, width2: 1995, left3: 600, width3: 1995)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_sequence_and_italic(scaling: 1.5)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_sequence_and_italic(scaling: 1)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_enable_disable_and_alignment_edges(scaling: 1)
+  Requires Windows GDI and the measured fonts
+- HexIDE.Runtime.Integration.Tests.Views.LabelAutoSizeTests.Windows_enable_disable_and_alignment_edges(scaling: 1.5)
+  Requires Windows GDI and the measured fonts
+
+HexIDE.Tests:
+- HexIDE.Tests.LspClient.TypeLibraryServicePathTests.GuidOnlyReferenceLoadsWindowsOleAutomationLibrary
+  Registry type libraries require Windows.
+- HexIDE.Tests.Projects.CompanionReachableTests.A_companion_on_the_share_its_project_was_opened_from_is_read
+  Needs this machine's administrative share, \\localhost\<drive>$.
+- HexIDE.Tests.Projects.CompanionReachableTests.A_companion_linked_to_a_share_is_not_reachable
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.CompanionReachableTests.The_watcher_leaves_a_changed_file_linked_to_a_share_unread
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.DuplicateProjectOpenTests.Opening_the_same_project_with_different_drive_and_folder_case_is_refused
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "ShutdownWireShapeTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "CancellationWireShapeTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "TraceOnTheWireTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "RenameWireShapeTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "StdioProcessLspTransportTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Teardown_leaves_no_unobserved_fault(testClass: "WebSocketLspTransportTests")
+  Set HEXIDE_UNOBSERVED_PROBE to run teardown diagnostics.
+- HexIDE.Tests.Infrastructure.UnobservedTaskProbeTests.Foreign_adapter_teardown_leaves_no_unobserved_fault
+  Set HEXIDE_UNOBSERVED_PROBE and provide netcoredbg to run adapter teardown diagnostics.
+- HexIDE.Tests.IDE.CodeTrustTests.A_forms_companion_linked_to_a_share_is_read_neither_when_added_nor_when_reloaded
+  A link to a share is a Windows path.
+- HexIDE.Tests.IDE.CodeTrustTests.Windows_reads_the_Zone_Identifier_stream_beside_a_file
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.IDE.CodeTrustTests.A_forms_companion_on_the_projects_share_is_read_when_added_and_when_reloaded
+  Needs this machine's administrative share, \\localhost\<drive>$.
+- HexIDE.Tests.IDE.CodeTrustTests.MacOS_reads_the_quarantine_attribute
+  macOS-only: asks macOS's own tools about the result.
+- HexIDE.Tests.IDE.ProjectLocalStateTests.Directory_junction_is_ignored_and_never_written_through
+  Directory junctions require Windows; symbolic links are covered on Linux.
+- HexIDE.Tests.Infrastructure.ProjectWriteSafetyTests.A_copy_that_cannot_be_removed_is_kept_and_named
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.LspClient.WireStressTests.ConcurrentConnectionsKeepEveryFrameValid
+  Set HEXIDE_WIRE_STRESS_SECONDS to run the wire stress test (#3520)
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.Dropping_a_blob_bearing_control_keeps_both_halves_in_step
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.The_form_records_that_it_lost_binary_fidelity
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.A_form_whose_records_HexIDE_does_not_model_saves_both_halves_as_VB6_wrote_them
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.A_second_save_still_leaves_the_companion_intact
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.A_form_that_reproduces_its_companion_is_never_denied_the_write
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.AFormWhoseBlobsAreAllModelled_DoesNotRaiseTheLossFlag
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.CompanionBinaryPreservationTests.Saving_never_shrinks_or_deletes_a_companion_it_cannot_reproduce
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Infrastructure.ResolvedTempTests.Resolve_returns_the_original_path_on_Windows
+  Windows preserves the supplied path spelling.
+- HexIDE.Tests.UserDataPathTests.OnWindowsItIsUnderAppData
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "LICENSE")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "revocations.json")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "revocations-cache.sig")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "brand.json")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "acme-ide.exe")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "branding/logo.png")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "revocations.sig")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "revocations-cache.json")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "hexide-root.pub")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "HexIDE.exe")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "nested/HEXIDE-FIRSTPARTY.PUB")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_protected_files_are_refused_without_output(relative: "revocations-cache.signed")
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.The_brands_files_land_where_the_IDE_will_look_for_them
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Every_file_but_the_executable_is_exactly_as_published
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.The_icon_is_the_brands_with_nothing_left_of_stocks
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_default_profile_folder_travels_with_the_brand
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_files_reach_the_installable_payload_and_report
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_branded_process_declares_that_identity_to_Windows
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_links_are_refused_at_the_root_or_inside
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_missing_folder_is_refused
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_run_that_fails_partway_leaves_nothing_behind
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_repacked_executable_says_it_is_the_brand_when_Windows_reads_it
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_output_ancestor_is_refused_before_staging
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.The_installer_inputs_are_written_beside_the_build_and_not_inside_it
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_brand_with_no_copyright_keeps_stocks_rather_than_claiming_none
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.Included_folder_below_a_link_is_allowed
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Repack.WindowsRepackerTests.A_signed_stock_executable_comes_out_unsigned_and_the_run_says_so
+  Needs a Windows x64 test host, whose launcher stands in for a stock executable.
+- HexIDE.Tests.Infrastructure.PlatformWindowProbeTests.Avalonia_still_creates_the_window_the_session_end_hook_answers_on
+  Avalonia's Win32 platform runs only on Windows
+- HexIDE.Tests.Infrastructure.WindowStateUnconfirmedTests.On_Windows_the_probe_does_not_guess
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.SaveOutsideFolderTests.A_path_whose_attributes_cant_be_read_counts_as_outside
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.SaveOutsideFolderTests.A_member_reached_through_a_link_inside_the_folder_counts_as_outside
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.ProjectPathReachTests.A_file_on_the_share_its_project_was_opened_from_may_be_read_and_one_elsewhere_may_not
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.ProjectPathReachTests.A_link_on_the_projects_share_to_another_host_is_refused
+  Needs this machine's administrative share, \\localhost\<drive>$.
+- HexIDE.Tests.Server.ProcessWindowsToolTests.A_running_process_with_no_window_is_said_to_have_none_yet
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Server.ProcessWindowsToolTests.A_program_started_hidden_is_read_as_hidden_and_the_note_says_vbHide_did_it
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Server.ProcessWindowsToolTests.A_minimized_program_is_read_as_minimized_and_visible
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Server.ProcessWindowsToolTests.A_window_of_a_process_the_started_one_started_is_read_through_it
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.LspClient.LspDocumentSessionTests.AWindowsDriveLetterInTheOtherCaseStillMatches
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.IDE.EditorServiceNavigationTests.AFileUriWhoseDriveLetterTheServerNormalisedStillResolves
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.ContributedProjectTests.A_contributed_project_already_open_is_refused_when_opened_again_with_different_drive_and_folder_case
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Tools.PreservedItemTreeTests.A_kept_member_behind_the_nt_namespace_prefix_is_never_touched
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.MacRepackerTests.macOS_accepts_the_property_list_signature_and_icon
+  macOS-only: asks macOS's own tools about the result.
+- HexIDE.Tests.Repack.MacRepackerTests.A_sealed_bundle_is_resealed_after_branding
+  macOS-only: asks macOS's own tools about the result.
+- HexIDE.Tests.Repack.MacRepackerTests.A_mac_build_is_refused_on_windows
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.MacRepackerTests.A_mac_build_is_repacked_as_one
+  macOS-only: asks macOS's own tools about the result.
+- HexIDE.Tests.Profiles.ProfileContainmentTests.JunctionSwappedInAfterPreflightIsRefusedDuringRead
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Profiles.ProfileContainmentTests.JunctionEscapeIsRefused
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.IDE.Vb6ToolchainReplacementTests.Absolute_Path32_Make_and_Run_use_that_folder
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.MadeProgramTests.A_made_program_starts_and_runs_its_Sub_Main
+  A made program is started on Windows only: elsewhere it needs a desktop session.
+- HexIDE.Tests.LspClient.WorkspaceArtifactProjectTests.ALocalTypeLibraryIsNamedFromItsFile
+  Type libraries are read only on Windows.
+- HexIDE.Tests.LspClient.WorkspaceArtifactProjectTests.TheTypeLibraryNamesOleAutomationStdole
+  Type libraries are read only on Windows.
+- HexIDE.Tests.Tools.ProjectTreeBuilderTests.AMemberWithNoRelativeForm_CaptionsItsAbsoluteLocation
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Tools.ProjectTreeBuilderTests.ForwardSlashPath_NormalizesAndNests
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Tools.ProjectTreeBuilderTests.CrossDriveMember_RendersAtRoot
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.ViewModels.FontDialogScriptTests.Installed_fonts_expose_the_measured_script(family: "Wingdings", charset: 2, script: "Symbol")
+  Wingdings is not installed; flag mapping is tested separately.
+- HexIDE.Tests.ViewModels.FontDialogScriptTests.Installed_fonts_expose_the_measured_script(family: "Arial", charset: 161, script: "Greek")
+  Arial is not installed; flag mapping is tested separately.
+- HexIDE.Tests.Projects.GroupProjectReachTests.A_group_on_a_share_opens_its_own_relative_projects_and_no_others
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.GroupProjectReachTests.A_project_behind_the_nt_namespace_prefix_is_refused
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Repack.LinuxRepackerTests.A_linux_build_is_refused_on_windows
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Processes.ChildProcessJobTests.Closing_the_job_ends_the_process_put_in_it
+  Job objects exist only on Windows.
+- HexIDE.Tests.Processes.ChildProcessJobTests.A_closed_job_refuses_a_process
+  Job objects exist only on Windows.
+- HexIDE.Tests.Processes.ChildProcessJobTests.A_process_left_out_of_the_job_outlives_it
+  Job objects exist only on Windows.
+- HexIDE.Tests.Addins.PackageVerificationTests.Locked_signature_file_yields_Untrusted_not_an_exception
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Sidecar.UserSidecarSaveTests.TheProjectsOwnSidecarSpelledInAnotherCaseIsStillItsOwn
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Profiles.ProfileReaderSafetyTests.WindowsPipeHandleIsRefused
+  Windows-only: this pins behaviour the product deliberately varies by host filesystem.
+- HexIDE.Tests.Projects.ClassModuleSaveFidelityTests.Saving_a_project_leaves_an_untouched_class_byte_identical
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.ClassModuleSaveFidelityTests.Editing_the_body_leaves_the_header_untouched
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.Projects.ClassModuleSaveFidelityTests.A_reload_from_disk_also_preserves_the_header
+  No VB6 Template tree here: VB6_TEMPLATES is not set, and VB6 is not installed at 'C:\Program Files (x86)\Microsoft Visual Studio\VB98\Template'.
+- HexIDE.Tests.LspClient.TypeLibraryNamesTests.ALocalLinkToAShareIsNotALocalPath
+  A link to a share is a Windows path.
+
+FILES CHANGED
+- IDE/HexIDE.Core/Components/FormNesting.cs
+- IDE/HexIDE.Runtime.Integration.Tests/Views/FormNestingTests.cs
+- IDE/HexIDE.Runtime.Tests/FormNestingTests.cs
+- IDE/HexIDE.Runtime/Localization/Packs/ar.json
+- IDE/HexIDE.Runtime/Localization/Packs/bg.json
+- IDE/HexIDE.Runtime/Localization/Packs/ca.json
+- IDE/HexIDE.Runtime/Localization/Packs/cs.json
+- IDE/HexIDE.Runtime/Localization/Packs/da.json
+- IDE/HexIDE.Runtime/Localization/Packs/de.json
+- IDE/HexIDE.Runtime/Localization/Packs/el.json
+- IDE/HexIDE.Runtime/Localization/Packs/en.json
+- IDE/HexIDE.Runtime/Localization/Packs/es.json
+- IDE/HexIDE.Runtime/Localization/Packs/et.json
+- IDE/HexIDE.Runtime/Localization/Packs/eu.json
+- IDE/HexIDE.Runtime/Localization/Packs/fi.json
+- IDE/HexIDE.Runtime/Localization/Packs/fr.json
+- IDE/HexIDE.Runtime/Localization/Packs/gl.json
+- IDE/HexIDE.Runtime/Localization/Packs/he.json
+- IDE/HexIDE.Runtime/Localization/Packs/hr.json
+- IDE/HexIDE.Runtime/Localization/Packs/hu.json
+- IDE/HexIDE.Runtime/Localization/Packs/id.json
+- IDE/HexIDE.Runtime/Localization/Packs/it.json
+- IDE/HexIDE.Runtime/Localization/Packs/ja.json
+- IDE/HexIDE.Runtime/Localization/Packs/ko.json
+- IDE/HexIDE.Runtime/Localization/Packs/lt.json
+- IDE/HexIDE.Runtime/Localization/Packs/lv.json
+- IDE/HexIDE.Runtime/Localization/Packs/nb.json
+- IDE/HexIDE.Runtime/Localization/Packs/nl.json
+- IDE/HexIDE.Runtime/Localization/Packs/pl.json
+- IDE/HexIDE.Runtime/Localization/Packs/pt-BR.json
+- IDE/HexIDE.Runtime/Localization/Packs/pt.json
+- IDE/HexIDE.Runtime/Localization/Packs/ro.json
+- IDE/HexIDE.Runtime/Localization/Packs/ru.json
+- IDE/HexIDE.Runtime/Localization/Packs/sk.json
+- IDE/HexIDE.Runtime/Localization/Packs/sl.json
+- IDE/HexIDE.Runtime/Localization/Packs/sr-Latn.json
+- IDE/HexIDE.Runtime/Localization/Packs/sv.json
+- IDE/HexIDE.Runtime/Localization/Packs/th.json
+- IDE/HexIDE.Runtime/Localization/Packs/tr.json
+- IDE/HexIDE.Runtime/Localization/Packs/uk.json
+- IDE/HexIDE.Runtime/Localization/Packs/vi.json
+- IDE/HexIDE.Runtime/Localization/Packs/zh-Hans.json
+- IDE/HexIDE.Runtime/Localization/Packs/zh-Hant.json
+- IDE/HexIDE.Runtime/Serialization/FormDeserializer.cs
+- IDE/HexIDE.Runtime/Serialization/VBSerializedComponent.cs
+- IDE/HexIDE.Runtime/Serialization/VbFrmFormatDeserializer.cs
+- IDE/HexIDE.Tests/Projects/FormNestingSaveTests.cs
+- IDE/HexIDE.Tests/ProviderTestSort.md
+- IDE/HexIDE/VisualDesigner/ViewModels/FormEditViewModel.cs
+- changelog.d/5937.md
+- changelog.d/5948-load.md
+- docs/MISSING_FEATURES.md
+- docs/MISSING_LANGUAGE.md
+- docs/serialization-outcomes.md
+- openspec/specs/serialization-round-trip/spec.md
+- scripts/probes/6004-validation.txt
