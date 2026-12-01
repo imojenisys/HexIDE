@@ -950,6 +950,12 @@ public class VBLoader
     /// <summary>The designer caption's image, generic-window stand-in, and visibility (#2716).</summary>
     public static (byte[]? Image, bool UseFormGlyph, bool Visible) ReadDesignerCaptionIcon(ComponentInstance form)
     {
+        var (image, useFormGlyph, visible) = ReadDesignerCaption(form);
+        return (image, useFormGlyph, visible);
+    }
+
+    internal static DesignerCaption ReadDesignerCaption(ComponentInstance form)
+    {
         var icon = AvaloniaInterop.FormIcon.Read(form);
         var image = icon.Image;
         if (icon.Kind == AvaloniaInterop.FormIconKind.Default)
@@ -962,8 +968,14 @@ public class VBLoader
         var borderStyle = form.TryGetProperty(VBProperties.FormBorderStyleProperty, out var style)
             ? (int)style
             : RawNumber(form, "BorderStyle") ?? (int)form.GetPropertyOrDefault(VBProperties.FormBorderStyleProperty);
-        return (image, icon.Kind == AvaloniaInterop.FormIconKind.None,
-            borderStyle is not (4 or 5) && RawNumber(form, "ControlBox") != 0);
+        var titleBar = (VBFormBorderStyle)borderStyle switch
+        {
+            VBFormBorderStyle.None => DesignerTitleBar.None,
+            VBFormBorderStyle.FixedToolWindow or VBFormBorderStyle.SizableToolWindow => DesignerTitleBar.ToolWindow,
+            _ => DesignerTitleBar.Window,
+        };
+        return new DesignerCaption(image, icon.Kind == AvaloniaInterop.FormIconKind.None,
+            titleBar != DesignerTitleBar.ToolWindow && RawNumber(form, "ControlBox") != 0) { TitleBar = titleBar };
     }
 
     // The number on a property line HexIDE preserves without modelling it, as a Double, sign and fraction included:
