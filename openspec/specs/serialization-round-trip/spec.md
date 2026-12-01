@@ -61,8 +61,8 @@ diagnostic apply to UserControl, PropertyPage and MDIForm, replacing #5937's dep
 
 For a `VB.Form`, `VB.UserControl`, `VB.PropertyPage` or `VB.MDIForm` root, the reader SHALL drop each
 level-25 control with its subtree before TabStrip validation or recursive loading, log VB6's diagnostic
-at the end of its properties, and mark the load as having errors. For a Form or MDIForm, Save SHALL
-require Save As, preserving the original bytes and modification time. The binary save gate SHALL count
+at the end of its properties, and mark the load as having errors. Save SHALL require a new file for
+all four roots, preserving the original bytes and modification time. The binary save gate SHALL count
 citations from controls that will be written.
 
 #### Scenario: A form contains a control at level 25
@@ -83,6 +83,22 @@ citations from controls that will be written.
 #### Scenario: A dropped control is a TabStrip
 - **WHEN** any root contains a level-25 TabStrip whose saved tabs would fail validation
 - **THEN** the nesting walk drops the TabStrip and validation checks the retained controls
+
+### Requirement: Protect designer modules that loaded with errors
+
+For a UserControl or PropertyPage that loaded with errors, Save and Save As SHALL ask for a new
+file and reject the original path with a warning. A noninteractive write to the original SHALL
+refuse. A successful save to a new path SHALL clear the load-error flag.
+[#6100](https://github.com/hexide-io/HexIDE/issues/6100)
+
+#### Scenario: Make packages a designer module that loaded with errors
+- **WHEN** Make packages a UserControl or PropertyPage that loaded with errors
+- **THEN** it writes a temporary copy and restores the designer and module paths afterwards
+- **AND** the original remains protected when the developer next saves
+
+#### Scenario: Crash recovery restores a designer module that loaded with errors
+- **WHEN** a backup is restored into the open module's designer
+- **THEN** the original remains protected even if the backup loads without errors
 
 ### Requirement: Loaded MDI forms retain their source
 

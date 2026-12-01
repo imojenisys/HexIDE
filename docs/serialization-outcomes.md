@@ -40,7 +40,7 @@ shortcuts) is the canonical example: the form still opens perfectly in HexIDE.
 
 | Input | Load and run | Save |
 |---|---|---|
-| A control at level 25 below a `VB.Form`, `VB.UserControl`, `VB.PropertyPage` or `VB.MDIForm` | Drops that control and its entire subtree before TabStrip validation or recursive loading. Logs `Line N: Maximum nesting level for controls exceeded with Name.` once per dropped control, in file order, at its first child's `Begin` or its own `End` after its properties. Level 24 loads without nesting errors. | Form and MDIForm require Save As, preserving the original bytes and modification time. UserControl and PropertyPage use the module save path, which can write the kept controls in place. The binary save gate counts citations from the controls that will be written. For an MDIForm, that includes dropped controls because the writer uses its original designer header (#5313). |
+| A control at level 25 below a `VB.Form`, `VB.UserControl`, `VB.PropertyPage` or `VB.MDIForm` | Drops that control and its entire subtree before TabStrip validation or recursive loading. Logs `Line N: Maximum nesting level for controls exceeded with Name.` once per dropped control, in file order, at its first child's `Begin` or its own `End` after its properties. Level 24 loads without nesting errors. | All four roots require a new file, preserving the original bytes and modification time. The binary save gate counts citations from the controls that will be written. For an MDIForm, that includes dropped controls because the writer uses its original designer header (#5313). |
 | A control's negative Width or Height | Reads 0, with `Line N: Property Width/Height in Control could not be set.` at the control's Begin line; the designer remains editable and F5 runs | Save, Save Project and Save Project Group ask for a new form path. Cancellation writes nothing; noninteractive in-place writes refuse. After Save As, normal saves resume. The original bytes and modification time stay unchanged. |
 | A readable property followed in the same component by an unreadable duplicate matching #4317's refusal shapes | Keeps the readable value and logs the existing invalid-value error; the form remains editable | Requires Save As, writing one line with the model's value and leaving the source bytes and modification time unchanged. |
 
@@ -48,6 +48,11 @@ Measured in VB6 SP6's IDE: [oracle PR #4350](https://github.com/hexide-io/HexIDE
 recorded in [#4179's revised decision](https://github.com/hexide-io/HexIDE/issues/4179).
 Zero and small sizes and negative positions retain their existing behaviour; size floors are separate.
 This recovery uses `FormDefinition.LoadedWithErrors`, independently of the read-only faithful-save gate.
+The same flag protects a UserControl or PropertyPage for any recovered load error. Save and Save As
+ask for a new path, warn if the original is chosen, and clear the flag after writing a new file.
+Noninteractive in-place writes refuse. Make still packages a temporary copy of each and retains
+the original's protection. Restoring a backup into the open designer module also retains that
+protection. [#6100](https://github.com/hexide-io/HexIDE/issues/6100)
 
 The nesting boundary, diagnostic line and subtree drop for forms follow the
 [VB6 SP6 measurements](vb6-fidelity-oracle/how-deep-controls-nest-in-a-form.md)
