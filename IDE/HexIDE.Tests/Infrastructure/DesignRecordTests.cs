@@ -253,7 +253,14 @@ public class DesignRecordTests
                 {
                     if (retired.Contains(name)) continue;
                     checkedCount++;
-                    if (!present.Contains(name)) missing.Add($"{capability}: {name}  ({change}, {op})");
+                    // #1480 renamed the live requirement directly. The archived delta keeps its original title.
+                    var liveName = (capability, name) switch
+                    {
+                        ("form-designer", "Controls SHALL be copyable within the IDE, pasting offset and renamed") =>
+                            "Controls SHALL be copyable within the IDE and renamed on paste",
+                        _ => name
+                    };
+                    if (!present.Contains(liveName)) missing.Add($"{capability}: {liveName}  ({change}, {op})");
                 }
             }
         }
