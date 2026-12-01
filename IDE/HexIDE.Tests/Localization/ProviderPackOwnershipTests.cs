@@ -50,8 +50,15 @@ public class ProviderPackOwnershipTests
         {
             var relative = Path.GetRelativePath(Path.Combine(InTreeLanguagePacks.IdeDirectory, "HexIDE"), file).Replace('\\', '/');
             if (relative == "Addins/RegistrationGrants.cs") continue; // The grant declares ownership; it doesn't read text.
-            if (Literals(file).Any(key => key != "Str." && key.StartsWith("Str.", StringComparison.Ordinal)
-                    && provider.Any(owned => owned.StartsWith(key, StringComparison.Ordinal))))
+            var reads = Literals(file).Where(key => key != "Str." && key.StartsWith("Str.", StringComparison.Ordinal)
+                && provider.Any(owned => owned.StartsWith(key, StringComparison.Ordinal))).ToArray();
+            // #5974 explicitly reuses this generic refusal; no other provider text belongs to this reader.
+            if (relative == "Projects/ContributedProjects.cs")
+            {
+                reads.Should().OnlyContain(key => key == "Str.ProjectLoad.NotARegularFile");
+                continue;
+            }
+            if (reads.Length > 0)
                 allowed.Should().Contain(relative, "a new IDE reader couples the shell to provider text");
         }
     }
