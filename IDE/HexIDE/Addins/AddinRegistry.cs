@@ -754,6 +754,12 @@ internal sealed class AddinRegistry : IAddinRegistry, IAddinLoader
         }
     }
 
+    internal string? PackageDirectoryOf(AddinOrigin owner)
+    {
+        lock (_serverTrustGate)
+            return PackageContext(owner)?.PackageDirectory;
+    }
+
     // The package an owner is: the one with its id, in any case, that wasn't refused at load. A refused row shares a loaded
     // package's id when it's a duplicate or reserved, and no package is a composed owner, the Basic provider: so another
     // package's state can't refuse an owner's launches, take out its registrations or carry its failures (#5597). Call
