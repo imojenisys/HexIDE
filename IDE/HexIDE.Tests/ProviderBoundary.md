@@ -9,12 +9,16 @@ cross-boundary `InternalsVisibleTo` grants. It never writes this file. Debug che
 removals; Release checks additions only because Desktop's automation server is Debug-only.
 `HexIDE.Browser` is classified but not built by this test project, so its DLL is omitted.
 
+The [#5896 brief](https://github.com/hexide-io/HexIDE/issues/5896) explicitly authorizes the Core-to-Standalone
+internals grant so `--check` shares the member-path resolver and reach gate without making them add-in API.
+
 | kind | from | to |
 |---|---|---|
 | assembly | HexIDE.Desktop | HexIDE.Runtime |
 | internals | HexIDE.Core | HexIDE.Runtime |
 | internals | HexIDE.Core | HexIDE.Runtime.Integration.Tests |
 | internals | HexIDE.Core | HexIDE.Runtime.Tests |
+| internals | HexIDE.Core | HexIDE.Standalone |
 | internals | HexIDE.Runtime | HexIDE.Integration.Tests |
 | internals | HexIDE.Runtime | HexIDE.Tests |
 | project | HexIDE.Desktop | HexIDE.Runtime |

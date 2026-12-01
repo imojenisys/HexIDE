@@ -7,6 +7,8 @@ using Avalonia;
 using HexIDE.Startup;
 using Avalonia.Media.Fonts;
 using HexIDE.IDE;
+using HexIDE.IO;
+using HexIDE.Projects;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 using Classic.CommonControls;
@@ -59,9 +61,12 @@ public class Program
     }
 
     private static int RunCheck(string projectPath)
+        => CheckMembers(projectPath, File.Exists, root => new DriveInfo(root).DriveType);
+
+    private static int CheckMembers(string projectPath, Func<string, bool> fileExists, Func<string, DriveType> driveType)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        if (!File.Exists(projectPath))
+        if (!fileExists(projectPath))
         {
             Console.WriteLine($"Error: file not found: {projectPath}");
             return 1;
@@ -81,17 +86,26 @@ public class Program
         var projectDefinition = new ProjectDefinition(serializedProject.ProjectType, serializedProject.Name ?? "Unnamed");
 
         // Forms
-        int formsOk = 0, formsFailed = 0, formsMissing = 0;
+        int formsOk = 0, formsFailed = 0, formsMissing = 0, formsRefused = 0;
         var unknownTypes = new Dictionary<string, int>();
         Console.WriteLine();
         Console.WriteLine($"Forms ({serializedProject.RelativeFormPaths.Count}):");
 
         foreach (var relativePath in serializedProject.RelativeFormPaths)
         {
-            var absolutePath = Path.Join(projectDir, SerializedProject.ToHostPath(relativePath));
+            var absolutePath = Vb6ProjectPaths.ResolveMemberPath(projectDir, relativePath);
             var fileName = SerializedProject.FileNameOf(relativePath);
 
-            if (!File.Exists(absolutePath))
+            if (absolutePath is not null
+                && (Vb6ProjectPaths.IsOtherNetworkDrive(absolutePath, projectDir, driveType)
+                    || !ProjectPathReach.MayOpen(relativePath, Path.GetFullPath(absolutePath), projectDir)))
+            {
+                Console.WriteLine($"  [REFUSED] {fileName}");
+                formsRefused++;
+                continue;
+            }
+
+            if (absolutePath is null || !fileExists(absolutePath))
             {
                 Console.WriteLine($"  [MISS] {fileName} (file not found)");
                 formsMissing++;
@@ -123,16 +137,25 @@ public class Program
         }
 
         // Modules
-        int modulesOk = 0, modulesMissing = 0;
+        int modulesOk = 0, modulesMissing = 0, modulesRefused = 0;
         Console.WriteLine();
         Console.WriteLine($"Modules ({serializedProject.RelativeModulePaths.Count}):");
 
         foreach (var (_, relativePath, _) in serializedProject.RelativeModulePaths)
         {
-            var absolutePath = Path.Join(projectDir, relativePath);
-            var fileName = Path.GetFileName(relativePath);
+            var absolutePath = Vb6ProjectPaths.ResolveMemberPath(projectDir, relativePath);
+            var fileName = SerializedProject.FileNameOf(relativePath);
 
-            if (!File.Exists(absolutePath))
+            if (absolutePath is not null
+                && (Vb6ProjectPaths.IsOtherNetworkDrive(absolutePath, projectDir, driveType)
+                    || !ProjectPathReach.MayOpen(relativePath, Path.GetFullPath(absolutePath), projectDir)))
+            {
+                Console.WriteLine($"  [REFUSED] {fileName}");
+                modulesRefused++;
+                continue;
+            }
+
+            if (absolutePath is null || !fileExists(absolutePath))
             {
                 Console.WriteLine($"  [MISS] {fileName} (file not found)");
                 modulesMissing++;
@@ -147,8 +170,8 @@ public class Program
         // Summary
         Console.WriteLine();
         Console.WriteLine("Summary:");
-        Console.WriteLine($"  Forms:   {formsOk} OK, {formsFailed} failed, {formsMissing} missing");
-        Console.WriteLine($"  Modules: {modulesOk} OK, {modulesMissing} missing");
+        Console.WriteLine($"  Forms:   {formsOk} OK, {formsFailed} failed, {formsMissing} missing, {formsRefused} refused");
+        Console.WriteLine($"  Modules: {modulesOk} OK, {modulesMissing} missing, {modulesRefused} refused");
 
         if (unknownTypes.Count > 0)
         {
@@ -156,7 +179,7 @@ public class Program
             Console.WriteLine($"  Unknown control types: {typeList}");
         }
 
-        var exitCode = (formsFailed > 0 || formsMissing > 0 || modulesMissing > 0) ? 1 : 0;
+        var exitCode = (formsFailed > 0 || formsMissing > 0 || modulesMissing > 0 || formsRefused > 0 || modulesRefused > 0) ? 1 : 0;
         Console.WriteLine($"Exit code: {exitCode}");
         return exitCode;
     }
