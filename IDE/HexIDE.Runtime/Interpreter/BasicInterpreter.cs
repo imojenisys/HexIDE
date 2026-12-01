@@ -1945,6 +1945,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         if (!instance.ClassDef.PrePass.Procedures.TryGetValue(name, out var proc))
             return;
+        Probe6034("entry", name);
         try
         {
             await RunProcedure(instance.ClassDef, proc, callArgs, instance.InstanceEnv, Vb6Value.NewObject(instance), isEntry: true);
@@ -1953,6 +1954,17 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             // A debugger reset (Stop) during this event handler — swallowed, as ExecuteSub does.
         }
+        finally
+        {
+            Probe6034("return", name);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Probe6034(string point, string name)
+    {
+        if (AppContext.GetData("HexIDE.MinesweeperStackProbe") is Action<string, string, int> sample)
+            sample(point, name, activationStack.Count);
     }
 
     /// <summary>VB6's compile error for a project with no startup form and no usable <c>Sub Main</c>.</summary>
@@ -2204,6 +2216,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 // call stack — matching VB6's Call Stack, which shows a re-entrant handler's frames above the
                 // suspended chain.
                 activationStack.Add(executor);
+                Probe6034("call", proc.Name);
                 executor.SetFrameDepth(activationStack.Count);   // captured per-frame depth (1 = outermost proc)
                 // Every Dim in the body, allocated BEFORE the body runs: in VB6 a Dim is a declaration, not
                 // an executable statement, so the local exists for the whole invocation. Reading one before
