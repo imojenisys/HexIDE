@@ -200,7 +200,7 @@ internal sealed class ProjectMakers
                     return;
                 withdrawing = true;
             }
-            // Never waits: the registry disposes this under its lock, from whatever thread disables the owner.
+            // Never waits. The thread that disables the owner may be one the UI thread is waiting on.
             Dispatcher.UIThread.Post(() => makers.Withdraw(this));
         }
     }
