@@ -176,7 +176,7 @@ public class DamagedFormPropertyTests
     [Theory]
     [InlineData("TabIndex = True\r\nTabIndex = False\r\n", "")]
     [InlineData("TabIndex = 1\r\nTabIndex = NaN\r\n", "TabIndex = 1\r\n")]
-    public void RefusedDuplicate_TabIndexDoesNotParticipateInTabOrder(string damaged, string clean)
+    public void RefusedDuplicate_TabIndex_JoinsTabOrderOnlyThroughAReadableLine(string damaged, string clean)
     {
         // The oracle measured the refused words on MousePointer as an Integer (#6135).
         FormDefinition WithSibling(string properties) =>
