@@ -554,6 +554,8 @@ nothing. What only the server process knows is:
   to nobody.
 - **Whether the wall-clock budget expired.** When it does, the previously published diagnostics are kept.
   On the wire that is an unchanged diagnostic set, which looks identical to a file nobody edited.
+  An abandoned parse runs on because ANTLR can't be stopped mid-parse. The document's next revision
+  waits for it within its own budget, so only one parse per document can run at a time (#6192).
 - **A document refused rather than analysed** — a ranged content change against a server advertising Full
   sync is refused and the document evicted. On the wire, an empty diagnostic array; indistinguishable from
   a file with nothing wrong.
