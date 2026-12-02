@@ -422,7 +422,18 @@ public class FormDeserializer
             // Known properties whose value could not be read, kept as raw lines below.
             var unparsedKnownNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var readableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string>? pendingDuplicateRecovery = null;
             var recoveredTabIndex = false;
+
+            void KeepUnreadableProperty(string name, bool isDuplicate)
+            {
+                // Kept as written, so a save puts it back rather than losing it: for example,
+                // an invalid system colour outside &H80000000 to &H80000018.
+                unparsedKnownNames.Add(name);
+                if (isDuplicate)
+                    form.MarkUnfaithfulToSave(UnfaithfulSaveCause.UnreadableDuplicateProperty,
+                        $"Property {name} in {serializedComponent.Name} has an unreadable duplicate value.");
+            }
 
             var assignments = serializedComponent.PropertyAssignments.Count > 0
                 ? serializedComponent.PropertyAssignments
@@ -540,16 +551,11 @@ public class FormDeserializer
                             || char.IsLetter(rawText[0]) && val is string text && !IsNonFiniteNumber(text)
                             || rawText[0] == '&' && (propertyType == typeof(float) || propertyType == typeof(double))))
                     {
-                        form.LoadedWithErrors = true;
+                        (pendingDuplicateRecovery ??= []).Add(serializedProperty.Key);
                         recoveredTabIndex |= propertyClass == VBProperties.TabIndexProperty;
                         return;
                     }
-                    // Kept as written, so a save puts it back rather than losing it: for example,
-                    // an invalid system colour outside &H80000000 to &H80000018.
-                    unparsedKnownNames.Add(serializedProperty.Key);
-                    if (isDuplicate)
-                        form.MarkUnfaithfulToSave(UnfaithfulSaveCause.UnreadableDuplicateProperty,
-                            $"Property {serializedProperty.Key} in {serializedComponent.Name} has an unreadable duplicate value.");
+                    KeepUnreadableProperty(serializedProperty.Key, isDuplicate);
                 }
                 // ParseValue reads True and False as integers, which could reach geometry or an enum.
                 if (refusedWord)
@@ -792,6 +798,19 @@ public class FormDeserializer
                 }
                 if (readSuccessfully)
                     readableNames.Add(serializedProperty.Key);
+            }
+
+            // A later line can supply the value. Without one, keep the hold until a missing
+            // property loads with VB6's value (#6147, #6152).
+            if (pendingDuplicateRecovery is not null)
+            {
+                foreach (var name in pendingDuplicateRecovery)
+                {
+                    if (readableNames.Contains(name))
+                        form.LoadedWithErrors = true;
+                    else
+                        KeepUnreadableProperty(name, isDuplicate: true);
+                }
             }
 
             // Style is known now even when it follows the record citations in the file.

@@ -153,28 +153,28 @@ public class DamagedFormPropertyTests
         Stable(form, name, readable);
     }
 
+    // VB6 supplies defaults for these sizes (oracle PRs #6135 and #6145). #4317 keeps the hold
+    // until HexIDE can supply the missing values (#6147 and #6152).
     [Theory]
-    [InlineData("ClientHeight", false)]
-    [InlineData("Height", true)]
-    public void AllUnreadableDuplicates_LoadAndSaveAsIfAbsent(string name, bool button)
+    [InlineData("ClientHeight = abc\r\nclientheight = xyz\r\n", false)]
+    [InlineData("Height = abc\r\nheight = xyz\r\n", true)]
+    [InlineData("TabIndex = True\r\nTabIndex = False\r\n", true)]
+    [InlineData("BackColor = NaN\r\nBackColor = Infinity\r\n", true)]
+    public void UnreadableDuplicate_WithoutReadableLine_RefusesSave(string properties, bool button)
     {
         var sink = new Sink();
-        var form = Load($"{name} = abc\r\n{name.ToLowerInvariant()} = xyz\r\n", button, sink);
-        var absent = Load("", button);
-        var index = button ? 1 : 0;
-        var component = form.Components[index];
+        var form = Load(properties, button, sink);
+        Held(form);
+        form.LoadedWithErrors.Should().BeFalse();
+        var lines = properties.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var component = form.Components[button ? 1 : 0];
         var componentName = button ? "Command1" : "Form1";
-        sink.Errors.Should().Equal($"Property {name} in {componentName} had an invalid value.",
-            $"Property {name.ToLowerInvariant()} in {componentName} had an invalid value.");
-        component.GetPropertyOrDefault(VBProperties.HeightProperty).Should()
-            .Be(absent.Components[index].GetPropertyOrDefault(VBProperties.HeightProperty));
-        form.LoadedWithErrors.Should().BeTrue();
-        form.UnfaithfulSaveCauses.Should().NotHaveFlag(UnfaithfulSaveCause.UnreadableDuplicateProperty);
-        Stable(form).Should().Be(Stable(absent));
+        component.UnknownRawProperties.SelectMany(property => property.Lines).Should().ContainInOrder(lines);
+        sink.Errors.Should().Equal(lines.Select(line =>
+            $"Property {line.Split('=')[0].TrimEnd()} in {componentName} had an invalid value."));
     }
 
     [Theory]
-    [InlineData("TabIndex = True\r\nTabIndex = False\r\n", "")]
     [InlineData("TabIndex = 1\r\nTabIndex = NaN\r\n", "TabIndex = 1\r\n")]
     public void RefusedDuplicate_TabIndex_JoinsTabOrderOnlyThroughAReadableLine(string damaged, string clean)
     {
