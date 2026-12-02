@@ -130,10 +130,22 @@ public class ProcedureAttributesDialogTests
             var content = dialog.GetVisualDescendants().OfType<UserControl>()
                 .Single(c => c.GetType().Name == "ProcedureAttributesView");
             var description = content.FindControl<TextBox>("DescriptionBox")!;
+            var ok = content.FindControl<Button>("OkButton")!;
+            var apply = content.FindControl<Button>("ApplyButton")!;
+            var refusal = ((StackPanel)description.GetVisualParent()!).Children.OfType<TextBlock>().Single();
             // Enter presses OK rather than typing a line break, which an attribute line can't hold (#6077).
             description.Focus().Should().BeTrue();
+            dialog.KeyTextInput("Café");
+            Pump();
+            ok.IsEnabled.Should().BeFalse();
+            apply.IsEnabled.Should().BeFalse();
+            refusal.Text.Should().Be("Description: line breaks, other control characters and characters outside ASCII aren't supported yet.");
+            description.SelectAll();
             dialog.KeyTextInput("Running total.");
             Pump();
+            refusal.Text.Should().BeEmpty();
+            ok.IsEnabled.Should().BeTrue();
+            apply.IsEnabled.Should().BeTrue();
             // No key release: OK closes the dialog on the press.
             dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Pump();
