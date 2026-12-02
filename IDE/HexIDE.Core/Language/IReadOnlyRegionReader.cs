@@ -17,6 +17,8 @@ namespace HexIDE.Language;
 /// </remarks>
 public interface IReadOnlyRegionReader
 {
+    internal bool UsesVbSyntax => false;
+
     /// <summary>The read-only regions of <paramref name="text"/>, in order, a header first when the text has one.</summary>
     /// <param name="text">The whole buffer.</param>
     /// <param name="prefixLength">The length of the header the buffer was composed with, or 0 when nothing was split off.</param>

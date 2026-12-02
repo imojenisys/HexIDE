@@ -44,7 +44,8 @@ public static class DocumentContent
         var reader = ProjectFormats.ReaderOf(document.Project);
         var prefix = document.Module is { } module ? format.CodePrefix(module) : format.CodePrefix(document.Form!);
         var text = prefix + (document.Module?.Code ?? document.Form!.Code);
-        return new CodeWindowText(text, prefix.Length, reader.Regions(text, prefix.Length));
+        return new CodeWindowText(text, prefix.Length, reader.Regions(text, prefix.Length))
+            { UsesVbSyntax = reader.UsesVbSyntax };
     }
 
     /// <summary>

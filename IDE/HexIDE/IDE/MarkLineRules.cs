@@ -74,15 +74,26 @@ public static class MarkLineRules
 
         var readOnly = lines.Where(l => !held.Contains(l) && text.IsReadOnlyLine(l - first + 1))
             .Distinct().Order().ToList();
-        if (readOnly.Count == 0)
+        if (readOnly.Count > 0)
+        {
+            var header = text.HeaderLineCount;
+            // "line" is what Run To Cursor and Set Next Statement ask for, and "no line can go there" says nothing.
+            var consequence = what == "line" ? "execution can't be sent there" : $"no {what} can go there";
+            return $"{Listed(readOnly)} {IsAre(readOnly)} read-only text in {display}, which only the IDE changes, so {consequence}" +
+                   $"{(header == 0 ? "" : $"; its code starts at {first + header}, {Counting}")}. " +
+                   "Nothing was changed.";
+        }
+
+        if (what != "breakpoint")
             return null;
 
-        var header = text.HeaderLineCount;
-        // "line" is what Run To Cursor and Set Next Statement ask for, and "no line can go there" says nothing.
-        var consequence = what == "line" ? "execution can't be sent there" : $"no {what} can go there";
-        return $"{Listed(readOnly)} {IsAre(readOnly)} read-only text in {display}, which only the IDE changes, so {consequence}" +
-               $"{(header == 0 ? "" : $"; its code starts at {first + header}, {Counting}")}. " +
-               "Nothing was changed.";
+        var dimLines = lines.Where(l => !held.Contains(l) && text.IsProcedureDimLine(l - first + 1))
+            .Distinct().Order().ToList();
+        if (dimLines.Count == 0)
+            return null;
+
+        var declaration = dimLines.Count == 1 ? "a Dim declaration" : "Dim declarations";
+        return $"{Listed(dimLines)} {IsAre(dimLines)} {declaration} in {display}, so no breakpoint can go there. Nothing was changed.";
     }
 
     /// <summary>

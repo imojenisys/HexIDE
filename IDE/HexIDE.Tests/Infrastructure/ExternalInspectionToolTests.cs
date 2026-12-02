@@ -12,6 +12,50 @@ namespace HexIDE.Tests.Infrastructure;
 public class ExternalInspectionToolTests : CompositionTestBase
 {
     [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SetBreakpointsRefusesANewLocalDimButKeepsAnExternalOneAlreadyHeld(bool held)
+    {
+        var composition = Composition;
+        var external = composition.ExternalDebugger;
+        var directory = Directory.CreateTempSubdirectory("hexide-dim-tools-");
+        var project = TestHelpers.CreateProjectWithModule("P", "Callee");
+        var module = project.Modules[0];
+        module.AbsolutePath = Path.Combine(directory.FullName, "Callee.bas");
+        module.UpdateCode("Sub Example()\r\n    Dim x As Long\r\n    x = 1\r\nEnd Sub\r\n");
+        var document = DocumentIdentity.For(module);
+        var line = DocumentContent.TextOf(document, null).HeaderLineCount + 2;
+        var projects = Substitute.For<IProjectManager>();
+        projects.LoadedProjects.Returns([project]);
+        using var context = new IdeContext(projects, Substitute.For<IDocumentDockService>(), Substitute.For<ILspClient>(),
+            null!, composition.ProjectRunnerService, null!, null!, null!, composition.BreakpointService,
+            composition.DebugController, composition.Root, null!, null!, null!, null!, composition.Capture, null!,
+            composition.LocalizationService, null!);
+        var tools = new HexIdeTools(context);
+        var run = external.StartAsync(await ExternalDebugServiceTests.Configuration(directory.FullName, "breakpoints"));
+        try
+        {
+            await ExternalDebugServiceTests.WaitFor(external, () => external.CanEditBreakpoints);
+            var uri = DocumentWireName.For(document);
+            var existing = held ? line : line + 1;
+            await external.ReplaceBreakpointsAsync(uri, [existing], null);
+
+            var reply = await tools.SetBreakpointsAsync(module.Name, [line]);
+
+            reply.Success.Should().Be(held);
+            if (!held)
+                reply.Error.Should().Contain("Dim declaration").And.EndWith("Nothing was changed.");
+            external.GetBreakpoints(uri).Select(point => point.RequestedLine).Should().Equal(existing);
+        }
+        finally
+        {
+            await external.StopAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaTheory]
     [InlineData("stack", false)]
     [InlineData("stack", true)]
     [InlineData("locals", false)]

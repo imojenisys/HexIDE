@@ -300,15 +300,71 @@ public static class ReadOnlyRegions
     /// <summary>Whether a logical line opens or closes a procedure body.</summary>
     public static (bool Opens, bool Closes) ProcedureBoundary(string text, int start, int end)
     {
-        ReadDeclarations(text, start, end, out var opens);
-        var tokens = TokensOf(text, start, end);
-        var closes = false;
-        for (var i = 0; i + 1 < tokens.Count; i++)
-            if ((i == 0 || tokens[i - 1].Kind == TokenKind.Colon)
-                && IsWord(text, tokens, i, tokens.Count, "End")
-                && IsWord(text, tokens, i + 1, tokens.Count, "Sub", "Function", "Property"))
-                closes = true;
+        var (opens, closes, _) = ReadProcedureBoundary(text, TokensOf(text, start, end));
         return (opens, closes);
+    }
+
+    private static (bool Opens, bool Closes, bool? InBody) ReadProcedureBoundary(string text, List<Token> tokens)
+    {
+        var opens = false;
+        var closes = false;
+        bool? inBody = null;
+        var from = 0;
+        while (from < tokens.Count)
+        {
+            var to = StatementEnd(tokens, from);
+            if (ReadStatement(text, tokens, from, to, names: null, accessors: null))
+            {
+                opens = true;
+                inBody = true;
+            }
+            else if (IsWord(text, tokens, from, to, "End")
+                && IsWord(text, tokens, from + 1, to, "Sub", "Function", "Property"))
+            {
+                closes = true;
+                inBody = false;
+            }
+            from = to + 1;
+        }
+        return (opens, closes, inBody);
+    }
+
+    internal static bool IsProcedureDimLine(string text, int codeStart, int line)
+    {
+        var lines = LinesOf(text);
+        if (line < 1 || line > lines.Count || lines[line - 1].Start < codeStart)
+            return false;
+
+        var logical = LogicalLinesOf(text, lines, lines.FindIndex(candidate => candidate.Start >= codeStart));
+        var index = logical.FindIndex(candidate => candidate.Last >= line - 1);
+        var tokens = TokensOn(logical[index]);
+        if (tokens.Count < 2 || tokens[1].Kind != TokenKind.Word
+            || !IsWord(text, tokens, 0, tokens.Count, "Dim")
+            || (tokens[0].Start > 0 && text[tokens[0].Start - 1] == '['))
+            return false;
+
+        var depth = 0;
+        var separated = false;
+        foreach (var token in tokens)
+        {
+            if (token.Kind == TokenKind.Colon && depth == 0)
+                separated = true;
+            else if (separated)
+                return false;
+            depth += token.Kind switch { TokenKind.Open => 1, TokenKind.Close => -1, _ => 0 };
+        }
+
+        // The last boundary before the declaration determines whether it is local, even if a logical line
+        // contains both an End and the next procedure's header.
+        for (var previous = index - 1; previous >= 0; previous--)
+        {
+            if (ReadProcedureBoundary(text, TokensOn(logical[previous])).InBody is { } inBody)
+                return inBody;
+        }
+        return false;
+
+        List<Token> TokensOn(LogicalLine logicalLine) =>
+            TokensOf(text, lines[logicalLine.First].Start, lines[logicalLine.Last].ContentEnd);
     }
 
     /// <summary>The first comment's offset on a declaration, or <paramref name="end"/> when it has none.</summary>
@@ -685,13 +741,18 @@ public static class ReadOnlyRegions
         var from = 0;
         while (from < tokens.Count)
         {
-            var to = from;
-            while (to < tokens.Count && tokens[to].Kind != TokenKind.Colon)
-                to++;
+            var to = StatementEnd(tokens, from);
             opensBody |= ReadStatement(text, tokens, from, to, names, accessors);
             from = to + 1;
         }
         return names;
+    }
+
+    private static int StatementEnd(List<Token> tokens, int from)
+    {
+        while (from < tokens.Count && tokens[from].Kind != TokenKind.Colon)
+            from++;
+        return from;
     }
 
     /// <summary>
@@ -699,7 +760,7 @@ public static class ReadOnlyRegions
     /// <paramref name="names"/>, and to <paramref name="accessors"/> when given what each declares of a property;
     /// true when it opens a procedure's body.
     /// </summary>
-    private static bool ReadStatement(string text, List<Token> tokens, int t, int end, List<DeclaredName> names,
+    private static bool ReadStatement(string text, List<Token> tokens, int t, int end, List<DeclaredName>? names,
         List<PropertyAccessor?>? accessors)
     {
         var modified = false;
@@ -780,7 +841,7 @@ public static class ReadOnlyRegions
 
         void AddName(int at, DeclarationKind kind, PropertyAccessor? accessor = null)
         {
-            if (at < end && tokens[at].Kind == TokenKind.Word)
+            if (names is not null && at < end && tokens[at].Kind == TokenKind.Word)
             {
                 names.Add(new DeclaredName(text.Substring(tokens[at].Start, tokens[at].Length), tokens[at].Start, kind));
                 accessors?.Add(accessor);

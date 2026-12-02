@@ -11,6 +11,8 @@ namespace HexIDE.Runtime.Serialization;
 /// </summary>
 public sealed class Vb6ReadOnlyRegionReader : IReadOnlyRegionReader
 {
+    bool IReadOnlyRegionReader.UsesVbSyntax => true;
+
     /// <inheritdoc/>
     public IReadOnlyList<TextRegion> Regions(string text, int prefixLength) => ReadOnlyRegions.Of(text, prefixLength);
 

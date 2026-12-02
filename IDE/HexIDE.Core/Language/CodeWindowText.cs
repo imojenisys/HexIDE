@@ -59,4 +59,10 @@ public readonly record struct CodeWindowText(string Text, int PrefixLength, IRea
     /// may be set: such a line never executes, and a folded header is one visible line standing for many.
     /// </summary>
     public bool IsReadOnlyLine(int line) => ReadOnlyRegions.IsReadOnlyLine(Text, Regions, line);
+
+    internal bool UsesVbSyntax { get; init; }
+
+    /// <summary>Whether the 1-based line belongs to a standalone Dim declaration in a VB procedure body.</summary>
+    internal bool IsProcedureDimLine(int line) =>
+        UsesVbSyntax && ReadOnlyRegions.IsProcedureDimLine(Text, LeadingRegion?.End ?? 0, line);
 }

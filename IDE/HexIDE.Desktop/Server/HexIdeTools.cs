@@ -2216,7 +2216,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     }
 
     [McpServerTool(Name = "set_breakpoints")]
-    [Description("Replaces all breakpoints for a form or module with the supplied 1-based line numbers, counted from the top of the file with its header included (a form's designer block, a class's header and the Attribute lines), as the code window numbers them. Named by its own VB6 name in any loaded project (case does not matter); pass `project` to say which when a group holds two of one name. Pass an empty array to clear them. Optional `conditions` maps line numbers to expressions, e.g. {\"6\":\"i = 3\"} with lines [6]. Omitted keys keep existing conditions; explicit blank expressions clear them. Conditions are VB expressions evaluated in the line's procedure each time it is reached, pausing when True. A condition key absent from lines is refused with nothing changed. A line the document does not have is refused, and so is a new breakpoint on a line of the header or of a member's Attribute lines, which never run; then nothing is changed, and the reply says where the code starts. Takes effect immediately if that project is the one running. The note names conditions set or cleared and reports what the document holds afterwards, and 'project' and 'document' name it as the IDE spells them. In an external debug session it edits the session's breakpoints as the editor does, and the note reports what the adapter verified, moved or refused; condition syntax is the adapter's, and conditions it doesn't support are reported.")]
+    [Description("Replaces all breakpoints for a form or module with the supplied 1-based line numbers, counted from the top of the file with its header included (a form's designer block, a class's header and the Attribute lines), as the code window numbers them. Named by its own VB6 name in any loaded project (case does not matter); pass `project` to say which when a group holds two of one name. Pass an empty array to clear them. Optional `conditions` maps line numbers to expressions, e.g. {\"6\":\"i = 3\"} with lines [6]. Omitted keys keep existing conditions; explicit blank expressions clear them. Conditions are VB expressions evaluated in the line's procedure each time it is reached, pausing when True. A condition key absent from lines is refused with nothing changed. A line the document does not have is refused, and so is a new breakpoint on a line of the header or of a member's Attribute lines, which never run; then nothing is changed, and the reply says where the code starts. A new breakpoint on a standalone local Dim declaration is also refused. Takes effect immediately if that project is the one running. The note names conditions set or cleared and reports what the document holds afterwards, and 'project' and 'document' name it as the IDE spells them. In an external debug session it edits the session's breakpoints as the editor does, and the note reports what the adapter verified, moved or refused; condition syntax is the adapter's, and conditions it doesn't support are reported.")]
     public async Task<MutateResult> SetBreakpointsAsync(string name, int[] lines, string? project = null,
         [Description("Optional map from breakpoint line number to condition expression; keys must also appear in lines. Omitted keys keep old conditions; explicit blank expressions clear them.")] Dictionary<int, string>? conditions = null,
         CancellationToken ct = default)
@@ -2227,7 +2227,11 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             if (lookup.Document is not { } document)
                 return new MutateResult(false, lookup.Error);
 
-            if (OutsideDocument(document, lines, first: 1, "breakpoint", ctx.BreakpointService.GetBreakpoints(document)) is { } outside)
+            var external = ctx.RootViewModel.ExternalDebugger;
+            var heldBefore = external?.IsActive == true && document.AbsolutePath is not null
+                ? external.GetBreakpoints(DocumentWireName.For(document)).Select(point => point.RequestedLine).ToArray()
+                : ctx.BreakpointService.GetBreakpoints(document);
+            if (OutsideDocument(document, lines, first: 1, "breakpoint", heldBefore) is { } outside)
                 return Naming(new MutateResult(false, outside, ctx.ProjectRunnerService.CodeEditNote()?.TrimStart()), document);
 
             if (conditions is not null)
@@ -2238,7 +2242,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
                         $"Condition line(s) {string.Join(", ", missing)}: not a breakpoint in lines. Nothing changed."), document);
             }
 
-            if (ctx.RootViewModel.ExternalDebugger is { IsActive: true } external)
+            if (external?.IsActive == true)
             {
                 if (document.AbsolutePath is null)
                     return Naming(new MutateResult(false, "The document must be saved before setting external breakpoints."), document);

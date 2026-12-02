@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using HexIDE.Bookmarks;
+using HexIDE.Conversations;
+using HexIDE.Debugging;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
@@ -44,10 +46,11 @@ public class CodeEditorViewModelTests : IDisposable
             .Returns(Substitute.For<IDisposable>());
     }
 
-    private CodeEditorViewModel CreateSut(ILanguageEditing? editing = null)
+    private CodeEditorViewModel CreateSut(ILanguageEditing? editing = null,
+        IBreakpointService? breakpoints = null, ExternalDebugService? externalDebugger = null)
     {
         _sut = new CodeEditorViewModel(
-            _windowManager, _editorService, _projectService, _eventBus, _lspClient, _settingsService, _statusBarService, _bookmarkService, _breakpointService, _debugController, _runScope, _localization, recentEditHistory: recentEdits, languageEditing: editing);
+            _windowManager, _editorService, _projectService, _eventBus, _lspClient, _settingsService, _statusBarService, _bookmarkService, breakpoints ?? _breakpointService, _debugController, _runScope, _localization, externalDebugger, recentEditHistory: recentEdits, languageEditing: editing);
         return _sut;
     }
 
@@ -634,6 +637,91 @@ public class CodeEditorViewModelTests : IDisposable
         module.Code.Should().EndWith("' retained");
         await _lspClient.DidNotReceive().CloseDocumentAsync(uri, Arg.Any<CancellationToken>());
         ProjectLspDocument.Reopened(_lspClient, vm.Identity); // release the test's project holder
+    }
+
+    private const string BreakpointNotAllowed = "Breakpoint not allowed on this line";
+    private const string BreakpointProbe = "Private Sub Example()\r\n    Dim x As Long\r\n    ReDim a(2)\r\n    x = 1\r\nEnd Sub\r\n";
+
+    // F9 on a local Dim was refused in VB6 SP6. See a-breakpoint-on-a-procedures-end-line-or-its-header.md (#5296).
+    [AvaloniaFact]
+    public async Task ToggleBreakpointRefusesLocalDimWithOneMessage()
+    {
+        var store = new BreakpointService();
+        var vm = CreateSut(breakpoints: store).Initialize(TestHelpers.CreateModule());
+        vm.Document.Insert(vm.Document.TextLength, BreakpointProbe);
+        var line = vm.CodeWindowText.HeaderLineCount + 2;
+        _localization.GetString("Str.CodeEditor.Msg.BreakpointNotAllowed").Returns(BreakpointNotAllowed);
+
+        vm.ToggleBreakpoint(line).Should().BeFalse();
+
+        store.GetBreakpoints(vm.Identity).Should().BeEmpty();
+        await _windowManager.Received(1).MessageBox(BreakpointNotAllowed, null, MessageBoxButtons.Ok);
+        _windowManager.ReceivedCalls().Should().ContainSingle(call => call.GetMethodInfo().Name == nameof(IWindowManager.MessageBox));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task ToggleBreakpointStillMarksExecutableLines(int bodyLine)
+    {
+        var module = TestHelpers.CreateModule();
+        module.UpdateCode(BreakpointProbe);
+        var store = new BreakpointService();
+        var vm = CreateSut(breakpoints: store).Initialize(module);
+        var line = vm.CodeWindowText.HeaderLineCount + bodyLine;
+
+        vm.ToggleBreakpoint(line).Should().BeTrue();
+
+        store.GetBreakpoints(vm.Identity).Should().Equal(line);
+        await _windowManager.DidNotReceiveWithAnyArgs().MessageBox(default!);
+    }
+
+    [AvaloniaFact]
+    public async Task ToggleBreakpointStillRemovesABreakpointHeldOnDim()
+    {
+        var module = TestHelpers.CreateModule();
+        module.UpdateCode(BreakpointProbe);
+        var store = new BreakpointService();
+        var vm = CreateSut(breakpoints: store).Initialize(module);
+        var line = vm.CodeWindowText.HeaderLineCount + 2;
+        store.Toggle(vm.Identity, line);
+
+        vm.ToggleBreakpoint(line).Should().BeTrue();
+
+        store.GetBreakpoints(vm.Identity).Should().BeEmpty();
+        await _windowManager.DidNotReceiveWithAnyArgs().MessageBox(default!);
+    }
+
+    [AvaloniaFact]
+    public async Task ToggleBreakpointRefusesLocalDimBeforeTheExternalDebugger()
+    {
+        var directory = Directory.CreateTempSubdirectory("hexide-breakpoint-");
+        await using var log = new ConversationLog(armEveryConnection: true);
+        var external = new ExternalDebugService(log);
+        var run = external.StartAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory.FullName, "breakpoints"));
+        try
+        {
+            await DebugAdapter.ExternalDebugServiceTests.WaitFor(external, () => external.CanEditBreakpoints);
+            var module = TestHelpers.CreateModule();
+            module.AbsolutePath = Path.Combine(directory.FullName, "Module1.bas");
+            module.UpdateCode(BreakpointProbe);
+            var vm = CreateSut(externalDebugger: external).Initialize(module);
+            var line = vm.CodeWindowText.HeaderLineCount + 2;
+            _localization.GetString("Str.CodeEditor.Msg.BreakpointNotAllowed").Returns(BreakpointNotAllowed);
+
+            vm.ToggleBreakpoint(line).Should().BeFalse();
+
+            external.GetBreakpoints(vm.GetDocumentUriPublic()).Should().BeEmpty();
+            await log.DrainAsync();
+            log.Snapshot().Should().NotContain(entry => entry.Method == "setBreakpoints");
+            await _windowManager.Received(1).MessageBox(BreakpointNotAllowed, null, MessageBoxButtons.Ok);
+        }
+        finally
+        {
+            await external.StopAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            directory.Delete(true);
+        }
     }
 
     [AvaloniaTheory]

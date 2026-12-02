@@ -95,6 +95,48 @@ public class MarkLineRulesTests
         MarkLineRules.Refusal(Form, "P/frmOrders", [3, 12], held: [3], first: 1, "breakpoint").Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("breakpoint", false, "3 is a Dim declaration in P/Module1, so no breakpoint can go there. Nothing was changed.")]
+    [InlineData("breakpoint", true, null)]
+    [InlineData("bookmark", false, null)]
+    [InlineData("line", false, null)]
+    public void ALocalDimLineRefusesOnlyANewBreakpoint(string what, bool held, string? expected)
+    {
+        var text = ModuleText("Private Sub Example()\r\n    Dim x As Long\r\nEnd Sub");
+
+        MarkLineRules.Refusal(text, "P/Module1", [3], held ? [3] : [], first: 1, what).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("Sub Example()\n    dIm x As Long ' comment: x = 1\nEnd Sub", 2, true)]
+    [InlineData("Sub Example()\n    Dim x As _\n        Long\nEnd Sub", 2, true)]
+    [InlineData("Sub Example()\n    Dim x As _\n        Long\nEnd Sub", 3, true)]
+    [InlineData("Sub Example()\n    Dim x As Long _\n        : x = 1\nEnd Sub", 2, false)]
+    [InlineData("Sub Example()\n    Dim x As Long: x = 1\nEnd Sub", 2, false)]
+    [InlineData("Sub Example()\n    Static x As Long\nEnd Sub", 2, false)]
+    [InlineData("Sub Example()\n    Const x As Long = 1\nEnd Sub", 2, false)]
+    [InlineData("Dim x As Long\nSub Example()\nEnd Sub", 1, false)]
+    [InlineData("Sub Example()\nEnd Sub\nDim x As Long", 3, false)]
+    [InlineData("Private x As Long\nPublic y As Long", 1, false)]
+    [InlineData("Private x As Long\nPublic y As Long", 2, false)]
+    [InlineData("Private Declare Sub Api Lib \"example\" ()\nDim x As Long", 2, false)]
+    [InlineData("Property Get Example() As Long\n    Dim x As Long\nEnd Property", 2, true)]
+    [InlineData("Sub Example()\n    [Dim] = 1\nEnd Sub", 2, false)]
+    public void OnlyAStandaloneLocalDimIsRefused(string code, int bodyLine, bool refused)
+    {
+        var text = ModuleText(code.ReplaceLineEndings("\n"));
+        var refusal = MarkLineRules.Refusal(text, "P/Module1", [text.HeaderLineCount + bodyLine], [], first: 1, "breakpoint");
+
+        (refusal is not null).Should().Be(refused);
+    }
+
+    private static CodeWindowText ModuleText(string code)
+    {
+        var module = TestHelpers.CreateModule();
+        module.UpdateCode(code);
+        return DocumentContent.TextOf(DocumentIdentity.For(module), null);
+    }
+
     [Fact]
     public void ADocumentWithNoHeaderDoesNotTalkAboutOne()
     {

@@ -777,7 +777,7 @@ public class ProjectFileFormatSeamTests : CompositionTestBase
     {
         var project = Under(StandInForms.CreateProjectWithForm("P"));
         var form = project.Forms.Single();
-        form.UpdateCode("title\r\nplain\r\nsealed\r\nlast\r\n");
+        form.UpdateCode("title\r\nplain\r\nsealed\r\nlast\r\nSub Example()\r\n    Dim x As Long\r\nEnd Sub\r\n");
         _projects.LoadedProjects.Returns([project]);
         using var editor = Window();
         editor.Initialize(form);
@@ -793,8 +793,8 @@ public class ProjectFileFormatSeamTests : CompositionTestBase
         (await tools.GetFileContentAsync(form.Name)).Content.Should().Be(_format.CodePrefix(form) + form.Code);
         (await tools.SetBreakpointsAsync(form.Name, [1])).Error.Should().Contain("code starts at 3");
         (await tools.SetBreakpointsAsync(form.Name, [4])).Success.Should().BeFalse();
-        (await tools.SetBreakpointsAsync(form.Name, [3, 5])).Success.Should().BeTrue();
-        breakpoints.GetBreakpoints(DocumentIdentity.For(form)).Should().Equal(3, 5);
+        (await tools.SetBreakpointsAsync(form.Name, [3, 5, 7])).Success.Should().BeTrue();
+        breakpoints.GetBreakpoints(DocumentIdentity.For(form)).Should().Equal(3, 5, 7);
     }
 
     [AvaloniaTheory]

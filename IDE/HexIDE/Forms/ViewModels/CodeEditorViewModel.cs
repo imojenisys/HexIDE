@@ -748,7 +748,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     // Mark admission must still see a member attribute line while typing owns it (#3871).
     public CodeWindowText CodeWindowText => new(Document.Text, bufferPrefix.Length,
         typedLine is null ? ReadOnlyRegionsNow
-            : RegionReader.Regions(Document.Text, bufferPrefix.Length, PrefixIsEntireHeader));
+            : RegionReader.Regions(Document.Text, bufferPrefix.Length, PrefixIsEntireHeader))
+        { UsesVbSyntax = RegionReader.UsesVbSyntax };
 
     /// <summary>
     /// True once the developer has expanded the header's fold in this window, and false again once they fold
@@ -786,20 +787,31 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     /// drops one (task 3.17), but an edit or a reload can still leave one there, because a breakpoint is a bare
     /// line number: text that moves under it, or a marked line that becomes part of the header or of a member's
     /// attribute run, puts it on a read-only line (debugger-vb6-divergences.md, D24).
+    /// A standalone local Dim also refuses a new breakpoint with a message box (#5296).
     /// </remarks>
     public bool ToggleBreakpoint(int line)
     {
+        if (!HasBreakpoint(line) && RefuseBreakpointOn(line))
+            return false;
         if (ExternalDebugger?.IsActive == true)
         {
-            if (!ExternalDebugger.GetBreakpoints(GetDocumentUriPublic()).Any(row => row.RequestedLine == line) && RefuseMarkOn(line))
-                return false;
             if (ExternalDebugger.ToggleBreakpoint(GetDocumentUriPublic(), line)) return true;
             statusBarService.SetTemporaryMessage(localization.GetString("Str.Debug.External.Unsupported"), TimeSpan.FromSeconds(6));
             return false;
         }
-        if (!breakpointService.IsBreakpoint(Identity, line) && RefuseMarkOn(line))
-            return false;
         breakpointService.Toggle(Identity, line);
+        return true;
+    }
+
+    private bool RefuseBreakpointOn(int line)
+    {
+        if (RefuseMarkOn(line))
+            return true;
+        if (!CodeWindowText.IsProcedureDimLine(line))
+            return false;
+
+        windowManager.MessageBox(localization.GetString("Str.CodeEditor.Msg.BreakpointNotAllowed"),
+            buttons: MessageBoxButtons.Ok).ListenErrors();
         return true;
     }
 
