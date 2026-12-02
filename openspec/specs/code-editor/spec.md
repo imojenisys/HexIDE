@@ -963,6 +963,44 @@ records the Selected Text and Current Project sequences covered by the requireme
 - **THEN** the selection and original search start remain unchanged
 - **AND** another press at the same place asks again
 
+### Requirement: Replace All in a module or procedure SHALL ask before wrapping
+In Current Module and Current Procedure, Replace All SHALL replace from the caret or the selection's
+start (Down) or end (Up) to the scope edge. It SHALL then use Find Next's Yes/No prompt, even after
+covering the whole scope. Yes SHALL replace matches starting before (Down) or ending after (Up) the
+original start. No SHALL keep the first pass. Both passes SHALL form one undo step. Replace All SHALL
+end the search.
+
+#### Scenario: Replace All continues from the beginning
+- **GIVEN** a Down Replace All for `ab` with `X` begins at the second `ab` in `abab`
+- **WHEN** the developer answers Yes to the wrap prompt
+- **THEN** the text becomes `XX`
+- **AND** Replace reports "The specified region has been searched. 2 replacements were made."
+
+#### Scenario: Replace All declines to continue from the beginning
+- **GIVEN** a Down Replace All for `ab` with `X` begins at the second `ab` in `abab`
+- **WHEN** the developer answers No to the wrap prompt
+- **THEN** the text becomes `abX`
+- **AND** Replace reports "The specified region has been searched. 1 replacement was made."
+
+#### Scenario: Replace All asks after replacing from the start of the module
+- **GIVEN** a Down Replace All for `ab` with `X` begins at the module's start and finds `abab`
+- **WHEN** the developer answers No to the wrap prompt
+- **THEN** the text becomes `XX`
+- **AND** Replace reports "The specified region has been searched. 2 replacements were made."
+
+#### Scenario: Replace All finds no writable matches in scope
+- **WHEN** the scope contains no writable matches
+- **THEN** Replace gives the existing not-found or read-only-text message without a wrap prompt
+
+#### Scenario: Replace All reports the result
+- **WHEN** Replace All makes one or more replacements
+- **THEN** it reports the total with singular wording for one and plural wording for multiple
+- **AND** it uses the Replace title, OK and the Information icon
+- **AND** it retains the existing skipped-count message when matches were left in read-only text
+
+The measured module results are recorded in the
+[Find Next oracle](../../../docs/vb6-fidelity-oracle/find-next-where-the-next-search-starts.md#replace).
+
 ### Requirement: Selected Text and multi-document searches SHALL stop where they began without asking
 Selected Text SHALL search once from the selection's start (Down) or end (Up), regardless of the
 caret. In Current Project, All Open Documents and All Projects, Find SHALL search from the caret,
