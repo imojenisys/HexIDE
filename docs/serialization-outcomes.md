@@ -42,7 +42,7 @@ shortcuts) is the canonical example: the form still opens perfectly in HexIDE.
 |---|---|---|
 | A control at level 25 below a `VB.Form`, `VB.UserControl`, `VB.PropertyPage` or `VB.MDIForm` | Drops that control and its entire subtree before TabStrip validation or recursive loading. Logs `Line N: Maximum nesting level for controls exceeded with Name.` once per dropped control, in file order, at its first child's `Begin` or its own `End` after its properties. Level 24 loads without nesting errors. | All four roots require a new file, preserving the original bytes and modification time. The binary save gate counts citations from the controls that will be written. For an MDIForm, that includes dropped controls because the writer uses its original designer header (#5313). |
 | A control's negative Width or Height | Reads 0, with `Line N: Property Width/Height in Control could not be set.` at the control's Begin line; the designer remains editable and F5 runs | Save, Save Project and Save Project Group ask for a new form path. Cancellation writes nothing; noninteractive in-place writes refuse. After Save As, normal saves resume. The original bytes and modification time stay unchanged. |
-| A readable property followed in the same component by an unreadable duplicate matching #4317's refusal shapes | Keeps the readable value and logs the existing invalid-value error; the form remains editable | Requires Save As, writing one line with the model's value and leaving the source bytes and modification time unchanged. |
+| A repeated modelled property with an unreadable line matching #4317's refusal shapes | Logs each refused line and keeps the last readable value, or the value the property would have with no line at all. The form remains editable. | Requires Save As. Writes the readable value, or what the writer would emit for an absent property, and leaves the source bytes and modification time unchanged. |
 
 Measured in VB6 SP6's IDE: [oracle PR #4350](https://github.com/hexide-io/HexIDE/pull/4350),
 recorded in [#4179's revised decision](https://github.com/hexide-io/HexIDE/issues/4179).
@@ -65,15 +65,24 @@ dropping controls, pending a VB6 TabStrip measurement. [#6016](https://github.co
 [oracle PR #6082](https://github.com/hexide-io/HexIDE/pull/6082).
 
 Duplicate recovery follows [#4096's IDE measurement](https://github.com/hexide-io/HexIDE/issues/4096#issuecomment-6915523429)
-and [#4317's scoped decision](https://github.com/hexide-io/HexIDE/issues/4317), using the refused-text
-measurements in [oracle PR #4987](https://github.com/hexide-io/HexIDE/pull/4987). On non-string properties,
-quoted values and letter-leading text returned unrecognised by the parser qualify; on Single/Double
-properties, ampersand-leading text also qualifies. Extending the measured words to other unrecognised
-words and applying recovery across properties are reasoned generalisations, not further measurements.
-Recognised numeric words (`True`, `False`, `Infinity`, `NaN`), other unreadable shapes and values VB6
-accepts but HexIDE cannot read retain the read-only hold. A bad line before any readable one and
-all-unreadable duplicates remain held too. Later readable lines still win. Client-size pixel snapping
-is unchanged: HexIDE writes the model's 2000 twips where VB6 saved 1995.
+and [#4317's scoped decision](https://github.com/hexide-io/HexIDE/issues/4317). The IDE measurements cover
+a refused line before a readable one, a refused line after a readable one, and duplicates with every
+line refused. The loader skips each qualifying line and leaves the property unset if none can be read.
+[Oracle PR #6135](https://github.com/hexide-io/HexIDE/pull/6135),
+[Save As measurements in oracle PR #6145](https://github.com/hexide-io/HexIDE/pull/6145).
+
+Quoted values and unrecognised letter-leading text qualify on properties other than String and Boolean.
+Single and Double properties also recover ampersand-leading text. The refused words `True`, `False`,
+`NaN` and `Infinity` qualify without regard to case on properties other than String and Boolean.
+Extending the measured words to other unrecognised words and applying recovery across properties are
+reasoned generalisations. String and Boolean properties retain their existing handling. Other unreadable
+duplicates retain the read-only hold, including values VB6 accepts that HexIDE cannot read.
+[Refused-text measurements in oracle PR #4987](https://github.com/hexide-io/HexIDE/pull/4987),
+[oracle PR #6135](https://github.com/hexide-io/HexIDE/pull/6135).
+
+HexIDE continues to save the model's 2000 twips where VB6 snapped the client height to 1995. When every
+`ClientHeight` line is refused, VB6 also takes the default `ClientLeft`, `ClientTop` and `ClientWidth`.
+That behaviour is tracked in [#6147](https://github.com/hexide-io/HexIDE/issues/6147).
 
 ## Designer files declared as code modules
 
