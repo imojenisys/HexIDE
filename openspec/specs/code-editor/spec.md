@@ -682,9 +682,11 @@ Stubs for events offered by the root SHALL use that Object box entry as their pr
 
 In a `VB.Form` code window, choosing the form or a VB-library control in the Object box SHALL open the first
 existing handler by event name, ignoring case, or write the designer double-click event's stub if there is no
-handler. The Procedure box SHALL select that event. [VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/the-procedure-a-designer-double-click-writes-for-each-control.md#what-choosing-an-object-in-the-code-windows-object-box-writes-2026-12-03-6261-design-time-ide-sp6).
+handler. The Procedure box SHALL select that event. A menu SHALL offer `Click` as its sole event and the Object box
+SHALL open or write that handler (#6284).
 
 #### Scenario: A Frame has no handler
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/the-procedure-a-designer-double-click-writes-for-each-control.md#what-choosing-an-object-in-the-code-windows-object-box-writes-2026-12-03-6261-design-time-ide-sp6).
 - **WHEN** the developer selects `Frame1` in the Object box
 - **THEN** the code window writes `Private Sub Frame1_DragDrop(Source As Control, X As Single, Y As Single)` with an empty body
 - **AND** the Procedure box shows `DragDrop` and the caret is on the blank body line
@@ -693,6 +695,14 @@ handler. The Procedure box SHALL select that event. [VB6 SP6 measurements](../..
 - **GIVEN** `Text1_KeyUp`, `Text1_Change` and `Text1_KeyDown` in that order in the file
 - **WHEN** the developer selects `Text1` in the Object box
 - **THEN** the Procedure box shows `Change`, the caret is at the end of the `Text1_Change` declaration line, and the text is unchanged
+
+#### Scenario: A menu has no handler
+- **WHEN** the developer selects `mnuFile` in the Object box
+- **THEN** the Procedure box shows `Click` and the code window writes `Private Sub mnuFile_Click()` with an empty body
+
+#### Scenario: A menu array element needs a Click handler
+- **WHEN** the developer chooses `Click` for `mnuItem` with `Index = 0`
+- **THEN** the code window writes `Private Sub mnuItem_Click(Index As Integer)` as measured in [#6284](https://github.com/hexide-io/HexIDE/issues/6284)
 
 #### Scenario: An unmeasured choice keeps today's behaviour (#6261)
 - **WHEN** the developer selects an array element with a handler, an object with no declared events, an ActiveX control,
