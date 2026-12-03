@@ -490,6 +490,86 @@ public class EventStubTests : IDisposable
         vm.Document.Text.ReplaceLineEndings("\n").Should().Contain("Private Sub Command_one_Click(Index As Integer)\n");
     }
 
+    // VB6 SP6 IDE measurements in https://github.com/hexide-io/HexIDE/issues/6297 (oracle PR #6319).
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_event_request_skips_a_procedure_with_a_longer_name(bool doubleClick)
+    {
+        var form = ObjectBoxForm(TextBox, "\r\nPrivate Sub Text1_ChangeColour()\r\n    ' Existing procedure\r\nEnd Sub\r\n");
+        var vm = Open(form);
+        var before = vm.Document.Text.ReplaceLineEndings("\n");
+
+        if (doubleClick) navigate!(new CreateOrNavigateToSubEvent(form, "Text1_Change", "Text1", "Change"));
+        else vm.SelectedObject = "Text1";
+
+        const string declaration = "Private Sub Text1_Change()";
+        vm.Document.Text.ReplaceLineEndings("\n").Should().Be(before + "\n" + declaration + "\n\nEnd Sub\n");
+        vm.CaretOffset.Should().Be(BlankLineIn(vm, declaration + "\r\n"));
+        if (!doubleClick) vm.SelectedProcedure.Should().Be("Change");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_event_request_skips_a_comment_naming_the_handler(bool doubleClick)
+    {
+        var form = ObjectBoxForm(TextBox, "\r\n' Sub Text1_Change is gone\r\n");
+        var vm = Open(form);
+        var before = vm.Document.Text.ReplaceLineEndings("\n");
+
+        if (doubleClick) navigate!(new CreateOrNavigateToSubEvent(form, "Text1_Change", "Text1", "Change"));
+        else vm.SelectedObject = "Text1";
+
+        const string declaration = "Private Sub Text1_Change()";
+        vm.Document.Text.ReplaceLineEndings("\n").Should().StartWith(before).And.EndWith(declaration + "\n\nEnd Sub\n");
+        vm.CaretOffset.Should().Be(BlankLineIn(vm, declaration + "\r\n"));
+        if (!doubleClick) vm.SelectedProcedure.Should().Be("Change");
+    }
+
+    [AvaloniaFact]
+    public void The_Procedure_box_skips_a_procedure_with_a_longer_name()
+    {
+        const string click = "Private Sub Text1_Click()";
+        var vm = Open(ObjectBoxForm(TextBox, "\r\n" + click + "\r\n    ' Existing handler\r\nEnd Sub\r\n" +
+            "\r\nPrivate Sub Text1_KeyDownHandler()\r\n    ' Existing procedure\r\nEnd Sub\r\n"));
+        var before = vm.Document.Text;
+
+        vm.SelectedObject = "Text1";
+
+        vm.SelectedProcedure.Should().Be("Click");
+        vm.Document.Text.Should().Be(before);
+        vm.CaretOffset.Should().Be(before.IndexOf(click, StringComparison.Ordinal) + click.Length);
+
+        vm.SelectedProcedure = "KeyDown";
+
+        const string declaration = "Private Sub Text1_KeyDown(KeyCode As Integer, Shift As Integer)";
+        vm.Document.Text.ReplaceLineEndings("\n").Should()
+            .Be(before.ReplaceLineEndings("\n") + "\n" + declaration + "\n\nEnd Sub\n");
+        vm.CaretOffset.Should().Be(BlankLineIn(vm, declaration + "\r\n"));
+        vm.SelectedProcedure.Should().Be("KeyDown");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Private Sub Text1_Change()", "Change")]
+    [InlineData("Public Sub Text1_Change()", "Change")]
+    [InlineData("Sub Text1_Change()", "Change")]
+    [InlineData("Private Static Sub Text1_Change()", "Change")]
+    [InlineData("Private Sub Text1_Change ()", "Change")]
+    [InlineData("Private Sub Text1_KeyDown(KeyCode As Integer, _\r\n    Shift As Integer)", "KeyDown")]
+    public void The_Object_box_navigates_to_an_exact_handler_declaration(string declaration, string eventName)
+    {
+        var vm = Open(ObjectBoxForm(TextBox, "\r\n" + declaration + "\r\n    ' Existing handler\r\nEnd Sub\r\n"));
+        var before = vm.Document.Text;
+        var line = vm.Document.GetLineByOffset(before.IndexOf(declaration, StringComparison.Ordinal));
+
+        vm.SelectedObject = "Text1";
+
+        vm.Document.Text.Should().Be(before);
+        vm.CaretOffset.Should().Be(line.EndOffset);
+        vm.SelectedProcedure.Should().Be(eventName);
+    }
+
     // A UserControl's root offers its own events, with the arguments VB6's stubs declare (measured on VB6 SP6, #1632). It
     // offered a form's five. The name before the event is #937's: the code window lists the root under its own name.
     [AvaloniaFact]

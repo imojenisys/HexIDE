@@ -668,6 +668,17 @@ handler from being generated.
 - **WHEN** its handler is requested by double-click or by selecting Click in the Procedure box
 - **THEN** the caret goes to the existing handler below the header, or a new handler is generated if absent
 
+### Requirement: Event-handler searches match the full declaration name
+
+The Object box, Procedure box and designer double-click SHALL recognize an existing handler only when a `Sub`
+declaration's full name matches `<object>_<event>` ignoring case. [VB6 SP6 measurements in #6297](https://github.com/hexide-io/HexIDE/issues/6297).
+
+#### Scenario: A longer name or comment resembles a handler
+- **GIVEN** the form has `Private Sub Text1_ChangeColour()` or the comment `' Sub Text1_Change is gone`
+- **AND** `Text1_Change` has no declaration
+- **WHEN** the developer chooses `Text1` in the Object box or double-clicks it in the designer
+- **THEN** the code window creates `Private Sub Text1_Change()` and puts the caret on its blank body line
+
 ### Requirement: The Object box lists designer roots by kind
 
 The Object box SHALL list VB6 designer roots as `Form`, `UserControl`, `PropertyPage` or `MDIForm`,
