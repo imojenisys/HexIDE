@@ -28,7 +28,19 @@
                     <Label Content="{DynamicResource Str.Dialog.ProcedureAttributes.PropertyCategory}" Target="{CompiledBinding #PropertyCategoryBox}" />
                     <ComboBox Name="PropertyCategoryBox" ItemsSource="{CompiledBinding PropertyCategories}" Text="{CompiledBinding PropertyCategory, Mode=TwoWay}" IsEditable="True" IsTextSearchEnabled="False" IsEnabled="{CompiledBinding CanEditPropertyData}" HorizontalAlignment="Stretch" />
                     <CheckBox Name="HideMemberBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.Hide}" IsChecked="{CompiledBinding Hide, Mode=TwoWay}" IsEnabled="{CompiledBinding CanEditFlags}" />
+                    <views:ProcedureAttributesCheckBox Name="DontShowBox" Margin="16,0,0,0" Content="{DynamicResource Str.Dialog.ProcedureAttributes.DontShow}" IsChecked="{CompiledBinding DontShow, Mode=TwoWay}" IsEnabled="{CompiledBinding CanEditDontShow}" />
                     <CheckBox Content="{DynamicResource Str.Dialog.ProcedureAttributes.UiDefault}" IsChecked="{CompiledBinding UiDefault, Mode=TwoWay}" IsEnabled="{CompiledBinding CanEditUiDefault}" />
+                    <HeaderedContentControl Header="{DynamicResource Str.Dialog.ProcedureAttributes.DataBinding}" Padding="8" IsEnabled="{CompiledBinding CanEditDataBound}">
+                        <StackPanel Spacing="4">
+                            <views:ProcedureAttributesCheckBox Name="DataBoundBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.DataBound}" IsChecked="{CompiledBinding DataBound, Mode=TwoWay}" />
+                            <StackPanel Spacing="4" Margin="16,0,0,0" IsEnabled="{CompiledBinding CanEditBindingOptions}">
+                                <views:ProcedureAttributesCheckBox Name="DataFieldBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.DataField}" IsChecked="{CompiledBinding DataField, Mode=TwoWay}" />
+                                <views:ProcedureAttributesCheckBox Name="DataBindingsBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.DataBindings}" IsChecked="{CompiledBinding DataBindings, Mode=TwoWay}" />
+                                <views:ProcedureAttributesCheckBox Name="CallCanPropertyChangeBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.CanPropertyChange}" IsChecked="{CompiledBinding CallCanPropertyChange, Mode=TwoWay}" />
+                                <views:ProcedureAttributesCheckBox Name="UpdateImmediatelyBox" Content="{DynamicResource Str.Dialog.ProcedureAttributes.UpdateImmediately}" IsChecked="{CompiledBinding UpdateImmediately, Mode=TwoWay}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
                 </StackPanel>
             </Expander>
             <!-- The dialog sizes to its content, so a long refusal would widen it. MaxWidth wraps it under the fields instead,
