@@ -699,6 +699,17 @@ handler. The Procedure box SHALL select that event. [VB6 SP6 measurements](../..
   or any object in a UserControl, PropertyPage or MDIForm code window
 - **THEN** the code window leaves the text and caret alone
 
+### Requirement: Down opens a closed Object or Procedure box
+
+When the code window's Object or Procedure box has focus and its list is closed, unmodified Down SHALL open
+the list without changing the choice. Unmodified Up SHALL leave the list closed and preserve the choice.
+[VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/pull/6319) (#6298).
+
+#### Scenario: Moving through the open list
+- **WHEN** the developer uses the arrow keys in the open list
+- **THEN** the highlight moves and the code stays as it was
+- **AND** Enter or clicking an item commits a choice, while Escape closes the list and preserves the original choice
+
 ### Requirement: New event handlers SHALL keep the caret in their body
 Selecting an event without a handler in the Procedure box SHALL generate its stub and place the caret on the
 blank line inside it. A diagnostics or document-symbol refresh SHALL NOT navigate the caret out of that body.
