@@ -135,10 +135,11 @@ Two behaviours of RDCore's adapter affect these commands. Both were measured aga
   `disconnect` wait behind the request that runs the program. In a loop that ran for about 7 s, Break's
   `pause` was answered only when the loop finished. No `stopped` event followed, and the program ran to its
   end ([#2976](https://github.com/hexide-io/HexIDE/pull/2976)). End still ends a program that never
-  finishes. RDCore doesn't answer its `disconnect`, so HexIDE stops waiting after 5 s and closes the
-  connection, then ends the adapter's process tree if it hasn't exited 5 s later. With an endless loop, the
+  finishes. RDCore didn't answer its `disconnect`. At the time, HexIDE stopped waiting after 5 s and closed the
+  connection, then ended the adapter's process tree if it hadn't exited 5 s later. With an endless loop, the
   adapter and its host process were gone 10.1 s after End
-  ([#2980](https://github.com/hexide-io/HexIDE/issues/2980)).
+  ([#2980](https://github.com/hexide-io/HexIDE/issues/2980)). The current client uses the bounded quiet wait
+  described in [the DAP session lifetime](dap-client.md#asynchronous-sessions) (#6222).
 - **Set Next Statement can land somewhere other than the target line.** RDCore moves to the first statement
   of the stopped procedure at or after the target line. So it refuses a line below the stopped procedure,
   and moves a line above it to that procedure's first statement. RDCore's own probe, reported in #2964,
