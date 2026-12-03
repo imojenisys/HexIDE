@@ -285,6 +285,46 @@ public class EventStubTests : IDisposable
 
     private const string TextBox = "   Begin VB.TextBox Text1\r\n   End\r\n";
     private const string TextBoxArrayElement = "   Begin VB.TextBox Text1\r\n      Index = 0\r\n   End\r\n";
+    private const string Line = "   Begin VB.Line Line1\r\n   End\r\n";
+    private const string Shape = "   Begin VB.Shape Shape1\r\n   End\r\n";
+
+    // VB6 SP6's Object box omitted Line1 and Shape1 in hexide-io/HexIDE#6283 (oracle PR #6278).
+    [AvaloniaTheory]
+    [InlineData(Line)]
+    [InlineData(Shape)]
+    public void The_Object_box_omits_a_forms_Line_or_Shape(string control)
+    {
+        var vm = Open(ObjectBoxForm(control));
+
+        vm.ObjectNames.Should().Equal("(General)", "Form");
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_keeps_the_order_of_a_forms_other_controls()
+    {
+        var vm = Open(ObjectBoxForm(TextBox + Line + Shape + "   Begin VB.CommandButton Command1\r\n   End\r\n"));
+
+        vm.ObjectNames.Should().Equal("(General)", "Form", "Text1", "Command1");
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_omits_a_forms_Line_control_array()
+    {
+        var vm = Open(ObjectBoxForm("   Begin VB.Line Line1\r\n      Index = 0\r\n   End\r\n" +
+            "   Begin VB.Line Line1\r\n      Index = 1\r\n   End\r\n"));
+
+        vm.ObjectNames.Should().Equal("(General)", "Form");
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_omits_a_forms_Line_and_Shape_inside_containers()
+    {
+        var vm = Open(ObjectBoxForm(
+            "   Begin VB.Frame Frame1\r\n      Begin VB.Line Line1\r\n      End\r\n   End\r\n" +
+            "   Begin VB.PictureBox Picture1\r\n      Begin VB.Shape Shape1\r\n      End\r\n   End\r\n"));
+
+        vm.ObjectNames.Should().Equal("(General)", "Form", "Frame1", "Picture1");
+    }
 
     // VB6 SP6 IDE measurements in hexide-io/HexIDE#6261 (oracle PR #6278).
     [AvaloniaTheory]
@@ -382,13 +422,15 @@ public class EventStubTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData("Shape", "Shape1")]
-    [InlineData("Line", "Line1")]
-    [InlineData("Menu", "mnuFile")]
-    public void Choosing_an_object_with_no_declared_events_leaves_the_code_and_caret_alone(string kind, string name)
+    [InlineData("Shape", "Shape1", false)]
+    [InlineData("Line", "Line1", false)]
+    [InlineData("Menu", "mnuFile", true)]
+    public void Choosing_an_object_with_no_declared_events_leaves_the_code_and_caret_alone(
+        string kind, string name, bool listed)
     {
         var vm = Open(ObjectBoxForm($"   Begin VB.{kind} {name}\r\n   End\r\n"));
-        vm.ObjectNames.Should().Contain(name);
+        if (listed) vm.ObjectNames.Should().Contain(name);
+        else vm.ObjectNames.Should().NotContain(name);
         var before = vm.Document.Text;
         var caret = vm.CaretOffset;
 
@@ -428,6 +470,16 @@ public class EventStubTests : IDisposable
         vm.Document.Text.Should().Be(before);
         vm.CaretOffset.Should().Be(caret);
         vm.SelectedProcedure.Should().BeNull();
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_lists_a_UserControls_Shape()
+    {
+        var source = "VERSION 5.00\r\nBegin VB.UserControl UserControl1\r\n" + Shape + "End\r\n" +
+            "Attribute VB_Name = \"UserControl1\"\r\nOption Explicit\r\n";
+        var vm = Open(new FormDeserializer().Deserialize(Project, source, NullSink.Instance)!);
+
+        vm.ObjectNames.Should().Contain("Shape1");
     }
 
     [AvaloniaFact]

@@ -678,6 +678,20 @@ Stubs for events offered by the root SHALL use that Object box entry as their pr
 - **WHEN** the developer selects `PropertyPage` in the Object box and `SelectionChanged` in the Procedure box
 - **THEN** the code window generates `Private Sub PropertyPage_SelectionChanged()` if the handler is absent
 
+### Requirement: A form's Object box omits Lines and Shapes
+
+The Object box of a `VB.Form` code window SHALL omit `VB.Line` and `VB.Shape` components, including array elements
+and controls inside containers. [VB6 SP6 measurements for a form with one Line or Shape](../../../docs/vb6-fidelity-oracle/the-procedure-a-designer-double-click-writes-for-each-control.md#what-choosing-an-object-in-the-code-windows-object-box-writes-2026-12-03-6261-design-time-ide-sp6) (#6283).
+The Object box SHALL still list these controls in other designer code windows.
+
+#### Scenario: A Line is the form's only control
+- **WHEN** the developer opens the Object box in the form's code window
+- **THEN** it lists `(General)` and `Form` in that order
+
+#### Scenario: A Shape sits on a UserControl
+- **WHEN** the developer opens the Object box in the UserControl's code window
+- **THEN** it lists the Shape's name
+
 ### Requirement: Choosing a form object opens an event procedure
 
 In a `VB.Form` code window, choosing the form or a VB-library control in the Object box SHALL open the first

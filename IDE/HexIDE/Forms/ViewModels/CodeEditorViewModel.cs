@@ -1301,9 +1301,12 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         // takes that return, and it still needs "(General)" selected rather than left null.
         SelectedObject = GeneralObject;
         if (formDefinition is null) return;
+        var isVbForm = formDefinition.Components.FirstOrDefault()?.BaseClass.VBTypeName == "VB.Form";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var component in formDefinition.Components)
         {
+            // VB6 SP6's Form Object box leaves out Line and Shape (#6283).
+            if (isVbForm && component.BaseClass.VBTypeName is "VB.Line" or "VB.Shape") continue;
             var name = ReferenceEquals(component, formDefinition.Components[0]) && RootEventPrefix is { } prefix
                 ? prefix
                 : component.GetPropertyOrDefault(VBProperties.NameProperty);
