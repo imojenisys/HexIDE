@@ -942,11 +942,11 @@ SHALL still select text in the editor. Neither direction SHALL re-enter the othe
 - **AND** Selected Text Find searches within that span
 
 ### Requirement: Structural and selection scopes SHALL restrict every search and replacement
-Current Procedure and Current Module SHALL use containing procedure or module ranges reported by the
-active document's language server, including nested symbols, and SHALL fall back to Current Document
-when no containing range is reported. Selected Text SHALL preserve the original selected span across
-Find selections and track edits to its boundaries. These limits SHALL apply to Find, Replace and
-Replace All, including plain text, patterns, either direction and wrapping.
+Current Procedure and Current Module SHALL use containing ranges from the active document's language
+server, including nested symbols, or fall back to Current Document. Selected Text SHALL preserve the
+original selected span across Find selections and track edits to its boundaries. The developer's new
+non-empty selection SHALL become the span with the dialog open or reopened. These limits SHALL apply
+to Find, Replace and Replace All, including plain text, patterns, either direction and wrapping.
 
 #### Scenario: A foreign language server reports a procedure
 - **WHEN** the active carried file's server reports a procedure containing the caret
@@ -956,6 +956,11 @@ Replace All, including plain text, patterns, either direction and wrapping.
 #### Scenario: Find selects a match inside Selected Text
 - **WHEN** Find selects one match inside the original selected text
 - **THEN** the next search still covers the original span rather than only that match
+
+#### Scenario: The developer selects a new span inside the editor
+- **GIVEN** Selected Text has searched an earlier selection
+- **WHEN** the developer selects a different non-empty span and uses Find or Replace in the open or reopened dialog
+- **THEN** the operation searches within the new span ([#6199](https://github.com/hexide-io/HexIDE/issues/6199))
 
 ### Requirement: Module and procedure searches SHALL ask before wrapping
 In Current Module and Current Procedure, Find Next and Replace SHALL remember the caret at the first
