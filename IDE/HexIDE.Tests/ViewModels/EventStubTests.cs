@@ -247,7 +247,7 @@ public class EventStubTests : IDisposable
     {
         var vm = Open(FormWithArray(secondName));
 
-        vm.ObjectNames.Should().Equal("(General)", "Form", "Command1");
+        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form");
     }
 
     [AvaloniaFact]
@@ -268,14 +268,48 @@ public class EventStubTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void The_Object_box_keeps_every_non_array_control_in_component_order()
+    public void The_Object_box_lists_every_non_array_control_in_alphabetical_order()
     {
         var source = FormWithCode.Replace("   End\r\nEnd\r\n", "   End\r\n"
             + "   Begin VB.TextBox Text1 \r\n   End\r\n"
             + "   Begin VB.CommandButton Command2 \r\n   End\r\nEnd\r\n");
         var vm = Open(new FormDeserializer().Deserialize(Project, source, NullSink.Instance)!);
 
-        vm.ObjectNames.Should().Equal("(General)", "Form", "Command1", "Text1", "Command2");
+        vm.ObjectNames.Should().Equal("(General)", "Command1", "Command2", "Form", "Text1");
+    }
+
+    // VB6 SP6 IDE measurements in hexide-io/HexIDE#6321 (first row also in oracle PR #6319).
+    [AvaloniaFact]
+    public void The_Object_box_sorts_Form_among_its_controls()
+    {
+        var vm = Open(ObjectBoxForm(TextBox
+            + "   Begin VB.Frame Frame1\r\n   End\r\n"
+            + "   Begin VB.CommandButton Command1\r\n   End\r\n"));
+
+        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form", "Frame1", "Text1");
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_sorts_mixed_case_digits_and_underscores()
+    {
+        var controls = string.Concat(new[] { "Text9", "B2", "A_1", "Text10", "a1", "AB" }
+            .Select(name => $"   Begin VB.TextBox {name}\r\n   End\r\n"));
+        var vm = Open(ObjectBoxForm(controls));
+
+        vm.ObjectNames.Should().Equal("(General)", "A_1", "a1", "AB", "B2", "Form", "Text10", "Text9");
+    }
+
+    [AvaloniaFact]
+    public void The_Object_box_keeps_a_UserControls_component_order()
+    {
+        var form = new FormDeserializer().Deserialize(Project,
+            "VERSION 5.00\r\nBegin VB.UserControl UserControl1\r\n"
+            + "   Begin VB.TextBox Text9\r\n   End\r\n"
+            + "   Begin VB.TextBox B2\r\n   End\r\n"
+            + "End\r\nAttribute VB_Name = \"UserControl1\"\r\n", NullSink.Instance)!;
+        var vm = Open(form);
+
+        vm.ObjectNames.Should().Equal("(General)", "UserControl", "Text9", "B2");
     }
 
     private static FormDefinition ObjectBoxForm(string controls, string procedures = "") =>

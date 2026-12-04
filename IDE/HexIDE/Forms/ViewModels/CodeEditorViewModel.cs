@@ -1302,14 +1302,22 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         SelectedObject = GeneralObject;
         if (formDefinition is null) return;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var componentNames = new List<string>();
         foreach (var component in formDefinition.Components)
         {
             var name = ReferenceEquals(component, formDefinition.Components[0]) && RootEventPrefix is { } prefix
                 ? prefix
                 : component.GetPropertyOrDefault(VBProperties.NameProperty);
             if (name is { Length: > 0 } && names.Add(name))
-                ObjectNames.Add(name);
+                componentNames.Add(name);
         }
+
+        // VB6 SP6 sorts Form among its controls after (General) (#6321).
+        IEnumerable<string> orderedNames = formDefinition.Components.FirstOrDefault()?.BaseClass.VBTypeName == "VB.Form"
+            ? componentNames.Order(StringComparer.InvariantCultureIgnoreCase)
+            : componentNames;
+        foreach (var name in orderedNames)
+            ObjectNames.Add(name);
     }
 
     /// <summary>
