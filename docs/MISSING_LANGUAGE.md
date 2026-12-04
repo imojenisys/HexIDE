@@ -1139,6 +1139,12 @@ that made `vbNewLine` and `vbTab` read as the largest cliff in this inventory, w
 | `vbUseCompareOption` | Supported | **Not a VB6 name at all.** Widely documented as a member of `VbCompareMethod` with value -1, but the type library declares only three members (`vbBinaryCompare` 0, `vbTextCompare` 1, `vbDatabaseCompare` 2). Measured: `VbCompareMethod.vbUseCompareOption` is a compile error in vb6.exe, "Method or data member not found", and HexIDE refuses it in the same words. The bare form is an undeclared Variant, `Empty`, in both. **[#1633](https://github.com/hexide-io/HexIDE/issues/1633):** it was rated Dies, which counted a faithful refusal as a gap. | VB6InBoxLibraries.cs |
 | `vbVerticalTab` | Supported | Member of the `VBA.Constants` module. `Chr(11)`, read from the type library and cross-checked against a compiled program's `Asc` and `Len`. Resolves bare, as `VBA.vbVerticalTab`, as `VBA.Constants.vbVerticalTab` and in a module-level `Const`, since [#215](https://github.com/hexide-io/HexIDE/issues/215). **[#1633](https://github.com/hexide-io/HexIDE/issues/1633):** rated Dies here until then, long after it resolved. | VB6InBoxLibraries.cs |
 
+## Procedure Attributes measurement boundaries (outside the named inventory)
+
+| Use | IDE editing | Detail |
+|---|---|---|
+| `VB_VarProcData` property page on a public variable declared in a PropertyPage module (`.pag`) | Unimplemented | The dialog refuses edits that would write a page. [#6282](https://github.com/hexide-io/HexIDE/issues/6282) covers classes, forms, standard modules and UserControls. |
+
 ## 64-bit VBA7 measurement boundaries (outside the named inventory)
 
 The [#4302 measurements](https://github.com/hexide-io/HexIDE/issues/4302) cover the LongLong inputs below;
