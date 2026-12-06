@@ -70,6 +70,9 @@ one line of output, and that line includes `café` in Windows-1252.
 
 **Under Community, tblaunch's `build` and `run` are refused:** `[BUILD] licence restriction - unable to compile
 autonomously with this licence`. They need a licence key in the registry.
+- **With a Professional key in the registry, the patched tblaunch builds the sample.** `tblaunch build` (win32) took
+  3.7 s, and `--llvm` 4.8 s. Each EXE wrote `total=42 word=café type=Counter`, with `é` as `E9`. Measured on
+  2026-12-06 in the same VM, after the key was entered.
 
 **A module named after the startup procedure isn't found.**
 - With the module named `Main` and its `Sub Main` as the startup object, the build failed with
