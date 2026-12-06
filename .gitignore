@@ -319,6 +319,8 @@ node_modules/
 # saved ones are what the code window and content lanes open each project through, and the evidence's inputs came
 # back byte-identical from VB6's save, which is part of what that evidence records (hexide-io/HexIDE#273 task 4.6).
 !corpus/member-attributes/**/*.vbp
+# ...and the .twinproj packer's sample, which its README's measurements were made with (#5138).
+!tools/twinproj-pack/sample/*.vbp
 
 # Demo executables. demo/README.md tells you to rebuild any demo in place with
 # `VB6.EXE /make <Name>.vbp`, and the .vbp's ExeName32 drops the binary right beside its source.
