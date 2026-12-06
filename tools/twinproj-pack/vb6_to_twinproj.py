@@ -18,7 +18,8 @@ usage:
   --project-id <guid>  the project's id (default: a fresh one).
   --skip <kinds>     leaves out files of these kinds with a warning instead of refusing the project, as a
                      comma-separated list of: forms (.frm, .ctl, .pag, .dsr, .dob), references (Reference= and
-                     Object= lines of a .vbp), resources (ResFile32=).
+                     Object= lines of a .vbp), resources (ResFile32=), condcomp (a non-empty CondComp=, the
+                     conditional compilation arguments, which would change what #If blocks compile).
   --recurse          with a folder, also takes .bas and .cls files from its subfolders.
 
 What it writes, and why:
@@ -28,6 +29,9 @@ What it writes, and why:
     import does with them (docs.twinbasic.com, IDE > Starting a project > Importing a VB6 project).
   - Forms, UserControls, property pages and designers are refused: twinBASIC's importer converts each into a
     designer file and a .twin class, and that conversion is the compiler's, not something this tool can redo.
+  - So are a .vbp's references, resource file and conditional compilation arguments, unless --skip leaves them
+    out. Its native-code compile switches (BoundsCheck, OptimizationType and the rest) aren't carried over either:
+    each one present is named in a warning, and twinBASIC's own code generation settings apply.
   - Settings are those of the twinBASIC IDE's Standard EXE template (BETA 1044), with the project's name, a
     fresh id, the startup object, Option Explicit off and, when asked, Is Console Application. Code generation
     settings are left at the template's defaults.
@@ -61,6 +65,11 @@ ROOT_CATEGORIES = {
 }
 CODE_KINDS = {".bas", ".cls"}
 FORM_KINDS = {".frm", ".ctl", ".pag", ".dsr", ".dob"}
+# The .vbp's native-code compile switches. twinBASIC has settings of its own for code generation, and this tool
+# doesn't map these onto them, so each one present is named on standard error rather than passed over in silence.
+COMPILE_SWITCHES = {"compilationtype", "optimizationtype", "favorpentiumpro(tm)", "codeviewdebuginfo", "noaliasing",
+                    "boundscheck", "overflowcheck", "flpointcheck", "fdivcheck", "unroundedfp"}
+SKIPPABLE = {"forms", "references", "resources", "condcomp"}
 
 # The Standard EXE template's references, as the twinBASIC IDE (BETA 1044) saved them in a new project.
 TEMPLATE_REFERENCES = [
@@ -124,6 +133,7 @@ def read_vbp(path, skip):
     name = startup = None
     console = False
     files = []
+    switches = []
     section = ""
     for raw in text.splitlines():
         line = raw.strip()
@@ -161,6 +171,14 @@ def read_vbp(path, skip):
             if "resources" not in skip:
                 raise Refused(f"{path}: {key}={value} isn't carried over. Pass --skip resources to leave it out.")
             warn(f"left out {key}={value}")
+        elif lkey == "condcomp":
+            if value.strip('"').strip():
+                if "condcomp" not in skip:
+                    raise Refused(f"{path}: {key}={value} isn't carried over, so #If blocks could compile differently. "
+                                  "Pass --skip condcomp to pack without it.")
+                warn(f"left out {key}={value}")
+        elif lkey in COMPILE_SWITCHES:
+            switches.append(f"{key}={value}")
         elif lkey == "name":
             name = value.strip('"')
         elif lkey == "startup":
@@ -169,6 +187,9 @@ def read_vbp(path, skip):
             # twinBASIC's importer honours the switch only in capitals; this does the same.
             if "/SUBSYSTEM:CONSOLE" in value:
                 console = True
+    if switches:
+        warn("ignored the .vbp's compile switches, so twinBASIC's own code generation settings apply: "
+             + ", ".join(switches))
     return name, startup, console, files
 
 
@@ -269,9 +290,9 @@ def main(argv):
     a = p.parse_args(argv)
 
     skip = {s.strip() for s in a.skip.split(",") if s.strip()}
-    unknown = skip - {"forms", "references", "resources"}
+    unknown = skip - SKIPPABLE
     if unknown:
-        p.error(f"--skip takes forms, references and resources, not {', '.join(sorted(unknown))}")
+        p.error(f"--skip takes forms, references, resources and condcomp, not {', '.join(sorted(unknown))}")
     if a.project_id and not re.fullmatch(r"\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}", a.project_id):
         p.error("--project-id takes a GUID in braces, such as {01234567-89AB-CDEF-0123-456789ABCDEF}")
 

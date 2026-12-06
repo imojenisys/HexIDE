@@ -17,7 +17,7 @@ python -I vb6_to_twinproj.py <project.vbp | folder> <out.twinproj | out folder> 
 | `--console`, `--no-console` | Sets or clears Is Console Application. Default: on when the `.vbp` links `/SUBSYSTEM:CONSOLE`. |
 | `--option-explicit` | Turns the project-wide Option Explicit setting on. It's off by default, as twinBASIC's VB6 importer leaves it. A module's own `Option Explicit` line still applies. |
 | `--project-id <guid>` | The project's id. Default: a fresh one. |
-| `--skip forms,references,resources` | Leaves those out with a warning, instead of refusing the project. |
+| `--skip forms,references,resources,condcomp` | Leaves those out with a warning, instead of refusing the project. `condcomp` is a non-empty `CondComp=`, which would change what `#If` blocks compile. |
 | `--recurse` | With a folder, also takes `.bas` and `.cls` files from its subfolders. |
 
 Exit codes: 0 written, 1 refused (the reason is on standard error), 2 a usage error.
@@ -31,7 +31,8 @@ Exit codes: 0 written, 1 refused (the reason is on standard error), 2 a usage er
   - So nothing is decoded or re-encoded.
 - **Forms, UserControls, property pages and designers are refused.** twinBASIC's importer turns each into a designer
   file and a `.twin` class, and that conversion is the compiler's. `Reference=`, `Object=` and `ResFile32=` lines
-  are refused too, except a reference to stdole, which the settings already carry.
+  are refused too, except a reference to stdole, which the settings already carry. So is a non-empty `CondComp=`.
+- **A `.vbp`'s native-code compile switches aren't carried over** (`BoundsCheck`, `OptimizationType` and the rest). Each one present is named in a warning, and twinBASIC's own code generation settings apply.
 - **Settings** are the twinBASIC IDE's Standard EXE template (BETA 1044), with these changes:
   - the project's name and a fresh id;
   - the startup object;
