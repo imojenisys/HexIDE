@@ -5398,6 +5398,25 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return default;
     }
 
+    private bool IsDeclaredEnumType(string? qualifier, string typeName)
+    {
+        if (qualifier is null && interpreter.TryResolveEnum(typeName, currentModule, out _))
+            return true;
+        // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
+        // where a module-qualified type name is illegal — the LIBRARY may qualify it:
+        // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
+        // which is why this asks for an enum specifically: `Dim x As Constants` is illegal in
+        // VB6 ("Automation type not supported"), and falls through to the throw below.
+        if (qualifier is null
+            ? VB6InBoxLibraries.TryEnumType(typeName, out _)
+            : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out _))
+            return true;
+        // A referenced control library's enum is a type as well (#1082): `Dim s As ScrollingConstants`, and
+        // `As MSComctlLib.ScrollingConstants`. Without this the first was an object of a referenced library's
+        // type, Nothing, where VB6's is a Long.
+        return IsControlLibraryEnum(qualifier, typeName);
+    }
+
     /// <summary>
     /// Allocate one declared variable. Called from the Dim statement itself for module-level and
     /// field-initialiser executors, and from <see cref="HoistDeclaredLocals"/> at procedure entry for a
@@ -5466,6 +5485,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     value = Vb6Value.Nothing;
                     declaredClass = autoNew;
                 }
+                else if (isArray && asType?.type()?.complexType() is { } enumElement
+                         && asType.NEW() == null && asType.fieldLength() == null
+                         && SplitTypeName(enumElement.GetText()) is var enumName
+                         && IsDeclaredEnumType(enumName.Qualifier, enumName.Name))
+                {
+                    // An enum array has Long elements, including after ReDim without an As clause (measured, #6400).
+                    var arrayType = new Vb6Value.ValueType(Vb6Value.ValueType.Long, true);
+                    value = dimensions != null ? new Vb6Value(arrayType, dimensions) : new Vb6Value(arrayType);
+                    if (dimensions != null) ((VBArray)value.Value!).IsDynamic = false;
+                }
                 else if (asType?.type()?.complexType() is { } ct && (!isArray || ObjectArrayClass(asType) is not null) && asType.NEW() == null && asType.fieldLength() == null)
                 {
                     // `Dim e As Employee` — a fresh UDT instance; `Dim x As MyEnum` — a Long; `Dim c As Clock`
@@ -5489,21 +5518,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         }
                         value = Vb6Value.NewUdt(interpreter.NewUdt(typeName, qualifier: qualifier, from: currentModule));
                     }
-                    else if (qualifier is null && interpreter.TryResolveEnum(typeName, currentModule, out _))
-                        value = new Vb6Value(0L);
-                    // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
-                    // where a module-qualified type name is illegal — the LIBRARY may qualify it:
-                    // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
-                    // which is why this asks for an enum specifically: `Dim x As Constants` is illegal in
-                    // VB6 ("Automation type not supported"), and falls through to the throw below.
-                    else if (qualifier is null
-                             ? VB6InBoxLibraries.TryEnumType(typeName, out _)
-                             : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out _))
-                        value = new Vb6Value(0L);
-                    // A referenced control library's enum is a type as well (#1082): `Dim s As ScrollingConstants`, and
-                    // `As MSComctlLib.ScrollingConstants`. Without this the first was an object of a referenced library's
-                    // type, Nothing, where VB6's is a Long.
-                    else if (IsControlLibraryEnum(qualifier, typeName))
+                    else if (IsDeclaredEnumType(qualifier, typeName))
                         value = new Vb6Value(0L);
                     else if (interpreter.ProjectClassFor(typeName) is { } classMod)
                     {
