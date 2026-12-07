@@ -23,6 +23,8 @@ These are the programs behind HexIDE's card "v0.2.9 against vb6.exe" on your des
 
 These programs come from HexIDE's runtime tests, which are MIT-licensed. If you take them as RDCore tests, please keep the notice in `LICENSE` with them.
 
+twinBASIC and RDCore are independent projects, each belonging to its own authors. HexIDE names them only to describe how it works with them, and is **not affiliated with, endorsed by, or sponsored by** either.
+
 ## By the card's groups
 
 Each count is the programs listed. A few differ from the card's, where the card counted a subject rather than programs, or across test classes. Every program has a folder, and those this index doesn't place under a group are listed at the end.
