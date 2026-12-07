@@ -3,5 +3,5 @@
 - **Test:** `HexIDE.Runtime.Tests.LetIntoObjectTests.Measured_Let_into_a_class_default(code: "Dim og As Object\nSet og = New Dg\nOn Error Resume"···, expected: "451")`
 - **What differs:** Both ran, and printed different output.
 - **vb6.exe:** not run on vb6.exe. HexIDE's test gives these lines as a vb6.exe measurement, cited as: LetIntoObjectTests.cs: /// transcript is what <c>vb6.exe</c> logged for the same program under en-GB, native and p-code agreeing (the oracle's
-- **Run with RDCore:** this folder as a project, `launch` with module `Module1` and entry point `HexDumpMain` (or `rdc run` with that entry point).
+- **How RDCore ran it:** this folder through the debug adapter, `launch` with module `Module1` and entry point `HexDumpMain`.
 - **Files:** `Module1.bas`, `Dc.cls`, `Dg.cls`, `Df.cls`, `Dfn.cls`, `Dl.cls`, `Dt.cls`, `Holder.cls`; `hexide-v0.8.0.txt` is what HexIDE's interpreter printed; `rdcore-v0.2.9-compiled.txt` and `rdcore-v0.2.9-interpreter.txt` are RDCore v0.2.9's two engines.
