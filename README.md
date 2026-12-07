@@ -38,14 +38,15 @@ These programs come from HexIDE's runtime tests, which are MIT-licensed. If you 
 - **Conditional compilation (`#If Empty Then`)**, 19: [`ConditionalCompilationTests`](ConditionalCompilationTests/) (rows 1055, 1064, 1492, 1558, 1593, 1602, 1811, 1841, 1871, 1982, 2005, 2025, 2130, 2376, 2478, 2485, 2654, 2748, 2855)
 - **Built-in functions in an array bound**, 17: [`ModuleLevelArrayBoundTests`](ModuleLevelArrayBoundTests/) (rows 2933, 2962, 2968, 3374, 3387, 3398, 3407, 3419, 3431, 3445, 3460, 3471, 3480, 3496, 3512, 3650, 3656)
 - **A default-member call on a class without one**, 11: [`ParameterizedDefaultMemberTests`](ParameterizedDefaultMemberTests/) (rows 8713, 8723, 8762, 8946, 8972, 9108, 9141, 9158, 9175, 9246, 9733)
-- **`As New` arrays inside a UDT**, 11: [`UdtFieldArgumentTests`](UdtFieldArgumentTests/) (rows 743, 789, 1769, 1902, 2170, 2267, 2328, 2377, 2450); [`AsNewTests`](AsNewTests/) (rows 2335, 3779)
+- **`As New` arrays inside a UDT**, 7: [`UdtFieldArgumentTests`](UdtFieldArgumentTests/) (rows 1769, 1902, 2170, 2267, 2328, 2377, 2450)
 - **`LongPtr` read as `Long`**, 6: [`PointerIdentityTests`](PointerIdentityTests/) (rows 3164, 3187, 3343, 3363, 3381, 3404)
 - **Assigning to a `ParamArray`**, 4: [`ParamArrayTests`](ParamArrayTests/) (rows 8142, 8562, 8741, 8984)
 - **A fixed-length string array passed to `x() As String * 3`**, 3: [`FixedLengthArrayTests`](FixedLengthArrayTests/) (rows 2279, 2327, 2365)
-- **An array declared with a type character**, 5: [`DeclarationTypeCharacterTests`](DeclarationTypeCharacterTests/) (rows 1141, 1557); [`TypeCharacterReadTests`](TypeCharacterReadTests/) (rows 5749, 6042); [`RedimDeclarationTests`](RedimDeclarationTests/) (rows 4393)
+- **An array declared with a type character**, 5: [`DeclarationTypeCharacterTests`](DeclarationTypeCharacterTests/) (rows 1141, 1557); [`TypeCharacterReadTests`](TypeCharacterReadTests/) (rows 5749, 6042); [`RedimDeclarationTests`](RedimDeclarationTests/) (row 4393)
 - **`As OLE_COLOR`**, 2: [`UnsetFunctionReturnTests`](UnsetFunctionReturnTests/)
-- **`Val(String:="12")` and other named arguments**, 1: [`NamedArgumentTests`](NamedArgumentTests/) (rows 1564)
-- **`Dim p As Project1.Point`**, 1: [`ModuleScopeTests`](ModuleScopeTests/) (rows 2833)
+- **`Val(String:="12")` and other named arguments**, 1: [`NamedArgumentTests`](NamedArgumentTests/) (row 1564)
+- **`Dim p As Project1.Point`**, 1: [`ModuleScopeTests`](ModuleScopeTests/) (row 2833)
+- **`ReDim c(1) As New Class1`**, 1: [`AsNewTests`](AsNewTests/) (row 3779)
 
 ### A different answer
 
@@ -97,7 +98,7 @@ These programs come from HexIDE's runtime tests, which are MIT-licensed. If you 
 These programs are part of the same run, but the card didn't name their group.
 
 - [`AppLoggingTests`](AppLoggingTests/), 1
-- [`AsNewTests`](AsNewTests/), 3
+- [`AsNewTests`](AsNewTests/), 4
 - [`ByRefElementTests`](ByRefElementTests/), 1
 - [`ByRefUndeclaredTests`](ByRefUndeclaredTests/), 1
 - [`CVErrTests`](CVErrTests/), 1
@@ -146,7 +147,7 @@ These programs are part of the same run, but the card didn't name their group.
 - [`StringIntrinsicTests`](StringIntrinsicTests/), 3
 - [`TypedArrayLetTests`](TypedArrayLetTests/), 3
 - [`UdtArrayTests`](UdtArrayTests/), 2
-- [`UdtFieldArgumentTests`](UdtFieldArgumentTests/), 1
+- [`UdtFieldArgumentTests`](UdtFieldArgumentTests/), 3
 - [`UdtObjectFieldTests`](UdtObjectFieldTests/), 1
 - [`UdtTests`](UdtTests/), 1
 - [`VbLocaleTests`](VbLocaleTests/), 2
