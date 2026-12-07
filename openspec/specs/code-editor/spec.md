@@ -805,6 +805,10 @@ the list without changing the choice. Unmodified Up SHALL leave the list closed 
 - **THEN** the highlight moves and the code stays as it was
 - **AND** Enter or clicking an item commits a choice, while Escape closes the list and preserves the original choice
 
+#### Scenario: Turning the mouse wheel over a closed box
+- **WHEN** the developer turns the mouse wheel up or down over the closed Object or Procedure box
+- **THEN** both choices and the code stay as they were, whether the box has focus or not. [VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/code-window-boxes-wheel-and-other-roots.md#the-mouse-wheel-over-the-code-windows-object-and-procedure-boxes-2026-12-07-6298-design-time-ide-sp6) (#6298).
+
 ### Requirement: A form's Procedure box lists its events as VB6 does
 
 With `Form` chosen in a `VB.Form` code window's Object box, the Procedure box SHALL list the form's 31 events in
