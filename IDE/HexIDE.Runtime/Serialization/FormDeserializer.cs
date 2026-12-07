@@ -1027,6 +1027,7 @@ public class FormDeserializer
         }
 
         LoadRecur(rootComponent, null, 1, 0);
+        Components.InBox.SSTabSavedState.DropUnresolvedControlNames(components);
         if (rootComponent.Type == "VB.MDIForm")
             components[0].SetProperty(MDIFormRootClass.Source,
                 new MDIFormRootClass.SourceText(rootComponent.Name, designerText, frxBlobs));
