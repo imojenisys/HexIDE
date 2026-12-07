@@ -1,6 +1,6 @@
 # RDCore v0.2.9 against vb6.exe: the parity programs
 
-These are the programs behind HexIDE's card "v0.2.9 against vb6.exe" on your desk: every program where vb6.exe, or a vb6.exe measurement that HexIDE's tests cite, sides against RDCore v0.2.9. There are 862, one folder each, grouped by the HexIDE test class they come from.
+These are the programs behind HexIDE's card "v0.2.9 against vb6.exe" on your desk: every program where vb6.exe, or a vb6.exe measurement that HexIDE's tests cite, sides against RDCore v0.2.9. There are 862, one folder each, grouped by the HexIDE test class they come from. 2 more are the `Boolean` `For` counter programs, which ran until our 120-second limit rather than printing a different answer, so the card's count doesn't include them.
 
 - **vb6.exe ran 278 of them,** 234 on 30 November and 44 on 18 November, built with `vb6.exe /make` as native code and as p-code. Their folders hold `vb6.exe.txt`. 7 more come from a test method whose other program vb6.exe refused to build, and say so.
 - **The other 577 were not run on vb6.exe.** Their HexIDE tests give the expected lines as a vb6.exe measurement, and each folder's `README.md` quotes the citation. Treat those as HexIDE's record of vb6.exe, not as a fresh run.
@@ -90,7 +90,7 @@ These programs come from HexIDE's runtime tests, which are MIT-licensed. If you 
 - **Named arguments vb6.exe rejects (`Abs(Number:=-3)` and others)**, 4: [`NamedArgumentTests`](NamedArgumentTests/) (rows 1667, 1739, 1779, 2310)
 - **`#If Len(5) = 2`**, 4: [`ConditionalCompilationTests`](ConditionalCompilationTests/) (rows 558, 827, 835, 915)
 - **`LSet` on a class member**, 3: [`LsetRsetTests`](LsetRsetTests/)
-- **A `For` counter declared `Boolean` or `String`**, 2: [`ResumeNextIntoABlockTests`](ResumeNextIntoABlockTests/) (rows 9405, 9486)
+- **A `For` counter declared `Boolean` or `String`**, 4: [`ResumeNextIntoABlockTests`](ResumeNextIntoABlockTests/) (rows 9405, 9486, 9452, 9513)
 
 ### Not named on the card
 
