@@ -764,6 +764,23 @@ code windows SHALL keep component order until VB6's are measured.
 - **WHEN** the developer opens the Object box in the form's code window
 - **THEN** it lists `(General)`, `A_1`, `a1`, `AB`, `B2`, `Form`, `Text10`, `Text9`
 
+### Requirement: An open code window's Object box follows the designer
+
+The Object box SHALL apply its listing rules to the current designer controls while its code window is open.
+[VB6 SP6 add and delete measurements](https://github.com/hexide-io/HexIDE/pull/6422) (#6406).
+The refresh SHALL keep the selected object if it is still listed and select `(General)` if it was removed.
+It SHALL leave the code text and caret position unchanged.
+
+#### Scenario: Adding a control while the code window is open
+- **GIVEN** a form holding `Text1` and `Command1` with its code window open
+- **WHEN** the developer adds `Text2` to the form
+- **THEN** the same Object box lists `(General)`, `Command1`, `Form`, `Text1`, `Text2`
+
+#### Scenario: Deleting the selected control
+- **GIVEN** `Text1` is selected in the Object box
+- **WHEN** the developer deletes `Text1` from the designer
+- **THEN** `Text1` drops out of the Object box and `(General)` is selected
+
 ### Requirement: Choosing a form object opens an event procedure
 
 In a `VB.Form` code window, choosing the form or a VB-library control in the Object box SHALL open the first
