@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Avalonia.Controls;
 using AwesomeAssertions.Execution;
@@ -232,5 +233,22 @@ public class BasicProviderCoreBoundaryTests
         property.SetMethod!.IsPublic.Should().BeTrue();
         property.SetMethod.ReturnParameter.GetRequiredCustomModifiers()
             .Should().Contain(typeof(System.Runtime.CompilerServices.IsExternalInit));
+    }
+
+    // #6415 (#5810 row 9) exposes the position formatter and removes Core's grant to the Basic provider.
+    [Fact]
+    public void Control_position_text_helper_is_public()
+    {
+        using var scope = new AssertionScope();
+        typeof(ControlPositionText).IsPublic.Should().BeTrue();
+        typeof(ControlPositionText).GetMethod(nameof(ControlPositionText.FormatExponent), BindingFlags.Public | BindingFlags.Static)
+            .Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Core_does_not_grant_internal_access_to_the_Basic_provider()
+    {
+        typeof(ControlPositionText).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
+            .Should().NotContain(attribute => string.Equals(attribute.AssemblyName, "HexIDE.Runtime", StringComparison.Ordinal));
     }
 }
