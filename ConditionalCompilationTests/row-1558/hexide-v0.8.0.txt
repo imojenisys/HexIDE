@@ -1,0 +1,2 @@
+LenB("ab") = 4: true
+compiled

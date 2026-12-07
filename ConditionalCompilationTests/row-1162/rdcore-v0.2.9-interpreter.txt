@@ -1,0 +1,3 @@
+M = 32767: M <> 0: false
+M = 32767: M = -1: false
+compiled

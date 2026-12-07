@@ -1,0 +1,12 @@
+ae 0
+AE 0
+ss 0
+oe 0
+th 0
+superscript 1 0
+NUL 0
+e-acute 0
+co-op 0
+ordinal a 0
+o-umlaut 0
+no-break space 0

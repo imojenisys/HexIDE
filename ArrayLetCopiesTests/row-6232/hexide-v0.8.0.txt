@@ -1,0 +1,24 @@
+ScopeH: end (Dim a(0) As Foo, o)
+  Terminate H-variant
+  Terminate H-array
+after ScopeH
+ScopeI: end (Dim o, a(0) As Foo)
+  Terminate I-variant
+  Terminate I-array
+after ScopeI
+ScopeJ: end (Dim p As Foo, a(0) As Foo)
+  Terminate J-object
+  Terminate J-array
+after ScopeJ
+ScopeK: end (Dim a(0) As Foo, p As Foo)
+  Terminate K-object
+  Terminate K-array
+after ScopeK
+ScopeM: end (Dim p As Foo, q As Foo)
+  Terminate M-first
+  Terminate M-second
+after ScopeM
+ScopeN: end (Dim a(0) As Foo, b(0) As Foo)
+  Terminate N-first
+  Terminate N-second
+after ScopeN

@@ -1,0 +1,9 @@
+0
+MS Sans Serif
+30.75
+400
+0
+False
+False
+False
+False

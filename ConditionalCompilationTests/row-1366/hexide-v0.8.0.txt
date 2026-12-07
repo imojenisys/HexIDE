@@ -1,0 +1,5 @@
+X = +1: X: true
+X = +1: X = 1: true
+X = +1: Win32: true
+X = +1: VBA7: false
+compiled

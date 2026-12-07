@@ -1,0 +1,1 @@
+[stopped: Run-time error 53 (VBR00053): File not found / LoadPicture("C:\Temp\artifacts\801297dd-8403-4bff-83ef-fe248c1f4029.bmp", 448, 448, 448, 448): 'C:\Temp\artifacts\801297dd-8403-4bff-83ef-fe248c1f4029.bmp']

@@ -1,0 +1,40 @@
+class variable:
+  init
+  k = 5 -> err 438
+  k Is Nothing False, k.Name k
+  k = "x" -> err 438
+Nothing:
+  n = 5, n Nothing -> err 91
+  n Is Nothing True
+As Object:
+  init
+  o = 5 -> err 438
+  o Is Nothing False
+  o2 = 5, o2 Nothing -> err 91
+As New, untouched:
+  init
+  an = 5 -> err 438
+ByRef parameter:
+  x = 6, a ByRef x As C1 -> err 438
+  k.Name after k
+Function return:
+  init
+  F = 7 in Function F() As C1 -> err 438
+  got.Name F
+a field:
+  init
+  h.o = 8 -> err 438
+  h.o Is Nothing False
+  .o = 9 in With h -> err 438
+  init
+  mo = 5 inside the class -> err 438
+  mo Is Nothing False
+releasing:
+  term k
+  term o
+  term F
+  H term
+  term h.o
+  term mo
+  term an
+end

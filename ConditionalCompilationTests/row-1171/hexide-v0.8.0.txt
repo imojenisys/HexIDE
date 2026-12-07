@@ -1,0 +1,3 @@
+N = -32768: N <> 0: true
+N = -32768: N = -1: false
+compiled

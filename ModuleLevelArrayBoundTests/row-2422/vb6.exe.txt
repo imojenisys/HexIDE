@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'Module1.bas', Line 0 : Constant expression required
+Build of 'p.exe' failed.

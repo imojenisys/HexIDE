@@ -1,0 +1,12 @@
+ae 457
+AE 457
+ss 457
+oe 457
+th 457
+superscript 1 457
+NUL 457
+e-acute 0
+co-op 0
+ordinal a 0
+o-umlaut 0
+no-break space 0

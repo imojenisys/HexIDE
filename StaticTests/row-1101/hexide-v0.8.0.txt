@@ -1,0 +1,31 @@
+class:
+  Counter init, times 1
+  Counter init, times 1
+  k hold 1
+  k hold 2
+  j hold 1
+  k B
+  k A
+  k tally 1
+  k tally 2
+  j tally 1
+  k inner 1
+  k inner 2
+  j inner 1
+  Set k = Nothing
+  Counter term k
+  term k.f
+  term k.Hold
+  term k.A
+  term k.B
+  Set j = Nothing
+  Counter term j
+  term j.f
+  term j.Hold
+  Counter init, times 1
+  k again hold 1
+  k again tally 1
+  Counter term k again
+  term k again.f
+  term k again.Hold
+end

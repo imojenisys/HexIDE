@@ -1,0 +1,9 @@
+0
+MS PGothic
+8.25
+400
+128
+False
+False
+False
+False

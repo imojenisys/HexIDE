@@ -1,0 +1,9 @@
+0
+Terminal
+6
+700
+255
+True
+False
+False
+False

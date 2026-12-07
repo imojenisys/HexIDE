@@ -1,0 +1,30 @@
+call
+i1
+i2
+i3
+three groups = 4 err 0
+a1
+a2
+i
+TwoArgs(a1, a2)(i) = 3 err 0
+w2
+rhs
+w1
+a(w1)(w2) = rhs -> 9 err 0
+NoArgs
+NoArgs(1)(0) = [] err 13
+NoArgs
+NoArgs(5) = [] err 9
+NoArgs
+NoArgs() = Variant() err 0
+NoArgs
+NoArgs()(1) = 7 err 0
+Opt(1) = Variant() 1 err 0
+Opt(1)(1) = 2 err 0
+Opt()(1) = 1 err 0
+TwoArgs(1, 2)(2) = 3 err 0
+k.Bag(1) = first err 0
+k.Prop(1) = v err 0
+k.Prop()(0) = u err 0
+k.Echo("m n")(1) = n err 0
+end

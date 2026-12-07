@@ -1,0 +1,2 @@
+[stderr]
+Shared: Not a legal object name: 'Shared' is a keyword of the language, which no module can be named: give the module another name.

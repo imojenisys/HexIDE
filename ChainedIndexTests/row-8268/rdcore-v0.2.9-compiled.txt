@@ -1,0 +1,31 @@
+Split(s)(0) = x err 0
+Split(s)(2) = z err 0
+Split(s)(3) = [] err 9
+Split(s, " ")(1) = y err 0
+Array(1, 2)(1) = 2 Integer err 0
+V3()(2) = 30 err 0
+V3()(-1) = [] err 9
+T3()(1) = 200 Long err 0
+Jag()(1)(0) = 3 err 0
+Jag()(1)(1)(1) = 5 err 0
+WithArg(4)(2) = 12 err 0
+NoArgs()(1) = 6 err 0
+NoArgs(1) = 6 err 0
+Col()(2) = beta err 0
+Col()("a") = alpha err 0
+VScalar()(0) = [] err 13
+VStr()(0) = [] err 13
+Split(s)(0, 1) = [] err 9
+Split(s)("1") = y err 0
+Split(s)(1.5) = z err 0
+k.Items()(1) = q err 0
+k.Items(2) = r err 0
+k.Typed()(2) = 9 err 0
+k.Bag()(2) = second err 0
+a(1)(0) = 9 -> a(1)(0) 9 err 0
+a(0)(1) = 2 err 0
+v = a(1): v(1) = 99 -> a(1)(1) 4 err 0
+Trace
+Idx
+Split(Trace("p q"))(Idx()) = q
+end

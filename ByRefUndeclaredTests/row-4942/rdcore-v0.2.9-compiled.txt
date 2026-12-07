@@ -1,0 +1,5 @@
+a12 Integer 2
+b12 String filled
+c12, named String filled
+d12, to a Function Integer 1, r 10
+[stopped: Run-time error 13 (VBR00013): Type mismatch / Source value data type could not be let-coerced to the destination declared type during the evaluation of a let-coercion expression.]

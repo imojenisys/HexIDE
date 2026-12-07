@@ -1,0 +1,18 @@
+  init
+  init
+parameters:
+  x = 1, ByRef x As Object -> err 438
+  b Is Nothing False
+  x = 2, ByVal x As Object -> err 438
+  x Is Nothing False
+  x = 3, ByVal x As C1 -> err 438
+  a Is Nothing False
+return name:
+  init
+  FObject = 6, As Object -> err 424
+  TypeName(FObject) C1
+  TypeName(got) C1
+  term FObject
+  term a
+  term b
+end

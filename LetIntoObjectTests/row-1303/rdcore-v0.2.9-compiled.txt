@@ -1,0 +1,1 @@
+[stopped: Run-time error 424 (VBR00424): Object required / The destination data type being an object or class type, the data type of the source value cannot be let-coerced, because an object is required for the source value.]

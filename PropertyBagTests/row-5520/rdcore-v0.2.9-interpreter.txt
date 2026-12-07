@@ -1,0 +1,1 @@
+[stopped: Run-time error 429 (VBR00429): ActiveX component can't create object / New VBRUN.PropertyBag cannot be created: the library names no programmatic identifier for 'PropertyBag'.]

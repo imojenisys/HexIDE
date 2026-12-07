@@ -1,0 +1,5 @@
+before
+Initialize
+Class1
+end
+Terminate

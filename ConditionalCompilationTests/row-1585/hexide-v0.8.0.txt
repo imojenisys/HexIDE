@@ -1,0 +1,2 @@
+Sgn(-5) = -1: true
+compiled

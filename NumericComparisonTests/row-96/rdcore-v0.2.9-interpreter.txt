@@ -1,0 +1,5 @@
+True
+False
+False
+True
+[stopped: Run-time error 6 (VBR00006): Overflow / Source value is outside the range of the determined let-coercion destination data type and cannot be represented.]

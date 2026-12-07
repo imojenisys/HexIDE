@@ -1,0 +1,7 @@
+none: IsMissing(a) True, LBound 0 UBound -1 TypeName Variant() VarType 8204
+one: IsMissing(a) False, LBound 0 UBound 0 TypeName Variant() VarType 8204 | 0: Integer [1]
+mixed: IsMissing(a) False, LBound 0 UBound 5 TypeName Variant() VarType 8204 | 0: Integer [1] | 1: String [two] | 2: Double [3.5] | 3: Null | 4: Empty [] | 5: object Collection
+omitted middle: IsMissing(a) False, LBound 0 UBound 2 TypeName Variant() VarType 8204 | 0: Integer [1] | 1: Missing | 2: Integer [3]
+Count(7): 700, Count(7, 1, 2): 702
+IsMissing(a) True, UBound -1
+IsMissing(a) False, UBound 0

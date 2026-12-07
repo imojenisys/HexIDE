@@ -1,0 +1,2 @@
+[stderr]
+Type mismatch: Implicit let-coercion is statically invalid for the specified inputs of this expression. (Variant → Array)

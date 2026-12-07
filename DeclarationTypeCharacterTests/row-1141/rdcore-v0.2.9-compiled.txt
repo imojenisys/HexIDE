@@ -1,0 +1,2 @@
+[stderr]
+Type-declaration character does not match declared data type: 'mB$': '$' is String, and 'mB' is declared as Array.

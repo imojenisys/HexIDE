@@ -1,0 +1,14 @@
+Dim o5 Nothing, module om Nothing
+Set o5 -> ok
+o5 Collection
+Set om -> ok
+om Collection
+o5 = 5 -> err 438
+o8 = 5 -> err 91
+o6 = 5, undeclared -> err 91
+OFun Collection
+  OTake Collection
+  OTake Nothing
+  OLet: o7 = 5 -> err 91
+  OBad: OBad = 5 -> err 91
+OBad Nothing

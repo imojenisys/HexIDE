@@ -1,0 +1,21 @@
+e Is Nothing True
+e.Count on Nothing -1 -> err 91
+e(1) on Nothing -> err 91
+e.Add on Nothing -> err 91
+  body, v String
+For Each on Nothing -> err 92
+c.Count 1, e Is c True
+e Is c after a new one False
+c(s) orig
+c(1) = x -> err 424
+c!s = y -> err 424
+c.Item(1) = 5 -> err 424
+Set c(1) = New Collection -> err 424
+c.Foo -> err 438
+v = c -> err 450
+TypeName(v) Collection, v.Count 2, v(1) via e, v!s orig
+the array item elem, Variant()
+self True
+With 5 9 9
+Call c.Add 6
+TypeOf c Is Collection True, Is Object True, Is VBA.Collection True

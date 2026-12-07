@@ -1,0 +1,4 @@
+TypeName(FUnset()) Nothing, Is Nothing True
+  FLet = 5, before any Set -> err 91
+TypeName(FLet()) Nothing
+TypeName(FColl()) Nothing, Is Nothing True

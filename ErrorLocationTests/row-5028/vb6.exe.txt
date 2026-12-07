@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'Broken.bas', Line 4 : Syntax error
+Build of 'p.exe' failed.

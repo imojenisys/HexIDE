@@ -1,0 +1,6 @@
+ScopeF: loop X0
+ScopeF: after Exit For, TypeName(o) Foo X0
+ScopeF: after Set a(0) = Nothing
+  Terminate X0
+  Terminate X1
+after ScopeF

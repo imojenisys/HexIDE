@@ -1,0 +1,8 @@
+Attribute VB_Name = "Module1"
+Dim e As CVS, x As Variant
+Public Sub HexDumpMain()
+Set e = New CVS
+On Error Resume Next
+e(1) = 5
+If Err.Number <> 0 Then Debug.Print "err " & Err.Number
+End Sub

@@ -1,0 +1,21 @@
+o(1) 1, o(a) 1, o.Item(1) 1, o!a 1, o.Count 1
+o.Add -> err 450
+o.Add with five -> err 450
+o.Add 1, Item:=2 -> err 448
+o.Add 1, Kay:= -> err 448
+o.Add Key:= alone -> err 450
+o.Item -> err 450
+o.Count(1) -> err 451
+o.Remove -> err 450
+o.Remove 1, 2 -> err 450
+o() -> err 450
+o(1, 2) -> err 450
+v = o -> err 450
+o.Foo -> err 438
+o = 5 -> err 438
+TypeName(o) Collection
+w.Add 1, Kay:= -> err 448
+w.Add -> err 450
+w.Count 0
+w = 5 -> ok
+TypeName(w) Integer

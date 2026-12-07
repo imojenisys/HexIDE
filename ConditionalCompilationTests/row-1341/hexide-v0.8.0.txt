@@ -1,0 +1,3 @@
+Q in Module1: true
+Q in Module2 after its own #Const: true
+compiled

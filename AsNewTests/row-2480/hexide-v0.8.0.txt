@@ -1,0 +1,10 @@
+raises:
+  C2 init raises
+  e.Go -> err 5
+  C2 init raises
+  e.Go again -> err 5
+  C2 init raises
+  Is Nothing -> err 5
+with a handler:
+  C2 init raises
+  handler 5

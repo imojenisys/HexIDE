@@ -1,0 +1,4 @@
+byref fixed <- case 0: err 13, String() 0 To 1: [a] [b]
+byref fixed <- case 1: err 13, String() 0 To 1: [a] [b]
+byref fixed <- case 2: err 13, String() 0 To 1: [a] [b]
+byref fixed <- case 3: err 13, String() 0 To 1: [a] [b]

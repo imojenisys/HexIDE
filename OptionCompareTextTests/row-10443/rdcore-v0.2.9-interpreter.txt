@@ -1,0 +1,32 @@
+eq-case: B=Boolean False | T=Boolean True
+ne-case: B=Boolean True | T=Boolean False
+lt-a-B: B=Boolean False | T=Boolean True
+lt-B-a: B=Boolean True | T=Boolean False
+le-a-A: B=Boolean False | T=Boolean True
+lt-a-A: B=Boolean False | T=Boolean False
+gt-a-A: B=Boolean True | T=Boolean False
+lt-us-a: B=Boolean True | T=Boolean True
+lt-Z-us: B=Boolean True | T=Boolean False
+lt-br-a: B=Boolean True | T=Boolean True
+lt-1-a: B=Boolean True | T=Boolean True
+lt-sp-a: B=Boolean True | T=Boolean True
+eq-trailing: B=Boolean False | T=Boolean False
+eq-e-acute-e: B=Boolean False | T=Boolean False
+lt-e-e-acute: B=Boolean True | T=Boolean True
+lt-e-acute-f: B=Boolean False | T=Boolean True
+lt-E-acute-f: B=Boolean False | T=Boolean True
+eq-sz-ss: B=Boolean False | T=Boolean False
+eq-ae: B=Boolean False | T=Boolean False
+eq-hyphen: B=Boolean False | T=Boolean False
+lt-hyphen: B=Boolean True | T=Boolean True
+lt-apos: B=Boolean False | T=Boolean False
+eq-vars: B=Boolean False | T=Boolean True
+eq-variants: B=Boolean False | T=Boolean True
+eq-var-str: B=Boolean False | T=Boolean True
+lt-vars: B=Boolean True | T=Boolean False
+eq-null: B=Null | T=Null
+cross-module: B=Boolean False | T=Boolean False
+instr-explicit-0: B=Long 0 | T=Long 0
+like: B=Boolean False | T=Boolean True
+collection-key: B=err 457 This key is already associated with an element of this collection | T=err 457 This key is already associated with an element of this collection
+select-case: B=else else is-lt else range-A-z | T=case-A range is-lt is-eq else

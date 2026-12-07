@@ -1,0 +1,1 @@
+382 'FontCount' property cannot be set at run time

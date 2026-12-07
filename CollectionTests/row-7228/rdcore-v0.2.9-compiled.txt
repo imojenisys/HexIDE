@@ -1,0 +1,20 @@
+e(1) -> err 5
+e(0) -> err 5
+e(k) -> err 5
+e(Null) -> err 13
+e(Empty) -> err 13
+e.Item(Index:=1) -> err 5
+e.Remove 1 -> err 5
+e.Remove k -> err 5
+e.Add Before 1 -> err 5
+e.Add After 1 -> err 5
+e.Add with key 1 -> err 13
+e.Count 0
+o(1), late-bound -> err 5
+c(1) = 5 -> err 424
+c(3) = 5 -> err 9
+c(0) = 5 -> err 9
+c(k) = 5 -> err 424
+c(zz) = 5 -> err 5
+[stderr]
+the interpreter reached something it cannot run yet

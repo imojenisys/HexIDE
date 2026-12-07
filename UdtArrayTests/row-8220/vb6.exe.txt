@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'Module1.bas', Line 5 : For Each may not be used on array of user-defined type or fixed-length strings
+Build of 'p.exe' failed.

@@ -1,0 +1,40 @@
+e(1) -> err 5
+e(0) -> err 5
+e(k) -> err 5
+e(Null) -> err 5
+e(Empty) -> err 5
+e.Item(Index:=1) -> err 5
+e.Remove 1 -> err 5
+e.Remove k -> err 5
+e.Add Before 1 -> err 5
+e.Add After 1 -> err 5
+e.Add with key 1 -> err 13
+e.Count 0
+o(1), late-bound -> err 5
+c(1) = 5 -> err 424
+c(3) = 5 -> err 9
+c(0) = 5 -> err 9
+c(k) = 5 -> err 424
+c(zz) = 5 -> err 5
+c!k = 5 -> err 424
+c!zz = 5 -> err 5
+c.Item(1) = 5 -> err 424
+c.Item(3) = 5 -> err 9
+Set c(1) = Nothing -> err 424
+Set c(3) = Nothing -> err 9
+e(1) = 5 -> err 5
+e!k = 5 -> err 5
+o(1) = 5 -> err 451
+o(3) = 5 -> err 9
+o.Item(1) = 5 -> err 451
+w(1) = 5 -> err 438
+w(3) = 5 -> err 438
+Set w(1) = Nothing -> err 438
+w!k = 5 -> err 451
+w!zz = 5 -> err 5
+w.Item(1) = 5 -> err 451
+w.Item(3) = 5 -> err 9
+o!k = 5 -> err 451
+Set o(1) = Nothing -> err 438
+c(1) a, c(2) b, Count 2
+c(1), emptied by Remove -> err 5

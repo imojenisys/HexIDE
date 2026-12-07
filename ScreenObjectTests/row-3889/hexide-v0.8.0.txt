@@ -1,0 +1,1 @@
+383 'TwipsPerPixelX' property is read-only

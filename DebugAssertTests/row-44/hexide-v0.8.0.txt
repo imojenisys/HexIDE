@@ -1,0 +1,5 @@
+before
+after False
+after G()
+after "abc", err 0
+after 1 / 0, err 0

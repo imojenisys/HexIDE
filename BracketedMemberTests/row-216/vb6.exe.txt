@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Ambiguous name detected: Main
+Build of 'p.exe' failed.

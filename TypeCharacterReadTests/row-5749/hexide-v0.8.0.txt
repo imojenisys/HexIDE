@@ -1,0 +1,6 @@
+Bump i%: 2
+Call Bump(i%): 3
+Bump (i%): 3
+App t$: ax
+Bump a%(1): 1
+BumpF(i%): 13 13

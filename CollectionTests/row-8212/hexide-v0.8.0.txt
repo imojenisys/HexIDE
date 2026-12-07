@@ -1,0 +1,38 @@
+Add b0 before 1 -> ok
+Add a9 after 3 -> ok
+Add bk key kk before 2 -> ok
+Add ak before key kk -> ok
+Add ak2 after key kk -> ok
+  d(1) b0
+  d(2) ak
+  d(3) bk
+  d(4) ak2
+  d(5) x
+  d(6) y
+  d(7) a9
+Before 0 -> err 9
+Before Count + 1 -> err 9
+After 0 -> err 9
+Before and After -> err 5
+Before a missing key -> err 5
+Before Null -> err 13
+Before Empty -> err 9
+a duplicate key, Before 0 -> err 457
+a numeric key, After 0 -> err 457
+a numeric key, Before and After -> err 5
+a duplicate key, Before a missing key -> err 457
+After Count -> ok
+Count 8, last last
+Add Item:=, Key:= -> ok
+Add Before:=1 -> ok
+Add After:=2, Item:= -> ok
+d(1) n2, d(2) b0, d(3) n3, d!nk n1
+Remove 1 -> ok
+Remove nk -> ok
+Remove nk again -> err 5
+Remove 0 -> err 9
+Remove Null -> err 13
+Remove True -> err 9
+Remove Index:=1 -> ok
+Remove KK -> ok
+Count 7, d(1) n3

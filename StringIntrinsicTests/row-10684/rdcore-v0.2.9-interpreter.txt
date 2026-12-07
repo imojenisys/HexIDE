@@ -1,0 +1,242 @@
+strcomp-lt: Integer -1
+strcomp-gt: Integer 1
+strcomp-eq: Integer 0
+strcomp-case-default: Integer 1
+strcomp-case-0: Integer 1
+strcomp-case-1: Integer 0
+strcomp-case-vbText: Integer 0
+strcomp-2: err 5 Invalid procedure call or argument
+strcomp-minus1: err 5 Invalid procedure call or argument
+strcomp-minus2: err 5 Invalid procedure call or argument
+strcomp-1.5: err 5 Invalid procedure call or argument
+strcomp-0.5: Integer 1
+strcomp-str1: Integer 0
+strcomp-cmp-null: err 94 Invalid use of Null
+strcomp-cmp-empty: Integer 1
+strcomp-null-l: Null
+strcomp-null-r: Null
+strcomp-null-both: Null
+strcomp-empty: Integer 0
+strcomp-num: Integer -1
+strcomp-num-str: Integer 0
+strcomp-bool: Integer 0
+strcomp-prefix: Integer -1
+strcomp-empty-a: Integer -1
+strcomp-B-a: Integer -1
+strcomp-B-a-text: Integer 1
+strcomp-us-a-text: Integer -1
+strcomp-us-A-bin: Integer 1
+strcomp-sz-ss-text: Integer 1
+strcomp-ae-text: Integer 1
+strcomp-e-acute-text: Integer 1
+strcomp-e-acute-f-text: Integer -1
+strcomp-e-acute-f-bin: Integer 1
+strcomp-hyphen-text: Integer -1
+strcomp-apos-text: Integer -1
+strcomp-nul: Integer 1
+strcomp-array: err 13 Type mismatch
+strcomp-type: Integer
+strconv-upper: String HELLO WORLD
+strconv-lower: String hello world
+strconv-proper: String Hello World
+strconv-proper-digit: String 1st Place
+strconv-proper-apos: String O'neil's
+strconv-proper-hyphen: String Jean-luc
+strconv-proper-dot: String A.b,c;d
+strconv-proper-tab: [65 9 66 13 10 67 10 68 13 69]
+strconv-proper-nul: [65 0 66]
+strconv-proper-ff: [65 12 66 11 67]
+strconv-proper-spaces: String   Two  Spaces
+strconv-proper-accent: [201 99 111 108 101 32 201 99 111 108 101]
+strconv-proper-nbsp: [65 160 98]
+strconv-upper-sz: [223]
+strconv-upper-y-uml: [376]
+strconv-upper-mu: [181]
+strconv-upper-dotless: [73]
+strconv-lower-dotted: [105]
+strconv-upper-tr: [73]
+strconv-lower-tr: [105]
+strconv-upper-lcid-0: [73]
+strconv-upper-lcid-bad: err 5 Invalid procedure call or argument
+strconv-upper-from: err 5 Invalid procedure call or argument
+strconv-upper-lower: String Ab
+strconv-0: String ab
+strconv-wide: err 5 Invalid procedure call or argument
+strconv-narrow: err 5 Invalid procedure call or argument
+strconv-katakana: err 5 Invalid procedure call or argument
+strconv-hiragana: err 5 Invalid procedure call or argument
+strconv-256: err 5 Invalid procedure call or argument
+strconv-512: err 5 Invalid procedure call or argument
+strconv-null: Null
+strconv-null-conv: err 94 Invalid use of Null
+strconv-num: String 5.5
+strconv-bool: String TRUE
+strconv-empty: String 
+strconv-type: String
+strconv-conv-1.5: String ab
+strconv-conv-str: String AB
+environ-path-len: Boolean True
+environ-path-case: Boolean True
+environ-missing: String 
+environ-empty: String 
+environ-type: String
+environ-dollar-type: String
+environ-1-has-eq: Boolean True
+environ-1-type: String
+environ-0: err 5 Invalid procedure call or argument
+environ-minus1: err 5 Invalid procedure call or argument
+environ-256: Long 0
+environ-huge: String 
+environ-str-1: String 
+environ-1.5-is-2: Boolean True
+environ-2.5-is-2: Boolean True
+environ-null: err 94 Invalid use of Null
+environ-name-eq: String 
+environ-name-space-is-name: Boolean False
+environ-name-trailing-space: Boolean False
+environ-bool: err 5 Invalid procedure call or argument
+environ-int-var-is-number: Boolean True
+environ-str-num-is-name: Boolean False
+environ-name-of-first: Boolean True
+switch-first: String a
+switch-second: Integer 2
+switch-none: Null
+switch-odd: err 5 Invalid procedure call or argument
+switch-one: err 5 Invalid procedure call or argument
+switch-num-cond: String two
+switch-str-cond: String s
+switch-str-cond-bad: err 13 Type mismatch
+switch-null-cond: Integer 2
+switch-empty-cond: Integer 2
+switch-type: Integer
+switch-null-value: Null
+  called v1
+  called v2
+switch-evaluates-values: Integer 1
+  called c1
+  called c2
+switch-evaluates-conds: Integer 1
+switch-array-cond: err 13 Type mismatch
+switch-14-pairs: Integer 8
+error-6: String Overflow
+error-dollar-6: String Overflow
+error-0: String 
+error-1: String Application-defined or object-defined error
+error-1000: String Application-defined or object-defined error
+error-32767: String Application-defined or object-defined error
+error-65535: String Application-defined or object-defined error
+error-65536: err 6 Overflow
+error-minus1: String Application-defined or object-defined error
+error-6.6: String Out of memory
+error-5.5: String Overflow
+error-str: String Overflow
+error-null: err 94 Invalid use of Null
+error-empty: String 
+error-none-clean: String 
+error-none-clean-parens: String 
+error-type: String
+error-dollar-null: err 94 Invalid use of Null
+error-vbObjectError: String Application-defined or object-defined error
+text-strcomp-0: Integer 1
+text-strcomp-cmp-empty: Integer 1
+error-after-raise: String Division by zero
+error-after-raise-parens: String Division by zero
+error-after-raise-custom: String Application-defined or object-defined error | Err.Description custom text
+error-after-number-only: String 
+sweep 0: 
+sweep 3: Return without GoSub
+sweep 5: Invalid procedure call or argument
+sweep 6: Overflow
+sweep 7: Out of memory
+sweep 9: Subscript out of range
+sweep 10: This array is fixed or temporarily locked
+sweep 11: Division by zero
+sweep 13: Type mismatch
+sweep 14: Out of string space
+sweep 16: Expression too complex
+sweep 17: Can't perform requested operation
+sweep 18: User interrupt occurred
+sweep 20: Resume without error
+sweep 28: Out of stack space
+sweep 35: Sub or Function not defined
+sweep 47: Too many DLL application clients
+sweep 48: Error in loading DLL
+sweep 49: Bad DLL calling convention
+sweep 51: Internal error
+sweep 52: Bad file name or number
+sweep 53: File not found
+sweep 54: Bad file mode
+sweep 55: File already open
+sweep 57: Device I/O error
+sweep 58: File already exists
+sweep 59: Bad record length
+sweep 61: Disk full
+sweep 62: Input past end of file
+sweep 63: Bad record number
+sweep 67: Too many files
+sweep 68: Device unavailable
+sweep 70: Permission denied
+sweep 71: Disk not ready
+sweep 74: Can't rename with different drive
+sweep 75: Path/File access error
+sweep 76: Path not found
+sweep 91: Object variable or With block variable not set
+sweep 92: For loop not initialized
+sweep 93: Invalid pattern string
+sweep 94: Invalid use of Null
+sweep 96: Unable to sink events of object because the object is already firing events to the maximum number of event receivers that it supports
+sweep 97: Can not call friend function on object which is not an instance of defining class
+sweep 98: A property or method call cannot include a reference to a private object, either as an argument or as a return value
+sweep 321: Invalid file format
+sweep 322: Can't create necessary temporary file
+sweep 325: Invalid format in resource file
+sweep 361: Can't load or unload this object
+sweep 364: Object was unloaded
+sweep 380: Invalid property value
+sweep 381: Invalid property array index
+sweep 382: Set not supported at runtime
+sweep 383: Set not supported (read-only property)
+sweep 385: Need property array index
+sweep 387: Set not permitted
+sweep 393: Get not supported at runtime
+sweep 394: Get not supported (write-only property)
+sweep 401: Can't show non-modal form when modal form is displayed
+sweep 402: Must close or hide topmost modal form first
+sweep 405: Unable to show modal form within this context
+sweep 422: Property not found
+sweep 423: Property or method not found
+sweep 424: Object required
+sweep 429: ActiveX component can't create object
+sweep 430: Class does not support Automation or does not support expected interface
+sweep 432: File name or class name not found during Automation operation
+sweep 438: Object doesn't support this property or method
+sweep 440: Automation error
+sweep 442: Connection to type library or object library for remote process has been lost. Press OK for dialog to remove reference.
+sweep 443: Automation object does not have a default value
+sweep 444: Method not applicable in this context
+sweep 445: Object doesn't support this action
+sweep 446: Object doesn't support named arguments
+sweep 447: Object doesn't support current locale setting
+sweep 448: Named argument not found
+sweep 449: Argument not optional
+sweep 450: Wrong number of arguments or invalid property assignment
+sweep 451: Property let procedure not defined and property get procedure did not return an object
+sweep 452: Invalid ordinal
+sweep 453: Specified DLL function not found
+sweep 454: Code resource not found
+sweep 455: Code resource lock error
+sweep 457: This key is already associated with an element of this collection
+sweep 458: Variable uses an Automation type not supported in Visual Basic
+sweep 459: Object or class does not support the set of events.
+sweep 460: Invalid clipboard format
+sweep 461: Method or data member not found
+sweep 462: The remote machine does not exist or is unavailable
+sweep 463: Class not registered on local machine
+sweep 481: Invalid picture
+sweep 482: Printer error
+sweep 735: Can't save file to TEMP
+sweep 744: Search text not found
+sweep 746: Replacements too long
+sweep 50001: Nobody to answer: the program runs unattended
+sweep 50002: Unusable dialog answer: the client's answer is no answer the dialog has
+sweep: 65440 numbers gave Application-defined or object-defined error

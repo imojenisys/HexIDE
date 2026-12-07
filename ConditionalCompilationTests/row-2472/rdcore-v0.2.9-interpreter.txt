@@ -1,0 +1,2 @@
+ARG after #Const ARG = ARG + 1: false
+compiled

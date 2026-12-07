@@ -1,0 +1,16 @@
+Attribute VB_Name = "Module1"
+Public Sub HexDumpMain()
+Debug.Print IsNumeric(123)
+Debug.Print IsNumeric(True)
+Debug.Print IsNumeric(#1/2/2020#)
+Debug.Print IsNumeric("123")
+Debug.Print IsNumeric("1E3")
+Debug.Print IsNumeric("  12  ")
+Debug.Print IsNumeric("&HFF")
+Debug.Print IsNumeric("1,234")
+Debug.Print IsNumeric("(12)")
+Debug.Print IsNumeric("12-")
+Debug.Print IsNumeric("$12")
+Debug.Print IsNumeric("")
+Debug.Print IsNumeric("abc")
+End Sub

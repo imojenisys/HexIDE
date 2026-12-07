@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'Module2.bas', Line 0 : Circular dependencies between modules
+Build of 'p.exe' failed.

@@ -1,0 +1,8 @@
+True
+ 5 
+True
+ 5 
+True
+ 5            True           3 
+ 4             0 
+Terminate

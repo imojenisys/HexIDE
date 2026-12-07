@@ -1,0 +1,9 @@
+0
+MS Sans Serif
+24575.25
+400
+0
+False
+False
+False
+False

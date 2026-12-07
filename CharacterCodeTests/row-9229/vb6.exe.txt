@@ -1,0 +1,6 @@
+Chr$(57) Case
+Mid$("9", 1) Case
+Mid("9", 1) Else
+Format$(9) Case
+Str$(19) Else
+Str(19) Case

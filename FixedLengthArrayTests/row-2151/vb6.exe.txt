@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'Module1.bas', Line 5 : Can't assign or coerce array of fixed-length string or user-defined type to Variant
+Build of 'p.exe' failed.

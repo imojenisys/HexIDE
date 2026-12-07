@@ -1,0 +1,2 @@
+CStr(Foo) = "": false
+compiled

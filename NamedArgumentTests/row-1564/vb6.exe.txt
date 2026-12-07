@@ -1,0 +1,16 @@
+Val 12
+StrConv A B
+Error Overflow Division by zero
+Round 2.6 2
+Split 2 b
+Split 1 b,c
+Join ab-cd-AE / ab cd AE
+Filter 1 AE
+Filter 0 ab
+MonthName Feb February Mar
+WeekdayName Mon Monday
+DateValue 36527, TimeValue 0.5
+CDec 1.5, CVDate 2
+Hex FF, Oct 10, Str [ 5]
+Hex$ FF, Str$ [ 5]
+FreeFile 256

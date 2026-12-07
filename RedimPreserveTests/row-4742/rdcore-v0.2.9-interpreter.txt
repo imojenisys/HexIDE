@@ -1,0 +1,12 @@
+Array(): err 0 Variant() (0 To 4) v(2) 3 v(4) Empty
+Empty: err 13 Empty
+Long(): err 0 Long() (0 To 5) tv(1) 8 tv(5) Long
+5: err 13 Integer
+Variant() As Long: err 0 (0 To 4)
+Variant() As Variant: err 0 (0 To 4)
+Long() As Integer: err 0 (0 To 4)
+As Long: err 0 (0 To 4) a(1) 1
+GP a: err 0 (0 To 6) a(1) 8
+GV a: err 0 (0 To 6) a(1) 8
+GF inside: err 10
+GF f: err 10 (0 To 3) f(1) 8

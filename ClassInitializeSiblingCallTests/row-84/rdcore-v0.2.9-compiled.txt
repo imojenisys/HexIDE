@@ -1,0 +1,6 @@
+init start
+bump 1
+init end 1
+after New 1
+terminate 1
+after Set Nothing

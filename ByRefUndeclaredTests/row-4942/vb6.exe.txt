@@ -1,0 +1,7 @@
+a12 Integer 2
+b12 String filled
+c12, named String filled
+d12, to a Function Integer 1, r 10
+f12, parenthesised Empty
+h12, to a ByVal parameter Empty
+Seven, a Function passed 7

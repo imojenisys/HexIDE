@@ -1,0 +1,6 @@
+PassOn b: IsMissing(a) False, LBound 0 UBound 0 TypeName Variant() VarType 8204 | 0: array Variant()
+PassOnElems b(0), b(1): IsMissing(a) False, LBound 0 UBound 1 TypeName Variant() VarType 8204 | 0: Integer [1] | 1: Integer [2]
+For Each: [1][b][3]
+Takes(a): IsArray True, TypeName Variant(), 0..1
+copy = a, copy(0) = 99: a(0) 1
+a = Array(7): err 0, UBound 0, a(0) 7

@@ -1,0 +1,9 @@
+0
+Marlett
+8.25
+400
+0
+False
+False
+False
+False

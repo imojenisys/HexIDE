@@ -1,0 +1,206 @@
+String() <- Empty: err 13, unallocated
+String() <- Empty (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Null: err 13, unallocated
+String() <- Null (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Integer 5: err 13, unallocated
+String() <- Integer 5 (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Double 2.5: err 13, unallocated
+String() <- Double 2.5 (allocated): err 13, String() 1 To 2: s1 s2
+String() <- String "ab": err 13, unallocated
+String() <- String "ab" (allocated): err 13, String() 1 To 2: s1 s2
+String() <- String "": err 13, unallocated
+String() <- String "" (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Long(): err 13, unallocated
+String() <- Long() (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Integer(): err 13, unallocated
+String() <- Integer() (allocated): err 13, String() 1 To 2: s1 s2
+String() <- String(): err 0, String() 0 To 1: p q
+String() <- String() (allocated): err 0, String() 0 To 1: p q
+String() <- Byte(): err 13, unallocated
+String() <- Byte() (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Variant() Array(1, "x"): err 13, unallocated
+String() <- Variant() Array(1, "x") (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Double(): err 13, unallocated
+String() <- Double() (allocated): err 13, String() 1 To 2: s1 s2
+String() <- Split("p q"): err 0, String() 0 To 1: p q
+String() <- Split("p q") (allocated): err 0, String() 0 To 1: p q
+String() <- Nothing: err 91, unallocated
+String() <- Nothing (allocated): err 91, String() 1 To 2: s1 s2
+Long() <- Empty: err 13, unallocated
+Long() <- Empty (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Null: err 13, unallocated
+Long() <- Null (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Integer 5: err 13, unallocated
+Long() <- Integer 5 (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Double 2.5: err 13, unallocated
+Long() <- Double 2.5 (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- String "ab": err 13, unallocated
+Long() <- String "ab" (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- String "": err 13, unallocated
+Long() <- String "" (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Long(): err 0, Long() 1 To 2: 1 2
+Long() <- Long() (allocated): err 0, Long() 1 To 2: 1 2
+Long() <- Integer(): err 13, unallocated
+Long() <- Integer() (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- String(): err 13, unallocated
+Long() <- String() (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Byte(): err 13, unallocated
+Long() <- Byte() (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Variant() Array(1, "x"): err 13, unallocated
+Long() <- Variant() Array(1, "x") (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Double(): err 13, unallocated
+Long() <- Double() (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Split("p q"): err 13, unallocated
+Long() <- Split("p q") (allocated): err 13, Long() 1 To 2: 7 8
+Long() <- Nothing: err 91, unallocated
+Long() <- Nothing (allocated): err 91, Long() 1 To 2: 7 8
+Integer() <- Empty: err 13, unallocated
+Integer() <- Empty (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Null: err 13, unallocated
+Integer() <- Null (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Integer 5: err 13, unallocated
+Integer() <- Integer 5 (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Double 2.5: err 13, unallocated
+Integer() <- Double 2.5 (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- String "ab": err 13, unallocated
+Integer() <- String "ab" (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- String "": err 13, unallocated
+Integer() <- String "" (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Long(): err 13, unallocated
+Integer() <- Long() (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Integer(): err 0, Integer() 0 To 1: 3 4
+Integer() <- Integer() (allocated): err 0, Integer() 0 To 1: 3 4
+Integer() <- String(): err 13, unallocated
+Integer() <- String() (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Byte(): err 13, unallocated
+Integer() <- Byte() (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Variant() Array(1, "x"): err 13, unallocated
+Integer() <- Variant() Array(1, "x") (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Double(): err 13, unallocated
+Integer() <- Double() (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Split("p q"): err 13, unallocated
+Integer() <- Split("p q") (allocated): err 13, Integer() 1 To 2: 7 8
+Integer() <- Nothing: err 91, unallocated
+Integer() <- Nothing (allocated): err 91, Integer() 1 To 2: 7 8
+Double() <- Empty: err 13, unallocated
+Double() <- Empty (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Null: err 13, unallocated
+Double() <- Null (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Integer 5: err 13, unallocated
+Double() <- Integer 5 (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Double 2.5: err 13, unallocated
+Double() <- Double 2.5 (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- String "ab": err 13, unallocated
+Double() <- String "ab" (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- String "": err 13, unallocated
+Double() <- String "" (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Long(): err 13, unallocated
+Double() <- Long() (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Integer(): err 13, unallocated
+Double() <- Integer() (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- String(): err 13, unallocated
+Double() <- String() (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Byte(): err 13, unallocated
+Double() <- Byte() (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Variant() Array(1, "x"): err 13, unallocated
+Double() <- Variant() Array(1, "x") (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Double(): err 0, Double() 0 To 1: 1.5 2.5
+Double() <- Double() (allocated): err 0, Double() 0 To 1: 1.5 2.5
+Double() <- Split("p q"): err 13, unallocated
+Double() <- Split("p q") (allocated): err 13, Double() 1 To 2: 7.5 8.5
+Double() <- Nothing: err 91, unallocated
+Double() <- Nothing (allocated): err 91, Double() 1 To 2: 7.5 8.5
+Variant() <- Empty: err 13, unallocated
+Variant() <- Empty (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Null: err 13, unallocated
+Variant() <- Null (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Integer 5: err 13, unallocated
+Variant() <- Integer 5 (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Double 2.5: err 13, unallocated
+Variant() <- Double 2.5 (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- String "ab": err 13, unallocated
+Variant() <- String "ab" (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- String "": err 13, unallocated
+Variant() <- String "" (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Long(): err 13, unallocated
+Variant() <- Long() (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Integer(): err 13, unallocated
+Variant() <- Integer() (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- String(): err 13, unallocated
+Variant() <- String() (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Byte(): err 13, unallocated
+Variant() <- Byte() (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Variant() Array(1, "x"): err 0, Variant() 0 To 1: 1 x
+Variant() <- Variant() Array(1, "x") (allocated): err 0, Variant() 0 To 1: 1 x
+Variant() <- Double(): err 13, unallocated
+Variant() <- Double() (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Split("p q"): err 13, unallocated
+Variant() <- Split("p q") (allocated): err 13, Variant() 1 To 2: 7 s
+Variant() <- Nothing: err 91, unallocated
+Variant() <- Nothing (allocated): err 91, Variant() 1 To 2: 7 s
+Byte() <- Empty: err 13, unallocated
+Byte() <- Empty (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Null: err 13, unallocated
+Byte() <- Null (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Integer 5: err 13, unallocated
+Byte() <- Integer 5 (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Double 2.5: err 13, unallocated
+Byte() <- Double 2.5 (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- String "ab": err 0, Byte() 0 To 3: 97 0 98 0
+Byte() <- String "ab" (allocated): err 0, Byte() 0 To 3: 97 0 98 0
+Byte() <- String "": err 0, Byte() 0 To -1:
+Byte() <- String "" (allocated): err 0, Byte() 0 To -1:
+Byte() <- Long(): err 13, unallocated
+Byte() <- Long() (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Integer(): err 13, unallocated
+Byte() <- Integer() (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- String(): err 13, unallocated
+Byte() <- String() (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Byte(): err 0, Byte() 0 To 1: 65 0
+Byte() <- Byte() (allocated): err 0, Byte() 0 To 1: 65 0
+Byte() <- Variant() Array(1, "x"): err 13, unallocated
+Byte() <- Variant() Array(1, "x") (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Double(): err 13, unallocated
+Byte() <- Double() (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Split("p q"): err 13, unallocated
+Byte() <- Split("p q") (allocated): err 13, Byte() 1 To 2: 7 8
+Byte() <- Nothing: err 91, unallocated
+Byte() <- Nothing (allocated): err 91, Byte() 1 To 2: 7 8
+direct t = Split: err 0, String() 0 To 1: p q
+direct t = Array("a"): err 13, String() 0 To 1: p q
+direct b = "ab": err 0, Byte() 0 To 3: 97 0 98 0
+direct b = s: err 0, Byte() 0 To 3: 120 0 121 0
+direct b = "": err 0, Byte() 0 To -1:
+direct va = Array(1, 2): err 0, Variant() 0 To 1: 1 2
+direct ln = Array(1, 2): err 13, unallocated
+direct t = Empty: err 13, String() 0 To 1: p q
+direct t = Null: err 13, String() 0 To 1: p q
+direct b = Chr(0) & ChrW(256): err 0, Byte() 0 To 3: 0 0 0 1
+byref String() <- Empty: err 13, unallocated
+byref Byte() <- Empty: err 13, unallocated
+byref String() <- Null: err 13, unallocated
+byref Byte() <- Null: err 13, unallocated
+byref String() <- Integer 5: err 13, unallocated
+byref Byte() <- Integer 5: err 13, unallocated
+byref String() <- Double 2.5: err 13, unallocated
+byref Byte() <- Double 2.5: err 13, unallocated
+byref String() <- String "ab": err 13, unallocated
+byref Byte() <- String "ab": err 0, Byte() 0 To 3: 97 0 98 0
+byref String() <- String "": err 13, unallocated
+byref Byte() <- String "": err 0, Byte() 0 To -1:
+byref String() <- Long(): err 13, unallocated
+byref Byte() <- Long(): err 13, unallocated
+byref String() <- Integer(): err 13, unallocated
+byref Byte() <- Integer(): err 13, unallocated
+byref String() <- String(): err 0, String() 0 To 1: p q
+byref Byte() <- String(): err 13, unallocated
+byref String() <- Byte(): err 13, unallocated
+byref Byte() <- Byte(): err 0, Byte() 0 To 1: 65 0
+byref String() <- Variant() Array(1, "x"): err 13, unallocated
+byref Byte() <- Variant() Array(1, "x"): err 13, unallocated
+byref String() <- Double(): err 13, unallocated
+byref Byte() <- Double(): err 13, unallocated
+byref String() <- Split("p q"): err 0, String() 0 To 1: p q
+byref Byte() <- Split("p q"): err 13, unallocated
+byref String() <- Nothing: err 91, unallocated
+byref Byte() <- Nothing: err 91, unallocated

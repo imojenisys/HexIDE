@@ -1,0 +1,53 @@
+-- F3(a1, a2, a3)
+a1
+a2
+a3
+F3 body
+-- F3(a1, a2, a3)(i)
+a1
+a2
+a3
+F3 body
+i
+-- F2(a1, a2)(i1)(i2)
+a1
+a2
+F2 body
+i1
+i2
+-- F1(a1)(i1)(i2)
+a1
+F1 body
+i1
+i2
+-- G2(a1, a2)(i1, i2)
+a1
+a2
+G2 body
+i1
+i2
+-- Split(s, d)(i)
+s
+d
+i
+-- arr(i1, i2) read
+i1
+i2
+-- arr(i1, i2) = rhs
+rhs
+i1
+i2
+-- a(w1)(w2)(w3) = rhs
+w3
+rhs
+w1
+w2
+-- a(w1)(w2) = rhs
+w2
+rhs
+w1
+-- r = a(i1)(i2)(i3)
+i1
+i2
+i3
+end 0

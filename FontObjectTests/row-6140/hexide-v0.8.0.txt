@@ -1,0 +1,9 @@
+0
+Arial
+10.5
+400
+0
+False
+False
+False
+False

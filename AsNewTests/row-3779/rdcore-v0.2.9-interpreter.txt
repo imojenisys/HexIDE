@@ -1,0 +1,2 @@
+[stderr]
+Can't change data types of array elements: 'c' is an array of Class1: a ReDim can't make its elements New Class1.

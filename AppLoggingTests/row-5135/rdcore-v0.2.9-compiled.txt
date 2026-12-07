@@ -1,0 +1,1 @@
+[stopped: Run-time error 438 (VBR00438): Object doesn't support this property or method / StartLogging(1, "C:\Temp\hexide-app-log-49a84cb1-f1ad-4a8f-9e65-261adbd46afe\applog.txt", 2): App.StartLogging is not implemented]

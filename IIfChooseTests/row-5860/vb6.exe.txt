@@ -1,0 +1,5 @@
+IIf(True, k, Nothing): Class1
+IIf(False, k, Nothing): Nothing
+Choose(1, k, Nothing): Class1
+Choose(2, k, Nothing): Nothing
+IIf(k, 1, 2): err 438

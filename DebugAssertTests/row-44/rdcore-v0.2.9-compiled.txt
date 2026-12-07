@@ -1,0 +1,6 @@
+before
+after False
+G called
+after G()
+after "abc", err 13
+after 1 / 0, err 11

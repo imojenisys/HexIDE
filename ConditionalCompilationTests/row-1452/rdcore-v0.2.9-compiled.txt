@@ -1,0 +1,2 @@
+CInt(2.5) = 2: false
+compiled

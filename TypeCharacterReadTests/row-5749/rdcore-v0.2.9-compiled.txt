@@ -1,0 +1,2 @@
+[stderr]
+Type-declaration character does not match declared data type: 'a%': '%' is Integer, and 'a' is declared as Array.

@@ -1,0 +1,12 @@
+ReDim inside: err 10 ubound 2
+Erase inside: err 10
+ReDim Preserve inside: err 10 ubound 2
+Preserve, bound "x": err 10
+Preserve, inverted: err 10
+ReDim, bound "x": err 10
+ReDim, inverted: err 10
+d = e inside: err 10 ubound 2
+PRD d(1): 9 ubound 2
+ReDim after the call: err 0 ubound 4
+v = 5 inside: err 0 Integer
+PVV v(1): Integer

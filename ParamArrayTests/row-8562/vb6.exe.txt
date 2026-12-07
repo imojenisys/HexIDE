@@ -1,0 +1,7 @@
+Bump i, n (Integer 1, Long 10): i 2, n 11
+Bump (i), n: i 2, n 12
+Bump arr(2) (20): arr(2) 21
+Put5 i (a(0) = 5.7 into an Integer): err 0, i 6 Integer
+PutStr i: err 13, i 1
+PutStr d: err 13, d 1
+PutStr v: err 0, v abc String

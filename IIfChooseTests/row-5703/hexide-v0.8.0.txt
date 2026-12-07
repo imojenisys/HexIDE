@@ -1,0 +1,25 @@
+Choose order:
+  evaluated one
+  evaluated two
+  evaluated three
+  -> String [b]
+Choose(1, 1, 1 / 0): err 11 Empty []
+Choose(1.5): String [a]
+Choose(2.5): String [b]
+Choose(1.4): String [a]
+Choose(1.6): String [a]
+Choose(0.5): Null
+Choose(3.5): String [c]
+Choose(-0.6): Null
+Choose(0): Null
+Choose(4): Null
+Choose(-1): Null
+Choose(1), no choices: Null
+Choose(Null): err 94 Empty []
+Choose(2 as a String): err 0 String [b]
+Choose(x): err 13 Empty []
+Choose(True): err 0 Null
+Choose(40000): err 0 Null
+Choose(1E+20): err 0 Null
+Choose(2, 5, x): String [x]
+Choose(1, 5, 6) * 7000: err 0 Long [35000]

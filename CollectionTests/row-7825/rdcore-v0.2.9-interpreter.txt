@@ -1,0 +1,12 @@
+e Is Nothing True
+e.Count on Nothing -1 -> err 91
+e(1) on Nothing -> err 91
+e.Add on Nothing -> err 91
+  body, v String
+For Each on Nothing -> err 92
+c.Count 1, e Is c True
+e Is c after a new one False
+c(s) orig
+c(1) = x -> err 424
+[stderr]
+the interpreter reached something it cannot run yet

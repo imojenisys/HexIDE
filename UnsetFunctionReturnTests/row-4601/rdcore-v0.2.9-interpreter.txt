@@ -1,0 +1,2 @@
+[stderr]
+User-defined type (UDT) not defined: The declared type 'OLE_COLOR' could not be resolved.

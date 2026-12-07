@@ -1,0 +1,66 @@
+Foo: false
+Not Foo: true
+Foo = 0: true
+Foo = "": false
+Win16: false
+Win32: true
+Not Win32: true
+Win32 = 1: true
+Win32 = -1: false
+Win32 = True: false
+Not Win16: true
+VBA6: false
+VBA7: false
+Win64: false
+Mac: false
+Not Win64: true
+1 + 1 = 2: true
+5 \ 2 = 2: true
+7 Mod 3 = 1: true
+2 ^ 3 = 8: true
+7 / 2 = 3.5: true
+-1: true
+0: false
+0.4: true
+1 And 2: false
+1 Or 2: true
+3 Xor 3: false
+Not 0: true
+Not 1: true
+Not -1: false
+True: true
+False: false
+True = -1: true
+1 Eqv 1: true
+0 Imp 0: true
+"a" = "a": true
+"a" & "b" = "ab": true
+"B" > "a": true
+"10" < "9": true
+"a" = "A": true
+&H10 = 16: true
+1.5 = 1.5: true
+2 > 1 And 3 > 2: true
+1 <> 2: true
+2 >= 2: true
+A: true
+B = 2: true
+S = "x": true
+C: true
+C = -2: true
+D = Win32: true
+E = 0: true
+E = "": false
+a = 1: true
+ARG = 5: true
+FLAG: true
+ARG = "5": true
+LATE before its #Const: false
+LATE after its #Const: true
+P from Main, read in Other: true
+Module2 reads Module1 A: false
+Module2 reads ARG: true
+comment after Then: compiled
+nested: inner false
+elseif: second
+end

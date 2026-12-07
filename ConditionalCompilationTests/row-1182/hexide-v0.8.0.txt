@@ -1,0 +1,3 @@
+NEG = -1: NEG <> 0: true
+NEG = -1: NEG = -1: true
+compiled

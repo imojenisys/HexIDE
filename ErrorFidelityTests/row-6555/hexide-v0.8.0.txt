@@ -1,0 +1,3 @@
+ 458 
+Variable uses an Automation type not supported in Visual Basic
+ 1000458 

@@ -1,0 +1,28 @@
+strconv-upper-nonansi: String [63.65.65.8364]
+strconv-lower-nonansi: String [63.97]
+strconv-proper-nonansi: String [65.98.32.67.97]
+strconv-0-nonansi: String [257.19968]
+strconv-upper-unicode: err 5 Invalid procedure call or argument
+strconv-unicode-from: err 5 Invalid procedure call or argument
+strconv-null-null: err 94 Invalid use of Null
+strconv-null-bad: err 5 Invalid procedure call or argument
+strconv-lcid-null: err 94 Invalid use of Null
+strconv-lcid-2057: String A
+strconv-lcid-1: String A
+strconv-lcid-minus1: err 5 Invalid procedure call or argument
+strconv-proper-after-nul-lead: String [0.65.98]
+strconv-proper-mixed: String Mcdonald O'brien
+strconv-array: err 13 Type mismatch
+strcomp-null-and-null-compare: err 94 Invalid use of Null
+strcomp-array-and-null: err 13 Type mismatch
+strcomp-null-and-array: err 13 Type mismatch
+error-minus-70000: String Application-defined or object-defined error
+error-long-max: err 6 Overflow
+error-long-min: String Application-defined or object-defined error
+error-past-long: err 6 Overflow
+error-true: String Application-defined or object-defined error
+error-65535-5: err 6 Overflow
+error-array: err 13 Type mismatch
+switch-object-cond: err 450 Wrong number of arguments or invalid property assignment
+switch-date-cond: String d
+switch-cond-error-after-true: Integer 1

@@ -1,0 +1,2 @@
+[stderr]
+Type mismatch: A conditional-compilation condition is a number or a Boolean.

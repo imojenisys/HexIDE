@@ -1,0 +1,15 @@
+no error yet: Erl 0 Long
+E1: Erl 20 Long err 11
+E2: Erl 20
+E3: Erl 0
+E4: Erl 40
+E5: Erl 40
+E7 on 100: Erl 100 err 11
+E7 after 200: Erl 100
+E7 again: Erl 200
+E8: Erl 65529 Long
+E9: Erl 70000
+E10: Erl 10
+E11: Erl 10 err 1234
+E12: Erl 20
+E13: Erl 20 i 2

@@ -1,0 +1,23 @@
+Automation error
+Unspecified error 
+Automation error
+Invalid pointer 
+Automation error
+Catastrophic failure 
+Automation error
+The system cannot find the file specified. 
+Automation error
+Exception occurred. 
+Automation error
+Invalid OLEVERB structure 
+Automation error
+Need to run the object to perform this operation 
+Automation error
+Automation error
+Automation error
+Automation error
+Automation error
+Automation error
+Automation error
+Automation error
+Automation error

@@ -1,0 +1,1 @@
+[stopped: Run-time error 53 (VBR00053): File not found / LoadPicture("C:\Temp\artifacts\fd008b53-3bef-492b-8ba2-863c3570d2d0.ico", 448, 448, 448, 448): 'C:\Temp\artifacts\fd008b53-3bef-492b-8ba2-863c3570d2d0.ico']

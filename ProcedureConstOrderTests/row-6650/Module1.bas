@@ -1,0 +1,8 @@
+Attribute VB_Name = "Module1"
+Sub Go()
+Const A = B + 1
+Const B = 2
+End Sub
+Public Sub HexDumpMain()
+Go
+End Sub

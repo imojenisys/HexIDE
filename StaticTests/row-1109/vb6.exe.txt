@@ -1,0 +1,3 @@
+[vb6.exe /make refused to build it]
+Compile Error in File 'C.cls', Line 0 : Invalid outside procedure
+Build of 'p.exe' failed.

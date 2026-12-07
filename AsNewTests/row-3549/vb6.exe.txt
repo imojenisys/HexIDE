@@ -1,0 +1,67 @@
+again:
+  init 1
+  go 1
+  term 1 first
+  after Set o = Nothing
+  init 2
+  go 2
+  o.Name now []
+  term 2
+  after Set o = p, p Nothing
+  init 3
+  go 3
+  p still holds 3
+  init 4
+  go 4
+  p Is o False
+  leaving
+  term 4
+  term 3
+a ByRef callee:
+  init 5
+  go 5
+  term 5
+  in Clear, x Is Nothing True
+  back
+  init 6
+  go 6
+  term 6
+  in ClearSameName, o Is Nothing True
+  back again
+  init 7
+  go 7
+  leaving
+  term 7
+two in one Dim:
+  init 8
+  go 8
+  init 9
+  go 9
+  leaving
+  term 9
+  term 8
+Dim in a loop:
+  init 10
+  go 10
+  go 10
+  go 10
+  leaving
+  term 10
+a For Each variable:
+  init 11
+  init 12
+  init 13
+  term 13
+  loop a
+  loop b
+  after the loop
+  init 14
+  go 14
+  term 11 a
+  term 12 b
+  over an empty Collection:
+  init 15
+  term 15
+  after the empty loop
+  leaving
+  term 14

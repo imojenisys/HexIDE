@@ -1,0 +1,38 @@
+plain a
+plain b
+plain c
+after the loop, TypeName(x) Empty
+remove current a
+remove current b
+remove current c
+remove next b
+remove next d
+add at the end b
+add at the end d
+add at the end z
+add before b
+add before d
+add before z
+remove current and next a
+remove current and next c
+remove current and next d
+remove everything a
+remove everything b
+Count 0
+after Exit For, x b
+nested aa
+nested ab
+nested ac
+replace the Collection a
+f(1) new
+after an empty loop, TypeName(x) Empty
+k(1) after writing x 1
+Object loop variable Nothing
+Object loop variable over a String -> err 424
+TypeName Integer
+TypeName Byte
+TypeName String
+TypeName Single
+TypeName Null
+TypeName Empty
+TypeName Date

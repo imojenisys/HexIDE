@@ -1,0 +1,6 @@
+Attribute VB_Name = "Module1"
+Public Sub HexDumpMain()
+On Error Resume Next
+Screen.MousePointer = 3.5
+Debug.Print Err.Number & " " & Screen.MousePointer
+End Sub

@@ -1,0 +1,18 @@
+grow: err 0 (0 To 4) a(2) 7 a(4) Long 0
+shrink: err 0 (0 To 2) c(1) 1
+c(4) after: err 9
+shrink to none: err 9 (0 To 4)
+2-D last upper: err 0 (0 To 1,0 To 4) m(1,2) 5 m(0,1) 6
+2-D first upper: err 9 (0 To 1,0 To 2) m(1,2) 5
+2-D last lower: err 9 (0 To 1,0 To 2)
+2-D to 1-D: err 9 (0 To 1,0 To 2)
+lower up: err 9 (1 To 3) bb(2) 5
+lower down: err 9 (1 To 3)
+same lower: err 0 (1 To 6) bb(2) 5
+unallocated: err 0 (0 To 3)
+String: err 0 s(1) x s(3) []
+Variant array: err 0 w(1) Integer w(3) Empty
+too big: err 7 (0 To 2) a(1) 5
+too big, lower moved: err 9 (0 To 2)
+bound 4.5: err 0 (0 To 4)
+bound x: err 13 (0 To 2) a(1) 5

@@ -1,0 +1,2 @@
+[stderr]
+User-defined type (UDT) not defined: The declared type 'Project1.Point' could not be resolved: 'Project1' is not a project or a module that this project can see. If it is a library, it may be missing from the references of the project.
