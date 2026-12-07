@@ -108,6 +108,34 @@ public class EnumArraysAndByRefTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(6L), new Vb6Value(0L)]);
     }
 
+    // VB6 SP6 measurements for #6400 rows R1–R5, native and p-code (oracle PR #6412).
+    [Theory]
+    [InlineData("Dim a() As MyEnum\nReDim a(2) As MyEnum")] // R1
+    [InlineData("ReDim a(2) As MyEnum")]                    // R2
+    public async Task Redim_As_enum_creates_a_Long_array(string declarations)
+    {
+        await RunMain($"""
+            {declarations}
+            a(1) = 2.6
+            Debug.Print a(1)
+            Debug.Print TypeName(a)
+            """);
+
+        AssertDebugLog([new Vb6Value(3L), "Long()"]);
+    }
+
+    [Theory]
+    [InlineData("Long", "MyEnum")]  // R3
+    [InlineData("MyEnum", "Long")]  // R4
+    [InlineData("MyEnum", "EOne")]  // R5
+    public async Task Redim_As_refuses_a_changed_enum_array_type(string declaredType, string requestedType)
+    {
+        var run = () => RunMain($"Dim a() As {declaredType}\nReDim a(2) As {requestedType}");
+
+        (await run.Should().ThrowAsync<VBCompileErrorException>())
+            .WithMessage("*Can't change data types of array elements*");
+    }
+
     [Theory]
     [InlineData("Dim v As Long", "Q", "v")]             // 0
     [InlineData("Dim v As Long", "P", "v")]             // 1
