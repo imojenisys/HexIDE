@@ -1046,6 +1046,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             throw new VBCompileErrorException("Invalid use of property");
     }
 
+    // #4741: at run time, PropertyChanged with or without a name never raises WriteProperties.
+    private async ValueTask<bool> TryUserControlPropertyChanged(string name, VB6Parser.ArgsCallContext? args)
+    {
+        if (!currentModule.HostedControl || !name.Equals("PropertyChanged", StringComparison.OrdinalIgnoreCase)
+            || args is { ChildCount: not 1 } || args?.argCall(0).valueStmt() is VB6Parser.VsAssignContext
+            || interpreter.TryResolveProcedure(name, currentModule, out _, out _))
+            return false;
+
+        await expressionExecutor.EvaluateCallArgs(args);
+        return true;
+    }
+
     private async Task<Control> DrawingTarget(VB6Parser.ImplicitCallStmt_InStmtContext? qualifier, string method)
     {
         var target = qualifier is not null
@@ -1138,6 +1150,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         var subName = context.ambiguousIdentifier().CachedText();
         RefuseModulePropertyStatement(subName);
         ThrowIfTypeHint(context.typeHint());
+        if (await TryUserControlPropertyChanged(subName, context.argsCall()))
+            return ControlFlow.Nothing;
         var callArgs = await expressionExecutor.ResolveCallArgs(context.argsCall());
         await interpreter.CallProcedure(subName, callArgs, currentModule, callerEnv: currentEnv, callerFrames: stmtFrames);
         return ControlFlow.Nothing;
@@ -6410,6 +6424,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         var subName = context.certainIdentifier().CachedText();
         RefuseModulePropertyStatement(subName);
+        if (await TryUserControlPropertyChanged(subName, context.argsCall()))
+            return ControlFlow.Nothing;
         // In a form's code, a method of the form: `Cls`, `Hide`, `Move 0, 0` (#995). Before another module's Public Sub of
         // the name, as the form's members come before the project's globals (measured, #822).
         if (FormMembers.TryBare(interpreter.ExecutionContext, currentEnv, subName, out var form, out var formMember)

@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using HexIDE.Runtime.Interpreter;
 
@@ -6,7 +7,6 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 public partial class UserControlKeyTests
 {
     // #6555, oracle PR #6559: vb6.exe SP6, native and p-code.
-    // The setter isolates member dispatch from the existing PropertyChanged gap.
     private const string PublicMemberCode = """
         Private m_Shade As Long
         Private m_Enabled As Boolean
@@ -30,6 +30,7 @@ public partial class UserControlKeyTests
 
         Public Property Let Shade(ByVal value As Long)
             m_Shade = value
+            PropertyChanged "Shade"
         End Property
 
         Public Property Get Enabled() As Boolean
@@ -99,6 +100,69 @@ public partial class UserControlKeyTests
         run.CompileErrors.Should().BeEmpty();
         run.Faults.Should().BeEmpty();
         run.Lib.Printed.Should().Equal(new Vb6Value(5L), new Vb6Value(9L));
+    }
+
+    // #4741, a-usercontrols-own-propertybag.md: neither the bare calls nor Unload raised WriteProperties.
+    // #6555 round 2 applies the same rule to the qualified call and the explicit Call syntax.
+    [AvaloniaTheory]
+    [InlineData("PropertyChanged")]
+    [InlineData("UserControl.PropertyChanged")]
+    [InlineData("UserControl.PropertyChanged \"Shade\"")]
+    [InlineData("Call propertychanged(\"Shade\")")]
+    public async Task PropertyChanged_returns_without_raising_WriteProperties_even_on_unload(string statement)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), controlCode: $$"""
+            Public Sub Change()
+                {{statement}}
+                Debug.Print "changed"
+            End Sub
+
+            Private Sub UserControl_WriteProperties(PropBag As PropertyBag)
+                Debug.Print "write"
+            End Sub
+            """, formCode: """
+            Private Sub Form_Load()
+                uc1.Change
+                Debug.Print "loaded"
+            End Sub
+
+            Private Sub Form_Unload(Cancel As Integer)
+                Debug.Print "unloaded"
+            End Sub
+            """);
+        run.CompileErrors.Should().BeEmpty();
+        run.Faults.Should().BeEmpty();
+        (await run.Context.UnloadAsync(1)).Should().BeTrue();
+        run.Lib.Printed.Should().Equal(new Vb6Value("changed"), new Vb6Value("loaded"), new Vb6Value("unloaded"));
+    }
+
+    // #6555 round 2 requires argument evaluation and leaves an unknown property name as a no-op.
+    [AvaloniaTheory]
+    [InlineData("PropertyChanged")]
+    [InlineData("UserControl.PropertyChanged")]
+    public void PropertyChanged_evaluates_its_argument_in_a_UserControl_event(string method)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), controlCode: $$"""
+            Private Sub UserControl_Initialize()
+                {{method}} PropertyName()
+                Debug.Print "initialized"
+            End Sub
+
+            Private Function PropertyName() As String
+                Debug.Print "argument"
+                PropertyName = "Nope"
+            End Function
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value("argument"), new Vb6Value("initialized"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("PropertyChanged \"Shade\"")]
+    [InlineData("Call PropertyChanged(\"Shade\")")]
+    public void PropertyChanged_in_a_form_keeps_the_undefined_procedure_error(string statement)
+    {
+        using var run = PublicMemberRun(statement);
+        run.CompileErrors.Should().ContainSingle().Which.Should().BeOfType<VBSubOrFunctionNotDefinedException>();
     }
 
     [AvaloniaFact] // M5
