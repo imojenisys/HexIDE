@@ -1158,6 +1158,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // (Me bound, args by-ref-capable), exactly as the bare-call path (VisitICS_B_MemberProcedureCall) does. Without
         // this, `Call obj.Method(args)` threw "Unknown method" while `obj.Method args` worked (bug-hunt MED).
         var reference = value;
+        value = PlacedUserControlMembers.Resolve(value, identifier, PlacedUserControlMembers.Access.Call);
         if (value.Type == Vb6Value.ValueType.Object)
         {
             if (value.Value is not VbObject vobj)
@@ -3348,6 +3349,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
             ExpressionExecutor.RequireMemberReceiver(variable, context);
 
+            variable = PlacedUserControlMembers.Resolve(variable, UdtFieldName(members[0]), PlacedUserControlMembers.Access.Let);
             // A class instance member value-assign (`obj.Member = x`, no `Set`). A Property Let accessor wins
             // over a raw field write (the value coerces to the Let parameter's declared type inside the call);
             // otherwise write into the instance's own env slot (a UDT value is copied so the object owns it).
@@ -4815,17 +4817,21 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 item.TrySetProperty("Tag", value);
                 return default;
             }
-            if (setLead && target.Value is Control setControl && membersCall.iCS_S_MemberCall() is { Length: 1 } setMembers)
+            if (setLead && membersCall.iCS_S_MemberCall() is { Length: 1 } setMembers)
             {
                 var member = UdtFieldName(setMembers[0]);
-                UserControlMembers.Check(target, member);
-                if (setControl is VBPictureBox or VBImage && member.Equals("Picture", StringComparison.OrdinalIgnoreCase))
+                target = PlacedUserControlMembers.Resolve(target, member, PlacedUserControlMembers.Access.Set);
+                if (target.Value is Control setControl)
                 {
-                    AvaloniaInteroperability.TrySet(setControl, VBProperties.PictureProperty, value);
-                    return ControlFlow.Nothing;
+                    UserControlMembers.Check(target, member);
+                    if (setControl is VBPictureBox or VBImage && member.Equals("Picture", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AvaloniaInteroperability.TrySet(setControl, VBProperties.PictureProperty, value);
+                        return ControlFlow.Nothing;
+                    }
+                    if (UserControlContainers.TrySet(setControl, member, value))
+                        return ControlFlow.Nothing;
                 }
-                if (UserControlContainers.TrySet(setControl, member, value))
-                    return ControlFlow.Nothing;
             }
             if (setLead && target.Value is VBSSTab setTab && membersCall.iCS_S_MemberCall() is { Length: 1 } sstabMembers)
             {
@@ -4944,6 +4950,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await interpreter.ReleaseRef(old);
                 return default;
             }
+            if (setLead && chainMembers.Length > 1)
+                target = PlacedUserControlMembers.Resolve(target, UdtFieldName(chainMembers[^1]), PlacedUserControlMembers.Access.Set);
             if (!setLead || target.Value is not VbObject targetObj)
                 throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
             var setMember = chainMembers[^1];
@@ -6263,6 +6271,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // A user class-instance method call (`obj.Method args`) — dispatch into the interpreter on the instance
         // (Me bound, args by-ref-capable). Nothing → Error 91.
         var reference = value;
+        value = PlacedUserControlMembers.Resolve(value, identifier, PlacedUserControlMembers.Access.Call);
         if (value.Type == Vb6Value.ValueType.Object)
         {
             if (value.Value is not VbObject vobj)
