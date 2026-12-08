@@ -35,6 +35,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     /// <summary>True for a class or a form: an object module, where VB6 refuses some Public members outright.</summary>
     public bool ObjectModule { get; init; }
+    internal bool HostedControl { get; init; }
 
     public VbaBitness VbaBitness { get; init; }
 
@@ -68,8 +69,9 @@ public class PrePass : VB6BaseVisitor<object?>
             yield return member.ambiguousIdentifier().GetText();
     }
 
-    internal bool HasPendingEnumMember(string name) => DeferredEnums.Values.Any(p =>
-        p.Statement.enumerationStmt_Constant().Skip(p.First).Any(m => m.ambiguousIdentifier().GetText().Equals(name, StringComparison.OrdinalIgnoreCase)));
+    internal bool HasPendingEnumMember(string name, bool publicOnly = false) => DeferredEnums.Any(p =>
+        (!publicOnly || !PrivateEnums.Contains(p.Key)) && p.Value.Statement.enumerationStmt_Constant().Skip(p.Value.First)
+            .Any(m => m.ambiguousIdentifier().GetText().Equals(name, StringComparison.OrdinalIgnoreCase)));
 
     internal void DeferEnum(string enumName, string memberName)
     {
@@ -620,7 +622,7 @@ public class PrePass : VB6BaseVisitor<object?>
                     foldingMember = constName;
                     if (!TryFoldEnumValue(vs, enumName, members, out value))
                     {
-                        if (!ObjectModule && NamesProjectConstant(vs, enumName))
+                        if (!HostedControl && NamesProjectConstant(vs, enumName))
                             firstDeferred = memberIndex;
                         else
                             throw new VBCompileErrorException(
