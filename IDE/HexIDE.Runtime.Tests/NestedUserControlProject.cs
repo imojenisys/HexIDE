@@ -1,0 +1,48 @@
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace HexIDE.Runtime.Tests;
+
+// The placements from docs/vb6-fidelity-oracle/a-usercontrol-inside-another-and-its-events.md (#6584).
+internal static class NestedUserControlProject
+{
+    internal static string WritePair(string directory, bool innerFirst, string innerCode = "", string outerCode = "",
+        string formCode = "")
+    {
+        Write(directory, "Inner.ctl", Control("Inner", code: innerCode));
+        Write(directory, "Outer.ctl", Control("Outer", Placed("Inner", "Inner1", shade: 4)
+            + Placed("Inner", "ina", shade: 7, array: true), outerCode));
+        return WriteProject(directory, "Outer", innerFirst ? ["Inner", "Outer"] : ["Outer", "Inner"], formCode);
+    }
+
+    internal static string WriteProject(string directory, string outer, string[] controls, string formCode = "")
+    {
+        Write(directory, "Form1.frm", $"VERSION 5.00\nBegin VB.Form Form1 \n"
+            + "   ClientHeight    =   1500\n   ClientWidth     =   3000\n"
+            + "   ScaleHeight     =   1500\n   ScaleWidth      =   3000\n"
+            + Placed(outer, "uc1") + "End\nAttribute VB_Name = \"Form1\"\n" + formCode);
+        const string project = "Probe.vbp";
+        Write(directory, project, "Type=Exe\nForm=Form1.frm\n"
+            + string.Concat(controls.Select(name => $"UserControl={name}.ctl\n"))
+            + "Startup=\"Form1\"\nName=\"p6584\"\n");
+        return Path.Combine(directory, project);
+    }
+
+    internal static string Control(string name, string children = "", string code = "") =>
+        $"VERSION 5.00\nBegin VB.UserControl {name} \n"
+        + "   ClientHeight    =   1500\n   ClientLeft      =   0\n   ClientTop       =   0\n"
+        + "   ClientWidth     =   3000\n   ScaleHeight     =   1500\n   ScaleWidth      =   3000\n"
+        + children + $"End\nAttribute VB_Name = \"{name}\"\n" + code;
+
+    internal static string Placed(string type, string name, int? shade = null, bool array = false) =>
+        $"   Begin p6584.{type} {name} \n      Height          =   600\n"
+        + (array ? "      Index           =   0\n" : "")
+        + $"      Left            =   {(array ? 1440 : 120)}\n      TabIndex        =   {(array ? 1 : 0)}\n"
+        + "      Top             =   120\n      Width           =   1200\n"
+        + "      _ExtentX        =   2117\n      _ExtentY        =   1058\n"
+        + (shade is { } value ? $"      Shade           =   {value}\n" : "") + "   End\n";
+
+    internal static void Write(string directory, string name, string text) =>
+        File.WriteAllText(Path.Combine(directory, name), text.ReplaceLineEndings("\r\n"), Encoding.ASCII);
+}

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using HexIDE.Runtime.BuiltinControls;
@@ -25,6 +26,25 @@ public class UserControlComponentClass : ComponentBaseClass
         _typeName.Contains('.') ? _typeName[(_typeName.LastIndexOf('.') + 1)..] : _typeName;
 
     public override string VBTypeName => _typeName;
+
+    internal bool ContainsDefinition(string typeName, FormDefinition? existing)
+    {
+        var visited = new HashSet<FormDefinition>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<UserControlComponentClass>();
+        pending.Push(this);
+        while (pending.TryPop(out var control))
+        {
+            if (control.VBTypeName.Equals(typeName, StringComparison.OrdinalIgnoreCase)
+                || ReferenceEquals(control._formPart, existing))
+                return true;
+            if (!visited.Add(control._formPart))
+                continue;
+            foreach (var component in control._formPart.Components)
+                if (component.BaseClass is UserControlComponentClass child)
+                    pending.Push(child);
+        }
+        return false;
+    }
 
     internal bool Setting(string name, bool fallback = false) =>
         AvaloniaInterop.UserControlMembers.Setting(

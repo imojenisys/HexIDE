@@ -1,8 +1,13 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using HexIDE.Runtime;
+using HexIDE.Runtime.Serialization;
+using HexIDE.Runtime.Tests;
+using HexIDE.Tests.Infrastructure;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
@@ -60,27 +65,41 @@ public partial class UserControlKeyTests
 
         """;
 
+    private const string FormCode = """
+        Private Sub Form_Initialize()
+            Debug.Print "FORM Initialize"
+        End Sub
+        Private Sub Form_Load()
+            Debug.Print "FORM Load"
+        End Sub
+        Private Sub Form_Activate()
+            Debug.Print "FORM Activate"
+        End Sub
+        """;
+
+    private const string ProbeCode = """
+        Public Sub Probe()
+            Debug.Print "OUT Poke Shade=" & Inner1.Shade
+            Inner1.FireNow 33
+            ina(0).FireNow 34
+        End Sub
+        """;
+
     private static Run RunNested(string outerMethods = "", bool outerArray = false) =>
         new(Block("P.Inner", "Inner1", 0, extra: "Shade = 4") + Block("P.Inner", "ina", 1, extra: "Index = 0\nShade = 7"),
             controlName: "Outer", innerCode: InnerCode, controlCode: OuterCode + outerMethods,
             blocks: Block("P.Outer", "uc1", 0, extra: outerArray ? "Index = 0" : ""),
-            activate: true, formCode: """
-                Private Sub Form_Initialize()
-                    Debug.Print "FORM Initialize"
-                End Sub
-                Private Sub Form_Load()
-                    Debug.Print "FORM Load"
-                End Sub
-                Private Sub Form_Activate()
-                    Debug.Print "FORM Activate"
-                End Sub
-                """);
+            activate: true, formCode: FormCode);
 
     [AvaloniaFact]
     public void Nested_UserControls_start_before_outer_ReadProperties_and_show_before_outer_Show()
     {
         using var run = RunNested();
+        AssertNestedLoadAndShow(run);
+    }
 
+    private static void AssertNestedLoadAndShow(Run run)
+    {
         run.Lib.Printed.Select(v => v.Value).Should().Equal(
             "FORM Initialize", "OUT Initialize",
             "before101", "after101", "before103", "after103", "before105", "after105",
@@ -94,13 +113,12 @@ public partial class UserControlKeyTests
     [AvaloniaFact]
     public async Task Outer_methods_read_the_inner_saved_property_and_receive_events_synchronously()
     {
-        using var run = RunNested("""
-            Public Sub Probe()
-                Debug.Print "OUT Poke Shade=" & Inner1.Shade
-                Inner1.FireNow 33
-                ina(0).FireNow 34
-            End Sub
-            """);
+        using var run = RunNested(ProbeCode);
+        await AssertNestedProbe(run);
+    }
+
+    private static async Task AssertNestedProbe(Run run)
+    {
         run.Lib.Printed.Clear();
 
         await run.Code("uc1.Probe");
@@ -108,6 +126,54 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Select(v => v.Value).Should().Equal(
             "OUT Poke Shade=4", "before33", "Inner1_Changed 33", "after33",
             "before34", "ina_Changed 0 34", "after34");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Nested_UserControls_loaded_from_a_vbp_run_in_the_measured_order(bool innerFirst)
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            var path = NestedUserControlProject.WritePair(dir, innerFirst, InnerCode, OuterCode + ProbeCode, FormCode);
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            using var run = new Run(loaded.Project.StartupForm!, activate: true);
+
+            run.Faults.Should().BeEmpty();
+            AssertNestedLoadAndShow(run);
+            await AssertNestedProbe(run);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cyclic_UserControl_project_refuses_to_run(bool mutual)
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            NestedUserControlProject.Write(dir, "A.ctl", NestedUserControlProject.Control("A",
+                mutual ? NestedUserControlProject.Placed("B", "B1") : NestedUserControlProject.Placed("A", "A1")));
+            if (mutual)
+                NestedUserControlProject.Write(dir, "B.ctl", NestedUserControlProject.Control("B", NestedUserControlProject.Placed("A", "A1")));
+            var path = NestedUserControlProject.WriteProject(dir, "A", mutual ? ["A", "B"] : ["A"]);
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            var context = new VBWindowContext(new Library());
+
+            var start = () => VBLoader.PrepareForm(loaded.Project.StartupForm!, context, _ => { }, null);
+            start.Should().Throw<NotImplementedException>().WithMessage(mutual
+                ? "HexIDE cannot create ?1 (p6584.?)." : "HexIDE cannot create A1 (p6584.A).");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [AvaloniaFact]

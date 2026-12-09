@@ -160,6 +160,13 @@ public class FormDeserializer
     internal FormDefinition? Deserialize(ProjectDefinition owner, string source, IDeserializeErrorSink errorSink,
         IReadOnlyDictionary<int, byte[]>? frxBlobs,
         IReadOnlyDictionary<string, ComponentBaseClass>? extraComponents, bool normalizeTabIndexes)
+        => Parse(source, errorSink) is { } parsed
+            ? Deserialize(owner, parsed, source, errorSink, frxBlobs, extraComponents, normalizeTabIndexes)
+            : null;
+
+    internal sealed record ParsedForm(VBSerializedComponent Root, string RootType, string Code, List<string> HeaderLines, string DesignerText);
+
+    internal static ParsedForm? Parse(string source, IDeserializeErrorSink errorSink)
     {
         VBSerializedComponent rootComponent;
         string code;
@@ -186,6 +193,14 @@ public class FormDeserializer
             errorSink.LogError("Str.ProjectLoad.InvalidForm", "This is not a valid form file");
             return null;
         }
+        return new ParsedForm(rootComponent, rootType, code, headerLines, designerText);
+    }
+
+    internal FormDefinition? Deserialize(ProjectDefinition owner, ParsedForm parsed, string source, IDeserializeErrorSink errorSink,
+        IReadOnlyDictionary<int, byte[]>? frxBlobs, IReadOnlyDictionary<string, ComponentBaseClass>? extraComponents,
+        bool normalizeTabIndexes = true)
+    {
+        var (rootComponent, rootType, code, headerLines, designerText) = parsed;
 
         // VB6's 4.00 form upgrade preserves UseZOrder (#5274; file-format fidelity oracle, Q11).
         using var sourceLines = new System.IO.StringReader(source);
@@ -290,14 +305,8 @@ public class FormDeserializer
                     serializedComponent.BeginLine, propertyName, serializedComponent.Name);
             }
 
-            var known = componentsByTypeNames.TryGetValue(serializedComponent.Type, out var componentClass)
-                || extraComponents != null && extraComponents.TryGetValue(serializedComponent.Type, out componentClass);
-            // The designer carries Toolbar and MonthView blocks verbatim; the runtime reads their property bags.
-            if (!known || componentClass is null || componentClass is Components.InBox.FlatScrollBarComponentClass && !Components.InBox.FlatScrollBarComponentClass.CanModel(serializedComponent)
-                || componentClass is (Components.InBox.ToolbarComponentClass or Components.InBox.MonthViewComponentClass)
-                && (extraComponents is null || !extraComponents.ContainsKey(serializedComponent.Type)
-                    || serializedComponent.SubComponents.Count != 0
-                    || serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))))
+            var componentClass = ModelledClass(serializedComponent, extraComponents);
+            if (componentClass is null)
             {
                 // Unknown component type — reconstruct raw text and preserve for round-trip.
                 //
@@ -1221,6 +1230,54 @@ public class FormDeserializer
             && source.PropertyAssignments.Any(p => p.Key.Equals("ControlBox", StringComparison.OrdinalIgnoreCase)
                 && TryReadNumber(p.Value, out var controlBox) && controlBox == 0))
         && !source.SubComponents.Any(child => child.Type.Equals("VB.Menu", StringComparison.OrdinalIgnoreCase));
+
+    private static ComponentBaseClass? ModelledClass(VBSerializedComponent serializedComponent,
+        IReadOnlyDictionary<string, ComponentBaseClass>? extraComponents)
+    {
+        var known = componentsByTypeNames.TryGetValue(serializedComponent.Type, out var componentClass)
+            || extraComponents != null && extraComponents.TryGetValue(serializedComponent.Type, out componentClass);
+        // The designer carries Toolbar and MonthView blocks verbatim; the runtime reads their property bags.
+        if (!known || componentClass is null || componentClass is Components.InBox.FlatScrollBarComponentClass && !Components.InBox.FlatScrollBarComponentClass.CanModel(serializedComponent)
+            || componentClass is (Components.InBox.ToolbarComponentClass or Components.InBox.MonthViewComponentClass)
+            && (extraComponents is null || !extraComponents.ContainsKey(serializedComponent.Type)
+                || serializedComponent.SubComponents.Count != 0
+                || serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))))
+            return null;
+        return componentClass;
+    }
+
+    internal static IEnumerable<string> PlacedProjectControlTypes(ParsedForm form, Func<string, bool> isProjectControl)
+    {
+        // Children of a carried block are carried with it. They do not make the file depend on another .ctl.
+        var pending = new Stack<(VBSerializedComponent Control, int Level)>();
+        PushChildren(form.Root, 1);
+        while (pending.TryPop(out var item))
+        {
+            var (control, level) = item;
+            if (componentsByTypeNames.ContainsKey(control.Type))
+            {
+                if (ModelledClass(control, null) is null or FormComponentClass)
+                    continue;
+            }
+            else if (isProjectControl(control.Type))
+            {
+                yield return control.Type;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (level < FormNesting.MaxControlLevel)
+                PushChildren(control, level + 1);
+        }
+
+        void PushChildren(VBSerializedComponent parent, int level)
+        {
+            for (var i = parent.SubComponents.Count - 1; i >= 0; i--)
+                pending.Push((parent.SubComponents[i], level));
+        }
+    }
 
     private static bool HasPropertyLine(VBSerializedComponent source, string name) =>
         source.OrderedRawProperties.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
