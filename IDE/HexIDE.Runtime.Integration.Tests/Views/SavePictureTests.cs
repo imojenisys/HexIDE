@@ -31,7 +31,7 @@ public class SavePictureTests : WindowTestFixture, IDisposable
         """;
 
     private static string Data => Path.Combine(RepoTree.Root(), "IDE", "HexIDE.Runtime.Integration.Tests", "TestData", "SavePicture");
-    private static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(Data, name));
+    internal static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(Data, name));
     private static string Literal(string path) => "\"" + path.Replace("\"", "\"\"") + "\"";
     private readonly string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "savepicture-" + Guid.NewGuid())).FullName;
     public new void Dispose()
@@ -66,6 +66,54 @@ public class SavePictureTests : WindowTestFixture, IDisposable
         var expected = Fixture("o_" + source + ".out");
         // The JPEG too: HexIDE's decoded pixels matched VB6's output byte for byte, on Windows and Linux (#992 review).
         File.ReadAllBytes(output).Should().Equal(expected);
+    }
+
+    // SP6 native/p-code: P1, P2 and P6 in https://github.com/hexide-io/HexIDE/pull/6642.
+    [AvaloniaTheory]
+    [InlineData("c1inv.cur", false)]
+    [InlineData("c4a.cur", false)]
+    [InlineData("c4a.cur", true)]
+    [InlineData("tc4a.ico", false)]
+    public async Task WritesMeasuredFourBitIcon(string source, bool copied)
+    {
+        var input = Fixture(source);
+        var expected = Fixture("o_" + source + ".out");
+        // Clear just the inverting swatches in both cursor fixtures. LoadPicture still refuses the originals.
+        var rowsWithInvertingSwatches = source == "c1inv.cur" ? 32 : source == "c4a.cur" ? 4 : 0;
+        var firstInvertingByte = source == "c1inv.cur" ? 1 : 0;
+        for (var y = 0; y < rowsWithInvertingSwatches; y++)
+        {
+            var maskOffset = y * 4 + firstInvertingByte - 128;
+            input[input.Length + maskOffset] &= 0xf0;
+            input[input.Length + maskOffset + 2] &= 0xf0;
+            expected[expected.Length + maskOffset] &= 0xf0;
+            expected[expected.Length + maskOffset + 2] &= 0xf0;
+        }
+        var path = Path.Combine(folder, source);
+        File.WriteAllBytes(path, input);
+        var output = Path.Combine(folder, "saved.out");
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        await ContainerRuntimeHarness.Run(ctx, env, copied ? $"""
+            Dim p As Variant
+            Set p = LoadPicture({Literal(path)})
+            Set Picture1.Picture = p
+            SavePicture Picture1.Picture, {Literal(output)}
+            """ : $"SavePicture LoadPicture({Literal(path)}), {Literal(output)}");
+        File.ReadAllBytes(output).Should().Equal(expected);
+    }
+
+    [AvaloniaFact]
+    public async Task FourBitIconWithAColourOutsideTheMeasuredPaletteRefuses()
+    {
+        var bytes = Fixture("tc4a.ico");
+        bytes[62] = 0x12; // Change the first entry, used by swatch zero, from black.
+        var path = Path.Combine(folder, "other.ico");
+        File.WriteAllBytes(path, bytes);
+        var output = Path.Combine(folder, "refused.ico");
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var save = () => ContainerRuntimeHarness.Run(ctx, env, $"SavePicture LoadPicture({Literal(path)}), {Literal(output)}");
+        await save.Should().ThrowAsync<NotImplementedException>().WithMessage("*(#992)");
+        File.Exists(output).Should().BeFalse();
     }
 
     [AvaloniaTheory]

@@ -43,10 +43,17 @@ public static class AvaloniaInteroperability
         }
 
         // A control's separate Picture object must retain a LoadPicture icon's original save restriction (#992).
-        if (picture?.SaveLayoutUnmeasured != true) return;
+        // It also needs the cursor's save layout even though the control draws it from an icon (#6525).
+        if (picture is not { SaveLayoutUnmeasured: true } and not { FromCursor: true }) return;
         var held = controlPictures.GetOrCreateValue(control);
-        if (!ReferenceEquals(held.Value.Bytes, bytes) || held.Value.Picture?.SaveLayoutUnmeasured != true)
-            held.Value = (bytes, new PanelPicture(picture.FileBytes) { SaveLayoutUnmeasured = true, Limit = picture.Limit });
+        if (!ReferenceEquals(held.Value.Bytes, bytes) || held.Value.Picture?.SaveLayoutUnmeasured != picture.SaveLayoutUnmeasured
+            || held.Value.Picture?.FromCursor != picture.FromCursor)
+            held.Value = (bytes, new PanelPicture(picture.FileBytes)
+            {
+                SaveLayoutUnmeasured = picture.SaveLayoutUnmeasured,
+                FromCursor = picture.FromCursor,
+                Limit = picture.Limit,
+            });
     }
 
     private static Dictionary<PropertyClass, List<IAvaloniaBinding>> bindingsByProperty = new();
