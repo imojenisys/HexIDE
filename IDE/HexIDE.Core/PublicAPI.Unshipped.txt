@@ -139,6 +139,7 @@ HexIDE.IDE.IProgramHost.MDIFormNotImplemented.get -> string!
 HexIDE.IDE.IProgramHost.NotImplementedYet.get -> string!
 HexIDE.IDE.IProgramHost.PrintDialog() -> System.Threading.Tasks.Task<bool>!
 HexIDE.IDE.IProgramHost.StartupFormFailedToLoad(string! formName, string! description) -> string!
+HexIDE.IDE.IProgramHost.UserControlLimitExceeded(string! controlName, string! controlType, bool nesting, int maxLevels, int maxControls) -> string?
 HexIDE.IDE.IProjectFileFormat.AttributeBlock(string! code) -> string!
 HexIDE.IDE.IProjectFileFormat.IsDesignerFile(string! text) -> bool
 HexIDE.IDE.IProjectFileFormat.ModuleNameFor(string! fallbackName, string? header) -> string!

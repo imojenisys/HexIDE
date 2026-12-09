@@ -121,6 +121,34 @@ public sealed class NestedUserControlSerializationTests : IDisposable
         AssertSaveBytes(project, path);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_expansion_budget_includes_ordinary_controls_built_by_each_copy(bool inForm)
+    {
+        var path = NestedUserControlProject.WriteLabelFanOut(dir, inForm, labels: 100);
+        var project = await Load(path);
+        var container = inForm ? project.StartupForm! : project.Modules.Single(m => m.Name == "Outer").FormPart!;
+
+        container.Components.Count(c => c.BaseClass is UserControlComponentClass).Should().Be(9);
+        container.UnknownChildSubtreeTexts.Should().ContainSingle().Which.Should().Contain("Begin p6584.Branch Branch9");
+        AssertSaveBytes(project, path);
+    }
+
+    [Theory]
+    [InlineData(false, "Child6", "p6584.Level6", "UserControlNestingLimit")]
+    [InlineData(true, "Branch9", "p6584.Branch", "UserControlExpansionLimit")]
+    public async Task A_carried_placement_reports_the_specific_limit_on_project_open(bool fanOut, string name, string type, string key)
+    {
+        var path = fanOut ? NestedUserControlProject.WriteFanOut(dir, inForm: true) : NestedUserControlProject.WriteChain(dir);
+        var problems = Substitute.For<IDeserializeErrorSink>();
+
+        await new ProjectLoader().LoadAsync(path, problems);
+
+        problems.Received(1).LogError($"Str.ProjectLoad.{key}", Arg.Any<string>(), name, type, 24, 10_000);
+        problems.DidNotReceive().LogError("Str.ProjectLoad.UnknownControl", Arg.Any<string>(), type, name);
+    }
+
     [Fact]
     public async Task Rereading_a_leaf_carries_an_edge_that_would_make_an_open_outer_type_too_tall()
     {

@@ -141,7 +141,7 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat
             foreach (var type in FormDeserializer.PlacedProjectControlTypes(parsed, registry.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (registry[type] is UserControlComponentClass control && !control.ContainsDefinition(typeName, module?.FormPart))
                     extraComponents.Add(type, control);
-            if (extraComponents.Count > 0 && module?.FormPart is { } existing)
+            if (module?.FormPart is { } existing)
                 limits = UserControlExpansion.LimitsForReread(project, existing);
         }
         return new FormDeserializer().Deserialize(project, parsed, text, problems, records, extraComponents, expansionLimits: limits);

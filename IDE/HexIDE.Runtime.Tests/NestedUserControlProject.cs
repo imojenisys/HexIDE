@@ -42,24 +42,38 @@ internal static class NestedUserControlProject
             return WriteProject(directory, types[0], types[1..], formPlacements: placements);
         Write(directory, "Outer.ctl", Control("Outer", placements));
         return WriteProject(directory, "Outer", types);
-
-        static string TenPlacements(string type) =>
-            string.Concat(Enumerable.Range(0, 10).Select(i => Placed(type, $"{type}{i}", tabIndex: i)));
     }
+
+    internal static string WriteLabelFanOut(string directory, bool inForm, int labels)
+    {
+        Write(directory, "Leaf.ctl", Control("Leaf", Labels(labels)));
+        Write(directory, "Branch.ctl", Control("Branch", TenPlacements("Leaf")));
+        var placements = TenPlacements("Branch");
+        if (inForm)
+            return WriteProject(directory, "Branch", ["Branch", "Leaf"], formPlacements: placements);
+        Write(directory, "Outer.ctl", Control("Outer", placements));
+        return WriteProject(directory, "Outer", ["Outer", "Branch", "Leaf"]);
+    }
+
+    private static string TenPlacements(string type) =>
+        string.Concat(Enumerable.Range(0, 10).Select(i => Placed(type, $"{type}{i}", tabIndex: i)));
 
     internal static string WriteProject(string directory, string outer, string[] controls, string formCode = "",
         string? formPlacements = null)
     {
-        Write(directory, "Form1.frm", $"VERSION 5.00\nBegin VB.Form Form1 \n"
-            + "   ClientHeight    =   1500\n   ClientWidth     =   3000\n"
-            + "   ScaleHeight     =   1500\n   ScaleWidth      =   3000\n"
-            + (formPlacements ?? Placed(outer, "uc1")) + "End\nAttribute VB_Name = \"Form1\"\n" + formCode);
+        Write(directory, "Form1.frm", Form(outer, formCode, formPlacements));
         const string project = "Probe.vbp";
         Write(directory, project, "Type=Exe\nForm=Form1.frm\n"
             + string.Concat(controls.Select(name => $"UserControl={name}.ctl\n"))
             + "Startup=\"Form1\"\nName=\"p6584\"\n");
         return Path.Combine(directory, project);
     }
+
+    internal static string Form(string outer, string code = "", string? placements = null) =>
+        "VERSION 5.00\nBegin VB.Form Form1 \n"
+        + "   ClientHeight    =   1500\n   ClientWidth     =   3000\n"
+        + "   ScaleHeight     =   1500\n   ScaleWidth      =   3000\n"
+        + (placements ?? Placed(outer, "uc1")) + "End\nAttribute VB_Name = \"Form1\"\n" + code;
 
     internal static string Control(string name, string children = "", string code = "") =>
         $"VERSION 5.00\nBegin VB.UserControl {name} \n"
@@ -74,6 +88,11 @@ internal static class NestedUserControlProject
         + "      Top             =   120\n      Width           =   1200\n"
         + "      _ExtentX        =   2117\n      _ExtentY        =   1058\n"
         + (shade is { } value ? $"      Shade           =   {value}\n" : "") + "   End\n";
+
+    internal static string Labels(int count) => string.Concat(Enumerable.Range(0, count).Select(i =>
+        $"   Begin VB.Label Label{i} \n      Caption         =   \"Label{i}\"\n      Height          =   240\n"
+        + $"      Left            =   120\n      TabIndex        =   {i}\n      Top             =   120\n"
+        + "      Width           =   600\n   End\n"));
 
     internal static void Write(string directory, string name, string text) =>
         File.WriteAllText(Path.Combine(directory, name), text.ReplaceLineEndings("\r\n"), Encoding.ASCII);

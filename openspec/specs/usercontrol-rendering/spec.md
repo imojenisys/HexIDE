@@ -252,9 +252,10 @@ Measured in VB6 SP6 native and p-code in [#6584](https://github.com/hexide-io/He
 #### Scenario: A saved placement exceeds HexIDE's cross-file limits
 - **WHEN** a form or UserControl is read or reread
 - **THEN** a UserControl type SHALL be at most 24 UserControl levels tall, including its own level
-- **AND** each form or UserControl SHALL admit at most 10,000 placed project UserControls, counting nested copies
+- **AND** each form or UserControl SHALL admit at most 10,000 controls made by expanding project UserControls, counting each copy and the controls it contains
 - **AND** rereading a `.ctl` in place SHALL account for its placements in already loaded forms and UserControls
 - **AND** each placement beyond either limit SHALL be carried for save and refused at run time
+- **AND** when a reread's ordinary controls alone exceed the budget of an existing ancestor, the reread SHALL keep those controls and the runtime SHALL refuse the oversized expansion
 
 These are HexIDE's limits. VB6's limits across files are unmeasured ([#6584](https://github.com/hexide-io/HexIDE/issues/6584)).
 

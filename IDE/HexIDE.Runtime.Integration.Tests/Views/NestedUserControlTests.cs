@@ -2,8 +2,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using HexIDE.IDE;
+using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Running;
 using HexIDE.Runtime;
 using HexIDE.Runtime.Serialization;
 using HexIDE.Runtime.Tests;
@@ -194,8 +199,75 @@ public partial class UserControlKeyTests
                 form.UnknownChildSubtreeTexts.Should().HaveCount(2);
             var start = () => VBLoader.PrepareForm(form, context, _ => { }, null);
             start.Should().Throw<NotImplementedException>().WithMessage(fanOut
-                ? "*HexIDE cannot create Branch9 (p6584.Branch).*"
-                : "HexIDE cannot create Child6 (p6584.Level6).");
+                ? "*Branch9 (p6584.Branch) exceeds HexIDE's UserControl expansion limit of 10,000 controls. The nesting limit is 24 levels.*"
+                : "*Child6 (p6584.Level6) exceeds HexIDE's UserControl nesting limit of 24 levels. The expansion limit is 10,000 controls.*");
+
+            var host = Substitute.For<IProgramHost>();
+            var name = fanOut ? "Branch9" : "Child6";
+            var type = fanOut ? "p6584.Branch" : "p6584.Level6";
+            host.UserControlLimitExceeded(name, type, !fanOut, 24, 10_000).Returns("Translated limit detail");
+            host.NotImplementedYet.Returns("Not implemented: {0}");
+            host.StartupFormFailedToLoad("Form1", Arg.Any<string>()).Returns(call => call.ArgAt<string>(1));
+            using var engine = new InterpreterRunEngine(new RunEngineServices(host, Substitute.For<IProgramDialogWindows>(),
+                () => false, () => false));
+            engine.Prepare(loaded.Project).Failure!.Text.Should().Contain("Translated limit detail");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_fan_out_of_UserControls_with_Labels_refuses_before_the_run_expands_it()
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            var path = NestedUserControlProject.WriteLabelFanOut(dir, inForm: true, labels: 100);
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            var form = loaded.Project.StartupForm!;
+            form.UnknownChildSubtreeTexts.Should().ContainSingle().Which.Should().Contain("Begin p6584.Branch Branch9");
+
+            var start = () => VBLoader.PrepareForm(form, new VBWindowContext(new Library()), _ => { }, null);
+            start.Should().Throw<NotImplementedException>().WithMessage("*Branch9 (p6584.Branch) exceeds HexIDE's UserControl expansion limit*");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Rereading_a_leaf_with_more_Labels_refuses_the_expansion_and_keeps_the_Labels()
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            var path = NestedUserControlProject.WriteLabelFanOut(dir, inForm: true, labels: 0);
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            var project = loaded.Project;
+            var form = project.StartupForm!;
+            form.UnknownChildSubtreeTexts.Should().BeEmpty();
+            var leaf = project.Modules.Single(m => m.Name == "Leaf");
+            NestedUserControlProject.Write(dir, "Leaf.ctl", NestedUserControlProject.Control("Leaf", NestedUserControlProject.Labels(100)));
+
+            var reader = (IFormFileReader)new Vb6ProjectFileFormat();
+            var reread = reader.ReadDesignerPart(leaf, File.ReadAllText(leaf.AbsolutePath!), null, Substitute.For<IDeserializeErrorSink>())!;
+            leaf.FormPart!.UpdateComponents(reread.Components);
+
+            leaf.FormPart.Components.Count(c => c.BaseClass is LabelComponentClass).Should().Be(100);
+            var placement = project.Modules.Single(m => m.Name == "Branch").FormPart!.Components
+                .First(c => c.BaseClass is UserControlComponentClass);
+            var preview = (VBUserControl)((UserControlComponentClass)placement.BaseClass).InstantiateForDesigner(placement);
+            ((Canvas)((Grid)preview.Child!).Children[0]).Children.Count.Should().Be(0);
+            var start = () => VBLoader.PrepareForm(form, new VBWindowContext(new Library()), _ => { }, null);
+            start.Should().Throw<NotImplementedException>().WithMessage("*Branch9 (p6584.Branch) exceeds HexIDE's UserControl expansion limit*");
+
+            var smallerForm = new Vb6ProjectFileFormat().ReadForm(project, NestedUserControlProject.Form("Leaf"),
+                null, Substitute.For<IDeserializeErrorSink>())!;
+            using var run = new Run(smallerForm);
+            run.Faults.Should().BeEmpty();
         }
         finally
         {
@@ -220,7 +292,7 @@ public partial class UserControlKeyTests
             var context = new VBWindowContext(new Library());
 
             var start = () => VBLoader.PrepareForm(form, context, _ => { }, null);
-            start.Should().Throw<NotImplementedException>().WithMessage("*HexIDE cannot create UpDown9 (MSComCtl2.UpDown)*");
+            start.Should().Throw<NotImplementedException>().WithMessage("*UpDown9 (MSComCtl2.UpDown) exceeds HexIDE's UserControl expansion limit*");
         }
         finally
         {

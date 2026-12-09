@@ -7,5 +7,5 @@ public static class FormNesting
 
     // HexIDE's cross-file UserControl limits (#6584). VB6's limits here are unmeasured.
     public const int MaxUserControlHeight = 24;
-    public const int MaxExpandedUserControls = 10_000;
+    public const int MaxExpandedControls = 10_000;
 }
