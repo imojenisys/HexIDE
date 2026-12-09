@@ -19,6 +19,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     internal bool SaveLayoutUnmeasured { get; init; }
     internal bool FromCursor { get; init; }
+    internal bool HasInvertingPixels { get; init; }
 
     // The LoadPicture sources measured for PictureBox.Picture and Image.Picture (oracle PR #6578).
     internal bool ControlPictureIdentityMeasured { get; init; }
@@ -91,7 +92,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         if (png && kind == FrxImageHelper.FrxBlobKind.Png)
         {
             var decoded = new PanelPicture(file) { Limit = limit };
-            if (decoded.Bitmap is not null)
+            if (decoded.bitmap.Value is not null)
                 return decoded;
             // RDC reads a PNG cut short by its header (measured, #4967): with its signature and a whole IHDR it is a
             // picture of the size IHDR declares, with no error; cut into IHDR it is 481. What such a picture draws is
@@ -114,17 +115,19 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             throw new VBRunTimeException(VBStandardError.InvalidPicture);
         var saveLayoutUnmeasured = kind == FrxImageHelper.FrxBlobKind.Icon
             && (file.Length < 22 || BitConverter.ToUInt16(file, 4) != 1 || file[6] != 32 || file[7] != 32);
+        var hasInvertingPixels = false;
         if (loadPicture && kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
-            file = LoadPictureIcon(file, cursor);
+            file = LoadPictureIcon(file, cursor, out hasInvertingPixels);
         var picture = new PanelPicture(file)
         {
             SaveLayoutUnmeasured = saveLayoutUnmeasured,
             FromCursor = cursor,
+            HasInvertingPixels = hasInvertingPixels,
             Limit = limit,
             ControlPictureIdentityMeasured = loadPicture && kind is FrxImageHelper.FrxBlobKind.Bitmap
                 or FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor or FrxImageHelper.FrxBlobKind.Jpeg,
         };
-        if (picture.Bitmap == null)
+        if (picture.bitmap.Value == null)
             throw FrxImageHelper.DecodedSize(file) is { } decoded && PictureLimits.Exceeds(decoded, limit)
                 ? new NotImplementedException("A picture this large is not implemented here (#5461)")
                 : new NotImplementedException("This Panel.Picture image is not implemented (#4882)");
@@ -165,8 +168,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         return truncated < 0 || truncated == selected ? selected : -1;
     }
 
-    private static byte[] LoadPictureIcon(byte[] file, bool cursor)
+    private static byte[] LoadPictureIcon(byte[] file, bool cursor, out bool hasInvertingPixels)
     {
+        hasInvertingPixels = false;
         var selected = SelectIconEntry(file, cursor);
         if (selected < 0) return cursor ? throw UnsupportedCursor() : file;
         var declaredSize = BitConverter.ToUInt32(file, selected + 8);
@@ -204,7 +208,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             if (cursor)
             {
                 if (size != declaredSize) throw UnsupportedCursor();
-                return MonochromeCursorIcon(image, (int)width, (int)height, depth, (int)palette);
+                return MonochromeCursorIcon(image, (int)width, (int)height, depth, (int)palette, out hasInvertingPixels);
             }
         }
         if (BitConverter.ToUInt16(file, 4) == 1) return file;
@@ -217,8 +221,10 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     private static NotImplementedException UnsupportedCursor() => new(UnimplementedCursorImage);
 
-    private static byte[] MonochromeCursorIcon(ReadOnlySpan<byte> image, int width, int height, int depth, int paletteBytes)
+    private static byte[] MonochromeCursorIcon(ReadOnlySpan<byte> image, int width, int height, int depth, int paletteBytes,
+        out bool hasInvertingPixels)
     {
+        hasInvertingPixels = false;
         var stride = (width * depth + 31) / 32 * 4;
         var maskStride = (width + 31) / 32 * 4;
         var maskSize = maskStride * height;
@@ -238,8 +244,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
                 if (!IsWhiteCursorPixel(row, x, depth, paletteBytes / 4, white)) continue;
                 var offset = y * maskStride + x / 8;
                 var bit = (byte)(0x80 >> (x % 8));
-                // The icon decoder doesn't invert the background for AND 1 / XOR 1.
-                if ((mask[offset] & bit) != 0) throw UnsupportedCursor();
+                hasInvertingPixels |= (mask[offset] & bit) != 0;
                 mono[48 + offset] |= bit;
             }
         }
@@ -320,7 +325,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             || BitConverter.ToUInt16(data, 12) != 1 || BitConverter.ToUInt16(data, 14) != (cursor ? 1 : 32)
             || BitConverter.ToInt32(data, 16) != 0) throw Unsupported();
         var picture = new PanelPicture(SingleImageIcon(data), resourceIcon: true);
-        if (picture.Bitmap is null) throw Unsupported();
+        if (picture.bitmap.Value is null) throw Unsupported();
         return picture;
     }
 
@@ -337,9 +342,31 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         return stream.ToArray();
     }
 
-    internal Bitmap? Bitmap => bitmap.Value;
+    internal void RequireDrawable()
+    {
+        // The icon decoder doesn't invert the background for AND 1 / XOR 1.
+        if (HasInvertingPixels) throw UnsupportedCursor();
+    }
 
-    internal Avalonia.PixelSize? PixelSize => Bitmap?.PixelSize ?? DeclaredSize;
+    internal Bitmap? Bitmap
+    {
+        get
+        {
+            RequireDrawable();
+            return bitmap.Value;
+        }
+    }
+
+    internal byte[] DrawingBytes
+    {
+        get
+        {
+            RequireDrawable();
+            return FileBytes;
+        }
+    }
+
+    internal Avalonia.PixelSize? PixelSize => bitmap.Value?.PixelSize ?? DeclaredSize;
 
     /// <param name="png">Whether PNG is read too, which RDCore's <c>LoadPicture</c> does (#4967); see <see cref="FromFile"/>.</param>
     internal static Vb6Value Load(IReadOnlyList<Vb6Value> args, VbFiles files, bool png = false)

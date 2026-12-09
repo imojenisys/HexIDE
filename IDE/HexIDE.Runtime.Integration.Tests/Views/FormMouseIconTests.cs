@@ -71,6 +71,22 @@ public class FormMouseIconTests
         run.Printed.Should().Equal("True|3");
     }
 
+    // #6525 round 2, using C1INV from oracle PR #6642.
+    [AvaloniaFact]
+    public void Set_keeps_an_inverting_cursor_as_MouseIcon()
+    {
+        var run = RunForm($"""
+            Dim p As Picture
+            Set p = LoadPicture({LoadPictureFileTests.Literal(PicturePath("c1inv.cur"))})
+            Set MouseIcon = p
+            MousePointer = 99
+            Debug.Print MouseIcon.Type & "|" & MouseIcon.Width & "|" & MouseIcon.Height
+            Debug.Print MouseIcon Is p
+            """);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("3|847|847", "True");
+    }
+
     [AvaloniaTheory]
     [InlineData("Set Me.MouseIcon")]
     [InlineData("MouseIcon")]
@@ -228,6 +244,17 @@ public class FormMouseIconTests
             Debug.Print MouseIcon.Type & "|" & MouseIcon.Width & "|" & MouseIcon.Height
             Debug.Print MouseIcon Is MouseIcon
             """, savedMouseIcon: true, savedImage: LoadPictureFileTests.Cursor("32:4"));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("3|847|847", "True");
+    }
+
+    [AvaloniaFact]
+    public void A_saved_inverting_cursor_reads_as_one_icon_picture()
+    {
+        var run = RunForm("""
+            Debug.Print MouseIcon.Type & "|" & MouseIcon.Width & "|" & MouseIcon.Height
+            Debug.Print MouseIcon Is MouseIcon
+            """, savedMouseIcon: true, savedImage: SavePictureTests.Fixture("c1inv.cur"));
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal("3|847|847", "True");
     }
@@ -510,6 +537,12 @@ public class FormMouseIconTests
     public void Set_Picture_on_the_form_stays_refused() =>
         RunForm("Set Picture = LoadPicture()").Errors.Should().ContainSingle()
             .Which.Should().BeOfType<NotImplementedException>().Which.Message
+            .Should().Be("Set on Form1's own Picture is not implemented");
+
+    [AvaloniaFact]
+    public void Set_form_Picture_reaches_the_existing_refusal_with_an_inverting_cursor() =>
+        RunForm($"Set Picture = LoadPicture({LoadPictureFileTests.Literal(PicturePath("c1inv.cur"))})")
+            .Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
             .Should().Be("Set on Form1's own Picture is not implemented");
 
     private sealed class NullSink : IDeserializeErrorSink

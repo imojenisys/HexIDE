@@ -326,10 +326,96 @@ public class LoadPictureFileTests : WindowTestFixture
     [AvaloniaTheory]
     [InlineData("c1inv.cur")]
     [InlineData("c4a.cur")]
-    public void InvertingCursorPixelsCauseARefusal(string source)
+    public async Task InvertingCursorLoadsAsAPicture(string source)
     {
-        var load = () => PanelPicture.FromFile(SavePictureTests.Fixture(source), loadPicture: true);
-        load.Should().Throw<NotImplementedException>().WithMessage("*cursor*(#6525)");
+        using var files = new Pictures();
+        var path = files.Write(source, SavePictureTests.Fixture(source));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim p As Picture, q As Picture
+            Set p = LoadPicture({Literal(path)})
+            Set q = p
+            Debug.Print p.Type
+            Debug.Print p.Width
+            Debug.Print p.Height
+            Debug.Print q Is p
+            """);
+        values.Select(v => v.Value).Should().Equal((short)3, 847L, 847L, true);
+    }
+
+    // #6525 round 2: record a completed load so a refusal during LoadPicture cannot pass this test.
+    [AvaloniaTheory]
+    [InlineData("Picture1.Picture", "c1inv.cur")]
+    [InlineData("Picture1.Picture", "c4a.cur")]
+    [InlineData("Image1.Picture", "c1inv.cur")]
+    [InlineData("Picture1.DragIcon", "c1inv.cur")]
+    [InlineData("Image1.DragIcon", "c1inv.cur")]
+    [InlineData("SSTab1.Picture", "c1inv.cur")]
+    [InlineData("SSTab1.TabPicture(0)", "c1inv.cur")]
+    [InlineData("StatusBar1.Panels(1).Picture", "c1inv.cur")]
+    public async Task DrawnPictureAssignmentRefusesInvertingCursorAndKeepsOldPicture(string target, string source)
+    {
+        using var files = new Pictures();
+        var path = files.Write(source, SavePictureTests.Fixture(source));
+        var icon = files.Write("old.ico", SavePictureTests.Fixture("x.ico"));
+        var form = Form.Replace("Begin VB.PictureBox Picture1", """
+            Begin TabDlg.SSTab SSTab1
+               Width = 1200
+               Height = 600
+            End
+            Begin MSComctlLib.StatusBar StatusBar1
+               Width = 1200
+               Height = 375
+            End
+            Begin VB.PictureBox Picture1
+            """);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(form);
+        await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Set {target} = LoadPicture({Literal(icon)})
+            Set oldPicture = {target}
+            """);
+        var assign = () => ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim candidate As Picture
+            Set candidate = LoadPicture({Literal(path)})
+            loaded = True
+            Set {target} = candidate
+            """);
+        await assign.Should().ThrowAsync<NotImplementedException>().WithMessage(PanelPicture.UnimplementedCursorImage);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Debug.Print loaded
+            Debug.Print {target} Is oldPicture
+            """);
+        values.Select(v => v.Value).Should().Equal(true, true);
+    }
+
+    [AvaloniaFact]
+    public async Task PanelsAddRefusesInvertingCursorWithoutAddingAPanel()
+    {
+        using var files = new Pictures();
+        var path = files.Write("c1inv.cur", SavePictureTests.Fixture("c1inv.cur"));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(StatusBarRuntimeTests.Form);
+        await ContainerRuntimeHarness.Run(ctx, env, $"Set candidate = LoadPicture({Literal(path)})");
+        var add = () => ContainerRuntimeHarness.Run(ctx, env, "StatusBar1.Panels.Add , , , , candidate");
+        await add.Should().ThrowAsync<NotImplementedException>().WithMessage(PanelPicture.UnimplementedCursorImage);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, "Debug.Print StatusBar1.Panels.Count");
+        values.Select(v => v.Value).Should().Equal(1L);
+    }
+
+    // These paths already refuse every picture. The cursor must reach that refusal after it loads.
+    [AvaloniaTheory]
+    [InlineData("Picture1.PaintPicture candidate, 0, 0", "*PaintPicture*not implemented*")]
+    [InlineData("Clipboard.SetData candidate", "Clipboard.SetData is not implemented (#4682)")]
+    public async Task InvertingCursorReachesExistingPictureMethodRefusals(string statement, string message)
+    {
+        using var files = new Pictures();
+        var path = files.Write("c1inv.cur", SavePictureTests.Fixture("c1inv.cur"));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var run = () => ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim candidate As Picture
+            Set candidate = LoadPicture({Literal(path)})
+            {statement}
+            """);
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage(message);
     }
 
     // X1 and X2 in oracle PR #6642 retain the directory length when the AND or XOR data is cut.

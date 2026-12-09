@@ -47,11 +47,13 @@ public static class AvaloniaInteroperability
         if (picture is not { SaveLayoutUnmeasured: true } and not { FromCursor: true }) return;
         var held = controlPictures.GetOrCreateValue(control);
         if (!ReferenceEquals(held.Value.Bytes, bytes) || held.Value.Picture?.SaveLayoutUnmeasured != picture.SaveLayoutUnmeasured
-            || held.Value.Picture?.FromCursor != picture.FromCursor)
+            || held.Value.Picture?.FromCursor != picture.FromCursor
+            || held.Value.Picture?.HasInvertingPixels != picture.HasInvertingPixels)
             held.Value = (bytes, new PanelPicture(picture.FileBytes)
             {
                 SaveLayoutUnmeasured = picture.SaveLayoutUnmeasured,
                 FromCursor = picture.FromCursor,
+                HasInvertingPixels = picture.HasInvertingPixels,
                 Limit = picture.Limit,
             });
     }
@@ -353,7 +355,7 @@ public static class AvaloniaInteroperability
         {
             if (value.Value is not PanelPicture picture)
                 throw UnmeasuredAssignment(property, value);
-            box.PictureData = picture.FileBytes;
+            box.PictureData = picture.DrawingBytes;
             RememberPicture(box, box.PictureData, value, byReference);
             return true;
         }

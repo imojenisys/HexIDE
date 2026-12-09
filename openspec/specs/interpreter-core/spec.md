@@ -700,8 +700,12 @@ For CUR files, `LoadPicture` SHALL take the first 32×32 directory entry, or the
 [the VB6 SP6 measurements in PR #6524](https://github.com/hexide-io/HexIDE/pull/6524).
 An uncompressed 1-, 4-, 8-, 24- or 32-bit cursor DIB SHALL be converted to monochrome with its AND mask.
 The white value SHALL be the first palette index nearest white for indexed depths, exactly RGB white for
-24-bit, and RGB white with a zero fourth byte for 32-bit. PNG cursor images, images with inverting pixels,
-and cursor pictures in saved records other than a form's `MouseIcon` SHALL refuse as not implemented (#6525).
+24-bit, and RGB white with a zero fourth byte for 32-bit. PNG cursor images and cursor pictures in saved
+records other than a form's `MouseIcon` SHALL refuse as not implemented (#6525).
+Cursor pixels with AND 1 and monochrome XOR 1 SHALL survive loading and saving. The picture SHALL remain
+usable as a variable or a form's `MouseIcon`, including when read from its saved record. An assignment that
+would draw the cursor SHALL refuse as not implemented before replacing the existing picture.
+Drawing the inverting pixels of cursors and icons is tracked by [#6662](https://github.com/hexide-io/HexIDE/issues/6662).
 A selected 1-bit XOR bitmap or AND mask cut short SHALL raise trappable 50003, “Unexpected error”.
 [VB6 SP6 measurements in PR #6642](https://github.com/hexide-io/HexIDE/pull/6642).
 An animated cursor file SHALL raise trappable 481.
@@ -740,6 +744,13 @@ An MDIForm's saved `MouseIcon`, and an assignment to an MDIForm's `MouseIcon` of
 - **WHEN** a program assigns a 4-bit cursor picture with no inverting pixels to an AutoRedraw PictureBox
 - **THEN** the selected white palette index draws white and other indexes draw black
 - **AND** the AND mask leaves the background visible at transparent pixels
+
+#### Scenario: An inverting cursor can be held and saved
+
+- **WHEN** a program loads C1INV into a Picture variable and assigns it to the form's MouseIcon
+- **THEN** the picture reports Type 3 and Width and Height 847 HiMetric
+- **AND** MouseIcon holds the same picture, which SavePicture can write including the inverting pixels
+- **AND** assigning the picture to a PictureBox refuses before replacing its Picture
 
 #### Scenario: An icon contains a larger PNG beside a 32×32 bitmap
 

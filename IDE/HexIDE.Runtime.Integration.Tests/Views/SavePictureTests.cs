@@ -78,16 +78,12 @@ public class SavePictureTests : WindowTestFixture, IDisposable
     {
         var input = Fixture(source);
         var expected = Fixture("o_" + source + ".out");
-        // Clear just the inverting swatches in both cursor fixtures. LoadPicture still refuses the originals.
-        var rowsWithInvertingSwatches = source == "c1inv.cur" ? 32 : source == "c4a.cur" ? 4 : 0;
-        var firstInvertingByte = source == "c1inv.cur" ? 1 : 0;
-        for (var y = 0; y < rowsWithInvertingSwatches; y++)
+        // Clear just the inverting swatch for the PictureBox assignment. Saving a Picture needs no drawing.
+        for (var y = 0; copied && y < 4; y++)
         {
-            var maskOffset = y * 4 + firstInvertingByte - 128;
+            var maskOffset = y * 4 - 128;
             input[input.Length + maskOffset] &= 0xf0;
-            input[input.Length + maskOffset + 2] &= 0xf0;
             expected[expected.Length + maskOffset] &= 0xf0;
-            expected[expected.Length + maskOffset + 2] &= 0xf0;
         }
         var path = Path.Combine(folder, source);
         File.WriteAllBytes(path, input);
