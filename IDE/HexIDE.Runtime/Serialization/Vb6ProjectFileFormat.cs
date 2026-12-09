@@ -130,6 +130,7 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat
         if (FormDeserializer.Parse(text, problems) is not { } parsed)
             return null;
         Dictionary<string, ComponentBaseClass>? extraComponents = null;
+        UserControlExpansion.Limits? limits = null;
         if (parsed.RootType == "VB.UserControl" && module?.Kind != ModuleKind.PropertyPage)
         {
             var registry = ProjectLoader.BuildUserControlRegistry(project);
@@ -140,8 +141,10 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat
             foreach (var type in FormDeserializer.PlacedProjectControlTypes(parsed, registry.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (registry[type] is UserControlComponentClass control && !control.ContainsDefinition(typeName, module?.FormPart))
                     extraComponents.Add(type, control);
+            if (extraComponents.Count > 0 && module?.FormPart is { } existing)
+                limits = UserControlExpansion.LimitsForReread(project, existing);
         }
-        return new FormDeserializer().Deserialize(project, parsed, text, problems, records, extraComponents);
+        return new FormDeserializer().Deserialize(project, parsed, text, problems, records, extraComponents, expansionLimits: limits);
     }
 
     // The designer file's cited offsets are what partition the companion into records.

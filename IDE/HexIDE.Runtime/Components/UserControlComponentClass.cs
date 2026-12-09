@@ -27,6 +27,8 @@ public class UserControlComponentClass : ComponentBaseClass
 
     public override string VBTypeName => _typeName;
 
+    internal FormDefinition Definition => _formPart;
+
     internal bool ContainsDefinition(string typeName, FormDefinition? existing)
     {
         var visited = new HashSet<FormDefinition>(ReferenceEqualityComparer.Instance);

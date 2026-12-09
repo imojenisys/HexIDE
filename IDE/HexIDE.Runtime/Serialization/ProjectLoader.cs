@@ -73,7 +73,7 @@ public sealed class ProjectLoader
         Vb6TextEncoding projectEncoding, bool projectByteForByte, IDeserializeErrorSink errorSink)
     {
         var projectDeserializer = new ProjectDeserializer();
-        var formDeserializer = new FormDeserializer();
+        var formDeserializer = new FormDeserializer(new UserControlExpansion());
         var readByteForByte = new List<string>();
         var projectDir = Path.GetDirectoryName(projectPath)!;
 
@@ -88,7 +88,7 @@ public sealed class ProjectLoader
         project.TextEncoding = projectEncoding;
 
         // Pass 1: .ctl files — load UserControls first so FormParts are available when building the registry
-        await LoadUserControls(project, serializedProject, projectDir, errorSink, readByteForByte);
+        await LoadUserControls(project, serializedProject, projectDir, errorSink, readByteForByte, formDeserializer);
 
         var userControlRegistry = BuildUserControlRegistry(project);
 
@@ -308,7 +308,7 @@ public sealed class ProjectLoader
         FormDeserializer.ParsedForm? Parsed, IReadOnlyDictionary<int, byte[]>? Companion, bool ByteForByte);
 
     private async Task LoadUserControls(ProjectDefinition project, SerializedProject serializedProject, string projectDir,
-        IDeserializeErrorSink errorSink, List<string> readByteForByte)
+        IDeserializeErrorSink errorSink, List<string> readByteForByte, FormDeserializer formDeserializer)
     {
         var files = new List<UserControlFile>();
         var byType = new Dictionary<string, UserControlFile>(StringComparer.OrdinalIgnoreCase);
@@ -353,7 +353,6 @@ public sealed class ProjectLoader
 
         // Read each definition on demand, keeping an explicit stack for chains chosen by the file.
         // A dependency already being read has no class in the registry yet, so its placement is carried.
-        var formDeserializer = new FormDeserializer();
         var registry = new Dictionary<string, ComponentBaseClass>(StringComparer.OrdinalIgnoreCase);
         var started = new HashSet<int>();
         var loaded = new HashSet<int>();

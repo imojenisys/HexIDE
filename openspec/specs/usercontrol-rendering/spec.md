@@ -249,6 +249,15 @@ Measured in VB6 SP6 native and p-code in [#6584](https://github.com/hexide-io/He
 - **THEN** the placement SHALL use the inner control's definition regardless of `.vbp` order
 - **AND** a placement that would close a cycle SHALL be carried for save and refused at run time
 
+#### Scenario: A saved placement exceeds HexIDE's cross-file limits
+- **WHEN** a form or UserControl is read or reread
+- **THEN** a UserControl type SHALL be at most 24 UserControl levels tall, including its own level
+- **AND** each form or UserControl SHALL admit at most 10,000 placed project UserControls, counting nested copies
+- **AND** rereading a `.ctl` in place SHALL account for its placements in already loaded forms and UserControls
+- **AND** each placement beyond either limit SHALL be carried for save and refused at run time
+
+These are HexIDE's limits. VB6's limits across files are unmeasured ([#6584](https://github.com/hexide-io/HexIDE/issues/6584)).
+
 #### Scenario: The outer control loads and shows
 - **WHEN** the outer control calls an inner control from ReadProperties
 - **THEN** the inner control's saved properties have been read and its events reach the outer handler

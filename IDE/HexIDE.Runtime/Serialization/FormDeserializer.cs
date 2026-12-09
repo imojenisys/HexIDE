@@ -13,6 +13,13 @@ namespace HexIDE.Runtime.Serialization;
 
 public class FormDeserializer
 {
+    private readonly UserControlExpansion? projectControlExpansion;
+
+    public FormDeserializer() { }
+
+    internal FormDeserializer(UserControlExpansion projectControlExpansion) =>
+        this.projectControlExpansion = projectControlExpansion;
+
     internal static readonly PropertyClass<VBFont?> InheritedFontProperty =
         new("(InheritedFont)", "The font copied from the form at load.", PropertyCategory.Internal);
 
@@ -27,6 +34,9 @@ public class FormDeserializer
 
     internal static readonly PropertyClass<bool> SavedDragIconLineProperty =
         new("(SavedDragIconLine)", "The control's block declares DragIcon.", PropertyCategory.Internal);
+
+    internal static readonly PropertyClass<HashSet<int>?> OverLimitUserControlBlocksProperty =
+        new("(OverLimitUserControlBlocks)", "The document order of placements carried for exceeding an expansion limit.", PropertyCategory.Internal);
 
     internal readonly record struct LoadedPosition(double Twips, string Line, ComponentInstance Container);
 
@@ -198,7 +208,7 @@ public class FormDeserializer
 
     internal FormDefinition? Deserialize(ProjectDefinition owner, ParsedForm parsed, string source, IDeserializeErrorSink errorSink,
         IReadOnlyDictionary<int, byte[]>? frxBlobs, IReadOnlyDictionary<string, ComponentBaseClass>? extraComponents,
-        bool normalizeTabIndexes = true)
+        bool normalizeTabIndexes = true, UserControlExpansion.Limits? expansionLimits = null)
     {
         var (rootComponent, rootType, code, headerLines, designerText) = parsed;
 
@@ -291,6 +301,9 @@ public class FormDeserializer
         // own order for the flat view.
         var preservedSubtreesSeen = 0;
         var tabIndexes = new List<(int Saved, Action<int>? Write)>();
+        var expansion = projectControlExpansion;
+        var limits = expansionLimits ?? UserControlExpansion.DefaultLimits(rootType);
+        var remainingUserControls = limits.Instances;
 
         // depth: the form itself is 1, its direct children 2, and so on — the same counting the
         // unfaithful-save gate uses. parent is null only for the form.
@@ -306,7 +319,15 @@ public class FormDeserializer
             }
 
             var componentClass = ModelledClass(serializedComponent, extraComponents);
-            if (componentClass is null)
+            var exceedsExpansionLimit = false;
+            if (componentClass is UserControlComponentClass userControl)
+            {
+                var size = (expansion ??= new UserControlExpansion()).Measure(userControl);
+                exceedsExpansionLimit = size.Height > limits.PlacedHeight || size.Instances > remainingUserControls;
+                if (!exceedsExpansionLimit)
+                    remainingUserControls -= size.Instances;
+            }
+            if (componentClass is null || exceedsExpansionLimit)
             {
                 // Unknown component type — reconstruct raw text and preserve for round-trip.
                 //
@@ -325,12 +346,23 @@ public class FormDeserializer
                 // A record it cites is not in the companion, so a save could not put it back.
                 if (!everyCitationResolved)
                     form.MarkUnmodelledBinaryProperty();
+                var documentOrder = preservedSubtreesSeen++;
                 // Recorded on the component it was read from, so the writer can put it back inside that
                 // container rather than just inside the root's closing End. The root is always a modelled
                 // class — VisualRootTypes is checked above and every member of it maps to
                 // FormComponentClass — so parent is never null here.
-                parent!.AddPreservedChildSubtree(ordinal, preservedSubtreesSeen++, string.Join("\r\n", subtreeLines),
+                parent!.AddPreservedChildSubtree(ordinal, documentOrder, string.Join("\r\n", subtreeLines),
                     subtreeRecords.Count > 0 ? subtreeRecords : null);
+                if (exceedsExpansionLimit)
+                {
+                    var blocked = parent.GetPropertyOrDefault(OverLimitUserControlBlocksProperty);
+                    if (blocked is null)
+                    {
+                        blocked = [];
+                        parent.SetProperty(OverLimitUserControlBlocksProperty, blocked);
+                    }
+                    blocked.Add(documentOrder);
+                }
                 // Each TabIndex line in the block takes its number by the load's rule, as any control's does, and only
                 // that number is rewritten (#4884). VB6 saves an OCX's control with its new number too (the SSTab page).
                 var carriedParent = parent;
@@ -345,7 +377,7 @@ public class FormDeserializer
 
                 // A control HexIDE runs is kept the same way and saves byte for byte, so there is nothing to warn of: the
                 // warning used to tell the user, as the project opened, that a control which works did not (#1084, #2327).
-                if (!RunsWhenCarried(serializedComponent.Type, serializedComponent.SubComponents.Count != 0,
+                if (exceedsExpansionLimit || !RunsWhenCarried(serializedComponent.Type, serializedComponent.SubComponents.Count != 0,
                         serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))))
                     errorSink.LogError("Str.ProjectLoad.UnknownControl", "Class {0} of control {1} is not a supported control class — preserved as unknown.", serializedComponent.Type, serializedComponent.Name);
 

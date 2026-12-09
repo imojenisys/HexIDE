@@ -176,6 +176,58 @@ public partial class UserControlKeyTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_UserControl_project_past_a_HexIDE_expansion_limit_refuses_to_run(bool fanOut)
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            var path = fanOut ? NestedUserControlProject.WriteFanOut(dir, inForm: true) : NestedUserControlProject.WriteChain(dir);
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            var form = loaded.Project.StartupForm!;
+            var context = new VBWindowContext(new Library());
+
+            // Check the reader's gate before attempting to build the expanded array of controls.
+            if (fanOut)
+                form.UnknownChildSubtreeTexts.Should().HaveCount(2);
+            var start = () => VBLoader.PrepareForm(form, context, _ => { }, null);
+            start.Should().Throw<NotImplementedException>().WithMessage(fanOut
+                ? "*HexIDE cannot create Branch9 (p6584.Branch).*"
+                : "HexIDE cannot create Child6 (p6584.Level6).");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_carried_project_UserControl_does_not_run_as_an_in_box_control_with_the_same_type_name()
+    {
+        var dir = ResolvedTemp.CreateDirectory("hexide-nested-uc-");
+        try
+        {
+            var path = NestedUserControlProject.WriteFanOut(dir, inForm: true);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("p6584", "MSComCtl2", StringComparison.Ordinal));
+            foreach (var file in Directory.EnumerateFiles(dir, "*.*").Where(f => Path.GetExtension(f) is ".ctl" or ".frm"))
+                File.WriteAllText(file, File.ReadAllText(file).Replace("p6584", "MSComCtl2", StringComparison.Ordinal)
+                    .Replace("Branch", "UpDown", StringComparison.Ordinal));
+            var loaded = await new ProjectLoader().LoadAsync(path, Substitute.For<IDeserializeErrorSink>());
+            var form = loaded.Project.StartupForm!;
+            form.UnknownChildSubtreeTexts.Should().Contain(block => block.Contains("Begin MSComCtl2.UpDown UpDown9"));
+            var context = new VBWindowContext(new Library());
+
+            var start = () => VBLoader.PrepareForm(form, context, _ => { }, null);
+            start.Should().Throw<NotImplementedException>().WithMessage("*HexIDE cannot create UpDown9 (MSComCtl2.UpDown)*");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Nested_array_elements_only_deliver_raises_after_Load()
     {

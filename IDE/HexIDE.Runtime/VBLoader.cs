@@ -1041,12 +1041,18 @@ public class VBLoader
     private static void RefuseUnsupportedControls(FormDefinition element, ICollection<string> runtimeBlocks)
     {
         var lines = new List<string>();
-        foreach (var block in element.UnknownChildSubtreeTexts)
-            if (!runtimeBlocks.Contains(block) && RuntimeControlBlock(block, "MSComCtl2.UpDown") is null
-                && RuntimeControlBlock(block, "MSComCtl2.FlatScrollBar") is null
-                && RuntimeControlBlock(block, "MSComCtl2.Animation") is null
-                && RuntimeControlBlock(block, "MSComCtl2.DTPicker") is null)
-                DescribeUncreatable(block, lines);
+        var carried = element.Components.SelectMany(component =>
+        {
+            var blocked = component.GetPropertyOrDefault(FormDeserializer.OverLimitUserControlBlocksProperty);
+            return component.PreservedChildSubtrees.Select(block => (Block: block, OverLimit: blocked?.Contains(block.DocumentOrder) == true));
+        }).OrderBy(item => item.Block.DocumentOrder);
+        foreach (var (block, overLimit) in carried)
+            // An over-limit project control is refused even when its type name matches an in-box runtime reader.
+            if (overLimit || !runtimeBlocks.Contains(block.Text) && RuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is null
+                && RuntimeControlBlock(block.Text, "MSComCtl2.FlatScrollBar") is null
+                && RuntimeControlBlock(block.Text, "MSComCtl2.Animation") is null
+                && RuntimeControlBlock(block.Text, "MSComCtl2.DTPicker") is null)
+                DescribeUncreatable(block.Text, lines);
         foreach (var component in element.Components)
         {
             if (component.BaseClass is ComponentBaseClass { RunTimeIssue: { } issue })
