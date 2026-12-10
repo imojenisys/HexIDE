@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -142,7 +144,7 @@ public class LanguageServerCardTests
         {
             var age = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == row.Age);
             var before = age.Text;
-            await Task.Delay(1500, TestContext.Current.CancellationToken);
+            await WaitUntil(() => age.Text != before);
             changes.Should().BeGreaterThan(0);
             age.Text.Should().NotBe(before);
             view.IsVisible = false;
@@ -150,13 +152,33 @@ public class LanguageServerCardTests
             await Task.Delay(1500, TestContext.Current.CancellationToken);
             changes.Should().Be(hidden);
             view.IsVisible = true;
-            await Task.Delay(1500, TestContext.Current.CancellationToken);
-            changes.Should().BeGreaterThan(hidden);
+            RunJobsKeepingContext();
+            var shown = changes;
+            shown.Should().BeGreaterThan(hidden);
+            await WaitUntil(() => changes > shown);
+            changes.Should().BeGreaterThan(shown);
             window.Content = null;
             var detached = changes;
             await Task.Delay(1500, TestContext.Current.CancellationToken);
             changes.Should().Be(detached);
         }
         finally { window.Close(); }
+    }
+
+    private static async Task WaitUntil(Func<bool> done)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!done() && elapsed.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            RunJobsKeepingContext();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static void RunJobsKeepingContext()
+    {
+        var context = ExecutionContext.Capture();
+        try { Dispatcher.UIThread.RunJobs(); }
+        finally { if (context is not null) ExecutionContext.Restore(context); }
     }
 }
