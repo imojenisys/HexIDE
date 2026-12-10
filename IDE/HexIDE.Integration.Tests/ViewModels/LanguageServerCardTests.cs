@@ -57,7 +57,7 @@ public class LanguageServerCardTests
                 DispatcherPriority.Background);
             var row = vm.Groups.Single().Rows.Single();
             var state = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == row.State);
-            var age = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == row.Age);
+            var age = FindAgeTextBlock(state);
             var output = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Text == row.OutputText);
             double LabelWidth() => view.GetVisualDescendants().OfType<TextBlock>()
                 .First(t => t.Classes.Contains("label") && t.IsEffectivelyVisible).Bounds.Width;
@@ -71,7 +71,8 @@ public class LanguageServerCardTests
                 state.Text.Should().Be(loc.GetString("Str.Tool.LanguageServers.Vm.State.Running"));
                 var stage = view.GetVisualDescendants().OfType<TextBlock>()
                     .Single(t => t.DataContext is LanguageServerStepViewModel && Grid.GetColumn(t) == 1);
-                age.Text.Should().Be(row.Age);
+                // The rendered duration is sampled when the view refreshes.
+                age.Text.Should().Match(string.Format(loc.GetString("Str.Tool.LanguageServers.Vm.For"), "?*"));
                 output.Text.Should().Be(row.OutputText);
                 stage.Text.Should().Be(loc.GetString("Str.Tool.LanguageServers.Vm.Stage.Connecting"));
                 if (language == "bg") LabelWidth().Should().BeGreaterThan(englishWidth);
@@ -142,7 +143,8 @@ public class LanguageServerCardTests
         window.Show();
         try
         {
-            var age = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == row.Age);
+            var state = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == row.State);
+            var age = FindAgeTextBlock(state);
             var before = age.Text;
             await WaitUntil(() => age.Text != before);
             changes.Should().BeGreaterThan(0);
@@ -164,6 +166,9 @@ public class LanguageServerCardTests
         }
         finally { window.Close(); }
     }
+
+    private static TextBlock FindAgeTextBlock(TextBlock state) =>
+        ((StackPanel)state.Parent!).Children.OfType<TextBlock>().Single(t => t != state);
 
     private static async Task WaitUntil(Func<bool> done)
     {
