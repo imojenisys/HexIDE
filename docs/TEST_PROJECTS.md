@@ -42,6 +42,9 @@ The interpreter's whole-file grammar lane parses what the interpreter parses: ea
 compilation applied, under VB6's constants and no project arguments, so only the file's own `#Const` lines count
 (#5837). An inactive branch is never parsed there, as in the interpreter (#1112).
 
+Both whole-file grammar lanes follow the project loader's decoding for a fresh read without a recorded
+encoding, using host ANSI unless UTF-8 is declared or detected, with Latin-1 as the final fallback (#6611).
+
 Tests that read named Template files instead go through `Vb6Template` (#1440): `VB6_TEMPLATES` may name
 the `Template` folder or the one above it. A set variable under which a test's file is not found fails the
 test, naming what it tried; only an unset one on a machine without VB6 skips. CI has no VB6 install, but
