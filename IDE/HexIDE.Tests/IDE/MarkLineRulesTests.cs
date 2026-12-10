@@ -60,6 +60,7 @@ public class MarkLineRulesTests
             .And.EndWith("Nothing was changed.");
     }
 
+    [Vb6Format]
     [Fact]
     public void AHeaderLineIsRefusedAndTheReplySaysWhereTheCodeStarts()
     {
@@ -71,6 +72,7 @@ public class MarkLineRulesTests
             .And.EndWith("Nothing was changed.");
     }
 
+    [Vb6Format]
     [Fact]
     public void ARunToCursorTargetIsToldExecutionCannotStopThere()
     {
@@ -79,10 +81,12 @@ public class MarkLineRulesTests
             .Should().Contain("so execution can't be sent there").And.NotContain("no line");
     }
 
+    [Vb6Format]
     [Fact]
     public void ALineOfTheAttributeRunIsRefusedLikeTheDesignerBlock() =>
         Breakpoints(9).Should().StartWith("9 is read-only text");
 
+    [Vb6Format]
     [Fact]
     public void ARefusalListsEveryOffendingLineOnce() =>
         Breakpoints(4, 2, 4).Should().StartWith("2, 4 are read-only text");
@@ -95,6 +99,7 @@ public class MarkLineRulesTests
         MarkLineRules.Refusal(Form, "P/frmOrders", [3, 12], held: [3], first: 1, "breakpoint").Should().BeNull();
     }
 
+    [Vb6Format]
     [Fact]
     public void ADocumentWithNoHeaderDoesNotTalkAboutOne()
     {
@@ -125,6 +130,7 @@ public class MarkLineRulesTests
         MarkLineRules.BookmarksStored([1, 10, 13]).Should().Equal(0, 9, 12);
     }
 
+    [Vb6Format]
     [Fact]
     public void A_bookmark_takes_the_line_number_a_breakpoint_takes()
     {
@@ -154,6 +160,7 @@ public class MarkLineRulesTests
         stored.Should().Equal(2);
     }
 
+    [Vb6Format]
     [Fact]
     public void A_bookmark_request_is_judged_and_stored_in_the_two_numberings()
     {
@@ -178,6 +185,7 @@ public class MarkLineRulesTests
         MarkLineRules.BookmarksNote("P/Form1", []).Should().BeNull();
     }
 
+    [Vb6Format]
     [Fact]
     public void A_refusal_that_gives_lines_says_how_they_are_counted()
     {
