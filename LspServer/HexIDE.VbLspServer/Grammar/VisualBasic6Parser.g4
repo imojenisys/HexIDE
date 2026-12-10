@@ -408,7 +408,11 @@ cp_PropertyName
     ;
 
 cp_PropertyValue
-    : DOLLAR? (literal | (LBRACE ambiguousIdentifier RBRACE) | POW ambiguousIdentifier)
+    : DOLLAR? (
+        literal
+        | LBRACE ambiguousIdentifier RBRACE
+        | (POW | PLUS | PERCENT)+ (ambiguousIdentifier | LBRACE ambiguousIdentifier RBRACE)
+    )
     ;
 
 cp_NestedProperty
