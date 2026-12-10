@@ -1,11 +1,36 @@
 using System;
 using System.Reflection;
 using Avalonia.Media;
+using SkiaSharp;
 
 namespace HexIDE.Integration.Tests;
 
 internal static class HeadlessFontWarmUp
 {
+    private static readonly Lazy<string> defaultFamilyName = new(() => AgreedName(() => SKTypeface.Default.FamilyName));
+
+    internal static string DefaultFamilyName => defaultFamilyName.Value;
+
+    internal static string AgreedName(Func<string> read, int attempts = 10)
+    {
+        var reads = new List<string>();
+        string? previous = null;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            var name = read();
+            if (name == previous && name.Length > 0 && !name.Contains('\0') && !name.Contains('\uFFFD'))
+                return name;
+
+            reads.Add(name);
+            previous = name;
+        }
+
+        var codeUnits = reads.Select(name => $"[{string.Join(' ', name.Select(unit => ((int)unit).ToString("X4")))}]");
+        throw new InvalidOperationException(
+            "Headless font startup found no consecutive matching valid default family names (#4199, AvaloniaUI/Avalonia#23023). " +
+            $"UTF-16 reads {string.Join(", ", codeUnits)}.");
+    }
+
     internal static void Run()
     {
         var family = FontManager.Current.DefaultFontFamily.Name;
