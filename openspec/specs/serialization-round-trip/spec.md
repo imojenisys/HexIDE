@@ -376,9 +376,12 @@ not look for and one it cannot read, so the resources are lost even though they 
 
 ### Requirement: TextBox text in a form companion
 
-A `VB.TextBox` SHALL load ASCII `Text` from a companion record whose declared length accounts for all of
-it: a one-byte length, `FF` and a two-byte length, or, after `$`, a four-byte length, little-endian. Any
-other record SHALL keep the form unsaveable. Saves of ASCII text up to 65,535 bytes SHALL follow the forms
+A `VB.TextBox` SHALL load up to 65,535 characters of ASCII `Text` from a companion record whose declared
+length accounts for all of it. The length uses one byte, `FF` followed by a two-byte little-endian length,
+or a four-byte little-endian length for a dollar-prefixed citation. A longer or otherwise unsupported
+record SHALL keep the form unsaveable, including on Save As. [#6724](https://github.com/hexide-io/HexIDE/issues/6724)
+
+Saves of ASCII text up to 65,535 bytes SHALL follow the forms
 measured in [#5843](https://github.com/hexide-io/HexIDE/issues/5843) and
 [#6686](https://github.com/hexide-io/HexIDE/pull/6686).
 
