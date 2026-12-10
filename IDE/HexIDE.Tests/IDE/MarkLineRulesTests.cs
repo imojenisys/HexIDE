@@ -30,17 +30,20 @@ public class MarkLineRulesTests
         "' last\r\n";
 
     // The model splits a form after its designer block, so the attribute run is the code's first lines.
-    private static readonly CodeWindowText Form =
+    // Read the regions after the current test's format has been set, since it can differ between tests.
+    private static CodeWindowText Form =>
         new(FormText, FormText.IndexOf("Attribute VB_Name", StringComparison.Ordinal),
             ProjectFormats.ReaderOf(null).Regions(FormText, FormText.IndexOf("Attribute VB_Name", StringComparison.Ordinal)));
 
     private static string? Breakpoints(params int[] lines) =>
         MarkLineRules.Refusal(Form, "P/frmOrders", lines, [], first: 1, "breakpoint");
 
+    [Vb6Format]
     [Fact]
     public void LinesOfCodeAreAccepted() =>
         Breakpoints(10, 12, 13).Should().BeNull();
 
+    [Vb6Format]
     [Fact]
     public void ALinePastTheCodeSectionButInTheFileIsAccepted()
     {
@@ -91,6 +94,7 @@ public class MarkLineRulesTests
     public void ARefusalListsEveryOffendingLineOnce() =>
         Breakpoints(4, 2, 4).Should().StartWith("2, 4 are read-only text");
 
+    [Vb6Format]
     [Fact]
     public void AReadOnlyLineAlreadyMarkedIsLetThrough()
     {
@@ -146,6 +150,7 @@ public class MarkLineRulesTests
     }
 
 
+    [Vb6Format]
     [Fact]
     public void A_bookmark_held_on_the_header_can_be_written_back_as_read()
     {

@@ -136,6 +136,7 @@ public sealed class ProjectWriteSafetyTests
     // Tidying runs after the write, so a recovery copy it can't remove must not fail the call. Windows refuses to
     // delete a file another handle holds without FileShare.Delete; Linux deletes it anyway, so the lock proves
     // nothing there.
+    [Vb6Format]
     [WindowsOnlyFact]
     public void A_copy_that_cannot_be_removed_is_kept_and_named()
     {
