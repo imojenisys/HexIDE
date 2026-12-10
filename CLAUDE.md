@@ -71,6 +71,10 @@ as a duplicate, so it would break filtered runs. Argument checks run with
 The async test-context lifetime fix is tracked separately in
 [#2194](https://github.com/hexide-io/HexIDE/issues/2194).
 
+For a corpus smoke rerun with longer windows, set `HEXIDE_SMOKE_STARTUP_SECONDS`,
+`HEXIDE_SMOKE_SHOW_SECONDS` or `HEXIDE_SMOKE_TIMER_SECONDS`. The defaults and report paths are in
+[Project smoke checks](docs/TEST_PROJECTS.md#project-smoke-checks-2505).
+
 **Run `bash scripts/check-tree-hygiene.sh` before pushing anything that touches docs or config.** It takes
 seconds locally and a full CI cycle otherwise, and it fails on things that look entirely innocuous while
 you are writing them: an illustrative Windows user path in a troubleshooting example is, to a scanner,
