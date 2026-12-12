@@ -1,8 +1,10 @@
-// #6212 profiling probe, for a corpus run only: not for main. For each file in PROF_FILES (separated by |), two
-// unprofiled rounds time the SLL stage and, if SLL bails, the LL stage; a third round runs with ANTLR's profiler and
-// lists the decisions that cost most. ANTLR's C# profiler counts prediction time in 100-ns ticks. It writes counts and times only, never source text, to PROF_OUT.
+// #6212 profiling probe, for a corpus run only: not for main. For each file in PROF_FILES (separated by |): a cold
+// timing round and a cold profiled round, each from an empty DFA, then a warm timing round. Each times the SLL stage
+// and, if SLL bails, the LL stage, and the profiled round lists the decisions that cost most. Round 2 lists each LL
+// syntax error's line, token type and rule stack. ANTLR's C# profiler counts prediction time in 100-ns ticks. It writes counts and times only, never source text, to PROF_OUT.
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Antlr4.Runtime;
@@ -23,17 +25,26 @@ public class ProfProbe6212
         {
             var source = File.ReadAllText(files[index], Encoding.Latin1);
             out_.AppendLine($"=== file {index + 1}: {source.Length} chars");
+            // Round 0 and round 1 each start from an empty DFA, so each file's cold cost is its own; round 2 is warm.
             for (var round = 0; round < 3; round++)
             {
-                var profiled = round == 2;
-                out_.AppendLine(profiled ? "profiled round" : $"timing round {round}");
+                var profiled = round == 1;
+                out_.AppendLine(round switch { 0 => "cold timing round", 1 => "cold profiled round", _ => "warm timing round" });
                 var tokens = Tokens(source);
                 var sll = NewParser(tokens, PredictionMode.SLL, profiled);
+                if (round < 2) sll.Interpreter.ClearDFA();
                 sll.ErrorHandler = new BailErrorStrategy();
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 var bailed = false;
-                try { sll.startRule(); } catch (ParseCanceledException) { bailed = true; }
-                out_.AppendLine($"SLL {(bailed ? "bailed" : "parsed")} in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms");
+                var where = "";
+                try { sll.startRule(); }
+                catch (ParseCanceledException e)
+                {
+                    bailed = true;
+                    if (e.InnerException is RecognitionException r && r.OffendingToken is { } token)
+                        where = $" at line {token.Line} ({sll.Vocabulary.GetSymbolicName(token.Type)}), in {sll.RuleNames[r.Context?.RuleIndex ?? 0]}";
+                }
+                out_.AppendLine($"SLL {(bailed ? "bailed" : "parsed")} in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms{where}");
                 if (profiled) Report(sll, out_);
                 if (!bailed) continue;
                 tokens.Seek(0);
@@ -44,17 +55,26 @@ public class ProfProbe6212
                 started = System.Diagnostics.Stopwatch.GetTimestamp();
                 ll.startRule();
                 out_.AppendLine($"LL parsed in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms, {errors.Count} syntax errors");
+                if (round == 2) foreach (var line in errors.Where) out_.AppendLine(line);
                 if (profiled) Report(ll, out_);
             }
         }
         File.WriteAllText(Environment.GetEnvironmentVariable("PROF_OUT")!, out_.ToString());
     }
 
+    // Counts the errors, and keeps each one's line, token type and rule stack: grammar vocabulary, never source text.
     private sealed class CountingListener : BaseErrorListener
     {
         public int Count;
+        public readonly List<string> Where = new();
         public override void SyntaxError(TextWriter output, IRecognizer recognizer, IToken offendingSymbol, int line,
-            int charPositionInLine, string msg, RecognitionException e) => Count++;
+            int charPositionInLine, string msg, RecognitionException e)
+        {
+            Count++;
+            if (recognizer is Parser parser)
+                Where.Add($"    error at line {line}:{charPositionInLine} ({parser.Vocabulary.GetSymbolicName(offendingSymbol.Type)}), "
+                    + string.Join(" < ", parser.GetRuleInvocationStack().Take(8)));
+        }
     }
 
     private static CommonTokenStream Tokens(string source)
@@ -69,9 +89,10 @@ public class ProfProbe6212
     private static VisualBasic6Parser NewParser(CommonTokenStream tokens, PredictionMode mode, bool profiled)
     {
         var parser = new VisualBasic6Parser(tokens);
+        // Profile first: the server's argument-list wrapper keeps a profiling simulator profiling (#6207).
+        parser.Profile = profiled;
         parser.PredictArgumentListsInLl();
         parser.RemoveErrorListeners();
-        parser.Profile = profiled;
         parser.Interpreter.PredictionMode = mode;
         return parser;
     }
@@ -84,7 +105,7 @@ public class ProfProbe6212
         foreach (var d in infos.OrderByDescending(d => d.timeInPrediction).Take(8))
         {
             var rule = parser.RuleNames[parser.Atn.decisionToState[d.decision].ruleIndex];
-            out_.AppendLine($"  d{d.decision} {rule}: ms {d.timeInPrediction / 1e4:0}, inv {d.invocations}, LL_Fallback {d.LL_Fallback}, LL_TotalLook {d.LL_TotalLook}, LL_MaxLook {d.LL_MaxLook}, LL_ATN {d.LL_ATNTransitions}, SLL_ATN {d.SLL_ATNTransitions}, preds {d.predicateEvals.Count}");
+            out_.AppendLine($"  d{d.decision} {rule}: ms {d.timeInPrediction / 1e4:0}, inv {d.invocations}, LL_Fallback {d.LL_Fallback}, LL_TotalLook {d.LL_TotalLook}, LL_MaxLook {d.LL_MaxLook}, LL_ATN {d.LL_ATNTransitions}, SLL_ATN {d.SLL_ATNTransitions}, SLL_MaxLook {d.SLL_MaxLook}, SLL_DFA {d.SLL_DFATransitions}, preds {d.predicateEvals.Count}");
         }
     }
 }
