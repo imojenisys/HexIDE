@@ -1517,6 +1517,16 @@ against the current With target.
 - **WHEN** `For .X = 1 To 3` is followed by a bare `Next` inside a With block on a record whose `X` is a Long
 - **THEN** the counter reads and writes the record's field, and summing `.X` over the loop gives 6
 
+#### Scenario: A With-relative For uses the field's counter type
+- **WHEN** execution reaches a `For .X` loop in a single With block
+- **THEN** a Byte, Integer, Long, Single, Double, Currency, Date or Variant field is read and written using the rules for
+  a plain counter of that type, including p-code's rules for resuming after a header fault
+- **AND** a Boolean or variable-length String field raises the compile error "Type mismatch"
+- **AND** a project class's property or public field raises "Variable required - can't assign to this expression"
+- **AND** the interpreter reports these errors when execution reaches the loop
+
+The counter behavior and compile errors were measured in [#6679](https://github.com/hexide-io/HexIDE/issues/6679).
+
 #### Scenario: A member call passes With-relative arguments
 - **WHEN** `With Me` on the measured form runs `.Picture1.Move .Text1.Left, .Text1.Top + 400`
 - **THEN** the space after `Move` starts its arguments, and the picture box moves to Left 120 and Top 1600
@@ -4154,11 +4164,18 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **THEN** the member access raises run-time error 438
 - **AND** the measured early-bound accesses report the compile error "Method or data member not found" when the statement executes
 
+#### Scenario: Execute Line, Circle or PSet on an MDI form
+
+- **WHEN** code executes a bare or qualified early-bound `Line`, `Circle` or `PSet` on an MDI form
+- **THEN** the interpreter SHALL report the compile error "Method or data member not found" before drawing, as measured in [#6734](https://github.com/hexide-io/HexIDE/issues/6734)
+
 #### Scenario: Execute Scale or Set Font on an MDI form
 
 - **WHEN** code executes a qualified `Scale` statement or member `Set … .Font = …` through an Object or Variant holding an MDI form
 - **THEN** the interpreter SHALL raise run-time error 438, following the [CallByName measurements](../../../docs/vb6-fidelity-oracle/which-of-a-forms-members-an-mdi-form-has.md#late-bound-project-l)
-- **AND** the interpreter SHALL refuse the unmeasured early-bound statements, including bare `Scale` in the MDI form's module, naming [#6734](https://github.com/hexide-io/HexIDE/issues/6734)
+- **AND** the interpreter SHALL refuse the early-bound statements, including bare `Scale` in the MDI form's module, naming [#6734](https://github.com/hexide-io/HexIDE/issues/6734), which tracks building them from [their measurements](../../../docs/vb6-fidelity-oracle/which-of-a-forms-members-an-mdi-form-has.md#early-bound-scale-set-font-drawing-and-scaleheight-on-an-mdi-form-2026-12-12-6734-make-native-and-p-code-sp6)
+
+- **AND** the interpreter SHALL report the compile error "Method or data member not found" when an early-bound statement executes, including bare `Scale` in the MDI form's module, as measured in [#6734](https://github.com/hexide-io/HexIDE/issues/6734)
 - **AND** the scale and font SHALL retain their previous values
 
 #### Scenario: Assign an MDI form's ScaleWidth
@@ -4166,3 +4183,9 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **WHEN** the program assigns `ScaleWidth` through an `Object` holding the MDI form, directly or with `CallByName` and `VbLet`
 - **THEN** the assignment raises run-time error 383 and preserves the previous value
 - **AND** an early-bound assignment reports the restricted-function compile error when the statement executes
+
+#### Scenario: Assign an MDI form's ScaleHeight
+
+- **WHEN** the program assigns `ScaleHeight` through an `Object` or `Variant` holding the MDI form, or uses `CallByName` with `VbLet`
+- **THEN** the assignment SHALL raise run-time error 383 and preserve the previous value
+- **AND** an early-bound assignment SHALL report the restricted-function compile error when the statement executes, as measured in [#6734](https://github.com/hexide-io/HexIDE/issues/6734)

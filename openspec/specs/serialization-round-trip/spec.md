@@ -430,7 +430,7 @@ Saves of ASCII text up to 65,535 bytes SHALL follow the forms measured in
 ### Requirement: Captions, tags, tooltips and ComboBox text in a form companion
 
 Whole dollar-prefixed citations for `Caption` on forms, Labels, CommandButtons, Frames, CheckBoxes and
-OptionButtons, modelled `ToolTipText`, non-menu `Tag` and editable ComboBox `Text` SHALL load up to
+OptionButtons, modelled `ToolTipText`, modelled non-menu `Tag` and editable ComboBox `Text` SHALL load up to
 65,535 bytes of ASCII text when the record is well-formed and the text can be saved without quoting a NUL.
 Saves SHALL use the single-line TextBox encoding for these strings.
 
@@ -474,6 +474,11 @@ Saves SHALL use the single-line TextBox encoding for these strings.
 - **WHEN** a pointer hover would show a marked `ToolTipText` in a running form
 - **THEN** the run reports the same refusal as a property read and the tooltip stays closed
 
+#### Scenario: A carried FlatScrollBar cites a Tag or ToolTipText
+- **WHEN** a carried FlatScrollBar has a whole plain or dollar-prefixed citation for `Tag` or `ToolTipText`
+- **THEN** the runtime marks the property unreadable because it does not read the record for this control
+- **AND** a read or tooltip hover refuses with the control, property and cause until the program assigns the property ([#6782](https://github.com/hexide-io/HexIDE/issues/6782))
+
 #### Scenario: A cited Dropdown List's Text
 - **WHEN** a ComboBox with `Style = 2` cites a companion record for its `Text`
 - **THEN** `Text` stays unset and the form is unsaveable, even when the style line follows the citation
@@ -485,7 +490,7 @@ When HexIDE's VB6 designer writer would emit a CR, LF or NUL inside a quoted pro
 SHALL refuse the entire save or Make before writing any file. The refusal SHALL name every affected
 form or designer module, control, and property, including the index of a control-array element and the
 project name for duplicate form names. Save As SHALL check after the path is chosen. This save rule
-protects the files while the format for these values is unmeasured. [#6687](https://github.com/hexide-io/HexIDE/issues/6687), [#6771](https://github.com/hexide-io/HexIDE/issues/6771)
+protects the files until HexIDE writes these values as VB6 does, which the [measurements](../../../docs/vb6-fidelity-oracle/a-caption-tag-tooltiptext-or-combobox-text-in-the-frx.md) now describe. [#6687](https://github.com/hexide-io/HexIDE/issues/6687), [#6771](https://github.com/hexide-io/HexIDE/issues/6771)
 
 #### Scenario: A line break beyond the companion codec's range
 - **WHEN** a user saves a caption or TextBox text outside ASCII that contains a line break and would be written quoted
