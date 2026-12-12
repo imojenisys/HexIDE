@@ -12,8 +12,11 @@
 
 **Corrections applied after the audit (things the audit got slightly wrong):**
 - **Placed UserControls are partial (#1631 parts A–C):** extender availability and focus/key routing are
-  implemented. Placed instances share the program interpreter and event queue. Their own context currently
-  supplies AccessKeys and the measured form-hosted Ambient reads ([#4149](https://github.com/hexide-io/HexIDE/issues/4149)).
+  implemented. The container reads the attached instance through the extender's Object property. A placement
+  without an attached instance still refuses Object ([#6561](https://github.com/hexide-io/HexIDE/issues/6561),
+  [oracle PR #6559](https://github.com/hexide-io/HexIDE/pull/6559)). Placed instances share the program interpreter
+  and event queue. Their own context currently supplies AccessKeys and the measured form-hosted Ambient reads
+  ([#4149](https://github.com/hexide-io/HexIDE/issues/4149)).
   The designer (`SpawnComponentsForDesigner`), property-page editor and form preview do not attach a UserControl
   interpreter: design-time ReadProperties/Show and build-time callbacks remain unavailable. Runtime UserMode is True
   and ShowHatching False. Palette, unmeasured containers (an SSTab, or a UserControl that is a container), and RightToLeft on a right-to-left form explicitly refuse

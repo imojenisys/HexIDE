@@ -275,6 +275,103 @@ public partial class UserControlKeyTests
         run.CompileErrors.Should().ContainSingle().Which.Message.Should().Contain("Method or data member not found");
     }
 
+    // #6562, oracle PR #6578: VB6 SP6 native and p-code agree on the three missing extender names.
+    [AvaloniaTheory]
+    [InlineData("MousePointer")]
+    [InlineData("KeyPreview")]
+    [InlineData("RightToLeft")]
+    public void Missing_extender_property_uses_the_compile_error_path(string member)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), formCode: $"""
+            Private Sub Form_Load()
+                Debug.Print uc1.{member}
+            End Sub
+            """);
+        run.CompileErrors.Should().ContainSingle().Which.Message.Should().Contain("Method or data member not found");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MousePointer")]
+    [InlineData("KeyPreview")]
+    [InlineData("RightToLeft")]
+    public void Missing_extender_property_through_Object_raises_438(string member)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), formCode: $"""
+            Private Sub Probe()
+                Dim o As Object
+                Set o = uc1
+                On Error Resume Next
+                Debug.Print o.{member}
+                Debug.Print Err.Number
+                Debug.Print Err.Description
+                Debug.Print uc1.Tag
+                Debug.Print uc1.Visible
+            End Sub
+            """);
+        run.Context.ExecuteSub("Probe");
+        run.Lib.Printed.Should().Equal(new Vb6Value(438L), new Vb6Value("Object doesn't support this property or method"),
+            new Vb6Value(""), new Vb6Value(true));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MousePointer")]
+    [InlineData("KeyPreview")]
+    [InlineData("RightToLeft")]
+    public void Missing_extender_property_through_CallByName_raises_438(string member)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), formCode: $"""
+            Private Sub Form_Load()
+                On Error Resume Next
+                Debug.Print CallByName(uc1, "{member}", VbGet)
+                Debug.Print Err.Number
+            End Sub
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value(438L));
+    }
+
+    [AvaloniaFact] // #6562, a name absent from the extender reaches the getter the test declares.
+    public void Placed_control_can_define_its_own_MousePointer()
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), controlCode: """
+            Public Property Get MousePointer() As Long
+                MousePointer = 7
+            End Property
+            """, formCode: """
+            Private Sub Form_Load()
+                Debug.Print uc1.MousePointer
+            End Sub
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value(7L));
+    }
+
+    // #6561, oracle PR #6559: .Object exposes the placed instance and its own members.
+    [AvaloniaFact]
+    public void Extender_Object_reads_the_placed_controls_property()
+    {
+        using var run = PublicMemberRun("Debug.Print uc1.Object.Shade", savedShade: 5);
+        run.Lib.Printed.Should().Equal(new Vb6Value(5L));
+    }
+
+    [AvaloniaFact]
+    public void TypeName_of_Extender_Object_uses_the_controls_module_name()
+    {
+        using var run = PublicMemberRun("Debug.Print TypeName(uc1.Object)");
+        run.Lib.Printed.Should().Equal(new Vb6Value("Dial"));
+    }
+
+    [AvaloniaFact]
+    public void Extender_Object_can_be_assigned_to_a_UserControl_typed_variable()
+    {
+        using var run = PublicMemberRun("""
+            Dim d As Dial
+            On Error Resume Next
+            Set d = uc1.Object
+            Debug.Print Err.Number
+            Debug.Print d.Shade
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value(0L), new Vb6Value(4L));
+    }
+
     [AvaloniaTheory] // C1–C3, measured after the form is shown.
     [InlineData("Tag", "String", "\"ownTag\"")]
     [InlineData("Visible", "String", "\"ownVis\"")]
@@ -292,5 +389,19 @@ public partial class UserControlKeyTests
             _ => new Vb6Value(120f),
         };
         run.Lib.Printed.Should().Equal(expected, expected);
+    }
+
+    [AvaloniaTheory] // #6561, the .Object column of C1–C3 in oracle PR #6559.
+    [InlineData("Tag", "String", "\"ownTag\"", "ownTag")]
+    [InlineData("Visible", "String", "\"ownVis\"", "ownVis")]
+    [InlineData("Left", "Long", "777", 777L)]
+    public void Extender_Object_reads_the_own_property_even_when_the_extender_has_it(string member, string type, string value, object expected)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0, extra: "Tag = \"saved\""),
+            controlCode: $"Public Property Get {member}() As {type}\n{member} = {value}\nEnd Property\n",
+            formCode: $"Private Sub Probe()\nDebug.Print uc1.Object.{member}\nEnd Sub\n");
+        run.Context.ExecuteSub("Probe");
+        var expectedValue = expected is string text ? new Vb6Value(text) : new Vb6Value((long)expected);
+        run.Lib.Printed.Should().Equal(expectedValue);
     }
 }
