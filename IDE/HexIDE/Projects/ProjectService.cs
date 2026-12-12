@@ -1201,7 +1201,8 @@ public partial class ProjectService : IProjectService
     /// If one stops holding, each writer's own encode still refuses, but files written before it stay written.
     /// </remarks>
     private async Task<IReadOnlyList<Destination>> SaveFiles(
-        IReadOnlyList<(object Document, bool SaveAs)> files, bool announceSave = true, bool ownCommand = false, SaveRewriteReport? rewrites = null, bool userSave = true, bool interactive = true)
+        IReadOnlyList<(object Document, bool SaveAs)> files, bool announceSave = true, bool ownCommand = false, SaveRewriteReport? rewrites = null, bool userSave = true, bool interactive = true,
+        bool writeUnchangedMembers = false)
     {
         // A UserControl's or PropertyPage's designer half is one file with its module, and the file the project names is
         // the module's. Saved as a form, a new one has no path (#500) and asked for a .frm, and wrote the edit there
@@ -1221,7 +1222,7 @@ public partial class ProjectService : IProjectService
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
         declinedOutside.Clear();
 
-        var leaveUnchangedMembers = announceSave && !ownCommand;
+        var leaveUnchangedMembers = announceSave && !ownCommand && !writeUnchangedMembers;
         var destinations = new List<Destination>();
         string? previousDirectory = null;
         foreach (var (document, saveAs) in files)
@@ -2495,7 +2496,10 @@ public partial class ProjectService : IProjectService
     /// <summary>The makers registered for each project type (#5621), which the IDE's toolchain flow asks too.</summary>
     internal ProjectMakers Makers => contributed.Makers;
 
-    public async Task SaveProject(ProjectDefinition project, bool saveAs)
+    public Task SaveProject(ProjectDefinition project, bool saveAs) =>
+        SaveProject(project, saveAs, writeUnchangedMembers: false);
+
+    internal async Task SaveProject(ProjectDefinition project, bool saveAs, bool writeUnchangedMembers)
     {
         project = await ResolveProjectFileTab(project);
         // try/finally so the drain runs even when the batch is abandoned part-way. A dismissed picker throws
@@ -2504,7 +2508,7 @@ public partial class ProjectService : IProjectService
         // the lone path and left open here.
         try
         {
-            await WithSaveRefusals(() => SaveFiles([.. FilesOf(project, saveAs)]));
+            await WithSaveRefusals(() => SaveFiles([.. FilesOf(project, saveAs)], writeUnchangedMembers: writeUnchangedMembers));
         }
         finally
         {
