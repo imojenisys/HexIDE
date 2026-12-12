@@ -166,6 +166,12 @@ their original number and description. TypeName SHALL return the UserControl's m
 - **WHEN** an Object holding a placed project UserControl reads a missing, Private or Friend member
 - **THEN** the interpreter raises 438, "Object doesn't support this property or method"
 
+#### Scenario: The container calls a missing or hidden method through the extender's Object
+- **WHEN** the container makes a late-bound statement call to a missing, Private or Friend method through the extender's Object
+- **THEN** the interpreter raises 438 before the method can run
+
+This applies the rule measured for an Object assigned from the placed control to the extender's Object.
+[Oracle measurements](../../../docs/vb6-fidelity-oracle/a-form-using-a-project-usercontrols-own-members-and-events.md).
 
 ### Requirement: A placed UserControl SHALL receive and forward focus keys
 Tab SHALL skip CanGetFocus False, ForwardFocus True and InvisibleAtRuntime controls, while a windowless

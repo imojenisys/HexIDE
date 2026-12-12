@@ -372,6 +372,40 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Should().Equal(new Vb6Value(0L), new Vb6Value(4L));
     }
 
+    // #6561, oracle PR #6559 measured 438 for missing, Private and Friend members through an Object
+    // assigned from uc1. Applying that rule to .Object, including the missing Width, is reasoned, not measured.
+    [AvaloniaTheory]
+    [InlineData("uc1.Object.HiddenSub")]
+    [InlineData("Call uc1.Object.HiddenSub")]
+    [InlineData("uc1.Object.FrSub")]
+    [InlineData("Debug.Print uc1.Object.HiddenFn")]
+    [InlineData("Debug.Print uc1.Object.Width")]
+    public void Extender_Object_rejects_missing_and_nonpublic_members(string statement)
+    {
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 0), controlCode: """
+            Private Sub HiddenSub()
+                Debug.Print "HiddenSub ran"
+            End Sub
+
+            Friend Sub FrSub()
+                Debug.Print "FrSub ran"
+            End Sub
+
+            Private Function HiddenFn() As Long
+                Debug.Print "HiddenFn ran"
+                HiddenFn = 1
+            End Function
+            """, formCode: $"""
+            Private Sub Form_Load()
+                On Error Resume Next
+                {statement}
+                Debug.Print Err.Number
+                Debug.Print Err.Description
+            End Sub
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value(438L), new Vb6Value("Object doesn't support this property or method"));
+    }
+
     [AvaloniaTheory] // C1–C3, measured after the form is shown.
     [InlineData("Tag", "String", "\"ownTag\"")]
     [InlineData("Visible", "String", "\"ownVis\"")]

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Antlr4.Runtime;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 
 namespace HexIDE.Runtime.Interpreter;
@@ -31,6 +33,14 @@ internal static class PlacedUserControlMembers
 
         VBProps.RefuseIfRemoved((VBUserControl)receiver.Value!);
         return Vb6Value.NewObject(instance);
+    }
+
+    internal static void RefuseUnexposedLateBoundMember(Vb6Value reference, VbObject instance, ModuleInfo caller,
+        string? name, Access access, ParserRuleContext context)
+    {
+        if (instance.ClassDef.HostedControl && instance.ClassDef != caller && RuntimeScale.IsLateBound(reference)
+            && (name is null || !HasPublicMember(instance, name, access)))
+            throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
     }
 
     internal static bool HasPublicMember(VbObject instance, string name, Access access)
