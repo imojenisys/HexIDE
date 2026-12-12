@@ -1005,8 +1005,9 @@ Enter (including indentation and auto-close), Insert File, automation's document
 procedure and event-stub insertion, and whole-content replacement SHALL write new line breaks in the
 current document's line ending. Whole replacements SHALL follow the same rule with or without a code
 window open. A document containing CRLF SHALL supply CRLF; otherwise an existing LF or lone CR SHALL
-supply its terminator. A document without a line break SHALL fall back to CRLF. Saving SHALL NOT normalize
-existing line endings merely because the file is saved (#530).
+supply its terminator. A document without a line break SHALL fall back to CRLF. Saving SHALL preserve the
+buffer's existing code line endings (#530). The VB6 writers use CRLF on disk for the files specified in
+[serialization-round-trip](../serialization-round-trip/spec.md) ([#6858](https://github.com/hexide-io/HexIDE/issues/6858)).
 
 #### Scenario: A client sends LF text for a CRLF file
 - **WHEN** an add-in, automation or AI Chat replaces a CRLF document's content with LF text

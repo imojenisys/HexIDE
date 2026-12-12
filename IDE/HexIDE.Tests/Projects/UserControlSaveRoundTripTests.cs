@@ -35,7 +35,7 @@ public class UserControlSaveRoundTripTests : IDisposable
 
     private IFileBaselineStore baselineStore = null!;
 
-    private ProjectService MakeService(out Func<ProjectDefinition> loadedProject)
+    private ProjectService MakeService(out Func<ProjectDefinition> loadedProject, IHeaderRefresher? headerRefresher = null)
     {
         var projectManager = Substitute.For<IProjectManager>();
         projectManager.LoadedProjects.Returns(Array.Empty<ProjectDefinition>());
@@ -61,7 +61,7 @@ public class UserControlSaveRoundTripTests : IDisposable
             sidecar,
             baselineStore,
             Substitute.For<HexIDE.Localization.ILocalizationService>(),
-            Substitute.For<IHeaderRefresher>(), InBoxRegistry.Create());
+            headerRefresher ?? Substitute.For<IHeaderRefresher>(), InBoxRegistry.Create());
     }
 
     /// <summary>Writes a canonical .ctl (via the serializer, so the on-disk format is real VB6) plus a .vbp.</summary>
@@ -414,6 +414,31 @@ public class UserControlSaveRoundTripTests : IDisposable
         var saved = await File.ReadAllTextAsync(ctlPath, TestContext.Current.CancellationToken);
         Occurrences(saved, "Begin VB.UserControl").Should().Be(1);
         saved.Should().Contain("Public Sub Hello()");
+    }
+
+    // #6858: changing the length of the written code must not shift the designer/code boundary.
+    [Theory]
+    [InlineData("UserControl", "ctl")]
+    [InlineData("PropertyPage", "pag")]
+    public async Task Saving_an_LF_only_designer_module_adopts_only_the_written_header(string kind, string extension)
+    {
+        var name = $"Probe.{extension}";
+        var vbp = Path.Join(dir, "Test.vbp");
+        var path = Path.Join(dir, name);
+        var header = $"VERSION 5.00\r\nBegin VB.{kind} Probe \r\nEnd\r\n";
+        const string code = "\r\nAttribute VB_Name = \"Probe\"\r\n\r\nOption Explicit\r\n";
+        File.WriteAllText(path, (header + code).ReplaceLineEndings("\n"));
+        File.WriteAllText(vbp, $"Type=Control\r\n{kind}={name}\r\nName=\"Test\"\r\n");
+        var refresher = Substitute.For<IHeaderRefresher>();
+        var service = MakeService(out var openedProject, refresher);
+
+        await service.OpenProject(vbp);
+        await service.SaveProject(openedProject(), saveAs: false);
+
+        var module = openedProject().Modules.Single();
+        refresher.Received(1).Saved(DocumentIdentity.For(module), header);
+        module.Code.Should().Be(code.ReplaceLineEndings("\n"));
+        File.ReadAllBytes(path).Should().Equal(Encoding.ASCII.GetBytes(header + code));
     }
 
     [Fact]

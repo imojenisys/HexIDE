@@ -159,7 +159,14 @@ public sealed record FormatRegions(HexIDE.Language.IReadOnlyRegionReader Reader,
 /// <summary>A file as a format renders it.</summary>
 /// <param name="Text">Its text.</param>
 /// <param name="Companion">The binary file that goes with it, or null when it has none.</param>
-public readonly record struct RenderedFile(string Text, byte[]? Companion);
+public readonly record struct RenderedFile(string Text, byte[]? Companion)
+{
+    /// <summary>The length of the designer header when the writer changes the code's line endings for disk.</summary>
+    public int? DesignerHeaderLength { get; init; }
+
+    internal string DesignerHeader(string code) => DesignerHeaderLength is { } length
+        ? Text[..length] : HexIDE.Language.CodeBufferText.DesignerHalfOf(Text, code);
+}
 
 /// <summary>What reading a project's file gave.</summary>
 /// <param name="Project">The project, with every member that loaded.</param>

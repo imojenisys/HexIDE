@@ -482,11 +482,14 @@ public sealed class ContributedFormTests : IDisposable
         _events.Received(1).Publish(Arg.Is<FormUnloadedEvent>(e => e.Form == added));
     }
 
-    [AvaloniaFact]
-    public async Task VB6_s_own_format_can_be_a_type_s_format_and_writes_a_real_form_as_a_vbp_s_save_would()
+    [AvaloniaTheory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public async Task VB6_s_own_format_can_be_a_type_s_format_and_writes_a_real_form_as_a_vbp_s_save_would(string lineEnding)
     {
         var frm = Path.Join(_dir, "Real.frm");
-        File.WriteAllText(frm, "VERSION 5.00\r\nBegin VB.Form Real\r\n   Caption         =   \"Real\"\r\nEnd\r\nAttribute VB_Name = \"Real\"\r\nPrivate Sub Form_Load()\r\nEnd Sub\r\n");
+        const string text = "VERSION 5.00\r\nBegin VB.Form Real\r\n   Caption         =   \"Real\"\r\nEnd\r\nAttribute VB_Name = \"Real\"\r\nPrivate Sub Form_Load()\r\nEnd Sub\r\n";
+        File.WriteAllText(frm, text.ReplaceLineEndings(lineEnding));
         using var type = Contribute(new Vb6ProjectFileFormat(), new AddinProjectMember(frm, AddinMemberKind.Form));
         var form = await OpenedForm();
 
@@ -496,8 +499,9 @@ public sealed class ContributedFormTests : IDisposable
         form.UpdateCode(form.Code + "Private Sub Form_Click()\r\nEnd Sub\r\n");
         (await _service.SaveForm(form, saveAs: false)).Should().BeTrue();
 
-        File.ReadAllText(frm).Should().Be(new Vb6ProjectFileFormat().RenderForm(form, "Real.frm").Text);
-        File.ReadAllText(frm).Should().Contain("Form_Click");
+        var saved = File.ReadAllText(frm);
+        saved.Should().Be(new Vb6ProjectFileFormat().RenderForm(form, "Real.frm").Text)
+            .And.Contain("Form_Click").And.Be(saved.ReplaceLineEndings("\r\n")); // #6858
     }
 
     [AvaloniaTheory]
@@ -749,14 +753,18 @@ public sealed class ContributedFormTests : IDisposable
         await ToldOf("the gauge is broken");
     }
 
-    [AvaloniaFact]
-    public async Task A_render_that_does_not_end_with_the_code_is_never_written()
+    [AvaloniaTheory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public async Task A_render_that_does_not_end_with_the_code_is_never_written(int? headerLength)
     {
         using var type = Contribute(_format, new AddinProjectMember(FormFile, AddinMemberKind.Form));
         var form = await OpenedForm();
         var before = File.ReadAllBytes(FormFile);
         form.UpdateCode("changed");
         _format.Text = (name, code) => code + "\n" + name;
+        _format.DesignerHeaderLength = headerLength;
 
         var save = () => _service.SaveForm(form, saveAs: false);
 
@@ -1168,6 +1176,8 @@ public sealed class ContributedFormTests : IDisposable
 
         public Func<string, string, string>? Text { get; set; }
 
+        public int? DesignerHeaderLength { get; set; }
+
         public Exception? Throws { get; set; }
 
         public RenderedFile RenderForm(FormDefinition form, string fileName) => Render(form.Name, form.Code, fileName);
@@ -1189,7 +1199,10 @@ public sealed class ContributedFormTests : IDisposable
         {
             Renders.Add(fileName);
             if (Throws is { } thrown) throw thrown;
-            return new((Text ?? ((n, c) => n + "\n" + c))(name, code), Companion);
+            return new((Text ?? ((n, c) => n + "\n" + c))(name, code), Companion)
+            {
+                DesignerHeaderLength = DesignerHeaderLength,
+            };
         }
     }
 }

@@ -112,13 +112,17 @@ public sealed class ProjectFileEditingTests : IDisposable
         File.ReadAllText(ProjectPath).Should().NotContain("Title=");
     }
 
-    [AvaloniaFact]
-    public async Task Saving_the_tab_applies_exact_text_and_rebinds_the_same_tab()
+    // #6858: direct saves from the project file tab also write CRLF.
+    [AvaloniaTheory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public async Task Saving_the_tab_applies_text_with_CRLF_and_rebinds_the_same_tab(string lineEnding)
     {
+        File.WriteAllText(ProjectPath, File.ReadAllText(ProjectPath).ReplaceLineEndings(lineEnding));
         var tab = await Open();
         var old = tab.Source.Owner;
-        Type(tab);
-        var text = tab.Document.Text;
+        tab.Document.Insert(tab.Document.TextLength, $"Title=\"X\"{lineEnding}");
+        var text = tab.Document.Text.ReplaceLineEndings("\r\n");
         (await tab.SaveAsync()).Should().BeTrue();
         File.ReadAllBytes(ProjectPath).Should().Equal(Vb6TextFile.EncodeDocument(ProjectPath, text, ((ProjectDefinition)old).TextEncoding));
         manager.LoadedProjects.Should().ContainSingle().Which.Should().BeSameAs(tab.Source.Owner).And.NotBeSameAs(old);

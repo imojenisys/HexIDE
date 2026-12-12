@@ -24,6 +24,10 @@ namespace HexIDE.IDE;
 /// be the render less the code. A render that doesn't end with the code isn't written.
 /// </para>
 /// <para>
+/// A format that converts line endings on write supplies <see cref="RenderedFile.DesignerHeaderLength"/> so the IDE can
+/// still take the header from the render. The rendered code must carry the same text on each line.
+/// </para>
+/// <para>
 /// <b>A form this can't reproduce is refused when it's read,</b> by marking it with
 /// <see cref="FormDefinition.MarkUnfaithfulToSave"/>, and <see cref="UnfaithfulSaveCause.RefusedByFormat"/> where none of
 /// the other causes is the reason. The designer and the code window then open it read-only, and a save leaves its file

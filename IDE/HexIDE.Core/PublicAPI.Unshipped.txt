@@ -217,6 +217,8 @@ HexIDE.IDE.ProgramPointer.Pointer.init -> void
 HexIDE.IDE.ProgramPointer.ProgramPointer(HexIDE.Runtime.BuiltinTypes.VBCursorType Pointer, string! Shows) -> void
 HexIDE.IDE.ProgramPointer.Shows.get -> string!
 HexIDE.IDE.ProgramPointer.Shows.init -> void
+HexIDE.IDE.RenderedFile.DesignerHeaderLength.get -> int?
+HexIDE.IDE.RenderedFile.DesignerHeaderLength.init -> void
 HexIDE.IDE.RunEngineServices
 HexIDE.IDE.RunEngineServices.Dialogs.get -> HexIDE.IDE.IProgramDialogWindows!
 HexIDE.IDE.RunEngineServices.Host.get -> HexIDE.IDE.IProgramHost!
