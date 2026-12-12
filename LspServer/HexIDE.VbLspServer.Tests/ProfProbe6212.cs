@@ -1,7 +1,7 @@
 // #6212 profiling probe, for a corpus run only: not for main. For each file in PROF_FILES (separated by |): a cold
 // timing round and a cold profiled round, each from an empty DFA, then a warm timing round. Each times the SLL stage
 // and, if SLL bails, the LL stage, and the profiled round lists the decisions that cost most. Round 2 lists each LL
-// syntax error's line, token type and rule stack. ANTLR's C# profiler counts prediction time in 100-ns ticks. It writes counts and times only, never source text, to PROF_OUT.
+// syntax error's line, token type and rule stack. PROF_BLANK_DECLS=1 blanks every line before the first procedure. ANTLR's C# profiler counts prediction time in 100-ns ticks. It writes counts and times only, never source text, to PROF_OUT.
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -24,7 +24,10 @@ public class ProfProbe6212
         for (var index = 0; index < files.Length; index++)
         {
             var source = File.ReadAllText(files[index], Encoding.Latin1);
-            out_.AppendLine($"=== file {index + 1}: {source.Length} chars");
+            var blanked = Environment.GetEnvironmentVariable("PROF_BLANK_DECLS") == "1";
+            if (blanked) source = BlankBeforeFirstProcedure(source, out _, out _);
+            out_.AppendLine($"=== file {index + 1}: {source.Length} chars"
+                + (blanked ? ", every line before the first procedure blanked" : ""));
             // Round 0 and round 1 each start from an empty DFA, so each file's cold cost is its own; round 2 is warm.
             for (var round = 0; round < 3; round++)
             {
@@ -75,6 +78,22 @@ public class ProfProbe6212
                 Where.Add($"    error at line {line}:{charPositionInLine} ({parser.Vocabulary.GetSymbolicName(offendingSymbol.Type)}), "
                     + string.Join(" < ", parser.GetRuleInvocationStack().Take(8)));
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ProcedureHeader = new(
+        @"^[ \t]*((Public|Private|Friend)[ \t]+)?(Static[ \t]+)?(Sub|Function|Property)[ \t]",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // PROF_BLANK_DECLS=1: empty every line before the first procedure header, keeping the line count, so the module-level
+    // shape behind #6212's early SLL bail is gone on both builds and their SLL stages reach the same procedures.
+    private static string BlankBeforeFirstProcedure(string source, out int firstProcedureLine, out int blankedLines)
+    {
+        var lines = source.Split('\n');
+        firstProcedureLine = Array.FindIndex(lines, line => ProcedureHeader.IsMatch(line));
+        blankedLines = Math.Max(firstProcedureLine, 0);
+        for (var i = 0; i < blankedLines; i++)
+            lines[i] = lines[i].EndsWith('\r') ? "\r" : "";
+        return string.Join('\n', lines);
     }
 
     private static CommonTokenStream Tokens(string source)
