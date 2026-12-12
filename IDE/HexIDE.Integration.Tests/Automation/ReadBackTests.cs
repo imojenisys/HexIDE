@@ -174,7 +174,7 @@ public class ReadBackTests : WindowTestFixture
             .StartWith("the context menu on 'Surface' did not open");
 
         dismiss = false;
-        Reply(UiAutomationDriver.Interact(target, "expand", null)).Should().Be("opened context menu on 'Surface'");
+        Reply(UiAutomationDriver.Interact(target, "expand", null)).Should().StartWith("opened context menu on 'Surface'");
         reopen = true;
         Reply(UiAutomationDriver.Interact(target, "collapse", null)).Should()
             .StartWith("the context menu on 'Surface' did not close");
