@@ -12,6 +12,17 @@ namespace HexIDE.Runtime.Interpreter;
 internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.UnknownRawProperty> properties)
     : ICSharpAsyncProxy, ICSharpPropertyBag
 {
+    private readonly Dictionary<string, Vb6Value>? writtenProperties;
+    private bool writing;
+
+    internal UserControlPropertyBag() : this([])
+    {
+        writtenProperties = new(StringComparer.OrdinalIgnoreCase);
+        writing = true;
+    }
+
+    internal void FinishWriting() => writing = false;
+
     private static readonly HashSet<string> ExtenderNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Height", "Left", "Top", "Width", "TabIndex", "Index", "Tag", "Visible", "ToolTipText", "TabStop",
@@ -28,7 +39,12 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
                 Count(args, 1, 2);
                 if (args[0].Type != Vb6Value.ValueType.String) throw Unmeasured();
                 var name = (string)args[0].Value!;
-                if (!ExtenderNames.Contains(name))
+                if (writtenProperties is not null)
+                {
+                    if (writing) throw UnmeasuredLoad();
+                    if (writtenProperties.TryGetValue(name, out var value)) return Task.FromResult<Vb6Value?>(value);
+                }
+                else if (!ExtenderNames.Contains(name))
                     foreach (var property in properties)
                         if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                         {
@@ -40,7 +56,16 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
             case "writeproperty":
                 Count(args, 2, 3);
                 if (args[0].Type != Vb6Value.ValueType.String) throw Unmeasured();
-                throw new VBRunTimeException(VBStandardError.InvalidObjectUse);
+                if (!writing || writtenProperties is null)
+                    throw new VBRunTimeException(VBStandardError.InvalidObjectUse);
+                var key = (string)args[0].Value!;
+                var written = args[1];
+                // #6800 measured Value 0 and 5. #4741 measured the persisted Integer and Long types.
+                if (key.Length == 0 || !IsMeasuredLoadValue(written) || args.Count == 3 && !IsMeasuredLoadValue(args[2]))
+                    throw UnmeasuredLoad();
+                if (args.Count != 3 || written.TryCompareTo(args[2]) != 0)
+                    if (!writtenProperties.TryAdd(key, written)) throw UnmeasuredLoad();
+                return Task.FromResult<Vb6Value?>(null);
             case "contents":
                 Count(args, 0, 0);
                 throw new VBRunTimeException(VBStandardError.PermissionDenied);
@@ -189,4 +214,9 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
     }
 
     private static NotImplementedException Unmeasured() => new("UserControl PropertyBag shape or conversion is unmeasured (#4741)");
+
+    private static bool IsMeasuredLoadValue(Vb6Value value) =>
+        value.Type == Vb6Value.ValueType.Integer || value.Type == Vb6Value.ValueType.Long;
+
+    private static NotImplementedException UnmeasuredLoad() => new("UserControl PropertyBag use during Load is unmeasured (#6800)");
 }

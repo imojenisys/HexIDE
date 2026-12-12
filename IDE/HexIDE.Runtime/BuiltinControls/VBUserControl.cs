@@ -32,8 +32,6 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     private bool ambientRightToLeft;
     private bool containerEventsConnected;
 
-    internal bool HasPlacedUserControls => definition.Components.Any(c => c.BaseClass is Components.UserControlComponentClass);
-
     internal VBUserControl(Control contents, string accessKeys, FormDefinition definition, IReadOnlyList<Components.ComponentInstance.UnknownRawProperty> savedProperties)
     {
         this.definition = definition;
@@ -105,13 +103,37 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         }
     }
 
-    internal async Task StartLoaded()
+    internal async Task<UserControlPropertyBag> WritePropertiesForLoad()
     {
-        if (Context is not { } context)
-            return;
-        await InitializeInstance(context);
-        await ResizeAtCreation(context);
-        await context.ControlEvent("UserControl_ReadProperties", [new Vb6Value(new UserControlPropertyBag(SavedProperties))]);
+        var bag = new UserControlPropertyBag();
+        try
+        {
+            if (Context is { } context)
+                await context.ControlEvent("UserControl_WriteProperties", [new Vb6Value(bag)]);
+        }
+        finally
+        {
+            bag.FinishWriting();
+        }
+        return bag;
+    }
+
+    internal async Task StartLoaded(Control template, UserControlPropertyBag bag)
+    {
+        if (Context is { } context)
+        {
+            await InitializeInstance(context);
+            await context.StartControls();
+            await context.ControlEvent("UserControl_ReadProperties", [new Vb6Value(bag)]);
+        }
+
+        // #6800: ReadProperties sees zero geometry, then Resize sees the template's live position and size.
+        Canvas.SetLeft(this, Canvas.GetLeft(template));
+        Canvas.SetTop(this, Canvas.GetTop(template));
+        Width = template.Width;
+        Height = template.Height;
+        if (Context is { } initialized)
+            await ResizeAtCreation(initialized);
     }
 
     // #6556: Initialize, ReadProperties and Resize raises are lost during load (oracle PR #6559).
@@ -147,12 +169,17 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (watchLoadedVisibility && change.Property == IsVisibleProperty && IsVisible
-            && TopLevel.GetTopLevel(this) is Window { IsVisible: true })
+        bool IsShown() => IsVisible && TopLevel.GetTopLevel(this) is Window { IsVisible: true };
+        if (watchLoadedVisibility && change.Property == IsVisibleProperty && IsShown())
         {
             // #4337: Show is posted, after the Visible statement returns.
-            Dispatcher.UIThread.Post(() => Context?.ExecuteSubIf("UserControl_Show", null,
-                () => IsVisible && TopLevel.GetTopLevel(this) is Window { IsVisible: true }));
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsShown() || Context is not { } context)
+                    return;
+                context.ShowControls();
+                context.ExecuteSubIf("UserControl_Show", null, IsShown);
+            });
         }
     }
 

@@ -165,13 +165,21 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Should().Equal(new Vb6Value("PropertyBag"));
     }
 
+    // #6800 measured ReadProperties receiving the live template's WriteProperties value.
     [AvaloniaFact]
-    public async System.Threading.Tasks.Task UserControl_bag_loaded_element_reads_template_lines()
+    public async System.Threading.Tasks.Task UserControl_bag_loaded_element_reads_the_value_written_by_the_template()
     {
-        using var run = BagRun("Index = 0\nN1 = 5", "Debug.Print PropBag.ReadProperty(\"N1\")");
+        using var run = new Run("", blocks: Block("P.Dial", "uc1", 1, extra: "Index = 0\nN1 = 0"), controlCode: """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Debug.Print CStr(PropBag.ReadProperty("N1"))
+            End Sub
+            Private Sub UserControl_WriteProperties(PropBag As PropertyBag)
+                PropBag.WriteProperty "N1", 5&
+            End Sub
+            """);
         await run.Code("Load uc1(1)");
         run.Faults.Should().BeEmpty();
-        run.Lib.Printed.Should().Equal(new Vb6Value(5), new Vb6Value(5));
+        run.Lib.Printed.Should().Equal(new Vb6Value("0"), new Vb6Value("5"));
     }
 
     private const string SavedFont = """
