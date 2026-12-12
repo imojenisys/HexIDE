@@ -254,23 +254,37 @@ public sealed class ProjectFileEditingTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData("First")]
-    [InlineData("Second")]
-    public async Task Applying_in_a_group_keeps_group_order_and_startup(string edited)
+    [InlineData("First", "\r\n")]
+    [InlineData("Second", "\r\n")]
+    [InlineData("Second", "\n")]
+    public async Task Applying_in_a_group_keeps_group_order_and_startup(string edited, string lineEnding)
     {
-        await service.OpenProject(ProjectPath);
         var second = Path.Join(directory, "Second.vbp");
         File.WriteAllText(second, "Type=Exe\r\nName=\"Second\"\r\n");
-        await service.OpenProject(second);
+        var editedPath = edited == "First" ? ProjectPath : second;
+        File.WriteAllText(editedPath, File.ReadAllText(editedPath).ReplaceLineEndings(lineEnding));
+        var groupPath = Path.Join(directory, "Together.vbg");
+        var groupText = edited == "First"
+            ? "VBGROUP 5.0\r\nStartupProject=First.vbp\r\nProject=Second.vbp\r\n"
+            : "VBGROUP 5.0\r\nProject=First.vbp\r\nStartupProject=Second.vbp\r\n";
+        File.WriteAllText(groupPath, groupText);
+        await service.OpenProject(groupPath);
         var group = manager.CurrentGroup;
-        manager.StartupProject = manager.LoadedProjects.Single(p => p.Name == edited);
-        var tab = new ProjectFileDocumentViewModel(new ProjectFileSource(manager.StartupProject), events, service);
+        var tab = new ProjectFileDocumentViewModel(new ProjectFileSource(manager.StartupProject!), events, service);
         tabs.Add(tab);
         Type(tab);
         (await tab.SaveAsync()).Should().BeTrue();
         manager.CurrentGroup.Should().BeSameAs(group);
+        manager.CurrentGroup!.Name.Should().Be("Together");
+        manager.CurrentGroup.AbsolutePath.Should().Be(groupPath);
         manager.LoadedProjects.Select(p => p.Name).Should().Equal("First", "Second");
         manager.StartupProject.Should().BeSameAs(tab.Source.Owner);
+        manager.StartupProject!.Name.Should().Be(edited);
+        service.FirstUnsavedProjectName().Should().BeNull();
+        tab.IsModified.Should().BeFalse();
+        File.ReadAllText(groupPath).Should().Be(groupText);
+        var written = File.ReadAllText(editedPath);
+        written.Should().Be(written.ReplaceLineEndings("\r\n"));
     }
 
     [AvaloniaTheory]

@@ -78,11 +78,7 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
         // Ordinary headers are generated with CRLF. The MDI writer instead carries the header from the file it read.
         if (form.RootVBTypeName == "VB.MDIForm")
             header = Vb6LineEndings.ToCrLf(header);
-        var writtenCode = Vb6LineEndings.ToCrLf(code);
-        return new(header + writtenCode, companion)
-        {
-            DesignerHeaderLength = writtenCode.Length == code.Length ? null : header.Length,
-        };
+        return new(header + code, companion);
     }
 
     /// <inheritdoc/>

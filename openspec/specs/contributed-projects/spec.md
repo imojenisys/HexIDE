@@ -136,15 +136,11 @@ A type MAY supply a format in place of a reader: a reader that also renders a fo
 and the header over its code. Where it does, the IDE SHALL write the forms it read through that format, as it writes a
 `.vbp`'s, and every render of one SHALL go through it: to save, to tell whether it was edited, to check that its file's code
 page can hold it, to keep a copy for crash recovery and to refresh the header over its code. The IDE SHALL write the
-companion before the text. It SHALL refuse a render that changes the code it was given or fails to identify its boundary,
-and a companion the format names outside its file's folder, which it
+companion before the text. It SHALL refuse a render that doesn't end with the code it was given, because the code window
+takes the header to be the render less the code, and a companion the format names outside its file's folder, which it
 SHALL NOT read either. A form that the format refuses as it reads it, or can't render once read, SHALL open read-only, with
 the add-in's words where it gave any. A render that throws, or is refused, at a save SHALL end the save before anything is
 written and say why.
-
-A writer that converts line endings for disk MAY supply the designer header length with its render. The IDE SHALL verify
-that the resulting code has the same text on every line before adopting that boundary. Otherwise, it SHALL take the header
-to be the render less the verbatim code suffix. [#6858](https://github.com/hexide-io/HexIDE/issues/6858)
 
 Before an add-in is turned off, or its consent withdrawn, while a form its format writes has unsaved changes, the IDE SHALL
 ask, as closing a project does. Save SHALL write them while the add-in can still write them, Don't Save SHALL let them go,

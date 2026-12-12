@@ -418,26 +418,32 @@ public class UserControlSaveRoundTripTests : IDisposable
 
     // #6858: changing the length of the written code must not shift the designer/code boundary.
     [Theory]
-    [InlineData("UserControl", "ctl")]
-    [InlineData("PropertyPage", "pag")]
-    public async Task Saving_an_LF_only_designer_module_adopts_only_the_written_header(string kind, string extension)
+    [InlineData("UserControl", "ctl", "\n")]
+    [InlineData("PropertyPage", "pag", "\n")]
+    [InlineData("UserControl", "ctl", "\r\n")]
+    public async Task Saving_a_loaded_designer_module_adopts_only_the_written_header(string kind, string extension, string lineEnding)
     {
         var name = $"Probe.{extension}";
         var vbp = Path.Join(dir, "Test.vbp");
         var path = Path.Join(dir, name);
         var header = $"VERSION 5.00\r\nBegin VB.{kind} Probe \r\nEnd\r\n";
         const string code = "\r\nAttribute VB_Name = \"Probe\"\r\n\r\nOption Explicit\r\n";
-        File.WriteAllText(path, (header + code).ReplaceLineEndings("\n"));
+        File.WriteAllText(path, (header + code).ReplaceLineEndings(lineEnding));
         File.WriteAllText(vbp, $"Type=Control\r\n{kind}={name}\r\nName=\"Test\"\r\n");
         var refresher = Substitute.For<IHeaderRefresher>();
         var service = MakeService(out var openedProject, refresher);
 
         await service.OpenProject(vbp);
-        await service.SaveProject(openedProject(), saveAs: false);
 
         var module = openedProject().Modules.Single();
+        service.HasUnsavedChanges(module).Should().BeFalse();
+        module.Code.Should().Be(code);
+        if (lineEnding == "\r\n")
+            new Vb6ProjectFileFormat().RenderModule(module, name).Text.Should().Be(File.ReadAllText(path));
+
+        await service.SaveProject(openedProject(), saveAs: false);
+
         refresher.Received(1).Saved(DocumentIdentity.For(module), header);
-        module.Code.Should().Be(code.ReplaceLineEndings("\n"));
         File.ReadAllBytes(path).Should().Equal(Encoding.ASCII.GetBytes(header + code));
     }
 

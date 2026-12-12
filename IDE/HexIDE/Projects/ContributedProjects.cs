@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using HexIDE.Addins;
 using HexIDE.IDE;
 using HexIDE.IO;
-using HexIDE.Language;
 using HexIDE.Localization;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -195,21 +194,10 @@ internal sealed class ContributedFormFormat(ContributedProjectType type, ILocali
     private RenderedFile Render(string document, string code, Func<IFormFileFormat, RenderedFile> render)
     {
         var rendered = Ask(document, render);
-        if (!EndsWithCode(rendered, code))
+        if (rendered.Text is not { } text || !text.EndsWith(code, StringComparison.Ordinal))
             throw Refused(document, "what it rendered doesn't end with the code it was given, so the header can't be told from it");
         // Where a companion may go is checked with the file's whole path, which only the IDE's side has: ProjectService.
         return rendered;
-    }
-
-    private static bool EndsWithCode(RenderedFile rendered, string code)
-    {
-        if (rendered.Text is not { } text)
-            return false;
-        if (rendered.DesignerHeaderLength is not { } length)
-            return text.EndsWith(code, StringComparison.Ordinal);
-
-        return length >= 0 && length <= text.Length
-            && SourceLines.Split(text[length..]).SequenceEqual(SourceLines.Split(code), StringComparer.Ordinal);
     }
 
     // Never asks a type that has gone: turning the add-in off, or withdrawing its consent, is what stops it running.

@@ -132,6 +132,19 @@ public sealed class Vb6LineEndingRoundTripTests : IDisposable
     }
 
     [Fact]
+    public async Task A_loaded_standard_module_with_mixed_line_endings_already_saves_with_CRLF()
+    {
+        const string header = "Attribute VB_Name = \"Module1\"\r\n";
+        const string body = "Option Explicit\r\n\r\nPublic Sub Hello()\r\nEnd Sub";
+        Write("Module1.bas", "Attribute VB_Name = \"Module1\"\rOption Explicit\n\r\nPublic Sub Hello()\nEnd Sub");
+        var project = await Load("Type=Exe\r\nModule=Module1; Module1.bas\r\nName=\"Probe\"\r\n");
+
+        var module = project.Modules.Single();
+        module.Code.Should().Be(body);
+        format.RenderModule(module, "Module1.bas").Text.Should().Be(header + body);
+    }
+
+    [Fact]
     public async Task An_LF_in_a_forms_companion_record_survives_the_save()
     {
         var text = Form.Replace("   Caption         =   \"Form1\"", "   Caption         =   $\"Form1.frx\":0000");

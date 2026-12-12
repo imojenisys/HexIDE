@@ -301,12 +301,11 @@ public partial class ProjectService : IProjectService
         if (project.FormFormat is not null)
             return;
         foreach (var form in project.Forms)
-            form.RecordDesignerText(RenderForm(form, form.Name + "." + ProjectFormats.Of(form.Owner).FormExtension)
-                .DesignerHeader(form.Code));
+            form.RecordDesignerText(CodeBufferText.DesignerHalfOf(
+                RenderForm(form, form.Name + "." + ProjectFormats.Of(form.Owner).FormExtension).Text, form.Code));
         foreach (var module in project.Modules)
-            DesignerPartOf(module)?.RecordDesignerText(
-                RenderModule(module, module.Name + "." + ProjectFormats.Of(module.Owner).MemberExtension(module.Kind))
-                    .DesignerHeader(module.Code));
+            DesignerPartOf(module)?.RecordDesignerText(CodeBufferText.DesignerHalfOf(
+                RenderModule(module, module.Name + "." + ProjectFormats.Of(module.Owner).MemberExtension(module.Kind)).Text, module.Code));
     }
 
     private void EnsureGroupIfMultiple()
@@ -2653,7 +2652,7 @@ public partial class ProjectService : IProjectService
             // No file until the project is saved, as in VB6 (#489, #500). The header its first save will write is
             // rendered now and held, so the code window shows what the file will say, and the next refresh has the
             // header it replaces to compare against, as the project template does (#885).
-            form.RecordDesignerText(RenderForm(form, name + "." + ProjectFormats.Of(project).FormExtension).DesignerHeader(form.Code));
+            form.RecordDesignerText(CodeBufferText.DesignerHalfOf(RenderForm(form, name + "." + ProjectFormats.Of(project).FormExtension).Text, form.Code));
             project.AddForm(form);
             return Task.FromResult(form);
         }, interactive);
@@ -2703,7 +2702,7 @@ public partial class ProjectService : IProjectService
         // new form's and a template member's are (#885). Without it a brand-new UserControl or PropertyPage opens
         // with no designer block.
         DesignerPartOf(module)?.RecordDesignerText(
-            RenderModule(module, fileName).DesignerHeader(module.Code));
+            CodeBufferText.DesignerHalfOf(RenderModule(module, fileName).Text, module.Code));
         project.AddModule(module);
         return module;
     }
@@ -3086,8 +3085,7 @@ public partial class ProjectService : IProjectService
             && RewrittenQualifiers(form, formPath, ownCommand, FormatOf(form.Owner).CodePrefix(form), form.Code, rewrites) is { } requalified)
             form.UpdateCode(requalified);
 
-        var rendered = RenderForm(form, formPath);
-        var (frmText, frxContent) = rendered;
+        var (frmText, frxContent) = RenderForm(form, formPath);
 
         // Encoded before either half of the pair changes. An operation has checked this already; this is the
         // backstop for a path that did not.
@@ -3127,7 +3125,7 @@ public partial class ProjectService : IProjectService
         // a server reading the buffer and a server reading the file agree about what line one is -- the
         // announcement flushes a pending didChange before its didSave, so the order holds on the wire too.
         if (adoptHeader)
-            headerRefresher.Saved(DocumentIdentity.For(form), rendered.DesignerHeader(form.Code));
+            headerRefresher.Saved(DocumentIdentity.For(form), CodeBufferText.DesignerHalfOf(frmText, form.Code));
         return true;
     }
 
@@ -3373,8 +3371,7 @@ public partial class ProjectService : IProjectService
             && RewrittenQualifiers(module, modulePath, ownCommand, FormatOf(module.Owner).CodePrefix(module), module.Code, rewrites) is { } requalified)
             module.UpdateCode(requalified);
 
-        var rendered = RenderModule(module, modulePath);
-        var (text, companion) = rendered;
+        var (text, companion) = RenderModule(module, modulePath);
         // Encoded before anything is written, and the module repointed only once everything is.
         var encodedText = Vb6TextFile.EncodeDocument(module.Name, text, module.TextEncoding);
         // Companion first — see SerializeFormToFile for why the order is the difference between a crash
@@ -3404,7 +3401,7 @@ public partial class ProjectService : IProjectService
         // or .cls adopts the header the save put before its body as well.
         if (adoptHeader)
             headerRefresher.Saved(DocumentIdentity.For(module),
-                designerPart is not null ? rendered.DesignerHeader(module.Code)
+                designerPart is not null ? CodeBufferText.DesignerHalfOf(text, module.Code)
                     : text.EndsWith(module.Code, StringComparison.Ordinal) ? text[..(text.Length - module.Code.Length)] : null);
     }
 

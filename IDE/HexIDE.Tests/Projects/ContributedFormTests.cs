@@ -753,18 +753,14 @@ public sealed class ContributedFormTests : IDisposable
         await ToldOf("the gauge is broken");
     }
 
-    [AvaloniaTheory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(int.MaxValue)]
-    public async Task A_render_that_does_not_end_with_the_code_is_never_written(int? headerLength)
+    [AvaloniaFact]
+    public async Task A_render_that_does_not_end_with_the_code_is_never_written()
     {
         using var type = Contribute(_format, new AddinProjectMember(FormFile, AddinMemberKind.Form));
         var form = await OpenedForm();
         var before = File.ReadAllBytes(FormFile);
         form.UpdateCode("changed");
         _format.Text = (name, code) => code + "\n" + name;
-        _format.DesignerHeaderLength = headerLength;
 
         var save = () => _service.SaveForm(form, saveAs: false);
 
@@ -1176,8 +1172,6 @@ public sealed class ContributedFormTests : IDisposable
 
         public Func<string, string, string>? Text { get; set; }
 
-        public int? DesignerHeaderLength { get; set; }
-
         public Exception? Throws { get; set; }
 
         public RenderedFile RenderForm(FormDefinition form, string fileName) => Render(form.Name, form.Code, fileName);
@@ -1199,10 +1193,7 @@ public sealed class ContributedFormTests : IDisposable
         {
             Renders.Add(fileName);
             if (Throws is { } thrown) throw thrown;
-            return new((Text ?? ((n, c) => n + "\n" + c))(name, code), Companion)
-            {
-                DesignerHeaderLength = DesignerHeaderLength,
-            };
+            return new((Text ?? ((n, c) => n + "\n" + c))(name, code), Companion);
         }
     }
 }

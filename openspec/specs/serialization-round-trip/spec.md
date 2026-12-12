@@ -987,14 +987,16 @@ and the guard. A save SHALL write every line of code it read.
 
 ### Requirement: VB6 designer and project files SHALL save with CRLF throughout
 
-The VB6 writer SHALL use CRLF for line boundaries in `.frm`, `.ctl`, `.pag` and `.vbp` output, including
-designer code and project extension sections. It SHALL retain quoted value contents and companion record
-bytes. This rule applies to files rendered by the VB6 writer. [#6858](https://github.com/hexide-io/HexIDE/issues/6858)
+The VB6 designer reader SHALL convert code line endings to CRLF when loading a `.frm`, `.ctl` or `.pag`.
+The designer writer SHALL append the model's code verbatim. The VB6 writer SHALL use CRLF in designer
+headers and `.vbp` output, including project extension sections. It SHALL retain quoted value contents
+and companion record bytes. [#6858](https://github.com/hexide-io/HexIDE/issues/6858)
 
 #### Scenario: An LF-only designer or project file is opened and saved
 
-- **WHEN** HexIDE reads an LF-only `.frm`, `.ctl`, `.pag` or `.vbp` and saves it
-- **THEN** every written line ending is CRLF
+- **WHEN** HexIDE reads an LF-only `.frm`, `.ctl`, `.pag` or `.vbp`
+- **THEN** the file opens without unsaved changes
+- **AND** every line ending is CRLF when HexIDE saves it
 
 #### Scenario: A companion record contains an LF byte
 
