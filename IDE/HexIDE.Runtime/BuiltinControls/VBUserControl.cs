@@ -39,6 +39,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         Child = new Grid { Children = { contents, ContainerHost } };
         var root = definition.Components.First(c => c.BaseClass is Components.FormComponentClass);
         backColor = root.GetPropertyOrDefault(VBProperties.BackColorProperty);
+        SetValue(AttachedProperties.FontProperty, root.GetPropertyOrDefault(VBProperties.FontProperty));
         backStyle = VBLoader.RawNumber(root, "BackStyle") == 0 ? BackStyles.Transparent : BackStyles.Opaque;
         AccessKeys = accessKeys;
         ambient = new Ambient(this);
@@ -224,6 +225,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
                 "accesskeys" => new Vb6Value(owner.AccessKeys),
                 "ambient" => new Vb6Value(owner.ambient),
                 "extender" => owner.Context!.ExecutionContext.State[owner.extenderSlot],
+                "font" => new Vb6Value(ControlFont.Get(owner)),
                 _ => throw new NotImplementedException($"UserControl.{name} is not implemented (#1631)"),
             };
             return true;

@@ -326,6 +326,17 @@ Measured in [#6800](https://github.com/hexide-io/HexIDE/issues/6800) and [the #4
 - **AND** the element takes the template's live Left, Top, Width and Height before Resize runs
 - **AND** the element stays hidden throughout Load
 
+#### Scenario: Transferring properties from the template
+- **WHEN** the template writes into the fresh Load bag
+- **THEN** the bag stores Integer, Long, String, Boolean, Single, Double, Currency, Date and Null as written
+- **AND** Byte becomes Integer, Empty becomes an empty String, and Fonts and Pictures are copied at the time of writing
+- **AND** Nothing and values equal to their write defaults are omitted, and the last stored write for a name wins
+- **AND** Integer and Boolean names are converted to strings, and an empty name raises 5 on write or read
+- **AND** writing an array raises 328 and reading during WriteProperties raises 425
+- **AND** a missing name returns the read default if supplied, or raises 327
+
+Measured in [oracle PR #6854](https://github.com/hexide-io/HexIDE/pull/6854) and [oracle PR #6857](https://github.com/hexide-io/HexIDE/pull/6857).
+
 #### Scenario: Showing loaded elements before the form appears
 - **WHEN** loaded elements are made visible before the form shows
 - **THEN** Show runs in index order with the other elements before Form_Activate
