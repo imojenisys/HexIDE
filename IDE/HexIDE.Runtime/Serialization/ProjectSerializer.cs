@@ -190,8 +190,9 @@ public class ProjectSerializer
         var startupName = project.StartsAtSubMain
             ? SerializedProject.SubMainStartup
             : project.StartupForm?.Name ?? project.StartupFormName;
-        if (!string.IsNullOrEmpty(startupName))
-            AddKnownLine($"{SerializedProject.StartupKey}=\"{startupName.Replace("\"", "\"\"")}\"");
+        var quotedStartupName = string.IsNullOrEmpty(startupName) ? null : $"\"{startupName.Replace("\"", "\"\"")}\"";
+        if (quotedStartupName is not null)
+            AddKnownLine($"{SerializedProject.StartupKey}={quotedStartupName}");
 
         // Name follows Startup in the default sequence; read slots can put either elsewhere.
         AddKnownLine($"{SerializedProject.NameKey}=\"{(project.Name ?? "").Replace("\"", "\"\"")}\"");
@@ -266,6 +267,16 @@ public class ProjectSerializer
             var unattended = output.IndexOf("Unattended=0");
             if (unattended >= 0 && unattended + 1 < output.Count && output[unattended + 1] == "ThreadPerObject=0")
                 output.Insert(unattended + 1, "Retained=0");
+        }
+        // #6863 (VB6 SP6, oracle PR #6870): a missing startup that resolves to a form gets its IconForm
+        // immediately above Startup. Insert after interleaving so the kept lines still use their read slots.
+        if (quotedStartupName is not null && project.StartupForm is not null
+            && project.KnownLineKeys.Count > 0
+            && !project.KnownLineKeys.Contains(SerializedProject.StartupKey, StringComparer.OrdinalIgnoreCase)
+            && !output.Any(l => l.Split('=', 2)[0].Trim().Equals("IconForm", StringComparison.OrdinalIgnoreCase)))
+        {
+            var startup = output.IndexOf($"{SerializedProject.StartupKey}={quotedStartupName}");
+            output.Insert(startup, $"IconForm={quotedStartupName}");
         }
         foreach (var line in output)
             writer.WriteLine(line);
