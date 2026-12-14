@@ -28,7 +28,15 @@ public class RealServerShutdownTests
     [BundledServerFact]
     public Task BundledClosesAndExits() => Check(null, "Module1.bas", "Sub Main()\n    Dim x As\nEnd Sub\n", 0);
 
-    private static async Task Check(ForeignServer? server, string name, string text, int? diagnosticsAfterClose)
+    [ForeignServerFact("powershell")]
+    public Task PowerShellClosesAndExitsOverPipe() => Check(ForeignServer.PowerShell, "broken.ps1", "function Test-\n", 0,
+        (dir, logging) => ForeignServer.CreatePowerShellPipe(dir, ForeignServer.PowerShellPipeName(), logging));
+
+    private static Task Check(ForeignServer? server, string name, string text, int? diagnosticsAfterClose) =>
+        Check(server, name, text, diagnosticsAfterClose, null);
+
+    private static async Task Check(ForeignServer? server, string name, string text, int? diagnosticsAfterClose,
+        Func<string, ILoggerFactory, ILspTransport>? createTransport)
     {
         var token = TestContext.Current.CancellationToken;
         var id = server?.LanguageId ?? "vb6";
@@ -37,7 +45,7 @@ public class RealServerShutdownTests
         await using var capture = new ConversationLog();
         capture.Arm(id, true);
         using var logging = LoggerFactory.Create(b => { });
-        var transport = new StdioProcessLspTransport(
+        var transport = createTransport?.Invoke(dir, logging) ?? new StdioProcessLspTransport(
             new LspServerInfo(server?.Find() ?? BundledServer.Find()!, server?.LaunchArguments ?? "", dir),
             logging.CreateLogger<StdioProcessLspTransport>());
         await using var client = new VBLspClient(transport, logging.CreateLogger<VBLspClient>(), id,
