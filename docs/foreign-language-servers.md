@@ -226,9 +226,10 @@ Release and specification-model downloads make up to three attempts for HTTP 5xx
 or dropped connections, with 250 ms and 500 ms backoffs (#3489). The same policy applies to HTTP 618
 (`jwt:expired`) from GitHub release downloads (#6025). Other HTTP errors and checksum mismatches do not retry.
 Exhausting the attempts leaves the server unavailable and still fails the required-server guards.
-npm acquisition continues to use `npm ci`. A lockfile change invalidates the CI cache. The local
-cache uses the wrapper version. After a lockfile change, remove `artifacts/foreign-lsp/node/4.10.0/`
-so the fixture reinstalls it.
+npm acquisition continues to use `npm ci`. A lockfile change invalidates the CI cache. The fixture
+reuses the local install only when both cached manifests match the repository copies byte for byte.
+A change to either manifest triggers a reinstall on the next run. With downloads disabled, a stale
+install leaves the JSON server unavailable.
 
 Linux uses musl builds where offered, so one binary runs on any distribution.
 
