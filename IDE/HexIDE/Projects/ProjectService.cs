@@ -2260,6 +2260,11 @@ public partial class ProjectService : IProjectService
     private Task ReportProjectMakesNoProgram(ProjectDefinition project, MakeOutcomes.Make make)
     {
         make.NotMade($"{project.Name} builds a library or component and produces no runnable program, so nothing was written", true);
+        if (contributed.Makers.InstalledToolchainFor(project) is null)
+            return windowManager.MessageBox(
+                string.Format(localization.GetString("Str.MakeProject.NoProgramWithoutToolchain"), project.Name),
+                icon: MessageBoxIcon.Information);
+
         var caption = string.Format(localization.GetString("Str.Menu.File.MakeWithVb6Format"), project.Name);
         return windowManager.MessageBox(string.Format(localization.GetString("Str.MakeProject.NoProgram"), project.Name, caption),
             icon: MessageBoxIcon.Information);
