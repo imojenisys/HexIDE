@@ -646,18 +646,22 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (call.iCS_S_ProcedureOrArrayCall() is { } indexed)
             return LenArrayElementType(env, indexed);
 
-        if (call.iCS_S_MembersCall() is not { } membersCall || membersCall.dictionaryCallStmt() is not null
-            || membersCall.iCS_S_VariableOrProcedureCall() is not { } lead
-            || lead.typeHint() is not null || lead.dictionaryCallStmt() is not null)
+        if (call.iCS_S_MembersCall() is not { } membersCall || membersCall.dictionaryCallStmt() is not null)
             return null;
         var members = membersCall.iCS_S_MemberCall();
+        if (membersCall.iCS_S_VariableOrProcedureCall() is not { } lead)
+            return membersCall.iCS_S_ProcedureOrArrayCall() is null && membersCall.iCS_S_DictionaryCall() is null
+                && withTargets.TryPeek(out var target) && target.Value is VbUdt
+                ? TryGetUdtField(target, members)?.DeclaredType : null;
+        if (lead.typeHint() is not null || lead.dictionaryCallStmt() is not null)
+            return null;
         var leadName = lead.ambiguousIdentifier().CachedText();
         if (env.TryGetVariableLocation(leadName, out var receiver))
         {
+            if (TryGetArgField(operand) is { } field)
+                return field.DeclaredType;
             if (members is not [var member])
                 return null;
-            if (TryGetArgField(operand) is { } field)
-                return field.Bag.DeclaredTypeOf(field.Name);
             if (member.iCS_S_VariableOrProcedureCall() is { } fieldName && fieldName.typeHint() is null
                 && fieldName.dictionaryCallStmt() is null && !env.VariantParameters.Contains(leadName)
                 && state.DeclaredClassOf(receiver) is { } className && interpreter.ProjectClassFor(className) is { } classModule
@@ -665,10 +669,20 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 && ReferenceEquals(instance.ClassDef, classModule))
             {
                 var name = fieldName.ambiguousIdentifier().CachedText();
-                if (classModule.PrePass.PublicVariables.Contains(name)
+                var fieldType = classModule.PrePass.PublicVariables.Contains(name)
                     && instance.InstanceEnv.TryGetOwnVariableLocation(name, out var fieldSlot)
-                    && state.DeclaredTypeOf(fieldSlot) == Vb6Value.ValueType.Long)
+                    ? state.DeclaredTypeOf(fieldSlot) : null;
+                var getterType = classModule.PrePass.Properties.TryGetValue(name, out var property)
+                    && property.Get is { IsPrivate: false, IsFriend: false, ReturnsVariant: false, ReturnsObject: false } getter
+                    ? getter.ReturnType : (Vb6Value.ValueType?)null;
+                // #6947 measured Integer and Long fields and a Long Property Get (oracle PR #6982).
+                if (fieldType == Vb6Value.ValueType.Integer || fieldType == Vb6Value.ValueType.Long
+                    || getterType == Vb6Value.ValueType.Long)
                     throw new VBCompileErrorException("Variable required - can't assign to this expression");
+                if (fieldType == Vb6Value.ValueType.Single || fieldType == Vb6Value.ValueType.Double
+                    || getterType == Vb6Value.ValueType.Integer || getterType == Vb6Value.ValueType.Single
+                    || getterType == Vb6Value.ValueType.Double)
+                    throw new NotImplementedException("Len of this typed class member is unmeasured (#7031)");
             }
             return null;
         }
@@ -928,8 +942,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             || membersCall.dictionaryCallStmt() != null
             || !env.TryGetVariableLocation(lead.ambiguousIdentifier().CachedText(), out var loc))
             return null;
-        var current = interpreter.ExecutionContext.State[loc];
-        var chain = membersCall.iCS_S_MemberCall();
+        return TryGetUdtField(interpreter.ExecutionContext.State[loc], membersCall.iCS_S_MemberCall());
+    }
+
+    private static UdtFieldRef? TryGetUdtField(Vb6Value current, VB6Parser.ICS_S_MemberCallContext[] chain)
+    {
         for (int i = 0; i < chain.Length; i++)
         {
             var member = chain[i];
