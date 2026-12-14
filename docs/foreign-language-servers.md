@@ -186,6 +186,10 @@ thirty-odd packages by a registry-attested integrity hash. The lockfile is a tex
 the repository; the installed tree does not, and is put under `artifacts/` rather than beside the
 lockfile so `node_modules` can never appear in the tree even briefly.
 
+The `vscode-langservers-extracted` 4.10.0 wrapper loads `vscode-languageserver/node` from
+`node_modules`. The harness overrides `vscode-languageserver` to 11.0.0, which selects
+`vscode-languageserver-protocol` 3.18.5 through its own dependency (#4503).
+
 **Node is a harness dependency, not a shipped one.** Nothing in HexIDE requires it. A machine without Node
 skips the JSON-server tests, visibly — except where `HEXIDE_REQUIRE_FOREIGN_LSP=1` is set, which is CI, and
 where the whole point is that coverage cannot quietly disappear. CI installs Node explicitly rather than
@@ -222,7 +226,9 @@ Release and specification-model downloads make up to three attempts for HTTP 5xx
 or dropped connections, with 250 ms and 500 ms backoffs (#3489). The same policy applies to HTTP 618
 (`jwt:expired`) from GitHub release downloads (#6025). Other HTTP errors and checksum mismatches do not retry.
 Exhausting the attempts leaves the server unavailable and still fails the required-server guards.
-npm acquisition continues to use `npm ci`.
+npm acquisition continues to use `npm ci`. A lockfile change invalidates the CI cache. The local
+cache uses the wrapper version. After a lockfile change, remove `artifacts/foreign-lsp/node/4.10.0/`
+so the fixture reinstalls it.
 
 Linux uses musl builds where offered, so one binary runs on any distribution.
 
