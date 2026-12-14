@@ -59,6 +59,33 @@ public class MakeOutcomesTests : IDisposable
 
     [Vb6Format]
     [Fact]
+    public async Task A_library_is_refused_before_the_picker_and_writes_nothing()
+    {
+        Runner();
+        var destination = Path.Join(ide, "Made.exe");
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(destination);
+        windows.MessageBox(Arg.Any<string>(), icon: MessageBoxIcon.Information).Returns(MessageBoxResult.Ok);
+        localization.GetString("Str.MakeProject.NoProgram").Returns("{0} builds a library or component. Use {1} to build it.");
+        localization.GetString("Str.Menu.File.MakeWithVb6Format").Returns("Build {0} with toolchain...");
+        var project = new ProjectDefinition(VBProjectType.OleDll, "Library");
+        var service = Service();
+
+        Func<Task> make = () => service.MakeProject(project);
+        await make.Should().ThrowAsync<OperationCanceledException>();
+
+        var outcome = await Ended(MakeOutcomes.Latest!);
+        outcome.ProgramPath.Should().BeNull();
+        outcome.WhyNot.Should().Contain("Library builds a library or component");
+        await windows.Received(1).MessageBox("Library builds a library or component. Use Build Library with toolchain... to build it.",
+            icon: MessageBoxIcon.Information);
+        await windows.DidNotReceiveWithAnyArgs().SaveFilePickerAsync(default!);
+        File.Exists(destination).Should().BeFalse();
+        File.Exists(Path.ChangeExtension(destination, "dll")).Should().BeFalse();
+        events.DidNotReceive().Publish(Arg.Any<HexIDE.Events.ApplyAllUnsavedChangesEvent>());
+    }
+
+    [Vb6Format]
+    [Fact]
     public async Task A_made_program_is_reported_with_its_path_and_size_and_whether_it_wrote_over_one()
     {
         Runner("twelve bytes");
