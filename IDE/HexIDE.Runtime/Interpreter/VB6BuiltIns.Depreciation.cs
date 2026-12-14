@@ -20,12 +20,15 @@ public partial class VB6BuiltIns
             var rate = FinancialNumber.FromDouble(factor) / FinancialNumber.FromDouble(life);
             // #2524's approved closest model spills only the base to Double.
             var basis = FinancialNumber.FromDouble((1 - rate).ToDouble());
-            // These DDB power rows remain unmeasured; #4883 measures payment powers, not DDB's.
-            if (basis.ToDouble() <= 0 || Math.Abs(period - 1) > 10000)
-                throw new NotImplementedException("This DDB power domain is unmeasured (#4883)");
-            var book = cost * basis.Pow(period - 1);
+            double exponent = period - 1;
+            double baseValue = basis.ToDouble();
+            var power = baseValue < 0 ? DdbNegativeBasePower(-basis, exponent) : basis.Pow(exponent);
+            var book = cost * power;
             var amount = book * rate;
-            return Finite(Math.Min(amount.ToDouble(), (book - salvage).ToDouble()));
+            double depreciation = Math.Min(amount.ToDouble(), (book - salvage).ToDouble());
+            // #4883's non-positive bases floor the deduction at zero once the book reaches salvage.
+            if (baseValue <= 0) depreciation = Math.Max(0, depreciation);
+            return Finite(depreciation);
         };
         d["SLN"] = (_, a, _) =>
         {
@@ -49,6 +52,17 @@ public partial class VB6BuiltIns
             return Finite(((cost - salvage) * remaining * DepreciationNumber.From(2)
                 / (n * (n + DepreciationNumber.From(1)))).ToDouble());
         };
+    }
+
+    private static FinancialNumber DdbNegativeBasePower(FinancialNumber magnitude, double exponent)
+    {
+        if (exponent != Math.Truncate(exponent)) throw new VBRunTimeException(VBStandardError.Overflow);
+        // For a negative base the exact integer-power model misses #4883's salvage-limited row.
+        // Spill the binary logarithm, then retain precision when exponentiating its magnitude.
+        FinancialNumber two = 2;
+        double log = (magnitude.Log() / two.Log()).ToDouble();
+        var power = two.Pow(log * exponent);
+        return exponent % 2 == 0 ? power : -power;
     }
 
     // #2524's measured SLN/SYD rows match exact arithmetic with no Double spills before the result.
