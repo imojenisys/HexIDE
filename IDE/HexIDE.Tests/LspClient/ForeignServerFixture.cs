@@ -127,6 +127,15 @@ internal sealed class ForeignServer
         extensions: [".json", ".jsonc"],
         hostedOnNode: true);
 
+    /// <summary>The Go team's server, built from its verified module by the Go toolchain.</summary>
+    public static readonly ForeignServer Go = new(
+        ForeignServerAcquisition.Go,
+        pathVariable: "HEXIDE_GO_LSP",
+        onPath: "gopls",
+        serverArguments: "serve",
+        languageId: "go",
+        extensions: [".go"]);
+
     internal ForeignServer(
         ForeignServerSource source,
         string pathVariable,
@@ -195,12 +204,18 @@ internal sealed class ForeignServer
     /// </summary>
     public string? Find() => Resolve().Path;
 
-    internal (string? Path, string Origin) Resolve() => Resolve(
-        Environment.GetEnvironmentVariable, FindOnPath,
-        () => HostedOnNode
-            ? ForeignServerAcquisition.EnsureNodeServerAvailable() is null
-                ? null : ForeignServerAcquisition.FindNode()
-            : ForeignServerAcquisition.EnsureAvailable(Source));
+    internal (string? Path, string Origin) Resolve()
+    {
+        var resolved = Resolve(Environment.GetEnvironmentVariable, FindOnPath,
+            () => HostedOnNode
+                ? ForeignServerAcquisition.EnsureNodeServerAvailable() is null
+                    ? null : ForeignServerAcquisition.FindNode()
+                : ForeignServerAcquisition.EnsureAvailable(Source));
+        // Even a prebuilt gopls invokes Go to load a module.
+        return Source.Provenance == DigestProvenance.GoChecksumDatabase && FindOnPath("go") is null
+            ? (null, resolved.Origin)
+            : resolved;
+    }
 
     internal (string? Path, string Origin) Resolve(
         Func<string, string?> environment, Func<string, string?> onPath, Func<string?> pinned)
@@ -213,7 +228,7 @@ internal sealed class ForeignServer
             && onPath(OnPath) is { } installed)
             return (installed, "PATH");
 
-        return (pinned(), "pinned download");
+        return (pinned(), Source.Provenance == DigestProvenance.GoChecksumDatabase ? "pinned build" : "pinned download");
     }
 
     /// <summary>
@@ -225,7 +240,7 @@ internal sealed class ForeignServer
     public static bool IsRequired =>
         Environment.GetEnvironmentVariable(RequiredVariable) is "1" or "true" or "yes";
 
-    private static string? FindOnPath(string command)
+    internal static string? FindOnPath(string command)
     {
         var exeName = OperatingSystem.IsWindows() ? command + ".exe" : command;
         var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
@@ -271,6 +286,7 @@ public sealed class ForeignServerFactAttribute : FactAttribute
     {
         var needed = server switch
         {
+            "go" => ForeignServer.Go,
             "latex" => ForeignServer.Latex,
             "cpp" => ForeignServer.Cpp,
             "json" => ForeignServer.Json,
@@ -295,6 +311,10 @@ public sealed class ForeignServerFactAttribute : FactAttribute
         if (needed.Source.ChecksumMismatch is not null)
             return $"The '{server}' language server is unavailable because the download did not match its pinned checksum. "
                  + "See RequiredServersTests for the expected and actual digests.";
+
+        if (needed == ForeignServer.Go)
+            return $"No usable gopls. Go must be on PATH to build gopls and load its workspace. "
+                 + $"Set {needed.PathVariable} or put gopls on PATH to use your own build.";
 
         return $"No '{server}' language server available. It is normally downloaded on demand; set "
              + $"{needed.PathVariable} to an executable, or put `{needed.OnPath}` on PATH, to choose your "
