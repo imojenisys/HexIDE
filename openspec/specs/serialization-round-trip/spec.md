@@ -438,14 +438,20 @@ A save SHALL refuse companion text the form's code page cannot represent. The AN
 Whole dollar-prefixed citations for `Caption` on forms, Labels, CommandButtons, Frames, CheckBoxes and
 OptionButtons and menus, modelled `ToolTipText`, modelled non-menu `Tag` and editable ComboBox `Text` SHALL load up to
 65,535 bytes of supported text when the record is well-formed and the text can be saved without quoting a NUL.
+Menu captions from such records SHALL keep the longest prefix within 235 code-page bytes.
 Saves SHALL use the single-line TextBox encoding for these strings.
 
 #### Scenario: Loading text stored in a companion
 - **WHEN** a supported property cites a whole dollar-prefixed record with a four-byte little-endian length and exactly that many supported bytes
-- **THEN** the property holds the decoded text. [Oracle PR #6699](https://github.com/hexide-io/HexIDE/pull/6699), [oracle PR #6747](https://github.com/hexide-io/HexIDE/pull/6747), [oracle PR #6794](https://github.com/hexide-io/HexIDE/pull/6794)
+- **THEN** the property holds the decoded text up to the menu caption limit where it applies. [Oracle PR #6699](https://github.com/hexide-io/HexIDE/pull/6699), [oracle PR #6747](https://github.com/hexide-io/HexIDE/pull/6747), [oracle PR #6794](https://github.com/hexide-io/HexIDE/pull/6794)
+
+#### Scenario: A menu caption exceeds 235 bytes
+- **WHEN** a menu's dollar-prefixed `Caption` record decodes to text whose byte count in the form's code page exceeds 235
+- **THEN** the menu holds the longest whole-character prefix that fits in 235 bytes
+- **AND** the save writes a dollar-prefixed record with a four-byte length followed by the prefix's bytes. [#7021](https://github.com/hexide-io/HexIDE/issues/7021)
 
 #### Scenario: Round-tripping a cited line break
-- **WHEN** a supported property's dollar-prefixed record holds ASCII with CR LF, LF alone or CR alone
+- **WHEN** a supported property's dollar-prefixed record holds ASCII with CR LF, LF alone or CR alone and fits any applicable caption limit
 - **THEN** the property holds the decoded text, including the line break
 - **AND** the save writes a dollar-prefixed citation and a four-byte length followed by the original text bytes
 
