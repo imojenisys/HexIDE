@@ -708,7 +708,7 @@ chDriveStmt
     ;
 
 closeStmt
-    : CLOSE (WS valueStmt (WS? COMMA WS? valueStmt)*)?
+    : CLOSE (WS fileNumber (WS? COMMA WS? fileNumber)*)?
     ;
 
 constStmt
@@ -886,7 +886,7 @@ implementsStmt
     ;
 
 inputStmt
-    : INPUT WS valueStmt (WS? COMMA WS? valueStmt)+
+    : INPUT WS fileNumber (WS? COMMA WS? valueStmt)+
     ;
 
 killStmt
@@ -898,7 +898,7 @@ letStmt
     ;
 
 lineInputStmt
-    : LINE_INPUT WS valueStmt WS? COMMA WS? valueStmt
+    : LINE_INPUT WS fileNumber WS? COMMA WS? valueStmt
     ;
 
 loadStmt
@@ -906,7 +906,7 @@ loadStmt
     ;
 
 lockStmt
-    : LOCK WS number=valueStmt (WS? COMMA WS? (start=valueStmt (WS TO WS end=valueStmt)? | TO WS end=valueStmt))?
+    : LOCK WS number=fileNumber (WS? COMMA WS? (start=valueStmt (WS TO WS end=valueStmt)? | TO WS end=valueStmt))?
     ;
 
 lsetStmt
@@ -982,7 +982,7 @@ outputList_Expression
 
 printStmt
     // A form's Print shares the output list; keep file Print first (#993).
-    : PRINT WS valueStmt WS? COMMA (WS? outputList)?
+    : PRINT WS fileNumber WS? COMMA (WS? outputList)?
     | PRINT (WS outputList)?
     ;
 
@@ -1005,7 +1005,7 @@ propertyLetStmt
     ;
 
 putStmt
-    : PUT WS valueStmt WS? COMMA WS? valueStmt? WS? COMMA WS? valueStmt
+    : PUT WS fileNumber WS? COMMA WS? valueStmt? WS? COMMA WS? valueStmt
     ;
 
 raiseEventStmt
@@ -1091,7 +1091,7 @@ saveSettingStmt
     ;
 
 seekStmt
-    : SEEK WS valueStmt WS? COMMA WS? valueStmt
+    : SEEK WS fileNumber WS? COMMA WS? valueStmt
     ;
 
 // `Select _` / `Case` is legal VB6, and the WS between the two keywords was mandatory, so it was not.
@@ -1175,7 +1175,7 @@ unloadStmt
     ;
 
 unlockStmt
-    : UNLOCK WS number=valueStmt (WS? COMMA WS? (start=valueStmt (WS TO WS end=valueStmt)? | TO WS end=valueStmt))?
+    : UNLOCK WS number=fileNumber (WS? COMMA WS? (start=valueStmt (WS TO WS end=valueStmt)? | TO WS end=valueStmt))?
     ;
 
 // operator precedence is represented by rule order
@@ -1223,7 +1223,7 @@ whileWendStmt
     ;
 
 widthStmt
-    : WIDTH WS valueStmt WS? COMMA WS? valueStmt
+    : WIDTH WS fileNumber WS? COMMA WS? valueStmt
     ;
 
 withStmt
@@ -1231,7 +1231,7 @@ withStmt
     ;
 
 writeStmt
-    : WRITE WS valueStmt WS? COMMA (WS? outputList)?
+    : WRITE WS fileNumber WS? COMMA (WS? outputList)?
     ;
 
 // complex call statements ----------------------------------

@@ -2996,16 +2996,23 @@ error 5 for 256 and -1, and error 52 for an unopened number. Zero SHALL remove t
 - **THEN** it SHALL accept the measured width of five without error
 - **AND** no effect in those modes is specified by this measurement
 
-### Requirement: An array element supplies the file number in Open and Get
+### Requirement: An array element supplies the file number in file statements
 
-Both grammars SHALL accept the array-element file number in `Open` and `Get` from
-[#7133](https://github.com/hexide-io/HexIDE/issues/7133). The interpreter SHALL evaluate the array
-element and use its value as the file number.
+Both grammars SHALL accept a single-subscript array element such as `#arr(0)` as the file number in
+`Open`, `Get`, `Put`, `Input #`, `Line Input #`, `Print #`, `Write #`, `Seek`, `Lock`, `Unlock`,
+`Width #`, and each entry in a `Close` list. The interpreter SHALL evaluate the array element and
+use its value as the file number. An indexed name that resolves to a non-array SHALL raise the
+existing not-implemented error naming [#7133](https://github.com/hexide-io/HexIDE/issues/7133).
 
 #### Scenario: A Binary file is read through a file number stored in an array
 
 - **WHEN** `arr(0)` contains an available file number and `Open f For Binary As #arr(0)` opens a file
 - **THEN** `Get #arr(0), , b` reads from that open handle into `b`
+
+#### Scenario: A file is closed through the file numbers stored in two array elements
+
+- **WHEN** `arr(0)` and `arr(1)` contain two open file numbers
+- **THEN** `Close #arr(0), #arr(1)` closes both handles
 
 ### Requirement: File locks within a program
 

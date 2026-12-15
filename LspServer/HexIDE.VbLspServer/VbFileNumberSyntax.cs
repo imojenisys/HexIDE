@@ -38,11 +38,7 @@ internal static class VbFileNumberSyntax
 
     private static bool IsFileNumberOperand(VsLiteralContext value) => value.Parent switch
     {
-        CloseStmtContext => true,
         FileNumberContext { index: null } => true,
-        PutStmtContext or InputStmtContext or LineInputStmtContext or PrintStmtContext or
-            WriteStmtContext or SeekStmtContext or LockStmtContext or UnlockStmtContext or WidthStmtContext =>
-            ((ParserRuleContext)value.Parent).GetRuleContext<ValueStmtContext>(0) == value,
         ArgCallContext argument => IsInputFileArgument(argument),
         _ => false,
     };

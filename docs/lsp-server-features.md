@@ -152,8 +152,8 @@ bang on its own continued line. `L c! _` followed by `k` remains a syntax error 
 bang is a Single type character. See the [native and p-code measurements in #5871](https://github.com/hexide-io/HexIDE/issues/5871).
 
 Both grammars accept bracketed bang keys with spaces or a hash, including `![Two Words]` inside a
-`With` block, and accept an array element as the file number in `Open` and `Get`, as in `#arr(0)`.
-See the [corpus cases in #7133](https://github.com/hexide-io/HexIDE/issues/7133).
+`With` block. File statements accept a single-subscript array element such as `#arr(0)` as the file
+number, including each entry in a `Close` list. See the [corpus cases in #7133](https://github.com/hexide-io/HexIDE/issues/7133).
 
 **VB6 source-limit warnings (#3203).** The bundled server warns on a logical line's 25th continuation,
 counting each additional 1,023-character piece of a long physical line as a continuation, and on every physical
