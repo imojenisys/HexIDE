@@ -50,6 +50,33 @@ options {
         return read.Parent is ImplicitCallStmt_InStmtContext { Parent: VsICSContext };
     }
 
+    // #7133: spaces and hashes belong to the key inside a bracketed bang selector.
+    private bool BracketedBangKeyAhead(ParserRuleContext context)
+    {
+        if (context.Parent is not DictionaryCallStmtContext || TokenStream.LA(1) is WS or R_SQUARE_BRACKET)
+            return false;
+        // Designer property names share the call rules and have separate syntax (#7129).
+        for (var parent = context.Parent.Parent; parent != null; parent = parent.Parent)
+            if (parent is Cp_SinglePropertyContext)
+                return false;
+
+        var hasSpaceOrHash = false;
+        for (var i = 1; TokenStream.LA(i) != R_SQUARE_BRACKET; i++)
+        {
+            var token = TokenStream.LT(i);
+            if (token.Type is NEWLINE or TokenConstants.EOF)
+                return false;
+            foreach (var character in token.Text)
+            {
+                if (character is ' ' or '\t' or '#')
+                    hasSpaceOrHash = true;
+                else if (!char.IsLetterOrDigit(character) && character != '_')
+                    return false;
+            }
+        }
+        return hasSpaceOrHash;
+    }
+
     // Line is not reserved: an ordinary call still works, but a coordinate pair belongs to graphics syntax (#988).
     private bool OrdinaryLineCallAhead()
     {
@@ -794,7 +821,7 @@ functionStmt
     ;
 
 getStmt
-    : GET WS valueStmt WS? COMMA WS? valueStmt? WS? COMMA WS? valueStmt
+    : GET WS fileNumber WS? COMMA WS? valueStmt? WS? COMMA WS? valueStmt
     ;
 
 goSubStmt
@@ -930,9 +957,16 @@ onGoSubStmt
 openStmt
     : OPEN WS valueStmt WS FOR WS (APPEND | BINARY | INPUT | OUTPUT | RANDOM) (
         WS ACCESS WS (READ | WRITE | READ_WRITE)
-    )? (WS (SHARED | LOCK_READ | LOCK_WRITE | LOCK_READ_WRITE))? WS AS WS valueStmt (
+    )? (WS (SHARED | LOCK_READ | LOCK_WRITE | LOCK_READ_WRITE))? WS AS WS fileNumber (
         WS LEN WS? EQ WS? valueStmt
     )?
+    ;
+
+// #7133: the hash and array name are one FILENUMBER token; the subscript follows it.
+fileNumber
+    : valueStmt
+    | name=FILENUMBER {char.IsLetter($name.text[1]) && (char.IsLetterOrDigit($name.text[^1]) || $name.text[^1] == '_')}?
+      LPAREN WS? index=valueStmt WS? RPAREN
     ;
 
 outputList
@@ -1342,7 +1376,7 @@ ambiguousIdentifier
        || $ctx.Parent is ICS_S_VariableOrProcedureCallContext { Parent: ImplicitCallStmt_InStmtContext { Parent: VsICSContext } }
        || (TokenStream.LT(-2)?.Type is DOT or EXCLAMATIONMARK
            && $ctx.Parent is not (ComplexTypeContext or Cp_PropertyNameContext))}? DESIGNER_KEY R_SQUARE_BRACKET
-    | L_SQUARE_BRACKET {BracketedEnumTextAhead($ctx)}? ~(R_SQUARE_BRACKET | NEWLINE)* R_SQUARE_BRACKET
+    | L_SQUARE_BRACKET {BracketedEnumTextAhead($ctx) || BracketedBangKeyAhead($ctx)}? ~(R_SQUARE_BRACKET | NEWLINE)* R_SQUARE_BRACKET
     ;
 
 asTypeClause

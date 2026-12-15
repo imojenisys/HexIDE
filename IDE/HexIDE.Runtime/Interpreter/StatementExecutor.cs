@@ -4291,13 +4291,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             : context.APPEND() != null ? VbFileMode.Append
             : context.BINARY() != null ? VbFileMode.Binary
             : VbFileMode.Random;
-        var path = (string)VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(context.valueStmt(0)),
-            Vb6Value.ValueType.String, context.valueStmt(0)).WithoutOddBytes("Open path").Value!;
+        var path = (string)VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(context.path),
+            Vb6Value.ValueType.String, context.path).WithoutOddBytes("Open path").Value!;
         var locked = context.LOCK_READ() != null || context.LOCK_WRITE() != null || context.LOCK_READ_WRITE() != null;
-        var number = await FileNumber(context.valueStmt(1));
+        var number = await expressionExecutor.FileNumber(context.fileNumber());
         var recordLength = 128;
-        if (context.LEN() != null && mode is VbFileMode.Binary or VbFileMode.Random)
-            recordLength = RecordLength(await expressionExecutor.EvaluateValueFast(context.valueStmt(2)), context.valueStmt(2));
+        if (context.length is { } length && mode is VbFileMode.Binary or VbFileMode.Random)
+            recordLength = RecordLength(await expressionExecutor.EvaluateValueFast(length), length);
         // The Access clause, and what a Lock clause lets another handle on the file do: Lock Read lets it write, Lock Write
         // lets it read, and none or Shared lets it do both (#1646).
         VbAccess? access = context.READ_WRITE() != null ? VbAccess.ReadWrite
