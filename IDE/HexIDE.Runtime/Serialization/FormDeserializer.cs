@@ -1731,7 +1731,7 @@ public class FormDeserializer
         if (!known || componentClass is null || componentClass is Components.InBox.FlatScrollBarComponentClass && !Components.InBox.FlatScrollBarComponentClass.CanModel(serializedComponent)
             || componentClass is (Components.InBox.ToolbarComponentClass or Components.InBox.MonthViewComponentClass)
             && (extraComponents is null || !extraComponents.ContainsKey(serializedComponent.Type)
-                || serializedComponent.SubComponents.Count != 0
+                || componentClass is Components.InBox.MonthViewComponentClass && serializedComponent.SubComponents.Count != 0
                 || serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))))
             return null;
         return componentClass;
