@@ -39,11 +39,12 @@ internal static class IdeServer
         builder.Services.AddHttpContextAccessor();
         // A call from another agent session is refused before anything else (#1306), and an exception a tool did not
         // catch is reported with its type and message rather than the SDK's bare "An error occurred invoking" (#603).
-        ToolFilters.Register(builder.Services
-                .AddMcpServer()
-                // Stateless, so a client attached before a relaunch is still answered after it. See McpTransport.
-                .WithHttpTransport(McpTransport.Configure)
-                .WithTools(ToolSchemas.For(new HexIdeTools(context, new HttpContextAccessor()))), session)
+        var mcp = ToolFilters.Register(builder.Services
+            .AddMcpServer()
+            // Stateless, so a client attached before a relaunch is still answered after it. See McpTransport.
+            .WithHttpTransport(McpTransport.Configure)
+            .WithTools(ToolSchemas.For(new HexIdeTools(context, new HttpContextAccessor()))), session);
+        ToolListNotice.Register(mcp, session)
             // A modal dialog open once a call is done is named in its reply (#681), and so is a held button (#2231).
             .WithRequestFilters(filters => filters
                 .AddCallToolFilter(OpenDialogNote.Filter)
