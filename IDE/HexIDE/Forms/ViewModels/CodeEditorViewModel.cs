@@ -319,8 +319,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         Document.TextChanged += (_, _) =>
         {
             RefreshBufferModified();
-            if (identity is { } document && DocumentContent.CodeAheadOfModel(document, this))
-                runScope.RecordEdit(document);
+            if (identity is { } document)
+                runScope.RecordEdit(document, BufferBody);
         };
 
         // Refresh the tab title (its "(Code)" suffix is localized) when the language changes. Unsubscribe on Dispose

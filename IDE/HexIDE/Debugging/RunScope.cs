@@ -42,7 +42,7 @@ public interface IRunScope
     bool RefusesBreakpoint(ProjectDefinition project, string text, int line);
 
     /// <summary>Records an editor-buffer edit while a run is active.</summary>
-    void RecordEdit(DocumentIdentity document);
+    void RecordEdit(DocumentIdentity document, string code);
 }
 
 /// <inheritdoc cref="IRunScope"/>
@@ -73,6 +73,7 @@ public sealed class RunScope : IRunScope
         }
     }
 
+    private readonly Dictionary<DocumentIdentity, string> startingCode = [];
     private readonly HashSet<DocumentIdentity> changed = [];
     private readonly List<Action> unsubscribe = [];
     private bool active;
@@ -90,17 +91,24 @@ public sealed class RunScope : IRunScope
 
     private void Watch(INotifyPropertyChanged model, DocumentIdentity document)
     {
+        string CurrentCode() => document.Module?.Code ?? document.Form!.Code;
+        startingCode[document] = CurrentCode();
+
         void Changed(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == "Code") RecordEdit(document);
+            if (e.PropertyName == "Code") RecordEdit(document, CurrentCode());
         }
         model.PropertyChanged += Changed;
         unsubscribe.Add(() => model.PropertyChanged -= Changed);
     }
 
-    public void RecordEdit(DocumentIdentity document)
+    public void RecordEdit(DocumentIdentity document, string code)
     {
-        if (active) changed.Add(document);
+        if (!active) return;
+        if (startingCode.TryGetValue(document, out var start) && string.Equals(start, code, StringComparison.Ordinal))
+            changed.Remove(document);
+        else
+            changed.Add(document);
     }
 
     internal void End()
@@ -108,6 +116,7 @@ public sealed class RunScope : IRunScope
         active = false;
         foreach (var detach in unsubscribe) detach();
         unsubscribe.Clear();
+        startingCode.Clear();
         changed.Clear();
     }
 
