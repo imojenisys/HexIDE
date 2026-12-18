@@ -12,8 +12,9 @@
 # editor backups in the tree, dangling relative links in Markdown, machine-specific absolute
 # paths, C# code that writes to a fixed absolute path, personal-identity references, a
 # third-party project named outside the places we agreed it may be, and unresolved
-# merge-conflict markers, xUnit assertions in test sources, C1 control characters, bidirectional controls (in content
-# and in file names), a doc or spec cited by line number, and a tracked file an ignore rule matches.
+# merge-conflict markers, xUnit assertions in test sources, C0 and C1 controls in content,
+# bidirectional controls (in content and in file names), a doc or spec cited by line number,
+# and a tracked file an ignore rule matches.
 # Warns (exit 0) on: key material .gitignore already covers, clone roots under a Windows
 # Repos directory, the upstream-attribution mention, and ignored source outside build output.
 # Exits 2 when git cannot read the tree or the link scan cannot create its temp file.
@@ -334,6 +335,16 @@ while IFS= read -r hit; do
 done < <(LC_ALL=C git grep --untracked -nIP '(*UTF)[\x{202A}-\x{202E}\x{2066}-\x{2069}]' -- . \
   ':(exclude)IDE/HexIDE/Localization/PseudoLocalizer.cs' ':(exclude)IDE/HexIDE.Tests/PseudoLocalizerTests.cs' \
   ':(exclude)IDE/HexIDE.Tests/Projects/SaveOutsideFolderTests.cs' | cut -d: -f1,2)
+
+# 10d. C0 controls in text can be encoding or tool accidents, like the C1 controls in check 10.
+#      Two U+0002 characters found in MISSING_FEATURES.md on 2026-12-18 had sat there since 2026-10-22 (#7408).
+#      Tab (09), line feed (0A) and carriage return (0D) are ordinary text.
+#      The locale sort tables list controls on purpose, and .ans files use escapes for ANSI art.
+#      Keep the matching text out of the report. The temporary MISSING_FEATURES.md exclusion goes away with #7407.
+while IFS= read -r hit; do
+  [ -n "$hit" ] && note "C0 control character (spell it as an escape): $hit"
+done < <(LC_ALL=C git grep --untracked -nIP '(*UTF)[\x{01}-\x{08}\x{0B}\x{0C}\x{0E}-\x{1F}]' -- . \
+  ':(exclude)corpus/locale-sort/**' ':(exclude)*.ans' ':(exclude)docs/MISSING_FEATURES.md' | cut -d: -f1,2)
 
 # 10c. The same characters in a file NAME, which 10 and 10b never read: a bidirectional control can make
 #      `name-<U+202E>txt.exe` show as an .exe-looking text file, and a line break in a name splits any report that
