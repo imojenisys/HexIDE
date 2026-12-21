@@ -32,7 +32,23 @@ automation surface.
 #### Scenario: A carried control on an ordinary form uses its saved host
 - **WHEN** an ordinary form loads a carried block for a control the runtime can create ([#7504](https://github.com/hexide-io/HexIDE/issues/7504))
 - **THEN** it uses the saved owner's child host, or the form's canvas for a block saved directly on the form
-- **AND** if the saved owner is unavailable or has no child host, form load refuses and names the control and its saved owner
+- **AND** a carried control inside a container exposes its saved owner through `Container`
+
+#### Scenario: A saved child raises an event on an ordinary form
+- **WHEN** a control declared in the form raises an event, including during `Form_Load` or inside a project UserControl
+- **THEN** the named handler runs in the declaring form's module
+
+[UpDown Change in Form_Load](../../../docs/vb6-fidelity-oracle/in-box-controls-the-updown.md#the-buddys-change-comes-first-wherever-value-is-assigned-2026-11-21-2458-sp6),
+[UserControl containment](../../../docs/vb6-fidelity-oracle/usercontrol-containers-drawing-and-events.md),
+[#7504](https://github.com/hexide-io/HexIDE/issues/7504).
+
+#### Scenario: Carried controls cannot be placed on an ordinary form
+- **WHEN** the saved owner of a carried control is unavailable or has no child host
+- **THEN** form load refuses before placing any controls and names every uncreatable control and its saved container where applicable
+
+#### Scenario: An unsupported carried control has a saved container
+- **WHEN** the ordinary form's preflight refuses an unsupported carried control saved inside another control
+- **THEN** the refusal names its saved container
 
 #### Scenario: A container moves
 - **WHEN** a container's position changes
