@@ -465,6 +465,61 @@ public class CompileOnDemandTests : BaseVBTestFixture
     }
 
     [Fact]
+    public async Task A_refused_fix_keeps_the_first_stop()
+    {
+        var source = BrokenSibling;
+        var errors = new List<string>();
+        var stops = new List<StoppedInfo>();
+        var firstStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refused = new List<ResumeRefusal>();
+        var debugger = new DebugController
+        {
+            CompileHaltHost = error =>
+            {
+                errors.Add(error.Message.ReplaceLineEndings(" "));
+                return Task.FromResult(true);
+            },
+        };
+        debugger.ResumeRefused += refused.Add;
+        debugger.Stopped += stop =>
+        {
+            stops.Add(stop);
+            firstStop.TrySetResult();
+        };
+        var vb = Build(source);
+        vb.ModuleText = _ => source;
+        vb.DebugController = debugger;
+        var run = vb.RunStartupSubMain();
+        try
+        {
+            await firstStop.Task.Guarded();
+            source = BrokenSibling.Replace("End If", "Loop");
+            debugger.Continue();
+
+            stops.Should().ContainSingle($"the first stop should stay visible; compile dialogs were {string.Join(" / ", errors)}");
+            errors.Should().Equal("Compile error:  End If without block If");
+            var refusal = refused.Should().ContainSingle().Which;
+            refusal.Reason.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nLoop without Do");
+            refusal.Module.Should().Be("Module1");
+            refusal.Line.Should().Be(8);
+            debugger.CurrentStop.Should().Be(stops[0]);
+            debugger.State.Should().Be(DebugState.Paused);
+            run.IsCompleted.Should().BeFalse();
+
+            source = BrokenSibling.Replace("End If", "");
+            debugger.Continue();
+            await run.Guarded();
+            AssertDebugLog(["good", "bad"]);
+        }
+        finally
+        {
+            debugger.Stop();
+            try { await run.Guarded(); }
+            catch (StopExecutionSignal) { }
+        }
+    }
+
+    [Fact]
     public async Task With_no_text_host_the_same_compile_error_halts_again()
     {
         await ResumeWithEdit(Build(BrokenSibling), "Module1", BrokenSibling, BrokenSibling.Replace("End If", ""),
@@ -587,6 +642,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
         (string Message, int Line)? nextError = null, Func<Func<Task>, Task>? afterRun = null, bool hosted = true,
         Action<StoppedInfo, StoppedInfo?>? checkStops = null)
     {
+        var originalSource = source;
         var errors = new List<VBCompileErrorException>();
         var debugger = new DebugController
         {
@@ -602,6 +658,8 @@ public class CompileOnDemandTests : BaseVBTestFixture
             vb.ModuleText = name => name == module ? source : null;
 
         var stop = NextStop();
+        var refusal = new TaskCompletionSource<ResumeRefusal>(TaskCreationOptions.RunContinuationsAsynchronously);
+        debugger.ResumeRefused += detail => refusal.TrySetResult(detail);
         var run = vb.RunStartupSubMain();
         try
         {
@@ -612,19 +670,33 @@ public class CompileOnDemandTests : BaseVBTestFixture
             var resumedStop = NextStop();
             source = edit;
             debugger.Continue();
-            var result = await Task.WhenAny(run, resumedStop).Guarded();
+            var result = await Task.WhenAny(run, resumedStop, refusal.Task).Guarded();
             if (nextError is { } expected)
             {
-                result.Should().BeSameAs(resumedStop);
-                errors.Should().HaveCount(2);
-                Check(errors[1], expected.Message, module, expected.Line);
-                if (!hosted)
+                if (!hosted || source == originalSource)
+                {
+                    result.Should().BeSameAs(resumedStop);
+                    errors.Should().HaveCount(2);
+                    Check(errors[1], expected.Message, module, expected.Line);
                     errors[1].Should().BeSameAs(errors[0]);
-                checkStops?.Invoke(stopped, await resumedStop);
+                    checkStops?.Invoke(stopped, await resumedStop);
+                    return;
+                }
+                result.Should().BeSameAs(refusal.Task, "the failed rebuild must report a refusal without a second stop");
+                errors.Should().ContainSingle("only the original compile error opens a dialog");
+                var replied = await refusal.Task;
+                replied.Reason.ReplaceLineEndings("\n").Should().Be($"Compile error:\n\n{expected.Message}");
+                replied.Module.Should().Be(module);
+                replied.Line.Should().Be(stopped.Line);
+                debugger.State.Should().Be(DebugState.Paused);
+                stopped.TakesEditsOnResume.Should().BeFalse();
+                var currentError = vb.PrimaryModule.PrePass.Procedures["Bad"].DeferredCompile!.Error;
+                Check(currentError, expected.Message, module, expected.Line);
+                checkStops?.Invoke(stopped, debugger.CurrentStop);
             }
             else
             {
-                result.Should().BeSameAs(run, "the fixed body should run without another compile halt");
+                result.Should().BeSameAs(run, "the fixed body should run without a refusal or another compile halt");
                 errors.Should().ContainSingle();
                 checkStops?.Invoke(stopped, null);
                 if (afterRun is null)

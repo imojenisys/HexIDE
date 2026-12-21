@@ -2797,9 +2797,11 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
                 return Naming(new MutateResult(false,
                     $"{document.Display} is not in the running project ('{running.Name}')"), document);
 
-            return Naming(ctx.DebugController.SetNextStatement(document.Name, line)
+            var (moved, editRefused) = ctx.ProjectRunnerService.SetNextStatementProject(document, line);
+            return Naming(moved
                 ? new MutateResult(true, null, $"Next statement is {document.Display} line {line}.")
-                : new MutateResult(false, "Refused — must be paused, and the target must be a top-level statement of the paused procedure (not nested in a block)"), document);
+                : new MutateResult(false, editRefused ? "The engine refused the edit. See Immediate for its reason."
+                    : "Refused — must be paused, and the target must be a top-level statement of the paused procedure (not nested in a block)"), document);
         });
     }
 

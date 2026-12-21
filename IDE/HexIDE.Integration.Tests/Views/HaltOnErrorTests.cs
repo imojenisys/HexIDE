@@ -90,6 +90,7 @@ public class HaltOnErrorTests
         public required List<string> Failed { get; init; }
         public required List<string> Halts { get; init; }
         public required List<ErrorLocation?> Places { get; init; }
+        public required List<ResumeRefusal> Refusals { get; init; }
         public required Queue<TaskCompletionSource<bool>> Pending { get; init; }
         public required Action Detach { get; init; }
 
@@ -149,6 +150,8 @@ public class HaltOnErrorTests
         // The IDE's dialog, held until the test answers it. End ends the run, as the IDE's does.
         var halts = new List<string>();
         var places = new List<ErrorLocation?>();
+        var refusals = new List<ResumeRefusal>();
+        controller.ResumeRefused += refusals.Add;
         var pending = new Queue<TaskCompletionSource<bool>>();
         runner.HaltHost = async failure =>
         {
@@ -187,6 +190,7 @@ public class HaltOnErrorTests
             Failed = failed,
             Halts = halts,
             Places = places,
+            Refusals = refusals,
             Pending = pending,
             Detach = () => VBDebugConsole.Output -= print,
         };
@@ -724,7 +728,8 @@ public class HaltOnErrorTests
         run.Controller.Continue();
         Pump();
 
-        run.Halts.Should().HaveCount(2).And.OnlyContain(message => message.ReplaceLineEndings("\n") == StrayEndIf);
+        run.Halts.Should().ContainSingle();
+        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
         run.Printed.Should().Equal("arg x");
     }
 
@@ -740,11 +745,12 @@ public class HaltOnErrorTests
         run.Controller.Continue();
         Pump();
 
-        run.Halts.Should().HaveCount(2);
-        run.Halts[1].ReplaceLineEndings("\n").Should().Be("Compile error:\n\nLoop without Do");
-        run.Places[1].Should().Be(new ErrorLocation("Helpers", LineOfFile(FormCodeText.WholeFile(module), "Loop")));
-        run.Answer(debug: true);
+        run.Halts.Should().ContainSingle();
+        var refusal = run.Refusals.Should().ContainSingle().Which;
+        refusal.Reason.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nLoop without Do");
         var declaration = LineOfFile(FormCodeText.WholeFile(module), "Sub BadArg");
+        refusal.Module.Should().Be("Helpers");
+        refusal.Line.Should().Be(declaration);
         run.Controller.CurrentStop.Should().Be(new StoppedInfo(StopReason.RuntimeError, "Helpers", declaration)
         {
             EditableLines = new EditableLineRange(declaration + 1, declaration + 3, true),
@@ -753,7 +759,7 @@ public class HaltOnErrorTests
         run.Controller.Continue();
         Pump();
 
-        run.Halts.Should().HaveCount(2);
+        run.Halts.Should().ContainSingle();
         run.Printed.Should().Equal("arg x", "in bad x", "after", "tick after");
     }
 
@@ -771,7 +777,8 @@ public class HaltOnErrorTests
         run.Controller.Continue();
         Pump();
 
-        run.Halts.Should().HaveCount(2).And.OnlyContain(message => message.ReplaceLineEndings("\n") == StrayEndIf);
+        run.Halts.Should().ContainSingle();
+        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
         run.Printed.Should().Equal("arg x");
     }
 
@@ -927,7 +934,8 @@ public class HaltOnErrorTests
         run.Controller.Continue();
         Pump();
 
-        run.Halts.Should().HaveCount(2).And.OnlyContain(message => message.ReplaceLineEndings("\n") == StrayEndIf);
+        run.Halts.Should().ContainSingle();
+        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
         run.Printed.Should().Equal("arg x");
     }
 

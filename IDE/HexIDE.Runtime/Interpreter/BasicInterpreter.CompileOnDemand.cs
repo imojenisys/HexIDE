@@ -211,12 +211,12 @@ public partial class BasicInterpreter
         return (oldLines, newLines, new EditableLineRange(body + 1, newEnd, mayChangeLineCount));
     }
 
-    private ProcedureInfo? RebuildDeferredProcedure(ModuleInfo module, ProcedureInfo procedure, DeferredCompile deferred)
+    private (bool Edited, ProcedureInfo? Fixed) RebuildDeferredProcedure(ModuleInfo module, ProcedureInfo procedure, DeferredCompile deferred)
     {
         if (module.ParsedText is not { } kept || ModuleText?.Invoke(module.Name) is not { } text || text == kept)
-            return null;
+            return (false, null);
         if (ConfinedEdit(module, procedure, kept, text) is not { } edit)
-            return null;
+            return (true, null);
 
         var declaration = procedure.Declaration!;
         var first = declaration.Start.Line - 1;
@@ -277,13 +277,13 @@ public partial class BasicInterpreter
                 deferred.Fixed = fixedProcedure;
                 module.ParsedText = text;
             }
-            return fixedProcedure;
+            return (true, fixedProcedure);
         }
         catch (VBCompileErrorException error)
         {
             ErrorLocation.Note(error, module.Name, error.Line ?? declaration.Start.Line);
             deferred.Error = error;
-            return null;
+            return (true, null);
         }
     }
 

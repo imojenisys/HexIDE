@@ -84,6 +84,7 @@ public sealed class DebugController : IDebugGate
 
     public event Action<StoppedInfo>? Stopped;
     public event Action? Continued;
+    public event Action<ResumeRefusal>? ResumeRefused;
     public event Action? PauseRequested;
 
     /// <summary>Prepare for a fresh run: back to Running, clear paused/aborting state. Breakpoints persist (the
@@ -441,9 +442,18 @@ public sealed class DebugController : IDebugGate
 
     private bool YieldDue() => TimeSliceMs is { } slice && Environment.TickCount64 - _lastYieldTick > slice;
 
+    private bool CanResume()
+    {
+        if (_currentStop is not { } stop || _currentFrame?.CheckResume() is not { } rejected)
+            return true;
+        _currentStop = stop with { EditableLines = rejected.EditableLines };
+        ResumeRefused?.Invoke(rejected.Refusal);
+        return false;
+    }
+
     public void Continue()
     {
-        if (_state != DebugState.Paused)
+        if (_state != DebugState.Paused || !CanResume())
             return;
         var bt = _breakTcs;
         var rg = _resumeGate;
@@ -483,6 +493,8 @@ public sealed class DebugController : IDebugGate
 
     public void StepInto()
     {
+        if (!CanResume())
+            return;
         // Break at the next executed statement — this frame OR a callee's first statement (descends into calls).
         _stepMode = StepMode.Into;
         ResumeForStep();
@@ -516,6 +528,8 @@ public sealed class DebugController : IDebugGate
     // From idle/running there's no frame, so fall back to Step Into (start-and-step, like F8).
     private void ArmDepthStep(StepMode mode)
     {
+        if (!CanResume())
+            return;
         if (_currentFrame is { } f)
         {
             _stepMode = mode;

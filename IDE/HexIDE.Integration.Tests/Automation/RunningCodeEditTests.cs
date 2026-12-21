@@ -611,7 +611,7 @@ public class RunningCodeEditTests : IAsyncDisposable
             {
                 note.Should().Contain("The project is paused at a compile error in Helpers.")
                     .And.Contain($"A change to lines {first} to {first + 1} of Helpers only")
-                    .And.Contain("the run halts at the same error again")
+                    .And.Contain("the run stays paused and reports why it refused the edit")
                     .And.Contain("P.Helpers");
                 if (hasLaterProcedure)
                     note.Should().Contain("whose line count stays the same")
