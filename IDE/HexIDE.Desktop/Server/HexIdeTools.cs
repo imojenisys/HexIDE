@@ -4854,8 +4854,12 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             CompletedSequence: e.CompletedSequence,
             Fault: e.Fault ? true : null)).ToArray();
 
+        var note = page.Reason is CaptureEmptyReason.NoConnections or CaptureEmptyReason.NoSuchConnection
+            ? LspCaptureServerNote.Describe(CaptureServerRows(), page.Reason, connectionId)
+            : null;
+
         return new LspMessagesResult(
-            rows, page.Matched, page.Truncated, ctx.Capture.QueueDropped, page.Note, page.LatestSequence,
+            rows, page.Matched, page.Truncated, ctx.Capture.QueueDropped, note ?? page.Note, page.LatestSequence,
             RowsNote: rows.Length > 0 ? LspRowsNote : null);
     }
 
@@ -4904,7 +4908,8 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     }
 
     [McpServerTool(Name = "get_lsp_capture_state")]
-    [Description("Reports what is being recorded: every known language-server connection, whether its message bodies are being kept, how many envelopes it holds, and what it has had to discard. Read-only — ask this rather than arming something to find out what is armed. 'armsEveryConnection' is true when the IDE was launched with --capture-lsp, which arms connections as they appear rather than waiting to be asked.")]
+    [DescribesEnum(typeof(LanguageConnectionState))]
+    [Description("Reports what is being recorded: every known language-server connection, whether its message bodies are being kept, how many envelopes it holds, and what it has had to discard. Read-only — ask this rather than arming something to find out what is armed. 'armsEveryConnection' is true when the IDE was launched with --capture-lsp, which arms connections as they appear rather than waiting to be asked.\n\n'servers' lists every configured language server, connected or not, with its 'state' (NotStarted, Starting, Running, Failed or Stopped) and its 'detail' (the last step's detail from the Language & Debug Servers window, or null).")]
     public async Task<LspCaptureStateResult> GetLspCaptureStateAsync(CancellationToken ct = default) =>
         await CaptureStateAsync();
 
@@ -5108,8 +5113,11 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             })
             .ToArray();
 
-        return new LspCaptureStateResult(ctx.Capture.ArmsEveryConnection, connections);
+        return new LspCaptureStateResult(ctx.Capture.ArmsEveryConnection, connections, CaptureServerRows());
     }
+
+    private LspCaptureServerRow[] CaptureServerRows() =>
+        LspCaptureServerNote.Rows((ctx.LspClient as ILanguageConnectionRegistry)?.Connections ?? []);
 }
 
 internal record LspExportResult(
@@ -5187,7 +5195,8 @@ internal record LspMessageBodyResult(
 
 internal record LspCaptureStateResult(
     bool ArmsEveryConnection,
-    LspCaptureConnectionState[] Connections);
+    LspCaptureConnectionState[] Connections,
+    LspCaptureServerRow[] Servers);
 
 internal record LspCaptureConnectionState(
     string ConnectionId,
