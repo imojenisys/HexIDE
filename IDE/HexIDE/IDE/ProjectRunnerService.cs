@@ -14,6 +14,7 @@ using HexIDE.Controls;
 using HexIDE.Debugging;
 using HexIDE.Events;
 using HexIDE.Localization;
+using HexIDE.Projects;
 using HexIDE.Runtime;
 using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.Components;
@@ -157,6 +158,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     private readonly HexIDE.Projects.ArchiveProjectService? archives;
 
+    private readonly ProjectToolchains? toolchains;
+    private readonly IVb6ToolchainService? toolchainBuilder;
+
     public ProjectRunnerService(IEventBus eventBus,
         IProjectManager projectManager,
         ILocalizationService localization,
@@ -165,6 +169,8 @@ public partial class ProjectRunnerService : IProjectRunnerService
         WatchService watchService,
         RunScope runScope,
         IRunEngine runEngine,
+        ContributedProjects? contributed,
+        IVb6ToolchainService? toolchainBuilder,
         ExternalDebugService? externalDebugger = null,
         HexIDE.Projects.ArchiveProjectService? archives = null,
         DebugLaunchService? debugLaunches = null,
@@ -178,6 +184,8 @@ public partial class ProjectRunnerService : IProjectRunnerService
         this.runnerQuestion = runnerQuestion;
         this.debugLaunches = debugLaunches;
         this.runChoices = runChoices;
+        this.toolchainBuilder = toolchainBuilder;
+        toolchains = contributed?.Toolchains;
         if (debugLaunches is not null && runChoices is not null)
         {
             chosenLaunch = new ChosenLaunchAnswer(debugLaunches, runChoices, projectManager);
@@ -198,6 +206,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         // What F5 starts for a project an add-in read is the launch its user chose, while that launch is registered.
         if (runChoices != null) runChoices.ChoiceChanged += _ => RequeryStart();
         if (debugLaunches != null) debugLaunches.LaunchesChanged += RequeryStart;
+        if (toolchains != null) toolchains.Changed += RequeryStart;
         if (externalDebugger is not null)
             externalDebugger.Changed += () =>
             {
@@ -464,6 +473,20 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (archives?.IsActive == true) return;
         if (projectManager.StartupProject is not { } startupProject) return;
         if (AsksForRunner(startupProject)) return;
+        if (runChoices?.GetMakeAndStart(startupProject) is { } choice)
+        {
+            var toolchain = FindToolchain(startupProject, choice);
+            if (toolchain is { Availability: ToolchainAvailability.Installed } && MakeAndStartToolchains.CanMakeAndStart(toolchain))
+                StartMakeAndStart(toolchain, startupProject);
+            else
+            {
+                RunProject(startupProject);
+                statusBar?.SetTemporaryMessage(
+                    string.Format(localization.GetString("Str.Debug.RunWith.Unavailable"),
+                        MakeAndStartToolchains.Caption(localization, toolchain, choice.Toolchain)), TimeSpan.FromSeconds(10));
+            }
+            return;
+        }
         if (LaunchChosenFor(startupProject, out var unavailableProfileRunner) is { } launch)
             StartContributedLaunch(launch, startupProject);
         else
@@ -511,6 +534,17 @@ public partial class ProjectRunnerService : IProjectRunnerService
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
         debugLaunches.StartAsync(launch, project).ListenErrors();
     }
+
+    /// <inheritdoc />
+    public void StartMakeAndStart(IProjectToolchain toolchain, ProjectDefinition project)
+    {
+        if (archives?.IsActive == true || IsRunning) return;
+        if (!MakeAndStartToolchains.CanMakeAndStart(toolchain) || toolchain.Availability != ToolchainAvailability.Installed) return;
+        toolchainBuilder?.MakeAndStartAsync(project, toolchain).ListenErrors();
+    }
+
+    private IProjectToolchain? FindToolchain(ProjectDefinition project, (string Owner, string Toolchain) choice) =>
+        toolchains is null ? null : MakeAndStartToolchains.Find(toolchains, toolchains.For(project), choice);
 
     // The effective F5 launch, from the user's choice or the project's add-in default. A choice whose launch is gone,
     // or no longer runs this project, falls back to the interpreter and says so; it stays chosen, for when the add-in
@@ -663,6 +697,10 @@ public partial class ProjectRunnerService : IProjectRunnerService
         {
             if (archives?.IsActive == true || IsRunning || projectManager.StartupProject is not { } project) return false;
             if (runEngine.Runs(project)) return true;
+            if (runChoices?.GetMakeAndStart(project) is { } choice &&
+                FindToolchain(project, choice) is { Availability: ToolchainAvailability.Installed } toolchain &&
+                MakeAndStartToolchains.CanMakeAndStart(toolchain))
+                return true;
             if (chosenLaunch?.Kept(project) is not { } launch) return false;
             NoticeDefault(project, launch);
             return true;

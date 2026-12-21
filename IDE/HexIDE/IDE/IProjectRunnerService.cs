@@ -47,6 +47,9 @@ public interface IProjectRunnerService : INotifyPropertyChanged
     /// </summary>
     void StartContributedLaunch(HexIDE.Debugging.ContributedDebugLaunch launch, ProjectDefinition project);
 
+    /// <summary>Makes and starts the project once with the given toolchain while the IDE is idle.</summary>
+    void StartMakeAndStart(IProjectToolchain toolchain, ProjectDefinition project);
+
     void BreakCurrentProject();
     void ContinueProject();
     void StepIntoProject();

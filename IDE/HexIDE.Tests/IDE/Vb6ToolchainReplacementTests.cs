@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using HexIDE.Addins;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
 using HexIDE.Events;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Lsp;
+using HexIDE.Projects;
 using HexIDE.Runtime.Making;
 using HexIDE.Sidecar;
 using HexIDE.Tests.Projects;
@@ -104,9 +106,9 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         private readonly string exePath;
 
         public Build(IWindowManager windows, IEventBus events, ILocalizationService strings, ProjectRunRecords records,
-            string exePath, Compiler compiler)
+            string exePath, Compiler compiler, ContributedProjects? contributed = null)
             : base(Substitute.For<ILspClient>(), events, windows, strings, new CodeTrust(windows, strings, _ => false), records,
-                TestMakers.Vb6WithMaker(Path.GetTempPath(), compiler), new HexIDE.Projects.NetworkOutputConsent())
+                contributed ?? TestMakers.Vb6WithMaker(Path.GetTempPath(), compiler), new HexIDE.Projects.NetworkOutputConsent())
         {
             this.compiler = compiler;
             this.exePath = exePath;
@@ -223,7 +225,11 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         await sidecar.LoadAsync(project);
         await build.RunWithVb6Async(project);
         var stored = new ProjectRunRecords(profile).LastRunExe(project.AbsolutePath!);
-        stored.Should().Be(new LastRunExe("Output.exe", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath)))));
+        stored.Should().Be(new LastRunExe("Output.exe", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))))
+        {
+            Owner = TestMakers.BasicProvider.Id,
+            Toolchain = Vb6Toolchain.ToolchainId,
+        });
         File.Exists(SidecarPath).Should().BeFalse("the record is kept in the user's profile, not beside the project (#5922)");
         projects.ProjectUnloaded += Raise.Event<Action<ProjectDefinition>>(project);
         var reopened = Project();
@@ -233,6 +239,82 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         await next.RunWithVb6Async(reopened);
         await Asked(0);
         next.Starts.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Make_and_start_asks_before_replacing_another_toolchains_output(bool sameId)
+    {
+        await build.RunWithVb6Async(project);
+        var original = File.ReadAllBytes(ExePath);
+        var owner = sameId ? new AddinOrigin("other", "Other") { IsComposed = true } : TestMakers.BasicProvider;
+        var type = sameId ? "other" : Vb6ProjectType.Id;
+        var grant = new RegistrationGrant(owner.Id, Composed: true)
+        {
+            BuildsProjectTypes = [type], MakesProjectTypes = [type], LanguagePackKeys = ["Str.Test.*"],
+        };
+        var contributed = new ContributedProjects
+        {
+            Makers = new ProjectMakers { Grants = [grant] },
+            Toolchains = new ProjectToolchains { Grants = [grant] },
+        };
+        var maker = Substitute.For<IProjectMaker>();
+        maker.ProgramPath(project).Returns(ExePath);
+        contributed.Makers.Register(maker, type, owner);
+        var first = Substitute.For<IProjectToolchain>();
+        first.Id.Returns("first-compiler");
+        first.CaptionKey.Returns("Str.Test.First");
+        first.CanStartWhatItMade.Returns(true);
+        first.Availability.Returns(ToolchainAvailability.Installed);
+        using var firstRegistration = contributed.Toolchains.Register(first, type, owner, owner.Id);
+        var toolchain = Substitute.For<IProjectToolchain>();
+        toolchain.Id.Returns(sameId ? Vb6Toolchain.ToolchainId : "other-compiler");
+        toolchain.CaptionKey.Returns("Str.Test.Compiler");
+        toolchain.CanStartWhatItMade.Returns(true);
+        toolchain.Availability.Returns(ToolchainAvailability.Installed);
+        using var registration = contributed.Toolchains.Register(toolchain, type, owner, owner.Id);
+        if (sameId) project.ContributedBy = type;
+        var next = new Build(windows, events, strings, new ProjectRunRecords(profile), ExePath, new Compiler(ExePath), contributed);
+        Answer(MessageBoxResult.No);
+        var selected = contributed.Toolchains.For(project).Single(option => option.Id == toolchain.Id);
+
+        await next.MakeAndStartAsync(project, selected);
+
+        await Asked(1);
+        await toolchain.DidNotReceiveWithAnyArgs().BuildAsync(default!);
+        next.Starts.Should().Be(0);
+        File.ReadAllBytes(ExePath).Should().Equal(original);
+
+        Answer(MessageBoxResult.Yes);
+        toolchain.BuildAsync(Arg.Any<ToolchainBuildRequest>()).Returns(call =>
+        {
+            var request = call.Arg<ToolchainBuildRequest>();
+            File.WriteAllText(request.Program, "built by the selected toolchain");
+            return new ToolchainResult(true, "", [], [request.Program]);
+        });
+        await next.MakeAndStartAsync(project, selected);
+
+        await Asked(2);
+        await first.DidNotReceiveWithAnyArgs().BuildAsync(default!);
+        next.Starts.Should().Be(1);
+        var stored = new ProjectRunRecords(profile).LastRunExe(project.AbsolutePath!);
+        stored!.Owner.Should().Be(owner.Id);
+        stored.Toolchain.Should().Be(toolchain.Id);
+    }
+
+    [Fact]
+    public async Task A_legacy_output_record_asks_once_then_is_replaced_by_the_toolchains_record()
+    {
+        File.WriteAllText(ExePath, "original");
+        records.RecordLastRunExe(project.AbsolutePath!,
+            new LastRunExe("Output.exe", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath)))));
+
+        await build.RunWithVb6Async(project);
+        await build.RunWithVb6Async(project);
+
+        await Asked(1);
+        build.Starts.Should().Be(2);
     }
 
     // A sidecar sits beside the project, and a download can carry one naming the program it ships. Run with VB6 owns only
@@ -314,7 +396,13 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         Directory.CreateDirectory(profile);
         File.WriteAllText(Path.Combine(profile, ProjectRunRecords.Key(project.AbsolutePath!) + ".json"), JsonSerializer.Serialize(new
         {
-            lastRunExe = new { fileName, hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))) },
+            lastRunExe = new
+            {
+                fileName,
+                hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))),
+                owner = TestMakers.BasicProvider.Id,
+                toolchain = Vb6Toolchain.ToolchainId,
+            },
         }));
         Answer(MessageBoxResult.No);
         await build.RunWithVb6Async(project);

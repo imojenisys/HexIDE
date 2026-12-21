@@ -4,6 +4,7 @@ using System.Windows.Input;
 using HexIDE.Debugging;
 using HexIDE.IDE;
 using HexIDE.Localization;
+using HexIDE.Projects;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Utils;
 
@@ -27,7 +28,7 @@ public sealed class RunMenuItemViewModel(string header, ICommand command, bool i
 /// project has a choice, a gone launch's included, so the user can always set it back.
 /// </remarks>
 public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoiceStore choices, IProjectManager projects,
-    IProjectRunnerService runner, ILocalizationService localization) : INotifyPropertyChanged
+    IProjectRunnerService runner, ILocalizationService localization, ContributedProjects contributed) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -51,12 +52,17 @@ public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoice
         if (projects.StartupProject is { } project)
         {
             var offered = launches.For(project);
-            var chosen = launches.ChoiceFor(project, choices, offered.Contains, out _);
-            if (offered.Count > 0 || chosen is not null)
+            var makeAndStart = choices.GetMakeAndStart(project);
+            var chosen = makeAndStart is null ? launches.ChoiceFor(project, choices, offered.Contains, out _) : null;
+            var toolchains = contributed.Toolchains;
+            var registered = toolchains.For(project);
+            var buildOptions = registered.Where(MakeAndStartToolchains.CanMakeAndStart).ToArray();
+            if (offered.Count > 0 || buildOptions.Length > 0 || chosen is not null || choices.HasChoice(project))
             {
-                if (project.Offers.Runs || (choices.HasChoice(project) && chosen is null))
+                var inIdeChosen = chosen is null && makeAndStart is null;
+                if (project.Offers.Runs || (choices.HasChoice(project) && inIdeChosen))
                     Choices.Add(new RunMenuItemViewModel(localization.GetString("Str.Menu.Run.RunWith.Interpreter"),
-                        new DelegateCommand(() => choices.Set(project, null)), chosen is null));
+                        new DelegateCommand(() => choices.Set(project, null)), inIdeChosen));
                 foreach (var launch in offered)
                 {
                     var header = string.Format(localization.GetString("Str.Menu.Run.RunWith.Launch"), launch.Title, launch.Origin);
@@ -70,6 +76,34 @@ public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoice
                 if (chosen is not null && offered.All(launch => launch.Key != chosen))
                     Choices.Add(new RunMenuItemViewModel(
                         string.Format(localization.GetString("Str.Menu.Run.RunWith.Unavailable"), ContributedDebugLaunch.TitleOf(chosen)),
+                        new DelegateCommand(() => { }, () => false), isChecked: true));
+
+                var chosenToolchain = makeAndStart is { } stored ? MakeAndStartToolchains.Find(toolchains, registered, stored) : null;
+                var chosenToolchainShown = false;
+                foreach (var toolchain in buildOptions)
+                {
+                    var owner = toolchains.OwnerIdOf(toolchain)!;
+                    var header = string.Format(localization.GetString("Str.Menu.Run.RunWith.MakeAndStart"),
+                        localization.GetString(toolchain.CaptionKey));
+                    var installed = toolchain.Availability == ToolchainAvailability.Installed;
+                    var isChosen = ReferenceEquals(toolchain, chosenToolchain);
+                    if (!isChosen || installed)
+                    {
+                        Choices.Add(new RunMenuItemViewModel(header,
+                            new DelegateCommand(() => choices.SetMakeAndStart(project, owner, toolchain.Id), () => installed), isChosen));
+                        chosenToolchainShown |= isChosen;
+                    }
+                    Starts.Add(new RunMenuItemViewModel(header,
+                        new DelegateCommand(() =>
+                        {
+                            if (ReferenceEquals(projects.StartupProject, project)) runner.StartMakeAndStart(toolchain, project);
+                        }, () => installed && !runner.IsRunning)));
+                }
+
+                if (makeAndStart is { } missing && !chosenToolchainShown)
+                    Choices.Add(new RunMenuItemViewModel(
+                        string.Format(localization.GetString("Str.Menu.Run.RunWith.Unavailable"),
+                            MakeAndStartToolchains.Caption(localization, chosenToolchain, missing.Toolchain)),
                         new DelegateCommand(() => { }, () => false), isChecked: true));
             }
         }

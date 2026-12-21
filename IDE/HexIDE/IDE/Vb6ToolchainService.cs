@@ -76,7 +76,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
     private sealed record ProgramBefore(bool Existed, string? Hash);
 
     /// <summary>A build that succeeded: the program's path, and what was there before it.</summary>
-    private sealed record Built(string Program, ProgramBefore Before);
+    private sealed record Built(string Program, ProgramBefore Before, IProjectToolchain Toolchain);
 
     private async Task<Built?> BuildAsync(ProjectDefinition project, bool forRun, IProjectToolchain? selected = null)
     {
@@ -135,7 +135,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
                 forRun ? NetworkOutputUse.Run : NetworkOutputUse.Make))
             return null;
 
-        if (FileExists(exePath) && !(forRun && IsLastRunExe(project, exePath)))
+        if (FileExists(exePath) && !(forRun && IsLastRunExe(project, exePath, toolchain)))
         {
             if (await windowManager.MessageBox(
                     string.Format(_localization.GetString("Str.FilePicker.ReplaceExisting"), Path.GetFileName(exePath)),
@@ -209,7 +209,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
 
         await ReportRecoveryAsync();
-        return outcome.Succeeded ? new Built(exePath, before) : null;
+        return outcome.Succeeded ? new Built(exePath, before, toolchain) : null;
 
         async Task ReportRecoveryAsync()
         {
@@ -231,7 +231,11 @@ public class Vb6ToolchainService : IVb6ToolchainService
         return false;
     }
 
-    public async Task RunWithVb6Async(ProjectDefinition project)
+    public Task MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain) => RunAndStartAsync(project, toolchain);
+
+    public Task RunWithVb6Async(ProjectDefinition project) => RunAndStartAsync(project, null);
+
+    private async Task RunAndStartAsync(ProjectDefinition project, IProjectToolchain? selected)
     {
         // The project's maker knows whether its build produces a program to start (#6654).
         bool makesNoProgram;
@@ -258,7 +262,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // here, before anything of the toolchain's runs.
         if (trust.Unapproved(project) is { Count: > 0 } files && !await trust.AskAsync(project.Name, files))
             return;
-        if (await BuildAsync(project, forRun: true) is not { } built)
+        if (await BuildAsync(project, forRun: true, selected) is not { } built)
             return;
 
         // /make uses Path32 only with ExeName32; otherwise the EXE sits beside the .vbp (#4538). The build just refused a
@@ -306,7 +310,11 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // Recorded only now, once the build is known to have written it, so the exemption from the replace question is
         // never earned by a file this build didn't make (#6666).
         if (project.AbsolutePath is { } projectFile)
-            runRecords.RecordLastRunExe(projectFile, new LastRunExe(Path.GetFileName(exePath), hash));
+            runRecords.RecordLastRunExe(projectFile, new LastRunExe(Path.GetFileName(exePath), hash)
+            {
+                Owner = toolchains.OwnerIdOf(built.Toolchain),
+                Toolchain = built.Toolchain.Id,
+            });
         StartExe(exePath);
     }
 
@@ -315,8 +323,9 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
     // The record is the user's profile's, never the sidecar's: a download can carry a sidecar naming the program it ships,
     // which would let the first Run with VB6 replace it unasked (#5922).
-    private bool IsLastRunExe(ProjectDefinition project, string exePath) =>
+    private bool IsLastRunExe(ProjectDefinition project, string exePath, IProjectToolchain toolchain) =>
         project.AbsolutePath is { } projectFile && runRecords.LastRunExe(projectFile) is { } previous &&
+        toolchains.OwnerIdOf(toolchain) is { } owner && previous.Owner == owner && previous.Toolchain == toolchain.Id &&
         HexIDE.IO.HostFilePath.Comparer.Equals(previous.FileName, Path.GetFileName(exePath)) &&
         HashOf(exePath) is { } hash && hash == previous.Hash;
 

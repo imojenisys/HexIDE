@@ -18,4 +18,5 @@ public interface IVb6ToolchainService
     Task<bool> MakeWithVb6Async(ProjectDefinition project);
     Task<bool> MakeInPlaceAsync(ProjectDefinition project, IProjectToolchain toolchain);
     Task RunWithVb6Async(ProjectDefinition project);
+    Task MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain);
 }

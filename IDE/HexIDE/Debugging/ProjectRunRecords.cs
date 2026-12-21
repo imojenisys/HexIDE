@@ -55,7 +55,26 @@ public sealed class ProjectRunRecords
     public string? RunWith(string projectFile) => Read(projectFile)?.RunWith;
 
     /// <summary>Remembers what F5 runs for the project at <paramref name="projectFile"/>; empty is the interpreter.</summary>
-    public void SetRunWith(string projectFile, string runWith) => Change(projectFile, record => record.RunWith = runWith);
+    public void SetRunWith(string projectFile, string runWith) => Change(projectFile, record =>
+    {
+        record.RunWith = runWith;
+        record.RunWithToolchain = null;
+    });
+
+    internal (string? Launch, RunWithToolchain? Toolchain) RunChoice(string projectFile)
+    {
+        var record = Read(projectFile);
+        if (record?.RunWith is { } launch) return (launch, null);
+        return record?.RunWithToolchain is { } toolchain &&
+            !string.IsNullOrWhiteSpace(toolchain.Owner) && !string.IsNullOrWhiteSpace(toolchain.Toolchain)
+            ? (null, toolchain) : default;
+    }
+
+    internal void SetRunWithToolchain(string projectFile, RunWithToolchain toolchain) => Change(projectFile, record =>
+    {
+        record.RunWith = null;
+        record.RunWithToolchain = toolchain;
+    });
 
     internal string? MakeWith(string projectFile) => Read(projectFile)?.MakeWith;
 
@@ -133,6 +152,9 @@ public sealed class ProjectRunRecords
         [JsonPropertyName("runWith")]
         public string? RunWith { get; set; }
 
+        [JsonPropertyName("runWithToolchain")]
+        public RunWithToolchain? RunWithToolchain { get; set; }
+
         [JsonPropertyName("makeWith")]
         public string? MakeWith { get; set; }
 
@@ -145,7 +167,18 @@ public sealed class ProjectRunRecords
     }
 }
 
+internal sealed record RunWithToolchain(
+    [property: JsonPropertyName("owner")] string Owner,
+    [property: JsonPropertyName("toolchain")] string Toolchain);
+
 /// <summary>The program Run with VB6 last made and started: its file name and the SHA-256 of its bytes.</summary>
 public sealed record LastRunExe(
     [property: JsonPropertyName("fileName")] string FileName,
-    [property: JsonPropertyName("hash")] string Hash);
+    [property: JsonPropertyName("hash")] string Hash)
+{
+    [JsonPropertyName("owner")]
+    public string? Owner { get; init; }
+
+    [JsonPropertyName("toolchain")]
+    public string? Toolchain { get; init; }
+}
