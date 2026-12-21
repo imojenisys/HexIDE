@@ -2027,7 +2027,8 @@ public partial class CodeEditorView : UserControl
     {
         var editable = (_splitOwner ?? this)._editableLines;
         mayChangeLineCount = editable?.LineCountMayChange == true;
-        return editable is { First.IsDeleted: false, Last.IsDeleted: false } lines
+        return _debugController is { State: DebugState.Paused, CurrentStop.EditableLines: not null }
+            && editable is { First.IsDeleted: false, Last.IsDeleted: false } lines
             && offset >= lines.First.Offset && offset + length <= lines.Last.Offset;
     }
 

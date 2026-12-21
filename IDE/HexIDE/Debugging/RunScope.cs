@@ -83,6 +83,7 @@ public sealed class RunScope : IRunScope
     private readonly Dictionary<DocumentIdentity, string> startingCode = [];
     private readonly Dictionary<DocumentIdentity, string> changed = [];
     private readonly Dictionary<DocumentIdentity, string> changedAtStop = [];
+    private string? editableModuleAtStop;
     private KeyValuePair<DocumentIdentity, string>[] offeredEdits = [];
     private readonly List<Action> unsubscribe = [];
     private bool active;
@@ -124,6 +125,8 @@ public sealed class RunScope : IRunScope
     internal void RememberStop(StoppedInfo stop)
     {
         changedAtStop.Clear();
+        // A refusal can clear the current range without leaving this stop or changing which module it can take.
+        editableModuleAtStop = stop.EditableLines is not null ? stop.Module : null;
         if (stop.TakesEditsOnResume)
             foreach (var entry in changed)
                 changedAtStop.Add(entry.Key, entry.Value);
@@ -134,7 +137,7 @@ public sealed class RunScope : IRunScope
         offeredEdits = changed.Where(entry => entry.Key.IsIn(project) &&
             (stop.TakesEditsOnResume
                 ? !changedAtStop.TryGetValue(entry.Key, out var before) || before != entry.Value
-                : stop.EditableLines is not null && entry.Key.IsNamed(stop.Module))).ToArray();
+                : editableModuleAtStop is { } module && entry.Key.IsNamed(module))).ToArray();
         return offeredEdits.Select(entry => entry.Key);
     }
 
@@ -162,6 +165,7 @@ public sealed class RunScope : IRunScope
         startingCode.Clear();
         changed.Clear();
         changedAtStop.Clear();
+        editableModuleAtStop = null;
         offeredEdits = [];
     }
 

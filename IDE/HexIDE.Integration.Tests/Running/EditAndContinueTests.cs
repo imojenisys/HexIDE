@@ -99,6 +99,41 @@ public class EditAndContinueTests
     }
 
     [AvaloniaTheory]
+    [InlineData("step into")]
+    [InlineData("step over")]
+    [InlineData("step out")]
+    [InlineData("run to cursor")]
+    public async Task An_accepted_resume_clears_the_runs_note_before_the_next_stop(string action)
+    {
+        await using var session = new Session();
+        session.Type("'");
+        session.Runner.CodeEditNote().Should().Contain("P.Module1");
+
+        session.Debugger.When(d => d.StepInto()).Do(_ => RunWithoutStopping());
+        session.Debugger.When(d => d.StepOver()).Do(_ => RunWithoutStopping());
+        session.Debugger.When(d => d.StepOut()).Do(_ => RunWithoutStopping());
+        session.Debugger.When(d => d.Continue()).Do(_ => RunWithoutStopping());
+
+        switch (action)
+        {
+            case "step into": session.Root.StepInto(); break;
+            case "step over": session.Root.StepOver(); break;
+            case "step out": session.Root.StepOut(); break;
+            case "run to cursor": session.Root.RunToCursor(); break;
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        session.Debugger.State.Should().Be(DebugState.Running);
+        session.Runner.CodeEditNote().Should().BeNull("the engine took the edit before the next stop");
+
+        void RunWithoutStopping()
+        {
+            session.Debugger.State.Returns(DebugState.Running);
+            session.Debugger.CurrentStop.Returns((StoppedInfo?)null);
+        }
+    }
+
+    [AvaloniaTheory]
     [InlineData("continue")]
     [InlineData("step into")]
     [InlineData("step over")]

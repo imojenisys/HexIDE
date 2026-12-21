@@ -7497,12 +7497,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     (ResumeRefusal Refusal, EditableLineRange? EditableLines)? IDebugFrame.CheckResume() => checkResume?.Invoke();
 
     internal async Task<ProcedureInfo> HaltOnDeferredCompileError(DeferredCompile deferred, int declarationLine,
-        Func<(bool Edited, ProcedureInfo? Fixed)> rebuild, Func<EditableLineRange?> editableLines)
+        Func<(ProcedureInfo? Fixed, string? RefusalReason)> rebuild, Func<EditableLineRange?> editableLines)
     {
         // Keep the same activation at the declaration so a retry cannot reevaluate the caller's arguments (#7204).
         ProcedureInfo? fixedProcedure = null;
+        var checkedResume = false;
         checkResume = () =>
         {
+            checkedResume = true;
             if (deferred.Fixed is { } alreadyFixed)
             {
                 fixedProcedure = alreadyFixed;
@@ -7510,14 +7512,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             var attempt = rebuild();
             fixedProcedure = attempt.Fixed;
-            return attempt.Edited && fixedProcedure is null
-                ? (new ResumeRefusal(deferred.Error.Message, currentModule.Name, declarationLine), editableLines())
+            return attempt.RefusalReason is { } reason
+                ? (new ResumeRefusal(reason, currentModule.Name, declarationLine), editableLines())
                 : null;
         };
         try
         {
-            while (CompileHaltsHere() && await HaltOnCompileError(deferred.Error, declarationLine, editableLines()))
+            while (CompileHaltsHere())
             {
+                checkedResume = false;
+                if (!await HaltOnCompileError(deferred.Error, declarationLine, editableLines()))
+                    break;
+                // A host's own gate can resume without consulting the frame.
+                if (!checkedResume)
+                    fixedProcedure = deferred.Fixed ?? rebuild().Fixed;
                 if (fixedProcedure is not null)
                     return fixedProcedure;
             }

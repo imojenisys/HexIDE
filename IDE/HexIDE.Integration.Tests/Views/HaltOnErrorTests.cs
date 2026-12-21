@@ -653,8 +653,10 @@ public class HaltOnErrorTests
         run.Failed.Should().BeEmpty();
     }
 
-    [AvaloniaFact]
-    public async Task Deleting_the_bad_line_in_the_code_window_fixes_the_paused_call()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_code_window_allows_a_deferred_fix_and_prompts_for_an_edit_during_step_out(bool stepOut)
     {
         using var run = StartBadArg();
         await TickFromTimer(run);
@@ -686,17 +688,55 @@ public class HaltOnErrorTests
             windowManager.ReceivedCalls().Should().NotContain(call =>
                 call.GetMethodInfo().Name == nameof(IWindowManager.TaskModalMessageBox));
             module.Code.Should().NotContain("End If");
-            run.Controller.Continue();
+            if (stepOut)
+            {
+                run.Runner.StepOutProject();
+                run.Controller.State.Should().Be(DebugState.Running);
+                run.Controller.CurrentStop.Should().BeNull();
+                editor.CaretOffset = vm.Document.Text.IndexOf("Debug.Print \"after\"", StringComparison.Ordinal);
+                editor.TextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "'" });
+                await windowManager.Received(1).TaskModalMessageBox(Arg.Any<string>(), Arg.Any<string?>(),
+                    MessageBoxButtons.OkCancel, Arg.Any<MessageBoxIcon>(), Arg.Any<Window?>());
+            }
+            else
+            {
+                run.Controller.Continue();
+            }
             Pump();
 
             run.Halts.Should().ContainSingle();
-            run.Printed.Should().Equal("arg x", "in bad x", "after", "tick after");
+            run.Printed.Should().Equal(stepOut ? ["arg x", "in bad x", "after"] : ["arg x", "in bad x", "after", "tick after"]);
             run.Failed.Should().BeEmpty();
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task An_accepted_fix_clears_the_runs_note_after_a_refusal_cleared_the_range()
+    {
+        using var run = StartBadArg();
+        await TickFromTimer(run);
+        run.Answer(debug: true);
+        var module = run.Project.Modules.Single();
+        var original = module.Code;
+        module.UpdateCode(original.Replace("Side = v", "Side = \"changed\""));
+        run.Runner.ContinueProject();
+        Pump();
+
+        run.Refusals.Should().ContainSingle();
+        run.Controller.State.Should().Be(DebugState.Paused);
+        run.Controller.CurrentStop!.Value.EditableLines.Should().BeNull();
+        run.Runner.CodeEditNote().Should().Contain("P.Helpers");
+
+        module.UpdateCode(original.Replace("    End If", ""));
+        run.Runner.ContinueProject();
+        Pump();
+
+        run.Printed.Should().Equal("arg x", "in bad x", "after", "tick after");
+        run.Runner.CodeEditNote().Should().BeNull("the interpreter took the corrected module");
     }
 
     [AvaloniaFact]
@@ -729,7 +769,8 @@ public class HaltOnErrorTests
         Pump();
 
         run.Halts.Should().ContainSingle();
-        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
+        run.Refusals.Should().ContainSingle().Which.Reason.Should()
+            .Be("The edit changes text or line positions outside the deferred procedure's body.");
         run.Printed.Should().Equal("arg x");
     }
 
@@ -778,7 +819,8 @@ public class HaltOnErrorTests
         Pump();
 
         run.Halts.Should().ContainSingle();
-        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
+        run.Refusals.Should().ContainSingle().Which.Reason.Should()
+            .Be("The edit changes text or line positions outside the deferred procedure's body.");
         run.Printed.Should().Equal("arg x");
     }
 
@@ -935,7 +977,8 @@ public class HaltOnErrorTests
         Pump();
 
         run.Halts.Should().ContainSingle();
-        run.Refusals.Should().ContainSingle().Which.Reason.ReplaceLineEndings("\n").Should().Be(StrayEndIf);
+        run.Refusals.Should().ContainSingle().Which.Reason.Should()
+            .Be("The edited body no longer belongs to a single deferred procedure.");
         run.Printed.Should().Equal("arg x");
     }
 

@@ -312,6 +312,14 @@ public partial class ProjectRunnerService : IProjectRunnerService
                 PushBreakpoints(document);
     }
 
+    private void ResumeInBox(Action resume)
+    {
+        PrepareResume();
+        resume();
+        if (debugController.State != DebugState.Paused)
+            runScope.FinishResume(applied: true);
+    }
+
     private void ApplyBreakpoints(ProjectDefinition project)
     {
         // Full resync from the store (a document cleared since the last run must not keep a stale controller set —
@@ -609,10 +617,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (!IsRunning)
             RunStartupProject(stepInto: true);
         else if (debugController.State == DebugState.Paused)
-        {
-            PrepareResume();
-            debugController.StepInto();
-        }
+            ResumeInBox(debugController.StepInto);
         else
             debugController.Pause();
     }
@@ -625,10 +630,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (!IsRunning)
             RunStartupProject(stepInto: true);
         else if (debugController.State == DebugState.Paused)
-        {
-            PrepareResume();
-            debugController.StepOver();
-        }
+            ResumeInBox(debugController.StepOver);
         else
             debugController.Pause();
     }
@@ -641,10 +643,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (!IsRunning)
             RunStartupProject(stepInto: true);
         else if (debugController.State == DebugState.Paused)
-        {
-            PrepareResume();
-            debugController.StepOut();
-        }
+            ResumeInBox(debugController.StepOut);
         else
             debugController.Pause();
     }
@@ -676,9 +675,11 @@ public partial class ProjectRunnerService : IProjectRunnerService
         }
         else if (debugController.State == DebugState.Paused)
         {
-            PrepareResume();
-            debugController.RunToCursor(document.Name, line);
-            debugController.Continue();
+            ResumeInBox(() =>
+            {
+                debugController.RunToCursor(document.Name, line);
+                debugController.Continue();
+            });
         }
         else
         {

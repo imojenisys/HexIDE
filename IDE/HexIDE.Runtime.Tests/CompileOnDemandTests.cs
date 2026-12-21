@@ -413,9 +413,10 @@ public class CompileOnDemandTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("ByVal v As Long", "ByVal v As Integer")]
-    [InlineData("Attribute Bad.VB_Description = \"kept\"", "Attribute Bad.VB_Description = \"changed\"")]
-    public async Task A_fix_must_keep_its_continued_header_and_member_attributes(string before, string after)
+    [InlineData("ByVal v As Long", "ByVal v As Integer", "The edit changes text or line positions outside the deferred procedure's body.")]
+    [InlineData("Attribute Bad.VB_Description = \"kept\"", "Attribute Bad.VB_Description = \"changed\"",
+        "The edit changes an attribute of the deferred procedure.")]
+    public async Task A_fix_must_keep_its_continued_header_and_member_attributes(string before, string after, string reason)
     {
         const string source = """
             Sub Main()
@@ -428,7 +429,8 @@ public class CompileOnDemandTests : BaseVBTestFixture
             End Sub
             """;
         var edit = source.Replace(before, after).Replace("End If", "");
-        await ResumeWithEdit(Build(source), "Module1", source, edit, nextError: ("End If without block If", 7));
+        await ResumeWithEdit(Build(source), "Module1", source, edit, nextError: ("End If without block If", 7),
+            refusalReason: reason);
         AssertDebugLog([]);
     }
 
@@ -456,12 +458,82 @@ public class CompileOnDemandTests : BaseVBTestFixture
             """;
         var edit = source.Replace("Changed = False", "Changed = True").Replace("    End If", "");
         await ResumeWithEdit(Build(source), "Module1", source, edit, nextError: ("End If without block If", 7),
+            refusalReason: "The edit changes which code is active outside the deferred procedure's body.",
             checkStops: (first, next) =>
             {
                 first.EditableLines.Should().Be(new EditableLineRange(6, 7, false));
                 next?.EditableLines.Should().Be(first.EditableLines);
             });
         AssertDebugLog([]);
+    }
+
+    [Fact]
+    public async Task A_host_debug_gate_can_resume_a_fixed_deferred_procedure()
+    {
+        var source = BrokenSibling;
+        var gate = Substitute.For<IDebugGate>();
+        gate.CompileHaltHost.Returns((Func<VBCompileErrorException, Task<bool>>)(_ => Task.FromResult(true)));
+        var halts = 0;
+        gate.HaltOnCompileErrorAsync(Arg.Any<VBCompileErrorException>(), 8, "Module1", Arg.Any<IDebugFrame>(),
+            Arg.Any<EditableLineRange?>()).Returns(_ =>
+        {
+            source = BrokenSibling.Replace("End If", "");
+            return new ValueTask<bool>(++halts == 1);
+        });
+        var vb = Build(source);
+        vb.ModuleText = _ => source;
+        vb.DebugController = gate;
+
+        await vb.RunStartupSubMain().Guarded();
+
+        halts.Should().Be(1);
+        AssertDebugLog(["good", "bad"]);
+    }
+
+    [Fact]
+    public async Task Undoing_a_refused_fix_restores_the_original_compile_error()
+    {
+        var source = BrokenSibling;
+        var errors = new List<VBCompileErrorException>();
+        var secondDialog = new TaskCompletionSource<VBCompileErrorException>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refusals = new List<ResumeRefusal>();
+        var debugger = new DebugController
+        {
+            CompileHaltHost = error =>
+            {
+                errors.Add(error);
+                if (errors.Count == 2)
+                    secondDialog.TrySetResult(error);
+                return Task.FromResult(true);
+            },
+        };
+        debugger.Stopped += _ => firstStop.TrySetResult();
+        debugger.ResumeRefused += refusals.Add;
+        var vb = Build(source);
+        vb.ModuleText = _ => source;
+        vb.DebugController = debugger;
+        var run = vb.RunStartupSubMain();
+        try
+        {
+            await firstStop.Task.Guarded();
+            source = BrokenSibling.Replace("End If", "Loop");
+            debugger.Continue();
+            refusals.Should().ContainSingle().Which.Reason.Should().Contain("Loop without Do");
+
+            source = BrokenSibling;
+            debugger.Continue();
+
+            var afterUndo = await secondDialog.Task.Guarded();
+            afterUndo.Message.Should().Contain("End If without block If");
+            afterUndo.Should().BeSameAs(errors[0]);
+        }
+        finally
+        {
+            debugger.Stop();
+            try { await run.Guarded(); }
+            catch (StopExecutionSignal) { }
+        }
     }
 
     [Fact]
@@ -552,6 +624,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
         lines[changedLine - 1] += " ' x";
         await ResumeWithEdit(Build(source), "Module1", source, string.Join("\n", lines),
             nextError: accepted ? null : ("End If without block If", errorIsFirst ? 6 : 7),
+            refusalReason: accepted ? null : "The edit changes text or line positions outside the deferred procedure's body.",
             checkStops: (first, next) =>
             {
                 first.EditableLines.Should().Be(new EditableLineRange(6, 7, true));
@@ -640,7 +713,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
 
     private static async Task ResumeWithEdit(BasicInterpreter vb, string module, string source, string edit,
         (string Message, int Line)? nextError = null, Func<Func<Task>, Task>? afterRun = null, bool hosted = true,
-        Action<StoppedInfo, StoppedInfo?>? checkStops = null)
+        Action<StoppedInfo, StoppedInfo?>? checkStops = null, string? refusalReason = null)
     {
         var originalSource = source;
         var errors = new List<VBCompileErrorException>();
@@ -685,7 +758,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
                 result.Should().BeSameAs(refusal.Task, "the failed rebuild must report a refusal without a second stop");
                 errors.Should().ContainSingle("only the original compile error opens a dialog");
                 var replied = await refusal.Task;
-                replied.Reason.ReplaceLineEndings("\n").Should().Be($"Compile error:\n\n{expected.Message}");
+                replied.Reason.ReplaceLineEndings("\n").Should().Be(refusalReason ?? $"Compile error:\n\n{expected.Message}");
                 replied.Module.Should().Be(module);
                 replied.Line.Should().Be(stopped.Line);
                 debugger.State.Should().Be(DebugState.Paused);
