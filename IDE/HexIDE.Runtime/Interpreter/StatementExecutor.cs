@@ -5647,6 +5647,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return null;
     }
 
+    private string? ControlArrayElementView(VB6Parser.AsTypeClauseContext? clause)
+    {
+        if (clause?.type()?.complexType() is not { } elementType)
+            return null;
+        var typeName = elementType.GetText();
+        var (qualifier, name) = SplitTypeName(typeName);
+        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
+            && ControlObjectType.IsIntrinsic(name))
+            return name;
+        return interpreter.ControlClassFor(typeName);
+    }
+
     private Vb6Value.ValueType ExtractArrayType(VB6Parser.AsTypeClauseContext clause, out string? enumName)
     {
         enumName = ArrayEnumName(clause);
@@ -5776,7 +5788,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     result = bounds is null ? new Vb6Value(type) : new Vb6Value(type, bounds);
                 var array = (VBArray)result.Value!;
                 array.DeclaredClass = objectClass;
-                array.DeclaredControlView = previousArray?.DeclaredControlView;
+                array.DeclaredControlView = asClause is null
+                    ? previousArray?.DeclaredControlView : ControlArrayElementView(asClause);
                 array.DeclaredEnum = asClause is null ? previousArray?.DeclaredEnum : enumName;
                 array.AutoNew = autoNewClass is not null
                     ? new AutoNew(autoNewClass, variableName) : (value.Value as VBArray)?.AutoNew;
@@ -6132,14 +6145,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         : ExtractType(asType, isArray, interpreter.VbaBitness);
                     value = dimensions != null ? new Vb6Value(type, dimensions) : new Vb6Value(type);
                     if (dimensions != null && value.Value is VBArray fixedArr) fixedArr.IsDynamic = false;   // `Dim a(N)` = fixed
-                    if (value.Value is VBArray controls && asType?.type()?.complexType() is { } elementName)
-                    {
-                        var (qualifier, name) = SplitTypeName(elementName.GetText());
-                        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-                            && (name.Equals("Label", StringComparison.OrdinalIgnoreCase)
-                                || name.Equals("TextBox", StringComparison.OrdinalIgnoreCase)))
-                            controls.DeclaredControlView = name;
-                    }
+                    if (value.Value is VBArray controls)
+                        controls.DeclaredControlView = ControlArrayElementView(asType);
                 }
 
                 int? fixedWidth = null;

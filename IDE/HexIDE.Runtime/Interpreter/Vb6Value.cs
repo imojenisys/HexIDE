@@ -587,7 +587,8 @@ public class VBArray
     public Vb6Value.ValueType? ElementType => elementType;
 
     internal string? DeclaredClass { get; set; }
-    // #7539 measures the read view of Label and TextBox arrays. Their store rules keep their existing scope.
+    // #7539 measures arrays of Label, TextBox and ComboBox and gives the read rule for every control class.
+    // Their store rules keep their existing scope.
     internal string? DeclaredControlView { get; set; }
     internal string? DeclaredEnum { get; set; }
     internal UdtTypeDef? ElementRecordType { get; set; }

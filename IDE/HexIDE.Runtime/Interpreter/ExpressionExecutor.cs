@@ -2072,7 +2072,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             if (dollar)
                 throw new NotImplementedException($"{name}$ on a form's Controls is not implemented (#742)");
-            return heldControls.Item(await EvaluateCallArgs(argsCtx));
+            return heldControls.ReadItem(await EvaluateCallArgs(argsCtx));
         }
         // Forms held in a variable, `o(0)` (#2496).
         if (named && maybeGroup.Value is VbForms heldForms)
@@ -2237,7 +2237,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 $"{obj.ClassName}.{name}(...) is not implemented: only a control array is indexed through its object (#1435)");
         if (indexes.Count != 1)
             throw new VBRunTimeException(ctx, VBStandardError.SubscriptOutOfRange);
-        return ReadControlArrayElement(group, indexes[0], ctx);
+        var element = ReadControlArrayElement(group, indexes[0], ctx);
+        // Indexing a named control array through As Form is late-bound too (#7539).
+        return obj.ClassDef.Kind == InterpreterModuleKind.Form
+            && string.Equals(receiver.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase)
+            ? element.AsVariant() : element;
     }
 
     internal static bool IsEarlyBoundTextBoxField(Vb6Value receiver, Vb6Value field) =>
@@ -2466,7 +2470,6 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // `Dim vo`, and 6 through `Dim o As Foo`; `With vo: .P` is the same).
             // An As Object reference also gives a Variant (oracle PR #7561).
             // As Control variables and array elements have the same read semantics (#7539).
-            // The As Control view from a UDT field alone keeps the existing behaviour.
             var lateBound = IsLateBoundMemberRead(current);
             current = await ResolveMemberIndexed(current, members[i], ctx);
             if (lateBound)
@@ -2710,7 +2713,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
         : array.DeclaredControlView is { } controlClass ? element.AsVariantSubtype().ViewedAs(controlClass)
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is null ? element.ViewedAs("Object")
-        : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot(array.DeclaredClass)
+        : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(array.DeclaredClass, "VB.Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot("Control")
+        : type == Vb6Value.ValueType.Object && array.DeclaredClass is { } declaredClass
+            && !IsCollectionType(declaredClass) ? element.AsVariantSubtype()
         : element;
 
     // Read a UDT field chain (`e.City`, `e.Address.City`) — navigate owned bags, returning the final field's

@@ -101,12 +101,17 @@ public sealed class VbUdt
             : value;
         if (objectFields.TryGetValue(field, out var declaredClass))
         {
-            // A project class field reads early-bound even after Set from a Variant (#7539).
-            if (BuiltinObjectFields?.Contains(field) != true
-                && !declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase)
-                && !ExpressionExecutor.IsCollectionType(declaredClass))
-                value = value.AsVariantSubtype();
-            value = value.ViewedAs(declaredClass);
+            // A class-typed field reads early-bound even after Set from a Variant (#7539).
+            if (declaredClass.Equals("Control", StringComparison.OrdinalIgnoreCase))
+                value = value.ViewedFromSlot(declaredClass);
+            else
+            {
+                if ((BuiltinObjectFields?.Contains(field) != true || ControlObjectType.IsIntrinsic(declaredClass))
+                    && !declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase)
+                    && !ExpressionExecutor.IsCollectionType(declaredClass))
+                    value = value.AsVariantSubtype();
+                value = value.ViewedAs(declaredClass);
+            }
         }
         return true;
     }

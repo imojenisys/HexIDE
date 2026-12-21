@@ -599,11 +599,12 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
     `Tag` stores a String since [#7539](https://github.com/hexide-io/HexIDE/issues/7539). Early-bound `Tag` and
     other bound String properties keep their declared type in `Select Case`, including TextBox `Text` and
     `SelText`, and ComboBox and ListBox `Text` and `List(i)`. Reads through `As Object`, `As Variant`,
-    `As Control`, a form's `Controls(name)` or its `For Each` variable declared `As Control` or `As Variant`,
-    and a named control reached through `As Form` yield Variants. So do reads through a UDT field declared
-    `As Object` or `As Variant`, an array element declared `As Object`, `As Variant` or `As Control`
-    (including `As Control` array fields), and `CallByName` with `VbGet`. Class-typed UDT fields and
-    elements of Label and TextBox arrays retain early binding when filled from a late-bound source
+    `As Control`, a form's `Controls(name)` or `Controls.Item(name)` (including when held `As Object`),
+    its `For Each` variable declared `As Control` or `As Variant`, and a named or indexed control
+    reached through `As Form` yield Variants. So do reads through a UDT field or array element
+    declared `As Object`, `As Variant` or `As Control`, and `CallByName` with `VbGet`. A variable,
+    UDT field or array element declared as a specific class retains early binding when filled from
+    a late-bound source. This includes array fields and arrays declared by `Dim` or `ReDim`
     ([#7539 measurements](https://github.com/hexide-io/HexIDE/issues/7539),
     [#7564](https://github.com/hexide-io/HexIDE/issues/7564), [oracle PR #7561](https://github.com/hexide-io/HexIDE/pull/7561)). Hex/octal String widths and
     a trailing `&` now follow the measured conversions (#788). Positions are whole twips, in the container's ScaleMode, since #933 (#791). A colour read in code is the Long, since #789. Detail

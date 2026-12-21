@@ -676,6 +676,132 @@ public class PropertyAssignmentTests
         actual.Should().Equal(error, type);
     }
 
+    // #7539, round 6: vb6.exe SP6, native and p-code, 2026-12-21 at 16:03Z.
+    [AvaloniaTheory]
+    [InlineData("P")]
+    [InlineData("N")]
+    public async Task A_class_array_element_in_a_UDT_reads_early_bound_after_Set_from_a_Variant(string member)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim ha As HolderArr, ov As Variant, answer
+            Set ov = New Class1
+            ov.N = 5
+            Set ha.cls(0) = ov
+            On Error Resume Next
+            answer = ha.cls(0).{member} * 7000
+            If Err.Number = 0 Then
+                Debug.Print TypeName(answer) & "=" & CStr(answer)
+            Else
+                Debug.Print CStr(Err.Number)
+            End If
+            """, withClass: true, declarations: """
+            Private Type HolderArr
+                cls(0) As Class1
+            End Type
+            """);
+
+        actual.Should().Equal("6");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dim ha As HolderArr", "ha.lab(0)", "Form1.Label1.Tag = \"10\"", "Label1", "ha.lab(0).Tag")]
+    [InlineData("ReDim rl(0) As Label", "rl(0)", "Form1.Label1.Tag = \"10\"", "Label1", "rl(0).Tag")]
+    [InlineData("Dim acb(0) As ComboBox", "acb(0)", "Form1.Combo1.AddItem \"10\"", "Combo1", "acb(0).List(0)")]
+    public async Task A_specific_control_slot_reads_early_bound_after_Set_from_Controls(
+        string declaration, string slot, string setup, string control, string member)
+    {
+        var actual = await RunBindingProbe($"""
+            {declaration}
+            Dim v
+            v = 9
+            {setup}
+            Set {slot} = Form1.Controls("{control}")
+            Debug.Print CStr({member} < v)
+            {PrintCaseResult(member, "Is > 9")}
+            """, declarations: """
+            Private Type HolderArr
+                lab(0) As Label
+            End Type
+            """);
+
+        actual.Should().Equal("True", "False");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ht.tb")]
+    [InlineData("ht.tb.Text")]
+    public async Task A_TextBox_field_compares_as_its_declared_type(string member)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim ht As HolderTb, answer As Boolean
+            Form1.Text1.Text = "T1"
+            Set ht.tb = Form1.Controls("Text1")
+            On Error Resume Next
+            {PrintComparison(member, "= 2")}
+            """, declarations: """
+            Private Type HolderTb
+                tb As TextBox
+            End Type
+            """);
+
+        actual.Should().Equal("13");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1.Controls.Item(\"Label1\").Tag", "", false)]
+    [InlineData("Controls.Item(\"Label1\").Tag", "", true)]
+    [InlineData("Me.Controls.Item(\"Label1\").Tag", "", true)]
+    [InlineData("co(\"Label1\").Tag", "Dim co As Object\nSet co = Form1.Controls", false)]
+    [InlineData("co.Item(\"Label1\").Tag", "Dim co As Object\nSet co = Form1.Controls", false)]
+    public async Task Controls_lookup_reads_late_bound(string member, string setup, bool inForm)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim v
+            v = 9
+            {(inForm ? "Label1" : "Form1.Label1")}.Tag = "10"
+            {setup}
+            Debug.Print CStr({member} < v)
+            {PrintCaseResult(member, "Is > 9")}
+            """, inForm);
+
+        actual.Should().Equal("False", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Label1")]
+    [InlineData("Label2(0)")]
+    public async Task A_named_control_reached_through_As_Form_reads_late_bound(string control)
+    {
+        var member = $"fm.{control}.Tag";
+        var actual = await RunBindingProbe($"""
+            Dim fm As Form, v
+            Form1.{control}.Tag = "10"
+            v = 9
+            Set fm = Form1
+            Debug.Print CStr({member} < v)
+            {PrintCaseResult(member, "Is > 9")}
+            """);
+
+        actual.Should().Equal("False", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("P")]
+    [InlineData("N")]
+    public async Task CallByName_VbGet_returns_a_Variant_Integer(string member)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim typed As Class1, answer
+            Set typed = New Class1
+            typed.N = 5
+            answer = CallByName(typed, "{member}", VbGet) * 7000
+            Debug.Print TypeName(answer) & "=" & CStr(answer)
+            Debug.Print TypeName(CallByName(typed, "{member}", VbGet))
+            """, withClass: true);
+
+        actual.Should().Equal("Long=35000", "Integer");
+    }
+
     private static string PrintCaseResult(string selector, string condition) => $"""
         Select Case {selector}
             Case {condition}
