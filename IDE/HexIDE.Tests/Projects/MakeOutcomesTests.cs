@@ -222,6 +222,16 @@ public class MakeOutcomesTests : IDisposable
         reply.Should().Be(MakeReply.AtPicker);
     }
 
+    [Fact]
+    public async Task A_Make_still_checking_the_project_reports_where_it_waits()
+    {
+        var make = new MakeOutcomes.Make(1);
+        var reply = await MakeReply.AwaitAsync(make, TestContext.Current.CancellationToken, TimeSpan.Zero);
+
+        reply.Should().Be("Make hasn't finished after 0 s, and is still checking the project. "
+                          + "A message box it opens appears in dump_visual_tree.");
+    }
+
     [Vb6Format]
     [Fact]
     public async Task Each_Make_is_numbered_so_a_caller_can_tell_its_own_from_an_earlier_one()

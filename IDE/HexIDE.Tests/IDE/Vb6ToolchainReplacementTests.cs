@@ -2,10 +2,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
+using HexIDE.Desktop.Server;
 using HexIDE.Events;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Lsp;
+using HexIDE.Projects;
 using HexIDE.Runtime.Making;
 using HexIDE.Sidecar;
 using HexIDE.Tests.Projects;
@@ -190,6 +192,109 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         File.ReadAllText(ExePath).Should().NotBe("original");
         File.Exists(SidecarPath).Should().BeFalse();
         records.LastRunExe(project.AbsolutePath!).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(MessageBoxResult.No)]
+    [InlineData(MessageBoxResult.Yes)]
+    public async Task Make_reports_the_replace_question_and_its_answer(MessageBoxResult decision)
+    {
+        File.WriteAllText(ExePath, "original");
+        var answer = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        windows.MessageBox(Arg.Any<string>(), buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Warning,
+            layout: MessageBoxLayout.SecondButtonDefault).Returns(answer.Task);
+        var before = MakeOutcomes.Started;
+        var building = build.MakeWithVb6Async(project);
+        var make = MakeOutcomes.Latest;
+        try
+        {
+            MakeOutcomes.Started.Should().Be(before + 1, "Make is recorded before waiting at the replace question");
+            make!.Current.Should().Be(MakeOutcomes.Stage.Asking);
+            make.Replacing.Should().Be(ExePath);
+            make.Ended.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            answer.SetResult(decision);
+            await building;
+        }
+
+        var outcome = await make!.Ended.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        outcome.BoxOpen.Should().BeFalse();
+        if (decision == MessageBoxResult.Yes)
+        {
+            outcome.Replaced.Should().BeTrue();
+            outcome.ProgramPath.Should().Be(ExePath);
+            MakeReply.Describe(outcome).Should().Contain("writing over the file that was there");
+        }
+        else
+        {
+            outcome.WhyNot.Should().Be($"replacing {ExePath} was declined");
+            build.Builds.Should().Be(0);
+            File.ReadAllText(ExePath).Should().Be("original");
+        }
+    }
+
+    [Theory]
+    [InlineData("failed", "the toolchain reported a build failure")]
+    [InlineData("timed out", "the build ran too long and was stopped")]
+    [InlineData("threw", "the build threw an exception")]
+    public async Task Make_reports_the_build_failure_before_waiting_for_its_box(string failure, string reason)
+    {
+        build.ExitCode = 1;
+        build.Timeout = failure == "timed out";
+        if (failure == "threw")
+            build.DuringBuild = _ => throw new InvalidOperationException("compiler crashed");
+        var answer = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        windows.MessageBox(Arg.Any<string>(), "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok,
+            MessageBoxIcon.Error).Returns(answer.Task);
+        var before = MakeOutcomes.Started;
+        var building = build.MakeWithVb6Async(project);
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            MakeOutcomes.Started.Should().Be(before + 1);
+            var make = MakeOutcomes.Latest!;
+            var outcome = await make.Ended.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            outcome.WhyNot.Should().Be(reason);
+            outcome.BoxOpen.Should().BeTrue();
+            outcome.ProgramPath.Should().BeNull();
+            building.IsCompleted.Should().BeFalse("the failure box still needs an answer");
+        }
+        finally
+        {
+            answer.SetResult(MessageBoxResult.Ok);
+            (await building).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task Run_with_VB6_builds_and_starts_without_beginning_a_Make()
+    {
+        var before = MakeOutcomes.Started;
+
+        await build.RunWithVb6Async(project);
+
+        build.Builds.Should().Be(1);
+        build.Starts.Should().Be(1);
+        MakeOutcomes.Started.Should().Be(before);
+    }
+
+    [Fact]
+    public async Task Make_reports_a_throw_while_preparing_to_build()
+    {
+        events.When(bus => bus.Publish(Arg.Any<ApplyAllUnsavedChangesEvent>()))
+            .Do(_ => throw new IOException("could not flush changes"));
+        var before = MakeOutcomes.Started;
+
+        var make = () => build.MakeWithVb6Async(project);
+        await make.Should().ThrowAsync<IOException>();
+
+        MakeOutcomes.Started.Should().Be(before + 1);
+        var outcome = await MakeOutcomes.Latest!.Ended.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        outcome.WhyNot.Should().Be("the build threw an exception while preparing or reporting the result");
+        outcome.BoxOpen.Should().BeFalse();
+        build.Builds.Should().Be(0);
     }
 
     [Fact]

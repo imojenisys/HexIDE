@@ -119,6 +119,25 @@ public sealed class NetworkOutputFolderTests : IDisposable
         File.Exists(ProfileStore).Should().BeFalse("a No isn't kept");
     }
 
+    [Fact]
+    public async Task Make_reports_a_No_when_it_cannot_establish_the_output_folder_is_local()
+    {
+        var folder = Path.Join(Folder, "out");
+        var project = Project(folder);
+        var read = HexIDE.IO.LocalPath.Attributes;
+        HexIDE.IO.LocalPath.Attributes = path => path == folder ? throw new IOException("cannot read folder") : read(path);
+        var before = MakeOutcomes.Started;
+
+        (await Toolchain().MakeWithVb6Async(project)).Should().BeFalse();
+
+        asked.Should().ContainSingle().Which.Should().StartWith(MakeQuestion);
+        touched.Should().BeEmpty();
+        MakeOutcomes.Started.Should().Be(before + 1);
+        var outcome = await MakeOutcomes.Latest!.Ended.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        outcome.WhyNot.Should().Be("permission to make the program in the output folder was declined");
+        outcome.BoxOpen.Should().BeFalse();
+    }
+
     // A Yes makes the program there, and is remembered for that project and folder in the profile, across sessions.
     [WindowsOnlyFact]
     public async Task A_Yes_to_Make_is_remembered_in_the_profile_for_that_project_and_folder()

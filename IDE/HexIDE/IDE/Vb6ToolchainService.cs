@@ -80,10 +80,27 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
     private async Task<Built?> BuildAsync(ProjectDefinition project, bool forRun, IProjectToolchain? selected = null)
     {
+        // The menu command can return at the first await, when automation looks for the Make it started (#7550).
+        var make = forRun ? null : MakeOutcomes.Begin();
+        try
+        {
+            return await BuildCoreAsync(project, forRun, selected, make);
+        }
+        catch (Exception) when (make is { Ended.IsCompleted: false })
+        {
+            make.NotMade("the build threw an exception while preparing or reporting the result", false);
+            throw;
+        }
+    }
+
+    private async Task<Built?> BuildCoreAsync(ProjectDefinition project, bool forRun, IProjectToolchain? selected,
+        MakeOutcomes.Make? make)
+    {
         // Found once, so the toolchain whose declaration decides the trust question below is the one that builds.
         if (makers.For(project) is not { } maker
             || (selected ?? toolchains.StartingToolchainFor(project)) is not { } toolchain)
         {
+            make?.NotMade("no toolchain could be used to build this project", true);
             await windowManager.MessageBox(
                 _localization.GetString("Str.Vb6Toolchain.Vb6NotFound"),
                 _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Error);
@@ -95,6 +112,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
         if (project.AbsolutePath is not { } projectFile)
         {
+            make?.NotMade("the project has not been saved", true);
             await windowManager.MessageBox(
                 _localization.GetString("Str.Vb6Toolchain.ProjectNotSaved"),
                 _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
@@ -106,7 +124,10 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // there is remembered, so this asks again only about a file that arrived since.
         if (ProjectToolchains.RunsCode(toolchain)
             && trust.Unapproved(project) is { Count: > 0 } files && !await trust.AskAsync(project.Name, files))
+        {
+            make?.NotMade("permission to build code from outside this computer was declined", false);
             return null;
+        }
 
         // The program's name comes from the project. VB6 writes it where a path there points when it builds in place, and
         // the build would move it there, and Start with VB6 would start it there, so one that isn't a plain file name is
@@ -116,6 +137,8 @@ public class Vb6ToolchainService : IVb6ToolchainService
         {
             if (maker.RefusedProgramName(project) is { } refused)
             {
+                make?.NotMade($"{refused.Field} is '{refused.Value}', which is not a file name and could put the program outside its folder",
+                    true);
                 await windowManager.MessageBox(
                     string.Format(_localization.GetString("Str.Naming.Msg.NotAFileName"), project.Name, refused.Field, refused.Value),
                     _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
@@ -125,7 +148,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
         catch (Exception ex)
         {
-            await ReportThrownAsync(ex, project);
+            await ReportThrownAsync(ex, project, make);
             return null;
         }
 
@@ -133,15 +156,22 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // starting the program from there, is asked about before anything touches it (#5930). Run asks once, for both.
         if (!await networkOutput.MayUseAsync(windowManager, _localization, project, exePath,
                 forRun ? NetworkOutputUse.Run : NetworkOutputUse.Make))
+        {
+            make?.NotMade("permission to make the program in the output folder was declined", false);
             return null;
+        }
 
         if (FileExists(exePath) && !(forRun && IsLastRunExe(project, exePath)))
         {
+            make?.Asking(exePath);
             if (await windowManager.MessageBox(
                     string.Format(_localization.GetString("Str.FilePicker.ReplaceExisting"), Path.GetFileName(exePath)),
                     buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Warning,
                     layout: MessageBoxLayout.SecondButtonDefault) != MessageBoxResult.Yes)
+            {
+                make?.NotMade($"replacing {exePath} was declined", false);
                 return null;
+            }
         }
 
         // Flush any pending in-memory changes to disk.
@@ -155,12 +185,13 @@ public class Vb6ToolchainService : IVb6ToolchainService
         ToolchainResult? outcome;
         try
         {
+            make?.Reached(MakeOutcomes.Stage.Writing);
             outcome = await toolchain.BuildAsync(new ToolchainBuildRequest(project, projectFile, exePath, null, path => recovery = path));
         }
         catch (Exception ex)
         {
             await lspClient.ClearDiagnosticsFromAsync(DiagnosticOwner.Vb6Compiler);
-            await ReportThrownAsync(ex, project);
+            await ReportThrownAsync(ex, project, make);
             // A build that threw after VB6 began writing in place has kept the program it replaced, so the user is told
             // where, as after a failed build.
             await ReportRecoveryAsync();
@@ -181,6 +212,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         if (outcome is null)
         {
             Log.Warning("Vb6ToolchainService: the VB6 build of {Project} ran too long and was stopped", project.Name);
+            make?.NotMade("the build ran too long and was stopped", true);
             await windowManager.MessageBox(
                 _localization.GetString("Str.Vb6Toolchain.CompilationTimedOut"),
                 _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Error);
@@ -198,8 +230,12 @@ public class Vb6ToolchainService : IVb6ToolchainService
             foreach (var (uri, diags) in byUri)
                 await lspClient.InjectDiagnosticsAsync(uri, diags, DiagnosticOwner.Vb6Compiler);
 
+            var showBuildOutput = byUri.Count == 0;
+            make?.NotMade(showBuildOutput
+                ? "the toolchain reported a build failure"
+                : "the toolchain reported a build failure. See the build diagnostics in the editor", showBuildOutput || recovery is not null);
             // If we couldn't parse any structured errors, surface the raw output.
-            if (byUri.Count == 0)
+            if (showBuildOutput)
             {
                 var msg = string.IsNullOrWhiteSpace(outcome.Output)
                     ? _localization.GetString("Str.Vb6Toolchain.CompilationFailedNoOutput")
@@ -207,6 +243,8 @@ public class Vb6ToolchainService : IVb6ToolchainService
                 await windowManager.MessageBox(msg, _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Error);
             }
         }
+        else
+            make?.Made(exePath, projectFile, before.Existed, inPlace: true);
 
         await ReportRecoveryAsync();
         return outcome.Succeeded ? new Built(exePath, before) : null;
@@ -218,6 +256,13 @@ public class Vb6ToolchainService : IVb6ToolchainService
                     string.Format(_localization.GetString("Str.Vb6Toolchain.PreviousOutputKept"), exePath, recovery),
                     _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
         }
+    }
+
+    private Task<bool> ReportThrownAsync(Exception ex, ProjectDefinition project, MakeOutcomes.Make? make)
+    {
+        if (make is { Ended.IsCompleted: false })
+            make.NotMade("the build threw an exception", true);
+        return ReportThrownAsync(ex, project);
     }
 
     // A maker that throws is a failed build: the IDE says so and stays usable, and nothing is started (#5621).
