@@ -8,6 +8,8 @@ using AwesomeAssertions.Execution;
 using HexIDE.Forms.ViewModels.Options;
 using HexIDE.IDE;
 using HexIDE.Keymaps;
+using HexIDE.Localization;
+using HexIDE.Tests.Sidecar;
 
 namespace HexIDE.Tests.Keymaps;
 
@@ -75,6 +77,64 @@ public sealed class KeymapServiceTests : IDisposable
         CommandKeyMapping.Table.Keys.Should().BeEquivalentTo(commands.Keys);
         foreach (var (name, command) in commands)
             CommandKeyMapping.Table[name].Should().BeSameAs(command);
+    }
+
+    [AvaloniaFact]
+    public void DefaultAltF5OpensStartOnceWith()
+    {
+        var service = new KeymapService(_directory);
+        service.Apply("Default");
+
+        var gesture = new KeyGesture(Key.F5, KeyModifiers.Alt);
+        CommandKeyMapping.Table.Where(pair => pair.Value.Gestures.Contains(gesture))
+            .Select(pair => pair.Key).Should().Equal("OpenStartOnceWithCommand");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("RunWithVb6Command", "OpenStartOnceWithCommand", "Open Start Once With")]
+    [InlineData("MakeWithVb6Command", "OpenMakeWithCommand", "Open Make With")]
+    public void RetiredOverrideMovesToTheSubmenuCommand(string retired, string replacement, string label)
+    {
+        var gesture = new KeyGesture(Key.M, ApplicationCommands.CopyCommand.Gestures.Single().KeyModifiers | KeyModifiers.Shift);
+        WriteOverrides($"\"{retired}\":\"{gesture}\"");
+        var service = new KeymapService(_directory);
+        using var log = new CapturedLog();
+        service.Apply("Default");
+
+        CommandKeyMapping.Table.Where(pair => pair.Value.Gestures.Contains(gesture))
+            .Select(pair => pair.Key).Should().Equal(replacement);
+        service.LoadOverrides().Should().ContainKey(replacement).WhoseValue.Should().Be(gesture.ToString());
+
+        var status = Substitute.For<IStatusBarService>();
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString(CommandDisplayNames.Keys[replacement]).Returns(label);
+        var settingsPath = Path.Combine(_directory, "settings.json");
+        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
+        status.Received(1).SetTemporaryMessage($"Shortcut {gesture} moved from {retired} to {label}.", Arg.Any<TimeSpan>());
+        log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal)
+            && message.Contains(retired, StringComparison.Ordinal) && message.Contains(replacement, StringComparison.Ordinal)
+            && message.Contains(gesture.ToString(), StringComparison.Ordinal));
+
+        status.ClearReceivedCalls();
+        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
+        service.Apply("Default");
+        CommandKeyMapping.Table[replacement].Gestures.Should().Equal(gesture);
+        status.DidNotReceiveWithAnyArgs().SetTemporaryMessage(default!, default);
+        log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public void RetiredDiskPackBindingMovesToTheSubmenuCommand()
+    {
+        File.WriteAllText(Path.Combine(_directory, "Custom.json"),
+            """{"name":"Custom","bindings":{"MakeWithVb6Command":"Shift+F12"}}""");
+        var service = new KeymapService(_directory);
+        service.GetPackBindings("Custom").Should().ContainKey("OpenMakeWithCommand").WhoseValue
+            .Should().Equal(KeyGesture.Parse("Shift+F12"));
+
+        service.Apply("Custom");
+        CommandKeyMapping.Table["OpenMakeWithCommand"].Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
     }
 
     [AvaloniaTheory]

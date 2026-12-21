@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Platform;
 using Serilog;
 using HexIDE.IDE;
+using HexIDE.Localization;
 using HexIDE.Profiles;
 
 namespace HexIDE.Keymaps;
@@ -20,8 +21,15 @@ public sealed class KeymapService : IKeymapService
     private readonly string _overridesPath;
     private readonly bool _isWindows;
     private Dictionary<string, IReadOnlyList<KeyGesture>>? _activeBaseline;
+    private readonly HashSet<BindingMove> _pendingMoves = [];
+    private Action<IReadOnlyCollection<BindingMove>>? _reportMoves;
 
     private readonly Dictionary<string, string> _packPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record BindingMove(string Retired, string Command, KeyGesture Gesture)
+    {
+        public string Id => $"{Retired}:{Gesture}";
+    }
 
     public string ActiveKeymap { get; private set; } = "Default";
 
@@ -77,7 +85,8 @@ public sealed class KeymapService : IKeymapService
             return;
         }
 
-        var (pack, bindings) = PrepareProfileKeymap(profile.Source, payload);
+        var moves = new List<BindingMove>();
+        var (pack, bindings) = PrepareProfileKeymap(profile.Source, payload, moves);
         foreach (var (name, command) in CommandKeyMapping.Table)
         {
             command.Gestures.Clear();
@@ -86,28 +95,21 @@ public sealed class KeymapService : IKeymapService
         }
         HasProfileKeymap = true;
         ActiveKeymap = pack.Name;
-        ApplyUserOverrides();
-        GesturesChanged?.Invoke();
+        CompleteApply(moves);
     }
 
     internal static (KeymapPackRecord Pack, Dictionary<string, IReadOnlyList<KeyGesture>> Bindings)
-        PrepareProfileKeymap(string source, ProfilePayload payload)
+        PrepareProfileKeymap(string source, ProfilePayload payload) => PrepareProfileKeymap(source, payload, null);
+
+    private static (KeymapPackRecord Pack, Dictionary<string, IReadOnlyList<KeyGesture>> Bindings)
+        PrepareProfileKeymap(string source, ProfilePayload payload, List<BindingMove>? moves)
     {
         try
         {
             var pack = payload.Content.Deserialize(KeymapJsonContext.Default.KeymapPackRecord) ?? throw new JsonException();
-            var bindings = new Dictionary<string, IReadOnlyList<KeyGesture>>();
-            if (pack.Bindings is not null)
-                foreach (var (name, value) in pack.Bindings)
-                {
-                    if (!CommandKeyMapping.Table.ContainsKey(name))
-                    {
-                        Log.Warning("KeymapService: Unknown command '{Name}' in bundle '{Source}', file '{File}'",
-                            name, source, payload.File);
-                        continue;
-                    }
-                    bindings[name] = string.IsNullOrEmpty(value) ? [] : [KeyGesture.Parse(value)];
-                }
+            var bindings = ReadBindings(pack, moves, name =>
+                Log.Warning("KeymapService: Unknown command '{Name}' in bundle '{Source}', file '{File}'",
+                    name, source, payload.File));
             return (pack, bindings);
         }
         catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or InvalidOperationException)
@@ -129,11 +131,11 @@ public sealed class KeymapService : IKeymapService
                 cmd.Gestures.Add(g);
         }
 
+        var moves = new List<BindingMove>();
         if (keymapName == "Default")
         {
             Log.Debug("KeymapService: Applied Default keymap (factory gestures restored)");
-            ApplyUserOverrides();
-            GesturesChanged?.Invoke();
+            CompleteApply(moves);
             return;
         }
 
@@ -147,21 +149,9 @@ public sealed class KeymapService : IKeymapService
             var pack = JsonSerializer.Deserialize(stream, KeymapJsonContext.Default.KeymapPackRecord)
                        ?? throw new InvalidOperationException($"Keymap pack '{keymapName}' deserialized to null.");
 
-            if (pack.Bindings is not null)
-            {
-                foreach (var (cmdName, gestureStr) in pack.Bindings)
-                {
-                    if (!CommandKeyMapping.Table.TryGetValue(cmdName, out var cmd))
-                    {
-                        Log.Warning("KeymapService: Unknown command '{Name}' in pack '{Pack}'", cmdName, keymapName);
-                        continue;
-                    }
-
-                    cmd.Gestures.Clear();
-                    if (!string.IsNullOrEmpty(gestureStr))
-                        cmd.Gestures.Add(KeyGesture.Parse(gestureStr));
-                }
-            }
+            var bindings = ReadBindings(pack, moves, name =>
+                Log.Warning("KeymapService: Unknown command '{Name}' in pack '{Pack}'", name, keymapName));
+            ApplyBindings(bindings);
 
             // Step 2: Conflict scan — warn if any gesture is claimed by more than one command.
             var conflicts = CommandKeyMapping.Table
@@ -184,8 +174,7 @@ public sealed class KeymapService : IKeymapService
             return;
         }
 
-        ApplyUserOverrides();
-        GesturesChanged?.Invoke();
+        CompleteApply(moves);
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<KeyGesture>> GetPackBindings(string keymapName)
@@ -201,10 +190,8 @@ public sealed class KeymapService : IKeymapService
                 : throw new InvalidOperationException($"Unknown keymap '{keymapName}'.");
         var pack = JsonSerializer.Deserialize(stream, KeymapJsonContext.Default.KeymapPackRecord)
                    ?? throw new JsonException();
-        if (pack.Bindings is not null)
-            foreach (var (name, value) in pack.Bindings)
-                if (result.ContainsKey(name))
-                    result[name] = string.IsNullOrEmpty(value) ? [] : [KeyGesture.Parse(value)];
+        foreach (var (name, gestures) in ReadBindings(pack))
+            result[name] = gestures;
         return result;
     }
 
@@ -224,13 +211,8 @@ public sealed class KeymapService : IKeymapService
         var pack = JsonSerializer.Deserialize(json, KeymapJsonContext.Default.KeymapPackRecord)
                    ?? throw new JsonException();
         if (pack.Bindings is null) throw new JsonException();
-        var result = new Dictionary<string, string>();
-        foreach (var (name, value) in pack.Bindings)
-        {
-            if (!CommandKeyMapping.Table.ContainsKey(name)) continue;
-            result[name] = string.IsNullOrEmpty(value) ? "" : KeyGesture.Parse(value).ToString();
-        }
-        return result;
+        return ReadBindings(pack).ToDictionary(pair => pair.Key,
+            pair => pair.Value.Count == 0 ? "" : pair.Value[0].ToString());
     }
 
     internal static string SerializeOverrides(IReadOnlyDictionary<string, string> bindings) =>
@@ -252,21 +234,23 @@ public sealed class KeymapService : IKeymapService
                 command.Gestures.Clear();
                 foreach (var gesture in gestures) command.Gestures.Add(gesture);
             }
-        ApplyUserOverrides();
-        GesturesChanged?.Invoke();
+        CompleteApply([]);
     }
 
-    private void ApplyUserOverrides()
+    private void CompleteApply(List<BindingMove> moves)
     {
-        ApplyUserOverridesCore();
+        ApplyUserOverrides(moves);
         // Windows sends VK_CANCEL for Ctrl+Break; keep this derived alias out of the editable baseline.
         var gestures = ApplicationCommands.BreakProjectCommand.Gestures;
         var cancel = new KeyGesture(Key.Cancel, KeyModifiers.Control);
         if (_isWindows && gestures.Contains(new KeyGesture(Key.Pause, KeyModifiers.Control)) && !gestures.Contains(cancel))
             gestures.Add(cancel);
+        _pendingMoves.UnionWith(moves);
+        ReportPendingMoves();
+        GesturesChanged?.Invoke();
     }
 
-    private void ApplyUserOverridesCore()
+    private void ApplyUserOverrides(List<BindingMove> moves)
     {
         _activeBaseline = CommandKeyMapping.Table.ToDictionary(p => p.Key,
             p => (IReadOnlyList<KeyGesture>)p.Value.Gestures.ToArray());
@@ -278,30 +262,74 @@ public sealed class KeymapService : IKeymapService
             using var stream = File.OpenRead(_overridesPath);
             var pack = JsonSerializer.Deserialize(stream, KeymapJsonContext.Default.KeymapPackRecord)
                        ?? throw new JsonException();
-            var bindings = new Dictionary<string, KeyGesture?>();
-            if (pack.Bindings is not null)
-                foreach (var (name, value) in pack.Bindings)
-                {
-                    if (!CommandKeyMapping.Table.ContainsKey(name))
-                    {
-                        Log.Warning("KeymapService: Unknown command '{Name}' in overrides '{Path}'", name, _overridesPath);
-                        continue;
-                    }
-                    bindings[name] = string.IsNullOrEmpty(value) ? null : KeyGesture.Parse(value);
-                }
-
+            var overrideMoves = new List<BindingMove>();
+            var bindings = ReadBindings(pack, overrideMoves, name =>
+                Log.Warning("KeymapService: Unknown command '{Name}' in overrides '{Path}'", name, _overridesPath));
             // Validate every binding before changing any command.
-            foreach (var (name, gesture) in bindings)
-            {
-                var command = CommandKeyMapping.Table[name];
-                command.Gestures.Clear();
-                if (gesture is not null)
-                    command.Gestures.Add(gesture);
-            }
+            ApplyBindings(bindings);
+            moves.AddRange(overrideMoves);
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "KeymapService: Failed to apply user overrides '{Path}', keeping selected pack", _overridesPath);
         }
+    }
+
+    private static Dictionary<string, IReadOnlyList<KeyGesture>> ReadBindings(KeymapPackRecord pack,
+        List<BindingMove>? moves = null, Action<string>? unknown = null)
+    {
+        var result = new Dictionary<string, IReadOnlyList<KeyGesture>>();
+        if (pack.Bindings is null) return result;
+        foreach (var (name, value) in pack.Bindings)
+        {
+            var command = CommandKeyMapping.ResolveName(name);
+            if (!CommandKeyMapping.Table.ContainsKey(command))
+            {
+                unknown?.Invoke(name);
+                continue;
+            }
+            // The replacement's own binding takes precedence within the same layer.
+            if (command != name && pack.Bindings.ContainsKey(command)) continue;
+            var gesture = string.IsNullOrEmpty(value) ? null : KeyGesture.Parse(value);
+            result[command] = gesture is null ? [] : [gesture];
+            if (command != name && gesture is not null)
+                moves?.Add(new BindingMove(name, command, gesture));
+        }
+        return result;
+    }
+
+    private static void ApplyBindings(Dictionary<string, IReadOnlyList<KeyGesture>> bindings)
+    {
+        foreach (var (name, gestures) in bindings)
+        {
+            var command = CommandKeyMapping.Table[name];
+            command.Gestures.Clear();
+            foreach (var gesture in gestures) command.Gestures.Add(gesture);
+        }
+    }
+
+    internal void ReportMigrationNoticesTo(SettingsService settings, IStatusBarService status, ILocalizationService localization)
+    {
+        _reportMoves = moves =>
+        {
+            var unseen = moves.Where(move => !settings.HasKeymapMigrationNotice(move.Id)).ToArray();
+            if (unseen.Length == 0) return;
+            var format = localization.GetString("Str.StatusBar.KeyBindingMoved");
+            var messages = unseen.Select(move => string.Format(format, move.Gesture, move.Retired,
+                CommandDisplayNames.DisplayName(move.Command, localization.GetString)));
+            status.SetTemporaryMessage(string.Join("  ", messages), TimeSpan.FromSeconds(10));
+            foreach (var move in unseen)
+                Log.Information("KeymapService: Moved shortcut {Gesture} from {Retired} to {Command}",
+                    move.Gesture.ToString(), move.Retired, move.Command);
+            settings.RecordKeymapMigrationNotices(unseen.Select(move => move.Id));
+        };
+        ReportPendingMoves();
+    }
+
+    private void ReportPendingMoves()
+    {
+        if (_reportMoves is null || _pendingMoves.Count == 0) return;
+        _reportMoves(_pendingMoves);
+        _pendingMoves.Clear();
     }
 }

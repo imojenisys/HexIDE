@@ -64,6 +64,17 @@ public sealed class ProfileKeymapTests : IDisposable
         ApplicationCommands.PasteCommand.Gestures.Should().Equal(gestures["PasteCommand"]);
     }
 
+    [AvaloniaFact]
+    public void RetiredProfileBindingMovesToTheSubmenuCommand()
+    {
+        var profile = Profile("\"RunWithVb6Command\":\"Alt+F8\"");
+        var keymaps = new KeymapService(root);
+        keymaps.Apply(profile, new SettingsService(SettingsPath, profile));
+
+        CommandKeyMapping.Table.Where(pair => pair.Value.Gestures.Contains(KeyGesture.Parse("Alt+F8")))
+            .Select(pair => pair.Key).Should().Equal("OpenStartOnceWithCommand");
+    }
+
     [AvaloniaTheory]
     [InlineData("Default")]
     [InlineData("VB6")]

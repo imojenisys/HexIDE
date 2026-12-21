@@ -60,6 +60,8 @@ public partial class MainView : UserControl
         // Register shortcut tracking before markup or the renderer assigns its first command.
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MenuUtils).TypeHandle);
         InitializeComponent();
+        BindSubmenuCommand(ApplicationCommands.OpenMakeWithCommand, "MakeWithMenuItem", vm => vm.MakeWith?.Refresh());
+        BindSubmenuCommand(ApplicationCommands.OpenStartOnceWithCommand, "StartOnceWithMenuItem", vm => vm.RunWith?.Refresh());
         DockControl.AttachedToVisualTree += (_, _) => PresentRestoredWindows();
         DockControl.PropertyChanged += (_, e) =>
         {
@@ -109,6 +111,14 @@ public partial class MainView : UserControl
         DockPanel.SetDock(automation, Avalonia.Controls.Dock.Right);
         StatusBarPanel.Children.Insert(2, automation);
 #endif
+    }
+
+    private void BindSubmenuCommand(RoutedCommand command, string name, Action<MainViewViewModel> refresh)
+    {
+        CommandManager.GetCommandBindings(this).Add(new CommandBinding(command,
+            (_, _) => _menuRenderer?.OpenSubmenu(name),
+            (_, e) => e.CanExecute = DataContext is MainViewViewModel vm &&
+                _menuRenderer?.CanOpenSubmenu(name, () => refresh(vm)) == true));
     }
 
     private void FocusPausedIde()

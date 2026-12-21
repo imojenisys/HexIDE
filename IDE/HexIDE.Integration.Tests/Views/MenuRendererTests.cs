@@ -10,8 +10,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Core;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Labs.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -19,15 +21,79 @@ using HexIDE.Keymaps;
 using Avalonia.LogicalTree;
 using HexIDE.Addins;
 using HexIDE.Forms.ViewModels;
+using HexIDE.IDE;
 using HexIDE.Menus;
 using HexIDE.Localization;
 using HexIDE.Automation;
+using HexIDE.Projects;
+using HexIDE.Runtime.ProjectElements;
 using HexIDE.Utils;
 
 namespace HexIDE.Integration.Tests.Views;
 
 public class MenuRendererTests
 {
+    [AvaloniaTheory]
+    [InlineData("run", "run.startwith", "OpenStartOnceWithCommand", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5)]
+    [InlineData("file", "file.makewith", "OpenMakeWithCommand", Key.F8, RawInputModifiers.Alt, PhysicalKey.F8)]
+    public async Task Submenu_shortcut_opens_both_menus_and_focuses_the_first_item(
+        string topId, string submenuId, string commandName, Key key, RawInputModifiers modifiers, PhysicalKey physicalKey)
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        var project = new ProjectDefinition(VBProjectType.EXE, "ShortcutProject");
+        setup.ProjectManager.AddProject(project);
+        var toolchain = Substitute.For<IProjectToolchain>();
+        toolchain.Id.Returns("shortcut-test");
+        toolchain.CaptionKey.Returns("Str.MakeProject.RunnerToolchainCaption");
+        toolchain.Availability.Returns(ToolchainAvailability.Installed);
+        toolchain.CanStartWhatItMade.Returns(true);
+        var origin = HexIDE.Desktop.BasicProviderComposition.Origin;
+        var toolchains = setup.ContributedProjects.Toolchains;
+        using var registration = toolchains.Register(toolchain, Vb6ProjectType.Id, origin, origin.Id);
+        var view = new MainView { DataContext = setup.Root, Focusable = true };
+        var host = new Window { Content = view, Width = 1200, Height = 800 };
+        var menu = view.GetLogicalDescendants().OfType<Menu>().Single();
+        var declarations = MainMenuDeclaration.Load().ToList();
+        var topIndex = declarations.FindIndex(item => item.Id == topId);
+        var top = (MenuItem)menu.Items[topIndex]!;
+        var submenu = (MenuItem)top.Items[declarations[topIndex].Children!.ToList().FindIndex(item => item.Id == submenuId)]!;
+        var command = CommandKeyMapping.Table[commandName];
+        var original = command.Gestures.ToArray();
+        try
+        {
+            if (key != Key.F5) command.Gestures.Add(new KeyGesture(key, KeyModifiers.Alt));
+            host.Show();
+            view.Focus().Should().BeTrue();
+
+            host.KeyPress(key, modifiers, physicalKey, null);
+            host.KeyRelease(key, modifiers, physicalKey, null);
+            Dispatcher.UIThread.RunJobs();
+
+            top.IsSubMenuOpen.Should().BeTrue();
+            submenu.IsSubMenuOpen.Should().BeTrue();
+            submenu.ContainerFromIndex(0).Should().BeOfType<MenuItem>().Which.IsFocused.Should().BeTrue();
+
+            menu.Close();
+            registration.Dispose();
+            view.Focus().Should().BeTrue();
+            command.CanExecute(null, view).Should().BeFalse();
+            submenu.IsVisible.Should().BeFalse();
+            host.KeyPress(key, modifiers, physicalKey, null);
+            host.KeyRelease(key, modifiers, physicalKey, null);
+            Dispatcher.UIThread.RunJobs();
+            top.IsSubMenuOpen.Should().BeFalse();
+            submenu.IsSubMenuOpen.Should().BeFalse();
+        }
+        finally
+        {
+            command.Gestures.Clear();
+            foreach (var gesture in original) command.Gestures.Add(gesture);
+            host.Close();
+            view.DataContext = null;
+        }
+    }
+
     [AvaloniaFact]
     public async Task Installed_menu_follows_the_declaration_in_every_shipped_language()
     {

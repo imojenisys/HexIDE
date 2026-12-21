@@ -30,7 +30,22 @@ public partial class SettingsService : ObservableObject, ISettingsService
     private static readonly JsonSerializerOptions s_jsonOptions = new() { WriteIndented = true };
 
     private readonly object _settingsGate = new();
+    private readonly HashSet<string> _keymapMigrationNotices = new(StringComparer.Ordinal);
     private Dictionary<string, JsonElement> _languageServerSettings = new(StringComparer.Ordinal);
+
+    internal bool HasKeymapMigrationNotice(string id)
+    {
+        lock (_settingsGate) return _keymapMigrationNotices.Contains(id);
+    }
+
+    internal void RecordKeymapMigrationNotices(IEnumerable<string> ids)
+    {
+        lock (_settingsGate)
+        {
+            _keymapMigrationNotices.UnionWith(ids);
+            MarkChangedAndSave(nameof(SettingsData.KeymapMigrationNotices));
+        }
+    }
 
     public bool HasLanguageServerSettings(string id)
     {
@@ -481,6 +496,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
                 StartAutomation = _startAutomation,
                 ActiveTheme = _activeTheme,
                 ActiveKeymap = _activeKeymap,
+                KeymapMigrationNotices = _keymapMigrationNotices,
                 ActiveLanguage = _activeLanguage,
                 LoadUnsignedAddins = _loadUnsignedAddins,
                 ServerChatTools = _serverChatTools,
@@ -563,6 +579,11 @@ public partial class SettingsService : ObservableObject, ISettingsService
             OnPropertyChanged(nameof(SettingsData.LanguageServerSettings));
             var hasSavedTheme = saved.RootElement.TryGetProperty("activeTheme", out _);
             var hasSavedKeymap = saved.RootElement.TryGetProperty("activeKeymap", out _);
+            _keymapMigrationNotices.Clear();
+            if (saved.RootElement.TryGetProperty("keymapMigrationNotices", out var notices) && notices.ValueKind == JsonValueKind.Array)
+                foreach (var notice in notices.EnumerateArray())
+                    if (notice.ValueKind == JsonValueKind.String)
+                        _keymapMigrationNotices.Add(notice.GetString()!);
             if (_profileDefaults is { } defaults)
             {
                 // Presence, not equality with host defaults, makes a saved value explicit.
@@ -698,6 +719,9 @@ public partial class SettingsService : ObservableObject, ISettingsService
 
         [JsonPropertyName("activeKeymap")]
         public string ActiveKeymap { get; set; } = SettingsDefaults.ActiveKeymap;
+
+        [JsonPropertyName("keymapMigrationNotices")]
+        public HashSet<string>? KeymapMigrationNotices { get; set; }
 
         [JsonPropertyName("activeLanguage")]
         public string ActiveLanguage { get; set; } = SettingsDefaults.ActiveLanguage;

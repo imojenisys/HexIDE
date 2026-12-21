@@ -10,7 +10,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using HexIDE.Forms.ViewModels;
 using HexIDE.Localization;
 using HexIDE.Utils;
@@ -46,6 +48,37 @@ internal sealed class MenuRenderer : IDisposable
         IValueConverter? converter = null) =>
         CompiledBinding.Create(path, fallbackValue: fallback ?? AvaloniaProperty.UnsetValue, converter: converter);
 
+    internal bool CanOpenSubmenu(string name, Action refresh)
+    {
+        if (!NamedItems.TryGetValue(name, out var submenu) || submenu.Parent is not MenuItem { IsVisible: true } parent)
+            return false;
+        // The provider list is built when the parent opens. Read today's choices before opening any popup.
+        if (!parent.IsSubMenuOpen) refresh();
+        return submenu.IsVisible && submenu.HasSubMenu;
+    }
+
+    internal void OpenSubmenu(string name)
+    {
+        var submenu = NamedItems[name];
+        var parent = (MenuItem)submenu.Parent!;
+        foreach (var item in Menu.Items.OfType<MenuItem>())
+            if (!ReferenceEquals(item, parent) && item.IsSubMenuOpen) item.Close();
+        Menu.SelectedItem = parent;
+        parent.Open();
+        parent.SelectedItem = submenu;
+        submenu.Open();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!submenu.IsSubMenuOpen) return;
+            var first = submenu.GetRealizedContainers().OfType<MenuItem>()
+                .Where(item => item.IsEffectivelyVisible && item.IsEffectivelyEnabled)
+                .MinBy(item => submenu.IndexFromContainer(item));
+            if (first is not null)
+                submenu.SelectedIndex = submenu.IndexFromContainer(first);
+            (first ?? submenu).Focus(NavigationMethod.Directional);
+        }, DispatcherPriority.Loaded);
+    }
+
     internal MenuRenderer(MainViewViewModel vm, IEnumerable<MenuDeclaration>? declaration = null)
     {
         var items = (declaration ?? MainMenuDeclaration.Load()).ToArray();
@@ -79,7 +112,9 @@ internal sealed class MenuRenderer : IDisposable
             var item = new MenuItem();
             var name = declaration.Id switch
             {
+                "file.makewith" => "MakeWithMenuItem",
                 "project.removeformfallback" => "RemoveProjectMemberMenuItem",
+                "run.startwith" => "StartOnceWithMenuItem",
                 "tools" => "ToolsMenuItem",
                 "tools.languageservers" => "LanguageServersMenuItem",
                 "tools.protocolinspector" => "ProtocolInspectorMenuItem",
@@ -264,7 +299,6 @@ internal sealed class MenuRenderer : IDisposable
         nameof(MainViewViewModel.SaveFormMenuHeader) => Bind(vm => vm.SaveFormMenuHeader),
         nameof(MainViewViewModel.SaveFormAsMenuHeader) => Bind(vm => vm.SaveFormAsMenuHeader),
         nameof(MainViewViewModel.MakeProjectMenuHeader) => Bind(vm => vm.MakeProjectMenuHeader),
-        nameof(MainViewViewModel.MakeWithVb6MenuHeader) => Bind(vm => vm.MakeWithVb6MenuHeader),
         nameof(MainViewViewModel.UndoHeader) => Bind(vm => vm.UndoHeader),
         nameof(MainViewViewModel.RedoHeader) => Bind(vm => vm.RedoHeader),
         nameof(MainViewViewModel.RemoveFormMenuHeader) => Bind(vm => vm.RemoveFormMenuHeader),

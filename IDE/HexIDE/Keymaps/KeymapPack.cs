@@ -22,6 +22,15 @@ internal partial class KeymapJsonContext : JsonSerializerContext { }
 /// </summary>
 internal static class CommandKeyMapping
 {
+    // Remove after the first release that includes #7635 (expected v0.12.0).
+    private static readonly Dictionary<string, string> RetiredNames = new()
+    {
+        ["MakeWithVb6Command"] = nameof(ApplicationCommands.OpenMakeWithCommand),
+        ["RunWithVb6Command"] = nameof(ApplicationCommands.OpenStartOnceWithCommand),
+    };
+
+    internal static string ResolveName(string name) => RetiredNames.GetValueOrDefault(name, name);
+
     internal static readonly IReadOnlyDictionary<string, RoutedCommand> Table =
         new Dictionary<string, RoutedCommand>
         {
@@ -36,7 +45,7 @@ internal static class CommandKeyMapping
             ["SaveAsCommand"]                          = ApplicationCommands.SaveAsCommand,
             ["MakeProjectCommand"]                     = ApplicationCommands.MakeProjectCommand,
             ["MakeProjectGroupCommand"]                = ApplicationCommands.MakeProjectGroupCommand,
-            ["MakeWithVb6Command"]                     = ApplicationCommands.MakeWithVb6Command,
+            ["OpenMakeWithCommand"]                    = ApplicationCommands.OpenMakeWithCommand,
             ["RemoveProjectCommand"]                   = ApplicationCommands.RemoveProjectCommand,
             ["ExitCommand"]                            = ApplicationCommands.ExitCommand,
             // ── Edit ──────────────────────────────────────────────
@@ -104,7 +113,7 @@ internal static class CommandKeyMapping
             ["BreakProjectCommand"]                    = ApplicationCommands.BreakProjectCommand,
             ["EndProjectCommand"]                      = ApplicationCommands.EndProjectCommand,
             ["RestartProjectCommand"]                  = ApplicationCommands.RestartProjectCommand,
-            ["RunWithVb6Command"]                      = ApplicationCommands.RunWithVb6Command,
+            ["OpenStartOnceWithCommand"]               = ApplicationCommands.OpenStartOnceWithCommand,
             // ── Debug ─────────────────────────────────────────────
             ["StepIntoCommand"]                        = ApplicationCommands.StepIntoCommand,
             ["StepOverCommand"]                        = ApplicationCommands.StepOverCommand,

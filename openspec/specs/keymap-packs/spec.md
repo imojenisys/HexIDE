@@ -27,6 +27,15 @@ tree and Object Browser its search input (#3393).
 - **THEN** the requested window is shown and its input control receives keyboard focus
 - **AND** invoking the command again after returning to the designer transfers focus again
 
+### Requirement: Menu shortcuts transfer keyboard focus
+The commands that open Make With and Start Once With SHALL be available only when the corresponding submenu
+entry is visible in its parent menu. They SHALL open both menus and focus the first enabled choice (#7635).
+
+#### Scenario: Opening a submenu from the keyboard
+- **WHEN** a user presses a shortcut bound to opening Make With or Start Once With and it has choices
+- **THEN** its parent menu and the submenu open
+- **AND** the first enabled choice receives keyboard focus
+
 ### Requirement: Shortcuts SHALL be declared as data
 A keymap SHALL be a data file mapping commands to gestures, and adding one SHALL require no code change.
 
@@ -43,15 +52,15 @@ opinion rather than having to pick the single correct answer.
 
 Pack files use the existing `name`, optional `description`, and `bindings` JSON fields. `bindings` maps
 command names to gesture strings; an empty string clears a binding. Unmentioned commands retain their
-factory gestures and unknown command names are logged and skipped. Discovery is top-level only, sorted
-by ordinal file path; duplicate names differing only by case use the first file. A missing or unreadable
-directory leaves the built-in choices available. Adding files requires another startup for discovery;
+factory gestures. Command names that cannot be resolved are logged and skipped. Discovery is top-level
+only, sorted by ordinal file path. Duplicate names differing only by case use the first file. A missing
+or unreadable directory leaves the built-in choices available. Adding files requires another startup for discovery;
 edits to an already discovered file are read on its next application.
 
 ### Requirement: User overrides survive pack selection
 The active user-data directory's `keymaps/overrides/bindings.json` SHALL override factory, pack or
 profile bindings before observers are notified. Its `bindings` mapping SHALL replace gestures with
-strings, clear them with empty strings, and retain omitted commands' baselines. Unknown commands SHALL
+strings, clear them with empty strings, and retain omitted commands' baselines. Unresolved command names SHALL
 be logged and skipped. Invalid known gestures or unreadable JSON SHALL reject the whole layer while
 retaining the baseline. Recovery mode SHALL bypass the file.
 
