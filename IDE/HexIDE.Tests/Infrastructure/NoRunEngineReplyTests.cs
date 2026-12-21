@@ -123,6 +123,7 @@ public class NoRunEngineReplyTests : IdeCompositionTestBase
         menu.Starts.Should().HaveCount(2);
         foreach (var item in menu.Starts)
             reply.Error.Should().Contain($"'Run/Start Once With/{item.Header}'");
+        reply.Error.Should().Contain("as 'runner' to run_project");
         reply.Error.Should().NotContain("No add-in offers a launch");
     }
 
@@ -233,6 +234,35 @@ public class NoRunEngineReplyTests : IdeCompositionTestBase
         runner.IsRunning.Returns(true);
         (await tools.RunProjectAsync(Ct)).Error.Should().Be("Project is already running");
     }
+
+    [AvaloniaFact]
+    public async Task Run_project_does_not_claim_a_launch_started_when_no_session_became_active()
+    {
+        var runner = Substitute.For<IProjectRunnerService>();
+        var projects = Substitute.For<IProjectManager>();
+        var project = TestHelpers.CreateProject("Invoices");
+        projects.StartupProject.Returns(project);
+        var launch = new HexIDE.Debugging.ContributedDebugLaunch("test/Debug", "Test add-in", Launch("Debug"));
+        runner.GetStartupRunners().Returns((project, new[] { ("Debug (from Test add-in)", (HexIDE.Debugging.ContributedDebugLaunch?)launch) }, false));
+        runner.GetDefaultRunner(project).Returns((launch, null));
+        var tools = ToolsOver(runner, projects);
+
+        var reply = await tools.RunProjectAsync(Ct);
+
+        runner.Received(1).StartWithRunner(project, launch);
+        reply.Success.Should().BeFalse();
+        reply.Error.Should().Contain("'Debug (from Test add-in)' did not become active").And.Contain("get_debug_state");
+    }
+
+    [Fact]
+    public void Run_project_s_runner_is_optional_in_the_generated_schema()
+    {
+        var tool = ToolSchemas.Create(typeof(HexIdeTools).GetMethod(nameof(HexIdeTools.RunProjectAsync))!, new HexIdeTools(null!));
+        var schema = tool.ProtocolTool.InputSchema;
+        if (schema.TryGetProperty("required", out var required))
+            required.GetArrayLength().Should().Be(0);
+        schema.GetProperty("properties").EnumerateObject().Select(property => property.Name).Should().Equal("runner");
+    }
 }
 
 /// <summary>
@@ -303,6 +333,36 @@ public class NoRunEngineReplyInterpreterTests : CompositionTestBase
 {
     private static CancellationToken Ct => NoRunEngineReplySteps.Ct;
     private HexIdeTools Tools() => NoRunEngineReplySteps.Tools(Composition);
+
+    [Vb6Format]
+    [AvaloniaFact]
+    public async Task Run_project_with_one_runner_keeps_the_printed_reply_and_names_the_runner()
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "Invoices") { StartsAtSubMain = true };
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        module.UpdateCode("Sub Main()\r\n    Debug.Print \"Invoice printed\"\r\nEnd Sub\r\n");
+        project.AddModule(module);
+        Composition.ProjectManager.AddProject(project);
+        Composition.ProjectManager.StartupProject = project;
+        ProgramPrinted.Shared.FollowRuns(Composition.ProjectRunnerService);
+        RunningProgram.Written += ProgramPrinted.Shared.Append;
+
+        try
+        {
+            var reply = await Tools().RunProjectAsync(Ct);
+
+            reply.Success.Should().BeTrue(reply.Error);
+            reply.Printed!.ReplaceLineEndings("\n").Should().Be("Invoice printed\n");
+            reply.Note.Should().StartWith("The program ran and ended.").And.Contain("Ran in the IDE.")
+                .And.Contain("Debug.Print wrote 1 line");
+        }
+        finally
+        {
+            RunningProgram.Written -= ProgramPrinted.Shared.Append;
+            ProgramPrinted.Shared.Reset();
+            Composition.ProjectManager.UnloadProject(project);
+        }
+    }
 
     // https://github.com/hexide-io/HexIDE/issues/3960: metadata survives F5 and the dialog.
     [AvaloniaTheory]
