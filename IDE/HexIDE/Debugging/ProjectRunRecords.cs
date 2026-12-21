@@ -89,12 +89,8 @@ public sealed class ProjectRunRecords
     });
 
     /// <summary>The last program each toolchain made and started for the project at <paramref name="projectFile"/>.</summary>
-    internal IReadOnlyList<LastRunExe> LastRunExes(string projectFile)
-    {
-        var record = Read(projectFile);
-        return record?.LastRunExes ?? (record?.LegacyLastRunExe is { } legacy
-            ? [legacy with { Owner = null, Toolchain = null }] : []);
-    }
+    internal IReadOnlyList<LastRunExe> LastRunExes(string projectFile) =>
+        Read(projectFile)?.LastRunExes ?? [];
 
     /// <summary>Remembers the program the toolchain has just made and started.</summary>
     internal void RecordLastRunExe(string projectFile, LastRunExe exe) => Change(projectFile, record =>
@@ -152,7 +148,13 @@ public sealed class ProjectRunRecords
     {
         try
         {
-            return File.Exists(file) ? JsonSerializer.Deserialize<Record>(File.ReadAllText(file), s_json) : null;
+            if (!File.Exists(file)) return null;
+            var record = JsonSerializer.Deserialize<Record>(File.ReadAllText(file), s_json);
+            if (record?.LastRunExes is { } exes)
+                record.LastRunExes = [.. exes.Where(exe => exe is not null &&
+                    !string.IsNullOrWhiteSpace(exe.FileName) && !string.IsNullOrWhiteSpace(exe.Hash) &&
+                    !string.IsNullOrWhiteSpace(exe.Owner) && !string.IsNullOrWhiteSpace(exe.Toolchain))];
+            return record;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

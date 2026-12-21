@@ -69,7 +69,7 @@ public class RunWithMenuTests : IdeCompositionTestBase
             strings.GetString("Str.Menu.Run.RunWith.MakeAndStart").Returns("Make and start with {0}");
             strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
             strings.GetString("Str.MakeProject.TestToolchain").Returns("Compiler");
-            Builder.MakeAndStartAsync(Arg.Any<ProjectDefinition>(), Arg.Any<IProjectToolchain>()).Returns(true);
+            Builder.MakeAndStartAsync(Arg.Any<ProjectDefinition>(), Arg.Any<IProjectToolchain>()).Returns(MakeAndStartOutcome.Accepted);
             Menu = NewMenu(Runner);
         }
 
@@ -292,12 +292,12 @@ public class RunWithMenuTests : IdeCompositionTestBase
     }
 
     [AvaloniaFact]
-    public async Task F5_falls_back_when_the_builder_refuses_the_request_after_the_availability_check()
+    public async Task F5_falls_back_when_the_builder_finds_the_toolchain_unavailable_after_the_availability_check()
     {
         await using var fixture = new Fixture();
         using var compiler = fixture.Register();
         fixture.Choices.SetMakeAndStart(fixture.Project, TestMakers.BasicProvider.Id, "compiler");
-        fixture.Builder.MakeAndStartAsync(fixture.Project, Arg.Any<IProjectToolchain>()).Returns(Task.FromResult(false));
+        fixture.Builder.MakeAndStartAsync(fixture.Project, Arg.Any<IProjectToolchain>()).Returns(MakeAndStartOutcome.Unavailable);
 
         fixture.NewRunner().StartDefaultProject();
 

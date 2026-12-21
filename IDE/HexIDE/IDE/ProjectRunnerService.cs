@@ -541,16 +541,17 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (toolchainBuilder?.IsBuilding == true)
             NoticeBuildInProgress();
         else if (MakeAndStartToolchains.IsInstalled(toolchain))
-            StartAvailableToolchainAsync(toolchain, project).ListenErrors();
+            StartAvailableToolchainAsync(toolchain, project)?.ListenErrors();
     }
 
-    private Task<bool> StartAvailableToolchainAsync(IProjectToolchain toolchain, ProjectDefinition project) =>
+    private Task<MakeAndStartOutcome>? StartAvailableToolchainAsync(IProjectToolchain toolchain, ProjectDefinition project) =>
         archives?.IsActive != true && !IsRunning && toolchainBuilder is { } builder
-            ? builder.MakeAndStartAsync(project, toolchain) : Task.FromResult(false);
+            ? builder.MakeAndStartAsync(project, toolchain) : null;
 
     private async Task StartChosenToolchainAsync(IProjectToolchain toolchain, ProjectDefinition project)
     {
-        if (!await StartAvailableToolchainAsync(toolchain, project) && ReferenceEquals(projectManager.StartupProject, project))
+        if (StartAvailableToolchainAsync(toolchain, project) is { } start &&
+            await start == MakeAndStartOutcome.Unavailable && ReferenceEquals(projectManager.StartupProject, project))
             FallBackFromToolchain(project, toolchain, toolchain.Id);
     }
 

@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using HexIDE.Addins;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
@@ -30,6 +32,7 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
     private readonly Build build;
     private string ExePath => Path.Combine(directory, "Output.exe");
     private string SidecarPath => Path.Combine(directory, "Test.user.hexproj");
+    private string RecordPath => Path.Combine(profile, ProjectRunRecords.Key(project.AbsolutePath!) + ".json");
 
     public Vb6ToolchainReplacementTests()
     {
@@ -307,8 +310,7 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
     {
         File.WriteAllText(ExePath, "original");
         Directory.CreateDirectory(profile);
-        var recordPath = Path.Combine(profile, ProjectRunRecords.Key(project.AbsolutePath!) + ".json");
-        File.WriteAllText(recordPath, JsonSerializer.Serialize(new
+        File.WriteAllText(RecordPath, JsonSerializer.Serialize(new
         {
             lastRunExe = new { fileName = "Output.exe", hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))) },
         }));
@@ -318,7 +320,7 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
 
         await Asked(1);
         build.Starts.Should().Be(2);
-        using var saved = JsonDocument.Parse(File.ReadAllText(recordPath));
+        using var saved = JsonDocument.Parse(File.ReadAllText(RecordPath));
         saved.RootElement.TryGetProperty("lastRunExe", out _).Should().BeFalse();
         saved.RootElement.GetProperty("lastRunExes").GetArrayLength().Should().Be(1);
     }
@@ -367,6 +369,87 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
         stored.Toolchain.Should().Be("first");
         File.ReadAllText(ExePath).Should().Be("first");
         events.Received(1).Publish(new StatusMessageEvent("Str.StatusBar.BuildInProgress"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_toolchain_lost_during_the_build_delay_falls_back_only_for_F5(bool f5, bool withdraw)
+    {
+        var toolchain = StandInToolchain("compiler");
+        var contributed = TestMakers.Vb6WithMaker(Path.GetTempPath());
+        var owner = TestMakers.BasicProvider;
+        using var registration = contributed.Toolchains.Register(toolchain, Vb6ProjectType.Id, owner, owner.Id);
+        var selected = contributed.Toolchains.For(project).Single(option => option.Id == toolchain.Id);
+        var service = new Build(windows, events, strings, records, ExePath, new Compiler(ExePath), contributed);
+        var engine = new StandInRunEngine { StartFailure = new RunFailure("Stopped at the engine", null) };
+        var status = Substitute.For<IStatusBarService>();
+        var runner = Runner(contributed, service, engine, status);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.IsBuildingChanged += () =>
+        {
+            if (service.IsBuilding)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (withdraw) registration.Dispose();
+                    else toolchain.Availability.Returns(ToolchainAvailability.NotInstalled);
+                });
+            else
+                Dispatcher.UIThread.Post(() => finished.SetResult(), DispatcherPriority.Background);
+        };
+
+        if (f5) runner.StartDefaultProject();
+        else runner.StartMakeAndStart(selected, project);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        engine.Prepared.Should().Be(f5 ? 1 : 0);
+        status.Received(f5 ? 1 : 0).SetTemporaryMessage("Compiler isn't available", TimeSpan.FromSeconds(10));
+        await toolchain.DidNotReceiveWithAnyArgs().BuildAsync(default!);
+        windows.ReceivedCalls().Should().BeEmpty();
+        service.Starts.Should().Be(0);
+    }
+
+    [AvaloniaFact]
+    public async Task F5_does_not_fall_back_when_another_build_takes_the_guard_during_the_availability_check()
+    {
+        var other = StandInToolchain("other");
+        var toolchain = StandInToolchain("compiler");
+        var contributed = TestMakers.Vb6WithMaker(Path.GetTempPath(), other);
+        var owner = TestMakers.BasicProvider;
+        using var registration = contributed.Toolchains.Register(toolchain, Vb6ProjectType.Id, owner, owner.Id);
+        var otherOption = contributed.Toolchains.For(project).Single(option => option.Id == other.Id);
+        var service = new Build(windows, events, strings, records, ExePath, new Compiler(ExePath), contributed);
+        var engine = new StandInRunEngine { StartFailure = new RunFailure("Stopped at the engine", null) };
+        var status = Substitute.For<IStatusBarService>();
+        var runner = Runner(contributed, service, engine, status);
+        Task<bool>? otherBuild = null;
+        toolchain.Availability.Returns(_ =>
+        {
+            otherBuild ??= service.MakeInPlaceAsync(project, otherOption);
+            return ToolchainAvailability.Installed;
+        });
+
+        runner.StartDefaultProject();
+        otherBuild.Should().NotBeNull();
+        (await otherBuild!).Should().BeTrue();
+
+        events.Received(1).Publish(new StatusMessageEvent("Str.StatusBar.BuildInProgress"));
+        engine.Prepared.Should().Be(0);
+        status.DidNotReceiveWithAnyArgs().SetTemporaryMessage(default!, default);
+        await toolchain.DidNotReceiveWithAnyArgs().BuildAsync(default!);
+        service.Starts.Should().Be(0);
+    }
+
+    private ProjectRunnerService Runner(ContributedProjects contributed, Build builder, StandInRunEngine engine, IStatusBarService status)
+    {
+        projects.StartupProject.Returns(project);
+        strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
+        strings.GetString("Str.MakeProject.TestCompiler").Returns("Compiler");
+        var choices = new RunChoiceStore(records);
+        choices.SetMakeAndStart(project, TestMakers.BasicProvider.Id, "compiler");
+        return new ProjectRunnerService(events, projects, strings, engine.Debugger, Substitute.For<IBreakpointService>(),
+            new WatchService(), new RunScope(), engine, contributed, builder, runChoices: choices, statusBar: status);
     }
 
     [Fact]
@@ -420,15 +503,21 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
 
     // A sidecar sits beside the project, and a download can carry one naming the program it ships. Run with VB6 owns only
     // what it made for this user, so that program is asked about before it's replaced (#5922).
-    [Fact]
-    public async Task A_shipped_sidecar_s_lastRunExe_doesn_t_let_Run_replace_the_program_it_names_unasked()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_shipped_sidecar_s_lastRunExe_doesn_t_let_Run_replace_the_program_it_names_unasked(bool legacy)
     {
         File.WriteAllText(ExePath, "shipped beside the project");
-        File.WriteAllText(SidecarPath, JsonSerializer.Serialize(new
+        var output = new
         {
-            version = 3,
-            lastRunExe = new { fileName = "Output.exe", hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))) },
-        }));
+            fileName = "Output.exe",
+            hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))),
+            owner = TestMakers.BasicProvider.Id,
+            toolchain = Vb6Toolchain.ToolchainId,
+        };
+        object shipped = legacy ? new { version = 3, lastRunExe = output } : new { version = 3, lastRunExes = new[] { output } };
+        File.WriteAllText(SidecarPath, JsonSerializer.Serialize(shipped));
         await sidecar.LoadAsync(project);
         Answer(MessageBoxResult.No);
         await build.RunWithVb6Async(project);
@@ -489,27 +578,63 @@ public sealed class Vb6ToolchainReplacementTests : IDisposable
 
     [Theory]
     [InlineData("Different.exe")]
-    [InlineData("")]
-    [InlineData(null)]
-    public async Task Run_same_hash_without_the_recorded_filename_asks(string? fileName)
+    [InlineData("Previous.exe")]
+    [InlineData("Output.exe.old")]
+    public async Task Run_same_hash_without_the_recorded_filename_asks(string fileName)
     {
         File.WriteAllText(ExePath, "original");
         Directory.CreateDirectory(profile);
-        File.WriteAllText(Path.Combine(profile, ProjectRunRecords.Key(project.AbsolutePath!) + ".json"), JsonSerializer.Serialize(new
+        var output = new
         {
-            lastRunExe = new
-            {
-                fileName,
-                hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))),
-                owner = TestMakers.BasicProvider.Id,
-                toolchain = Vb6Toolchain.ToolchainId,
-            },
-        }));
+            fileName,
+            hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))),
+            owner = TestMakers.BasicProvider.Id,
+            toolchain = Vb6Toolchain.ToolchainId,
+        };
+        File.WriteAllText(RecordPath, JsonSerializer.Serialize(new { lastRunExes = new[] { output } }));
         Answer(MessageBoxResult.No);
         await build.RunWithVb6Async(project);
         await Asked(1);
         build.Builds.Should().Be(0);
         build.Starts.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("hash", null)]
+    [InlineData("fileName", null)]
+    [InlineData("fileName", "")]
+    [InlineData("owner", null)]
+    [InlineData("toolchain", null)]
+    public async Task Run_asks_with_a_malformed_record_and_the_next_write_drops_it(string? field, string? value)
+    {
+        File.WriteAllText(ExePath, "original");
+        Directory.CreateDirectory(profile);
+        var entry = new Dictionary<string, string>
+        {
+            ["fileName"] = "Output.exe",
+            ["hash"] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ExePath))),
+            ["owner"] = TestMakers.BasicProvider.Id,
+            ["toolchain"] = Vb6Toolchain.ToolchainId,
+        };
+        var other = new Dictionary<string, string>(entry) { ["toolchain"] = "other" };
+        if (field is not null)
+        {
+            if (value is null) entry.Remove(field);
+            else entry[field] = value;
+        }
+        File.WriteAllText(RecordPath, JsonSerializer.Serialize(new { lastRunExes = new[] { field is null ? null : entry, other } }));
+        Answer(MessageBoxResult.No);
+
+        await build.RunWithVb6Async(project);
+
+        await Asked(1);
+        build.Builds.Should().Be(0);
+        build.Starts.Should().Be(0);
+        records.LastRunExes(project.AbsolutePath!).Should().ContainSingle().Which.Toolchain.Should().Be("other");
+        records.SetRunWith(project.AbsolutePath!, "");
+        using var saved = JsonDocument.Parse(File.ReadAllText(RecordPath));
+        saved.RootElement.GetProperty("lastRunExes").GetArrayLength().Should().Be(1);
     }
 
     [Fact]
