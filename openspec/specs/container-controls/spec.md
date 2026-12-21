@@ -29,6 +29,11 @@ automation surface.
 - **WHEN** a form holding a control inside a container is shown
 - **THEN** the control appears at its stored offset from that container, not from the form
 
+#### Scenario: A carried control on an ordinary form uses its saved host
+- **WHEN** an ordinary form loads a carried block for a control the runtime can create ([#7504](https://github.com/hexide-io/HexIDE/issues/7504))
+- **THEN** it uses the saved owner's child host, or the form's canvas for a block saved directly on the form
+- **AND** if the saved owner is unavailable or has no child host, form load refuses and names the control and its saved owner
+
 #### Scenario: A container moves
 - **WHEN** a container's position changes
 - **THEN** everything it holds moves with it, and each stored position is unchanged

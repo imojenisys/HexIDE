@@ -66,7 +66,8 @@ public class VBLoader
         var runtimeComponents = element.Components.Concat(toolbarForms.Values.SelectMany(definition => definition.Components.Skip(1))).ToArray();
         RefuseUnsupportedControls(element, runtimeBlocks.Keys, runtimeComponents);
         var mdi = MDIFormRootClass.IsRoot(element.RootVBTypeName);
-        if (element.RootVBTypeName == "VB.Form" && !AvaloniaInterop.MenuMembers.IsMdiChild(element))
+        var ordinaryForm = element.RootVBTypeName == "VB.Form" && !AvaloniaInterop.MenuMembers.IsMdiChild(element);
+        if (ordinaryForm)
             FormToolbarArrayLayout.CheckControls(runtimeComponents);
         var mdiWindow = mdi ? windowContext?.Window as Window : null;
         if (mdi && mdiWindow is null && (element.Components.Count > 1 || runtimeBlocks.Count > 0))
@@ -201,9 +202,24 @@ public class VBLoader
             }
         }
 
+        Canvas CarriedHost(ComponentInstance component, string block)
+        {
+            if (!ordinaryForm || component.BaseClass is FormComponentClass)
+                return canvas;
+            if (placed.TryGetValue(component, out var container)
+                && ((ComponentBaseClass)component.BaseClass).TryGetChildHost(container, out var host))
+                return host;
+
+            var (control, _) = new VbFrmFormatDeserializer().Deserialize(block);
+            throw new NotImplementedException(UncreatableControl(control.Type, control.Name, null,
+                (component.BaseClass.VBTypeName, component.GetPropertyOrDefault(VBProperties.NameProperty) ?? "")));
+        }
+
         // Create the hosts before the other carried controls that use them.
         PlaceRuntimeBlocks(holdsControls: true);
-        var carried = element.UnknownChildSubtreeTexts.Select(text => (Text: text, Host: canvas))
+        var carried = element.Components.SelectMany(component => component.PreservedChildSubtrees.Select(block => (component, block)))
+            .OrderBy(entry => entry.block.DocumentOrder)
+            .Select(entry => (entry.block.Text, Host: CarriedHost(entry.component, entry.block.Text)))
             .Concat(toolbarForms.Values.SelectMany(definition => definition.Components.Skip(1))
                 .SelectMany(component => component.PreservedChildSubtrees.Select(block =>
                     (block.Text, ((ComponentBaseClass)component.BaseClass).TryGetChildHost(placed[component], out var host)
@@ -1421,12 +1437,18 @@ public class VBLoader
     // in-box ActiveX control's (#1082); or the run time of a class it models only at design time, such as a FileListBox
     // carried inside a block it can't create (#164).
     // Since #164's runtime slice, a carried FileListBox still names its container but no longer names the issue.
-    private static int? TrackingIssue(string typeName) =>
-        typeName.Equals("SHDocVwCtl.WebBrowser", StringComparison.OrdinalIgnoreCase)
-            ? 6995
-            : Components.InBox.InBoxComponentClass.IssueFor(typeName)
-              ?? BasicProvider.Components.OfType<ComponentBaseClass>()
-                  .FirstOrDefault(c => c.VBTypeName.Equals(typeName, StringComparison.OrdinalIgnoreCase))?.RunTimeIssue;
+    private static int? TrackingIssue(string typeName)
+    {
+        if (typeName.Equals("SHDocVwCtl.WebBrowser", StringComparison.OrdinalIgnoreCase))
+            return 6995;
+        if (typeName.Equals("MSWinsockLib.Winsock", StringComparison.OrdinalIgnoreCase))
+            return 6394;
+        if (typeName.Equals("InetCtlsObjects.Inet", StringComparison.OrdinalIgnoreCase))
+            return 6395;
+        return Components.InBox.InBoxComponentClass.IssueFor(typeName)
+               ?? BasicProvider.Components.OfType<ComponentBaseClass>()
+                   .FirstOrDefault(c => c.VBTypeName.Equals(typeName, StringComparison.OrdinalIgnoreCase))?.RunTimeIssue;
+    }
 
     // No control is left out by design now (#7446).
     private static readonly Dictionary<string, (string Reason, int Issue)> ExcludedControls = new(StringComparer.OrdinalIgnoreCase);
