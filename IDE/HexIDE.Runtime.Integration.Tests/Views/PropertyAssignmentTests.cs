@@ -802,6 +802,111 @@ public class PropertyAssignmentTests
         actual.Should().Equal("Long=35000", "Integer");
     }
 
+    // VB6 SP6, native and p-code, 2026-12-21 at 18:07Z:
+    // https://github.com/hexide-io/HexIDE/issues/7539#issuecomment-7921963149
+    [AvaloniaTheory]
+    [InlineData("co.Item(\"Label2\").Item(0).Tag", "Dim co As Object\nSet co = Form1.Controls", true)]
+    [InlineData("Form1.Label2.Item(0).Tag", "", false)]
+    public async Task A_control_array_Tag_observes_the_lookup_binding(string member, string setup, bool late)
+    {
+        var actual = await RunBindingProbe($"""
+            Form1.Label2(0).Tag = "10"
+            {setup}
+            {CompareTagWithVariant(member)}
+            """);
+
+        actual.Should().Equal(late ? "False" : "True", late ? "True" : "False");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ByRef c As Control", "c.Tag", "ctl", true)]
+    [InlineData("ByVal c As Object", "c.Tag", "Form1.Label1", true)]
+    [InlineData("ByVal c As Label", "c.Tag", "Form1.Label1", false)]
+    [InlineData("ByVal fp As Form1", "fp.Label1.Tag", "Form1", false)]
+    public async Task A_Tag_read_through_a_parameter_observes_the_parameter_binding(
+        string parameter, string member, string argument, bool late)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim ctl As Control
+            Set ctl = Form1.Label1
+            Form1.Label1.Tag = "10"
+            ReadTag {argument}
+            """, procedures: $"""
+            Private Sub ReadTag({parameter})
+                {CompareTagWithVariant(member)}
+            End Sub
+            """);
+
+        actual.Should().Equal(late ? "False" : "True", late ? "True" : "False");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Object", "Form1.Label1", "GetReceiver().Tag", true)]
+    [InlineData("Label", "Form1.Label1", "GetReceiver().Tag", false)]
+    [InlineData("Form1", "Form1", "GetReceiver().Label1.Tag", false)]
+    public async Task A_Tag_read_through_a_Function_result_observes_the_result_binding(
+        string returnType, string source, string member, bool late)
+    {
+        var actual = await RunBindingProbe($"""
+            Form1.Label1.Tag = "10"
+            {CompareTagWithVariant(member)}
+            """, procedures: $"""
+            Private Function GetReceiver() As {returnType}
+                Set GetReceiver = {source}
+            End Function
+            """);
+
+        actual.Should().Equal(late ? "False" : "True", late ? "True" : "False");
+    }
+
+    [AvaloniaFact]
+    public async Task A_Control_field_in_a_UDT_reads_Tag_late_bound()
+    {
+        var actual = await RunBindingProbe($"""
+            Dim hc As HolderControl
+            Form1.Label1.Tag = "10"
+            Set hc.c = Form1.Label1
+            {CompareTagWithVariant("hc.c.Tag")}
+            """, declarations: """
+            Private Type HolderControl
+                c As Control
+            End Type
+            """);
+
+        actual.Should().Equal("False", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1.Label3.Tag", "", "", "13")]
+    [InlineData("a(0).Tag", "Dim a(0) As Label\nSet a(0) = Form1.Label3", "", "13")]
+    [InlineData(".Tag", "With Form1.Label3", "End With", "13")]
+    [InlineData(".Tag", "Dim a(0) As Label\nSet a(0) = Form1.Label3\nWith a(0)", "End With", "13")]
+    [InlineData("h.obj.Tag", "Dim h As Holder\nSet h.obj = Form1.Label3", "", "False")]
+    [InlineData("a(0).Tag", "Dim a(0) As Object\nSet a(0) = Form1.Label3", "", "False")]
+    [InlineData("a(0).Tag", "Dim a(0) As Control\nSet a(0) = Form1.Label3", "", "False")]
+    [InlineData("CallByName(Form1.Label3, \"Tag\", VbGet)", "", "", "False")]
+    [InlineData(".Tag", "Dim o As Object\nSet o = Form1.Label3\nWith o", "End With", "False")]
+    public async Task An_unset_Tag_compares_to_a_number_according_to_its_binding(
+        string member, string setup, string close, string expected)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim answer As Boolean
+            {setup}
+            On Error Resume Next
+            {PrintComparison(member, "= 1")}
+            {close}
+            """);
+
+        actual.Should().Equal(expected);
+    }
+
+    private static string CompareTagWithVariant(string member) => $"""
+        Dim v
+        v = 9
+        Debug.Print CStr({member} < v)
+        {PrintCaseResult(member, "Is > 9")}
+        """;
+
     private static string PrintCaseResult(string selector, string condition) => $"""
         Select Case {selector}
             Case {condition}
@@ -827,10 +932,13 @@ public class PropertyAssignmentTests
     }
 
     private static async Task<List<string>> RunBindingProbe(
-        string body, bool inForm = false, bool withClass = false, string declarations = "")
+        string body, bool inForm = false, bool withClass = false, string declarations = "", string procedures = "")
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = !inForm };
-        var formText = Form.Replace("   Begin VB.Label Label1", """
+        var formText = Form.ReplaceLineEndings("\n").Replace("   Begin VB.Label Label1", """
+               Begin VB.Label Label3
+                  Caption         =   "Label3"
+               End
                Begin VB.Label Label2
                   Index           =   0
                End
@@ -852,6 +960,7 @@ public class PropertyAssignmentTests
                 Sub Main()
                 {body}
                 End Sub
+                {procedures}
                 """.ReplaceLineEndings("\r\n"));
             project.AddModule(main);
         }
