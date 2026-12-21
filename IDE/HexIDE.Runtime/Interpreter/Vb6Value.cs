@@ -587,6 +587,8 @@ public class VBArray
     public Vb6Value.ValueType? ElementType => elementType;
 
     internal string? DeclaredClass { get; set; }
+    // #7539 measures the read view of Label and TextBox arrays. Their store rules keep their existing scope.
+    internal string? DeclaredControlView { get; set; }
     internal string? DeclaredEnum { get; set; }
     internal UdtTypeDef? ElementRecordType { get; set; }
     internal int? FixedStringWidth { get; set; }
@@ -638,6 +640,7 @@ public class VBArray
         elementDefault = elementDefault,
         FixedStringWidth = FixedStringWidth,
         DeclaredClass = DeclaredClass,
+        DeclaredControlView = DeclaredControlView,
         DeclaredEnum = DeclaredEnum,
         ElementRecordType = ElementRecordType,
         array = aliases is null ? CopyLevel(array, copyElement) : CopyAliases(copyElement),
@@ -667,6 +670,7 @@ public class VBArray
             : new VBArray(elementType ?? Vb6Value.ValueType.EmptyVariant, newBounds, elementDefault);
         result.FixedStringWidth = FixedStringWidth;
         result.DeclaredClass = DeclaredClass;
+        result.DeclaredControlView = DeclaredControlView;
         result.DeclaredEnum = DeclaredEnum;
         result.ElementRecordType = ElementRecordType;
         result.AutoNew = AutoNew;

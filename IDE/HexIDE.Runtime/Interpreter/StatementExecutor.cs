@@ -3598,6 +3598,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 var previousArray = oldLet.Value as VBArray;
                 if (storedArray.ElementType == Vb6Value.ValueType.Object)
                     storedArray.DeclaredClass = previousArray?.DeclaredClass;
+                storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
             }
             interpreter.ExecutionContext.TryUpdateVariable(currentEnv, identifier, stored);
@@ -5775,6 +5776,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     result = bounds is null ? new Vb6Value(type) : new Vb6Value(type, bounds);
                 var array = (VBArray)result.Value!;
                 array.DeclaredClass = objectClass;
+                array.DeclaredControlView = previousArray?.DeclaredControlView;
                 array.DeclaredEnum = asClause is null ? previousArray?.DeclaredEnum : enumName;
                 array.AutoNew = autoNewClass is not null
                     ? new AutoNew(autoNewClass, variableName) : (value.Value as VBArray)?.AutoNew;
@@ -6130,6 +6132,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         : ExtractType(asType, isArray, interpreter.VbaBitness);
                     value = dimensions != null ? new Vb6Value(type, dimensions) : new Vb6Value(type);
                     if (dimensions != null && value.Value is VBArray fixedArr) fixedArr.IsDynamic = false;   // `Dim a(N)` = fixed
+                    if (value.Value is VBArray controls && asType?.type()?.complexType() is { } elementName)
+                    {
+                        var (qualifier, name) = SplitTypeName(elementName.GetText());
+                        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
+                            && (name.Equals("Label", StringComparison.OrdinalIgnoreCase)
+                                || name.Equals("TextBox", StringComparison.OrdinalIgnoreCase)))
+                            controls.DeclaredControlView = name;
+                    }
                 }
 
                 int? fixedWidth = null;

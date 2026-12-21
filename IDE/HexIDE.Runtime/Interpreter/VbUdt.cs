@@ -100,7 +100,14 @@ public sealed class VbUdt
             : variantFields.Contains(field) ? value.AsVariant()
             : value;
         if (objectFields.TryGetValue(field, out var declaredClass))
+        {
+            // A project class field reads early-bound even after Set from a Variant (#7539).
+            if (BuiltinObjectFields?.Contains(field) != true
+                && !declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase)
+                && !ExpressionExecutor.IsCollectionType(declaredClass))
+                value = value.AsVariantSubtype();
             value = value.ViewedAs(declaredClass);
+        }
         return true;
     }
 

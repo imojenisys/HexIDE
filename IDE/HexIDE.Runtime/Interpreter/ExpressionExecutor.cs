@@ -2467,14 +2467,16 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // An As Object reference also gives a Variant (oracle PR #7561).
             // As Control variables and array elements have the same read semantics (#7539).
             // The As Control view from a UDT field alone keeps the existing behaviour.
-            var lateBound = BasicInterpreter.IsLateBound(current)
-                || current.ReadFromControlSlot && string.Equals(current.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
+            var lateBound = IsLateBoundMemberRead(current);
             current = await ResolveMemberIndexed(current, members[i], ctx);
             if (lateBound)
                 current = current.AsVariant();
         }
         return current;
     }
+
+    private static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver)
+        || receiver.ReadFromControlSlot && string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
 
     internal async Task<object?> ResolveQualifiedMemberValue(
         BasicInterpreter.QualifierTarget qualifier,
@@ -2706,6 +2708,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     private static Vb6Value ElementAsRead(Vb6Value holder, VBArray array, Vb6Value element) =>
         holder.HeldAsVariant || array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? element.AsVariant()
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
+        : array.DeclaredControlView is { } controlClass ? element.AsVariantSubtype().ViewedAs(controlClass)
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is null ? element.ViewedAs("Object")
         : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot(array.DeclaredClass)
         : element;
@@ -2721,7 +2724,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (current.Value is not VbUdt && (current.Type == Vb6Value.ValueType.Object || current.Value is VbCollection or ControlFont or Control or PanelPicture))
             {
                 captureReference = null;
-                var lateBound = BasicInterpreter.IsLateBound(current);
+                var lateBound = IsLateBoundMemberRead(current);
                 current = await ResolveMemberIndexed(current, m, ctx);
                 if (lateBound)
                     current = current.AsVariant();

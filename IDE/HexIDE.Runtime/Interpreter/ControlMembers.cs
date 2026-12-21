@@ -107,7 +107,8 @@ internal static class ControlMembers
             if (item || itemData && !fileSystemList)
             {
                 var indexes = await Arguments();
-                if (IsLateBoundListReference(variable) && indexes.Count == 0)
+                var lateBound = IsLateBoundListReference(variable);
+                if (lateBound && indexes.Count == 0)
                 {
                     VBProps.RefuseIfRemoved(listControl);
                     throw new VBRunTimeException(VBStandardError.NeedPropertyArrayIndex);
@@ -120,7 +121,7 @@ internal static class ControlMembers
                     return FileSystemListMembers.ReadItem(listControl, indexes);
                 }
                 if (hasArgs)
-                    return itemData ? ListMembers.ReadItemData(listControl, indexes) : ListMembers.ReadItem(listControl, indexes);
+                    return itemData ? ListMembers.ReadItemData(listControl, indexes) : ListMembers.ReadItem(listControl, indexes, lateBound);
             }
             if (hasArgs && listControl is VBFileListBox && memberIdentifier.Equals("Selected", StringComparison.OrdinalIgnoreCase))
                 throw VBFileListBox.Unimplemented("Selected");

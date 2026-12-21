@@ -538,6 +538,144 @@ public class PropertyAssignmentTests
         actual.Should().Equal(expected);
     }
 
+    // VB6 SP6 native and p-code, #7539's 14:31Z measurements and oracle PR #7561,
+    // "Which reads are early-bound, empty and non-numeric Strings, and a class's members".
+    [AvaloniaTheory]
+    [InlineData("N")]
+    [InlineData("P")]
+    public async Task A_class_typed_field_reads_early_bound_after_Set_from_a_Variant(string member)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim hc As HolderC, ov As Variant, answer
+            Set ov = New Class1
+            Set hc.cl = ov
+            hc.cl.N = 5
+            On Error Resume Next
+            answer = hc.cl.{member} * 7000
+            If Err.Number = 0 Then
+                Debug.Print TypeName(answer) & "=" & CStr(answer)
+            Else
+                Debug.Print CStr(Err.Number)
+            End If
+            """, withClass: true, declarations: """
+            Private Type HolderC
+                cl As Class1
+            End Type
+            """);
+
+        actual.Should().Equal("6");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1.Controls(\"Label1\")", false, "True")]
+    [InlineData("Form1.Controls(\"Label1\")", true, "False")]
+    [InlineData("Form1.Label1", false, "True")]
+    public async Task A_Label_array_element_reads_early_bound_regardless_of_its_source(
+        string source, bool selectCase, string expected)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim al(0) As Label, v
+            Form1.Label1.Tag = "10"
+            v = 9
+            Set al(0) = {source}
+            {(selectCase ? PrintCaseResult("al(0).Tag", "Is > 9") : "Debug.Print CStr(al(0).Tag < v)")}
+            """);
+
+        actual.Should().Equal(expected);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("at(0)")]
+    [InlineData("at(0).Text")]
+    public async Task A_TextBox_array_element_compares_as_its_declared_type(string member)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim at(0) As TextBox, answer As Boolean
+            Form1.Text1.Text = "T1"
+            Set at(0) = Form1.Controls("Text1")
+            On Error Resume Next
+            {PrintComparison(member, "= 2")}
+            """);
+
+        actual.Should().Equal("13");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false, "False")]
+    [InlineData(true, false, "False")]
+    [InlineData(false, true, "True")]
+    public async Task A_Control_array_element_in_a_UDT_reads_late_bound(bool with, bool selectCase, string expected)
+    {
+        var read = selectCase ? PrintCaseResult("ha.ac(0).Tag", "Is > 9")
+            : with ? "With ha.ac(0)\nDebug.Print CStr(.Tag < v)\nEnd With"
+            : "Debug.Print CStr(ha.ac(0).Tag < v)";
+        var actual = await RunBindingProbe($"""
+            Dim ha As HolderA, v
+            Form1.Label1.Tag = "10"
+            v = 9
+            Set ha.ac(0) = Form1.Label1
+            {read}
+            """, declarations: """
+            Private Type HolderA
+                ac(0) As Control
+            End Type
+            """);
+
+        actual.Should().Equal(expected);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Combo1")]
+    [InlineData("List1")]
+    public async Task CallByName_VbGet_returns_a_Variant_String_for_a_list_item(string control)
+    {
+        var member = $"CallByName(Form1.{control}, \"List\", VbGet, 0)";
+        var actual = await RunBindingProbe($"""
+            Dim v
+            v = 9
+            Form1.{control}.AddItem "10"
+            Debug.Print TypeName({member})
+            Debug.Print CStr({member} < v)
+            """);
+
+        actual.Should().Equal("String", "False");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_ComboBox_list_item_reads_as_a_typed_String(bool selectCase)
+    {
+        // The measured String selector rule converts the numeric Case values to text (a-typed-selector-and-a-variant-one.md).
+        var actual = await RunBindingProbe($"""
+            Dim v
+            v = 9
+            Form1.Combo1.AddItem "10"
+            {(selectCase ? PrintCaseResult("Form1.Combo1.List(0)", "10 To 10") : "Debug.Print CStr(Form1.Combo1.List(0) < v)")}
+            """);
+
+        actual.Should().Equal("True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dim acs(0) As Control", "acs(0)", true, "13", "Label")]
+    [InlineData("Dim c As Control", "c", true, "13", "Label")]
+    [InlineData("Dim aob(0) As Object", "aob(0)", false, "0", "Form1")]
+    public async Task Control_and_Object_slots_keep_their_Set_constraints(
+        string declaration, string slot, bool control, string error, string type)
+    {
+        var actual = await RunBindingProbe($"""
+            {declaration}
+            {(control ? $"Set {slot} = Form1.Label1" : "")}
+            On Error Resume Next
+            Set {slot} = Form1
+            Debug.Print CStr(Err.Number)
+            Debug.Print TypeName({slot})
+            """);
+
+        actual.Should().Equal(error, type);
+    }
+
     private static string PrintCaseResult(string selector, string condition) => $"""
         Select Case {selector}
             Case {condition}
@@ -562,7 +700,8 @@ public class PropertyAssignmentTests
         public void LogError(string error) => throw new InvalidOperationException(error);
     }
 
-    private static async Task<List<string>> RunBindingProbe(string body, bool inForm = false, bool withClass = false)
+    private static async Task<List<string>> RunBindingProbe(
+        string body, bool inForm = false, bool withClass = false, string declarations = "")
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = !inForm };
         var formText = Form.Replace("   Begin VB.Label Label1", """
@@ -582,6 +721,7 @@ public class PropertyAssignmentTests
                     obj As Object
                     va As Variant
                 End Type
+                {declarations}
 
                 Sub Main()
                 {body}

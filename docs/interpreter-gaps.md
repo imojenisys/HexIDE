@@ -598,12 +598,14 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
     synchronous coercion still refuses defaults, and Err stands for its Number (#840). A control's
     `Tag` stores a String since [#7539](https://github.com/hexide-io/HexIDE/issues/7539). Early-bound `Tag` and
     other bound String properties keep their declared type in `Select Case`, including TextBox `Text` and
-    `SelText`, ComboBox `Text`, and ListBox `Text` and `List(i)`. Reads through `As Object`, `As Variant`,
+    `SelText`, and ComboBox and ListBox `Text` and `List(i)`. Reads through `As Object`, `As Variant`,
     `As Control`, a form's `Controls(name)` or its `For Each` variable declared `As Control` or `As Variant`,
     and a named control reached through `As Form` yield Variants. So do reads through a UDT field declared
-    `As Object` or `As Variant`, array elements declared `As Object`, `As Variant` or `As Control`, and
-    `CallByName`'s measured String property reads ([#7564](https://github.com/hexide-io/HexIDE/issues/7564),
-    [oracle PR #7561](https://github.com/hexide-io/HexIDE/pull/7561)). Hex/octal String widths and
+    `As Object` or `As Variant`, an array element declared `As Object`, `As Variant` or `As Control`
+    (including `As Control` array fields), and `CallByName` with `VbGet`. Class-typed UDT fields and
+    elements of Label and TextBox arrays retain early binding when filled from a late-bound source
+    ([#7539 measurements](https://github.com/hexide-io/HexIDE/issues/7539),
+    [#7564](https://github.com/hexide-io/HexIDE/issues/7564), [oracle PR #7561](https://github.com/hexide-io/HexIDE/pull/7561)). Hex/octal String widths and
     a trailing `&` now follow the measured conversions (#788). Positions are whole twips, in the container's ScaleMode, since #933 (#791). A colour read in code is the Long, since #789. Detail
     and measurements: `vb6-fidelity-oracle/assigning-to-a-control-property.md`, "HexIDE, after #774". Reversed scroll bars now preserve their loaded Value and map thumb positions in reverse (#787).
   - ~~**A running form's `Me.Tag` leaked the runtime's internal show-completion object**~~ — **FIXED 2026-08-10.** `VBLoader.RunForm` used to park its show-completion `TaskCompletionSource` in the form window's Avalonia `Control.Tag`, which backs the VB6 `Tag` property, so `Me.Tag` (and the Locals property surface, D7) read back `"System.Threading.Tasks.TaskCompletionSource"`. The handler now captures the `tcs` in its closure (recovering the window from `sender`, since the `out` window can't be captured) instead of round-tripping through `Tag`. Surfaced by the P8/D7 Locals property surface; live-verified (run → stop → re-run cycle intact, `Me.Tag` now reads the interpreter's Tag default). **Residual, since fixed (#774):** an unset `Tag` read back `Null`, not VB6's `""`, for forms and child controls alike. A running program now reads `""`; the slot itself is still null, so the debugger's Locals window shows it as such.
