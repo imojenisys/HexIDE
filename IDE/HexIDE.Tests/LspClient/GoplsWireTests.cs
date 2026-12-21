@@ -267,7 +267,10 @@ internal sealed class GoplsWireSession : IAsyncDisposable
         {
             await _capture.DisposeAsync();
             _logging.Dispose();
-            Directory.Delete(_root, recursive: true);
+            // Mitigation (#7535). gopls or a go child it started can still hold the workspace, the server's
+            // working directory, when the client's dispose returns. A full fix would wait for the whole
+            // process tree to exit. The transport only tracks the server process.
+            DirectoryCleanup.DeleteWhenReleased(_root);
         }
     }
 }
