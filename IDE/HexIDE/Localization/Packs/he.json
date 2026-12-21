@@ -1204,6 +1204,7 @@
     "Str.StatusBar.Overtype": "דריסה",
     "Str.StatusBar.LanguageServer": "שרת שפה",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "בנייה כבר מתבצעת. יש להמתין לסיומה.",
     "Str.StatusBar.Ready": "מוכן",
     "Str.FindReplace.Msg.TitleFind": "חיפוש",
     "Str.FindReplace.Msg.TitleReplace": "החלפה",

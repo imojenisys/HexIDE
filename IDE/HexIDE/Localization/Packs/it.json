@@ -1171,6 +1171,7 @@
     "Str.StatusBar.Overtype": "SSC",
     "Str.StatusBar.LanguageServer": "Server di linguaggio",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "È già in corso una compilazione. Attendi che termini.",
     "Str.StatusBar.Ready": "Pronto",
     "Str.FindReplace.Msg.TitleFind": "Trova",
     "Str.FindReplace.Msg.TitleReplace": "Sostituisci",

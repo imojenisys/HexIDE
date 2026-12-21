@@ -1132,6 +1132,7 @@
     "Str.StatusBar.Overtype": "ÖVR",
     "Str.StatusBar.LanguageServer": "Språkserver",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Ett bygge pågår redan. Vänta tills det är klart.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Sök",
     "Str.FindReplace.Msg.TitleReplace": "Ersätt",

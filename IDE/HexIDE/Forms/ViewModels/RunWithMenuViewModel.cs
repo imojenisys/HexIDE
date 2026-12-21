@@ -27,9 +27,29 @@ public sealed class RunMenuItemViewModel(string header, ICommand command, bool i
 /// when a project loads or the startup project changes. F5 Runs is shown while a launch runs the project, or while the
 /// project has a choice, a gone launch's included, so the user can always set it back.
 /// </remarks>
-public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoiceStore choices, IProjectManager projects,
-    IProjectRunnerService runner, ILocalizationService localization, ContributedProjects contributed) : INotifyPropertyChanged
+public sealed class RunWithMenuViewModel : INotifyPropertyChanged
 {
+    private readonly DebugLaunchService launches;
+    private readonly IRunChoiceStore choices;
+    private readonly IProjectManager projects;
+    private readonly IProjectRunnerService runner;
+    private readonly ILocalizationService localization;
+    private readonly ContributedProjects contributed;
+    private readonly IVb6ToolchainService builder;
+
+    public RunWithMenuViewModel(DebugLaunchService launches, IRunChoiceStore choices, IProjectManager projects,
+        IProjectRunnerService runner, ILocalizationService localization, ContributedProjects contributed, IVb6ToolchainService builder)
+    {
+        this.launches = launches;
+        this.choices = choices;
+        this.projects = projects;
+        this.runner = runner;
+        this.localization = localization;
+        this.contributed = contributed;
+        this.builder = builder;
+        builder.IsBuildingChanged += RequeryStarts;
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The F5 choices for the startup project, with the IDE first when offered.</summary>
@@ -83,8 +103,7 @@ public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoice
                 foreach (var toolchain in buildOptions)
                 {
                     var owner = toolchains.OwnerIdOf(toolchain)!;
-                    var header = string.Format(localization.GetString("Str.Menu.Run.RunWith.MakeAndStart"),
-                        localization.GetString(toolchain.CaptionKey));
+                    var header = MakeAndStartToolchains.Header(localization, toolchain.CaptionKey);
                     var installed = toolchain.Availability == ToolchainAvailability.Installed;
                     var isChosen = ReferenceEquals(toolchain, chosenToolchain);
                     if (!isChosen || installed)
@@ -97,7 +116,7 @@ public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoice
                         new DelegateCommand(() =>
                         {
                             if (ReferenceEquals(projects.StartupProject, project)) runner.StartMakeAndStart(toolchain, project);
-                        }, () => installed && !runner.IsRunning)));
+                        }, () => installed && !runner.IsRunning && !builder.IsBuilding)));
                 }
 
                 if (makeAndStart is { } missing && !chosenToolchainShown)
@@ -109,6 +128,13 @@ public sealed class RunWithMenuViewModel(DebugLaunchService launches, IRunChoice
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasChoices)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasLaunches)));
+    }
+
+    private void RequeryStarts()
+    {
+        foreach (var start in Starts)
+            if (start.Command is DelegateCommand command)
+                command.RaiseCanExecutedChanged();
     }
 
     // For the project the menu was built for, if it is still the startup project: the menu may be older than a change.

@@ -76,15 +76,32 @@ public sealed class ProjectRunRecords
         record.RunWithToolchain = toolchain;
     });
 
-    internal string? MakeWith(string projectFile) => Read(projectFile)?.MakeWith;
+    internal (string? Owner, string Toolchain)? MakeWith(string projectFile)
+    {
+        var record = Read(projectFile);
+        return record?.MakeWith is { } toolchain ? (record.MakeWithOwner, toolchain) : null;
+    }
 
-    internal void SetMakeWith(string projectFile, string toolchain) => Change(projectFile, record => record.MakeWith = toolchain);
+    internal void SetMakeWith(string projectFile, string? owner, string toolchain) => Change(projectFile, record =>
+    {
+        record.MakeWithOwner = owner;
+        record.MakeWith = toolchain;
+    });
 
-    /// <summary>The program Run with VB6 last made and started for the project at <paramref name="projectFile"/>.</summary>
-    public LastRunExe? LastRunExe(string projectFile) => Read(projectFile)?.LastRunExe;
+    /// <summary>The last program each toolchain made and started for the project at <paramref name="projectFile"/>.</summary>
+    internal IReadOnlyList<LastRunExe> LastRunExes(string projectFile)
+    {
+        var record = Read(projectFile);
+        return record?.LastRunExes ?? (record?.LegacyLastRunExe is { } legacy
+            ? [legacy with { Owner = null, Toolchain = null }] : []);
+    }
 
-    /// <summary>Remembers the program Run with VB6 has just made and started.</summary>
-    public void RecordLastRunExe(string projectFile, LastRunExe exe) => Change(projectFile, record => record.LastRunExe = exe);
+    /// <summary>Remembers the program the toolchain has just made and started.</summary>
+    internal void RecordLastRunExe(string projectFile, LastRunExe exe) => Change(projectFile, record =>
+    {
+        record.LastRunExes = [.. (record.LastRunExes ?? [])
+            .Where(previous => previous.Owner != exe.Owner || previous.Toolchain != exe.Toolchain), exe];
+    });
 
     /// <summary>The project file's path as a key: full, and in one case on Windows, where its file system ignores case.</summary>
     internal static string Key(string projectFile)
@@ -116,6 +133,7 @@ public sealed class ProjectRunRecords
             var record = Load(file, projectFile) ?? new Record();
             record.Project = Path.GetFullPath(projectFile);
             change(record);
+            record.LegacyLastRunExe = null;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -158,8 +176,14 @@ public sealed class ProjectRunRecords
         [JsonPropertyName("makeWith")]
         public string? MakeWith { get; set; }
 
+        [JsonPropertyName("makeWithOwner")]
+        public string? MakeWithOwner { get; set; }
+
         [JsonPropertyName("lastRunExe")]
-        public LastRunExe? LastRunExe { get; set; }
+        public LastRunExe? LegacyLastRunExe { get; set; }
+
+        [JsonPropertyName("lastRunExes")]
+        public IReadOnlyList<LastRunExe>? LastRunExes { get; set; }
 
         /// <summary>What a later build added, written back as it was read.</summary>
         [JsonExtensionData]

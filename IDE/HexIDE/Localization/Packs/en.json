@@ -1158,6 +1158,7 @@
     "Str.StatusBar.Overtype": "OVR",
     "Str.StatusBar.LanguageServer": "Language server",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "A build is already running. Wait for it to finish.",
     "Str.StatusBar.Ready": "Ready",
     "Str.StatusBar.FileReloaded": "Reloaded {0}",
     "Str.PrintedDocuments.Heading": "Printouts saved as PDF",

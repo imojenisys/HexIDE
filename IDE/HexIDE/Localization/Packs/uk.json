@@ -1167,6 +1167,7 @@
     "Str.StatusBar.Overtype": "ЗАМ",
     "Str.StatusBar.LanguageServer": "Мовний сервер",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Збирання вже триває. Дочекайтеся його завершення.",
     "Str.StatusBar.Ready": "Готово",
     "Str.FindReplace.Msg.TitleFind": "Знайти",
     "Str.FindReplace.Msg.TitleReplace": "Замінити",

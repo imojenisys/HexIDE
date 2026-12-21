@@ -1158,6 +1158,7 @@
     "Str.StatusBar.Overtype": "PĀR",
     "Str.StatusBar.LanguageServer": "Valodu serveris",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Būvējums jau tiek veidots. Uzgaidiet, līdz būvēšana tiks pabeigta.",
     "Str.StatusBar.Ready": "Gatavs",
     "Str.StatusBar.FileReloaded": "Pārlādēts {0}",
     "Str.PrintedDocuments.Heading": "Izdrukas, saglabātas kā PDF",

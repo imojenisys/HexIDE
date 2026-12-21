@@ -10,6 +10,9 @@ namespace HexIDE.IDE;
 /// </summary>
 public interface IVb6ToolchainService
 {
+    bool IsBuilding { get; }
+    event Action? IsBuildingChanged;
+
     /// <summary>
     /// Whether <paramref name="project"/>'s type has a toolchain that can start what it made, and it's installed here.
     /// </summary>
@@ -18,5 +21,7 @@ public interface IVb6ToolchainService
     Task<bool> MakeWithVb6Async(ProjectDefinition project);
     Task<bool> MakeInPlaceAsync(ProjectDefinition project, IProjectToolchain toolchain);
     Task RunWithVb6Async(ProjectDefinition project);
-    Task MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain);
+
+    /// <summary>Whether the service accepted the request. A build that was accepted reports its own outcome.</summary>
+    Task<bool> MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain);
 }

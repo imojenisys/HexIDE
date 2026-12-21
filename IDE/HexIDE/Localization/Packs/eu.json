@@ -1124,6 +1124,7 @@
     "Str.StatusBar.Overtype": "GAIN",
     "Str.StatusBar.LanguageServer": "Hizkuntza-zerbitzaria",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Eraikuntza bat abian da dagoeneko. Itxaron amaitu arte.",
     "Str.StatusBar.Ready": "Prest",
     "Str.StatusBar.FileReloaded": "{0} birkargatuta",
     "Str.PrintedDocuments.Heading": "PDF gisa gordetako inprimaketak",

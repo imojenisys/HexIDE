@@ -1204,6 +1204,7 @@
     "Str.StatusBar.Overtype": "上書き",
     "Str.StatusBar.LanguageServer": "言語サーバー",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "ビルドは既に実行中です。完了するまでお待ちください。",
     "Str.StatusBar.Ready": "準備完了",
     "Str.FindReplace.Msg.TitleFind": "検索",
     "Str.FindReplace.Msg.TitleReplace": "置換",

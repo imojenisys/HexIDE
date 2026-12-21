@@ -1132,6 +1132,7 @@
     "Str.StatusBar.Overtype": "ÜZY",
     "Str.StatusBar.LanguageServer": "Dil sunucusu",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Bir derleme zaten çalışıyor. Tamamlanmasını bekleyin.",
     "Str.StatusBar.Ready": "Hazır",
     "Str.FindReplace.Msg.TitleFind": "Bul",
     "Str.FindReplace.Msg.TitleReplace": "Değiştir",

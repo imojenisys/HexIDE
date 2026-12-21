@@ -1191,6 +1191,7 @@
     "Str.StatusBar.Overtype": "PREP",
     "Str.StatusBar.LanguageServer": "Jezični poslužitelj",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Izgradnja je već u tijeku. Pričekajte da završi.",
     "Str.StatusBar.Ready": "Spremno",
     "Str.StatusBar.FileReloaded": "Ponovno učitano: {0}",
     "Str.PrintedDocuments.Heading": "Ispisi spremljeni kao PDF",

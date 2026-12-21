@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using HexIDE.Events;
 using HexIDE.Localization;
@@ -41,6 +42,10 @@ public class Vb6ToolchainService : IVb6ToolchainService
     private readonly ProjectMakers makers;
     private readonly ProjectToolchains toolchains;
     private readonly NetworkOutputConsent networkOutput;
+    private int building;
+
+    public bool IsBuilding => Volatile.Read(ref building) != 0;
+    public event Action? IsBuildingChanged;
 
     public Vb6ToolchainService(ILspClient lspClient, IEventBus eventBus, IWindowManager windowManager, ILocalizationService localization,
         CodeTrust trust, ProjectRunRecords runRecords, ContributedProjects contributed, NetworkOutputConsent networkOutput)
@@ -64,10 +69,30 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
     public bool IsAvailableFor(ProjectDefinition? project) => toolchains.StartingToolchainFor(project) is not null;
 
-    public async Task<bool> MakeWithVb6Async(ProjectDefinition project) => await BuildAsync(project, forRun: false) is not null;
+    public Task<bool> MakeWithVb6Async(ProjectDefinition project) =>
+        WithBuildGuardAsync(async () => await BuildAsync(project, forRun: false) is not null);
 
-    public async Task<bool> MakeInPlaceAsync(ProjectDefinition project, IProjectToolchain toolchain) =>
-        await BuildAsync(project, forRun: false, toolchain) is not null;
+    public Task<bool> MakeInPlaceAsync(ProjectDefinition project, IProjectToolchain toolchain) =>
+        WithBuildGuardAsync(async () => await BuildAsync(project, forRun: false, toolchain) is not null);
+
+    private async Task<bool> WithBuildGuardAsync(Func<Task<bool>> build)
+    {
+        if (Interlocked.CompareExchange(ref building, 1, 0) != 0)
+        {
+            eventBus.Publish(new StatusMessageEvent(_localization.GetString("Str.StatusBar.BuildInProgress")));
+            return false;
+        }
+        try
+        {
+            IsBuildingChanged?.Invoke();
+            return await build();
+        }
+        finally
+        {
+            Volatile.Write(ref building, 0);
+            IsBuildingChanged?.Invoke();
+        }
+    }
 
     /// <summary>
     /// What was at the program's path just before VB6 started. Run with VB6 starts the program only if the build changed it,
@@ -231,11 +256,18 @@ public class Vb6ToolchainService : IVb6ToolchainService
         return false;
     }
 
-    public Task MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain) => RunAndStartAsync(project, toolchain);
+    public Task<bool> MakeAndStartAsync(ProjectDefinition project, IProjectToolchain toolchain) => RunAndStartAsync(project, toolchain);
 
     public Task RunWithVb6Async(ProjectDefinition project) => RunAndStartAsync(project, null);
 
-    private async Task RunAndStartAsync(ProjectDefinition project, IProjectToolchain? selected)
+    private Task<bool> RunAndStartAsync(ProjectDefinition project, IProjectToolchain? selected) =>
+        WithBuildGuardAsync(async () =>
+        {
+            await BuildAndStartAsync(project, selected);
+            return true;
+        });
+
+    private async Task BuildAndStartAsync(ProjectDefinition project, IProjectToolchain? selected)
     {
         // The project's maker knows whether its build produces a program to start (#6654).
         bool makesNoProgram;
@@ -309,10 +341,10 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
         // Recorded only now, once the build is known to have written it, so the exemption from the replace question is
         // never earned by a file this build didn't make (#6666).
-        if (project.AbsolutePath is { } projectFile)
+        if (project.AbsolutePath is { } projectFile && toolchains.OwnerIdOf(built.Toolchain) is { } owner)
             runRecords.RecordLastRunExe(projectFile, new LastRunExe(Path.GetFileName(exePath), hash)
             {
-                Owner = toolchains.OwnerIdOf(built.Toolchain),
+                Owner = owner,
                 Toolchain = built.Toolchain.Id,
             });
         StartExe(exePath);
@@ -324,8 +356,9 @@ public class Vb6ToolchainService : IVb6ToolchainService
     // The record is the user's profile's, never the sidecar's: a download can carry a sidecar naming the program it ships,
     // which would let the first Run with VB6 replace it unasked (#5922).
     private bool IsLastRunExe(ProjectDefinition project, string exePath, IProjectToolchain toolchain) =>
-        project.AbsolutePath is { } projectFile && runRecords.LastRunExe(projectFile) is { } previous &&
-        toolchains.OwnerIdOf(toolchain) is { } owner && previous.Owner == owner && previous.Toolchain == toolchain.Id &&
+        project.AbsolutePath is { } projectFile && toolchains.OwnerIdOf(toolchain) is { } owner &&
+        runRecords.LastRunExes(projectFile).FirstOrDefault(previous => previous.Owner == owner && previous.Toolchain == toolchain.Id)
+            is { } previous &&
         HexIDE.IO.HostFilePath.Comparer.Equals(previous.FileName, Path.GetFileName(exePath)) &&
         HashOf(exePath) is { } hash && hash == previous.Hash;
 

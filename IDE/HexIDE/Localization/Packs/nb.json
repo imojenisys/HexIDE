@@ -1171,6 +1171,7 @@
     "Str.StatusBar.Overtype": "OVR",
     "Str.StatusBar.LanguageServer": "Språkserver",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Et bygg pågår allerede. Vent til det er ferdig.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Søk",
     "Str.FindReplace.Msg.TitleReplace": "Erstatt",

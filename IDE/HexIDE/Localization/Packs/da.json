@@ -1137,6 +1137,7 @@
     "Str.StatusBar.Overtype": "OVR",
     "Str.StatusBar.LanguageServer": "Sprogserver",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "En build kører allerede. Vent, til den er færdig.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Søg",
     "Str.FindReplace.Msg.TitleReplace": "Erstat",

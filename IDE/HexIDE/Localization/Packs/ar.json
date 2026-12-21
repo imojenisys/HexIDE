@@ -1205,6 +1205,7 @@
     "Str.StatusBar.Overtype": "استبدال",
     "Str.StatusBar.LanguageServer": "خادم اللغة",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "هناك عملية بناء قيد التشغيل بالفعل. انتظر حتى تنتهي.",
     "Str.StatusBar.Ready": "جاهز",
     "Str.FindReplace.Msg.TitleFind": "بحث",
     "Str.FindReplace.Msg.TitleReplace": "استبدال",

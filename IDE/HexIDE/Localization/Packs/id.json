@@ -1171,6 +1171,7 @@
     "Str.StatusBar.Overtype": "TIMPA",
     "Str.StatusBar.LanguageServer": "Server bahasa",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Proses build sedang berjalan. Tunggu hingga selesai.",
     "Str.StatusBar.Ready": "Siap",
     "Str.FindReplace.Msg.TitleFind": "Cari",
     "Str.FindReplace.Msg.TitleReplace": "Ganti",

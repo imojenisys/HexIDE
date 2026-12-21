@@ -1200,6 +1200,7 @@
     "Str.StatusBar.Overtype": "覆寫",
     "Str.StatusBar.LanguageServer": "語言伺服器",
     "Str.StatusBar.LanguageServerProgress": "{0}：{1}{2}",
+    "Str.StatusBar.BuildInProgress": "建置已在進行中。請等待建置完成。",
     "Str.StatusBar.Ready": "就緒",
     "Str.FindReplace.Msg.TitleFind": "尋找",
     "Str.FindReplace.Msg.TitleReplace": "取代",

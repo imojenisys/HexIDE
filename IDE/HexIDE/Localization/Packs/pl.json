@@ -1171,6 +1171,7 @@
     "Str.StatusBar.Overtype": "NAD",
     "Str.StatusBar.LanguageServer": "Serwer językowy",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Kompilacja już trwa. Zaczekaj na jej zakończenie.",
     "Str.StatusBar.Ready": "Gotowe",
     "Str.FindReplace.Msg.TitleFind": "Znajdź",
     "Str.FindReplace.Msg.TitleReplace": "Zamień",

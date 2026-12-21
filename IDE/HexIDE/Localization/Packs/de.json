@@ -1205,6 +1205,7 @@
     "Str.StatusBar.Overtype": "ÜB",
     "Str.StatusBar.LanguageServer": "Sprachserver",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Ein Build läuft bereits. Warten Sie, bis er abgeschlossen ist.",
     "Str.StatusBar.Ready": "Bereit",
     "Str.FindReplace.Msg.TitleFind": "Suchen",
     "Str.FindReplace.Msg.TitleReplace": "Ersetzen",

@@ -1170,6 +1170,7 @@
     "Str.StatusBar.Overtype": "PŘE",
     "Str.StatusBar.LanguageServer": "Jazykový server",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Sestavení už probíhá. Počkejte, až skončí.",
     "Str.StatusBar.Ready": "Připraveno",
     "Str.FindReplace.Msg.TitleFind": "Najít",
     "Str.FindReplace.Msg.TitleReplace": "Nahradit",

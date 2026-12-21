@@ -1132,6 +1132,7 @@
     "Str.StatusBar.Overtype": "ЗАМ",
     "Str.StatusBar.LanguageServer": "Языковой сервер",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Сборка уже выполняется. Дождитесь её завершения.",
     "Str.StatusBar.Ready": "Готово",
     "Str.FindReplace.Msg.TitleFind": "Найти",
     "Str.FindReplace.Msg.TitleReplace": "Заменить",

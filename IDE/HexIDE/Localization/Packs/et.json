@@ -1124,6 +1124,7 @@
     "Str.StatusBar.Overtype": "ASEN",
     "Str.StatusBar.LanguageServer": "Keeleserver",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Järk on juba koostamisel. Oodake, kuni koostamine lõpeb.",
     "Str.StatusBar.Ready": "Valmis",
     "Str.StatusBar.FileReloaded": "{0} laaditi uuesti",
     "Str.PrintedDocuments.Heading": "PDF-ina salvestatud väljatrükid",

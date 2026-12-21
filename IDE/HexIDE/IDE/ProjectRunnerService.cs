@@ -207,6 +207,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (runChoices != null) runChoices.ChoiceChanged += _ => RequeryStart();
         if (debugLaunches != null) debugLaunches.LaunchesChanged += RequeryStart;
         if (toolchains != null) toolchains.Changed += RequeryStart;
+        if (toolchainBuilder != null) toolchainBuilder.IsBuildingChanged += RequeryStart;
         if (externalDebugger is not null)
             externalDebugger.Changed += () =>
             {
@@ -475,16 +476,14 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (AsksForRunner(startupProject)) return;
         if (runChoices?.GetMakeAndStart(startupProject) is { } choice)
         {
+            var wasBuilding = toolchainBuilder?.IsBuilding == true;
             var toolchain = FindToolchain(startupProject, choice);
-            if (toolchain is { Availability: ToolchainAvailability.Installed } && MakeAndStartToolchains.CanMakeAndStart(toolchain))
-                StartMakeAndStart(toolchain, startupProject);
+            if (toolchain is null || !MakeAndStartToolchains.IsInstalled(toolchain))
+                FallBackFromToolchain(startupProject, toolchain, choice.Toolchain);
+            else if (wasBuilding)
+                NoticeBuildInProgress();
             else
-            {
-                RunProject(startupProject);
-                statusBar?.SetTemporaryMessage(
-                    string.Format(localization.GetString("Str.Debug.RunWith.Unavailable"),
-                        MakeAndStartToolchains.Caption(localization, toolchain, choice.Toolchain)), TimeSpan.FromSeconds(10));
-            }
+                StartChosenToolchainAsync(toolchain, startupProject).ListenErrors();
             return;
         }
         if (LaunchChosenFor(startupProject, out var unavailableProfileRunner) is { } launch)
@@ -539,9 +538,33 @@ public partial class ProjectRunnerService : IProjectRunnerService
     public void StartMakeAndStart(IProjectToolchain toolchain, ProjectDefinition project)
     {
         if (archives?.IsActive == true || IsRunning) return;
-        if (!MakeAndStartToolchains.CanMakeAndStart(toolchain) || toolchain.Availability != ToolchainAvailability.Installed) return;
-        toolchainBuilder?.MakeAndStartAsync(project, toolchain).ListenErrors();
+        if (toolchainBuilder?.IsBuilding == true)
+            NoticeBuildInProgress();
+        else if (MakeAndStartToolchains.IsInstalled(toolchain))
+            StartAvailableToolchainAsync(toolchain, project).ListenErrors();
     }
+
+    private Task<bool> StartAvailableToolchainAsync(IProjectToolchain toolchain, ProjectDefinition project) =>
+        archives?.IsActive != true && !IsRunning && toolchainBuilder is { } builder
+            ? builder.MakeAndStartAsync(project, toolchain) : Task.FromResult(false);
+
+    private async Task StartChosenToolchainAsync(IProjectToolchain toolchain, ProjectDefinition project)
+    {
+        if (!await StartAvailableToolchainAsync(toolchain, project) && ReferenceEquals(projectManager.StartupProject, project))
+            FallBackFromToolchain(project, toolchain, toolchain.Id);
+    }
+
+    private void FallBackFromToolchain(ProjectDefinition project, IProjectToolchain? toolchain, string id)
+    {
+        if (archives?.IsActive != true && !IsRunning)
+            RunProject(project);
+        statusBar?.SetTemporaryMessage(
+            string.Format(localization.GetString("Str.Debug.RunWith.Unavailable"),
+                MakeAndStartToolchains.Caption(localization, toolchain, id)), TimeSpan.FromSeconds(10));
+    }
+
+    private void NoticeBuildInProgress() =>
+        eventBus.Publish(new StatusMessageEvent(localization.GetString("Str.StatusBar.BuildInProgress")));
 
     private IProjectToolchain? FindToolchain(ProjectDefinition project, (string Owner, string Toolchain) choice) =>
         toolchains is null ? null : MakeAndStartToolchains.Find(toolchains, toolchains.For(project), choice);
@@ -696,11 +719,10 @@ public partial class ProjectRunnerService : IProjectRunnerService
         get
         {
             if (archives?.IsActive == true || IsRunning || projectManager.StartupProject is not { } project) return false;
+            if (runChoices?.GetMakeAndStart(project) is { } choice && toolchainBuilder is { } builder &&
+                FindToolchain(project, choice) is { } toolchain && MakeAndStartToolchains.IsInstalled(toolchain))
+                return !builder.IsBuilding;
             if (runEngine.Runs(project)) return true;
-            if (runChoices?.GetMakeAndStart(project) is { } choice &&
-                FindToolchain(project, choice) is { Availability: ToolchainAvailability.Installed } toolchain &&
-                MakeAndStartToolchains.CanMakeAndStart(toolchain))
-                return true;
             if (chosenLaunch?.Kept(project) is not { } launch) return false;
             NoticeDefault(project, launch);
             return true;
@@ -729,5 +751,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
     public NoEngineStartup? StartupWithNoEngine =>
         !IsRunning && projectManager.StartupProject is { } project && !runEngine.Runs(project)
             ? new NoEngineStartup(project, debugLaunches?.For(project) ?? [])
+            {
+                MakeAndStartCaptionKeys = toolchains?.For(project).Where(MakeAndStartToolchains.IsInstalled)
+                    .Select(toolchain => toolchain.CaptionKey).ToArray() ?? [],
+            }
             : null;
 }

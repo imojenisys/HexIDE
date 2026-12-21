@@ -1157,6 +1157,7 @@
     "Str.StatusBar.Overtype": "SOB",
     "Str.StatusBar.LanguageServer": "Servidor de llenguatge",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Ja hi ha una compilació en curs. Espereu que acabi.",
     "Str.StatusBar.Ready": "A punt",
     "Str.StatusBar.FileReloaded": "S'ha tornat a carregar {0}",
     "Str.PrintedDocuments.Heading": "Impressions desades com a PDF",

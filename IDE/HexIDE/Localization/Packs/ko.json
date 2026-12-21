@@ -1171,6 +1171,7 @@
     "Str.StatusBar.Overtype": "덮어쓰기",
     "Str.StatusBar.LanguageServer": "언어 서버",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "빌드가 이미 실행 중입니다. 완료될 때까지 기다리세요.",
     "Str.StatusBar.Ready": "준비",
     "Str.FindReplace.Msg.TitleFind": "찾기",
     "Str.FindReplace.Msg.TitleReplace": "바꾸기",

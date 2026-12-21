@@ -1158,6 +1158,7 @@
     "Str.StatusBar.Overtype": "KEIT",
     "Str.StatusBar.LanguageServer": "Kalbos serveris",
     "Str.StatusBar.LanguageServerProgress": "{0}: {1}{2}",
+    "Str.StatusBar.BuildInProgress": "Darinys jau kuriamas. Palaukite, kol kūrimas bus baigtas.",
     "Str.StatusBar.Ready": "Parengta",
     "Str.StatusBar.FileReloaded": "Iš naujo įkelta {0}",
     "Str.PrintedDocuments.Heading": "Spaudiniai, įrašyti kaip PDF",
