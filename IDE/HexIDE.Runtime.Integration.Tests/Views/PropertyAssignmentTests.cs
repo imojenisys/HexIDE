@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
@@ -297,6 +298,100 @@ public class PropertyAssignmentTests
 
         err.Should().Be(0);
         value.Should().Be("String=[]");
+    }
+
+    [AvaloniaFact]
+    public void An_unset_Tag_reads_with_a_fixed_type()
+    {
+        var (_, canvas, _, _) = ContainerRuntimeHarness.Spawn(Form);
+        AvaloniaInteroperability.TryGet(ContainerRuntimeHarness.Child(canvas, "Label1"), VBProperties.TagProperty, out var value)
+            .Should().BeTrue();
+
+        value.HasFixedType.Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public void A_menu_Caption_reads_with_a_fixed_type()
+    {
+        // Menu.Caption has its own getter and is BSTR in corpus/inbox-controls/typelib/VB6-members.jsonl.
+        var menu = new VBMenu { Header = "&File" };
+        AvaloniaInteroperability.TryGet(menu, VBProperties.CaptionProperty, out var value).Should().BeTrue();
+
+        value.HasFixedType.Should().BeTrue();
+    }
+
+    // Measured in VB6 SP6, native and p-code, in assigning-to-a-control-property.md,
+    // "Reading `Tag` back: a typed String early-bound, a Variant late-bound" (oracle PR #7561).
+    public static TheoryData<string, string, string, string, bool> StringPropertyCaseRows => StringPropertyRows(
+        ("5", "5 To 5", true, true),
+        ("5", "Is > 1", true, true),
+        ("5", "Is < 10", false, true),
+        ("\"10\"", "10 To 10", true, true),
+        ("\"10\"", "Is > 1", true, true),
+        ("\"10\"", "Is > 9", false, true),
+        ("\"10\"", "9 To 11", false, true));
+
+    public static TheoryData<string, string, string, string, bool> StringPropertyComparisonRows => StringPropertyRows(
+        ("5", "< v", true, false),
+        ("\"10\"", "< v", true, false),
+        ("\"10\"", "> v", false, true),
+        ("\"10\"", "< 9", false, false));
+
+    private static TheoryData<string, string, string, string, bool> StringPropertyRows(
+        params (string Stored, string Operand, bool EarlyBound, bool LateBound)[] cases)
+    {
+        var rows = new TheoryData<string, string, string, string, bool>();
+        foreach (var property in new[] { "Tag", "Caption" })
+        foreach (var (stored, operand, earlyBound, lateBound) in cases)
+        {
+            rows.Add(property, stored, operand, "early", earlyBound);
+            rows.Add(property, stored, operand, "Object", lateBound);
+            rows.Add(property, stored, operand, "Variant", lateBound);
+        }
+        return rows;
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(StringPropertyCaseRows))]
+    public async Task Select_Case_on_a_String_property_observes_the_binding(
+        string property, string stored, string test, string binding, bool expected)
+    {
+        var result = await ReadStringProperty(property, stored, binding, member => $"""
+            Select Case {member}
+                Case {test}
+                    Debug.Print True
+                Case Else
+                    Debug.Print False
+            End Select
+            """);
+
+        result.Value.Should().Be(expected);
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(StringPropertyComparisonRows))]
+    public async Task Comparing_a_String_property_observes_the_binding(
+        string property, string stored, string comparison, string binding, bool expected)
+    {
+        var result = await ReadStringProperty(property, stored, binding, member => $"""
+            Dim v
+            v = 9
+            Debug.Print {member} {comparison}
+            """);
+
+        result.Value.Should().Be(expected);
+    }
+
+    private static async Task<Vb6Value> ReadStringProperty(
+        string property, string stored, string binding, Func<string, string> read)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var code = $"Label1.{property} = {stored}\r\n";
+        if (binding != "early")
+            code += $"Dim o As {binding}\r\nSet o = Label1\r\n";
+        var receiver = binding == "early" ? "Label1" : "o";
+        var debug = await RunInOracleLocale(ctx, env, code + read($"{receiver}.{property}").ReplaceLineEndings("\r\n"));
+        return debug.Should().ContainSingle().Which;
     }
 
     // ── a numeric property parses a String, rounds half to even, and raises 6, 13 or 94 ──────────

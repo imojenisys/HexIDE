@@ -2456,7 +2456,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // A member reached through a Variant is late-bound, and its result is a Variant's whatever the member is
             // declared as (measured, #987: `vo.P * 7000` with `Property Get P() As Integer` returning 5 is 35000 through
             // `Dim vo`, and 6 through `Dim o As Foo`; `With vo: .P` is the same).
-            var lateBound = current.HeldAsVariant;
+            // An As Object reference also gives a Variant (oracle PR #7561).
+            var lateBound = BasicInterpreter.IsLateBound(current);
             current = await ResolveMemberIndexed(current, members[i], ctx);
             if (lateBound)
                 current = current.AsVariant();

@@ -105,7 +105,13 @@ public partial class BasicInterpreter
                 ?? new Vb6Value(Vb6Value.ValueType.EmptyVariant);
         }
         if (receiver.Value is Control || receiver.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form })
-            return await CallControlByName(receiver, name, kind, callArgs, callerFrames);
+        {
+            var result = await CallControlByName(receiver, name, kind, callArgs, callerFrames);
+            // CallByName shares the property getters. Keep its previous String comparison behaviour until measured.
+            return kind is 2 or 3 && result.Type == Vb6Value.ValueType.String && result.HasFixedType
+                ? result.AsVariantSubtype()
+                : result;
+        }
         if (receiver.Value is VbCollection collection)
         {
             if (kind == 2 && (name.Equals("Count", StringComparison.OrdinalIgnoreCase)

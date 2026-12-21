@@ -677,10 +677,13 @@ public static class AvaloniaInteroperability
                 // A colour is a Long to a VB6 program (measured: `Text1.BackColor` reads back 255, TypeName Long), so
                 // it prints as a number and compares with one: `If Label1.BackColor = vbRed` is True (#789). An unset
                 // Tag is "" in VB6, so `X.Tag = Y.Tag` copies an empty string rather than raising 94.
+                // The String bindings and Tag keep their declared type on read (#7561, assigning-to-a-control-property.md).
                 value = raw switch
                 {
                     VBColor colour => new Vb6Value((long)colour.ToOle()),
-                    null when ReferenceEquals(property, VBProperties.TagProperty) => new Vb6Value(""),
+                    null when ReferenceEquals(property, VBProperties.TagProperty) => new Vb6Value("").AsFixedType(),
+                    string text when property is PropertyClass<string> || ReferenceEquals(property, VBProperties.TagProperty)
+                        => new Vb6Value(text).AsFixedType(),
                     _ => FromObject(raw),
                 };
                 return true;
