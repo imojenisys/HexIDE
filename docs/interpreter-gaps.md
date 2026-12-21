@@ -597,8 +597,12 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
     instance on the right reads its default at the async Let boundary (#174), or raises 438 if it has none;
     synchronous coercion still refuses defaults, and Err stands for its Number (#840). A control's
     `Tag` stores a String since [#7539](https://github.com/hexide-io/HexIDE/issues/7539). Early-bound `Tag` and
-    other bound String properties keep their declared type in `Select Case`. Member reads through `As Object`
-    return a Variant, as through `As Variant` ([#7564](https://github.com/hexide-io/HexIDE/issues/7564),
+    other bound String properties keep their declared type in `Select Case`, including TextBox `Text` and
+    `SelText`, ComboBox `Text`, and ListBox `Text` and `List(i)`. Reads through `As Object`, `As Variant`,
+    `As Control`, a form's `Controls(name)` or its `For Each` variable declared `As Control` or `As Variant`,
+    and a named control reached through `As Form` yield Variants. So do reads through a UDT field declared
+    `As Object` or `As Variant`, array elements declared `As Object`, `As Variant` or `As Control`, and
+    `CallByName`'s measured String property reads ([#7564](https://github.com/hexide-io/HexIDE/issues/7564),
     [oracle PR #7561](https://github.com/hexide-io/HexIDE/pull/7561)). Hex/octal String widths and
     a trailing `&` now follow the measured conversions (#788). Positions are whole twips, in the container's ScaleMode, since #933 (#791). A colour read in code is the Long, since #789. Detail
     and measurements: `vb6-fidelity-oracle/assigning-to-a-control-property.md`, "HexIDE, after #774". Reversed scroll bars now preserve their loaded Value and map thumb positions in reverse (#787).

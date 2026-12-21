@@ -2155,7 +2155,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             {
                 if (dollar)
                     throw new NotImplementedException($"{name}$ on a member of the form is not implemented (#742)");
-                return await interpreter.Loading((Form: form, Args: formArgs), static s => FormMembers.ControlsItem(s.Form, s.Args));
+                return await interpreter.Loading((Form: form, Args: formArgs), static s => FormMembers.ReadControlsItem(s.Form, s.Args));
             }
             if (FormMembers.CallIsVbas(name, formArgs.Count) && await EvaluateFunction(name, formArgs) is { } vbaResult)
                 return dollar ? DollarResult(vbaResult, procOrArrayCall) : vbaResult;
@@ -2399,7 +2399,15 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (isField)
             {
                 if (MemberArgs(member) is not { } fieldArgs)
+                {
+                    // A named control read through As Form is late-bound (#7539).
+                    if (vobj.ClassDef.Kind == InterpreterModuleKind.Form && fieldVal.Value is Control namedControl
+                        && string.Equals(variable.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(VBProps.GetName(namedControl), memberName, StringComparison.OrdinalIgnoreCase)
+                        && FormControls.TryOf(namedControl, out var owner) && ReferenceEquals(owner, vobj.Controls))
+                        return fieldVal.AsVariant();
                     return fieldVal;
+                }
                 if (IsEarlyBoundTextBoxField(variable, fieldVal))
                     throw new VBCompileErrorException("Wrong number of arguments or invalid property assignment");
                 return await FieldElement(variable, vobj, memberName, fieldVal, await EvaluateCallArgs(fieldArgs), ctx);
@@ -2424,7 +2432,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     if (MemberArgs(member) == null)
                         return FormMembers.Read(vobj, memberName);
                     if (FormMembers.IsControls(memberName))
-                        return FormMembers.ControlsItem(vobj, await EvaluateCallArgs(MemberArgs(member)));
+                        return FormMembers.ReadControlsItem(vobj, await EvaluateCallArgs(MemberArgs(member)));
                 }
                 return await ResolveOneMember(new Vb6Value(formWindow), member, ctx);
             }
@@ -2457,7 +2465,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // declared as (measured, #987: `vo.P * 7000` with `Property Get P() As Integer` returning 5 is 35000 through
             // `Dim vo`, and 6 through `Dim o As Foo`; `With vo: .P` is the same).
             // An As Object reference also gives a Variant (oracle PR #7561).
-            var lateBound = BasicInterpreter.IsLateBound(current);
+            // As Control variables and array elements have the same read semantics (#7539).
+            // The As Control view from a UDT field alone keeps the existing behaviour.
+            var lateBound = BasicInterpreter.IsLateBound(current)
+                || current.ReadFromControlSlot && string.Equals(current.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
             current = await ResolveMemberIndexed(current, members[i], ctx);
             if (lateBound)
                 current = current.AsVariant();
@@ -2690,11 +2701,13 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// was reached through a Variant (`va(0)`, with `va = a` and `a` an Integer array), and typed when a declared
     /// scalar-element array is read through its own name. The element's stored flag does not decide it: a Variant
     /// element holding the literal 5 is a Variant (`w(0) * 7000` is 35000), and so is anything else a Variant array holds.
-    /// An element of an object or UDT array is left as it is.
+    /// An object element keeps its array's declaration, and a UDT element is left as it is.
     /// </summary>
     private static Vb6Value ElementAsRead(Vb6Value holder, VBArray array, Vb6Value element) =>
         holder.HeldAsVariant || array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? element.AsVariant()
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
+        : type == Vb6Value.ValueType.Object && array.DeclaredClass is null ? element.ViewedAs("Object")
+        : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot(array.DeclaredClass)
         : element;
 
     // Read a UDT field chain (`e.City`, `e.Address.City`) — navigate owned bags, returning the final field's
@@ -2708,7 +2721,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (current.Value is not VbUdt && (current.Type == Vb6Value.ValueType.Object || current.Value is VbCollection or ControlFont or Control or PanelPicture))
             {
                 captureReference = null;
+                var lateBound = BasicInterpreter.IsLateBound(current);
                 current = await ResolveMemberIndexed(current, m, ctx);
+                if (lateBound)
+                    current = current.AsVariant();
                 continue;
             }
             if (current.Value is not VbUdt bag)

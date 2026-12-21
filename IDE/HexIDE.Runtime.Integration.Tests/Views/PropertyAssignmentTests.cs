@@ -1,14 +1,19 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using HexIDE.Integration.Tests.Views;
+using HexIDE.Runtime;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
@@ -392,6 +397,236 @@ public class PropertyAssignmentTests
         var receiver = binding == "early" ? "Label1" : "o";
         var debug = await RunInOracleLocale(ctx, env, code + read($"{receiver}.{property}").ReplaceLineEndings("\r\n"));
         return debug.Should().ContainSingle().Which;
+    }
+
+    // VB6 SP6, native and p-code: oracle PR #7561, assigning-to-a-control-property.md,
+    // "Which reads are early-bound, empty and non-numeric Strings, and a class's members".
+    // The UDT, object-array, CallByName and additional String getter rows are the 12:53Z measurements in #7539.
+    [AvaloniaTheory]
+    [InlineData("Form1.Label1.Tag")]
+    [InlineData("lb.Tag", "Dim lb As Label\nSet lb = Form1.Label1")]
+    [InlineData("lb.Tag", "Dim lb As VB.Label\nSet lb = Form1.Label1")]
+    [InlineData("Form1!Label1.Tag")]
+    [InlineData("Form1.Label2(0).Tag", "", "", false, false, "Form1.Label2(0).Tag")]
+    [InlineData("f1.Label1.Tag", "Dim f1 As Form1\nSet f1 = Form1")]
+    [InlineData(".Tag", "With Form1.Label1", "End With")]
+    [InlineData("Label1.Tag", "", "", true)]
+    [InlineData("Me.Label1.Tag", "", "", true)]
+    [InlineData("Me!Label1.Tag", "", "", true)]
+    [InlineData("Label2(0).Tag", "", "", true, false, "Label2(0).Tag")]
+    [InlineData("o.Tag", "Dim o As Object\nSet o = Form1.Label1", "", false, true)]
+    [InlineData("ov.Tag", "Dim ov As Variant\nSet ov = Form1.Label1", "", false, true)]
+    [InlineData("c.Tag", "Dim c As Control\nSet c = Form1.Label1", "", false, true)]
+    [InlineData("c.Tag", "Dim c As VB.Control\nSet c = Form1.Label1", "", false, true)]
+    [InlineData("Form1.Controls(\"Label1\").Tag", "", "", false, true)]
+    [InlineData("c.Tag", "Dim c As Control\nFor Each c In Form1.Controls\nIf c Is Form1.Label1 Then", "End If\nNext", false, true)]
+    [InlineData("c.Tag", "Dim c As Variant\nFor Each c In Form1.Controls\nIf c Is Form1.Label1 Then", "End If\nNext", false, true)]
+    [InlineData("fm.Label1.Tag", "Dim fm As Form\nSet fm = Form1", "", false, true)]
+    [InlineData("Controls(\"Label1\").Tag", "", "", true, true)]
+    [InlineData("Me.Controls(\"Label1\").Tag", "", "", true, true)]
+    [InlineData("h.obj.Tag", "Dim h As Holder\nSet h.obj = Form1.Label1", "", false, true)]
+    [InlineData("h.va.Tag", "Dim h As Holder\nSet h.va = Form1.Label1", "", false, true)]
+    [InlineData(".Tag", "Dim h As Holder\nSet h.obj = Form1.Label1\nWith h.obj", "End With", false, true)]
+    [InlineData("a(0).Tag", "Dim a(0) As Object\nSet a(0) = Form1.Label1", "", false, true)]
+    [InlineData("a(0).Tag", "Dim a(0) As Variant\nSet a(0) = Form1.Label1", "", false, true)]
+    [InlineData("a(0).Tag", "Dim a(0) As Control\nSet a(0) = Form1.Label1", "", false, true)]
+    [InlineData(".Tag", "Dim a(0) As Object\nSet a(0) = Form1.Label1\nWith a(0)", "End With", false, true)]
+    [InlineData(".Tag", "Dim a(0) As Variant\nSet a(0) = Form1.Label1\nWith a(0)", "End With", false, true)]
+    [InlineData(".Tag", "Dim a(0) As Control\nSet a(0) = Form1.Label1\nWith a(0)", "End With", false, true)]
+    [InlineData("CallByName(Form1.Label1, \"Tag\", VbGet)", "", "", false, true)]
+    [InlineData("c.Caption", "Dim c As Control\nSet c = Form1.Label1", "", false, true, "Form1.Label1.Caption")]
+    [InlineData("Form1.Controls(\"Label1\").Caption", "", "", false, true, "Form1.Label1.Caption")]
+    public async Task String_property_reads_follow_the_receivers_binding(string member, string setup = "",
+        string close = "", bool inForm = false, bool late = false, string? target = null)
+    {
+        target ??= inForm ? "Label1.Tag" : "Form1.Label1.Tag";
+        var actual = await RunBindingProbe($"""
+            Dim v
+            v = 9
+            {setup}
+            {target} = "10"
+            Debug.Print TypeName({member})
+            {PrintCaseResult(member, "Is > 9")}
+            Debug.Print CStr({member} < v)
+            {target} = 5
+            {PrintCaseResult(member, "5 To 5")}
+            {close}
+            """, inForm);
+
+        actual.Should().Equal("String", late ? "True" : "False", late ? "False" : "True", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("\"\"", false, "13", "True", "False")]
+    [InlineData("\"\"", true, "False", "False", "True")]
+    [InlineData("\"abc\"", false, "13", "False", "True")]
+    [InlineData("\"abc\"", true, "False", "False", "True")]
+    public async Task A_non_numeric_Tag_compares_according_to_its_binding(
+        string stored, bool late, string numeric, string less, string greater)
+    {
+        var member = late ? "c.Tag" : "Form1.Label1.Tag";
+        var actual = await RunBindingProbe($"""
+            Dim c As Control, v
+            Set c = Form1.Label1
+            v = 9
+            Form1.Label1.Tag = {stored}
+            Debug.Print TypeName({member})
+            Dim answer As Boolean
+            On Error Resume Next
+            {PrintComparison(member, "= 1")}
+            {PrintComparison(member, "< 9")}
+            {PrintComparison(member, "= 10")}
+            Debug.Print CStr({member} < v)
+            Debug.Print CStr({member} > v)
+            {(stored == "\"abc\"" ? PrintCaseResult(member, "Is > 9") : "")}
+            """);
+
+        var expected = new List<string> { "String", numeric, numeric, numeric, less, greater };
+        if (stored == "\"abc\"")
+            expected.Add("True");
+        actual.Should().Equal(expected);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1.Text1.Text", "Form1.Text1.Text = $value")]
+    [InlineData("Form1.Text1.SelText", "Form1.Text1.Text = $value\nForm1.Text1.SelStart = 0\nForm1.Text1.SelLength = Len($value)")]
+    [InlineData("Form1.Combo1.Text", "Form1.Combo1.Text = $value")]
+    [InlineData("Form1.List1.Text", "Form1.List1.Clear\nForm1.List1.AddItem $value\nForm1.List1.ListIndex = 0")]
+    [InlineData("Form1.List1.List(0)", "Form1.List1.Clear\nForm1.List1.AddItem $value")]
+    public async Task String_getters_outside_the_shared_bindings_are_typed(string member, string setup)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim v
+            v = 9
+            {setup.Replace("$value", "\"10\"")}
+            Debug.Print TypeName({member})
+            {PrintCaseResult(member, "Is > 9")}
+            {PrintCaseResult(member, "10 To 10")}
+            Debug.Print CStr({member} < v)
+            {setup.Replace("$value", "\"\"")}
+            Debug.Print TypeName({member})
+            Dim answer As Boolean
+            On Error Resume Next
+            {PrintComparison(member, "= 1")}
+            {PrintComparison(member, "< 9")}
+            {PrintComparison(member, "= 10")}
+            """);
+
+        actual.Should().Equal("String", "False", "True", "True", "String", "13", "13", "13");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Object", "P", "Long=35000")]
+    [InlineData("Object", "N", "Long=35000")]
+    [InlineData("Class1", "P", "6")]
+    [InlineData("Class1", "N", "6")]
+    public async Task Class_member_arithmetic_observes_the_receivers_binding(string binding, string member, string expected)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim obj As {binding}, answer
+            Set obj = New Class1
+            obj.N = 5
+            On Error Resume Next
+            answer = obj.{member} * 7000
+            If Err.Number = 0 Then
+                Debug.Print TypeName(answer) & "=" & CStr(answer)
+            Else
+                Debug.Print CStr(Err.Number)
+            End If
+            """, withClass: true);
+
+        actual.Should().Equal(expected);
+    }
+
+    private static string PrintCaseResult(string selector, string condition) => $"""
+        Select Case {selector}
+            Case {condition}
+                Debug.Print "True"
+            Case Else
+                Debug.Print "False"
+        End Select
+        """;
+
+    private static string PrintComparison(string member, string comparison) => $"""
+        Err.Clear
+        answer = {member} {comparison}
+        If Err.Number = 0 Then
+            Debug.Print CStr(answer)
+        Else
+            Debug.Print CStr(Err.Number)
+        End If
+        """;
+
+    private sealed class BindingProbeErrorSink : IDeserializeErrorSink
+    {
+        public void LogError(string error) => throw new InvalidOperationException(error);
+    }
+
+    private static async Task<List<string>> RunBindingProbe(string body, bool inForm = false, bool withClass = false)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = !inForm };
+        var formText = Form.Replace("   Begin VB.Label Label1", """
+               Begin VB.Label Label2
+                  Index           =   0
+               End
+               Begin VB.Label Label1
+            """.ReplaceLineEndings("\n"));
+        formText += inForm ? $"\nPrivate Sub Form_Load()\n{body}\nEnd Sub\n" : "\n";
+        var form = new FormDeserializer().Deserialize(project, formText.ReplaceLineEndings("\r\n"), new BindingProbeErrorSink())!;
+        project.AddForm(form);
+        if (!inForm)
+        {
+            var main = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+            main.UpdateCode($"""
+                Private Type Holder
+                    obj As Object
+                    va As Variant
+                End Type
+
+                Sub Main()
+                {body}
+                End Sub
+                """.ReplaceLineEndings("\r\n"));
+            project.AddModule(main);
+        }
+        if (withClass)
+        {
+            var cls = new ModuleDefinition(project, "Class1", ModuleKind.ClassModule);
+            cls.UpdateCode("Public N As Integer\r\nPublic Property Get P() As Integer\r\nP = 5\r\nEnd Property\r\n");
+            project.AddModule(cls);
+        }
+
+        var printed = new List<string>();
+        var errors = new List<Exception>();
+        void Faulted(VBWindowContext _, Exception e) => errors.Add(e);
+        void RuntimeError(VBWindowContext _, VBRunTimeException e) => errors.Add(e);
+        void CompileError(VBWindowContext _, VBCompileErrorException e) => errors.Add(e);
+        VBDebugConsole.Output += printed.Add;
+        VBWindowContext.Faulted += Faulted;
+        VBWindowContext.RunTimeError += RuntimeError;
+        VBWindowContext.CompileError += CompileError;
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            var run = inForm
+                ? VBLoader.RunForm(form, cancel.Token, out _)
+                : VBLoader.RunMadeProgram(project, cancel.Token, out _, null, commandLine: null, waitForForms: false);
+            if (inForm)
+            {
+                Dispatcher.UIThread.RunJobs();
+                cancel.Cancel();
+            }
+            await run;
+        }
+        finally
+        {
+            VBDebugConsole.Output -= printed.Add;
+            VBWindowContext.Faulted -= Faulted;
+            VBWindowContext.RunTimeError -= RuntimeError;
+            VBWindowContext.CompileError -= CompileError;
+        }
+        errors.Should().BeEmpty();
+        return printed;
     }
 
     // ── a numeric property parses a String, rounds half to even, and raises 6, 13 or 94 ──────────

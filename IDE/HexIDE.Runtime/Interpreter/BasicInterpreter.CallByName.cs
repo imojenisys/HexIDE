@@ -107,9 +107,9 @@ public partial class BasicInterpreter
         if (receiver.Value is Control || receiver.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form })
         {
             var result = await CallControlByName(receiver, name, kind, callArgs, callerFrames);
-            // CallByName shares the property getters. Keep its previous String comparison behaviour until measured.
+            // CallByName shares the property getters. A String read through VbGet is a Variant (#7539).
             return kind is 2 or 3 && result.Type == Vb6Value.ValueType.String && result.HasFixedType
-                ? result.AsVariantSubtype()
+                ? result.AsVariant()
                 : result;
         }
         if (receiver.Value is VbCollection collection)

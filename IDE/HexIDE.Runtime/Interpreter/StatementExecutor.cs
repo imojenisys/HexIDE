@@ -5636,9 +5636,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return "Collection";
         if (clause.type().complexType() is { } complex)
         {
-            var (_, name) = SplitTypeName(complex.GetText());
+            var (qualifier, name) = SplitTypeName(complex.GetText());
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
+            if (name.Equals("Control", StringComparison.OrdinalIgnoreCase)
+                && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
+                return "Control";
         }
         return null;
     }
@@ -6098,7 +6101,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
                             && (ControlObjectType.IsIntrinsic(typeName) || typeName.Equals("Form", StringComparison.OrdinalIgnoreCase)))
                             declaredClass = typeName;
-                        else if (!isArray && typeName.Equals("Control", StringComparison.OrdinalIgnoreCase)
+                        else if (typeName.Equals("Control", StringComparison.OrdinalIgnoreCase)
                             && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
                             declaredClass = "Control";
                     }

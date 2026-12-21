@@ -337,6 +337,13 @@ internal static class FormMembers
             : throw new NotImplementedException($"Reading {form.ClassName}'s Controls is not implemented: no controls were placed on it");
     }
 
+    // Controls(name) returns an Object. The form's bang syntax shares the lookup but is early-bound (#7539).
+    internal static Vb6Value ReadControlsItem(VbObject form, IReadOnlyList<Vb6Value> args)
+    {
+        var item = ControlsItem(form, args);
+        return item.Type == Vb6Value.ValueType.Control ? item.AsVariant() : item;
+    }
+
     private static bool IsWindowState(string name) => string.Equals(name, "WindowState", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
