@@ -505,17 +505,11 @@ public static class AvaloniaInteroperability
         if (!IsScalar(value))
             throw UnmeasuredAssignment(property, value);
 
-        // Tag keeps what it is given, for now. It is a String in VB6 (`Label1.Tag = 5` reads back "5", measured),
-        // but storing it as one here broke two idioms that work today: `If Command1.Tag = 1` needs the String-to-
-        // number comparison #211 has not landed, and `Tag + 1` needs String arithmetic. Tag becomes a String with
-        // #211. An unset Tag reads back "" (TryGet). Null is 94, as for any String property. It comes after the
-        // guard, so a control is refused here too rather than stored as a reference that reads as a type name.
+        // Tag is a String in VB6 (`Label1.Tag = 5` reads back "5", measured in
+        // docs/vb6-fidelity-oracle/assigning-to-a-control-property.md). An unset Tag reads back "" (TryGet).
+        // The guard above still refuses a control, an object or an array.
         if (ReferenceEquals(property, VBProperties.TagProperty))
-            return value.IsNull ? throw new VBRunTimeException(VBStandardError.InvalidUseOfNull)
-                // Empty, or a Variant never assigned, is "" to a String, which Tag is in VB6. Passed through, its
-                // missing value reached the binding and ended the run as Internal error 51.
-                : value.Type == Vb6Value.ValueType.EmptyVariant ? ""
-                : value.Value;
+            return VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.String, null).Value;
 
         // Non-zero is True (0.4 included: it is "non-zero", not "rounds to 1"), "False" and "1" parse, Empty is
         // False (measured: `Command1.Enabled = Empty` is False, no error), "banana" is 13 and Null is 94. CBool is
