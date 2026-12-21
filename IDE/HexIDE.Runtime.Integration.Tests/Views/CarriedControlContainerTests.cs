@@ -30,6 +30,31 @@ public class CarriedControlContainerTests
         End
         """;
 
+    private const string UpDownLoadEvents = """
+        Private Sub Form_Load()
+            UpDown1.Value = 4
+            Debug.Print "load"
+        End Sub
+        Private Sub Form_Activate()
+            Debug.Print "activate"
+        End Sub
+        Private Sub UpDown1_Change()
+            Debug.Print "change"
+        End Sub
+        """;
+
+    private const string FormUpDownChange = """
+        Private Sub UpDown1_Change()
+            Debug.Print "form"
+        End Sub
+        """;
+
+    private const string UserControlUpDownChange = """
+        Private Sub UpDown1_Change()
+            Debug.Print "user control"
+        End Sub
+        """;
+
     // #7504 applies the saved container rule to carried controls. See #2064 for Container reads and
     // in-box-controls-the-updown.md for the UpDown's saved geometry.
     [AvaloniaTheory]
@@ -145,6 +170,75 @@ public class CarriedControlContainerTests
         new("ControlContainer = -1", formCode, controlCode, controlName: "UserControl1",
             blocks: UserControlKeyTests.Block("P.UserControl1", "UserControl11", 0, child));
 
+    // #7504 round 3 and visible-before-a-form-is-shown.md, including the TextBox measurement cited there (#4520).
+    [AvaloniaTheory]
+    [InlineData("VB.Frame", "VB.TextBox")]
+    [InlineData("VB.PictureBox", "VB.TextBox")]
+    [InlineData("VB.Frame", "MSComCtl2.UpDown")]
+    [InlineData("VB.PictureBox", "MSComCtl2.UpDown")]
+    [InlineData("VB.Frame", "MSComCtl2.Animation")]
+    [InlineData("VB.Frame", "MSComCtl2.DTPicker")]
+    public void A_saved_control_follows_the_forms_visibility_during_startup(string container, string type)
+    {
+        var form = ReadForm(Container(container, UserControlKeyTests.Block(type, "Child1", 1)), """
+            Private Sub Form_Load()
+                Debug.Print Child1.Visible
+            End Sub
+            Private Sub Form_Activate()
+                Debug.Print Child1.Visible
+            End Sub
+            """);
+        using var run = new UserControlKeyTests.Run(form, activate: true);
+        run.Faults.Should().BeEmpty();
+        run.CompileErrors.Should().BeEmpty();
+        run.RunTimeErrors.Should().BeEmpty();
+        run.Lib.Printed.Should().Equal(new Vb6Value(false), new Vb6Value(true));
+    }
+
+    // #7504 round 3. Changing Container changes the host and preserves the declaration in the form.
+    [AvaloniaFact]
+    public async Task An_UpDown_moved_into_a_UserControl_still_raises_Change_in_the_form()
+    {
+        var userControl = UserControlKeyTests.Block("P.UserControl1", "UserControl11", 0);
+        using var run = new UserControlKeyTests.Run("ControlContainer = -1", FormUpDownChange, UserControlUpDownChange,
+            controlName: "UserControl1", blocks: userControl + UpDown + "\n");
+        await run.Code("""
+            Set UpDown1.Container = UserControl11
+            UpDown1.Value = 4
+            Debug.Print UpDown1.Container Is UserControl11
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value("form"), new Vb6Value(true));
+    }
+
+    // #7504 round 3 exercises the carried Toolbar's own reader with a nested Frame and a project UserControl.
+    [AvaloniaFact]
+    public void An_UpDown_inside_a_Toolbars_Frame_raises_Change_in_Form_Load()
+    {
+        var form = ReadForm(Toolbar(Container("VB.Frame", UpDown)), UpDownLoadEvents);
+        using var run = new UserControlKeyTests.Run(form, activate: true);
+        run.Faults.Should().BeEmpty();
+        run.CompileErrors.Should().BeEmpty();
+        run.RunTimeErrors.Should().BeEmpty();
+        run.Lib.Printed.Select(value => value.Value).Should().Equal("change", "load", "activate");
+    }
+
+    [AvaloniaFact]
+    public async Task An_UpDown_inside_a_Toolbars_UserControl_keeps_its_form_handler_and_UserControl_owner()
+    {
+        var userControl = UserControlKeyTests.Block("P.UserControl1", "UserControl11", 0, UpDown);
+        using var run = new UserControlKeyTests.Run("ControlContainer = -1", FormUpDownChange, UserControlUpDownChange,
+            controlName: "UserControl1", blocks: Toolbar(userControl));
+        await run.Code("UpDown1.Value = 4");
+        using var assertions = new AssertionScope();
+        run.Lib.Printed.Should().Equal(new Vb6Value("form"));
+        Func<Task> readContainer = () => run.Code("Debug.Print UpDown1.Container Is UserControl11");
+        await readContainer.Should().NotThrowAsync();
+        run.Lib.Printed.Should().Equal(new Vb6Value("form"), new Vb6Value(true));
+    }
+
+    private static string Toolbar(string children) =>
+        UserControlKeyTests.Block("MSComctlLib.Toolbar", "Toolbar1", 0, children, extra: "Align = 1");
+
     [AvaloniaTheory]
     [InlineData("VB.CommandButton")]
     [InlineData("VB.Menu")]
@@ -183,16 +277,49 @@ public class CarriedControlContainerTests
     {
         var controls = UserControlKeyTests.Block("VB.TextBox", "Text1", 0)
             + Container(type, UpDown + "\n" + UpDown.Replace("UpDown1", "UpDown2"));
-        var form = ReadForm(controls, """
-            Private Sub Form_Initialize()
-                Debug.Print "initialized"
-            End Sub
-            """);
+        var form = ReadForm(controls, InitializeMarker);
         if (detached)
         {
             var holder = form.Components.Single(component => component.GetPropertyOrDefault(VBProperties.NameProperty) == "Holder");
             holder.SetContainer(new ComponentInstance(FrameComponentClass.Instance, "Detached"));
         }
+        await AssertRefusedBeforePlacement(form, $"""
+            HexIDE cannot create UpDown1, inside Holder ({type}).
+            HexIDE cannot create UpDown2, inside Holder ({type}).
+            """);
+    }
+
+    // #7504 round 3: even within an uncreatable subtree, the refusal names the immediate saved parent.
+    [AvaloniaFact]
+    public async Task A_refusal_names_each_controls_immediate_saved_parent()
+    {
+        var form = ReadForm(UserControlKeyTests.Block("VB.TextBox", "Text1", 0) + Container("VB.Frame", """
+            Begin Missing.Grid Grid1
+                Begin VB.Frame Inner
+                    BeginProperty Font
+                        Name = "Arial"
+                    EndProperty
+                    Begin MSWinsockLib.Winsock Winsock1
+                        Left = 150
+                    End
+                End
+            End
+            """), InitializeMarker);
+        await AssertRefusedBeforePlacement(form, """
+            HexIDE cannot create Grid1, inside Holder (VB.Frame).
+            HexIDE cannot create Inner, inside Grid1 (Missing.Grid).
+            HexIDE cannot create Winsock1, inside Inner (VB.Frame), which isn't implemented yet (#6394).
+            """);
+    }
+
+    private const string InitializeMarker = """
+        Private Sub Form_Initialize()
+            Debug.Print "initialized"
+        End Sub
+        """;
+
+    private static async Task AssertRefusedBeforePlacement(FormDefinition form, string message)
+    {
         var library = new UserControlKeyTests.Library();
         var window = new UserControlKeyTests.RunWindow();
         var context = new VBWindowContext(library) { Window = window };
@@ -206,10 +333,7 @@ public class CarriedControlContainerTests
             };
             var refusal = (await start.Should().ThrowExactlyAsync<NotImplementedException>()).Which;
             using var assertions = new AssertionScope();
-            refusal.Message.ReplaceLineEndings().Should().Be($"""
-                HexIDE cannot create UpDown1, inside Holder ({type}).
-                HexIDE cannot create UpDown2, inside Holder ({type}).
-                """.ReplaceLineEndings());
+            refusal.Message.ReplaceLineEndings().Should().Be(message.ReplaceLineEndings());
             context.InstanceEnv.TryGetOwnVariableLocation("Holder", out _).Should().BeFalse();
             context.InstanceEnv.TryGetOwnVariableLocation("Text1", out _).Should().BeFalse();
             window.Content.Should().BeNull();

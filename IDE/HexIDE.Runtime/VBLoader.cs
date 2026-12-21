@@ -130,7 +130,7 @@ public class VBLoader
         void RegisterSavedOwner(Control control, Control? owner)
         {
             AvaloniaInterop.UserControlContainers.Register(control, owner);
-            if (ordinaryForm && owner is not null && windowContext is not null)
+            if (ordinaryForm && windowContext is not null)
                 ControlEvents.RegisterDeclaringRoot(control, windowContext);
         }
 
@@ -220,8 +220,8 @@ public class VBLoader
 
         void PlaceCarriedControl((Canvas Host, Control? Owner) placement, Control control, string block, string name)
         {
-            if (placement.Owner is { } owner)
-                RegisterSavedOwner(control, owner);
+            if (ordinaryForm)
+                RegisterSavedOwner(control, placement.Owner);
             placement.Host.Children.Add(control);
             executionContext.AllocVariable(environment, name, new Vb6Value(control));
             dialogs[block] = control;
@@ -234,8 +234,12 @@ public class VBLoader
             .Select(entry => (entry.block.Text, Placement: CarriedHost(entry.component)))
             .Concat(toolbarForms.Values.SelectMany(definition => definition.Components.Skip(1))
                 .SelectMany(component => component.PreservedChildSubtrees.Select(block =>
-                    (block.Text, Placement: (Host: ((ComponentBaseClass)component.BaseClass).TryGetChildHost(placed[component], out var host)
-                        ? host : canvas, Owner: (Control?)null)))))
+                {
+                    var owner = placed[component];
+                    var host = ((ComponentBaseClass)component.BaseClass).TryGetChildHost(owner, out var childHost)
+                        ? childHost : canvas;
+                    return (block.Text, Placement: (Host: host, Owner: ordinaryForm ? owner : null));
+                })))
             .ToArray();
         foreach (var (block, placement) in carried)
             if (RuntimeControlBlock(block, "MSComCtl2.UpDown") is { } upDownBlock)
@@ -419,6 +423,8 @@ public class VBLoader
         foreach (var (component, control, parent) in menus)
         {
             placed[component] = control;
+            if (ordinaryForm)
+                RegisterSavedOwner(control, component.Container is { } owner ? placed.GetValueOrDefault(owner) : null);
             if (component.GetPropertyOrDefault(VBProperties.NameProperty) is not { } name)
                 continue;
             VBProps.SetName(control, name);
@@ -1443,29 +1449,35 @@ public class VBLoader
     private static void DescribeUncreatable(string block, List<(string Text, UserControlExpansion.Refusal? Expansion)> lines,
         UserControlExpansion.Limit? limit, ISet<string> excluded, (string Type, string Name)? savedOwner)
     {
-        (string Type, string Name)? outer = null;
+        var containers = new Stack<(string Type, string Name)>();
         foreach (var raw in block.Split('\n'))
         {
             var line = raw.Trim();
+            if (line.Equals("End", StringComparison.OrdinalIgnoreCase) || line.StartsWith("End ", StringComparison.OrdinalIgnoreCase))
+            {
+                containers.TryPop(out _);
+                continue;
+            }
             // BeginProperty opens a property block, not a control.
             if (!line.StartsWith("Begin ", StringComparison.OrdinalIgnoreCase))
                 continue;
             var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 3)
                 continue;
-            if (outer is null && limit is { } reason)
+            var hasParent = containers.TryPeek(out var parent);
+            if (!hasParent && limit is { } reason)
             {
                 var refusal = new UserControlExpansion.Refusal(parts[2], parts[1], reason);
                 lines.Add((refusal.English, refusal));
             }
             else
             {
-                var text = UncreatableControl(parts[1], parts[2], TrackingIssue(parts[1]), outer ?? savedOwner);
+                var text = UncreatableControl(parts[1], parts[2], TrackingIssue(parts[1]), hasParent ? parent : savedOwner);
                 lines.Add((text, null));
                 if (ExcludedControls.ContainsKey(parts[1]))
                     excluded.Add(text);
             }
-            outer ??= (parts[1], parts[2]);
+            containers.Push((parts[1], parts[2]));
         }
     }
 

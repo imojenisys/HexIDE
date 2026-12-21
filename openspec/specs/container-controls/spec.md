@@ -34,8 +34,9 @@ automation surface.
 - **THEN** it uses the saved owner's child host, or the form's canvas for a block saved directly on the form
 - **AND** a carried control inside a container exposes its saved owner through `Container`
 
-#### Scenario: A saved child raises an event on an ordinary form
-- **WHEN** a control declared in the form raises an event, including during `Form_Load` or inside a project UserControl
+#### Scenario: A saved control raises an event on an ordinary form
+- **WHEN** a control declared in the form raises an event, including during `Form_Load`, inside a Toolbar's
+  container, or after `Set Container` moves it into a project UserControl
 - **THEN** the named handler runs in the declaring form's module
 
 [UpDown Change in Form_Load](../../../docs/vb6-fidelity-oracle/in-box-controls-the-updown.md#the-buddys-change-comes-first-wherever-value-is-assigned-2026-11-21-2458-sp6),
@@ -48,7 +49,7 @@ automation surface.
 
 #### Scenario: An unsupported carried control has a saved container
 - **WHEN** the ordinary form's preflight refuses an unsupported carried control saved inside another control
-- **THEN** the refusal names its saved container
+- **THEN** the refusal names its immediate saved container, including within a carried subtree
 
 #### Scenario: A container moves
 - **WHEN** a container's position changes

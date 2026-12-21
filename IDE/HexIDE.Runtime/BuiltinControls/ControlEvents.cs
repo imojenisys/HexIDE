@@ -31,6 +31,9 @@ internal static class ControlEvents
     internal static void RegisterDeclaringRoot(Control control, IModuleExecutionRoot root) =>
         declaringRoots.AddOrUpdate(control, root);
 
+    internal static IModuleExecutionRoot? DeclaringRoot(Control control) =>
+        declaringRoots.TryGetValue(control, out var root) ? root : null;
+
     /// <summary>One handler an event reaches: the root that runs it, its name, and whether it is the control's own.</summary>
     internal readonly record struct Handler(IModuleExecutionRoot Root, string Name, bool Own);
 
@@ -53,8 +56,7 @@ internal static class ControlEvents
     internal static List<Handler> Handlers(Control control, IModuleExecutionRoot? own, string eventName)
     {
         var handlers = new List<Handler>();
-        if (declaringRoots.TryGetValue(control, out var declaringRoot))
-            own = declaringRoot;
+        own = DeclaringRoot(control) ?? own;
         if (own is not null && !VBProps.GetAddedAtRunTime(control) && VBProps.GetName(control) is { } name)
             handlers.Add(new Handler(own, $"{name}_{eventName}", true));
         if (sinks.TryGetValue(control, out var list))
