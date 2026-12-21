@@ -81,11 +81,7 @@ public sealed class FormControls : ICSharpAsyncProxy
             : throw new VBRunTimeException(VBStandardError.SubscriptOutOfRange);
     }
 
-    internal Vb6Value ReadItem(IReadOnlyList<Vb6Value> args)
-    {
-        var item = Item(args);
-        return item.Type == Vb6Value.ValueType.Control ? item.AsVariant() : item;
-    }
+    internal Vb6Value ReadItem(IReadOnlyList<Vb6Value> args) => Item(args).AsVariant();
 
     private Vb6Value Named(string name)
     {

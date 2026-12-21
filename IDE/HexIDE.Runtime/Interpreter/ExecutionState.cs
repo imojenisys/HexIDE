@@ -224,7 +224,12 @@ public class ExecutionState
     /// </summary>
     public int AllocRef(IByRefTarget target, ExecutionEnvironment env)
     {
-        var loc = Alloc(target.Read(), target.DeclaredType);
+        var value = target.Read();
+        // Carry the Control view of an aliased element or field into the parameter's read (#7539).
+        var control = target is ArrayElementRef { HeldAsVariant: false, Array.DeclaredClass: "Control" }
+            || target is UdtFieldRef && value.ReadFromControlSlot
+                && string.Equals(value.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
+        var loc = Alloc(value, target.DeclaredType, control ? "Control" : null);
         env.AllocatedSlots?.Add(loc);
         if (target.IsVariant)
             MarkVariant(loc);

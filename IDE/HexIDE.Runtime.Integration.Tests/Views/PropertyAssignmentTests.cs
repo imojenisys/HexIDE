@@ -900,6 +900,185 @@ public class PropertyAssignmentTests
         actual.Should().Equal(expected);
     }
 
+    // #7539, round 8, Table 1: VB6 SP6 native and p-code, 2026-12-21 at 20:12Z, 20:18Z and 20:20Z.
+    // https://github.com/hexide-io/HexIDE/issues/7539
+    private const string ControlsReceiver = "Dim co As Object\nSet co = Form1.Controls";
+    private const string FormReceiver = "Dim fm As Form\nSet fm = Form1";
+
+    public static TheoryData<string, string, bool, string> ControlTagRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, bool, string>();
+            foreach (var stored in new[] { "10", "\"10\"", "True" })
+            {
+                rows.Add("Form1.Label1.Tag", "", false, stored);
+                rows.Add("Form1.Label2.Item(0).Tag", "", false, stored);
+                rows.Add("o.Tag", "Dim o As Object\nSet o = Form1.Label1", true, stored);
+                rows.Add("Form1.Controls(\"Label2\").Item(0).Tag", "", true, stored);
+                rows.Add("co(\"Label2\").Item(0).Tag", ControlsReceiver, true, stored);
+                rows.Add("co(\"Label2\")(0).Tag", ControlsReceiver, true, stored);
+                rows.Add("co.Item(\"Label2\").Item(0).Tag", ControlsReceiver, true, stored);
+                rows.Add("fm.Label2.Item(0).Tag", FormReceiver, true, stored);
+                rows.Add("fm.Label2(0).Tag", FormReceiver, true, stored);
+            }
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ControlTagRows))]
+    public async Task A_direct_or_indirect_control_Tag_compares_according_to_its_binding(
+        string member, string setup, bool late, string stored)
+    {
+        var actual = await RunBindingProbe($"""
+            Form1.Label1.Tag = {stored}
+            Form1.Label2(0).Tag = {stored}
+            {setup}
+            {CompareTagWithVariant(member)}
+            """);
+
+        actual.Should().Equal(ExpectedTagComparison(late, stored));
+    }
+
+    public static TheoryData<string, string, string, string> ParameterTagRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string, string>();
+            foreach (var stored in new[] { "10", "\"10\"", "True" })
+            {
+                rows.Add("ByVal c As Control", "c.Tag", "ctl", stored);
+                rows.Add("ByVal c As Control", "c.Tag", "Form1.Label1", stored);
+                rows.Add("ByVal fp As Form", "fp.Label1.Tag", "Form1", stored);
+                rows.Add("ByRef c As Control", "c.Tag", "ac(0)", stored);
+                rows.Add("ByRef c As Control", "c.Tag", "hc.c", stored);
+                rows.Add("ByRef c As Control", "c.Tag", "ctl", stored);
+            }
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ParameterTagRows))]
+    public async Task A_generic_Control_or_Form_parameter_reads_Tag_late_bound(
+        string parameter, string member, string argument, string stored)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim ctl As Control, ac(0) As Control, hc As HolderControl
+            Form1.Label1.Tag = {stored}
+            Set ctl = Form1.Label1
+            Set ac(0) = Form1.Label1
+            Set hc.c = Form1.Label1
+            ReadTag {argument}
+            """, declarations: """
+            Private Type HolderControl
+                c As Control
+            End Type
+            """, procedures: $"""
+            Private Sub ReadTag({parameter})
+                {CompareTagWithVariant(member)}
+            End Sub
+            """);
+
+        actual.Should().Equal(ExpectedTagComparison(true, stored));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Control", "10")]
+    [InlineData("Control", "\"10\"")]
+    [InlineData("Control", "True")]
+    [InlineData("Form", "10")]
+    [InlineData("Form", "\"10\"")]
+    [InlineData("Form", "True")]
+    public async Task A_generic_Control_or_Form_Function_result_reads_Tag_late_bound(string returnType, string stored)
+    {
+        var source = returnType == "Control" ? "Form1.Label1" : "Form1";
+        var member = returnType == "Control" ? "GetReceiver().Tag" : "GetReceiver().Label1.Tag";
+        var actual = await RunBindingProbe($"""
+            Form1.Label1.Tag = {stored}
+            {CompareTagWithVariant(member)}
+            """, procedures: $"""
+            Private Function GetReceiver() As {returnType}
+                Set GetReceiver = {source}
+            End Function
+            """);
+
+        actual.Should().Equal(ExpectedTagComparison(true, stored));
+    }
+
+    public static TheoryData<string, string, string, string> FormArrayTagRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string, string>();
+            foreach (var declaration in new[] { "Dim", "ReDim" })
+            foreach (var formType in new[] { "Form", "Form1" })
+            foreach (var source in new[] { "Form1", "held" })
+            foreach (var stored in new[] { "10", "\"10\"", "True" })
+                rows.Add(declaration, formType, source, stored);
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormArrayTagRows))]
+    public async Task A_form_array_element_reads_Tag_according_to_the_arrays_declaration(
+        string declaration, string formType, string source, string stored)
+    {
+        var actual = await RunBindingProbe($"""
+            {declaration} x(0) As {formType}
+            Dim held As Variant
+            Set held = Form1
+            Set x(0) = {source}
+            Form1.Label1.Tag = {stored}
+            {CompareTagWithVariant("x(0).Label1.Tag")}
+            """);
+
+        actual.Should().Equal(ExpectedTagComparison(formType == "Form", stored));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Label", "Control")]
+    [InlineData("Control", "Label")]
+    [InlineData("Label", "Object")]
+    [InlineData("Label", "Label")]
+    [InlineData("Control", "Control")]
+    public async Task An_array_copied_through_a_Variant_reads_Tag_according_to_the_destination(
+        string source, string destination)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim s(0) As {source}, d() As {destination}, x As Variant
+            Set s(0) = Form1.Label1
+            x = s
+            d = x
+            Debug.Print TypeName(d(0))
+            Debug.Print CStr(UBound(d))
+            Form1.Label1.Tag = "10"
+            {CompareTagWithVariant("d(0).Tag")}
+            """);
+
+        actual.Should().Equal(["Label", "0", .. ExpectedTagComparison(destination != "Label", "\"10\"")]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("10")]
+    [InlineData("\"10\"")]
+    [InlineData("True")]
+    public async Task A_Label_Tag_read_reports_String_after_assignment(string stored)
+    {
+        var actual = await RunBindingProbe($"""
+            Form1.Label1.Tag = {stored}
+            Debug.Print TypeName(Form1.Label1.Tag)
+            """);
+
+        actual.Should().Equal("String");
+    }
+
+    // The Boolean assignment yields the same answers for both bindings.
+    private static string[] ExpectedTagComparison(bool late, string stored) =>
+        late || stored == "True" ? ["False", "True"] : ["True", "False"];
+
     private static string CompareTagWithVariant(string member) => $"""
         Dim v
         v = 9

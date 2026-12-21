@@ -1926,6 +1926,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// </summary>
     internal async Task<Vb6Value> IndexResult(Vb6Value value, IReadOnlyList<Vb6Value> indices, Antlr4.Runtime.ParserRuleContext ctx)
     {
+        // Indexing a Controls lookup's result also keeps its late binding (#7539).
+        if (value.HeldAsVariant && value.Value is ControlArrayGroup group && indices.Count == 1)
+            return ReadControlArrayElement(group, indices[0], ctx).AsVariant();
         if (value.Value is VBArray array)
         {
             try
@@ -2410,6 +2413,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                         && string.Equals(VBProps.GetName(namedControl), memberName, StringComparison.OrdinalIgnoreCase)
                         && FormControls.TryOf(namedControl, out var owner) && ReferenceEquals(owner, vobj.Controls))
                         return fieldVal.AsVariant();
+                    if (vobj.ClassDef.Kind == InterpreterModuleKind.Form && fieldVal.Value is ControlArrayGroup
+                        && string.Equals(variable.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase))
+                        return fieldVal.AsVariant();
                     return fieldVal;
                 }
                 if (IsEarlyBoundTextBoxField(variable, fieldVal))
@@ -2711,6 +2717,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     private static Vb6Value ElementAsRead(Vb6Value holder, VBArray array, Vb6Value element) =>
         holder.HeldAsVariant || array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? element.AsVariant()
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
+        : array.DeclaredControlView == "Form" ? element.ViewedAs("Form")
         : array.DeclaredControlView is { } controlClass ? element.AsVariantSubtype().ViewedAs(controlClass)
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is null ? element.ViewedAs("Object")
         : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase)

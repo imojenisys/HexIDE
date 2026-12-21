@@ -134,6 +134,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     public readonly bool HeldAsVariant;
 
     // Set when this control was read from a variable or parameter, cleared at a function return.
+    // A Function declared As Control supplies its own read view (#7539).
     internal readonly bool ReadFromControlSlot;
 
     /// <summary>This value with a fixed type — a declared variable's value, or a literal.</summary>
@@ -172,6 +173,8 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
 
     /// <summary>This value with <paramref name="array"/> in place of the array it holds, keeping its type and flags.</summary>
     internal Vb6Value WithArray(VBArray array) => new Vb6Value(Type, array, HasFixedType, DeclaredAs, HeldAsVariant);
+
+    internal static Vb6Value NewArray(VBArray array) => new(new ValueType(array.ElementType!, true), array);
 
     private Vb6Value(ValueType type, object? value, bool hasFixedType = false, string? declaredAs = null, bool heldAsVariant = false,
         object? stringBuffer = null, bool readFromControlSlot = false)
@@ -633,11 +636,13 @@ public class VBArray
     /// since only a dynamic array or a Variant can be assigned one, so it can be ReDimmed although the original is fixed
     /// (measured). <paramref name="copyElement"/> copies each element as a store copies it.
     /// </summary>
-    public VBArray CopyForLet(Func<Vb6Value, Vb6Value> copyElement) => new()
+    public VBArray CopyForLet(Func<Vb6Value, Vb6Value> copyElement) => CopyForLet(copyElement, elementType);
+
+    internal VBArray CopyForLet(Func<Vb6Value, Vb6Value> copyElement, Vb6Value.ValueType? destinationType) => new()
     {
         IsDynamic = true,
         bounds = new List<(int lbound, int ubound)>(bounds),
-        elementType = elementType,
+        elementType = destinationType,
         elementDefault = elementDefault,
         FixedStringWidth = FixedStringWidth,
         DeclaredClass = DeclaredClass,

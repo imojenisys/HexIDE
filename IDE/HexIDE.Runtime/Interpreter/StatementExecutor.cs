@@ -2816,6 +2816,15 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     private static readonly Vb6Value.ValueType ByteArray = new(Vb6Value.ValueType.Byte, true);
 
+    // #7539 measured copies across these control-array storage types through a Variant.
+    private static bool IsMeasuredControlArrayCopy(VBArray source, VBArray destination) =>
+        (string.Equals(source.DeclaredControlView, "Label", StringComparison.OrdinalIgnoreCase)
+            && destination.ElementType == Vb6Value.ValueType.Object
+            && destination.DeclaredClass is null or "Control"
+        || string.Equals(destination.DeclaredControlView, "Label", StringComparison.OrdinalIgnoreCase)
+            && source.DeclaredClass == "Control")
+        && source.EnumerateElements().All(element => element.Value is null or VBLabel);
+
     // Whether the statement shows a value's type, as VB6's compiler sees it: a literal other than Empty, Null or Nothing,
     // with or without a sign or parentheses, a bare name for a variable declared with a scalar type, or a Const. All
     // measured as "Can't assign to array" into a typed-array return. Read from the syntax rather than from the value's
@@ -3562,6 +3571,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         interpreter.ExecutionContext.State.DeclaredViewOf(letSlot))
                     || TryLetIntoObject(oldLet, value, letSlot, identifier, context)))
                 return default;
+            Vb6Value.ValueType? copyElementType = null;
             if (checkedArrayReturn is { } declaredReturn && string.Equals(identifier, procName, StringComparison.OrdinalIgnoreCase))
                 value = ArrayStore(declaredReturn, value, context, (oldLet.Value as VBArray)?.DeclaredClass);
             else if (currentEnv.TryGetVariableLocation(identifier, out var letLocation)
@@ -3579,8 +3589,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 }
                 // A dynamic one takes what a Function declared with its type takes. The slot's array carries the declared
                 // type, since nothing else is ever stored there, and a ByRef parameter's is its caller's.
-                value = ArrayStore(oldLet.Type, value, context, (oldLet.Value as VBArray)?.DeclaredClass,
-                    (oldLet.Value as VBArray)?.FixedStringWidth);
+                if (oldLet.Value is VBArray destination && value.Value is VBArray source
+                    && oldLet.Type != value.Type && value.HeldAsVariant && !IsDeclaredArrayVariable(context.valueStmt())
+                    && IsMeasuredControlArrayCopy(source, destination))
+                    copyElementType = destination.ElementType;
+                else
+                    value = ArrayStore(oldLet.Type, value, context, (oldLet.Value as VBArray)?.DeclaredClass,
+                        (oldLet.Value as VBArray)?.FixedStringWidth);
             }
             if (value.Value is VBArray { FixedStringWidth: not null } && !IntoArray(context))
             {
@@ -3592,11 +3607,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     throw new VBCompileErrorException("Type mismatch");
                 throw new VBCompileErrorException("Can't assign or coerce array of fixed-length string or user-defined type to Variant");
             }
-            var stored = IntoArray(context) ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value);
+            var stored = copyElementType is { } elementType ? interpreter.CopyControlArrayForStore(value, elementType)
+                : IntoArray(context) ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value);
             if (IntoArray(context) && stored.Value is VBArray storedArray)
             {
                 var previousArray = oldLet.Value as VBArray;
-                if (storedArray.ElementType == Vb6Value.ValueType.Object)
+                if (storedArray.ElementType == Vb6Value.ValueType.Object || copyElementType is not null)
                     storedArray.DeclaredClass = previousArray?.DeclaredClass;
                 storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
@@ -5656,6 +5672,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
             && ControlObjectType.IsIntrinsic(name))
             return name;
+        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
+            && name.Equals("Form", StringComparison.OrdinalIgnoreCase))
+            return "Form";
+        if (qualifier is null && interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form)
+            return module.Name;
         return interpreter.ControlClassFor(typeName);
     }
 

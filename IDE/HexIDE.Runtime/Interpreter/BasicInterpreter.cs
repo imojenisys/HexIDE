@@ -861,6 +861,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal Vb6Value CopyDeclaredArrayForStore(Vb6Value v) => v.Value is VBArray array
         ? v.WithArray(array.CopyForLet(element => CopyElement(element, 1))) : CopyForStore(v);
 
+    internal Vb6Value CopyControlArrayForStore(Vb6Value v, Vb6Value.ValueType elementType)
+    {
+        var array = (VBArray)v.Value!;
+        return Vb6Value.NewArray(array.CopyForLet(element => CopyElement(element, 1), elementType));
+    }
+
     private Vb6Value CopyForStore(Vb6Value v, int depth) => v.Value switch
     {
         string => v.CopyString(),
@@ -2646,9 +2652,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         ? returned.ViewedAs(declaredClass.Name)
                     : proc.ReturnsVariant ? returned.AsVariant()
                     // The generic Control return view binds list members late, as an Object result does (#5135).
-                    : returned.Value is Avalonia.Controls.Control list && AvaloniaInterop.ListMembers.IsList(list)
-                      && string.Equals(proc.ReturnUdtTypeName, "Control", StringComparison.OrdinalIgnoreCase)
-                        ? returned.ViewedAs("Control")
+                    : returned.Type == Vb6Value.ValueType.Control && GenericReceiverView(proc.ReturnUdtTypeName) == "Control"
+                        ? returned.ViewedFromSlot("Control")
+                    : returned.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form }
+                      && GenericReceiverView(proc.ReturnUdtTypeName) == "Form" ? returned.ViewedAs("Form")
                     : returned.ReadFromControlSlot ? returned.ViewedAs(returned.DeclaredAs)
                     : returned;
             foreach (var (slot, target) in fixedStringCopies)
@@ -3024,6 +3031,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private static Vb6Value.ValueType? DeclaredSlotType(ParamInfo p) =>
         p.DeclaredType is { } dt && VbNumeric.IsDeclarableScalar(dt) ? dt : null;
 
+    // The generic receiver's declaration decides member reads on parameters and Function results (#7539).
+    private static string? GenericReceiverView(string? name) => name?.ToUpperInvariant() switch
+    {
+        "CONTROL" or "VB.CONTROL" => "Control",
+        "FORM" or "VB.FORM" => "Form",
+        _ => null,
+    };
+
     private async Task BindParameters(ProcedureInfo proc, IReadOnlyList<CallArg> args, ExecutionEnvironment callee, ModuleInfo owner,
         List<int> ownedSlots, List<int> refSlots, List<(int Slot, IByRefTarget Target)> fixedStringCopies)
     {
@@ -3162,7 +3177,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         ? VbNumeric.CoerceOnStore(passed, dt, proc.Body as Antlr4.Runtime.ParserRuleContext).CopyString()
                         : CopyForStore(passed);
                     ExecutionContext.AllocVariable(callee, p.Name, stored, DeclaredSlotType(p),
-                        declaredClass: !p.ByRef && p.TypeName is { } parameterClassName ? ProjectClassFor(parameterClassName)?.Name : null);
+                        declaredClass: !p.ByRef && p.TypeName is { } parameterClassName
+                            ? ProjectClassFor(parameterClassName)?.Name ?? GenericReceiverView(parameterClassName) : null);
                     MarkParameterSlot(p, callee);
                     // A ByVal object param is a counted hold for the call's duration (so a `New T` passed straight
                     // into a call terminates right after the call, per the oracle); release it at scope-exit. A ByVal
