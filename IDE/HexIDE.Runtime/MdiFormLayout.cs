@@ -44,6 +44,7 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
                 var end = begin.IndexOfAny('\r', '\n');
                 var type = (end < 0 ? begin : begin[..end]).ToString().Split((char[]?)null,
                     StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? component.BaseClass.VBTypeName;
+                // Nested carried blocks stay refused until #7504 hosts them in their saved container.
                 if (!ReferenceEquals(component, root)
                     || !type.Equals(ToolbarComponentClass.Instance.VBTypeName, StringComparison.OrdinalIgnoreCase))
                     throw MDIFormRunRefusal.For(RefusedShape(type, component));
@@ -107,7 +108,7 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
                 case StatusBarComponentClass when ReferenceEquals(component.Container, root) || component.Container is null:
                     break;
                 default:
-                    if (component.BaseClass.VBTypeName.StartsWith("VB.", StringComparison.OrdinalIgnoreCase)
+                    if (component.BaseClass is not UserControlComponentClass
                         && component.GetPropertyOrDefault(VBProperties.AlignProperty) == VBAlign.vbNone
                         && VBLoader.RawNumber(component, "Align") is null or 0
                         && IsInsideAlignedPictureBox(component))
