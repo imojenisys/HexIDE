@@ -20,6 +20,12 @@ internal static class MakeAndStartToolchains
     internal static string Header(ILocalizationService localization, string captionKey) =>
         string.Format(localization.GetString("Str.Menu.Run.RunWith.MakeAndStart"), localization.GetString(captionKey));
 
+    internal static (IProjectToolchain Toolchain, string Header)[] MenuEntries(
+        IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization) =>
+        ToolchainMenuHeaders.Disambiguate(
+            registered.Where(CanMakeAndStart).Select(toolchain => (toolchain, Header(localization, toolchain.CaptionKey))),
+            localization);
+
     internal static string Caption(ILocalizationService localization, IProjectToolchain? toolchain, string id) =>
         toolchain is null ? id : localization.GetString(toolchain.CaptionKey);
 }

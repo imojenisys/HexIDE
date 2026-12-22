@@ -54,16 +54,18 @@ public static class MenuPath
 
     public static Result Resolve(IEnumerable<object?> menuBarItems, string path)
     {
-        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0)
+        var segments = path.Split('/');
+        if (segments.All(string.IsNullOrEmpty))
             return new Result(null, "Path is empty");
 
         IEnumerable<object?> items = menuBarItems;
         MenuItem? parent = null;
         Entry? found = null;
-        foreach (var segment in segments)
+        for (var i = 0; i < segments.Length; i++)
         {
-            var entries = items.Select(i => EntryOf(i, parent)).OfType<Entry>().ToList();
+            var segment = segments[i];
+            if (segment.Length == 0) continue;
+            var entries = items.Select(item => EntryOf(item, parent)).OfType<Entry>().ToList();
 
             // The segment as typed is what the menu displays, and a displayed underscore is literal: stripping
             // the segment as well lost it, so "Remove My_App" could not reach the item showing exactly that
@@ -78,6 +80,20 @@ public static class MenuPath
                     ? unmarked
                     : entries.FirstOrDefault(e => string.Equals(
                         WithoutEllipsis(e.Header), WithoutEllipsis(stripped), StringComparison.OrdinalIgnoreCase));
+
+            // A toolchain id or provider name can contain a slash. Match the rest as a literal header
+            // when there is no submenu to follow.
+            if (i < segments.Length - 1 &&
+                (match.Header is null || (match.Item?.HasSubMenu != true && !match.Children.Any())))
+            {
+                var remainder = string.Join("/", segments, i, segments.Length - i);
+                var literal = entries.FirstOrDefault(e => Named(e, remainder));
+                if (literal.Header is not null)
+                {
+                    match = literal;
+                    i = segments.Length - 1;
+                }
+            }
             var where = found is null ? "the menu bar" : $"menu '{found.Value.Header}'";
 
             if (match.Header is null)

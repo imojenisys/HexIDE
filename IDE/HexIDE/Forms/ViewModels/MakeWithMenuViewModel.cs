@@ -33,17 +33,20 @@ internal sealed class MakeWithMenuViewModel(ProjectToolchainMakes makes, IMakeCh
             var chosen = kept is { } choice ? makes.FindChoice(offered, choice) : offered.FirstOrDefault();
             var bitnesses = offered.Select(toolchain => Is32Bit(toolchain, project)).ToArray();
             var showBitness = bitnesses.Contains(true) && bitnesses.Contains(false);
-            for (var i = 0; i < offered.Count; i++)
+            var entries = offered.Select((toolchain, index) =>
             {
-                var toolchain = offered[i];
                 var header = localization.GetString(toolchain.CaptionKey);
-                if (showBitness && bitnesses[i] is { } is32Bit)
+                if (showBitness && bitnesses[index] is { } is32Bit)
                 {
                     var bits = is32Bit ? localization.GetString("Str.Menu.File.MakeWith.Bits32")
                         : localization.GetString("Str.Menu.File.MakeWith.Bits64");
                     header = string.Format(localization.GetString("Str.Menu.File.MakeWith.Bitness"), header, bits);
                 }
+                return (toolchain, header);
+            });
 
+            foreach (var (toolchain, header) in ToolchainMenuHeaders.Disambiguate(entries, localization))
+            {
                 Makes.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>
                     ReferenceEquals(focus.FocusedOrStartupProject, project) ? makes.MakeOnceAsync(project, toolchain) : Task.CompletedTask)));
                 Choices.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>

@@ -64,6 +64,19 @@ Save Project Group header, and stop following a project or group when it is repl
 - **WHEN** the current group's name changes
 - **THEN** the window title and Save Project Group header show the new group name immediately
 
+### Requirement: Toolchains with colliding captions have distinct menu headers
+
+File > Make With, File > Make Uses, Run > Start Once With and Run > F5 Runs SHALL distinguish toolchain
+entries whose captions collide after any bitness labels are applied. The IDE SHALL suffix those entries
+with their toolchain ids for a single owner, or with the owners' Add-In Manager names for different
+owners. If the resulting headers still collide, the IDE SHALL distinguish those entries as well.
+
+#### Scenario: Two toolchains from one provider share a caption
+
+- **WHEN** both toolchains appear together under Make With or Start Once With
+- **THEN** each entry displays its own toolchain id alongside the caption
+- **AND** its corresponding choice under Make Uses or F5 Runs uses the same header
+
 ### Requirement: Command arguments have registered types
 
 Command arguments SHALL carry explicit string, boolean or integer types and match the registered command

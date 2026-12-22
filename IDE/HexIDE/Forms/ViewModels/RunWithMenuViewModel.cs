@@ -79,7 +79,7 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
             var chosen = makeAndStart is null ? launches.ChoiceFor(project, choices, offered.Contains, out _) : null;
             var toolchains = contributed.Toolchains;
             var registered = toolchains.For(project);
-            var buildOptions = registered.Where(MakeAndStartToolchains.CanMakeAndStart).ToArray();
+            var buildOptions = MakeAndStartToolchains.MenuEntries(registered, localization);
             if (offered.Count > 0 || buildOptions.Length > 0 || chosen is not null || choices.HasChoice(project))
             {
                 var inIdeChosen = chosen is null && makeAndStart is null;
@@ -103,10 +103,9 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
 
                 var chosenToolchain = makeAndStart is { } stored ? MakeAndStartToolchains.Find(toolchains, registered, stored) : null;
                 var chosenToolchainShown = false;
-                foreach (var toolchain in buildOptions)
+                foreach (var (toolchain, header) in buildOptions)
                 {
                     var owner = toolchains.OwnerIdOf(toolchain)!;
-                    var header = MakeAndStartToolchains.Header(localization, toolchain.CaptionKey);
                     var installed = toolchain.Availability == ToolchainAvailability.Installed;
                     var isChosen = ReferenceEquals(toolchain, chosenToolchain);
                     if (!isChosen || installed)
