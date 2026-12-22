@@ -423,14 +423,175 @@ public class ToolbarRuntimeTests
     public void An_empty_top_toolbar_beside_a_wrapping_or_captioned_side_toolbar_refuses(int width, string caption) =>
         AssertUnmeasuredToolbarLoad(SideToolbar(3, width, "", caption, caption, caption) + "\n" + EmptyTopToolbar);
 
-    private static void AssertUnmeasuredToolbarLoad(string designerLines)
+    private static void AssertUnmeasuredToolbarLoad(string designerLines, int clientWidth = 4560)
     {
         var run = MDIChildRuntimeTests.Run("Form1.Show", designerLines: designerLines, ordinaryForm: true,
-            clientHeight: 3015, clientWidth: 4560, errorSink: new NullSink());
+            clientHeight: 3015, clientWidth: clientWidth, errorSink: new NullSink());
 
         run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
             .Should().Contain("#7432");
         run.Log.Should().NotContain("Form1 Load");
+    }
+
+    private static string PairedToolbar(int align) => SideToolbar(align, 2500, "Top = 420", "", "")
+        .Replace("Height = 4000", "Height = 3500", StringComparison.Ordinal);
+
+    [AvaloniaFact]
+    public void A_side_toolbar_refuses_an_empty_top_toolbar_with_unmeasured_height() =>
+        AssertUnmeasuredToolbarLoad(PairedToolbar(3) + "\n" + EmptyTopToolbar.Replace("ButtonHeight = 582",
+            "Style = 1\n      ButtonHeight = 1200", StringComparison.Ordinal), 6000);
+
+    [AvaloniaTheory]
+    [InlineData(3, "Left = 500\n      Top = 420")]
+    [InlineData(4, "Left = 3000")]
+    public void A_wrapping_side_toolbar_refuses_an_unmeasured_saved_position(int align, string position) =>
+        AssertUnmeasuredToolbarLoad(SideToolbar(align, 700, "", "", "", "")
+            .Replace($"Left = {(align == 3 ? 0 : 5000)}", position, StringComparison.Ordinal), 6000);
+
+    // #7432 round 2: a refusal must leave both bars and their buttons as they were at the VB statement.
+    [AvaloniaTheory]
+    [InlineData("Form1.Top1.Buttons.Add", true)]
+    [InlineData("Form1.Top1.Style = 1", true)]
+    [InlineData("Form1.Top1.Top = 60", true)]
+    [InlineData("Form1.Toolbar1.Width = 1500", true)]
+    [InlineData("Form1.Toolbar1.Width = 1500", false)]
+    [InlineData("Form1.Toolbar1.Move 60, 120, 1500", false)]
+    [InlineData("Form1.Toolbar1.TextAlignment = 1", false)]
+    [InlineData("Form1.Toolbar1.Buttons(1).Visible = False", false)]
+    [InlineData("Set bar.ImageList = Form1.Images", false)]
+    [InlineData("Set bar.HotImageList = Form1.Images", false)]
+    [InlineData("Set bar.DisabledImageList = Form1.Images", false)]
+    [InlineData("Form1.Toolbar1.Buttons(1).Width = 600", false)]
+    [InlineData("Form1.Toolbar1.Buttons(1).Caption = \"Alpha\"", false)]
+    [InlineData("Form1.Toolbar1.Buttons(1).Style = 3", false)]
+    public void Unmeasured_changes_to_a_new_side_toolbar_layout_refuse_without_mutation(string statement, bool paired)
+    {
+        var designer = paired ? PairedToolbar(3) + "\n" + EmptyTopToolbar : SideToolbar(3, 700, "", "", "", "");
+        var bars = Array.Empty<VBToolbar>();
+        var before = Array.Empty<object?>();
+        var run = MDIChildRuntimeTests.Run($$"""
+            Dim bar As Object
+            Form1.Show
+            Set bar = Form1.Toolbar1
+            Debug.Print "before"
+            {{statement}}
+            Debug.Print "after"
+            """, designerLines: designer + "\n" + ToolbarTestImageList, ordinaryForm: true, clientWidth: 6000,
+            clientHeight: 4005, onOutput: (window, line) =>
+            {
+                if (line != "before") return;
+                PopulateToolbarTestImageList(window);
+                window.UpdateLayout();
+                bars = window.GetVisualDescendants().OfType<VBToolbar>().ToArray();
+                before = bars.SelectMany(ToolbarState).ToArray();
+            });
+
+        run.Log.Should().Contain("before").And.NotContain("after");
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
+            .Should().Contain("#7432");
+        bars.Should().HaveCount(paired ? 2 : 1);
+        bars.SelectMany(ToolbarState).Should().Equal(before);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_side_toolbar_that_already_fitted_keeps_its_existing_runtime_writes(int align)
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Debug.Print "before"
+            With Form1.Toolbar1
+                .Buttons(1).Width = 2400
+                Debug.Print "placeholder|" & .Buttons(1).Width
+                .Buttons(2).Visible = False
+                Debug.Print "button|" & .Buttons(2).Visible
+                .Width = 1500
+                Debug.Print "width|" & .Width
+                Set .ImageList = Form1.Images
+                Set .HotImageList = Form1.Images
+                Set .DisabledImageList = Form1.Images
+                Debug.Print TypeName(.ImageList) & "|" & TypeName(.HotImageList) & "|" & TypeName(.DisabledImageList)
+            End With
+            """, designerLines: ToolbarAt(align) + "\n" + ToolbarTestImageList, ordinaryForm: true,
+            clientHeight: 3015, clientWidth: 4560, onOutput: (window, line) =>
+            {
+                if (line == "before") PopulateToolbarTestImageList(window);
+            });
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.Contains('|')).Should().Equal(
+            "placeholder|2400", "button|False", "width|1500", "ImageList|ImageList|ImageList");
+    }
+
+    [AvaloniaFact]
+    public void A_wrapping_side_toolbar_refuses_to_leave_the_form_canvas()
+    {
+        const string host = """
+               Begin VB.UserControl Host
+                  ClientHeight = 900
+                  ClientWidth = 1200
+                  ControlContainer = -1
+               End
+            Attribute VB_Name = "Host"
+            """;
+        VBToolbar? toolbar = null;
+        StyledElement? parent = null;
+        var before = Array.Empty<object?>();
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Debug.Print "before"
+            Dim bar As Object
+            Set bar = Form1.Toolbar1
+            Set bar.Container = Form1.Holder
+            Debug.Print "after"
+            """, designerLines: SideToolbar(3, 700, "", "", "", "") + "\n" + UserControlKeyTests.Block("P.Host", "Holder", 0),
+            ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, userControlName: "Host", userControlSource: host,
+            onOutput: (window, line) =>
+            {
+                if (line != "before") return;
+                toolbar = window.GetVisualDescendants().OfType<VBToolbar>().Single();
+                parent = toolbar.Parent;
+                before = ToolbarState(toolbar).ToArray();
+            });
+
+        run.Log.Should().Contain("before").And.NotContain("after");
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
+            .Should().Contain("#7432");
+        toolbar!.Parent.Should().BeSameAs(parent);
+        ToolbarState(toolbar).Should().Equal(before);
+    }
+
+    private const string ToolbarTestImageList = """
+           Begin MSComctlLib.ImageList Images
+              Left = 0
+           End
+        """;
+
+    private static void PopulateToolbarTestImageList(VBFormRuntime window)
+    {
+        var target = window.GetLogicalDescendants().OfType<VBImageList>().Single();
+        var source = ToolbarImageListTests.Images();
+        ((ImageListImage)source.Images.Values.First().Value!).TryGetProperty("Picture", out var picture).Should().BeTrue();
+        target.Images.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, picture]).GetAwaiter().GetResult();
+    }
+
+    private static IEnumerable<object?> ToolbarState(VBToolbar bar)
+    {
+        yield return new Rect(Canvas.GetLeft(bar), Canvas.GetTop(bar), bar.Width, bar.Height);
+        yield return bar.IsVisible;
+        yield return bar.Buttons.Items.Count;
+        yield return bar.ImageList;
+        yield return bar.HotImageList;
+        yield return bar.DisabledImageList;
+        foreach (var member in new[] { "Style", "TextAlignment", "Wrappable" })
+            yield return bar.TryGetProperty(member, out var value) ? value.Value : null;
+        foreach (var button in bar.Buttons.Items)
+        {
+            yield return button;
+            foreach (var member in new[] { "Visible", "Style", "Caption", "Width", "Left", "Top", "Height", "Image" })
+                yield return button.TryGetProperty(member, out var value) ? value.Value : null;
+        }
     }
 
     [AvaloniaFact]

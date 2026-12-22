@@ -411,15 +411,17 @@ public class VBLoader
             VBToolbar? topBar = null;
             if (neighbours.Length != 0)
             {
-                if (neighbours.Length != 1 || !toolbar.CanShareWithEmptyTopBar
-                    || !placed.TryGetValue(neighbours[0], out var neighbour)
+                if (neighbours.Length != 1 || !placed.TryGetValue(neighbours[0], out var neighbour)
                     || neighbour is not VBToolbar { LoadedAlign: 1, IsVisible: true, ChildHost: null } top
                     || top.Buttons.Items.Count != 0 || VBProps.GetIndex(top) is not null || top.Parent != canvas)
                     throw ToolbarItems.Unmeasured(7432);
                 topBar = top;
             }
-            TrackSideToolbar(toolbar, windowContext?.Window as Window, menu, canvas, FormComponentOf(element),
-                realignOnResize, topBar);
+            var sideWindow = windowContext?.Window as Window;
+            var owningForm = FormComponentOf(element);
+            toolbar.CheckSideToolbarPlacement(sideWindow is null ? owningForm.GetPropertyOrDefault(VBProperties.WidthProperty)
+                : ControlPositions.ClientPixels(sideWindow, vertical: false, menu), realignOnResize, topBar);
+            TrackSideToolbar(toolbar, sideWindow, menu, canvas, owningForm, realignOnResize, topBar);
         }
 
         static bool HasAlignment(ComponentInstance component) => component.BaseClass is Components.InBox.ToolbarComponentClass

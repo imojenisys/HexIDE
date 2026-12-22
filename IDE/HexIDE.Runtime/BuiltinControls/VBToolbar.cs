@@ -372,9 +372,11 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal int LoadedAlign = 1;
     internal bool KeepsLoadedGeometry;
     internal bool KeepsLoadedSideGeometry => KeepsLoadedGeometry && LoadedAlign is 3 or 4;
-    internal bool CanHideLoadedBar { get; private set; }
-    internal bool CanShareWithEmptyTopBar => CanHideLoadedBar
-        && Buttons.Items.All(item => item.Caption.Length == 0) && Buttons.FitsOneRow();
+    private bool directlyOnOrdinaryForm;
+    private bool measuredSidePlacement;
+    private bool usesMeasuredSideLayout;
+    private bool isPairedTopBar;
+    internal bool CanHideLoadedBar => measuredSidePlacement && MatchesMeasuredSideLayout();
     internal int? SavedButtonHeight;
 
     internal bool Flat => style == 1;
@@ -399,21 +401,54 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     internal void CheckLoadedGeometry(bool directlyOnOrdinaryForm, out bool realignOnResize)
     {
+        this.directlyOnOrdinaryForm = directlyOnOrdinaryForm;
         var hasCaptions = Buttons.Items.Any(item => item.Caption.Length != 0);
-        // #7432's side bars had plain, visible buttons and no held controls or images.
-        CanHideLoadedBar = KeepsLoadedSideGeometry && directlyOnOrdinaryForm && IsVisible && ChildHost is null
-            && TextBelow && SavedImageListName is null && Buttons.Items.Count > 0
-            && Buttons.Items.All(item => item.IsPushButton && item.IsVisible)
-            && (Flat ? Wrappable && !hasCaptions
-                : !hasCaptions || Wrappable && Buttons.Items.All(item => item.Caption.Length != 0));
-
         var fitsPreviousLayout = Buttons.Items.Count > 0
             && !(KeepsLoadedSideGeometry && (Flat || !Wrappable || hasCaptions))
             && Buttons.FitsOneRow()
             && !(LoadedAlign == 0 && Math.Round(Height * 15, 6) < LayoutHeight);
-        if (!fitsPreviousLayout && !CanHideLoadedBar)
+        if (!fitsPreviousLayout && (!IsVisible || !MatchesMeasuredSideLayout()))
             throw ToolbarItems.Unmeasured(7432);
         realignOnResize = !fitsPreviousLayout;
+    }
+
+    private bool MatchesMeasuredSideLayout(bool sharesTop = false)
+    {
+        var hasCaptions = Buttons.Items.Any(item => item.Caption.Length != 0);
+        // #7432's side bars had plain, visible buttons and no held controls or images.
+        return KeepsLoadedSideGeometry && directlyOnOrdinaryForm && ChildHost is null
+            && TextBelow && SavedImageListName is null && ImageList is null && HotImageList is null && DisabledImageList is null
+            && Buttons.Items.Count > 0 && Buttons.Items.All(item => item.IsPushButton && item.IsVisible)
+            && (!sharesTop || !hasCaptions && Buttons.FitsOneRow())
+            && (Flat ? Wrappable && !hasCaptions
+                : !hasCaptions || Wrappable && Buttons.Items.All(item => item.Caption.Length != 0));
+    }
+
+    internal void CheckSideToolbarPlacement(double clientWidth, bool realignOnResize, VBToolbar? topBar)
+    {
+        usesMeasuredSideLayout = realignOnResize || topBar is not null;
+        if (topBar is not null)
+        {
+            if (!IsVisible || !MatchesMeasuredSideLayout(sharesTop: true) || topBar.HasUnmeasuredEmptyHeight)
+                throw ToolbarItems.Unmeasured(7432);
+            topBar.isPairedTopBar = true;
+            measuredSidePlacement = true;
+            return;
+        }
+
+        var left = Math.Round(Canvas.GetLeft(this) * 15);
+        var width = Math.Round(Width * 15);
+        // #7432: nar on the right was saved at Left 5000 and Width 700 on a client 6000 wide.
+        measuredSidePlacement = Canvas.GetTop(this) == 0 && (LoadedAlign == 3 ? left == 0
+            : left + width == clientWidth * 15 || left == 5000 && width == 700 && clientWidth == 400);
+        if (realignOnResize && !measuredSidePlacement)
+            throw ToolbarItems.Unmeasured(7432);
+    }
+
+    internal void RefuseUnmeasuredLayoutChange()
+    {
+        if (usesMeasuredSideLayout || isPairedTopBar)
+            throw ToolbarItems.Unmeasured(7432);
     }
 
     internal void SetFormWidth(double width, bool shown)
@@ -587,6 +622,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     private bool SetProperty(string name, Vb6Value value)
     {
+        if (usesMeasuredSideLayout && IsImageListMember(name) && value.Value is VBImageList)
+            RefuseUnmeasuredLayoutChange();
         switch (name.ToLowerInvariant())
         {
             case "buttons": throw ToolbarItems.Error(383);
@@ -618,7 +655,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 return true;
             case "style":
                 // Style moves the buttons and their row height; a loaded bar at 0, 3 or 4 holds its height (#7432).
-                if (KeepsLoadedGeometry) throw ToolbarItems.Unmeasured(7432);
+                if (KeepsLoadedGeometry || isPairedTopBar) throw ToolbarItems.Unmeasured(7432);
                 style = Choice(value, 1);
                 // #7233: applying the measured resize when the assignment repeats the current Style is inferred.
                 // A negative saved button size has no measured Style transition.
@@ -632,6 +669,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 return true;
             case "textalignment":
                 var alignment = Choice(value, 1);
+                if (usesMeasuredSideLayout && alignment != textAlignment) RefuseUnmeasuredLayoutChange();
                 ValidateImageGeometry(ImageList, alignment == 0);
                 textAlignment = alignment;
                 return true;
@@ -671,10 +709,13 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private static bool Boolean(Vb6Value value) =>
         value.Type == Vb6Value.ValueType.Boolean ? (bool)value.Value! : throw UnmeasuredConversion();
 
+    private bool HasUnmeasuredEmptyHeight =>
+        (unmeasuredEmptyHeight || loadedFlatEmptyButtonHeight is not null && !ControlPositions.SizesAreTwips(this))
+        && !HasHadButtons;
+
     private float ReadHeight()
     {
-        if ((unmeasuredEmptyHeight || loadedFlatEmptyButtonHeight is not null && !ControlPositions.SizesAreTwips(this))
-            && !HasHadButtons)
+        if (HasUnmeasuredEmptyHeight)
             throw UnmeasuredEmptySize("Height");
         return Buttons.Items.Count != 0 && ReadsWrappedRows ? Buttons.RowHeight + HeightPadding : LayoutHeight;
     }
