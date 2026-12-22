@@ -114,6 +114,7 @@ internal static class ControlPositions
             && (AttachedProperties.GetFont(combo) ?? VBFont.Default).IsPlainDefault()
             && combo.Parent is Control host && VBProps.GetScaleMode(host) == VBScaleMode.Twip
             && ContainerMembers.TryGet(combo, "Container", out var container)
+            && container.Type == Vb6Value.ValueType.Object
             && container.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form };
         if (control is VBCommandButton or VBTextBox or VBLabel || simpleComboWidth)
             return Math.Floor(twips / VBScaleModeExtensions.PixelToTwips + 0.5)

@@ -2426,12 +2426,14 @@ SHALL retain existing behaviour, without inferring metrics for another dpi.
 
 ### Requirement: Simple Combo Width uses a rounded-pixel minimum
 
-A 3D Simple Combo directly on a twips form in default MS Sans Serif 8.25 SHALL widen to 390 twips when a
-nonnegative whole-twip Width read from the form, or a direct Width assignment after conversion to whole twips,
-rounds to fewer than 26 pixels at 15 twips per pixel. If it rounds to at least 26 pixels, the original whole twips
-SHALL be kept. Saving SHALL write the loaded Width. Move, other styles, borders, fonts and containers SHALL
-keep their existing width handling. [#6665](https://github.com/hexide-io/HexIDE/issues/6665),
-[oracle PR #7663](https://github.com/hexide-io/HexIDE/pull/7663).
+A 3D Simple Combo directly on a twips form in default MS Sans Serif 8.25 SHALL widen to 390 twips when its
+nonnegative Width, after conversion to whole twips, rounds to fewer than 26 pixels at 15 twips per pixel.
+This applies to the last readable Width loaded from the form and to direct Width assignments. The reader
+SHALL convert a fractional line to Single and round half to even before applying the minimum. If the result
+rounds to at least 26 pixels, the converted whole twips SHALL be kept. Saving SHALL write the loaded Width
+in whole twips for these fractional lines. Move, other styles, borders, fonts and containers SHALL keep
+their existing width handling. [#6665](https://github.com/hexide-io/HexIDE/issues/6665),
+[oracle PR #7663](https://github.com/hexide-io/HexIDE/pull/7663), [oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682).
 
 #### Scenario: Simple Combo Width at the rounded minimum
 
@@ -2439,6 +2441,13 @@ keep their existing width handling. [#6665](https://github.com/hexide-io/HexIDE/
 - **THEN** its Width becomes 390 twips
 - **WHEN** the width loaded or assigned is 383 twips
 - **THEN** its Width is 383 twips
+
+#### Scenario: A fractional Simple Combo width rounds before the minimum
+
+- **WHEN** a qualifying Simple Combo loads Width 382.4 twips
+- **THEN** it loads and saves Width 390
+- **WHEN** it loads Width 382.6 twips
+- **THEN** it loads and saves Width 383
 
 ### Requirement: Loaded ListBox Height fits whole rows
 
@@ -2452,6 +2461,9 @@ With `Columns = 2`, the same rule SHALL apply only in MS Sans Serif 8.25 with th
 For a regular ListBox with zero Columns, `MultiSelect = 1` or `2` SHALL also use this rule on a twips form
 in default MS Sans Serif 8.25 with IntegralHeight enabled and 3D Appearance
 ([#6665](https://github.com/hexide-io/HexIDE/issues/6665), [oracle PR #7663](https://github.com/hexide-io/HexIDE/pull/7663)).
+In that same plain-list shape, with MultiSelect 0, 1 or 2, the reader SHALL convert the last readable
+fractional Height to Single and round half to even before applying the whole-row rule. Saving SHALL write
+the resulting whole-twip Height ([oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682)).
 The known metrics include Small Fonts 6.75, 5.25 and 3.75 and Times New Roman 18 for a supplied Height
 ([#6540](https://github.com/hexide-io/HexIDE/issues/6540), [oracle](../../../docs/vb6-fidelity-oracle/a-checkbox-listboxs-row-height.md)).
 
@@ -2471,6 +2483,11 @@ The known metrics include Small Fonts 6.75, 5.25 and 3.75 and Times New Roman 18
 
 - **WHEN** a qualifying ListBox with `MultiSelect = 1` or `2` loads Height 1100 twips
 - **THEN** `Form_Load` reads Height 1035 and the next save writes Height 1035
+
+#### Scenario: A fractional ListBox height rounds before fitting whole rows
+
+- **WHEN** a qualifying plain ListBox in the default font with `MultiSelect = 0`, `1` or `2` loads Height 1000.5 twips
+- **THEN** it loads and saves Height 840
 
 #### Scenario: A checkbox list fits the whole rows it can hold
 

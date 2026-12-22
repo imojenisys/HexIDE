@@ -10,7 +10,8 @@ public class SimpleComboNarrowestWidthTests
 {
     private sealed class Sink : IDeserializeErrorSink
     {
-        public void LogError(string error) => throw new InvalidOperationException(error);
+        public List<string> Errors { get; } = new();
+        public void LogError(string error) => Errors.Add(error);
     }
 
     // VB6 SP6 native and p-code readback in #6665, oracle PR #7663 (ms6665).
@@ -24,7 +25,27 @@ public class SimpleComboNarrowestWidthTests
     [InlineData(405, 405)]
     public void Default_3D_simple_combo_compares_loaded_width_in_rounded_pixels(int loaded, int expected)
     {
-        CheckWidth(loaded, expected, "Style = 1");
+        CheckWidth($"Width = {loaded}", expected, "Style = 1");
+    }
+
+    // #6665, oracle PR #7682: VB6 SP6 reads the fractional widths in native and p-code alike.
+    [Theory]
+    [InlineData("114.5", 390)]
+    [InlineData("382.4", 390)]
+    [InlineData("382.6", 383)]
+    public void Default_3D_simple_combo_rounds_fractional_width_before_applying_the_minimum(string loaded, int expected)
+    {
+        CheckWidth($"Width = {loaded}", expected, "Style = 1");
+    }
+
+    // #6665, oracle PR #7682: VB6 SP6's IDE saves 390 after refusing the trailing False.
+    // The reader keeps the readable width in either order (#4317).
+    [Theory]
+    [InlineData("Width = 114.5\nWidth = False")]
+    [InlineData("Width = False\nWidth = 114.5")]
+    public void Default_3D_simple_combo_applies_the_minimum_to_the_readable_width(string widths)
+    {
+        CheckWidth(widths, 390, "Style = 1", refusedWidth: true);
     }
 
     [Theory]
@@ -35,18 +56,21 @@ public class SimpleComboNarrowestWidthTests
     [InlineData("Style = 2")]
     public void Excluded_combos_keep_the_saved_width(string properties, string? container = null)
     {
-        CheckWidth(114, 114, properties, container);
+        CheckWidth("Width = 114", 114, properties, container);
     }
 
-    private static void CheckWidth(int loaded, int expected, string properties, string? container = null)
+    private static void CheckWidth(string widthLines, int expected, string properties, string? container = null,
+        bool refusedWidth = false)
     {
         const string header = "Begin VB.ComboBox Combo1";
-        var combo = $"{header}\nWidth = {loaded}\nHeight = 960\n{properties}\nEnd\n";
+        var combo = $"{header}\n{widthLines}\nHeight = 960\n{properties}\nEnd\n";
         var controls = container is null ? combo : $"Begin VB.{container} Container1\n{combo}End\n";
         var source = $"VERSION 5.00\nBegin VB.Form Form1\n{controls}End\nAttribute VB_Name = \"Form1\"\n";
+        var sink = new Sink();
         var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
-            source.ReplaceLineEndings("\r\n"), new Sink())!;
-        form.LoadedWithErrors.Should().BeFalse();
+            source.ReplaceLineEndings("\r\n"), sink)!;
+        sink.Errors.Should().Equal(refusedWidth ? ["Property Width in Combo1 had an invalid value."] : []);
+        form.LoadedWithErrors.Should().Be(refusedWidth);
         form.CanSaveFaithfully.Should().BeTrue();
         var control = form.Components.Single(c => c.BaseClass is ComboBoxComponentClass);
         control.GetPropertyOrDefault(VBProperties.WidthProperty).Should().BeApproximately(expected / 15d, 1e-9);

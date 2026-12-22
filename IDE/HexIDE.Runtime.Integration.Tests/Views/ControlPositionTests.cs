@@ -365,13 +365,22 @@ public class ControlPositionTests
     [InlineData(383, 383)]
     [InlineData(389, 389)]
     [InlineData(390, 390)]
-    [InlineData(1215, 1215)]
     public void Default_3D_simple_combo_compares_assigned_width_in_rounded_pixels(int assigned, int expected)
     {
         var run = RunComboWidth("Style = 1", $"C.Width = {assigned}");
 
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal($"w = {expected} Single");
+    }
+
+    // The 1215-twip assignment measured in oracle PR #7663 must change the current width.
+    [AvaloniaFact]
+    public void Default_3D_simple_combo_can_grow_back_to_its_loaded_width()
+    {
+        var run = RunComboWidth("Style = 1", "C.Width = 390\nS \"small\", C.Width\nC.Width = 1215");
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("small = 390 Single", "w = 1215 Single");
     }
 
     [AvaloniaTheory]

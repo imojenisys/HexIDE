@@ -1644,7 +1644,12 @@ before it SHALL keep its default and be saved as written. VB6 measurements:
 The `.frm` reader SHALL apply the immediate form or PictureBox's scale to fractional `Left`, `Top`,
 `Width` and `Height`. In twips it SHALL convert to Single and round half to even. In pixels and user
 scale it SHALL truncate toward zero. For a position loaded by these rules, the writer SHALL preserve
-the source line while its value and container are unchanged. Otherwise it SHALL write whole twips.
+the source line while its value and container are unchanged, except for the measured fractional Simple
+Combo Width and plain ListBox Height. The writer SHALL save those sizes in whole twips after the minimum
+or whole-row rule has run, including when rounding alone gives the final size. Other edited positions SHALL
+also save in whole twips. [Simple Combo Width](../interpreter-core/spec.md#simple-combo-width-uses-a-rounded-pixel-minimum),
+[ListBox Height](../interpreter-core/spec.md#loaded-listbox-height-fits-whole-rows),
+[oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682).
 
 #### Scenario: A fractional position in a twips form
 
@@ -1883,6 +1888,14 @@ follows the next requirement instead (#4179, #4422).
 - **WHEN** the form is loaded
 - **THEN** the reader logs one invalid-value diagnostic and the form remains editable with a height of 2000 twips
 - **AND** Save asks for a new path, writes one `ClientHeight = 2000` line there and leaves the original bytes unchanged
+
+#### Scenario: A refused duplicate leaves a readable fractional control size
+
+- **GIVEN** a qualifying Simple Combo with `Width = 114.5` or a qualifying plain ListBox with `Height = 1000.5`
+- **AND** the same property has a `False` line before or after the readable line
+- **WHEN** the form is loaded
+- **THEN** the reader logs the refused line and applies the control's size rule to the rounded readable value
+- **AND** Save As writes one `Width = 390` or `Height = 840` line for that control ([oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682))
 
 #### Scenario: Two unreadable size lines recover with Save As
 

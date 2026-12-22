@@ -573,6 +573,8 @@ public class FormDeserializer
                 _ => null,
             };
             Dictionary<PropertyClass, LoadedPosition>? loadedPositions = null;
+            double? savedListHeight = null;
+            double? savedComboWidth = null;
             Dictionary<string, LoadedPropertyComment>? loadedComments = null;
             Dictionary<string, string>? unreadableCompanionProperties = null;
             Dictionary<string, string>? carriedUnreadableCompanionProperties = null;
@@ -899,6 +901,12 @@ public class FormDeserializer
                         InvalidValue();
                     else if (ControlPositions.IsPosition(propertyClass))
                     {
+                        // #6665: keep the last readable size's eligibility alongside the rounded model value.
+                        if (propertyClass == VBProperties.HeightProperty && componentClass is ListBoxComponentClass)
+                            savedListHeight = recoveredSize ? null : number;
+                        else if (propertyClass == VBProperties.WidthProperty && componentClass is ComboBoxComponentClass)
+                            savedComboWidth = recoveredSize ? null : number;
+
                         if (WholePositionTwips(number, positionScale) is { } twips)
                         {
                             number = twips;
@@ -1124,8 +1132,6 @@ public class FormDeserializer
                 }
             }
 
-            if (loadedPositions is { Count: > 0 })
-                instance.SetProperty(LoadedPositionsProperty, loadedPositions);
             if (unreadableCompanionProperties is not null)
                 instance.SetProperty(UnreadableCompanionPropertiesProperty, unreadableCompanionProperties);
             if (carriedUnreadableCompanionProperties is not null)
@@ -1278,9 +1284,7 @@ public class FormDeserializer
 
             // Snap the form-level ListBox shapes measured in #6227 and #6493.
             if (componentClass is ListBoxComponentClass && rootComponent.Type == "VB.Form" && ReferenceEquals(parent, components[0])
-                && readableNames.Contains("Height") && instance.GetPropertyOrDefault(VBProperties.HeightProperty) is >= 8 and var listHeight
-                && TryReadNumber(serializedComponent.PropertyAssignments.FindLast(p => p.Key.Equals("Height", StringComparison.OrdinalIgnoreCase)).Value, out var savedHeight)
-                && savedHeight == Math.Truncate(savedHeight)
+                && savedListHeight is { } savedHeight && instance.GetPropertyOrDefault(VBProperties.HeightProperty) is >= 8 and var listHeight
                 && (HasPropertyLine(serializedComponent, "Style") ? VBLoader.RawDouble(instance, "Style") : 0) is (0 or 1) and var listStyle
                 && (!HasPropertyLine(serializedComponent, "IntegralHeight")
                     || VBLoader.RawDouble(instance, "IntegralHeight") is { } integralHeight && double.IsFinite(integralHeight) && integralHeight != 0)
@@ -1290,10 +1294,16 @@ public class FormDeserializer
                 // #6665 and oracle PR #6664 extend the snap only to Columns = 2 in the default font with a 3-D border.
                 && (ZeroOrMissing("Columns") || VBLoader.RawDouble(instance, "Columns") == 2 && UsesMeasuredDefaultControlFont(instance))
                 // #6665 and oracle PR #7663 measured MultiSelect 1 and 2 on a plain default-font list on a twips form.
-                && (multiSelect == VBMultiSelect.None || multiSelect is (VBMultiSelect.Simple or VBMultiSelect.Extended)
+                // Oracle PR #7682 measured fractional heights for the same shape with MultiSelect 0, 1 or 2.
+                && (multiSelect == VBMultiSelect.None && savedHeight == Math.Truncate(savedHeight)
+                    || multiSelect is (VBMultiSelect.None or VBMultiSelect.Simple or VBMultiSelect.Extended)
                     && listStyle == 0 && ZeroOrMissing("Columns") && listFont.IsPlainDefault() && HasScale(rootComponent, VBScaleMode.Twip))
                 && ListBoxRowHeights.Find(listFont) is { } row)
+            {
                 instance.SetProperty(VBProperties.HeightProperty, ListBoxRowHeights.SnapLoadedHeight(listHeight, row, listStyle == 1));
+                if (savedHeight != Math.Truncate(savedHeight))
+                    loadedPositions?.Remove(VBProperties.HeightProperty);
+            }
 
             // Snap the form-level FileListBox in its own pixels (#6700, oracle PR #6698).
             if (componentClass is FileListBoxComponentClass && rootComponent.Type == "VB.Form" && ReferenceEquals(parent, components[0])
@@ -1327,14 +1337,20 @@ public class FormDeserializer
             // Oracle PR #7663 measured the 26-pixel minimum for #6665. A width of 383 twips already rounds to 26 pixels.
             if (componentClass is ComboBoxComponentClass && ReferenceEquals(parent, components[0])
                 && instance.GetPropertyOrDefault(VBProperties.ComboStyleProperty) == VBComboStyle.SimpleCombo
-                && readableNames.Contains("Width")
-                && TryReadNumber(serializedComponent.PropertyAssignments.FindLast(p => p.Key.Equals("Width", StringComparison.OrdinalIgnoreCase)).Value, out var comboWidth)
-                && double.IsFinite(comboWidth) && comboWidth >= 0 && comboWidth == Math.Truncate(comboWidth)
+                && savedComboWidth is { } comboWidth && double.IsFinite(comboWidth) && comboWidth >= 0
                 && ReadableOrMissing("Appearance") && instance.GetPropertyOrDefault(VBProperties.AppearanceProperty) == VBAppearance._3D
                 && ReadableOrMissing("Font") && instance.GetPropertyOrDefault(VBProperties.FontProperty).IsPlainDefault()
-                && Math.Round(instance.GetPropertyOrDefault(VBProperties.WidthProperty)) < VBComboBox.SimpleMinimumWidthPixels
                 && HasScale(rootComponent, VBScaleMode.Twip))
-                instance.SetProperty(VBProperties.WidthProperty, VBComboBox.SimpleMinimumWidthPixels);
+            {
+                if (Math.Round(instance.GetPropertyOrDefault(VBProperties.WidthProperty)) < VBComboBox.SimpleMinimumWidthPixels)
+                    instance.SetProperty(VBProperties.WidthProperty, VBComboBox.SimpleMinimumWidthPixels);
+                // Oracle PR #7682: save the rounded width even when it already reaches the minimum.
+                if (comboWidth != Math.Truncate(comboWidth))
+                    loadedPositions?.Remove(VBProperties.WidthProperty);
+            }
+
+            if (loadedPositions is { Count: > 0 })
+                instance.SetProperty(LoadedPositionsProperty, loadedPositions);
 
             // Only saved lines participate: an absent TabIndex retains its class default (#4843).
             // The parser's final entry can be a refused duplicate. The model then holds the last
