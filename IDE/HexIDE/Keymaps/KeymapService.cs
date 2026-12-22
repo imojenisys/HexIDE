@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Avalonia.Input;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Serilog;
 using HexIDE.IDE;
 using HexIDE.Localization;
@@ -21,8 +22,10 @@ public sealed class KeymapService : IKeymapService
     private readonly string _overridesPath;
     private readonly bool _isWindows;
     private Dictionary<string, IReadOnlyList<KeyGesture>>? _activeBaseline;
-    private readonly HashSet<BindingMove> _pendingMoves = [];
-    private Action<IReadOnlyCollection<BindingMove>>? _reportMoves;
+    private IReadOnlyList<BindingMove> _baselineMoves = [];
+    private IReadOnlyList<BindingMove> _effectiveMoves = [];
+    private Action? _reportNextMove;
+    private bool _migrationNoticeShowing;
 
     private readonly Dictionary<string, string> _packPaths = new(StringComparer.OrdinalIgnoreCase);
 
@@ -195,10 +198,14 @@ public sealed class KeymapService : IKeymapService
         return result;
     }
 
-    public IReadOnlyDictionary<string, string> LoadOverrides()
+    public IReadOnlyDictionary<string, string> LoadOverrides() => LoadOverrides(preserveRetiredNames: false);
+
+    IReadOnlyDictionary<string, string> IKeymapService.LoadOverridesForEditing() => LoadOverrides(preserveRetiredNames: true);
+
+    private IReadOnlyDictionary<string, string> LoadOverrides(bool preserveRetiredNames)
     {
         if (Static.IsRecoveryMode || !File.Exists(_overridesPath)) return new Dictionary<string, string>();
-        try { return ParseOverrides(File.ReadAllText(_overridesPath)); }
+        try { return ParseOverrides(File.ReadAllText(_overridesPath), preserveRetiredNames); }
         catch (Exception ex)
         {
             Log.Warning(ex, "KeymapService: Failed to read overrides '{Path}'", _overridesPath);
@@ -206,12 +213,12 @@ public sealed class KeymapService : IKeymapService
         }
     }
 
-    internal static Dictionary<string, string> ParseOverrides(string json)
+    internal static Dictionary<string, string> ParseOverrides(string json, bool preserveRetiredNames = false)
     {
         var pack = JsonSerializer.Deserialize(json, KeymapJsonContext.Default.KeymapPackRecord)
                    ?? throw new JsonException();
         if (pack.Bindings is null) throw new JsonException();
-        return ReadBindings(pack).ToDictionary(pair => pair.Key,
+        return ReadBindings(pack, preserveRetiredNames: preserveRetiredNames).ToDictionary(pair => pair.Key,
             pair => pair.Value.Count == 0 ? "" : pair.Value[0].ToString());
     }
 
@@ -234,28 +241,29 @@ public sealed class KeymapService : IKeymapService
                 command.Gestures.Clear();
                 foreach (var gesture in gestures) command.Gestures.Add(gesture);
             }
-        CompleteApply([]);
+        CompleteApply(_baselineMoves);
     }
 
-    private void CompleteApply(List<BindingMove> moves)
+    private void CompleteApply(IReadOnlyList<BindingMove> moves)
     {
-        ApplyUserOverrides(moves);
+        // Keep shadowed pack moves so they can be reported if an override is removed.
+        _baselineMoves = moves;
+        _activeBaseline = CommandKeyMapping.Table.ToDictionary(p => p.Key,
+            p => (IReadOnlyList<KeyGesture>)p.Value.Gestures.ToArray());
+        _effectiveMoves = ApplyUserOverrides(moves);
         // Windows sends VK_CANCEL for Ctrl+Break; keep this derived alias out of the editable baseline.
         var gestures = ApplicationCommands.BreakProjectCommand.Gestures;
         var cancel = new KeyGesture(Key.Cancel, KeyModifiers.Control);
         if (_isWindows && gestures.Contains(new KeyGesture(Key.Pause, KeyModifiers.Control)) && !gestures.Contains(cancel))
             gestures.Add(cancel);
-        _pendingMoves.UnionWith(moves);
-        ReportPendingMoves();
+        _reportNextMove?.Invoke();
         GesturesChanged?.Invoke();
     }
 
-    private void ApplyUserOverrides(List<BindingMove> moves)
+    private IReadOnlyList<BindingMove> ApplyUserOverrides(IReadOnlyList<BindingMove> moves)
     {
-        _activeBaseline = CommandKeyMapping.Table.ToDictionary(p => p.Key,
-            p => (IReadOnlyList<KeyGesture>)p.Value.Gestures.ToArray());
         if (Static.IsRecoveryMode || !File.Exists(_overridesPath))
-            return;
+            return moves;
 
         try
         {
@@ -267,16 +275,17 @@ public sealed class KeymapService : IKeymapService
                 Log.Warning("KeymapService: Unknown command '{Name}' in overrides '{Path}'", name, _overridesPath));
             // Validate every binding before changing any command.
             ApplyBindings(bindings);
-            moves.AddRange(overrideMoves);
+            return [..moves.Where(move => !bindings.ContainsKey(move.Command)), ..overrideMoves];
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "KeymapService: Failed to apply user overrides '{Path}', keeping selected pack", _overridesPath);
+            return moves;
         }
     }
 
     private static Dictionary<string, IReadOnlyList<KeyGesture>> ReadBindings(KeymapPackRecord pack,
-        List<BindingMove>? moves = null, Action<string>? unknown = null)
+        List<BindingMove>? moves = null, Action<string>? unknown = null, bool preserveRetiredNames = false)
     {
         var result = new Dictionary<string, IReadOnlyList<KeyGesture>>();
         if (pack.Bindings is null) return result;
@@ -291,7 +300,7 @@ public sealed class KeymapService : IKeymapService
             // The replacement's own binding takes precedence within the same layer.
             if (command != name && pack.Bindings.ContainsKey(command)) continue;
             var gesture = string.IsNullOrEmpty(value) ? null : KeyGesture.Parse(value);
-            result[command] = gesture is null ? [] : [gesture];
+            result[preserveRetiredNames ? name : command] = gesture is null ? [] : [gesture];
             if (command != name && gesture is not null)
                 moves?.Add(new BindingMove(name, command, gesture));
         }
@@ -310,26 +319,26 @@ public sealed class KeymapService : IKeymapService
 
     internal void ReportMigrationNoticesTo(SettingsService settings, IStatusBarService status, ILocalizationService localization)
     {
-        _reportMoves = moves =>
+        _reportNextMove = () =>
         {
-            var unseen = moves.Where(move => !settings.HasKeymapMigrationNotice(move.Id)).ToArray();
-            if (unseen.Length == 0) return;
+            if (_migrationNoticeShowing ||
+                _effectiveMoves.FirstOrDefault(move => !settings.HasKeymapMigrationNotice(move.Id)) is not { } move)
+                return;
             var format = localization.GetString("Str.StatusBar.KeyBindingMoved");
-            var messages = unseen.Select(move => string.Format(format, move.Gesture, move.Retired,
-                CommandDisplayNames.DisplayName(move.Command, localization.GetString)));
-            status.SetTemporaryMessage(string.Join("  ", messages), TimeSpan.FromSeconds(10));
-            foreach (var move in unseen)
-                Log.Information("KeymapService: Moved shortcut {Gesture} from {Retired} to {Command}",
-                    move.Gesture.ToString(), move.Retired, move.Command);
-            settings.RecordKeymapMigrationNotices(unseen.Select(move => move.Id));
+            var message = string.Format(format, move.Gesture, move.Retired,
+                CommandDisplayNames.DisplayName(move.Command, localization.GetString));
+            var dwell = TimeSpan.FromSeconds(10);
+            _migrationNoticeShowing = true;
+            status.SetTemporaryMessage(message, dwell);
+            DispatcherTimer.RunOnce(() =>
+            {
+                _migrationNoticeShowing = false;
+                _reportNextMove?.Invoke();
+            }, dwell);
+            Log.Information("KeymapService: Moved shortcut {Gesture} from {Retired} to {Command}",
+                move.Gesture.ToString(), move.Retired, move.Command);
+            settings.RecordKeymapMigrationNotices([move.Id]);
         };
-        ReportPendingMoves();
-    }
-
-    private void ReportPendingMoves()
-    {
-        if (_reportMoves is null || _pendingMoves.Count == 0) return;
-        _reportMoves(_pendingMoves);
-        _pendingMoves.Clear();
+        _reportNextMove();
     }
 }

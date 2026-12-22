@@ -143,6 +143,8 @@ internal sealed class MenuRenderer : IDisposable
                 else BindCommand(item, registration.ShellMember!);
                 item.CommandParameter = Arguments(declaration.Arguments);
             }
+            else if (declaration.Id == "file.makewith") MenuUtils.SetCommand(item, ApplicationCommands.OpenMakeWithCommand);
+            else if (declaration.Id == "run.startwith") MenuUtils.SetCommand(item, ApplicationCommands.OpenStartOnceWithCommand);
             if (declaration.Kind == MenuItemKind.Placeholder) item.IsEnabled = false;
             if (declaration.State is { } state)
             {

@@ -9,6 +9,7 @@ public interface IKeymapService
     IReadOnlyList<string> AvailableKeymaps { get; }
     void Apply(string keymapName);
     IReadOnlyDictionary<string, string> LoadOverrides();
+    internal IReadOnlyDictionary<string, string> LoadOverridesForEditing() => LoadOverrides();
     IReadOnlyDictionary<string, IReadOnlyList<Avalonia.Input.KeyGesture>> GetPackBindings(string keymapName);
     void RefreshOverrides();
     void SaveOverrides(IReadOnlyDictionary<string, string> bindings);

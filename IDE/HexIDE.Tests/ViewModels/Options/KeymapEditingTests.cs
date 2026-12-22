@@ -164,6 +164,39 @@ public sealed class KeymapEditingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ImportAnnouncesARetiredShortcutOnlyAfterCommit()
+    {
+        var input = Path.Combine(_directory, "import.json");
+        File.WriteAllText(input, """{"bindings":{"MakeWithVb6Command":"Shift+F12"}}""");
+        var windows = Substitute.For<IWindowManager>();
+        windows.OpenFilePickerAsync(Arg.Any<FilePickerOpenOptions>()).Returns(new[] { input });
+        var settingsPath = Path.Combine(_directory, "settings.json");
+        var settings = new SettingsService(settingsPath);
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString(CommandDisplayNames.Keys["OpenMakeWithCommand"]).Returns("Open Make With");
+        var status = Substitute.For<IStatusBarService>();
+        _service.Apply("Default");
+        _service.ReportMigrationNoticesTo(settings, status, localization);
+        var page = new KeymapPageViewModel(settings, _service, localization, windows);
+
+        await page.ImportCommand.ExecuteAsync(null);
+
+        var gesture = KeyGesture.Parse("Shift+F12");
+        page.Commands.Single(command => command.Id == nameof(ApplicationCommands.OpenMakeWithCommand)).Keys.Should().Equal(gesture);
+        status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        File.Exists(FilePath).Should().BeFalse();
+
+        page.SaveToSettings();
+
+        ApplicationCommands.OpenMakeWithCommand.Gestures.Should().Equal(gesture);
+        status.Received(1).SetTemporaryMessage("Shortcut Shift+F12 moved from MakeWithVb6Command to Open Make With.",
+            Arg.Any<TimeSpan>());
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12").Should().BeTrue();
+    }
+
+    [AvaloniaFact]
     public void OptionsCancelDiscardsShortcutEdits()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

@@ -137,6 +137,73 @@ public sealed class KeymapServiceTests : IDisposable
         CommandKeyMapping.Table["OpenMakeWithCommand"].Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
     }
 
+    [AvaloniaFact]
+    public async Task ShadowedPackMoveIsOnlyAnnouncedWhenTheOverrideIsRemoved()
+    {
+        File.WriteAllText(Path.Combine(_directory, "Custom.json"),
+            """{"name":"Custom","bindings":{"RunWithVb6Command":"Shift+F12"}}""");
+        WriteOverrides("\"RunWithVb6Command\":\"Alt+F8\"");
+        var service = new KeymapService(_directory);
+        var settingsPath = Path.Combine(_directory, "settings.json");
+        var status = Substitute.For<IStatusBarService>();
+        const string overrideNotice = "Shortcut Alt+F8 moved from RunWithVb6Command to Open Start Once With.";
+        const string packNotice = "Shortcut Shift+F12 moved from RunWithVb6Command to Open Start Once With.";
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        status.When(s => s.SetTemporaryMessage(packNotice, Arg.Any<TimeSpan>())).Do(_ => shown.SetResult());
+
+        service.Apply("Custom");
+        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, MigrationLocalization());
+
+        ApplicationCommands.OpenStartOnceWithCommand.Gestures.Should().Equal(KeyGesture.Parse("Alt+F8"));
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("RunWithVb6Command:Shift+F12").Should().BeFalse();
+        status.Received(1).SetTemporaryMessage(overrideNotice, Arg.Any<TimeSpan>());
+
+        service.SaveOverrides(new Dictionary<string, string>());
+        service.RefreshOverrides();
+
+        ApplicationCommands.OpenStartOnceWithCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
+        await shown.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        status.Received(1).SetTemporaryMessage(packNotice, Arg.Any<TimeSpan>());
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("RunWithVb6Command:Shift+F12").Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public async Task MigrationNoticesAreShownAndRecordedOneAtATime()
+    {
+        WriteOverrides("\"RunWithVb6Command\":\"Alt+F8\",\"MakeWithVb6Command\":\"Shift+F12\"");
+        var settingsPath = Path.Combine(_directory, "settings.json");
+        var settings = new SettingsService(settingsPath);
+        var status = Substitute.For<IStatusBarService>();
+        const string first = "Shortcut Alt+F8 moved from RunWithVb6Command to Open Start Once With.";
+        const string second = "Shortcut Shift+F12 moved from MakeWithVb6Command to Open Make With.";
+        var recordedBeforeDisplay = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Read what reached the status bar and verify settings at the point the second notice is shown.
+        status.When(s => s.SetTemporaryMessage(second, Arg.Any<TimeSpan>())).Do(_ => recordedBeforeDisplay.SetResult(
+            new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12")));
+        var service = new KeymapService(_directory);
+        service.ReportMigrationNoticesTo(settings, status, MigrationLocalization());
+        service.Apply("Default");
+
+        status.Received(1).SetTemporaryMessage(first, Arg.Any<TimeSpan>());
+        status.Received(1).SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("RunWithVb6Command:Alt+F8").Should().BeTrue();
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12").Should().BeFalse();
+
+        (await recordedBeforeDisplay.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)).Should().BeFalse();
+        status.Received(1).SetTemporaryMessage(second, Arg.Any<TimeSpan>());
+        status.Received(2).SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12").Should().BeTrue();
+    }
+
+    private static ILocalizationService MigrationLocalization()
+    {
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString(CommandDisplayNames.Keys["OpenStartOnceWithCommand"]).Returns("Open Start Once With");
+        localization.GetString(CommandDisplayNames.Keys["OpenMakeWithCommand"]).Returns("Open Make With");
+        return localization;
+    }
+
     [AvaloniaTheory]
     [InlineData("Default")]
     [InlineData("VB6")]

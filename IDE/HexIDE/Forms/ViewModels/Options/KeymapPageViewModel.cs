@@ -70,10 +70,11 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
             Error = string.Format(Text("Str.Archive.OpenErrorFormat"), SelectedKeymap, ex.Message);
             baseline = _keymapService.GetPackBindings("Default");
         }
+        var overrides = ResolvedOverrides();
         Commands = CommandKeyMapping.Table.Select(p =>
         {
             var name = CommandDisplayNames.DisplayName(p.Key, Text);
-            var user = _overrides.TryGetValue(p.Key, out var gesture);
+            var user = overrides.TryGetValue(p.Key, out var gesture);
             return new KeymapCommandViewModel(p.Key, name,
                 user ? DisplayGesture(gesture!) : baseline.TryGetValue(p.Key, out var keys) ? string.Join(", ", keys.Select(k => DisplayGesture(k.ToString()))) : "",
                 Text(user ? "Str.Options.Keymap.User" : "Str.Options.Keymap.Pack"),
@@ -87,7 +88,7 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
 
     public void LoadFromSettings()
     {
-        _overrides = new(_keymapService.LoadOverrides());
+        _overrides = new(_keymapService.LoadOverridesForEditing());
         SelectedKeymap = _profileKeymap ?? _settings.ActiveKeymap;
         _dirty = false;
         Rebuild();
@@ -128,6 +129,7 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
     private void Assign(string gesture)
     {
         if (SelectedCommand is null) return;
+        RemoveOverride(SelectedCommand.Id);
         _overrides[SelectedCommand.Id] = gesture;
         _dirty = true;
         CancelCapture();
@@ -137,12 +139,18 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
     [RelayCommand] private void Reset()
     {
         if (SelectedCommand is null) return;
-        _overrides.Remove(SelectedCommand.Id);
+        RemoveOverride(SelectedCommand.Id);
         _dirty = true;
         CancelCapture();
         Rebuild();
     }
     [RelayCommand] private void ResetAll() { _overrides.Clear(); _dirty = true; CancelCapture(); Rebuild(); }
+
+    private void RemoveOverride(string command)
+    {
+        var name = _overrides.Keys.FirstOrDefault(name => CommandKeyMapping.ResolveName(name) == command);
+        if (name is not null) _overrides.Remove(name);
+    }
 
     internal bool ImportJson(string json)
     {
@@ -155,7 +163,8 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
                 Error = string.Format(Text("Str.Options.Keymap.InvalidImport"), Text("Str.Options.Keymap.MissingBindings"));
                 return false;
             }
-            var bindings = KeymapService.ParseOverrides(json);
+            // Keep the retired name until apply can decide whether the imported shortcut is active.
+            var bindings = KeymapService.ParseOverrides(json, preserveRetiredNames: true);
             _overrides = bindings;
             _dirty = true;
             Error = "";
@@ -177,7 +186,10 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
         // The whole key only: MediaPlayPause is another key, not Media Play Break.
         .Split('+').Select(key => key == "Pause" ? Text("Str.Options.Keymap.Break") : key));
 
-    internal string ExportJson() => KeymapService.SerializeOverrides(_overrides);
+    private Dictionary<string, string> ResolvedOverrides() =>
+        _overrides.ToDictionary(pair => CommandKeyMapping.ResolveName(pair.Key), pair => pair.Value);
+
+    internal string ExportJson() => KeymapService.SerializeOverrides(ResolvedOverrides());
 
     [RelayCommand] private async Task Import()
     {

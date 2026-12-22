@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -401,6 +402,38 @@ public class MenuRendererTests
             }
         }
         finally { service.Apply("Default"); }
+    }
+
+    [AvaloniaFact]
+    public async Task Submenu_gesture_columns_follow_the_live_keymap()
+    {
+        await using var owned = new RealComposition();
+        var directory = Directory.CreateTempSubdirectory("HexIDE-submenu-keymap-");
+        var service = new KeymapService(directory.FullName);
+        service.Apply("Default");
+        using var renderer = new MenuRenderer(owned.Composition.Root);
+        var start = renderer.NamedItems["StartOnceWithMenuItem"];
+        var make = renderer.NamedItems["MakeWithMenuItem"];
+        try
+        {
+            start.InputGesture.Should().Be(KeyGesture.Parse("Alt+F5"));
+            make.InputGesture.Should().BeNull();
+
+            service.SaveOverrides(new Dictionary<string, string>
+            {
+                [nameof(ApplicationCommands.OpenStartOnceWithCommand)] = "",
+                [nameof(ApplicationCommands.OpenMakeWithCommand)] = "Shift+F12"
+            });
+            service.RefreshOverrides();
+
+            start.InputGesture.Should().BeNull();
+            make.InputGesture.Should().Be(KeyGesture.Parse("Shift+F12"));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+            service.Apply("Default");
+        }
     }
 
     [AvaloniaFact]
