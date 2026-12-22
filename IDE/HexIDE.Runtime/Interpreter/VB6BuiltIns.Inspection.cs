@@ -246,21 +246,29 @@ public partial class VB6BuiltIns
     private long nextObjectIdentity;
     private sealed record ObjectIdentity(long Number);
 
-    private static Vb6Value PointerIdentity(IReadOnlyList<Vb6Value> args) =>
-        args is IntrinsicArgumentValues { PointerIdentity: { } identity }
+    private static Vb6Value PointerIdentity(IReadOnlyList<Vb6Value> args)
+    {
+        PointerIdentities.CheckArgumentCount(args.Count);
+        return args is IntrinsicArgumentValues { PointerIdentity: { } identity }
             ? new Vb6Value(identity)
-            : throw new NotImplementedException("Unmeasured pointer argument shape (#2622)");
+            : throw new NotImplementedException("Unmeasured pointer argument shape (#7577)");
+    }
 
     private Vb6Value ObjPtr(IReadOnlyList<Vb6Value> args)
     {
-        if (args.Count != 1)
-            throw new NotImplementedException("ObjPtr argument counts other than one are unmeasured (#2622)");
+        PointerIdentities.CheckArgumentCount(args.Count);
         var value = args[0];
         if (!IsObjectValue(value))
         {
-            if (value.Type == VT.Integer || value.Type == VT.String)
+            var type = value.Type;
+            if (value.HeldAsVariant && (type == VT.EmptyVariant || type == VT.Long || value.IsNull))
+                throw new VBRunTimeException(VBStandardError.ObjectRequired);
+            if (type == VT.Integer || type == VT.String
+                || !value.HeldAsVariant && args is IntrinsicArgumentValues { PointerOperandIsVariable: true }
+                && (type == VT.Byte || type == VT.Long || type == VT.Double || type == VT.Currency
+                    || type == VT.Boolean || type == VT.Date))
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            throw new NotImplementedException("ObjPtr of this non-object type is unmeasured (#2622)");
+            throw new NotImplementedException("ObjPtr of this non-object type is unmeasured (#7577)");
         }
         if (value.Value is null)
             return new Vb6Value(0L);

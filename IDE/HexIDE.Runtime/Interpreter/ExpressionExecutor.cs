@@ -546,12 +546,18 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return new CallArg(elementValue, null, element);
         unclaimedRead = null;
         if (!byVal && valueStmt is VB6Parser.VsICSContext ics
-            && ics.implicitCallStmt_InStmt() is { } call && call.iCS_S_MembersCall() is not null)
+            && ics.implicitCallStmt_InStmt() is { } call && call.iCS_S_MembersCall() is { } members)
         {
             EnsureExpressionStack(valueStmt);
             IByRefTarget? target = null;
             var memberValue = ValueOf(await ResolveImplicitCall(call, reference => target = reference), valueStmt);
-            return new CallArg(memberValue, null, target ?? TryGetArgField(valueStmt));
+            target ??= TryGetArgField(valueStmt);
+            if (target is UdtFieldRef field && members.iCS_S_MemberCall().Length == 1
+                && members.iCS_S_VariableOrProcedureCall() is { } owner
+                && TryGetMemberArgSlot(owner.ambiguousIdentifier().CachedText(), out var slot)
+                && !interpreter.ExecutionContext.State.HasRefTarget(slot))
+                field.IsDirectVariableField = true;
+            return new CallArg(memberValue, null, target);
         }
         var value = await EvaluateValueFast(valueStmt);
         int? location = byVal ? null : TryGetArgLocation(valueStmt) ?? DeclareUnclaimed(valueStmt);
@@ -569,16 +575,21 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     internal async Task<List<Vb6Value>> EvaluateIntrinsicArgs(string name, VB6Parser.ArgsCallContext? context, bool libraryQualified)
     {
         var slots = ArgSlots(context);
+        var objectPointer = name.Equals("ObjPtr", StringComparison.OrdinalIgnoreCase);
+        var storagePointer = name.Equals("StrPtr", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("VarPtr", StringComparison.OrdinalIgnoreCase);
         if (await NamedCallArgs(context) is { } args)
         {
-            var pointer = name.Equals("StrPtr", StringComparison.OrdinalIgnoreCase) || name.Equals("VarPtr", StringComparison.OrdinalIgnoreCase);
             var arranged = await VB6BuiltIns.ArrangeIntrinsicArguments(name,
-                pointer ? args.Select(arg => arg with { Deferred = null }).ToArray() : args);
-            if (!pointer)
-                return arranged;
+                storagePointer ? args.Select(arg => arg with { Deferred = null }).ToArray() : args);
             // Validate the name first, then retain the operand's storage identity (#4145).
             if (slots.Count == 1 && slots[0]?.valueStmt() is VB6Parser.VsAssignContext assign)
-                return await EvaluatePointerArgs(name, assign.valueStmt());
+            {
+                if (storagePointer)
+                    return await EvaluatePointerArgs(name, assign.valueStmt());
+                if (objectPointer && arranged is VB6BuiltIns.IntrinsicArgumentValues objectArgs)
+                    objectArgs.PointerOperandIsVariable = TryGetArgLocation(assign.valueStmt()) is not null;
+            }
             return arranged;
         }
         // Input/InputB(n, #f): the second argument may be a file number written with its # (#1645, #4895).
@@ -591,16 +602,21 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             input.AddArgument(new Vb6Value(await FileNumber(file)), false);
             return input;
         }
-        if (name.Equals("StrPtr", StringComparison.OrdinalIgnoreCase) || name.Equals("VarPtr", StringComparison.OrdinalIgnoreCase))
+        if (storagePointer)
         {
-            if (slots.Count != 1 || slots[0]?.valueStmt() is not { } pointerOperand)
-                throw new NotImplementedException("Unmeasured pointer argument count (#2622)");
+            PointerIdentities.CheckArgumentCount(slots.Count);
+            if (slots[0]?.valueStmt() is not { } pointerOperand)
+                throw new NotImplementedException("Unmeasured pointer argument shape (#7577)");
             return await EvaluatePointerArgs(name, pointerOperand);
         }
+        if (objectPointer)
+            PointerIdentities.CheckArgumentCount(slots.Count);
         var values = await EvaluateCallArgs(context);
         var result = new VB6BuiltIns.IntrinsicArgumentValues(values.Count);
         for (var i = 0; i < values.Count; i++)
             result.AddArgument(values[i], slots[i] is null);
+        if (objectPointer && slots[0]?.valueStmt() is { } objectOperand)
+            result.PointerOperandIsVariable = TryGetArgLocation(objectOperand) is not null;
         var len = name.Equals("Len", StringComparison.OrdinalIgnoreCase);
         if ((len || name.Equals("LenB", StringComparison.OrdinalIgnoreCase))
             && values.Count == 1
@@ -614,6 +630,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // not a variable is the same compile error for it (#1510, measured).
             var location = TryGetArgLocation(operand);
             var state = interpreter.ExecutionContext.State;
+            // #7577 and #1510 measured the padded size of four-byte-aligned Types with multiple fixed-width scalar fields.
+            if (!len && !libraryQualified && location is { } recordSlot && !state.IsVariant(recordSlot)
+                && values[0].Value is VbUdt paddedRecord
+                && VbUdtLayout.ScalarLayout(paddedRecord) is { FieldCount: > 1, Alignment: 4 } layout)
+                result.LenVariableSize = layout.Size;
             if (!len && location is { } fixedString && state.FixedStringWidthOf(fixedString) == 5)
                 // #179 measures the Integer subtype only for String * 5. Other widths keep LenB's existing path.
                 result.FixedStringByteLength = 10;
@@ -915,27 +936,48 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         var arg = await ResolveByRef(pointerOperand);
         arg.Value.RefuseOddBytes(name);
         var state = interpreter.ExecutionContext.State;
+        if (!arg.Value.HeldAsVariant && arg.Location is { } arraySlot && state.IsDeclaredArray(arraySlot)
+            && arg.Value.Value is VBArray { IsDynamic: true } array && array.ElementType == Vb6Value.ValueType.Long)
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+
         long identity;
         if (name.Equals("StrPtr", StringComparison.OrdinalIgnoreCase))
-        {
-            if (arg.Value.Type == Vb6Value.ValueType.String)
-                identity = PointerIdentities.Of(arg.Value.StringBuffer);
-            else if (arg.Value.Type == Vb6Value.ValueType.Integer)
-                identity = PointerIdentities.Allocate();
-            else
-                throw new NotImplementedException("StrPtr conversion is unmeasured (#2622)");
-        }
+            identity = StringPointer(arg.Value);
         else if (arg.Location is { } location)
             identity = state.VariableIdentity(location);
         else if (arg.Ref is { } target)
             identity = PointerIdentities.Target(target);
         else if (arg.Value.Type == Vb6Value.ValueType.Integer)
-            identity = PointerIdentities.Allocate();
+            identity = pointerOperand is VB6Parser.VsLiteralContext
+                ? PointerIdentities.Temporary(env, isLong: false)
+                : PointerIdentities.Allocate();
+        else if (arg.Value.Type == Vb6Value.ValueType.Long
+            && pointerOperand is VB6Parser.VsAddContext add && add.PLUS() is not null
+            && TryGetArgLocation(add.valueStmt(0)) is { } left && state.DeclaredTypeOf(left) == Vb6Value.ValueType.Long
+            && add.valueStmt(1) is VB6Parser.VsLiteralContext right
+            && right.literal().INTEGERLITERAL() is not null && LiteralValue(right.literal()).Type == Vb6Value.ValueType.Integer)
+            identity = PointerIdentities.Temporary(env, isLong: true);
         else
-            throw new NotImplementedException("VarPtr temporary is unmeasured (#2622)");
+            throw new NotImplementedException("VarPtr temporary is unmeasured (#7577)");
         var pointerArgs = new VB6BuiltIns.IntrinsicArgumentValues(1) { PointerIdentity = identity };
         pointerArgs.AddArgument(arg.Value, false);
         return pointerArgs;
+    }
+
+    private static long StringPointer(Vb6Value value)
+    {
+        var type = value.Type;
+        if (type == Vb6Value.ValueType.String)
+            return PointerIdentities.Of(value.StringBuffer);
+        if (value.HeldAsVariant && value.IsNull)
+            throw new VBRunTimeException(VBStandardError.InvalidUseOfNull);
+        if (type == Vb6Value.ValueType.Integer
+            || value.HeldAsVariant && type == Vb6Value.ValueType.EmptyVariant
+            || !value.HeldAsVariant && (type == Vb6Value.ValueType.Long || type == Vb6Value.ValueType.Double
+                || type == Vb6Value.ValueType.Boolean || value.HasFixedType
+                    && (type == Vb6Value.ValueType.Date || type == Vb6Value.ValueType.Currency)))
+            return PointerIdentities.Of(new Vb6Value(VbDisplay.ToText(value)).StringBuffer);
+        throw new NotImplementedException("StrPtr conversion is unmeasured (#7577)");
     }
 
     // A call's arguments with a named one among them, each named argument left for the call to place and evaluate in

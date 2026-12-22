@@ -55,6 +55,8 @@ public class ExecutionState
     {
         if (refSlots.TryGetValue(location, out var target))
             return PointerIdentities.Target(target);
+        if (!IsVariant(location) && memory[location].Value is VbUdt record && VbUdtLayout.ScalarLayout(record) is { } layout)
+            return PointerIdentities.Record(record, layout.Size);
         if (!variableIdentities.TryGetValue(location, out var identity))
             variableIdentities[location] = identity = PointerIdentities.Allocate();
         return identity;
@@ -214,6 +216,8 @@ public class ExecutionState
     // for as long as the call runs.
     private readonly Dictionary<int, IByRefTarget> refSlots = new();
 
+    internal bool HasRefTarget(int location) => refSlots.ContainsKey(location);
+
     /// <summary>Whether any call is running with a ByRef parameter given a field or an element, so an array may be locked.</summary>
     public bool HasRefSlots => refSlots.Count > 0;
 
@@ -291,6 +295,8 @@ public class ExecutionState
                 ref var stored = ref CollectionsMarshal.GetValueRefOrNullRef(memory, location);
                 if (Unsafe.IsNullRef(ref stored))
                     throw new InvalidOperationException($"Execution slot {location} is out of scope.");
+                if (stored.Value is VbUdt previous && value.Value is VbUdt replacement)
+                    PointerIdentities.KeepRecordIdentity(previous, replacement);
                 stored = value;
             }
             unmeasuredInputs.Remove(location);

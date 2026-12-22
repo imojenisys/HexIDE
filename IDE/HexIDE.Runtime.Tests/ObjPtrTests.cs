@@ -6,6 +6,44 @@ namespace HexIDE.Runtime.Tests;
 // These numbers are identities, so no test pins an address.
 public class ObjPtrTests : BaseVBTestFixture
 {
+    // #7577, SP6 native and p-code: docs/vb6-fidelity-oracle/objptr-strptr-and-varptr-by-their-relations.md.
+    [Theory]
+    [InlineData("Byte")]
+    [InlineData("Long")]
+    [InlineData("Double")]
+    [InlineData("Currency")]
+    [InlineData("Boolean")]
+    [InlineData("Date")]
+    public async Task Typed_non_objects_raise_type_mismatch(string type)
+    {
+        await Run($"Dim v As {type}\nOn Error Resume Next\nDim p As Long\np = ObjPtr(v)\nDebug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(13L)]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("v = 5&")]
+    [InlineData("v = Null")]
+    public async Task Measured_non_object_Variants_raise_object_required(string assign)
+    {
+        await Run($"Dim v As Variant\n{assign}\nOn Error Resume Next\nDim p As Long\np = ObjPtr(v)\nDebug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(424L)]);
+    }
+
+    [Fact]
+    public async Task Variant_holding_Nothing_has_zero_identity()
+    {
+        await Run("Dim v As Variant: Set v = Nothing: Debug.Print ObjPtr(v) = 0");
+        AssertDebugLog([true]);
+    }
+
+    [Fact]
+    public async Task Variant_holding_a_Collection_shares_its_identity()
+    {
+        await Run("Dim c As New Collection, v As Variant: Set v = c: Debug.Print ObjPtr(v) <> 0 And ObjPtr(v) = ObjPtr(c)");
+        AssertDebugLog([true]);
+    }
+
     [Theory]
     [InlineData("Debug.Print ObjPtr(Nothing) = 0")]
     [InlineData("Dim o As Object: Debug.Print ObjPtr(o) = 0")]
@@ -62,8 +100,6 @@ public class ObjPtrTests : BaseVBTestFixture
     [InlineData("ObjPtr(5&)")]
     [InlineData("ObjPtr(1#)")]
     [InlineData("ObjPtr(Array(1))")]
-    [InlineData("ObjPtr()")]
-    [InlineData("ObjPtr(Nothing, Nothing)")]
     public async Task Unmeasured_shapes_are_explicitly_refused(string call)
     {
         Func<Task> run = () => Run("Debug.Print " + call);
