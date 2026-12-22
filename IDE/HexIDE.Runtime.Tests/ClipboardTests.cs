@@ -112,6 +112,7 @@ public class ClipboardTests : BaseVBTestFixture
 
     [Theory]
     [InlineData("Clipboard.GetData(2)", 4682)]
+    [InlineData("Clipboard.GetData(Format:=2)", 7723)] // #7584 did not supply a measured GetData signature.
     public async Task Unsupported_formats_are_not_silently_skipped(string expression, int issue)
     {
         var run = () => Interpreter($"On Error Resume Next\nDebug.Print {expression}\nDebug.Print \"continued\"\n").Execute();
@@ -121,10 +122,37 @@ public class ClipboardTests : BaseVBTestFixture
 
     [Theory]
     [InlineData("Clipboard.SetData Nothing", 4682)]
+    [InlineData("Clipboard.SetData Format:=vbCFBitmap, Picture:=Nothing", 4682)] // #7584 binds names before #4682 refuses execution.
     public async Task Unsupported_format_statements_name_the_open_issue(string statement, int issue)
     {
         var run = () => Interpreter($"On Error Resume Next\n{statement}\nDebug.Print \"continued\"\n").Execute();
         await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"*(#{issue})");
+    }
+
+    // #7584, SP6 native and p-code: docs/vb6-fidelity-oracle/named-arguments.md.
+    [Theory]
+    [InlineData("Clipboard.SetText Format:=vbCFText, Str:=\"hi\"")]
+    [InlineData("Call Clipboard.SetText(Format:=vbCFText, Str:=\"hi\")")]
+    public async Task SetText_binds_reordered_names(string statement)
+    {
+        await Interpreter(statement).Execute();
+        clipboard.Text.Should().Be("hi");
+    }
+
+    [Fact]
+    public async Task GetText_binds_Format()
+    {
+        clipboard.Text = "hi";
+        await Interpreter("Debug.Print Clipboard.GetText(Format:=vbCFText)").Execute();
+        AssertDebugLog([new("hi")]);
+    }
+
+    [Fact]
+    public async Task GetFormat_binds_Format()
+    {
+        clipboard.Text = "hi";
+        await Interpreter("Debug.Print Clipboard.GetFormat(Format:=1)").Execute();
+        AssertDebugLog([new(true)]);
     }
 
     // #4955, corrected supervisor measurements R0-R12; text-clipboard.md records KeepFormats.

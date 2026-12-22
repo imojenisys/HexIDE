@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -47,6 +51,7 @@ public sealed class NamedControlArgumentsTests
               Width = 1200
               Height = 600
            End
+           'Extra controls
         End
         Attribute VB_Name = "Form1"
 
@@ -54,13 +59,16 @@ public sealed class NamedControlArgumentsTests
 
     private sealed record Run(List<string> Printed, List<Exception> Errors);
 
-    private static Run RunLoad(string code)
+    private static Run RunLoad(string code, string controls = "", bool secondForm = false, Action<VBFormRuntime>? inspect = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
-        var form = new FormDeserializer().Deserialize(project, Form + "Private Sub Form_Load()\n"
+        var formSource = Form.Replace("   'Extra controls", controls);
+        var form = new FormDeserializer().Deserialize(project, formSource + "Private Sub Form_Load()\n"
             + code + "\nEnd Sub\n"
             + "Private Function F(ByVal v As Variant) As Variant\nDebug.Print CStr(v)\nF = v\nEnd Function\n", new NullSink())!;
         project.AddForm(form);
+        if (secondForm)
+            project.AddForm(new FormDeserializer().Deserialize(project, formSource.Replace("Form1", "Form2"), new NullSink())!);
         var run = new Run([], []);
         void Error(VBWindowContext _, Exception e) => run.Errors.Add(e);
         void RuntimeError(VBWindowContext _, VBRunTimeException e) => run.Errors.Add(e);
@@ -72,8 +80,16 @@ public sealed class NamedControlArgumentsTests
         try
         {
             VBLoader.RunForm(form, CancellationToken.None, out var window);
-            try { Dispatcher.UIThread.RunJobs(); }
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                inspect?.Invoke(window);
+            }
             finally { window.Close(); }
+        }
+        catch (VBCompileErrorException e)
+        {
+            run.Errors.Add(e);
         }
         finally
         {
@@ -162,7 +178,9 @@ public sealed class NamedControlArgumentsTests
     [AvaloniaTheory]
     [InlineData("Picture1.ScaleX(1440, ToScale:=vbPixels)")]
     [InlineData("Picture1.ScaleX(1440, , vbPixels)")]
-    public void ScaleX_with_a_gap_raises_448(string expression) => Check("On Error Resume Next\nDim v\nv = " + expression
+    public void ScaleX_with_a_gap_raises_448(string expression) => CheckScaleGap(expression);
+
+    private static void CheckScaleGap(string expression) => Check("On Error Resume Next\nDim v\nv = " + expression
         + "\nDebug.Print CStr(Err.Number) & \"|\" & Err.Description\nDebug.Print IsEmpty(v)", "448|Named argument not found", "True");
 
     // Conversion value from docs/vb6-fidelity-oracle/the-coordinate-system-scalemode-scale-scalex-and-scaley.md.
@@ -287,17 +305,218 @@ public sealed class NamedControlArgumentsTests
             .Which.Message.Should().Contain("TextWidth").And.NotContain("named argument");
     }
 
-    [AvaloniaTheory]
-    [InlineData("Me.Show Modal:=0")]
-    [InlineData("Me.PopupMenu Menu:=1")]
-    [InlineData("Me.PaintPicture Picture:=1, X1:=0, Y1:=0")]
-    [InlineData("Picture1.ScaleY Height:=1")]
-    public void Unmeasured_method_names_keep_the_1474_refusal(string statement)
+    // #7584, SP6 native and p-code: docs/vb6-fidelity-oracle/named-arguments.md, "Named arguments to the other control and form methods".
+    private static string PlacedControl(string type, string name = "Target") => $"""
+           Begin VB.{type} {name}
+              Left = 600
+              Top = 900
+              Width = 1200
+              Height = 600
+           End
+        """;
+
+    public static TheoryData<string> MoveControls => new()
     {
-        var run = RunLoad(statement);
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-            .Which.Message.Should().Contain("#1474");
+        "CommandButton", "CheckBox", "OptionButton", "Label", "Frame", "ListBox", "ComboBox", "HScrollBar",
+        "VScrollBar", "Image", "PictureBox", "Shape", "DriveListBox", "DirListBox", "FileListBox",
+    };
+
+    public static TheoryData<string> ZOrderControls => new(MoveControls.Select(row => row.Data).Append("Line"));
+
+    public static TheoryData<string> DragControls => new(MoveControls.Select(row => row.Data).Where(type => type != "Shape"));
+
+    [AvaloniaTheory]
+    [MemberData(nameof(MoveControls))]
+    public void Intrinsic_control_Move_binds_Left_and_Top(string type)
+    {
+        var run = RunLoad("Target.Move Top:=300, Left:=200\nDebug.Print Target.Left & \"|\" & Target.Top", PlacedControl(type));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("200|300");
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(MoveControls))]
+    public void Intrinsic_control_Move_rejects_named_and_positional_gaps_before_setting_geometry(string type)
+    {
+        var run = RunLoad("""
+            On Error Resume Next
+            Target.Move 100, Width:=700
+            Debug.Print Err.Number & "|" & Target.Left & "|" & Target.Top
+            Err.Clear
+            Target.Move 100, , 700
+            Debug.Print Err.Number & "|" & Target.Left & "|" & Target.Top
+            """, PlacedControl(type));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("448|600|900", "448|600|900");
+    }
+
+    // The stacking readback follows docs/vb6-fidelity-oracle/what-zorder-does-at-run-time.md.
+    [AvaloniaTheory]
+    [MemberData(nameof(ZOrderControls))]
+    public void Intrinsic_control_ZOrder_binds_Position(string type)
+    {
+        (int Target, int Peer) order = default;
+        var run = RunLoad("Target.ZOrder 0\nTarget.ZOrder Position:=1",
+            PlacedControl(type) + "\n" + PlacedControl(type, "Peer"), inspect: window =>
+            {
+                var controls = window.GetLogicalDescendants().OfType<Control>();
+                order = (controls.Single(c => VBProps.GetName(c) == "Target").ZIndex,
+                    controls.Single(c => VBProps.GetName(c) == "Peer").ZIndex);
+            });
+        run.Errors.Should().BeEmpty();
+        order.Target.Should().BeLessThan(order.Peer);
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(DragControls))]
+    public void Intrinsic_control_Drag_binds_Action_and_keeps_its_positional_refusal(string type) =>
+        CheckRefusal("Target.Drag Action:=F(0)", "Target.Drag 0", ["0"], PlacedControl(type));
+
+    [AvaloniaFact]
+    public void Data_Control_still_refuses_before_its_measured_methods_can_be_called()
+    {
+        Action load = () => RunLoad("Target.Move Top:=300, Left:=200\nTarget.ZOrder Position:=1\nTarget.Drag Action:=0",
+            PlacedControl("Data"));
+        load.Should().Throw<NotImplementedException>().WithMessage("HexIDE cannot create Target (VB.Data).");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Modal:=0")]
+    [InlineData("OwnerForm:=Form1, Modal:=0")]
+    [InlineData("OwnerForm:=Form1")]
+    public void Show_binds_its_names_and_passes_an_omitted_Modal(string arguments)
+    {
+        var run = RunLoad($"Form2.Show {arguments}\nDebug.Print Form2.Visible\nUnload Form2", secondForm: true);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1")]
+    [InlineData("Picture1")]
+    public void PaintPicture_binds_all_names_and_preserves_its_refusal(string target)
+    {
+        CheckRefusal($"""
+            Dim p As Object
+            {target}.PaintPicture Opcode:=F(9), Height2:=F(8), Width2:=F(7), Y2:=F(6), X2:=F(5), Height1:=F(4), Width1:=F(3), Y1:=F(2), X1:=F(1), Picture:=p
+            """, $"Dim p As Object\n{target}.PaintPicture p, 1, 2, 3, 4, 5, 6, 7, 8, 9",
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1", "Height1", 4, ", , 4")]
+    [InlineData("Picture1", "Height1", 4, ", , 4")]
+    [InlineData("Form1", "Opcode", 9, ", , , , , , 9")]
+    [InlineData("Picture1", "Opcode", 9, ", , , , , , 9")]
+    public void PaintPicture_passes_optional_gaps_as_omitted(string target, string name, int value, string positional) =>
+        CheckRefusal($"Dim p As Object\n{target}.PaintPicture p, 0, 0, {name}:=F({value})",
+            $"Dim p As Object\n{target}.PaintPicture p, 0, 0{positional}", [value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+
+    [AvaloniaTheory]
+    [InlineData("Y:=F(2), X:=F(1), Flags:=F(0), DefaultMenu:=Menu1, Menu:=Menu1", "Menu1, 0, 1, 2, Menu1", "0,1,2")]
+    [InlineData("X:=F(1), Y:=F(2), Menu:=Menu1", "Menu1, , 1, 2", "1,2")]
+    [InlineData("Menu1, DefaultMenu:=Menu1", "Menu1, , , , Menu1", "")]
+    public void PopupMenu_binds_names_and_passes_optional_gaps(string named, string positional, string trace) =>
+        CheckRefusal("Form1.PopupMenu " + named, "Form1.PopupMenu " + positional,
+            trace.Split(',', StringSplitOptions.RemoveEmptyEntries), """
+               Begin VB.Menu Menu1
+                  Caption = "Menu"
+               End
+            """);
+
+    // PSet and Point readback: docs/vb6-fidelity-oracle/the-drawing-methods-line-pset-circle-cls-and-point.md.
+    [AvaloniaTheory]
+    [InlineData("Form1")]
+    [InlineData("Picture1")]
+    public void Point_binds_reordered_coordinates_and_reads_the_pixel(string target) => Check($"""
+        {target}.ScaleMode = vbPixels
+        {target}.PSet (2, 3), vbRed
+        Debug.Print CStr({target}.Point(Y:=3, X:=2))
+        """, "255");
+
+    [AvaloniaTheory]
+    [InlineData("Form1", "ScaleX", "Width")]
+    [InlineData("Form1", "ScaleY", "Height")]
+    [InlineData("Picture1", "ScaleY", "Height")]
+    public void Scale_conversions_bind_all_three_names(string target, string method, string extent) =>
+        Check($"Debug.Print CStr({target}.{method}(ToScale:=5, FromScale:=1, {extent}:=1440))", "1");
+
+    [AvaloniaTheory]
+    [InlineData("Form1.ScaleX(1440, ToScale:=5)")]
+    [InlineData("Form1.ScaleX(1440, , 5)")]
+    [InlineData("Form1.ScaleY(1440, ToScale:=5)")]
+    [InlineData("Form1.ScaleY(1440, , 5)")]
+    [InlineData("Picture1.ScaleY(1440, ToScale:=5)")]
+    [InlineData("Picture1.ScaleY(1440, , 5)")]
+    public void Scale_conversions_raise_448_for_optional_gaps(string expression) => CheckScaleGap(expression);
+
+    [AvaloniaTheory]
+    [InlineData("Form1", "TextHeight")]
+    [InlineData("Picture1", "TextHeight")]
+    [InlineData("Picture1", "TextWidth")]
+    public void Text_metrics_bind_Str_before_the_existing_execution_refusal(string target, string member) =>
+        CheckRefusal($"Dim v\nv = {target}.{member}(Str:=F(\"A\"))", $"Dim v\nv = {target}.{member}(\"A\")", ["A"]);
+
+    [AvaloniaFact]
+    public void Form_ZOrder_binds_Position_before_the_existing_execution_refusal() =>
+        CheckRefusal("Form1.ZOrder Position:=F(0)", "Form1.ZOrder 0", ["0"]);
+
+    [AvaloniaTheory]
+    [InlineData("Target.Move Top:=100", "Argument not optional")]
+    [InlineData("Target.Move 1, Foo:=1", "Named argument not found")]
+    [InlineData("Target.Refresh Foo:=1", "Wrong number of arguments or invalid property assignment")]
+    [InlineData("Target.SetFocus Foo:=1", "Wrong number of arguments or invalid property assignment")]
+    [InlineData("Form1.Hide Foo:=1", "Wrong number of arguments or invalid property assignment")]
+    [InlineData("Form1.Show Foo:=1", "Named argument not found")]
+    [InlineData("Dim p As Object\nPicture1.PaintPicture Picture:=p", "Argument not optional")]
+    [InlineData("Debug.Print Picture1.Point(X:=1)", "Argument not optional")]
+    [InlineData("Picture1.Cls Foo:=1", "Wrong number of arguments or invalid property assignment")]
+    [InlineData("Picture1.Circle X:=5, Y:=5, Radius:=3", "Syntax error")]
+    [InlineData("Picture1.Line X1:=1, Y1:=1, X2:=5, Y2:=5", "Syntax error")]
+    [InlineData("Picture1.PSet X:=1, Y:=1", "Syntax error")]
+    public void Other_intrinsic_methods_report_measured_compile_errors(string statement, string message)
+    {
+        var run = RunLoad("On Error Resume Next\n" + statement + "\nDebug.Print \"continued\"", PlacedControl("CommandButton"));
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<VBCompileErrorException>()
+            .Which.Message.Should().Contain(message);
         run.Printed.Should().BeEmpty();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("As Object")]
+    [InlineData("As Variant")]
+    [InlineData("As Control")]
+    public void Newly_measured_control_still_refuses_late_bound_names(string declaration)
+    {
+        var run = RunLoad($"""
+            Dim c {declaration}
+            Set c = Target
+            On Error Resume Next
+            c.Move Left:=200, Top:=300
+            Debug.Print Err.Number & "|" & Target.Left & "|" & Target.Top
+            """, PlacedControl("CommandButton"));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("448|600|900");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Target.Drag Action:=0")]
+    [InlineData("Debug.Print Printer.ScaleX(Width:=1)")]
+    public void Remaining_named_calls_report_7723(string statement)
+    {
+        var run = RunLoad(statement, PlacedControl("Shape"));
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+            .Which.Message.Should().Contain("#7723");
+        run.Printed.Should().BeEmpty();
+    }
+
+    private static void CheckRefusal(string named, string positional, string[] trace, string controls = "")
+    {
+        var original = RunLoad(positional, controls);
+        var expected = original.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which;
+        var run = RunLoad(named, controls);
+        run.Printed.Should().Equal(trace);
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Be(expected.Message);
     }
 
     [AvaloniaTheory]
