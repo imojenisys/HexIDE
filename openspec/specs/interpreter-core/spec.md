@@ -1339,15 +1339,30 @@ same procedure binder as direct calls, preserving conversions, Optional, ParamAr
 Class object results SHALL be returned for Set; a Collection result used as a value raises 450.
 A Sub used as a value SHALL return Empty. Missing or empty class member names and call types 0/16 raise 438;
 Get on a method raises 450, too few arguments 449, and too many 450.
-TextBox, ListBox, ComboBox, PictureBox and form access SHALL share the existing parse-tree property and method helpers (#4520,
-[SP6 native/p-code measurements](https://github.com/hexide-io/HexIDE/issues/4520), oracle PR #4759).
-Names SHALL be case-insensitive; call type 3 SHALL read properties. A mismatched call type SHALL raise 438,
-and measured method/property arity errors SHALL raise 450. List Get without an index SHALL raise 385;
-ListCount Let SHALL raise 383. Indexed Let SHALL take its index before its value.
-An empty TextBox member name SHALL read Text. Object results SHALL preserve identity for Set; a TextBox
-consumed by a Let assignment SHALL read Text, a Font its Name, and a form without its default index SHALL raise 450.
-Let arguments SHALL use the same default-value conversion as direct assignment. Members the direct paths
-refuse SHALL remain refused, including TextWidth and New StdFont; no initial StdFont values SHALL be invented.
+Intrinsic control and form access SHALL share the parse-tree property and method helpers
+([SP6 native/p-code measurements](../../../docs/vb6-fidelity-oracle/callbyname.md), #4520 and #7569).
+Names SHALL be case-insensitive. Call type 3 SHALL reach properties and methods.
+A mismatched call type or call type 0 SHALL raise 438, surplus method arguments 450, a scalar
+property read given an index 385, and VbLet on a control property without a value 446.
+List Get without an index SHALL raise 385 and ListCount Let SHALL raise 383.
+A removed control SHALL raise 735 before dispatch.
+
+An empty name or `_Default` SHALL resolve the measured control default. Reading the write-only OLE
+default SHALL raise 394. A form's default takes
+a control index and SHALL raise 450 without one. A named control array Get SHALL return the array
+without an index and its element with one. Form user code SHALL use the instance procedure binder
+for Public methods and accessors, including indexed Get and the final value argument of indexed
+Let and Set. Public form fields SHALL support Get and Let, with Set for Variant and Object fields.
+Let of an object into a form's Object field SHALL raise 450. Private form members and event procedures SHALL raise 438.
+[Follow-up SP6 measurements](https://github.com/hexide-io/HexIDE/pull/7774).
+
+Object results SHALL preserve identity for Set. A TextBox consumed by a Let assignment SHALL read Text,
+a Font its Name, and a form without its default index SHALL raise 450. VbSet and object VbLet SHALL
+use the measured Picture, DragIcon, MouseIcon and Font stores. Nothing SHALL clear a picture and
+raise 380 on Font. A picture given to Font SHALL raise 13 and a bitmap given to an icon SHALL raise 380.
+VbSet SHALL move the measured control to its Container, and SHALL raise 383 on Parent and 438 on a String property.
+Members missing from the runtime model, including CheckBox.Alignment and Frame.BorderStyle,
+SHALL keep their direct access refusals. CallByName on Data awaits runtime support for the control.
 Private and Friend methods and existing property accessors on ordinary class instances SHALL raise 438 (#6826).
 Private fields, non-scalar fields, field Set/indexing and
 unavailable accessors SHALL refuse as not implemented. So SHALL other unmeasured member/call-type/arity
@@ -4322,7 +4337,7 @@ coordinate system, with the state, syntax, pixels and refusals measured for
 - **WHEN** Refresh runs with no arguments
 - **THEN** the window SHALL reset to the kept picture and only that object's Paint SHALL run before the next statement if AutoRedraw is False
 - **AND** with AutoRedraw True no Paint SHALL run
-- **AND** Refresh used as a value and CallByName Refresh SHALL refuse explicitly with #991, pending measurement of their results
+- **AND** Refresh used as a value SHALL refuse explicitly with #991, and CallByName Refresh on a form or PictureBox SHALL refuse with #991 and #7723, pending measurement of their results
 
 #### Scenario: Paint follows measured visibility and growth changes
 - **WHEN** a form first shows
@@ -4622,7 +4637,14 @@ paint the button-face system colour regardless of stored BackColor; Graphical SH
 - **THEN** it keeps painting the button face and reads back the assigned BackColor
 - **AND** this follows #913’s decision to share the loaded-colour paint rule, rather than a measurement of that assignment
 
-CallByName remains outside this requirement (#7569). Authority:
+#### Scenario: CallByName reads or tries to change Style
+
+- **WHEN** code asks for Style using VbGet
+- **THEN** it SHALL return the stored Integer
+- **WHEN** code uses VbLet to assign Style
+- **THEN** it SHALL raise 382, “Set not supported at runtime”, and keep the stored value
+
+Authority: [CallByName measurements](../../../docs/vb6-fidelity-oracle/callbyname.md#the-other-intrinsic-controls-vbset-and-a-forms-own-members-through-callbyname-2026-12-22-7569-sp6),
 [Style measurements](../../../docs/vb6-fidelity-oracle/a-commandbuttons-style-assigned-from-code-and-painted-in-the-designer.md)
 and [loaded runtime paint](../../../docs/vb6-fidelity-oracle/a-form-based-games-runtime-surface.md).
 

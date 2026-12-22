@@ -147,6 +147,11 @@ public static class AvaloniaInteroperability
         Register<VBLabel, bool>(VBProperties.AutoSizeProperty, LabelAutoSize.Get, LabelAutoSize.Set);
         Register<VBPictureBox, bool>(VBProperties.AutoSizeProperty, box => box.AutoSize, (box, value) => box.SetRuntimeAutoSize(value));
         Register<VBImage, bool>(VBProperties.StretchProperty, image => image.Stretch, (image, value) => image.SetRuntimeStretch(value));
+        Register<VBImage, VBBorder>(VBProperties.BorderStyleProperty, image => image.BorderStyle, (image, value) =>
+        {
+            image.BorderStyle = value;
+            image.InvalidateVisual();
+        });
         Register<Control, VBCursorType>(VBProperties.MousePointerProperty, AttachedProperties.GetMousePointer, (control, value) =>
         {
             control.Cursor = value.ToCursor();
@@ -231,6 +236,7 @@ public static class AvaloniaInteroperability
 
         // Shape's measured default reads and Object writes (#790, oracle PR #5194).
         Register<VBShape, ShapeTypes>(VBProperties.ShapeProperty, VBShape.ShapeTypeProperty);
+        Register<VBShape, VBColor>(VBProperties.BorderColorProperty, VBShape.BorderColorProperty);
 
         Register<VBCommandButton, VBButtonStyle>(CommandButtonProperties.ButtonStyleProperty, button => button.Style,
             (_, _) => throw TextBoxMembers.ReadOnlyAtRunTime("Style"));
@@ -256,6 +262,10 @@ public static class AvaloniaInteroperability
         Register<VBTextBox, string>(VBProperties.TextProperty, box => box.Text ?? "", TextBoxMembers.SetText);
 
         Register<VBScrollBar, int>(VBProperties.ValueProperty, bar => bar.VbValue, (bar, value) => bar.VbValue = value);
+        Register<VBScrollBar, int>(VBProperties.MinProperty, bar => bar.VbMin, (bar, value) => bar.SetRuntimeRange(value, bar.VbMax));
+        Register<VBScrollBar, int>(VBProperties.MaxProperty, bar => bar.VbMax, (bar, value) => bar.SetRuntimeRange(bar.VbMin, value));
+        Register<VBScrollBar, int>(VBProperties.SmallChangeProperty, bar => (int)bar.SmallChange, (bar, value) => bar.SmallChange = value);
+        Register<VBScrollBar, int>(VBProperties.LargeChangeProperty, bar => (int)bar.LargeChange, (bar, value) => bar.LargeChange = value);
 
         Register<VBTimer, int>(VBProperties.IntervalProperty, VBTimer.IntervalProperty);
 
@@ -339,6 +349,21 @@ public static class AvaloniaInteroperability
 
     internal static bool TrySet(Control control, PropertyClass property, Vb6Value value, bool byReference) =>
         TrySet(control, property, value, byReference, fromMove: false);
+
+    // CallByName also accepts Nothing on Picture (#7569), including on a PictureBox.
+    internal static bool TrySetCallByNamePicture(Control control, Vb6Value value)
+    {
+        if (control is VBCommandButton button)
+        {
+            var picture = value.Value as PanelPicture;
+            picture?.RequireDrawable();
+            button.RuntimePicture = picture ?? new PanelPicture([]);
+            return true;
+        }
+        if (control is VBPictureBox && value == Vb6Value.Nothing)
+            value = new Vb6Value(new PanelPicture([]));
+        return TrySet(control, VBProperties.PictureProperty, value, byReference: true);
+    }
 
     internal static bool TrySetFromMove(Control control, PropertyClass property, Vb6Value value) =>
         TrySet(control, property, value, byReference: false, fromMove: true);
@@ -555,7 +580,9 @@ public static class AvaloniaInteroperability
             // measured), so a value past 32767 is Overflow, 6, before any range check: `ListIndex = 40000` is 6, and so is
             // `TabIndex = 40000` (#1974). The rest of the int properties are Longs, `Interval` among them.
             var integer = ReferenceEquals(property, VBProperties.ListIndexProperty) || ReferenceEquals(property, VBProperties.ValueProperty)
-                || ReferenceEquals(property, VBProperties.TabIndexProperty);
+                || ReferenceEquals(property, VBProperties.TabIndexProperty) || ReferenceEquals(property, VBProperties.MinProperty)
+                || ReferenceEquals(property, VBProperties.MaxProperty) || ReferenceEquals(property, VBProperties.SmallChangeProperty)
+                || ReferenceEquals(property, VBProperties.LargeChangeProperty);
             var number = System.Convert.ToInt32(Coerce(value, integer ? Vb6Value.ValueType.Integer : Vb6Value.ValueType.Long));
             if (ReferenceEquals(property, VBProperties.IntervalProperty) && number is < 0 or > 65535)
                 throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
@@ -639,6 +666,11 @@ public static class AvaloniaInteroperability
             value = new Vb6Value(PictureOf(c, c is VBPictureBox box ? box.PictureData : ((VBImage)c).Picture));
             return true;
         }
+        if (ReferenceEquals(property, VBProperties.PictureProperty) && c is VBCommandButton { RuntimePicture: { } buttonPicture })
+        {
+            value = new Vb6Value(buttonPicture);
+            return true;
+        }
         if (ReferenceEquals(property, VBProperties.AlignProperty) && c is VBPictureBox { LoadedAlign: { } align })
         {
             value = new Vb6Value((int)align);
@@ -647,6 +679,16 @@ public static class AvaloniaInteroperability
         if (ReferenceEquals(property, VBProperties.DragIconProperty) && c is VBPictureBox or VBImage)
         {
             value = new Vb6Value(ControlDragIcon.Read(c));
+            return true;
+        }
+        if (ReferenceEquals(property, VBProperties.DragIconProperty) && ControlDragIcon.Assigned(c, mouse: false) is { } dragIcon)
+        {
+            value = new Vb6Value(dragIcon);
+            return true;
+        }
+        if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.Assigned(c, mouse: true) is { } mouseIcon)
+        {
+            value = new Vb6Value(mouseIcon);
             return true;
         }
         // Only the read is measured for Shape (#2070); keep its unmeasured assignment behaviour unchanged.
