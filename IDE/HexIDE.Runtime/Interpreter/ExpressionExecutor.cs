@@ -3255,6 +3255,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         }
 
         operand.RefuseOddBytes("TypeOf");
+        if (operand.Value is PanelPicture { AmbientPalette: true })
+            throw new NotImplementedException("TypeOf on Ambient.Palette is not implemented (#7699)");
         // A live instance matches its own class (or the catch-all `Object`); Nothing / non-object → False.
         // (VB6 raises an error for TypeOf on a non-object — a documented simplification here.)
         // A Collection is a Collection, a VBA.Collection and an Object (measured, #1471).

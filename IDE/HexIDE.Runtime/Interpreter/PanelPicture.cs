@@ -492,7 +492,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             return true;
         }
         if (AmbientPalette)
-            throw new NotImplementedException($"Ambient.Palette.{name} is not implemented (#7581)");
+            throw new NotImplementedException($"Ambient.Palette.{name} is not implemented (#7699)");
         // Empty Type is measured by #3426; native handles remain refused (#2626).
         if (FileBytes.Length == 0 && name.Equals("Type", StringComparison.OrdinalIgnoreCase))
         {

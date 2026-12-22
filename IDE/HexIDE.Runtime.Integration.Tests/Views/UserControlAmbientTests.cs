@@ -2,10 +2,11 @@ using System.Linq;
 using System.Globalization;
 using Avalonia.Headless.XUnit;
 using HexIDE.Runtime.Interpreter;
+using static HexIDE.Runtime.Integration.Tests.Views.UserControlKeyTests;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
-public partial class UserControlKeyTests
+public class UserControlAmbientTests
 {
     // vb6.exe SP6, design/F5/EXE measurements: https://github.com/hexide-io/HexIDE/issues/4149.
     [AvaloniaTheory]
@@ -98,7 +99,7 @@ public partial class UserControlKeyTests
         using var languages = WindowsLanguages.Use(systemLocale == 0 ? null : new(systemLocale, systemInterface, userInterface));
         using var run = new Run("", controlCode:
             "Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print Ambient.LocaleID\nEnd Sub\n");
-        run.Faults.Should().ContainSingle().Which.Message.Should().Match("Ambient.LocaleID*#4266*");
+        run.Faults.Should().ContainSingle().Which.Message.Should().Match("Ambient.LocaleID*#7699*");
     }
 
     // These are explicit HexIDE refusals, not invented VB6 results (#4732, left from #4149).
@@ -112,7 +113,7 @@ public partial class UserControlKeyTests
             formSettings: settings, blocks: frame ? Block("VB.Frame", "Frame1", 0, Block("P.Dial", "uc1", 1)) : null);
         // Reported as the run's fault, as a refusal anywhere else is, not thrown past the start (#4266).
         run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
-            .Which.Message.Should().Match($"Ambient.{member}*#7581*");
+            .Which.Message.Should().Match($"Ambient.{member}*#7699*");
     }
     // vb6.exe SP6 native and p-code: https://github.com/hexide-io/HexIDE/issues/4448 (oracle PR #4630).
     [AvaloniaTheory]
@@ -262,6 +263,23 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Select(value => value.Value).Should().Equal("Picture", false, "0");
     }
 
+    // #7699: #7581 measured the Picture's TypeName and Handle, leaving TypeOf unmeasured.
+    [AvaloniaTheory]
+    [InlineData("Picture")]
+    [InlineData("Object")]
+    public void Ambient_Palette_refuses_TypeOf(string type)
+    {
+        using var run = RunInAmbientHost("Form", $"""
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Dim p As Object
+                Set p = Ambient.Palette
+                Debug.Print TypeOf p Is {type}
+            End Sub
+            """);
+        run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
+            .Which.Message.Should().Be("TypeOf on Ambient.Palette is not implemented (#7699)");
+    }
+
     [AvaloniaTheory]
     [InlineData("Form", "Palette.Type")]
     [InlineData("UserControl", "UIDead")]
@@ -271,7 +289,24 @@ public partial class UserControlKeyTests
         using var run = RunInAmbientHost(host,
             $"Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print Ambient.{member}\nEnd Sub\n");
         run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
-            .Which.Message.Should().StartWith("Ambient." + member.Split('.')[0]);
+            .Which.Message.Should().Be($"Ambient.{member} is not implemented (#7699)");
+    }
+
+    // #7699: the Toolbar on an MDIForm and the child saved in the .frm were outside the #7581 probe.
+    [AvaloniaTheory]
+    [InlineData("MDI Toolbar", "Palette")]
+    [InlineData("MDI Toolbar", "BackColor")]
+    [InlineData("MDI Toolbar", "UserMode")]
+    [InlineData("ControlContainer", "Palette")]
+    [InlineData("ControlContainer", "BackColor")]
+    [InlineData("ControlContainer", "UserMode")]
+    [InlineData("ControlContainer", "DisplayAsDefault")]
+    public void Ambient_refuses_unmeasured_placements(string host, string member)
+    {
+        using var run = RunInAmbientHost(host,
+            $"Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print TypeName(Ambient.{member})\nEnd Sub\n");
+        run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
+            .Which.Message.Should().Match($"Ambient.{member} * is not implemented (#7699)");
     }
 
     private static Run RunInAmbientHost(string host, string probeCode)
@@ -285,14 +320,18 @@ public partial class UserControlKeyTests
             return new Run(hostSettings + contents, controlName: "UCHost", innerCode: probeCode, formSettings: formSettings,
                 blocks: Block("P.UCHost", "UCHost1", 0));
         }
+        if (host == "ControlContainer")
+            return new Run("ControlContainer = -1\n" + hostSettings, controlName: "UCHost", innerCode: probeCode,
+                formSettings: formSettings, blocks: Block("P.UCHost", "UCHost1", 0, probe));
 
         var blocks = host switch
         {
             "TabDlg.SSTab" => Block(host, "Tab1", 0, probe, hostSettings + "Tab(0).Control(0) = \"Probe1\"\nTab(0).ControlCount = 1"),
-            "MSComctlLib.Toolbar" => Block(host, "Toolbar1", 0, probe, "Align = 1"),
+            "MSComctlLib.Toolbar" or "MDI Toolbar" => Block("MSComctlLib.Toolbar", "Toolbar1", 0, probe, "Align = 1"),
             _ => probe,
         };
-        return new Run("", controlName: "Inner", controlCode: probeCode, formSettings: formSettings, blocks: blocks);
+        return new Run("", controlName: "Inner", controlCode: probeCode, formSettings: formSettings, blocks: blocks,
+            formType: host == "MDI Toolbar" ? "VB.MDIForm" : "VB.Form");
     }
 
     private static Run AmbientRun(string formCode = "", string? readMember = null, string container = "VB.PictureBox") => new("", formCode: formCode,

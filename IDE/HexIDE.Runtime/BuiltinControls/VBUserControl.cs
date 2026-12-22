@@ -396,18 +396,20 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         public void Call(string method, List<Vb6Value> args) => throw new NotImplementedException($"Ambient.{method}");
         public bool TryGetProperty(string name, out Vb6Value value)
         {
+            var host = FindHost(name);
             if (name.Equals("DisplayAsDefault", StringComparison.OrdinalIgnoreCase))
             {
                 value = new Vb6Value(owner.DisplayAsDefault);
                 return true;
             }
-            var host = FindHost() ?? throw new NotImplementedException($"Ambient.{name} without a UserControl or form host is not implemented (#7581)");
+            if (host is null)
+                throw new NotImplementedException($"Ambient.{name} without a supported UserControl or form host is not implemented (#7699)");
             value = name.ToLowerInvariant() switch
             {
                 "backcolor" => new Vb6Value((long)(AttachedProperties.GetBackColor(host)
-                    ?? throw new NotImplementedException("Ambient.BackColor is not implemented (#7581)")).ToOle()),
+                    ?? throw new NotImplementedException("Ambient.BackColor is not implemented (#7699)")).ToOle()),
                 "forecolor" => new Vb6Value((long)(AttachedProperties.GetForeColor(host)
-                    ?? throw new NotImplementedException("Ambient.ForeColor is not implemented (#7581)")).ToOle()),
+                    ?? throw new NotImplementedException("Ambient.ForeColor is not implemented (#7699)")).ToOle()),
                 "font" => new Vb6Value(ControlFont.Get(host)),
                 // A control-array element's name carries its index, as `AmbCtl1(0)` (measured, oracle PR #4271).
                 "displayname" => new Vb6Value(VBProps.GetIndex(owner) is { } index ? $"{owner.ambientName}({index})" : owner.ambientName),
@@ -415,7 +417,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
                 // English (measured, oracle PR #4271). Which of those it follows, if any, is unmeasured (#4266).
                 "localeid" when WindowsLanguages.Current is { AllUsEnglish: true } => new Vb6Value(1033L),
                 "localeid" => throw new NotImplementedException(
-                    "Ambient.LocaleID has not been measured where the system locale or interface language is not US English (#4266)"),
+                    "Ambient.LocaleID has not been measured where the system locale or interface language is not US English (#7699)"),
                 "textalign" => new Vb6Value(0),
                 "scaleunits" => new Vb6Value("Twip"),
                 "showgrabhandles" or "showhatching" => new Vb6Value(false),
@@ -424,18 +426,19 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
                 "usermode" => new Vb6Value(true),
                 "supportsmnemonics" or "messagereflect" => new Vb6Value(true),
                 "palette" => new Vb6Value(palette ??= new PanelPicture([]) { AmbientPalette = true }),
-                _ => throw new NotImplementedException($"Ambient.{name} is not implemented (#7581)"),
+                _ => throw new NotImplementedException($"Ambient.{name} is not implemented (#7699)"),
             };
             return true;
         }
 
         // #7581: containers pass through the nearest UserControl or form's ambients.
-        private Control? FindHost()
+        private Control? FindHost(string member)
         {
             for (Control? child = owner; child is not null; child = VBEnabled.ContainerOrParent(child))
             {
-                if (child != owner && child is VBUserControl)
-                    return child;
+                // #7699: a child placed in the container is distinct from a constituent in the host's own .ctl.
+                if (UserControlContainers.TryGet(child, "Container", out _) || child != owner && child is VBUserControl)
+                    throw new NotImplementedException($"Ambient.{member} on a contained child of a UserControl is not implemented (#7699)");
                 if (ContainerMembers.TryGet(child, "Container", out var container) && container.Value is VbObject placement)
                     return placement.UserControlHost ?? (ReferenceEquals(placement, owner.ambientForm) ? placement.FormWindow : null);
             }
