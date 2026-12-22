@@ -25,6 +25,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     private int extenderSlot;
     private bool hidingAtUnload;
     private bool shownWithContainer;
+    private bool teardownStarted;
     private readonly FormDefinition definition;
     internal IReadOnlyList<Components.ComponentInstance.UnknownRawProperty> SavedProperties { get; }
     private VbObject? ambientForm;
@@ -102,6 +103,8 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         shownWithContainer = true;
         ExecuteSub("UserControl_Show");
     }
+
+    internal void BeginTeardown() => teardownStarted = true;
 
     internal async Task HideAtUnload(VBWindowContext context)
     {
@@ -189,7 +192,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     {
         // #6899 measured placements directly on the form. Loaded array elements use their existing Show path.
         // Their Hide is unmeasured.
-        if (!shownWithContainer || LoadedAtRunTime || hidingAtUnload || previous == IsVisible
+        if (!shownWithContainer || LoadedAtRunTime || teardownStarted || previous == IsVisible
             || Context is not { } context || !IsOnShownForm())
             return;
         if (IsVisible)
@@ -216,12 +219,15 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
 
     private void PostShow(Func<bool> isShown)
     {
+        if (teardownStarted)
+            return;
+        bool CanShow() => !teardownStarted && isShown();
         Dispatcher.UIThread.Post(() =>
         {
-            if (!isShown() || Context is not { } context)
+            if (!CanShow() || Context is not { } context)
                 return;
             context.ShowControls();
-            context.ExecuteSubIf("UserControl_Show", null, isShown);
+            context.ExecuteSubIf("UserControl_Show", null, CanShow);
         });
     }
 
@@ -315,7 +321,7 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         internal string ClassName => Instance.ClassName;
 
         // #6899's later calls were made after Show, outside Resize.
-        private bool CanUseShownMembers => owner.shownWithContainer && !owner.LoadedAtRunTime && !owner.hidingAtUnload
+        private bool CanUseShownMembers => owner.shownWithContainer && !owner.LoadedAtRunTime && !owner.teardownStarted
             && !(owner.Context?.Events.Current is { Name: "UserControl_Resize", EventInstance: { } instance }
                 && ReferenceEquals(instance, Instance));
 

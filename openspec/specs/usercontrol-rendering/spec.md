@@ -456,6 +456,11 @@ Measured in [VB6 SP6](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-
 Measured in [#6899](https://github.com/hexide-io/HexIDE/issues/6899) and
 [the VB6 SP6 methods probe](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-read-from-inside-it.md#methods-with-their-arguments-a-control-array-element-and-resize-2026-12-22-6899-make-native-and-p-code-sp6).
 
+#### Scenario: Unloading a form with a pending Show
+- **WHEN** the form starts tearing down after its unload handlers permit it
+- **THEN** pending visibility-driven Show events for its controls SHALL be dropped, including when a Hide or Terminate handler pumps events
+- **AND** the extender's Boolean Visible assignment, SetFocus, and ZOrder 1 or 5 SHALL refuse from that point on
+
 ### Requirement: Form ambient changes reach placed UserControls
 
 The runtime SHALL raise UserControl_AmbientChanged synchronously on each UserControl, in file order, when

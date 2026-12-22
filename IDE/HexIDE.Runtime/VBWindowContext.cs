@@ -341,6 +341,15 @@ public class VBWindowContext : IModuleExecutionRoot
                 control.ShowWithContainer();
     }
 
+    private void BeginControlTeardown()
+    {
+        foreach (var control in UserControls)
+        {
+            control.BeginTeardown();
+            control.Context?.BeginControlTeardown();
+        }
+    }
+
     private async Task StopControls(bool nested = false)
     {
         foreach (var control in OrderedUserControls)
@@ -534,6 +543,8 @@ public class VBWindowContext : IModuleExecutionRoot
     private async Task CompleteUnload(VbObject form)
     {
         form.FormLoaded = false;
+        // Any Hide or Terminate handler can pump events before the next control reaches its own unload.
+        BeginControlTeardown();
         await StopControls();
         form.FormUnloaded = true;
         HoldControls(form);
