@@ -288,7 +288,7 @@ internal sealed class MdiWorkspace : Canvas
         if (ReferenceEquals(displayedMenus, next))
             return;
 
-        if (ParentForm.Context.MdiLayout?.HasRightPictureBox == true)
+        if (ParentForm.Context.MdiLayout?.HasSidePictureResize == true)
             MenuMembers.CheckRightBoxMenuChange(menuBar, menuBar.RowCount(source: next));
         menuBar.Close();
         MoveItems(menuBar, displayedMenus);

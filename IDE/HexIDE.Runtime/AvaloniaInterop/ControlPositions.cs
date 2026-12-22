@@ -62,8 +62,11 @@ internal static class ControlPositions
     public static double ToPixels(Control control, PropertyClass property, double value) =>
         ToPixels(control, property, value, fromMove: false);
 
-    internal static double ToPixels(Control control, PropertyClass property, double value, bool fromMove)
+    internal static double ToPixels(Control control, PropertyClass property, double value, bool fromMove,
+        bool rememberFormSize = true)
     {
+        if (IsSize(property) && value < 0 && control is VBPictureBox)
+            MdiFormLayout.Of(control)?.CheckChange(control, property.Name, value);
         // Negative sizes measured for these targets in #4071; preserve other controls' validation.
         if (IsSize(property) && control is (VBCommandButton or VBLabel or Window) && value < 0)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
@@ -77,9 +80,13 @@ internal static class ControlPositions
         // A form's outer size: the window takes the client area that is left inside the frame, and keeps a menu bar above
         // it (#1072, #1127).
         if (control is Window form && IsSize(property))
+        {
+            if (!rememberFormSize)
+                return FormFrame.ClientFor(form, IsVertical(property), twips, remember: false);
             return FormFrame.RememberWindowSize(form, IsVertical(property),
                 FormFrame.ClientFor(form, IsVertical(property), twips)
                 + (IsVertical(property) && FormRoot.View(form)?.Context.MdiLayout is null ? MenuBarHeight(form) : 0));
+        }
         if (control is VBFlatScrollBar && IsSize(property) && twips == 0)
             twips = 30;
         if (IsSize(property))
@@ -227,13 +234,7 @@ internal static class ControlPositions
         return Math.Floor(Math.Max(0, pixels) + 1e-9);
     }
 
-    // A form that can't be resized yet reads the size it was shown at, whatever size the window system gives it (#7495).
-    internal static double WindowPixels(Window form, bool vertical) =>
-        FormRoot.View(form)?.Context.MdiLayout?.KeptSize is { } kept
-            ? vertical ? kept.Height : kept.Width
-            : ActualWindowPixels(form, vertical);
-
-    internal static double ActualWindowPixels(Window form, bool vertical)
+    internal static double WindowPixels(Window form, bool vertical)
     {
         var pixels = FormFrame.WindowSize(form, vertical);
         return double.IsNaN(pixels) ? vertical ? form.ClientSize.Height : form.ClientSize.Width : pixels;

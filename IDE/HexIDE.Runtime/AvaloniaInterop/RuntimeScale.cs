@@ -123,7 +123,8 @@ internal sealed class RuntimeScale
             : mapping.TwipsPerUnit(vertical)
         : mode == VBScaleMode.Pixel ? twipsPerPixel : Unit(mode, vertical);
 
-    private double Size(bool vertical) => (workspace is { } mdi
+    private double Size(bool vertical) => workspace is { } minimized && MdiFormLayout.ReadsMinimized(minimized.ParentForm)
+        ? 0 : (workspace is { } mdi
         ? (vertical ? mdi.ClientSize.Height : mdi.ClientSize.Width) * VBScaleModeExtensions.PixelToTwips
         : clientTwips(vertical)) / TwipsPerUnit(vertical);
 

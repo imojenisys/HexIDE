@@ -242,7 +242,7 @@ public static class AvaloniaMethodsInteroperability
     private static Vb6Value Move(Control c, IReadOnlyList<Vb6Value> args)
     {
         var layout = MdiFormLayout.Of(c);
-        layout?.RefuseRightBoxChange(c, "Move");
+        layout?.CheckChange(c, "Move");
         if (MdiFormLayout.OfBar(c) is not null)
             throw MDIFormRunRefusal.For($"MDIForm ({VB6BuiltIns.ControlTypeName(c)} Move)");
         if (c is VBPictureBox box && layout?.SharesEdge(box) == true)
@@ -301,15 +301,19 @@ public static class AvaloniaMethodsInteroperability
         // #4793, docs/vb6-fidelity-oracle/a-forms-move.md: 384 only while shown; a never-shown form still moves.
         if (form.IsVisible && form.WindowState != WindowState.Normal)
             throw new VBRunTimeException(new VBStandardError(384, "A form can't be moved or sized while minimized or maximized"));
+        var layout = FormRoot.View(form)?.Context.MdiLayout;
         if (args.Count >= 3)
-            FormRoot.View(form)?.Context.MdiLayout?.RefuseRightBoxChange(form, "Move");
+            layout?.CheckChange(form, "Move");
         for (var i = 0; i < args.Count; i++)
         {
             if (AvaloniaInteroperability.ConvertForAssignment(MoveOrder[i], args[i]) is not double twips)
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
             if (i >= 2 && twips < 0)
+            {
+                layout?.CheckChange(form, "Move", twips);
                 throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
-            ControlPositions.ToPixels(form, MoveOrder[i], twips);   // 6 past a Long, before anything moves
+            }
+            ControlPositions.ToPixels(form, MoveOrder[i], twips, fromMove: true, rememberFormSize: false);   // 6 past a Long, before anything moves
         }
         using ((form as IRuntimeFormView)?.ResizeOnce())
         {
@@ -332,7 +336,7 @@ public static class AvaloniaMethodsInteroperability
     /// </summary>
     private static Vb6Value ZOrder(Control c, IReadOnlyList<Vb6Value> args)
     {
-        MdiFormLayout.Of(c)?.RefuseRightBoxChange(c, "ZOrder");
+        MdiFormLayout.Of(c)?.CheckChange(c, "ZOrder");
         if (args.Count > 1)
             throw new NotImplementedException("The ZOrder method with more than one argument is not implemented");
         var position = 0;

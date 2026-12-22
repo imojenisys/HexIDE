@@ -19,6 +19,8 @@ internal static class FormPosition
 
     public static double Read(Window window, bool vertical)
     {
+        if (MdiFormLayout.ReadsMinimized(window))
+            return -480000; // #7725: the minimized parent sits off the desktop on either axis.
         var state = states.GetOrCreateValue(window);
         var pixel = vertical ? window.Position.Y : window.Position.X;
         var assigned = vertical ? state.Top : state.Left;

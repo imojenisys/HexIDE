@@ -138,10 +138,10 @@ internal static class MenuMembers
     private static readonly ConditionalWeakTable<Menu, BarChange> barChanges = new();
 
     // The statement changes the item; the posted message changes the client area (#1140, measured at DoEvents).
-    internal static void ChangeBar(Menu bar, int rows)
+    internal static void ChangeBar(Menu bar, int rows, bool singleMenuVisibility = false)
     {
         if (FormNativeMenu.IsNative(bar)) return;
-        CheckRightBoxMenuChange(bar, rows);
+        CheckRightBoxMenuChange(bar, rows, singleMenuVisibility);
         var root = bar.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         var window = bar.FindLogicalAncestorOfType<Window>();
         var change = barChanges.GetOrCreateValue(bar);
@@ -167,7 +167,7 @@ internal static class MenuMembers
             var before = AppliedRows(bar);
             if (before == target)
                 return Task.CompletedTask;
-            CheckRightBoxMenuChange(bar, target);
+            CheckRightBoxMenuChange(bar, target, singleMenuVisibility);
             var oldHeight = MenuBarLayout.Height(before);
             bar.IsVisible = target > 0;
             if (bar is VBMenuBar updatedBar) updatedBar.Refresh();
@@ -205,16 +205,17 @@ internal static class MenuMembers
     private static int AppliedRows(Menu bar) =>
         bar.IsVisible ? bar is VBMenuBar wrapped ? Math.Max(1, wrapped.AppliedRows) : 1 : 0;
 
-    internal static void CheckRightBoxMenuChange(Menu bar, int rows)
+    internal static void CheckRightBoxMenuChange(Menu bar, int rows, bool singleMenuVisibility = false)
     {
         if (AppliedRows(bar) != rows && RuntimePaint.Form(bar)?.Context is { MdiLayout: { } layout, Window: Window window } context
             && context.Program?.ClosingForms != true)
-            layout.RefuseRightBoxChange(window, "menu bar height");
+            layout.CheckChange(window, "menu bar height", menuRows: rows, singleMenuVisibility: singleMenuVisibility);
     }
 
     internal static void ChangeRows(VBMenuBar bar, Control? changed = null, bool? visible = null,
         string? caption = null, Control? added = null, int position = -1) =>
-        ChangeBar(bar, bar.RowCount(changed, visible, caption, added, position));
+        ChangeBar(bar, bar.RowCount(changed, visible, caption, added, position),
+            singleMenuVisibility: visible.HasValue && changed is not null && bar.ItemCount == 1);
 
     internal static bool IsMdiChild(ProjectElements.FormDefinition definition) =>
         IsMdiChild(VBLoader.FormComponentOf(definition));

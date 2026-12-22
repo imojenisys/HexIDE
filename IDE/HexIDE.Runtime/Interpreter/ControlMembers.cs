@@ -247,7 +247,7 @@ internal static class ControlMembers
             && (memberIdentifier.ToLowerInvariant() is "width" or "left" or "top"
                 || control is VBStatusBar && memberIdentifier.ToLowerInvariant() is "align" or "height"))
         {
-            barLayout.RefuseRightBoxChange(control, memberIdentifier);
+            barLayout.CheckChange(control, memberIdentifier);
             throw MDIFormRunRefusal.For($"MDIForm ({VB6BuiltIns.ControlTypeName(control)} {memberIdentifier} assignment)");
         }
         if (memberIdentifier.Equals("Container", StringComparison.OrdinalIgnoreCase))

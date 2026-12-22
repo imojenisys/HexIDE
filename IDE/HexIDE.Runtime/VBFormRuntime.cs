@@ -12,6 +12,7 @@ using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Dialogs;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Running;
 
 namespace HexIDE.Runtime;
 
@@ -114,7 +115,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             if (heldBy is not null)
                 heldBy.ActivateForm();
-            else
+            else if (!showingMdiWindow && !MdiFormLayout.ReadsMinimized(this))
                 windowContext.Program?.Activated(windowContext, posted: postingActivation);
         };
     }
@@ -123,6 +124,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     // While ShowForMdiChild shows the window: Windows activates it inside Show, and that Activate waits too.
     private bool postingActivation;
+    private bool showingMdiWindow;
 
     public IFormView? HeldBy
     {
@@ -174,6 +176,25 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
     // Whether the window system has sized the window since it was first shown. Until then ClientSize is still the size the
     // window was made at, the platform's default, and the size it is being shown at is its Width and Height (#994).
     private bool sized;
+    private Size? dpiExtent;
+    private Size? mdiReportedExtent;
+    private double mdiReportScaling;
+
+    internal Size ClientExtent
+    {
+        get
+        {
+            var useClientSize = sized || double.IsNaN(Width) || double.IsNaN(Height);
+            if (useClientSize && dpiExtent is { } dpiSize)
+                return dpiSize;
+            var size = useClientSize ? mdiReportedExtent ?? ClientSize : new Size(Width, Height);
+            // A native size report can round the assigned size without changing the VB dimensions (#5512).
+            // At 150% the window system can already have truncated the other axis. Use the same dimensions
+            // for the setter and its later native report, so that truncation cannot raise a second Resize (#5313, #7155).
+            return new Size(FormFrame.WindowSize(this, vertical: false, size.Width),
+                FormFrame.WindowSize(this, vertical: true, size.Height));
+        }
+    }
 
     /// <inheritdoc/>
     public (Size Size, WindowState State) Extent
@@ -182,13 +203,9 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             if (WindowState == WindowState.Minimized)
                 return (default, WindowState.Minimized);
-            // A native size report can round the assigned size without changing the VB dimensions (#5512).
-            var useClientSize = sized || double.IsNaN(Width) || double.IsNaN(Height);
-            var size = useClientSize ? ClientSize : new Size(Width, Height);
-            // At 150% the window system can already have truncated the other axis. Use the same dimensions
-            // for the setter and its later native report, so that truncation cannot raise a second Resize (#5313, #7155).
-            size = new Size(FormFrame.WindowSize(this, vertical: false, size.Width),
-                FormFrame.WindowSize(this, vertical: true, size.Height));
+            var size = ClientExtent;
+            if (windowContext.MdiLayout?.HasSidePictureResize == true)
+                return (new Size(Math.Round(size.Width), Math.Round(size.Height)), WindowState);
             return (new Size(Math.Round(size.Width * RenderScaling), Math.Round(size.Height * RenderScaling)), WindowState);
         }
     }
@@ -205,12 +222,31 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         Dispatcher.UIThread.Post(() =>
         {
             windowResizePending = false;
-            windowContext.WindowResized(paintGrowth: true);
+            try
+            {
+                windowContext.WindowResized(paintGrowth: true);
+            }
+            catch (MDIFormRunRefusal refusal)
+            {
+                windowContext.RefuseInput(refusal);
+            }
         }, DispatcherPriority.Loaded);
     }
 
     protected override void OnResized(WindowResizedEventArgs e)
     {
+        // A screen with another scaling rounds the size by a pixel. Nobody resized the form, so there's nothing to say.
+        if (windowContext?.MdiLayout is { HasSidePictureResize: true } layout)
+        {
+            mdiReportedExtent = e.ClientSize;
+            var dpiChanged = e.Reason == WindowResizeReason.DpiChange
+                || mdiReportScaling != 0 && mdiReportScaling != RenderScaling;
+            mdiReportScaling = RenderScaling;
+            var previous = dpiChanged ? layout.AppliedWindowSize : dpiExtent;
+            dpiExtent = (dpiChanged || e.Reason != WindowResizeReason.User) && previous is { } size
+                && Math.Abs(size.Width - e.ClientSize.Width) <= 1 + 1e-9 && Math.Abs(size.Height - e.ClientSize.Height) <= 1 + 1e-9
+                    ? size : null;
+        }
         base.OnResized(e);
         sized |= IsVisible;
         QueueWindowResize();
@@ -221,12 +257,16 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         base.OnPropertyChanged(change);
         // Shown, Resize the first time since the form loaded (#994). Win32 doesn't report a client resize when minimizing,
         // where VB6 raises Resize with WindowState already 1, so the state is watched too.
-        if (change.Property == IsVisibleProperty && IsVisible)
+        if (change.Property == IsVisibleProperty && IsVisible && !showingMdiWindow)
             windowContext.Shown();
         else if (change.Property == WidthProperty || change.Property == HeightProperty)
         {
             // Use the requested size until layout reports it, and raise inside the setter, even in Load (#1570).
-            sized = false;
+            if (windowContext.MdiLayout?.HasSidePictureResize != true || resizingOnce > 0 || !IsVisible)
+            {
+                dpiExtent = null;
+                sized = false;
+            }
             if (resizingOnce > 0)
                 resizePending = true;
             else if (IsVisible)
@@ -236,7 +276,8 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         }
         else if (change.Property == WindowStateProperty)
         {
-            if (WindowState == WindowState.Minimized)
+            dpiExtent = null;
+            if (WindowState == WindowState.Minimized && windowContext.MdiLayout?.HasSidePictureResize != true)
                 windowContext.WindowResized();
             else
                 QueueWindowResize();
@@ -306,6 +347,9 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     private void ShowForm(Window? owner, bool activate = true, bool postActivation = false)
     {
+        var deferMdiShow = !IsVisible && windowContext.MdiLayout?.HasSidePictureResize == true;
+        if (deferMdiShow && WindowState == WindowState.Minimized)
+            activate = false;
         if (!positioned && CenterOnShow)
         {
             AvaloniaInterop.FormPosition.Center(this);
@@ -315,6 +359,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         ShowActivated = activate && IsEnabled;
         var wasShown = IsVisible;
         postingActivation = postActivation;
+        showingMdiWindow = deferMdiShow;
         try
         {
             if (owner is null)
@@ -328,7 +373,15 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         }
         finally
         {
+            showingMdiWindow = false;
             postingActivation = false;
+        }
+        // A saved maximized state acquires its client size as the platform shows it (#7725 rw2).
+        if (deferMdiShow)
+        {
+            UpdateLayout();
+            mdiReportScaling = RenderScaling;
+            windowContext.Shown();
         }
         // The last visible form hidden and re-shown keeps its VB focus, without another GotFocus (#3936).
         if (activate && ReferenceEquals(windowContext.Program?.ActiveForm, windowContext.FormInstance))

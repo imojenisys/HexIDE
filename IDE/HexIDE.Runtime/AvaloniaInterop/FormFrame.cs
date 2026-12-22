@@ -126,8 +126,12 @@ internal static class FormFrame
     /// <summary>The form's Width or Height, in twips: what was assigned, or the client area and the frame.</summary>
     public static double Read(Window window, bool vertical)
     {
+        // #7725: minimization keeps the boxes' last layout, but the form reads the minimized outer dimensions.
+        if (MdiFormLayout.ReadsMinimized(window))
+            return vertical ? 420 : 2400;
         var state = states.GetOrCreateValue(window);
-        var client = FormRoot.View(window)?.Context.MdiLayout is not null
+        var layout = FormRoot.View(window)?.Context.MdiLayout;
+        var client = layout is { HasSidePictureResize: true } ? layout.WindowPixels(vertical) : layout is not null
             ? Math.Floor(ControlPositions.WindowPixels(window, vertical) + 1e-9)
             : ControlPositions.ClientPixels(window, vertical);
         if ((vertical ? state.Height : state.Width) is { } assigned && assigned.Client == client)
@@ -139,12 +143,14 @@ internal static class FormFrame
     /// The client size, in pixels, that an assigned Width or Height of <paramref name="twips"/> leaves: the window is a whole
     /// number of pixels, and the frame comes off it. Remembered, so the value reads back as assigned.
     /// </summary>
-    public static double ClientFor(Window window, bool vertical, double twips)
+    public static double ClientFor(Window window, bool vertical, double twips, bool remember = true)
     {
         var state = states.GetOrCreateValue(window);
         var frame = (vertical ? state.Frame.Down : state.Frame.Across) / VBScaleModeExtensions.PixelToTwips;
         var client = Math.Max(0, Math.Round(twips / VBScaleModeExtensions.PixelToTwips) - frame);
-        FormRoot.View(window)?.Context.MdiLayout?.RefuseRightBoxChange(window, vertical ? "Height" : "Width");
+        FormRoot.View(window)?.Context.MdiLayout?.CheckChange(window, vertical ? "Height" : "Width", client);
+        if (!remember)
+            return client;
         if (vertical)
             state.Height = (twips, client);
         else

@@ -139,8 +139,8 @@ internal sealed class VBMenuBar : Menu
         host.PropertyChanged += (_, change) =>
         {
             if (change.Property != WidthProperty) return;
-            // #7495: the MDI layout wraps the bar once, at Show. A width the user drags to is put back.
-            if (host is VBFormRuntime { Context.MdiLayout.HasRightPictureBox: true }) return;
+            // #7725: the MDI layout checks the new width before rewrapping the menu.
+            if (host is VBFormRuntime { Context.MdiLayout.HasSidePictureResize: true }) return;
             var before = bar.Height;
             bar.Rewrap(host.Width);
             if (!insideClient && host is Window form && bar.IsVisible)

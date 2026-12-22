@@ -368,11 +368,19 @@ internal static class FormMembers
         var previous = window.WindowState;
         var state = WindowStateValue(value);
         if (state != previous)
-            FormRoot.View(window)?.Context.MdiLayout?.RefuseRightBoxChange(window, "WindowState");
+            FormRoot.View(window)?.Context.MdiLayout?.CheckChange(window, "WindowState");
         window.WindowState = state;
         // #991: a code restore raises Resize before its next statement; native notifications still settle together.
-        if (previous == Avalonia.Controls.WindowState.Minimized && window.WindowState != previous)
-            FormRoot.View(window)?.Context.WindowResized(paintGrowth: true);
+        if (window.WindowState != previous && FormRoot.View(window)?.Context is { } context)
+        {
+            if (context.MdiLayout?.HasSidePictureResize == true)
+            {
+                window.UpdateLayout();
+                context.WindowResized(paintGrowth: true);
+            }
+            else if (previous == Avalonia.Controls.WindowState.Minimized)
+                context.WindowResized(paintGrowth: true);
+        }
     }
 
     private static Avalonia.Controls.WindowState WindowStateValue(Vb6Value value)

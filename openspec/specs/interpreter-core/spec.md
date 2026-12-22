@@ -4877,8 +4877,8 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 
 #### Scenario: Resize the MDI form's client area
 
-- **WHEN** the program resizes the client area of a loaded MDI form with no right-aligned PictureBox, or the window system resizes it after its first Show
-- **THEN** the MDI form's Resize SHALL run first, then each aligned PictureBox whose dimensions changed SHALL raise Resize in top, bottom, left order and from the outside in along each edge
+- **WHEN** the program resizes the client area of a loaded MDI form in a supported layout, or the window system delivers a supported resize after its first Show
+- **THEN** the MDI form's Resize SHALL run first, then each aligned PictureBox whose dimensions changed SHALL raise Resize in top, bottom, left, right order and from the outside in along each edge
 
 #### Scenario: Lay out a right-aligned PictureBox
 
@@ -4911,23 +4911,44 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 - **WHEN** the saved layout includes a right PictureBox with different aligned neighbours or order, a control inside any aligned box, a hidden aligned box, a saved Index, AutoSize enabled on an aligned box, or any other control directly on the form besides menus, Timer, CommonDialog and ImageList
 - **THEN** the runtime SHALL refuse before Initialize and name the unsupported configuration and #5313
 
-#### Scenario: Refuse layout changes with a right-aligned PictureBox present
+#### Scenario: Refuse unmeasured layout changes with a side-aligned PictureBox present
 
-- **WHEN** a program changes the size, visibility, alignment, place, stacking order or container of an aligned control, adds a control at run time, changes the menu bar's row count, or assigns the form's Width, Height or WindowState or sizes it with Move
-- **THEN** the runtime SHALL refuse and name the operation and #5313 without changing the aligned layout
+- **WHEN** a program assigns a negative size, changes the alignment, place, stacking order, AutoSize or container of a side PictureBox, adds an unmeasured control, assigns a right-box form's size while minimized or maximized, or requests a form resize that wraps the menu bar
+- **THEN** the runtime SHALL refuse and name the operation without changing the aligned layout
 
-#### Scenario: Put back an MDI form with a right-aligned PictureBox that a person resizes
+#### Scenario: Resize an MDI form with a single side PictureBox
 
-- **WHEN** a person drags, snaps or maximizes the form after its first Show
-- **THEN** the form SHALL return to the size it had, raise no Resize, and leave the program running
-- **AND** the Immediate window SHALL say why once in a run
-- **AND** minimizing and restoring the form, or moving it to a screen with another scaling, SHALL raise no Resize and say nothing
+- **WHEN** code or a person resizes a shown MDI form with a supported side PictureBox, alone or beside top and bottom boxes
+- **THEN** the runtime SHALL update the workspace and the boxes' bounds and raise the form's Resize before the boxes whose dimensions change
+- **AND** a two-axis Move SHALL raise one form Resize
+- **AND** minimizing SHALL preserve the box bounds and raise only the form's Resize
+- **AND** assigning side-box Width SHALL raise only that box's Resize, with a width of zero taking one pixel
+- **AND** changing the side-box visibility SHALL resize the workspace without raising Resize
+- **AND** hiding or showing the menu's only item SHALL raise the form's and side box's Resize at the next DoEvents
 
-The resizes VB6 was measured on are [#7725](https://github.com/hexide-io/HexIDE/issues/7725).
+#### Scenario: Resize before the first aligned PictureBoxes have raised Resize
+
+- **WHEN** a measured form Width or Height assignment happens during Load or the first form Resize
+- **THEN** the runtime SHALL raise a form Resize followed by the first PictureBox Resize events using the assigned size
+- **AND** a measured early side-box Width assignment SHALL raise those first picture Resizes and then the assigned box's Resize again
+- **AND** Show SHALL raise only the form's Resize if the boxes have already raised their first Resize
+- **AND** a saved minimized state on a lone right-box form SHALL defer its first PictureBox Resize and Activate until it is restored
+
+#### Scenario: Stack two MDI side PictureBoxes
+
+- **WHEN** the MDI form loads exactly two supported side PictureBoxes without a menu or horizontal boxes
+- **THEN** they SHALL follow their edges, ordering each edge by saved Left from outside in, with reverse saved file order breaking left-edge ties
+- **AND** a tied saved Left on the right edge SHALL refuse
+- **AND** Resize SHALL run from outside in and the left edge SHALL precede the right edge
+- **AND** a Width assignment SHALL raise only the assigned box's Resize while moving the other box as needed
+- **AND** a visibility change SHALL close or restore the gap without raising Resize, preserving the hidden box's bounds
+- **AND** changing WindowState or assigning a size before the first aligned layout completes SHALL refuse
+
+[VB6 SP6 resize and side-stack measurements, #7725](https://github.com/hexide-io/HexIDE/issues/7725).
 
 #### Scenario: Refuse a re-show or direct positioning on a shared edge
 
-- **WHEN** the program sets Visible to True on a hidden control on a shared edge, assigns Top or Left to a PictureBox on a shared edge, or calls its Move method
+- **WHEN** the program re-shows a hidden control on an unmeasured shared edge, assigns Top or Left to a PictureBox on a shared edge, or calls its Move method
 - **THEN** the runtime SHALL refuse at the statement and name the operation and #5313 without changing the layout
 - **AND** setting Visible to True on an already visible control SHALL leave the layout alone, by inference
 

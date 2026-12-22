@@ -600,7 +600,7 @@ public class VBLoader
                 .Select(component => LayoutEntry(component, MdiFormLayout.SavedEdge(component)))
                 .Concat(runtimeBlocks.Values.Where(component => placed[component] is VBToolbar)
                     .Select(component => LayoutEntry(component, (VBAlign)((VBToolbar)placed[component]).LoadedAlign)))
-                .ToArray());
+                .ToArray(), MdiFormLayout.SidePictureCount(element));
             windowContext.MdiLayout.ResizeClient();
 
             (Control Control, VBAlign Edge, double Position) LayoutEntry(ComponentInstance component, VBAlign edge)
@@ -608,7 +608,7 @@ public class VBLoader
                 var control = placed[component];
                 if (control is VBStatusBar bar)
                     bar.Align = (short)edge;
-                return (control, edge, AlignedControlLayout.SavedPosition(component, edge));
+                return (control, edge, MdiFormLayout.SavedPosition(component, edge));
             }
         }
         else if (windowContext?.Window is Window ordinaryWindow && element.RootVBTypeName == "VB.Form"

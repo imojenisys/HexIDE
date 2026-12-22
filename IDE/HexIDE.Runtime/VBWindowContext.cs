@@ -385,10 +385,24 @@ public class VBWindowContext : IModuleExecutionRoot
         resizedAt = view.Extent;
         var startupShow = startupShowPending;
         startupShowPending = false;
-        MdiLayout?.KeepRightBoxFormSize();
-        MdiLayout?.ResizeClient();
-        Raise(FormEventName("Resize"), () => null, startupShowResize: startupShow);
-        MdiLayout?.RaiseInitialResize();
+        MdiLayout?.ResizeClient(windowResize: true);
+        if (MdiLayout is { HasSidePictureResize: true } mdi)
+        {
+            mdi.AwaitingRestoreActivation = Window is Window { WindowState: WindowState.Minimized };
+            Raise(FormEventName("Resize"), () => null, startupShowResize: startupShow,
+                before: () =>
+                {
+                    mdi.BeginFirstFormResize();
+                    // #7725 rf2 and rf2t: the first Resize can pump Activate before the first box Resizes.
+                    if (mdi.HasRightPictureBox && Window is VBFormRuntime { ShowActivated: true, WindowState: not WindowState.Minimized })
+                        Program?.Activated(this, posted: true);
+                }, after: mdi.EndFirstFormResize);
+        }
+        else
+        {
+            Raise(FormEventName("Resize"), () => null, startupShowResize: startupShow);
+            MdiLayout?.RaiseInitialResize();
+        }
         PictureBoxLayout?.Shown();
     }
 
@@ -403,12 +417,6 @@ public class VBWindowContext : IModuleExecutionRoot
     {
         if ((!shownSinceLoad && !sizeSet) || instance is not { FormLoaded: true } || FormRoot.View(Window) is not { } view)
             return;
-        // #7495: code's size changes are refused before this. What a person or the window system did is undone, not raised.
-        if (MdiLayout is { HasRightPictureBox: true } fixedSize)
-        {
-            fixedSize.PutWindowSizeBack(StandardLibrary);
-            return;
-        }
         var now = view.Extent;
         if (now == resizedAt)
             return;
@@ -417,9 +425,20 @@ public class VBWindowContext : IModuleExecutionRoot
             && (now.Size.Width > resizedAt.Size.Width || now.Size.Height > resizedAt.Size.Height);
         var restored = resizedAt.State == WindowState.Minimized && now.State != WindowState.Minimized;
         resizedAt = now;
-        var alignedResized = MdiLayout?.ResizeClient(preserveScrollBars: true);
+        var alignedResized = MdiLayout?.ResizeClient(preserveScrollBars: true, windowResize: true);
         ExecuteFormEvent("Resize");
-        if (alignedResized is not null)
+        if (MdiLayout is { HasSidePictureResize: true } mdi)
+        {
+            if (!mdi.RaiseInitialResize())
+                MdiFormLayout.RaiseResize(alignedResized!);
+            if (restored && mdi.AwaitingRestoreActivation && Window is VBFormRuntime window)
+            {
+                mdi.AwaitingRestoreActivation = false;
+                window.ShowActivated = true;
+                Program?.Activated(this, posted: true);
+            }
+        }
+        else if (alignedResized is not null)
             MdiFormLayout.RaiseResize(alignedResized);
         PictureBoxLayout?.ResizeClient(raiseEvents: true);
         if (shownSinceLoad && (restored || grew && (paintGrowth || sizeSet)))
@@ -931,7 +950,8 @@ public class VBWindowContext : IModuleExecutionRoot
 
     private void Raise(string name, Func<IReadOnlyList<Vb6Value>?> args,
         EventCoalescing coalescing = EventCoalescing.None, string? key = null, Func<bool>? when = null,
-        int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false)
+        int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false,
+        Action? before = null, Action? after = null)
     {
         // An event raised before SetCode has no code to run, as when a form's controls fail to build and the
         // run is abandoned half way. It used to reach here anyway and log a NullReferenceException after the
@@ -940,7 +960,10 @@ public class VBWindowContext : IModuleExecutionRoot
             return;
         var form = EnsureInstance();
         if (form.FindEventHandler(name) is null)
+        {
+            after?.Invoke();
             return;
+        }
         // The event is the form's: its own procedure of that name, run on its instance (#822). A context that was never
         // started, as a test's is, runs the declarations first; a started one ran them in StartAsync. The arguments are
         // worked out inside the dispatch, so one HexIDE can't work out is refused as the run's error (#974).
@@ -955,7 +978,8 @@ public class VBWindowContext : IModuleExecutionRoot
                 return;
             if (startupShowResize)
                 interpreter.DebugController?.NotifyStartupShowResize();
-            await Dispatch(async () =>
+            before?.Invoke();
+            var continues = await Dispatch(async () =>
             {
                 if (!started)
                     await EnsureDeclarations();
@@ -977,6 +1001,8 @@ public class VBWindowContext : IModuleExecutionRoot
                     finally { state.Free(slot); }
                 }
             });
+            if (continues && !RunIsOver() && !form.FormUnloaded)
+                after?.Invoke();
             if (coalescing == EventCoalescing.Timer)
                 TimerEventFinished?.Invoke(this);
         }

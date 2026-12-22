@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using AwesomeAssertions.Execution;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -145,6 +146,12 @@ public class MDIAlignedControlsTests
             Form1.Show
             DoEvents
             Debug.Print {Geometry("Form1", child: true)}
+            Debug.Print "before Top.Height"
+            MDIForm1.Picture1.Height = 1200
+            Debug.Print "after Top.Height"
+            DoEvents
+            Debug.Print {Geometry("MDIForm1.Picture3")}
+            Debug.Print MDIForm1.ScaleWidth & "|" & MDIForm1.ScaleHeight
             """, scaling: scaling,
             mdiBlocks: Blocks(Picture("Picture3", 4, 2), Picture("Picture2", 2, 1), Picture("Picture1", 1, 0), Menu),
             mdiResize: """Debug.Print ScaleWidth & "|" & ScaleHeight""",
@@ -155,7 +162,9 @@ public class MDIAlignedControlsTests
             "MDIForm1 Initialize", "MDIForm1 Load|False", "MDIForm1 Resize", "3600|1755",
             "P1 Resize|4560|600", "P2 Resize|4560|300", "P3 Resize|900|1815", "Show returned", "MDIForm1 Activate",
             "3660|600|900|1815", "0|2415", "0|0",
-            "Form1 Initialize", "Form1 Load", "Form1 Resize", "Form1 Activate", "0|0|3210|1365|2970|780");
+            "Form1 Initialize", "Form1 Load", "Form1 Resize", "Form1 Activate", "0|0|3210|1365|2970|780",
+            "before Top.Height", "P3 Resize|900|1215", "P1 Resize|4560|1200", "after Top.Height",
+            "3660|1200|900|1215", "3345|1155");
     }
 
     // #7495, tb: VB6 SP6 native and p-code, oracle PR #7659.
@@ -441,15 +450,33 @@ public class MDIAlignedControlsTests
     public void Unmeasured_Align_values_refuse_before_Initialize(int align) =>
         Refuses(Picture("Picture1", align, 0), $"MDIForm (PictureBox Align {align})");
 
-    [AvaloniaFact]
-    public void Two_controls_on_the_left_edge_refuse_before_Initialize() =>
-        Refuses(Blocks(Picture("Picture2", 3, 1, "Left = 900"), Picture("Picture1", 3, 0)),
-            "MDIForm (two aligned controls on the left edge)");
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Two_right_boxes_with_the_same_saved_left_refuse_before_Initialize(double scaling) =>
+        Refuses(Pair(4, 8400, 4, 8400), "MDIForm (aligned controls with the same saved position)", scaling: scaling);
 
-    [AvaloniaFact]
-    public void Two_boxes_on_the_right_edge_refuse_before_Initialize() =>
-        Refuses(Blocks(Picture("Picture2", 4, 1, "Left = 2760"), Picture("Picture1", 4, 0, "Left = 3660")),
-            "MDIForm (two aligned controls on the right edge)");
+    [AvaloniaTheory]
+    [InlineData("third side", 1)]
+    [InlineData("third side", 1.5)]
+    [InlineData("top", 1)]
+    [InlineData("top", 1.5)]
+    [InlineData("bottom", 1)]
+    [InlineData("bottom", 1.5)]
+    [InlineData("menu", 1)]
+    [InlineData("menu", 1.5)]
+    public void Unmeasured_two_side_box_layouts_refuse_before_Initialize(string extra, double scaling)
+    {
+        var block = extra switch
+        {
+            "third side" => Picture("PictureC", 3, 2, "Left = 1500"),
+            "top" => Picture("Picture1", 1, 2),
+            "bottom" => Picture("Picture2", 2, 2),
+            "menu" => Menu,
+            _ => throw new ArgumentOutOfRangeException(nameof(extra)),
+        };
+        Refuses(Blocks(Pair(3, 0, 3, 900), block), "MDIForm (layout with two side PictureBoxes)", scaling: scaling);
+    }
 
     // #7495 round 2 leaves right-edge control arrays, positioning and Width before Show unmeasured.
     [AvaloniaFact]
@@ -463,11 +490,6 @@ public class MDIAlignedControlsTests
     public void Direct_positioning_of_a_right_box_refuses(string statement, string member) =>
         Refuses(Blocks(Picture("Picture3", 4, 0), Menu), $"MDIForm (PictureBox {member} with a box on the right edge)",
             $"MDIForm1.Show\r\nMDIForm1.Picture3.{statement}");
-
-    [AvaloniaFact]
-    public void A_box_on_each_side_refuses_before_Initialize() =>
-        Refuses(Blocks(Picture("Picture2", 4, 1), Picture("Picture1", 3, 0)),
-            "MDIForm (aligned controls on the left and right edges)");
 
     [AvaloniaFact]
     public void Two_bottom_boxes_with_the_same_saved_outside_position_refuse_before_Initialize() =>
@@ -547,7 +569,6 @@ public class MDIAlignedControlsTests
 
     [AvaloniaTheory]
     [InlineData("Picture2.Height = 600", "Height")]
-    [InlineData("Picture3.Width = 1200", "Width")]
     [InlineData("Picture1.Width = 1200", "Width")]
     public void Unmeasured_assignments_refuse_at_the_statement(string assignment, string member)
     {
@@ -555,15 +576,9 @@ public class MDIAlignedControlsTests
             $"MDIForm (PictureBox {member} assignment)", $"MDIForm1.Show\r\nMDIForm1.{assignment}");
     }
 
-    [AvaloniaFact]
-    public void A_left_box_still_refuses_Width_assignment_at_the_statement() =>
-        Refuses(Picture("Picture3", 3, 0), "MDIForm (PictureBox Width assignment)",
-            "MDIForm1.Show\r\nMDIForm1.Picture3.Width = 1200");
-
     // #7495: none of these was measured in ta, tb or tc (oracle PR #7659).
     [AvaloniaTheory]
     [InlineData("Picture3.AutoSize = True", "AutoSize")]
-    [InlineData("Picture3.Visible = False", "Visible")]
     [InlineData("Picture3.Height = 1200", "Height")]
     [InlineData("Picture3.Align = 1", "Align")]
     [InlineData("Picture3.ZOrder 1", "ZOrder")]
@@ -596,10 +611,17 @@ public class MDIAlignedControlsTests
         Refuses(saved.Length == 0 ? Blocks(Picture("Picture3", 4, 1), Picture("Picture1", 1, 0)) : Picture("Picture3", 4, 0, saved),
             $"MDIForm (PictureBox {member} with a box on the right edge)");
 
-    [AvaloniaFact]
-    public void A_menu_height_change_with_a_right_box_refuses() =>
-        Refuses(Blocks(Picture("Picture3", 4, 0), Menu), "MDIForm (menu bar height with a box on the right edge)",
-            "MDIForm1.Show\r\nMDIForm1.mnuFile.Visible = False\r\nDoEvents");
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Resizing_a_form_so_its_menu_wraps_refuses(double scaling)
+    {
+        var secondMenu = Menu.Replace("mnuFile", "mnuOther").Replace("mnuExit", "mnuClose")
+            .Replace("&File", new string('W', 18));
+        Refuses(Blocks(Picture("Picture3", 4, 0), Menu, secondMenu),
+            "MDIForm (Width with a box on the right edge)",
+            "MDIForm1.Show\r\nMDIForm1.Width = 1500", scaling: scaling);
+    }
 
     // #7495 round 4: ta, tb and tc (oracle PR #7659) use empty boxes and only two saved orders for the three edges.
     [AvaloniaTheory]
@@ -622,52 +644,78 @@ public class MDIAlignedControlsTests
         Refuses(Blocks(Picture("Picture1", 1, 0), Picture("Picture3", 4, 2), Picture("Picture2", 2, 1), Menu),
             "MDIForm (PictureBox layout with a box on the right edge)", scaling: scaling);
 
-    // #7495 round 5: none of these was measured in ta, tb or tc (oracle PR #7659).
     [AvaloniaTheory]
     [InlineData(1)]
     [InlineData(1.5)]
-    public void A_saved_WindowState_with_a_right_box_refuses_before_Initialize(double scaling) =>
-        Refuses(Blocks("   WindowState = 1", Picture("Picture3", 4, 0), Menu),
-            "MDIForm (saved WindowState with a box on the right edge)", scaling: scaling);
+    public void Two_side_boxes_with_a_saved_WindowState_refuse(double scaling) =>
+        Refuses(Blocks("   WindowState = 1", Pair(3, 0, 4, 8400)),
+            "MDIForm (saved WindowState with two side PictureBoxes)", scaling: scaling);
 
-    // #7495: ta, tb and tc (oracle PR #7659) measured some of these. None is implemented yet.
     [AvaloniaTheory]
-    [InlineData("Width = MDIForm1.Width + 1500", "Width", "")]
-    [InlineData("Width = MDIForm1.Width - 1500", "Width", "")]
+    [InlineData("Width = Width + 1500", "Width", 1)]
+    [InlineData("Width = Width + 1500", "Width", 1.5)]
+    [InlineData("PictureA.Width = 1200", "PictureBox Width", 1)]
+    [InlineData("PictureA.Width = 1200", "PictureBox Width", 1.5)]
+    public void A_size_assigned_during_the_first_two_side_box_layout_refuses(string statement, string member, double scaling)
+    {
+        var layout = Pair(3, 0, 4, 8400);
+        var feature = $"MDIForm ({member} with a box on the right edge)";
+        Refuses(layout, feature, "MDIForm1.Show", scaling: scaling, mdiLoad: statement);
+        Refuses(layout, feature, "MDIForm1.Show", scaling: scaling, mdiResize: statement);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Changing_WindowState_with_two_side_boxes_refuses(double scaling) =>
+        Refuses(Pair(3, 0, 4, 8400), "MDIForm (WindowState with a box on the right edge)",
+            "MDIForm1.Show\r\nMDIForm1.WindowState = 1", scaling: scaling);
+
+    [AvaloniaTheory]
+    [InlineData("Width = Width - 600", "Width", 1)]
+    [InlineData("Width = Width - 600", "Width", 1.5)]
+    [InlineData("Picture3.Width = 600", "PictureBox Width", 1)]
+    [InlineData("Picture3.Width = 600", "PictureBox Width", 1.5)]
+    public void Shrinking_in_the_first_Resize_is_outside_the_measured_assignments(string statement, string member, double scaling) =>
+        Refuses(ResizeProject("rz1"), $"MDIForm ({member} with a box on the right edge)", "MDIForm1.Show",
+            scaling: scaling, mdiResize: statement);
+
+    [AvaloniaTheory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(1, 1.5)]
+    [InlineData(2, 1.5)]
+    public void Assigning_form_width_while_minimized_or_maximized_refuses(int state, double scaling) =>
+        Refuses(Blocks(ResizeProject("rz1"), $"WindowState = {state}"),
+            "MDIForm (Width with a box on the right edge)", "MDIForm1.Show\r\nMDIForm1.Width = 6000",
+            onOutput: ReportMeasuredMaximizedWindow, scaling: scaling);
+
+    // #7495 ta, tb and tc (oracle PR #7659) and #7725 measure other assignments. These remain outside those rows.
+    [AvaloniaTheory]
     [InlineData("Width = MDIForm1.Width - 1", "Width", "")]
-    [InlineData("Height = MDIForm1.Height + 900", "Height", "")]
-    [InlineData("Move 300, 300, 6300, 4500", "Move", "")]
-    [InlineData("WindowState = vbMaximized", "WindowState", "")]
-    [InlineData("WindowState = vbMinimized", "WindowState", "")]
-    [InlineData("Picture3.Width = 1200", "PictureBox Width", "")]
     [InlineData("Picture3.Width = -10", "PictureBox Width", "")]
-    [InlineData("Picture1.Height = 1200", "PictureBox Height", "")]
     [InlineData("Picture1.Height = -10", "PictureBox Height", "")]
     [InlineData("", "Height", "Me.Height = Me.Height + 900")]
     [InlineData("", "PictureBox Width", "Picture3.Width = 1200")]
-    public void A_size_assigned_with_a_right_box_refuses(string statement, string member, string load) =>
+    public void An_unmeasured_size_assigned_with_a_right_box_refuses(string statement, string member, string load) =>
         Refuses(Blocks(Picture("Picture3", 4, 2), Picture("Picture2", 2, 1), Picture("Picture1", 1, 0), Menu),
             $"MDIForm ({member} with a box on the right edge)",
             "MDIForm1.Show" + (statement.Length == 0 ? "" : $"\r\nMDIForm1.{statement}"), mdiLoad: load);
 
-    [AvaloniaTheory]
-    [InlineData(1, false)]
-    [InlineData(1.5, false)]
-    [InlineData(1, true)]
-    public void A_width_assigned_after_DoEvents_in_the_first_Resize_refuses(double scaling, bool startup)
+    // #7725 rf2 also exercises the startup form's posted first Resize, which DoEvents can re-enter.
+    [AvaloniaFact]
+    public void Assigning_side_width_after_DoEvents_in_the_startup_Resize_runs_the_box_Resizes_once_each()
     {
-        var blocks = Blocks(Picture("Picture3", 4, 0), Menu);
-        const string resize = "DoEvents\r\nPicture3.Width = 1200";
-        var run = startup
-            ? RunStartup(CreateProject(null, mdiBlocks: blocks, mdiResize: resize, mdiEvents: PictureResize(3)),
-                ide: false, new DebugController(), endsByItself: false)
-            : Run("MDIForm1.Show", mdiBlocks: blocks, scaling: scaling, mdiResize: resize, mdiEvents: PictureResize(3));
+        var project = CreateProject(null, mdiBlocks: ResizeProject("rz1"),
+            mdiResize: "DoEvents\r\nPicture3.Width = 1200", mdiEvents: LogBoxResize("Picture3"));
+        var run = RunStartup(project, ide: false, new DebugController(), endsByItself: false);
 
-        AssertRefusal(run, "MDIForm (PictureBox Width with a box on the right edge)");
-        run.Log.Should().NotContain(line => line.StartsWith("P3 Resize|1200", StringComparison.Ordinal));
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().ContainInOrder("MDIForm1 Resize", "MDIForm1 Activate", "3:3360,0,1200,2715", "3:3360,0,1200,2715");
+        run.Log.Count(line => line.StartsWith("3:", StringComparison.Ordinal)).Should().Be(2);
     }
 
-    // #7495: a person's resize is put back without a Resize, and the program runs on.
+    // #7725: drive the same native client-size and state notifications that carry a person's resize.
     [AvaloniaTheory]
     [InlineData("drag", 1)]
     [InlineData("drag", 1.5)]
@@ -677,7 +725,7 @@ public class MDIAlignedControlsTests
     [InlineData("snap", 1.5)]
     [InlineData("maximize", 1)]
     [InlineData("maximize", 1.5)]
-    public void A_person_resizing_a_form_with_a_right_box_finds_it_put_back(string route, double scaling)
+    public void A_person_resizing_a_form_with_a_right_box_changes_its_layout(string route, double scaling)
     {
         Size before = default, after = default;
         var state = WindowState.Maximized;
@@ -690,6 +738,7 @@ public class MDIAlignedControlsTests
             """, scaling: scaling, mdiBlocks: Blocks(Picture("Picture3", 4, 0), Menu), mdiEvents: PictureResize(3),
             onOutput: (window, line) =>
             {
+                ReportMeasuredMaximizedWindow(window, line);
                 if (line != "ready") return;
                 before = window.ClientSize;
                 for (var again = 0; again < 2; again++)
@@ -697,7 +746,7 @@ public class MDIAlignedControlsTests
                     if (route == "maximize")
                         window.WindowState = WindowState.Maximized;
                     else
-                        Report(window, route == "shrink" ? new Size(before.Width - 100, before.Height)
+                        Report(window, route == "shrink" ? new Size(before.Width - 40, before.Height)
                             : new Size(before.Width + 100, before.Height + 60),
                             route == "snap" ? WindowResizeReason.Unspecified : WindowResizeReason.User);
                     Dispatcher.UIThread.RunJobs();
@@ -709,24 +758,29 @@ public class MDIAlignedControlsTests
 
         run.Errors.Should().BeEmpty();
         // At 150% the platform rounds the size asked for to whole pixels.
-        after.Width.Should().BeApproximately(before.Width, 0.5);
-        after.Height.Should().BeApproximately(before.Height, 0.5);
-        state.Should().Be(WindowState.Normal);
-        run.Log.Should().Contain("running on|3660|0|900|2715|4800|0");
-        run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(1);
-        run.Log.Count(line => line.StartsWith("P3 Resize|", StringComparison.Ordinal)).Should().Be(1);
-        run.Log.Count(line => line.StartsWith("HexIDE put the MDI form back", StringComparison.Ordinal))
-            .Should().Be(1, "it says why once in a run");
+        var (size, geometry) = route switch
+        {
+            "maximize" => (new Size(1024, 705), "14460|0|900|10275|15600|2"),
+            "shrink" => (new Size(before.Width - 40, before.Height), "3060|0|900|2715|4200|0"),
+            _ => (new Size(before.Width + 100, before.Height + 60), "5160|0|900|3615|6300|0"),
+        };
+        after.Width.Should().BeApproximately(size.Width, 0.5);
+        after.Height.Should().BeApproximately(size.Height, 0.5);
+        state.Should().Be(route == "maximize" ? WindowState.Maximized : WindowState.Normal);
+        run.Log.Should().Contain($"running on|{geometry}");
+        run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(2);
+        run.Log.Count(line => line.StartsWith("P3 Resize|", StringComparison.Ordinal)).Should().Be(route == "shrink" ? 1 : 2);
     }
 
-    // A tiling window manager keeps the size it gives. The program runs on, reads the size it had, and nothing goes round.
+    // A tiling window manager keeps the size it gives. The program reads the resulting size after the native report.
     [AvaloniaTheory]
     [InlineData(1, false)]
     [InlineData(1.5, false)]
     [InlineData(1, true)]
     [InlineData(1.5, true)]
-    public void A_size_the_window_system_insists_on_is_not_read_by_the_program(double scaling, bool shownAgain)
+    public void A_size_the_window_system_insists_on_is_read_by_the_program(double scaling, bool shownAgain)
     {
+        var reportedSize = new Size(324, 221); // #7725 rz3, 5100 by 3900 twips outside.
         const string sizes = """
             Debug.Print "form|" & MDIForm1.Width & "|" & MDIForm1.Height & "|" & MDIForm1.ScaleWidth & "|" & MDIForm1.ScaleHeight
             Debug.Print "P1|" & MDIForm1.Picture1.Left & "|" & MDIForm1.Picture1.Top & "|" & MDIForm1.Picture1.Width & "|" & MDIForm1.Picture1.Height
@@ -752,30 +806,31 @@ public class MDIAlignedControlsTests
                 var asked = 0;
                 window.Resized += (_, e) =>
                 {
-                    if (e.ClientSize.Width != 500 && ++asked < 50)
-                        Report(window, new Size(500, 400), WindowResizeReason.Unspecified);
+                    if (e.ClientSize.Width != reportedSize.Width && ++asked < 50)
+                        Report(window, reportedSize, WindowResizeReason.Unspecified);
                 };
-                Report(window, new Size(500, 400), WindowResizeReason.Unspecified);
+                Report(window, reportedSize, WindowResizeReason.Unspecified);
                 Dispatcher.UIThread.RunJobs();
                 asked.Should().BeLessThan(10);
-                window.ClientSize.Should().Be(new Size(500, 400));
+                window.ClientSize.Width.Should().Be(reportedSize.Width);
+                window.ClientSize.Height.Should().BeApproximately(reportedSize.Height, 0.5);
             });
 
         run.Errors.Should().BeEmpty();
         run.Log[^1].Should().Be("running on");
         var ready = run.Log.ToList().IndexOf("ready");
-        var before = run.Log.Skip(ready - 4).Take(4).ToArray();
-        before[0].Should().StartWith("form|").And.NotContain("7500");
-        run.Log.Skip(ready + 1).Where(line => !line.StartsWith("HexIDE put", StringComparison.Ordinal)).Take(4).Should().Equal(before, "a read straight after");
-        run.Log.SkipWhile(line => line != "after").Skip(1).Take(4).Should().Equal(before, "a read after DoEvents");
-        if (!shownAgain)
-            run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(1);
+        var resized = new[] { "form|5100|3900|3900|2055", "P1|0|0|4860|600", "P2|0|2715|4860|300", "P3|3960|600|900|2115" };
+        run.Log.Skip(ready + 1).Where(line => line.StartsWith("form|", StringComparison.Ordinal)
+            || line.StartsWith("P1|", StringComparison.Ordinal) || line.StartsWith("P2|", StringComparison.Ordinal)
+            || line.StartsWith("P3|", StringComparison.Ordinal)).Take(4).Should().Equal(resized);
+        run.Log.SkipWhile(line => line != "after").Skip(1).Take(4).Should().Equal(resized);
+        run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(2);
     }
 
     [AvaloniaTheory]
     [InlineData(1)]
     [InlineData(1.5)]
-    public void Minimizing_and_restoring_a_form_with_a_right_box_raises_nothing(double scaling)
+    public void Minimizing_and_restoring_a_form_with_a_right_box_raises_only_the_form_Resize(double scaling)
     {
         var run = Run($"""
             MDIForm1.Show
@@ -795,9 +850,10 @@ public class MDIAlignedControlsTests
             });
 
         run.Errors.Should().BeEmpty();
-        run.Log.Should().ContainInOrder("ready", "minimized|1", "restore", "restored|3660|0|900|2715|0");
-        run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(1);
-        run.Log.Should().NotContain(line => line.StartsWith("HexIDE put", StringComparison.Ordinal));
+        run.Log.Should().ContainInOrder("ready", "MDIForm1 Resize", "minimized|1", "restore", "MDIForm1 Resize",
+            "restored|3660|0|900|2715|0");
+        run.Log.Count(line => line == "MDIForm1 Resize").Should().Be(3);
+        run.Log.Count(line => line == "P3 Resize|900|2715").Should().Be(1);
     }
 
     // The platform reports the same size again, rounded to another screen's pixels.
@@ -833,6 +889,61 @@ public class MDIAlignedControlsTests
     private static void Report(Window window, Size size, WindowResizeReason reason) =>
         typeof(IWindowImpl).GetMethod("Resize", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
             .Invoke(window.PlatformImpl, [size, reason]);
+
+    // #7725 and #7495 tb: native widening at 150% followed by a height assignment must keep the unchanged axis.
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Height_after_a_native_widening_reads_the_measured_twips(double scaling)
+    {
+        var run = Run($"""
+            MDIForm1.Show
+            DoEvents
+            Form1.Show
+            DoEvents
+            Debug.Print "widen"
+            DoEvents
+            Debug.Print MDIForm1.Width & "|" & MDIForm1.Height & "|" & {Geometry("MDIForm1.Picture3")}
+            MDIForm1.Height = MDIForm1.Height + 900
+            Debug.Print "returned"
+            DoEvents
+            Debug.Print MDIForm1.Width & "|" & MDIForm1.Height & "|" & {Geometry("MDIForm1.Picture3")}
+            """, mdiBlocks: Blocks(Picture("Picture3", 4, 0), Menu), mdiEvents: PictureResize(3), scaling: scaling,
+            onOutput: (window, line) =>
+            {
+                if (line == "widen")
+                    Report(window, new Size(404, Math.Floor(201 * scaling) / scaling), WindowResizeReason.User);
+            });
+
+        run.Errors.Should().BeEmpty();
+        run.Log.SkipWhile(line => line != "widen").Should().Equal(
+            "widen", "MDIForm1 Resize", "6300|3600|5160|0|900|2715",
+            "MDIForm1 Resize", "P3 Resize|900|3615", "returned", "6300|4500|5160|0|900|3615");
+    }
+
+    // #7725 rz2 and rz3: the left box takes Width by the same rule when horizontal boxes are present.
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Changing_a_left_box_width_with_horizontal_neighbours_only_resizes_the_side_box(double scaling)
+    {
+        var run = Run($"""
+            MDIForm1.Show
+            DoEvents
+            Debug.Print "assigning"
+            MDIForm1.Picture3.Width = 1500
+            Debug.Print "returned"
+            DoEvents
+            Debug.Print {Geometry("MDIForm1.Picture3")}
+            Debug.Print MDIForm1.ScaleWidth & "|" & MDIForm1.ScaleHeight
+            """, scaling: scaling,
+            mdiBlocks: Blocks(Picture("Picture3", 3, 2), Picture("Picture2", 2, 1), Picture("Picture1", 1, 0), Menu),
+            mdiEvents: Blocks(PictureResize(1), PictureResize(2), PictureResize(3)));
+
+        run.Errors.Should().BeEmpty();
+        run.Log.SkipWhile(line => line != "assigning").Should().Equal(
+            "assigning", "P3 Resize|1500|1815", "returned", "0|600|1500|1815", "3000|1755");
+    }
 
     [AvaloniaTheory]
     [InlineData(1, "")]
@@ -960,7 +1071,7 @@ public class MDIAlignedControlsTests
     [AvaloniaTheory]
     [InlineData(1)]
     [InlineData(1.5)]
-    public void A_form_with_a_left_box_resizes_as_it_did(double scaling)
+    public void A_form_with_a_left_box_uses_the_measured_minimized_workspace(double scaling)
     {
         var run = Run("""
             MDIForm1.Show
@@ -992,13 +1103,486 @@ public class MDIAlignedControlsTests
             });
 
         run.Errors.Should().BeEmpty();
-        // Recorded from main at ec1a6781f, before right-edge boxes. These are HexIDE's events, not VB6 measurements.
+        // Non-minimized rows recorded from main at ec1a6781f, before right-edge boxes. #7725 rz2 measures the minimized workspace.
         run.Log.Should().Equal(
             "MDIForm1 Initialize", "MDIForm1 Load|False", "MDIForm1 Resize", "3600|2655|0", "P3 Resize|900|2715",
             "MDIForm1 Activate", "MDIForm1 Resize", "5100|2655|0", "MDIForm1 Resize", "5100|3555|0",
             "P3 Resize|900|3615", "drag", "MDIForm1 Resize", "6540|5640|0", "P3 Resize|900|5700", "maximize",
-            "MDIForm1 Resize", "6540|5640|2", "minimize", "MDIForm1 Resize", "6540|5640|1", "restore",
+            "MDIForm1 Resize", "6540|5640|2", "minimize", "MDIForm1 Resize", "0|0|1", "restore",
             "MDIForm1 Resize", "6540|5640|0", "end|0");
+    }
+
+    // #7725, oracle PR #7780: each step logs the events inside the statement and at DoEvents,
+    // then WindowState, outer geometry, workspace and every box's geometry in name order.
+    [AvaloniaTheory]
+    [InlineData("rz1", 1)]
+    [InlineData("rz1", 1.5)]
+    [InlineData("rz2", 1)]
+    [InlineData("rz2", 1.5)]
+    [InlineData("rz3", 1)]
+    [InlineData("rz3", 1.5)]
+    [InlineData("l2a", 1)]
+    [InlineData("l2a", 1.5)]
+    [InlineData("l2b", 1)]
+    [InlineData("l2b", 1.5)]
+    [InlineData("l2t", 1)]
+    [InlineData("l2t", 1.5)]
+    [InlineData("r2a", 1)]
+    [InlineData("r2a", 1.5)]
+    [InlineData("r2b", 1)]
+    [InlineData("r2b", 1.5)]
+    [InlineData("lr", 1)]
+    [InlineData("lr", 1.5)]
+    public void Side_picture_boxes_match_the_measured_resize_sequence(string probe, double scaling)
+    {
+        var twoBoxes = probe is not ("rz1" or "rz2" or "rz3");
+        var names = twoBoxes ? new[] { "PictureA", "PictureB" }
+            : probe == "rz3" ? new[] { "Picture1", "Picture2", "Picture3" } : ["Picture3"];
+        var statements = twoBoxes ? TwoSideBoxStatements : OneSideBoxStatements;
+        var expected = ResizeLog(probe).ReplaceLineEndings("\n").Split('\n');
+        var main = statements.Select((statement, index) => $"""
+            Debug.Print "step {index + 1}"
+            {statement}
+            Debug.Print "returned"
+            DoEvents
+            DoEvents
+            {OuterGeometry}
+            {string.Join("\n", names.Select(BoxSnapshot))}
+            """);
+        var run = Run(Blocks(main.ToArray()), scaling: scaling,
+            mdiBlocks: ResizeProject(probe), mdiEvents: Blocks(names.Select(LogBoxResize).ToArray()),
+            mdiClientWidth: twoBoxes ? 9000 : 4560, mdiClientHeight: twoBoxes ? 6000 : 3015,
+            clientWidth: probe == "rz3" ? 2970 : 2580,
+            clientHeight: probe == "rz3" ? 780 : 1290, onOutput: ReportMeasuredMaximizedWindow,
+            form1Events: """
+                Private Sub Form_GotFocus()
+                    Debug.Print "Form1 GotFocus"
+                End Sub
+                """);
+
+        run.Errors.Should().BeEmpty();
+        using var assertions = new AssertionScope();
+        for (var index = 0; index < statements.Length; index++)
+        {
+            var begin = run.Log.IndexOf($"step {index + 1}");
+            var end = index == statements.Length - 1 ? run.Log.Count : run.Log.IndexOf($"step {index + 2}");
+            begin.Should().BeGreaterThanOrEqualTo(0, statements[index]);
+            var lines = run.Log.Skip(begin + 1).Take(end - begin - 1)
+                .Where(line => line is not ("MDIForm1 Initialize" or "Form1 Initialize" or "MDIForm1 Deactivate"))
+                .Select(line => line == "MDIForm1 Load|False" ? "MDIForm1 Load" : line).ToList();
+            var returned = lines.IndexOf("returned");
+            returned.Should().BeGreaterThanOrEqualTo(0, statements[index]);
+            var during = string.Join(",", lines.Take(returned));
+            var after = string.Join(",", lines.Skip(returned + 1).Take(lines.Count - returned - names.Length - 2));
+            var reads = string.Join(" / ", lines.TakeLast(names.Length + 1));
+            $"{during} / {after} / {reads}".Should().Be(expected[index], "{0}, step {1}: {2}", probe, index + 1, statements[index]);
+        }
+    }
+
+    private static string ResizeProject(string probe) => Blocks(
+        "   ClientLeft = 60", "   ClientTop = 345", "   StartUpPosition = 0", probe switch
+        {
+            "rz1" => Blocks(Picture("Picture3", 4, 0), Menu),
+            "rz2" => Blocks(Picture("Picture3", 3, 0), Menu),
+            "rz3" => Blocks(Picture("Picture3", 4, 2), Picture("Picture2", 2, 1), Picture("Picture1", 1, 0), Menu),
+            "l2a" => Pair(3, 0, 3, 900),
+            "l2b" => Pair(3, 900, 3, 0),
+            "l2t" => Pair(3, 0, 3, 0),
+            "r2a" => Pair(4, 7800, 4, 8400),
+            "r2b" => Pair(4, 8400, 4, 7800),
+            "lr" => Pair(3, 0, 4, 8400),
+            _ => throw new ArgumentOutOfRangeException(nameof(probe)),
+        });
+
+    private static string Pair(int edgeA, int leftA, int edgeB, int leftB) =>
+        Blocks(Picture("PictureA", edgeA, 0, $"Left = {leftA}"),
+            Picture("PictureB", edgeB, 1, $"Left = {leftB}\r\n   Width = 600"));
+
+    private static readonly string OuterGeometry = $"""
+        Debug.Print MDIForm1.WindowState & "," & {Geometry("MDIForm1").Replace("|", ",")} & "," & MDIForm1.ScaleWidth & "," & MDIForm1.ScaleHeight
+        """;
+
+    private static string BoxSnapshot(string name) => $"""
+        If Not MDIForm1.{name}.Visible Then
+            Debug.Print "hidden,";
+        End If
+        Debug.Print {Geometry($"MDIForm1.{name}").Replace("|", ",")}
+        """;
+
+    private static string LogBoxResize(string name) => $"""
+        Private Sub {name}_Resize()
+            Debug.Print "{name[^1]}:" & {Geometry(name).Replace("|", ",")}
+        End Sub
+        """;
+
+    private static void ReportMeasuredMaximizedWindow(VBFormRuntime window, string line)
+    {
+        if (line != "MDIForm1 Initialize")
+            return;
+        var normalSize = default(Size);
+        var normalPosition = default(PixelPoint);
+        var maximized = false;
+        void ReportMaximized()
+        {
+            if (!maximized)
+            {
+                normalSize = window.ClientSize;
+                normalPosition = window.Position;
+            }
+            // Headless has no window manager. Deliver the VB6 probe desktop's maximized client as a platform report.
+            window.Position = new PixelPoint((int)(-8 * window.DesktopScaling), (int)(-8 * window.DesktopScaling));
+            ReportStateSize(window, new Size(1024, 705));
+            maximized = true;
+        }
+        window.Opened += (_, _) =>
+        {
+            if (window.WindowState == WindowState.Maximized)
+                ReportMaximized();
+        };
+        window.PropertyChanged += (_, change) =>
+        {
+            if (change.Property != Window.WindowStateProperty)
+                return;
+            if (window.WindowState == WindowState.Maximized)
+                ReportMaximized();
+            else if (window.WindowState == WindowState.Normal && maximized)
+            {
+                window.Position = normalPosition;
+                ReportStateSize(window, normalSize);
+                maximized = false;
+            }
+        };
+    }
+
+    private static void ReportStateSize(VBFormRuntime window, Size size)
+    {
+        Report(window, size, WindowResizeReason.Unspecified);
+        // Deliver the platform notification while the WindowState setter is on the stack. The headless
+        // resize also sends a later notification, which must not raise a second VB Resize.
+        var resized = (Action<Size, WindowResizeReason>)typeof(ITopLevelImpl)
+            .GetProperty("Resized", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+            .GetValue(window.PlatformImpl)!;
+        resized(size, WindowResizeReason.Unspecified);
+    }
+
+    private static readonly string[] OneSideBoxStatements =
+    [
+        "MDIForm1.Show",
+        "Form1.Show",
+        "MDIForm1.Width = MDIForm1.Width - 600",
+        "MDIForm1.Height = MDIForm1.Height - 450",
+        "MDIForm1.Move 300, 300, MDIForm1.Width + 900, MDIForm1.Height + 750",
+        "MDIForm1.Move 300, 300, MDIForm1.Width - 750, MDIForm1.Height - 600",
+        "MDIForm1.Move 300, 300, MDIForm1.Width + 600, MDIForm1.Height - 300",
+        "MDIForm1.Picture3.Width = 1500",
+        "MDIForm1.Picture3.Width = 0",
+        "MDIForm1.Picture3.Width = 900",
+        "MDIForm1.WindowState = 2",
+        "MDIForm1.WindowState = 0",
+        "MDIForm1.WindowState = 1",
+        "MDIForm1.WindowState = 0",
+        "MDIForm1.WindowState = 1",
+        "MDIForm1.WindowState = 2",
+        "MDIForm1.WindowState = 0",
+        "MDIForm1.Picture3.Visible = False",
+        "MDIForm1.Picture3.Visible = True",
+        "MDIForm1.mnuFile.Visible = False",
+        "MDIForm1.mnuFile.Visible = True",
+    ];
+
+    private static readonly string[] TwoSideBoxStatements =
+    [
+        "MDIForm1.Show",
+        "Form1.Show",
+        "MDIForm1.Width = MDIForm1.Width + 1500",
+        "MDIForm1.Height = MDIForm1.Height + 900",
+        "MDIForm1.PictureA.Width = 1200",
+        "MDIForm1.PictureB.Width = 900",
+        "MDIForm1.PictureA.Visible = False",
+        "MDIForm1.PictureA.Visible = True",
+        "MDIForm1.PictureB.Visible = False",
+        "MDIForm1.PictureB.Visible = True",
+    ];
+
+    private static string ResizeLog(string probe) => probe switch
+    {
+        "rz1" => """
+            MDIForm1 Load,MDIForm1 Resize,3:3660,0,900,2715 / MDIForm1 Activate / 0,-60,-120,4800,3600,3600,2655 / 3660,0,900,2715
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,4800,3600,3600,2655 / 3660,0,900,2715
+            MDIForm1 Resize /  / 0,-60,-120,4200,3600,3000,2655 / 3060,0,900,2715
+            MDIForm1 Resize,3:3060,0,900,2265 /  / 0,-60,-120,4200,3150,3000,2205 / 3060,0,900,2265
+            MDIForm1 Resize,3:3960,0,900,3015 /  / 0,300,300,5100,3900,3900,2955 / 3960,0,900,3015
+            MDIForm1 Resize,3:3210,0,900,2415 /  / 0,300,300,4350,3300,3150,2355 / 3210,0,900,2415
+            MDIForm1 Resize,3:3810,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+            3:3210,0,1500,2115 /  / 0,300,300,4950,3000,3150,2055 / 3210,0,1500,2115
+            3:4695,0,15,2115 /  / 0,300,300,4950,3000,4635,2055 / 4695,0,15,2115
+            3:3810,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+            MDIForm1 Resize,3:14460,0,900,10275 /  / 2,-120,-120,15600,11160,14400,10215 / 14460,0,900,10275
+            MDIForm1 Resize,3:3810,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 3810,0,900,2115
+            MDIForm1 Resize /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 3810,0,900,2115
+            MDIForm1 Resize,3:14460,0,900,10275 /  / 2,-120,-120,15600,11160,14400,10215 / 14460,0,900,10275
+            MDIForm1 Resize,3:3810,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+             /  / 0,300,300,4950,3000,4650,2055 / hidden,3810,0,900,2115
+             /  / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+             / MDIForm1 Resize,3:3810,0,900,2415 / 0,300,300,4950,3000,3750,2355 / 3810,0,900,2415
+             / MDIForm1 Resize,3:3810,0,900,2115 / 0,300,300,4950,3000,3750,2055 / 3810,0,900,2115
+            """,
+        "rz2" => """
+            MDIForm1 Load,MDIForm1 Resize,3:0,0,900,2715 / MDIForm1 Activate / 0,-60,-120,4800,3600,3600,2655 / 0,0,900,2715
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,4800,3600,3600,2655 / 0,0,900,2715
+            MDIForm1 Resize /  / 0,-60,-120,4200,3600,3000,2655 / 0,0,900,2715
+            MDIForm1 Resize,3:0,0,900,2265 /  / 0,-60,-120,4200,3150,3000,2205 / 0,0,900,2265
+            MDIForm1 Resize,3:0,0,900,3015 /  / 0,300,300,5100,3900,3900,2955 / 0,0,900,3015
+            MDIForm1 Resize,3:0,0,900,2415 /  / 0,300,300,4350,3300,3150,2355 / 0,0,900,2415
+            MDIForm1 Resize,3:0,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+            3:0,0,1500,2115 /  / 0,300,300,4950,3000,3150,2055 / 0,0,1500,2115
+            3:0,0,15,2115 /  / 0,300,300,4950,3000,4635,2055 / 0,0,15,2115
+            3:0,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+            MDIForm1 Resize,3:0,0,900,10275 /  / 2,-120,-120,15600,11160,14400,10215 / 0,0,900,10275
+            MDIForm1 Resize,3:0,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 0,0,900,2115
+            MDIForm1 Resize /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 0,0,900,2115
+            MDIForm1 Resize,3:0,0,900,10275 /  / 2,-120,-120,15600,11160,14400,10215 / 0,0,900,10275
+            MDIForm1 Resize,3:0,0,900,2115 /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+             /  / 0,300,300,4950,3000,4650,2055 / hidden,0,0,900,2115
+             /  / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+             / MDIForm1 Resize,3:0,0,900,2415 / 0,300,300,4950,3000,3750,2355 / 0,0,900,2415
+             / MDIForm1 Resize,3:0,0,900,2115 / 0,300,300,4950,3000,3750,2055 / 0,0,900,2115
+            """,
+        "rz3" => """
+            MDIForm1 Load,MDIForm1 Resize,1:0,0,4560,600,2:0,2415,4560,300,3:3660,600,900,1815 / MDIForm1 Activate / 0,-60,-120,4800,3600,3600,1755 / 0,0,4560,600 / 0,2415,4560,300 / 3660,600,900,1815
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,4800,3600,3600,1755 / 0,0,4560,600 / 0,2415,4560,300 / 3660,600,900,1815
+            MDIForm1 Resize,1:0,0,3960,600,2:0,2415,3960,300 /  / 0,-60,-120,4200,3600,3000,1500 / 0,0,3960,600 / 0,2415,3960,300 / 3060,600,900,1815
+            MDIForm1 Resize,3:3060,600,900,1365 /  / 0,-60,-120,4200,3150,2745,1050 / 0,0,3960,600 / 0,1965,3960,300 / 3060,600,900,1365
+            MDIForm1 Resize,1:0,0,4860,600,2:0,2715,4860,300,3:3960,600,900,2115 /  / 0,300,300,5100,3900,3900,2055 / 0,0,4860,600 / 0,2715,4860,300 / 3960,600,900,2115
+            MDIForm1 Resize,1:0,0,4110,600,2:0,2115,4110,300,3:3210,600,900,1515 /  / 0,300,300,4350,3300,2895,1200 / 0,0,4110,600 / 0,2115,4110,300 / 3210,600,900,1515
+            MDIForm1 Resize,1:0,0,4710,600,2:0,1815,4710,300,3:3810,600,900,1215 /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            3:3210,600,1500,1215 /  / 0,300,300,4950,3000,2895,900 / 0,0,4710,600 / 0,1815,4710,300 / 3210,600,1500,1215
+            3:4695,600,15,1215 /  / 0,300,300,4950,3000,4380,1155 / 0,0,4710,600 / 0,1815,4710,300 / 4695,600,15,1215
+            3:3810,600,900,1215 /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            MDIForm1 Resize,1:0,0,15360,600,2:0,9975,15360,300,3:14460,600,900,9375 /  / 2,-120,-120,15600,11160,14400,9315 / 0,0,15360,600 / 0,9975,15360,300 / 14460,600,900,9375
+            MDIForm1 Resize,1:0,0,4710,600,2:0,1815,4710,300,3:3810,600,900,1215 /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            MDIForm1 Resize /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            MDIForm1 Resize /  / 1,-480000,-480000,2400,420,0,0 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            MDIForm1 Resize,1:0,0,15360,600,2:0,9975,15360,300,3:14460,600,900,9375 /  / 2,-120,-120,15600,11160,14400,9315 / 0,0,15360,600 / 0,9975,15360,300 / 14460,600,900,9375
+            MDIForm1 Resize,1:0,0,4710,600,2:0,1815,4710,300,3:3810,600,900,1215 /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+             /  / 0,300,300,4950,3000,4395,1155 / 0,0,4710,600 / 0,1815,4710,300 / hidden,3810,600,900,1215
+             /  / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+             / MDIForm1 Resize,3:3810,600,900,1515 / 0,300,300,4950,3000,3750,1455 / 0,0,4710,600 / 0,2115,4710,300 / 3810,600,900,1515
+             / MDIForm1 Resize,3:3810,600,900,1215 / 0,300,300,4950,3000,3495,1155 / 0,0,4710,600 / 0,1815,4710,300 / 3810,600,900,1215
+            """,
+        "l2a" => """
+            MDIForm1 Load,MDIForm1 Resize,A:0,0,900,6000,B:900,0,600,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 0,0,900,6000 / 900,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 0,0,900,6000 / 900,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 0,0,900,6000 / 900,0,600,6000
+            MDIForm1 Resize,A:0,0,900,6900,B:900,0,600,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 0,0,900,6900 / 900,0,600,6900
+            A:0,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 0,0,1200,6900 / 1200,0,600,6900
+            B:1200,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 1200,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,0,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 1200,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 0,0,1200,6900 / hidden,1200,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 1200,0,900,6900
+            """,
+        "l2b" => """
+            MDIForm1 Load,MDIForm1 Resize,B:0,0,600,6000,A:600,0,900,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 600,0,900,6000 / 0,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 600,0,900,6000 / 0,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 600,0,900,6000 / 0,0,600,6000
+            MDIForm1 Resize,B:0,0,600,6900,A:600,0,900,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 600,0,900,6900 / 0,0,600,6900
+            A:600,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 600,0,1200,6900 / 0,0,600,6900
+            B:0,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 0,0,1200,6900 / hidden,0,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+            """,
+        "l2t" => """
+            MDIForm1 Load,MDIForm1 Resize,B:0,0,600,6000,A:600,0,900,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 600,0,900,6000 / 0,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 600,0,900,6000 / 0,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 600,0,900,6000 / 0,0,600,6000
+            MDIForm1 Resize,B:0,0,600,6900,A:600,0,900,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 600,0,900,6900 / 0,0,600,6900
+            A:600,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 600,0,1200,6900 / 0,0,600,6900
+            B:0,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 0,0,1200,6900 / hidden,0,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 900,0,1200,6900 / 0,0,900,6900
+            """,
+        "r2a" => """
+            MDIForm1 Load,MDIForm1 Resize,B:8400,0,600,6000,A:7500,0,900,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 7500,0,900,6000 / 8400,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 7500,0,900,6000 / 8400,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 9000,0,900,6000 / 9900,0,600,6000
+            MDIForm1 Resize,B:9900,0,600,6900,A:9000,0,900,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 9000,0,900,6900 / 9900,0,600,6900
+            A:8700,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 8700,0,1200,6900 / 9900,0,600,6900
+            B:9600,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 8400,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,8400,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 8400,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 9300,0,1200,6900 / hidden,9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 8400,0,1200,6900 / 9600,0,900,6900
+            """,
+        "r2b" => """
+            MDIForm1 Load,MDIForm1 Resize,A:8100,0,900,6000,B:7500,0,600,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 8100,0,900,6000 / 7500,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 8100,0,900,6000 / 7500,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 9600,0,900,6000 / 9000,0,600,6000
+            MDIForm1 Resize,A:9600,0,900,6900,B:9000,0,600,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 9600,0,900,6900 / 9000,0,600,6900
+            A:9300,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 9300,0,1200,6900 / 8700,0,600,6900
+            B:8400,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 9300,0,1200,6900 / 8400,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,9300,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 9300,0,1200,6900 / 8400,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 9300,0,1200,6900 / hidden,8400,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 9300,0,1200,6900 / 8400,0,900,6900
+            """,
+        "lr" => """
+            MDIForm1 Load,MDIForm1 Resize,A:0,0,900,6000,B:8400,0,600,6000 / MDIForm1 Activate / 0,-60,-120,9240,6585,7440,5940 / 0,0,900,6000 / 8400,0,600,6000
+            Form1 Load,Form1 Resize / Form1 Activate,Form1 GotFocus / 0,-60,-120,9240,6585,7440,5940 / 0,0,900,6000 / 8400,0,600,6000
+            MDIForm1 Resize /  / 0,-60,-120,10740,6585,8940,5940 / 0,0,900,6000 / 9900,0,600,6000
+            MDIForm1 Resize,A:0,0,900,6900,B:9900,0,600,6900 /  / 0,-60,-120,10740,7485,8940,6840 / 0,0,900,6900 / 9900,0,600,6900
+            A:0,0,1200,6900 /  / 0,-60,-120,10740,7485,8640,6840 / 0,0,1200,6900 / 9900,0,600,6900
+            B:9600,0,900,6900 /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,9540,6840 / hidden,0,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,9240,6840 / 0,0,1200,6900 / hidden,9600,0,900,6900
+             /  / 0,-60,-120,10740,7485,8340,6840 / 0,0,1200,6900 / 9600,0,900,6900
+            """,
+        _ => throw new ArgumentOutOfRangeException(nameof(probe)),
+    };
+
+    // #7725 rf1–rf4, rf1t–rf4t and rl1–rl4. The first picture Resizes run inside the assignment.
+    [AvaloniaTheory]
+    [InlineData("right", "Resize", "width", 1)]
+    [InlineData("right", "Resize", "width", 1.5)]
+    [InlineData("right", "Resize", "pump", 1)]
+    [InlineData("right", "Resize", "pump", 1.5)]
+    [InlineData("right", "Resize", "wider", 1)]
+    [InlineData("right", "Resize", "wider", 1.5)]
+    [InlineData("right", "Resize", "taller", 1)]
+    [InlineData("right", "Resize", "taller", 1.5)]
+    [InlineData("three", "Resize", "width", 1)]
+    [InlineData("three", "Resize", "width", 1.5)]
+    [InlineData("three", "Resize", "pump", 1)]
+    [InlineData("three", "Resize", "pump", 1.5)]
+    [InlineData("three", "Resize", "wider", 1)]
+    [InlineData("three", "Resize", "wider", 1.5)]
+    [InlineData("three", "Resize", "taller", 1)]
+    [InlineData("three", "Resize", "taller", 1.5)]
+    [InlineData("right", "Load", "width", 1)]
+    [InlineData("right", "Load", "width", 1.5)]
+    [InlineData("right", "Load", "pump", 1)]
+    [InlineData("right", "Load", "pump", 1.5)]
+    [InlineData("right", "Load", "wider", 1)]
+    [InlineData("right", "Load", "wider", 1.5)]
+    [InlineData("right", "Load", "taller", 1)]
+    [InlineData("right", "Load", "taller", 1.5)]
+    public void Initial_assignment_dispatches_the_first_picture_resizes(string layout, string handler, string change, double scaling)
+    {
+        var statement = change switch
+        {
+            "width" => "Picture3.Width = 1200",
+            "pump" => "DoEvents\r\nPicture3.Width = 1200",
+            "wider" => "Width = Width + 600",
+            "taller" => "Height = Height + 600",
+            _ => throw new ArgumentOutOfRangeException(nameof(change)),
+        };
+        var code = $"""
+            Static assigned As Boolean
+            If Not assigned Then
+                assigned = True
+                Debug.Print "starting"
+                {statement}
+                Debug.Print "finished"
+            End If
+            """;
+        var three = layout == "three";
+        var names = three ? new[] { "Picture1", "Picture2", "Picture3" } : ["Picture3"];
+        var run = Run($"""
+            MDIForm1.Show
+            Debug.Print "shown"
+            DoEvents
+            DoEvents
+            {OuterGeometry}
+            {string.Join("\n", names.Select(BoxSnapshot))}
+            """, scaling: scaling, mdiBlocks: ResizeProject(three ? "rz3" : "rz1"),
+            mdiLoad: handler == "Load" ? code : "", mdiResize: handler == "Resize" ? code : "",
+            mdiEvents: Blocks(names.Select(LogBoxResize).ToArray()));
+
+        run.Errors.Should().BeEmpty();
+        var (position, outer, scale) = (three, change) switch
+        {
+            (false, "wider") => ("4260,0,900,2715", "5400,3600", "4200,2655"),
+            (false, "taller") => ("3660,0,900,3315", "4800,4200", "3600,3255"),
+            (false, _) => ("3360,0,1200,2715", "4800,3600", "3300,2655"),
+            (true, "wider") => ("4260,600,900,1815", "5400,3600", "4200,1755"),
+            (true, "taller") => ("3660,600,900,2415", "4800,4200", "3600,2355"),
+            (true, _) => ("3360,600,1200,1815", "4800,3600", "3300,1755"),
+        };
+        var horizontal = change switch
+        {
+            "wider" => new[] { "0,0,5160,600", "0,2415,5160,300" },
+            "taller" => ["0,0,4560,600", "0,3015,4560,300"],
+            _ => ["0,0,4560,600", "0,2415,4560,300"],
+        };
+        var expected = new System.Collections.Generic.List<string> { "MDIForm1 Initialize", "MDIForm1 Load|False" };
+        if (handler == "Resize")
+            expected.Add("MDIForm1 Resize");
+        expected.Add("starting");
+        if (change == "pump" && handler == "Resize")
+            expected.Add("MDIForm1 Activate");
+        if (change is "wider" or "taller")
+            expected.Add("MDIForm1 Resize");
+        if (three)
+            expected.AddRange([$"1:{horizontal[0]}", $"2:{horizontal[1]}"]);
+        expected.Add($"3:{position}");
+        if (change is "width" or "pump")
+            expected.Add($"3:{position}");
+        expected.Add("finished");
+        if (handler == "Load")
+            expected.Add("MDIForm1 Resize");
+        expected.Add("shown");
+        if (change != "pump" || handler == "Load")
+            expected.Add("MDIForm1 Activate");
+        expected.Add($"0,-60,-120,{outer},{scale}");
+        if (three)
+            expected.AddRange(horizontal);
+        expected.Add(position);
+        run.Log.Should().Equal(expected);
+    }
+
+    // #7725 rw1 and rw2. A saved minimized window first activates when it is restored.
+    [AvaloniaTheory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(1, 1.5)]
+    [InlineData(2, 1.5)]
+    public void A_saved_window_state_raises_the_measured_show_and_restore_events(int state, double scaling)
+    {
+        var run = Run($"""
+            MDIForm1.Show
+            Debug.Print "shown"
+            DoEvents
+            DoEvents
+            {OuterGeometry}
+            {BoxSnapshot("Picture3")}
+            MDIForm1.WindowState = 0
+            Debug.Print "restored"
+            DoEvents
+            DoEvents
+            {OuterGeometry}
+            {BoxSnapshot("Picture3")}
+            """, scaling: scaling, mdiBlocks: Blocks(ResizeProject("rz1"), $"WindowState = {state}"),
+            mdiEvents: LogBoxResize("Picture3"), onOutput: ReportMeasuredMaximizedWindow);
+
+        run.Errors.Should().BeEmpty();
+        var shown = state == 1
+            ? new[] { "shown", "1,-480000,-480000,2400,420,0,0", "3660,0,900,2730" }
+            : ["3:14460,0,900,10275", "shown", "MDIForm1 Activate", "2,-120,-120,15600,11160,14400,10215", "14460,0,900,10275"];
+        var activation = state == 1 ? new[] { "MDIForm1 Activate" } : [];
+        string[] expected = ["MDIForm1 Initialize", "MDIForm1 Load|False", "MDIForm1 Resize",
+            .. shown, "MDIForm1 Resize", "3:3660,0,900,2715", "restored", .. activation,
+            "0,-60,-120,4800,3600,3600,2655", "3660,0,900,2715"];
+        run.Log.Should().Equal(expected);
     }
 
     private static void Refuses(string blocks, string feature, string? statement = null, IDeserializeErrorSink? errorSink = null,
