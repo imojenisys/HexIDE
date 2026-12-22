@@ -114,7 +114,8 @@ public class NoRunEngineReplyTests : IdeCompositionTestBase
     [AvaloniaFact]
     public async Task With_launches_the_reply_names_each_as_the_menu_shows_it()
     {
-        AnAddInsProjectAtStartup();
+        var project = AnAddInsProjectAtStartup();
+        Composition.RunChoices.Set(project, null);
         using var debug = Composition.HexIdeHost.RegisterDebugLaunch(Launch("Debug"));
         using var profile = Composition.HexIdeHost.RegisterDebugLaunch(Launch("Profile"));
         var menu = Composition.Root.RunWith!;

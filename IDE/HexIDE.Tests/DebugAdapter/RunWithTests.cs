@@ -128,6 +128,7 @@ public class RunWithTests : IdeCompositionTestBase
         strings.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
         strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("In the IDE");
         strings.GetString("Str.Menu.Run.RunWith.Launch").Returns("{0} (from {1})");
+        strings.GetString("Str.Debug.RunWith.Default").Returns("F5 runs {0}. Change it under Run > F5 Runs.");
         strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
         var runner = TestRunners.WithEngine(_engine, Substitute.For<IEventBus>(), _projects, strings,
             Substitute.For<IDebugController>(), Substitute.For<IBreakpointService>(), new WatchService(), new RunScope(),
@@ -182,6 +183,40 @@ public class RunWithTests : IdeCompositionTestBase
 
         runner.StartDefaultProject();
         reply.Error.Should().Contain(string.Join("; ", asked.Should().ContainSingle().Which.Runners));
+    }
+
+    [AvaloniaFact]
+    public async Task Run_project_lists_only_the_add_in_launches_when_F5_asks()
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        _project.Offers = ProjectOffers.Nothing;
+        var answer = new TaskCompletionSource<bool>();
+        var windows = Substitute.For<IWindowManager>();
+        windows.ShowDialog(Arg.Any<IDialog>()).Returns(answer.Task);
+        var runner = AskingRunner(windows);
+        using var other = _launches.Register(new AddinDebugLaunch("Other")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "com.other", "Other add-in");
+        Contribute();
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, runner, _projects);
+        runner.StartDefaultProject();
+        try
+        {
+            var reply = await tools.RunProjectAsync(TestContext.Current.CancellationToken);
+
+            reply.Success.Should().BeFalse();
+            reply.Error.Should().Contain("F5 would ask").And.Contain("Nothing was started.")
+                .And.Contain("RDCore (from RDCore for HexIDE); Other (from Other add-in)")
+                .And.NotContain("In the IDE");
+            _asked.Task.IsCompleted.Should().BeFalse();
+            _engine.Prepared.Should().Be(0);
+            _choices.HasChoice(_project).Should().BeFalse();
+        }
+        finally
+        {
+            answer.SetResult(false);
+        }
     }
 
     [AvaloniaFact]
@@ -462,6 +497,74 @@ public class RunWithTests : IdeCompositionTestBase
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_first_F5_in_an_add_in_only_project_offers_both_launches_and_keeps_the_answer(bool offersRuns)
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        if (!offersRuns) _project.Offers = ProjectOffers.Nothing;
+        _engine.RunsIt = false;
+        var asks = 0;
+        var starts = 0;
+        using var other = _launches.Register(new AddinDebugLaunch("Other")
+        {
+            Claims = _ => { asks++; return true; },
+            CreateConfigurationAsync = (_, _) =>
+            {
+                starts++;
+                throw new InvalidOperationException("this test stops at the configuration");
+            },
+        }, "com.other", "Other add-in");
+        Contribute();
+        List<(string[] Runners, string Chosen)> asked = [];
+        var runner = AskingRunner(Answering(1, asked));
+
+        runner.CanStartDefaultProject.Should().BeTrue();
+        var claimsBeforeRequery = asks;
+        runner.CanStartDefaultProject.Should().BeTrue();
+        asks.Should().Be(claimsBeforeRequery, "requery keeps the launches' answers");
+        runner.StartDefaultProject();
+
+        asked.Should().ContainSingle();
+        asked[0].Runners.Should().Equal("RDCore (from RDCore for HexIDE)", "Other (from Other add-in)");
+        asked[0].Chosen.Should().Be("RDCore (from RDCore for HexIDE)");
+        _choices.Get(_project).Should().Be("com.other/Other");
+        starts.Should().Be(1);
+        runner.StartDefaultProject();
+
+        asked.Should().ContainSingle("the answer is kept, so F5 asks once");
+        starts.Should().Be(2);
+        _asked.Task.IsCompleted.Should().BeFalse();
+        _engine.Prepared.Should().Be(0);
+        _status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+    }
+
+    [AvaloniaFact]
+    public void Cancelling_an_add_in_only_projects_question_starts_nothing_and_the_next_F5_asks_again()
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        _project.Offers = ProjectOffers.Nothing;
+        Contribute();
+        using var other = _launches.Register(new AddinDebugLaunch("Other")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "com.other", "Other add-in");
+        List<(string[] Runners, string Chosen)> asked = [];
+        var runner = AskingRunner(Answering(-1, asked));
+
+        runner.CanStartDefaultProject.Should().BeTrue();
+        runner.StartDefaultProject();
+        runner.StartDefaultProject();
+
+        asked.Should().HaveCount(2);
+        _choices.HasChoice(_project).Should().BeFalse();
+        _asked.Task.IsCompleted.Should().BeFalse();
+        runner.IsRunning.Should().BeFalse();
+        _engine.Prepared.Should().Be(0);
+        _status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+    }
+
     [AvaloniaFact]
     public async Task Cancelling_the_question_starts_nothing_keeps_nothing_and_the_next_F5_asks_again()
     {
@@ -659,31 +762,64 @@ public class RunWithTests : IdeCompositionTestBase
         _projects.StartupProject.Returns(project);
         _launches.Register(new AddinDebugLaunch("Other")
         {
-            Claims = _ => true,
+            Claims = _ => false,
             CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("wrong add-in"),
         }, "com.other", "Other");
         Contribute();
         _launches.Register(new AddinDebugLaunch("Second")
         {
-            Claims = _ => true,
+            Claims = _ => false,
             CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("wrong launch"),
         }, "com.rdcore.hexide", "RDCore for HexIDE");
+        List<(string[] Runners, string Chosen)> asked = [];
+        var runner = AskingRunner(Answering(-1, asked));
 
-        _runner.CanStartDefaultProject.Should().BeTrue();
-        _runner.CanStartDefaultProject.Should().BeTrue();
-        _runner.StartDefaultProject();
+        runner.CanStartDefaultProject.Should().BeTrue();
+        runner.CanStartDefaultProject.Should().BeTrue();
+        _status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        runner.StartDefaultProject();
         (await _asked.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)).ProjectName.Should().Be("Ledger");
+        asked.Should().BeEmpty();
         _status.Received(1).SetTemporaryMessage("F5 runs RDCore. Change it under Run > F5 Runs.", Arg.Any<TimeSpan>());
         _choices.Get(project).Should().BeNull("a default is not a stored choice");
 
         var other = new ProjectDefinition(VBProjectType.EXE, "Other")
             { ContributedBy = "com.rdcore.hexide", Offers = ProjectOffers.Nothing };
         _projects.StartupProject.Returns(other);
-        _runner.CanStartDefaultProject.Should().BeTrue();
+        runner.CanStartDefaultProject.Should().BeTrue();
+        runner.StartDefaultProject();
         _status.Received(2).SetTemporaryMessage("F5 runs RDCore. Change it under Run > F5 Runs.", Arg.Any<TimeSpan>());
         _projects.StartupProject.Returns(project);
-        _runner.CanStartDefaultProject.Should().BeTrue();
+        runner.CanStartDefaultProject.Should().BeTrue();
+        runner.StartDefaultProject();
         _status.Received(2).SetTemporaryMessage("F5 runs RDCore. Change it under Run > F5 Runs.", Arg.Any<TimeSpan>());
+    }
+
+    [AvaloniaFact]
+    public async Task The_default_launch_notice_is_visible_after_F5_enters_the_external_run_state()
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        _project.Offers = ProjectOffers.Nothing;
+        Composition.ProjectManager.StartupProject = _project;
+        var configuring = new TaskCompletionSource<AddinLaunchConfiguration>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launch = ((HexIdeHost)Composition.HexIdeHost).RegisterDebugLaunch(new AddinDebugLaunch("RDCore")
+        {
+            CreateConfigurationAsync = (_, token) => configuring.Task.WaitAsync(token),
+        }, new AddinOrigin("com.rdcore.hexide", "RDCore for HexIDE") { IsComposed = true });
+        var debugger = Composition.ExternalDebugger;
+        var root = Composition.Root;
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => root.StartDefaultProjectCommand.Execute(null));
+
+            debugger.IsActive.Should().BeTrue();
+            root.StatusBar.Message.Should().Be("F5 runs RDCore. Change it under Run > F5 Runs.");
+        }
+        finally
+        {
+            await debugger.StopAsync();
+            await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+        }
     }
 
     [AvaloniaTheory]

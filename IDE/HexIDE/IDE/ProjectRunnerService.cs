@@ -519,7 +519,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
             return;
         }
         if (LaunchChosenFor(startupProject, out var unavailableProfileRunner) is { } launch)
-            StartContributedLaunch(launch, startupProject);
+            StartContributedLaunch(launch, startupProject, noticeDefault: true);
         else
             RunProject(startupProject);
 
@@ -531,13 +531,14 @@ public partial class ProjectRunnerService : IProjectRunnerService
     public (ProjectDefinition Project, IReadOnlyList<(string Name, ContributedDebugLaunch? Launch)> Runners, bool Asks)? GetStartupRunners()
     {
         if (archives?.IsActive == true || IsRunning || projectManager.StartupProject is not { } project) return null;
+        var engineRuns = runEngine.Runs(project);
+        var launches = debugLaunches?.For(project) ?? [];
         var question = runnerQuestion is not null && runChoices is not null
-            ? debugLaunches?.RunnersToAsk(project, runChoices, out _) : null;
-        var launches = question ?? debugLaunches?.For(project) ?? [];
+            ? debugLaunches?.RunnersToAsk(project, runChoices, engineRuns, out _, launches) : null;
         var runners = new List<(string, ContributedDebugLaunch?)>();
-        if (question is not null || runEngine.Runs(project))
+        if (engineRuns)
             runners.Add((RunnerQuestion.NameOf(null, localization), null));
-        foreach (var launch in launches)
+        foreach (var launch in question ?? launches)
             runners.Add((RunnerQuestion.NameOf(launch, localization), launch));
         return (project, runners, runnerQuestion?.IsAsking == true || question is not null);
     }
@@ -546,6 +547,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
     public (ContributedDebugLaunch? Launch, string? UnavailableKey) GetDefaultRunner(ProjectDefinition project)
     {
         var launch = LaunchChosenFor(project, out var unavailableProfileRunner, out var unavailableChoice);
+        if (launch is not null) NoticeDefault(project, launch);
         return (launch, unavailableProfileRunner ?? unavailableChoice);
     }
 
@@ -566,20 +568,21 @@ public partial class ProjectRunnerService : IProjectRunnerService
             StartContributedLaunch(launch, project);
     }
 
-    // The first F5 in a project the interpreter runs and a launch runs too asks which to use, and keeps the answer as
-    // Run > F5 Runs does (#5917). Cancel keeps nothing, so the next F5 asks again. The start that follows is F5's with a
+    // The first F5 in a project two runners can run asks which to use, and keeps the answer as Run > F5 Runs does
+    // (#5917, #6238). Cancel keeps nothing, so the next F5 asks again. The start that follows is F5's with a
     // stored choice, so the project, the launch's answer and the code's trust are checked again then.
     private bool AsksForRunner(ProjectDefinition project)
     {
         if (runnerQuestion is null || debugLaunches is null || runChoices is null) return false;
         if (runnerQuestion.IsAsking) return true;
-        if (debugLaunches.RunnersToAsk(project, runChoices, out var unavailableProfileRunner) is not { } launches) return false;
+        var engineRuns = runEngine.Runs(project);
+        if (debugLaunches.RunnersToAsk(project, runChoices, engineRuns, out var unavailableProfileRunner) is not { } launches) return false;
         Ask().ListenErrors();
         return true;
 
         async Task Ask()
         {
-            if (await runnerQuestion.AskAsync(project.Name, launches) is not { } answer) return;
+            if (await runnerQuestion.AskAsync(project.Name, launches, engineRuns) is not { } answer) return;
             runChoices.Set(project, answer.Launch?.Key);
             if (!ReferenceEquals(projectManager.StartupProject, project) || IsRunning) return;
             StartDefaultProject();
@@ -595,14 +598,19 @@ public partial class ProjectRunnerService : IProjectRunnerService
     }
 
     /// <inheritdoc />
-    public void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project)
+    public void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project) =>
+        StartContributedLaunch(launch, project, noticeDefault: false);
+
+    private void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project, bool noticeDefault)
     {
         if (debugLaunches is null || archives?.IsActive == true || IsRunning) return;
-        if (AskFirst(project, () => StartContributedLaunch(launch, project)))
+        if (AskFirst(project, () => StartContributedLaunch(launch, project, noticeDefault)))
             return;
         externalDebugger?.ClearSessionResult();
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
         debugLaunches.StartAsync(launch, project).ListenErrors();
+        // Entering the external run state updates the status bar before the start asks for its configuration.
+        if (noticeDefault) NoticeDefault(project, launch);
     }
 
     /// <inheritdoc />
@@ -667,10 +675,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         unavailableChoice = null;
         if (chosenLaunch is null) return null;
         if (chosenLaunch.Ask(project, out var key, out unavailableProfileRunner) is { } launch)
-        {
-            NoticeDefault(project, launch);
             return launch;
-        }
         if (key is not null)
         {
             unavailableChoice = key;
@@ -832,9 +837,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
                 TryFindInstalledToolchain(project, choice, out _))
                 return !builder.IsBuilding;
             if (runEngine.Runs(project)) return true;
-            if (chosenLaunch?.Kept(project) is not { } launch) return false;
-            NoticeDefault(project, launch);
-            return true;
+            return chosenLaunch?.CanStart(project, canAsk: runnerQuestion is not null) == true;
         }
     }
     public bool CanRunStartupProject => archives?.IsActive != true && !IsRunning && projectManager.StartupProject is { } project && runEngine.Runs(project);
