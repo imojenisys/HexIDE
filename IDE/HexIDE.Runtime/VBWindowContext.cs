@@ -338,10 +338,7 @@ public class VBWindowContext : IModuleExecutionRoot
         controlsShown = true;
         foreach (var control in OrderedUserControls)
             if ((!control.LoadedAtRunTime || control.IsVisible) && !AvaloniaInterop.UserControlMembers.Invisible(control))
-            {
-                control.Context?.ShowControls();
-                control.ExecuteSub("UserControl_Show");
-            }
+                control.ShowWithContainer();
     }
 
     private async Task StopControls(bool nested = false)
