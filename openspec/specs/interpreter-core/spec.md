@@ -1862,7 +1862,14 @@ except early-bound TabIndex and ToolTipText reads SHALL retain the missing-membe
 
 TabIndex and ToolTipText reads through Object references SHALL raise trappable 438, as measured in
 [the Timer oracle](../../../docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md) (#3431).
-Unmeasured members and scroll-bar BackColor/ForeColor SHALL refuse as not implemented (#7568).
+
+Timer method calls and members outside the runtime table SHALL raise trappable 438, subject to the
+position and extender rules above. `Set` on Timer.Parent SHALL raise 383 and `Let` SHALL raise 13,
+leaving Parent unchanged. A reference to `Form1.Timer1.Parent` SHALL load the default form when needed
+and return that same form. HScrollBar and VScrollBar BackColor and ForeColor reads and writes SHALL
+raise trappable 438, including through `CallByName`. These results were measured on VB6 SP6 as native
+code and p-code in [#7568](https://github.com/hexide-io/HexIDE/issues/7568) and recorded in
+[oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682).
 
 #### Scenario: Timer size is absent
 - **WHEN** code reads Timer1.Width or assigns o.Width with o holding a Timer
@@ -1872,7 +1879,7 @@ Unmeasured members and scroll-bar BackColor/ForeColor SHALL refuse as not implem
 #### Scenario: Locals omits unavailable Timer and scroll-bar properties
 - **WHEN** the debugger expands a Timer or scroll bar
 - **THEN** it SHALL omit the Timer's designer-only Left and Top and members outside its measured runtime table
-- **AND** it SHALL omit scroll-bar BackColor and ForeColor rather than displaying their refusal as error rows
+- **AND** it SHALL omit scroll-bar BackColor and ForeColor
 
 #### Scenario: Timer extender members remain absent
 - **WHEN** code reads Timer1.TabIndex or Timer1.ToolTipText under On Error Resume Next

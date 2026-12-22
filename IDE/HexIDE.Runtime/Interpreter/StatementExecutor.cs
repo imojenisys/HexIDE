@@ -3057,6 +3057,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (await IsFormIconLet(context.implicitCallStmt_InStmt()))
             return value;
 
+        // A form reference in a Let into Timer.Parent raises 13 (#7568).
+        if (value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } parentForm
+            && !parentForm.ClassDef.PrePass.DeclaresDefaultMember
+            && IsTimerParentLet(context.implicitCallStmt_InStmt()))
+            return value;
+
         // SSTab picture puts accept the object through Let too (#3426 / #4297).
         if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } pictureCall
             && pictureCall.iCS_S_VariableOrProcedureCall() is { } pictureLead
@@ -3145,6 +3151,19 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (value.Value is VBSlider sliderValue)
             return new Vb6Value(sliderValue.Value);
         return value;
+    }
+
+    private bool IsTimerParentLet(VB6Parser.ImplicitCallStmt_InStmtContext target)
+    {
+        if (target.iCS_S_MembersCall() is not { } call || call.dictionaryCallStmt() is not null
+            || call.iCS_S_MemberCall() is not [var member] || MemberHasArgs(member)
+            || !TimerMembers.IsParent(UdtFieldName(member)))
+            return false;
+        if (call.iCS_S_VariableOrProcedureCall() is { } lead)
+            return interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.GetText(), out var receiver)
+                && receiver.Value is VBTimer;
+        return call.iCS_S_ProcedureOrArrayCall() is null && call.iCS_S_DictionaryCall() is null
+            && withTargets.TryPeek(out var withReceiver) && withReceiver.Value is VBTimer;
     }
 
     private bool IsMeasuredTemporaryOrApp(VB6Parser.ValueStmtContext rhs, Vb6Value value)
@@ -5214,15 +5233,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 && !MemberHasArgs(membersCall.iCS_S_MemberCall()[0])
                 && ((ICSharpPropertyBag)target.Value).TrySetProperty(UdtFieldName(membersCall.iCS_S_MemberCall()[0]), value))
                 return default;
-            if (setLead && target.Value is VBTimer)
-            {
-                var timerMembers = membersCall.iCS_S_MemberCall();
-                if (timerMembers.Length != 1)
-                    throw new NotImplementedException("Set on a Timer member chain is not implemented (#801)");
-                TimerMembers.CheckWrite(UdtFieldName(timerMembers[0]));
-                throw new NotImplementedException("Set on a Timer member is not measured (#801)");
-            }
-
             if (setLead && target.Value is VBTabStrip or Components.InBox.TabStripTab
                 && membersCall.iCS_S_MemberCall() is { Length: > 0 } tabMembers)
             {
@@ -5333,6 +5343,15 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             else if (setLead && chainMembers.Length > 1)
                 target = await expressionExecutor.ResolveMemberChain(target, chainMembers[..^1], 0, context);
+            if (setLead && target.Value is VBTimer)
+            {
+                var member = UdtFieldName(chainMembers[^1]);
+                TimerMembers.CheckWrite(member, byReference: true);
+                throw new NotImplementedException($"Set on a Timer's {member} is not measured (#7568)");
+            }
+            if (setLead && target.Value is VBScrollBar scrollBar
+                && AvaloniaInteroperability.IsScrollBarColour(scrollBar, UdtFieldName(chainMembers[^1])))
+                throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
             if (setLead && target.Value is (VbPrinter or VbPrinter.PrinterFont) && target.Value is ICSharpPropertyBag printerBag
                 && printerBag.TrySetProperty(UdtFieldName(chainMembers[^1]), value))
                 return default;

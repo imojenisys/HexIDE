@@ -1,8 +1,14 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using HexIDE.IDE;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.ProjectElements;
+using HexIDE.Runtime.Serialization;
 
 using HexIDE.Integration.Tests.Views;
 
@@ -22,6 +28,12 @@ public class TimerMemberTests
            Begin VB.Timer Timer2
               Index = 0
               Interval = 250
+           End
+           Begin VB.HScrollBar HScroll1
+              Max = 100
+           End
+           Begin VB.VScrollBar VScroll1
+              Max = 100
            End
         End
         Attribute VB_Name = "Form1"
@@ -116,18 +128,181 @@ public class TimerMemberTests
         }
     }
 
+    // vb6.exe SP6, native and p-code: https://github.com/hexide-io/HexIDE/issues/7568, oracle PR #7682.
     [AvaloniaTheory]
     [InlineData("BackColor")]
     [InlineData("ForeColor")]
-    public void Unmeasured_scroll_bar_colours_refuse_reads_and_writes(string name)
+    public void Scroll_bar_colours_raise_438_in_the_shared_binding_table(string name)
     {
         var bar = new VBScrollBar();
         var property = name == "BackColor" ? HexIDE.Runtime.Components.VBProperties.BackColorProperty
             : HexIDE.Runtime.Components.VBProperties.ForeColorProperty;
-        System.Action read = () => AvaloniaInteroperability.TryGet(bar, property, out _);
-        System.Action write = () => AvaloniaInteroperability.TrySet(bar, property, new HexIDE.Runtime.Interpreter.Vb6Value(255));
-        read.Should().Throw<System.NotImplementedException>().WithMessage("*#801*");
-        write.Should().Throw<System.NotImplementedException>().WithMessage("*#801*");
+        Action read = () => AvaloniaInteroperability.TryGet(bar, property, out _);
+        Action write = () => AvaloniaInteroperability.TrySet(bar, property, new Vb6Value(255));
+        read.Should().Throw<VBRunTimeException>().Which.Error.ErrNo.Should().Be(438);
+        write.Should().Throw<VBRunTimeException>().Which.Error.ErrNo.Should().Be(438);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Refresh")]
+    [InlineData("ZOrder")]
+    [InlineData("SetFocus")]
+    [InlineData("Drag")]
+    [InlineData("ShowWhatsThis")]
+    [InlineData("OLEDrag")]
+    public async Task Timer_methods_raise_trappable_438(string method)
+    {
+        foreach (var target in new[] { "Timer1", "o" })
+        {
+            var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+            var result = await ContainerRuntimeHarness.Run(ctx, env, $"""
+                Dim o As Object
+                Set o = Timer1
+                On Error Resume Next
+                {target}.{method}
+                Debug.Print Err.Number
+                """);
+            result.Single().Value.Should().Be(438);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task CallByName_cannot_call_Timer_Refresh()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var result = await ContainerRuntimeHarness.Run(ctx, env, """
+            Dim o As Object
+            Set o = Timer1
+            On Error Resume Next
+            CallByName o, "Refresh", VbMethod
+            Debug.Print Err.Number
+            """);
+        result.Single().Value.Should().Be(438);
+    }
+
+    [AvaloniaFact]
+    public async Task CallByName_cannot_read_an_absent_Timer_property()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var result = await ContainerRuntimeHarness.Run(ctx, env, """
+            Dim o As Object, v As Variant
+            Set o = Timer1
+            On Error Resume Next
+            v = CallByName(o, "Width", VbGet)
+            Debug.Print Err.Number
+            """);
+        result.Single().Value.Should().Be(438);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Object")]
+    [InlineData("Count")]
+    [InlineData("Item")]
+    [InlineData("DataBindings")]
+    [InlineData("WhatsThisHelpID")]
+    [InlineData("HelpContextID")]
+    [InlineData("Appearance")]
+    public async Task Other_Timer_members_raise_trappable_438(string member)
+    {
+        foreach (var target in new[] { "Timer1", "o" })
+        {
+            var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+            var result = await ContainerRuntimeHarness.Run(ctx, env, $"""
+                Dim o As Object, v As Variant
+                Set o = Timer1
+                On Error Resume Next
+                v = {target}.{member}
+                Debug.Print Err.Number
+                """);
+            result.Single().Value.Should().Be(438);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Set o.Parent = Form2", "383")]
+    [InlineData("Set o.Parent = Nothing", "383")]
+    [InlineData("Set Form1.Timer1.Parent = Form2", "383")]
+    [InlineData("o.Parent = Form2", "13")]
+    public async Task Timer_Parent_assignments_raise_and_keep_the_owning_form(string assignment, string error)
+    {
+        var printed = await RunFromMain($"""
+            Dim o As Object, p As Object
+            Set o = Form1.Timer1
+            On Error Resume Next
+            {assignment}
+            Debug.Print CStr(Err.Number)
+            On Error GoTo 0
+            Set p = o.Parent
+            Debug.Print p Is Form1
+            """);
+        printed.Should().Equal("load", error, "True");
+    }
+
+    [AvaloniaFact]
+    public async Task Reading_Timer_Parent_from_Sub_Main_loads_the_default_form()
+    {
+        var printed = await RunFromMain("""
+            Dim p As Object
+            Debug.Print "before"
+            Set p = Form1.Timer1.Parent
+            Debug.Print p Is Form1
+            """);
+        printed.Should().Equal("before", "load", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("BackColor", false)]
+    [InlineData("ForeColor", false)]
+    [InlineData("BackColor", true)]
+    [InlineData("ForeColor", true)]
+    public async Task Scroll_bar_colours_raise_trappable_438_by_each_route(string name, bool callByName)
+    {
+        foreach (var bar in new[] { "HScroll1", "VScroll1" })
+        foreach (var access in callByName
+            ? new[] { $"v = CallByName(o, \"{name}\", VbGet)", $"CallByName o, \"{name}\", VbLet, vbRed" }
+            : new[] { $"v = {bar}.{name}", $"{bar}.{name} = vbRed", $"v = o.{name}", $"o.{name} = vbRed" })
+        {
+            var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+            var result = await ContainerRuntimeHarness.Run(ctx, env, $"""
+                Dim o As Object, v As Variant
+                Set o = {bar}
+                On Error Resume Next
+                {access}
+                Debug.Print Err.Number
+                """);
+            result.Single().Value.Should().Be(438, access);
+        }
+    }
+
+    private static async Task<List<string>> RunFromMain(string body)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
+        var form = Form + "\nPrivate Sub Form_Load()\nDebug.Print \"load\"\nEnd Sub\n";
+        project.AddForm(new FormDeserializer().Deserialize(project, form.ReplaceLineEndings("\r\n"),
+            Substitute.For<IDeserializeErrorSink>())!);
+        project.AddForm(new FormDeserializer().Deserialize(project, """
+            VERSION 5.00
+            Begin VB.Form Form2
+               Caption = "Form2"
+            End
+            Attribute VB_Name = "Form2"
+            """.ReplaceLineEndings("\r\n"), Substitute.For<IDeserializeErrorSink>())!);
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        module.UpdateCode($"Public Sub Main()\n{body}\nUnload Form1\nEnd Sub\n".ReplaceLineEndings("\r\n"));
+        project.AddModule(module);
+
+        var printed = new List<string>();
+        VBDebugConsole.Output += printed.Add;
+        try
+        {
+            await VBLoader.RunMadeProgram(project, TestContext.Current.CancellationToken, out _,
+                debugController: null, commandLine: null, waitForForms: false);
+        }
+        finally
+        {
+            VBDebugConsole.Output -= printed.Add;
+        }
+        return printed;
     }
 
     [AvaloniaFact]

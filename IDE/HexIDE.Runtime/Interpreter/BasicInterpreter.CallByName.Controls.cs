@@ -62,6 +62,12 @@ public partial class BasicInterpreter
         }
 
         var control = (Control)receiver.Value!;
+        if (AvaloniaInteroperability.IsScrollBarColour(control, name)
+            || control is VBTimer && (kind == 1 || name.Length != 0 && !TimerMembers.HasProperty(name)))
+        {
+            VBProps.RefuseIfRemoved(control);
+            throw CallByNameMissingMember();
+        }
         if (control is VBUserControl && kind == 2 && args.Count == 0 && UserControlMembers.LacksExtenderProperty(name)
             && PlacedUserControlMembers.IsUnexposed(receiver, name))
             UserControlMembers.Check(receiver.ViewedAs("Object"), name, reading: true);

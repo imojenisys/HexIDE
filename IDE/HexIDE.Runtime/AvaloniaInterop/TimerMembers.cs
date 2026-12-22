@@ -16,20 +16,14 @@ internal static class TimerMembers
         "Enabled", "Index", "Interval", "Name", "Parent", "Tag", "Left", "Top",
     };
 
-    private static readonly HashSet<string> Absent = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Width", "Height", "Visible", "MousePointer", "RightToLeft", "Font", "BackColor",
-        "Container", "hWnd", "ToolTipText", "TabIndex", "Move",
-    };
-
     public static bool HasProperty(string name) => Properties.Contains(name);
+
+    internal static bool IsParent(string name) => name.Equals("Parent", StringComparison.OrdinalIgnoreCase);
 
     private static void Check(string name)
     {
-        if (Absent.Contains(name))
+        if (!HasProperty(name))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
-        if (!Properties.Contains(name))
-            throw new NotImplementedException($"A Timer's {name} is not measured (#801)");
     }
 
     public static bool TryGet(Control control, string name, out Vb6Value value, bool throughObject = false)
@@ -40,27 +34,22 @@ internal static class TimerMembers
             throw new VBMethodOrDataMemberNotFoundException(name, Vb6Value.ValueType.Control);
         Check(name);
         value = default;
-        if (!name.Equals("Parent", StringComparison.OrdinalIgnoreCase))
+        if (!IsParent(name))
             return false;
         var form = control.GetLogicalAncestors().OfType<IFormView>().FirstOrDefault()?.Context.FormInstance;
         value = form is not null ? Vb6Value.NewObject(form)
-            : throw new NotImplementedException("A Timer's Parent outside a running form is not implemented (#801)");
+            : throw new NotImplementedException("A Timer's Parent outside a running form is not implemented (#7568)");
         return true;
     }
 
-    public static void CheckWrite(string name)
+    public static void CheckWrite(string name, bool byReference = false)
     {
         Check(name);
         if (name.Equals("Left", StringComparison.OrdinalIgnoreCase) || name.Equals("Top", StringComparison.OrdinalIgnoreCase))
             throw IdentityMembers.ReadOnlyAtRunTime(name);
-        if (name.Equals("Parent", StringComparison.OrdinalIgnoreCase))
-            throw new NotImplementedException("Assigning a Timer's Parent is not measured (#801)");
-    }
-
-    public static void RefuseMethod(string name)
-    {
-        Check(name);
-        throw new NotImplementedException($"Calling a Timer's {name} is not measured (#801)");
+        if (IsParent(name))
+            throw new VBRunTimeException(byReference ? VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty
+                : VBStandardError.TypeMismatch);
     }
 
     /// <summary>A row of VB6's Locals window under a Timer: its value, or the text of the error its read raises, and the
