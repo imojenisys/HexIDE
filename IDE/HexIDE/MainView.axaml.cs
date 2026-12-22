@@ -114,14 +114,21 @@ public partial class MainView : UserControl
     private void OpenStartOnceWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
         _menuRenderer?.OpenSubmenu("StartOnceWithMenuItem");
 
-    private void CanOpenStartOnceWithSubmenu(object? sender, CanExecuteRoutedEventArgs e) =>
+    private void CanOpenStartOnceWithSubmenu(object? sender, CanExecuteRoutedEventArgs e)
+    {
         e.CanExecute = CanOpenSubmenu("StartOnceWithMenuItem", vm => vm.RunWith?.Refresh());
+        // As with ExecutingCommand bindings, a handled CanExecute refusal leaves the key available to the editor.
+        e.Handled = true;
+    }
 
     private void OpenMakeWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
         _menuRenderer?.OpenSubmenu("MakeWithMenuItem");
 
-    private void CanOpenMakeWithSubmenu(object? sender, CanExecuteRoutedEventArgs e) =>
+    private void CanOpenMakeWithSubmenu(object? sender, CanExecuteRoutedEventArgs e)
+    {
         e.CanExecute = CanOpenSubmenu("MakeWithMenuItem", vm => vm.MakeWith?.Refresh());
+        e.Handled = true;
+    }
 
     private bool CanOpenSubmenu(string name, Action<MainViewViewModel> refresh) =>
         DataContext is MainViewViewModel vm && _menuRenderer?.CanOpenSubmenu(name, () => refresh(vm)) == true;

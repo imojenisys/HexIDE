@@ -319,13 +319,13 @@ public sealed class KeymapService : IKeymapService
     }
 
     internal void ReportMigrationNoticesTo(SettingsService settings, IStatusBarService status,
-        ILocalizationService localization, InputElement? shell = null)
+        ILocalizationService localization, InputElement shell)
     {
         _reportNextMove = () =>
         {
             if (_migrationNoticeShowing ||
                 _effectiveMoves.FirstOrDefault(move => !settings.HasKeymapMigrationNotice(move.Id) &&
-                    (shell is null || WinsShellGesture(shell, move))) is not { } move)
+                    WinsShellGesture(shell, move)) is not { } move)
                 return;
             var format = localization.GetString("Str.StatusBar.KeyBindingMoved");
             var message = string.Format(format, move.Gesture,

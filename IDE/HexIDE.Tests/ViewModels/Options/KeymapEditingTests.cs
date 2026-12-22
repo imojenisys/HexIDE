@@ -193,7 +193,7 @@ public sealed class KeymapEditingTests : IDisposable
         localization.GetString(CommandDisplayNames.Keys["OpenMakeWithCommand"]).Returns("Open Make With");
         var status = Substitute.For<IStatusBarService>();
         _service.Apply("Default");
-        _service.ReportMigrationNoticesTo(settings, status, localization);
+        _service.ReportMigrationNoticesTo(settings, status, localization, new MainView());
         var page = new KeymapPageViewModel(settings, _service, localization, windows);
 
         await page.ImportCommand.ExecuteAsync(null);

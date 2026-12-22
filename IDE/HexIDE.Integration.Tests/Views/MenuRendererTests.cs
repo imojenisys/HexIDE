@@ -18,6 +18,8 @@ using Avalonia.Input.Raw;
 using Avalonia.Labs.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using HexIDE.Forms.Views;
+using HexIDE.Integration.Tests.Automation;
 using HexIDE.Keymaps;
 using Avalonia.LogicalTree;
 using HexIDE.Addins;
@@ -106,6 +108,61 @@ public class MenuRendererTests
             }
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
             host.Close();
+            view.DataContext = null;
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("SelectAllCommand", "Alt+F5", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5, "some code", "some code")]
+    [InlineData("RunWithVb6Command", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "")]
+    [InlineData("MakeWithVb6Command", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "")]
+    public async Task Disabled_toolchain_shortcuts_leave_editor_keys_available(
+        string commandName, string gesture, Key key, RawInputModifiers modifiers, PhysicalKey physicalKey,
+        string expectedText, string expectedSelection)
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        var window = ToolbarAutomationNameTests.ShowMainView();
+        var view = (MainView)window.Content!;
+        view.DataTemplates.Add(new ViewLocator());
+        view.DataContext = setup.Root;
+        var project = new ProjectDefinition(VBProjectType.EXE, "ShortcutProject");
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        project.AddModule(module);
+        setup.ProjectManager.AddProject(project);
+        var original = CommandKeyMapping.Table.Values.ToDictionary(
+            routedCommand => routedCommand, routedCommand => routedCommand.Gestures.ToArray());
+        var directory = Directory.CreateTempSubdirectory("HexIDE-submenu-keymap-");
+        try
+        {
+            var keymaps = new KeymapService(directory.FullName);
+            keymaps.SaveOverrides(new Dictionary<string, string> { [commandName] = gesture });
+            keymaps.Apply("Default");
+            setup.EditorService.EditCode(module);
+            Dispatcher.UIThread.RunJobs();
+            var editor = view.GetVisualDescendants().OfType<CodeEditorView>().Single()
+                .FindControl<HexIDE.Controls.TextEditing.TextEditor>("TextEditor")!;
+            editor.Text = "some code";
+            editor.CaretOffset = 0;
+            editor.TextArea.Focus().Should().BeTrue();
+
+            window.KeyPress(key, modifiers, physicalKey, null);
+            window.KeyRelease(key, modifiers, physicalKey, null);
+            Dispatcher.UIThread.RunJobs();
+
+            editor.Text.Should().Be(expectedText);
+            editor.SelectedText.Should().Be(expectedSelection);
+        }
+        finally
+        {
+            foreach (var (command, gestures) in original)
+            {
+                command.Gestures.Clear();
+                foreach (var saved in gestures) command.Gestures.Add(saved);
+            }
+            directory.Delete(recursive: true);
+            setup.ProjectManager.UnloadAllProjects();
+            window.Close();
             view.DataContext = null;
         }
     }

@@ -110,7 +110,8 @@ public sealed class KeymapServiceTests : IDisposable
         localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} now opens {1}.");
         localization.GetString(CommandDisplayNames.Keys[replacement]).Returns(label);
         var settingsPath = Path.Combine(_directory, "settings.json");
-        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
+        var shell = new MainView();
+        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization, shell);
         status.Received(1).SetTemporaryMessage($"Shortcut {gesture} now opens {label}.", Arg.Any<TimeSpan>());
         log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal)
             && message.Contains(retired, StringComparison.Ordinal) && message.Contains(replacement, StringComparison.Ordinal)
@@ -119,7 +120,7 @@ public sealed class KeymapServiceTests : IDisposable
         status.ClearReceivedCalls();
         var reopened = new KeymapService(_directory);
         reopened.Apply("Default");
-        reopened.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
+        reopened.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization, shell);
         CommandKeyMapping.Table[replacement].Gestures.Should().Equal(gesture);
         status.DidNotReceiveWithAnyArgs().SetTemporaryMessage(default!, default);
         log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal));
@@ -153,7 +154,7 @@ public sealed class KeymapServiceTests : IDisposable
         status.When(s => s.SetTemporaryMessage(packNotice, Arg.Any<TimeSpan>())).Do(_ => shown.SetResult());
 
         service.Apply("Custom");
-        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, MigrationLocalization());
+        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, MigrationLocalization(), new MainView());
 
         ApplicationCommands.OpenStartOnceWithCommand.Gestures.Should().Equal(KeyGesture.Parse("Alt+F8"));
         new SettingsService(settingsPath).HasKeymapMigrationNotice("RunWithVb6Command:Shift+F12").Should().BeFalse();
@@ -211,7 +212,7 @@ public sealed class KeymapServiceTests : IDisposable
         status.When(s => s.SetTemporaryMessage(second, Arg.Any<TimeSpan>())).Do(_ => recordedBeforeDisplay.SetResult(
             new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12")));
         var service = new KeymapService(_directory);
-        service.ReportMigrationNoticesTo(settings, status, MigrationLocalization());
+        service.ReportMigrationNoticesTo(settings, status, MigrationLocalization(), new MainView());
         service.Apply("Default");
 
         status.Received(1).SetTemporaryMessage(first, Arg.Any<TimeSpan>());

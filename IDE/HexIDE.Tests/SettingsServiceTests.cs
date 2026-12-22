@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using HexIDE.IDE;
+using HexIDE.Tests.Sidecar;
 
 namespace HexIDE.Tests;
 
@@ -84,6 +85,24 @@ public class SettingsServiceTests : IDisposable
         var reloaded = CreateSut();
         reloaded.HasKeymapMigrationNotice(run).Should().BeTrue("the second IDE must preserve the first IDE's notice");
         reloaded.HasKeymapMigrationNotice(make).Should().BeTrue();
+    }
+
+    [Fact]
+    public void MalformedMigrationNoticePreservesOtherSettings()
+    {
+        File.WriteAllText(SettingsPath,
+            """{"activeLanguage":"de","activeKeymap":"VB6","tabWidth":7,"keymapMigrationNotices":["RunWithVb6Command:Alt+F8",1]}""");
+        using var log = new CapturedLog();
+
+        var settings = CreateSut();
+
+        settings.ActiveLanguage.Should().Be("de");
+        settings.ActiveKeymap.Should().Be("VB6");
+        settings.TabWidth.Should().Be(7);
+        settings.HasKeymapMigrationNotice("RunWithVb6Command:Alt+F8").Should().BeTrue();
+        settings.HasKeymapMigrationNotice("1").Should().BeFalse();
+        log.Messages.Should().ContainSingle(message => message.Contains("Ignoring invalid keymap migration notice",
+            StringComparison.Ordinal));
     }
 
     [Fact]
