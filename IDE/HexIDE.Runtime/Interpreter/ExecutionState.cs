@@ -106,6 +106,12 @@ public class ExecutionState
     internal void MarkSpecificReadView(int location) => specificReadLocations.Add(location);
     internal bool HasSpecificReadView(int location) => specificReadLocations.Contains(location);
 
+    // A slot can carry a member-read view independently of its storage rules (#7539).
+    private Dictionary<int, string>? receiverReadViews;
+    internal void SetReceiverReadView(int location, string view) =>
+        (receiverReadViews ??= new())[location] = view;
+    internal string? ReceiverReadViewOf(int location) => receiverReadViews?.GetValueOrDefault(location);
+
     /// <summary>Mark a slot as never-writable. Used for Enum members, which VB6 treats as constants.</summary>
     public void MarkReadOnly(int location) => readOnlyLocations.Add(location);
 
@@ -273,6 +279,7 @@ public class ExecutionState
         fixedStringWidths.Remove(location);
         declaredClasses.Remove(location);
         specificReadLocations.Remove(location);
+        receiverReadViews?.Remove(location);
         variantLocations.Remove(location);
         declaredArrayLocations.Remove(location);
         fixedArrayLocations.Remove(location);

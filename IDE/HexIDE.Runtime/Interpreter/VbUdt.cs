@@ -113,6 +113,8 @@ public sealed class VbUdt
                 value = value.ViewedAs(declaredClass);
             }
         }
+        else if (autoNewFields.TryGetValue(field, out autoNew))
+            value = value.AsVariantSubtype().ViewedAs(autoNew.ClassName);
         return true;
     }
 

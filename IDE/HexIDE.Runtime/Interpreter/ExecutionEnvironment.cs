@@ -84,6 +84,13 @@ public class ExecutionEnvironment
     /// </summary>
     public HashSet<string> ObjectParameters { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    private Dictionary<string, string>? byRefReceiverViews;
+
+    internal void SetByRefReceiverView(string parameter, string view) =>
+        (byRefReceiverViews ??= new(StringComparer.OrdinalIgnoreCase))[parameter] = view;
+
+    internal string? ByRefReceiverView(string name) => byRefReceiverViews?.GetValueOrDefault(name);
+
     // Per activation, never cloned: a Function's own name still resolves to a recursive call (#741).
     internal string? ReturnName { get; set; }
 

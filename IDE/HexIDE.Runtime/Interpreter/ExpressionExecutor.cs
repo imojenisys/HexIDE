@@ -2002,6 +2002,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         && (procedure.ReturnsVariant || procedure.ReturnsObject
             || interpreter.ProjectClassFor(procedure.ReturnUdtTypeName ?? "") is not null);
 
+    // An object array indexed straight from a Function result supplies a Variant element (#7539, D19).
+    private static Vb6Value AsDirectFunctionIndex(ProcedureInfo procedure, Vb6Value result) =>
+        procedure.Declaration is VB6Parser.FunctionStmtContext && result.Value is VBArray { ObjectElementView: not null }
+            ? result.AsVariant() : result;
+
     // The call or element of `name(first group)`, with no later index groups: EvaluateProcedureOrArrayCall's single group.
     internal async Task<object?> EvaluateCallOrElement(VB6Parser.ICS_S_ProcedureOrArrayCallContext procOrArrayCall,
         VB6Parser.ArgsCallContext? argsCtx, Func<Task>? beforeLast = null)
@@ -2188,11 +2193,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 var index = await EvaluateCallArgs(argsCtx, beforeLast);
                 var whole = await interpreter.RunNamed(owner, procedure, [], env, stmtFrames)
                     ?? throw new VBSubOrFunctionNotDefinedException(name);
-                return await IndexResult(whole, index, procOrArrayCall);
+                return await IndexResult(AsDirectFunctionIndex(procedure, whole), index, procOrArrayCall);
             }
             var callArgs = await ResolveCallArgs(argsCtx, beforeLast);
             if (await interpreter.RunNamed(owner, procedure, callArgs, env, stmtFrames) is { } fnResult)
-                return fnResult;
+                return beforeLast is not null ? AsDirectFunctionIndex(procedure, fnResult) : fnResult;
             throw new VBSubOrFunctionNotDefinedException(name); // a Sub used where a value is required
         }
         if (!dollar && interpreter.GlobalMember(name) is { } global)
@@ -2305,9 +2310,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         RequireMemberReceiver(variable, ctx);
         // VB6 crashed on this read (measured 2026-12-21, #7539). HexIDE raises 438.
-        if (variable.Value is not (null or Control or VbObject { ClassDef.HostedControl: true })
+        if (variable.ReadFromObjectArray && variable.Value is not (null or Control or VbObject { ClassDef.HostedControl: true })
             && !IsLateBoundMemberRead(variable) && variable.DeclaredAs is { } declaredClass
-            && (ControlObjectType.IsIntrinsic(declaredClass) || interpreter.ControlClassFor(declaredClass) is not null))
+            && ControlObjectType.IsControlClass(declaredClass))
             throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         // #6815: .Item(i) and (i) pick the same control (VB6 SP6 native and p-code).
         if (variable.Value is ControlArrayGroup group && beforeLast is null
@@ -2396,11 +2401,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     var index = await EvaluateCallArgs(MemberArgs(member), beforeLast);
                     var whole = await interpreter.RunProcedure(vobj.ClassDef, method, [], vobj.InstanceEnv, variable, stmtFrames)
                         ?? throw new VBSubOrFunctionNotDefinedException(memberName);
-                    return await IndexResult(whole, index, ctx);
+                    return await IndexResult(AsDirectFunctionIndex(method, whole), index, ctx);
                 }
                 var callArgs = await ResolveCallArgs(MemberArgs(member), beforeLast);
-                return await interpreter.RunProcedure(vobj.ClassDef, method, callArgs, vobj.InstanceEnv, variable, stmtFrames)
+                var result = await interpreter.RunProcedure(vobj.ClassDef, method, callArgs, vobj.InstanceEnv, variable, stmtFrames)
                     ?? throw new VBSubOrFunctionNotDefinedException(memberName);   // a Sub used as a value
+                return beforeLast is not null ? AsDirectFunctionIndex(method, result) : result;
             }
             // A read (`= x.P`) dispatches the Property Get accessor (Function-like: returns via its name).
             if (vobj.ClassDef.PrePass.Properties.TryGetValue(memberName, out var prop) && prop.Get is { } getter)
@@ -2736,12 +2742,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         holder.HeldAsVariant || array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? element.AsVariant()
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
         : array.DeclaredControlView == "Form" ? element.ViewedAs("Form")
-        : array.DeclaredControlView is { } controlClass ? element.AsVariantSubtype().ViewedAs(controlClass)
+        : array.DeclaredControlView is { } controlClass ? element.ViewedFromObjectArray(controlClass)
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is null ? element.ViewedAs("Object")
         : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase)
             || string.Equals(array.DeclaredClass, "VB.Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot("Control")
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is { } declaredClass
-            ? element.AsVariantSubtype().ViewedAs(declaredClass)
+            ? element.ViewedFromObjectArray(declaredClass)
         : element;
 
     // Read a UDT field chain (`e.City`, `e.Address.City`) — navigate owned bags, returning the final field's

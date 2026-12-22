@@ -1312,8 +1312,9 @@ public class PropertyAssignmentTests
         public void LogError(string error) => throw new InvalidOperationException(error);
     }
 
-    private static async Task<List<string>> RunBindingProbe(
-        string body, bool inForm = false, bool withClass = false, string declarations = "", string procedures = "")
+    internal static async Task<List<string>> RunBindingProbe(
+        string body, bool inForm = false, bool withClass = false, string declarations = "", string procedures = "",
+        string formCode = "", string? class2Code = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = !inForm };
         var formText = Form.ReplaceLineEndings("\n").Replace("   Begin VB.Label Label1", """
@@ -1325,7 +1326,7 @@ public class PropertyAssignmentTests
                End
                Begin VB.Label Label1
             """.ReplaceLineEndings("\n"));
-        formText += inForm ? $"\nPrivate Sub Form_Load()\n{body}\nEnd Sub\n" : "\n";
+        formText += inForm ? $"\nPrivate Sub Form_Load()\n{body}\nEnd Sub\n" : $"\n{formCode}\n";
         var form = new FormDeserializer().Deserialize(project, formText.ReplaceLineEndings("\r\n"), new BindingProbeErrorSink())!;
         project.AddForm(form);
         if (!inForm)
@@ -1349,6 +1350,12 @@ public class PropertyAssignmentTests
         {
             var cls = new ModuleDefinition(project, "Class1", ModuleKind.ClassModule);
             cls.UpdateCode("Public N As Integer\r\nPublic Property Get P() As Integer\r\nP = 5\r\nEnd Property\r\n");
+            project.AddModule(cls);
+        }
+        if (class2Code is not null)
+        {
+            var cls = new ModuleDefinition(project, "Class2", ModuleKind.ClassModule);
+            cls.UpdateCode(class2Code.ReplaceLineEndings("\r\n"));
             project.AddModule(cls);
         }
 

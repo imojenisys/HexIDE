@@ -861,9 +861,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal Vb6Value CopyDeclaredArrayForStore(Vb6Value v) => v.Value is VBArray array
         ? v.WithArray(array.CopyForLet(element => CopyElement(element, 1))) : CopyForStore(v);
 
-    internal Vb6Value CopyObjectArrayForStore(VBArray source, VBArray destination) =>
-        Vb6Value.NewArray(source.CopyForLet(element => element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
-            destination.ElementType));
+    internal Vb6Value CopyObjectArrayForStore(VBArray source, VBArray destination)
+    {
+        var copy = source.CopyForLet(element => element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
+            destination.ElementType);
+        copy.DeclaredClass = destination.DeclaredClass;
+        copy.DeclaredControlView = destination.DeclaredControlView;
+        return Vb6Value.NewArray(copy);
+    }
 
     private Vb6Value CopyForStore(Vb6Value v, int depth) => v.Value switch
     {
@@ -2574,6 +2579,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     checkedArrayReturn = seed.Type;
                 ExecutionContext.AllocVariable(callee, proc.Name, seed,
                     proc.ReturnUdtTypeName is null && VbNumeric.IsDeclarableScalar(proc.ReturnType) ? proc.ReturnType : null);
+                if (!proc.ReturnType.IsArray)
+                    ExecutionContext.SetReceiverReadView(callee, proc.Name, DeclaredReceiverView(proc.ReturnUdtTypeName));
                 hasReturnSlot = true;
             }
             if (proc.Body != null || proc.Declaration != null)
@@ -3039,8 +3046,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         _ => null,
     };
 
-    private string? DeclaredReceiverView(string name)
+    internal string? DeclaredReceiverView(string? name)
     {
+        if (name is null)
+            return null;
         if (Modules.TryGet(name, out var module) && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
             return module.Name;
         var intrinsicName = name.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
@@ -3086,6 +3095,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 callee.VariantParameters.Add(p.Name);
             if (p.DeclaredObject)
                 callee.ObjectParameters.Add(p.Name);
+            // A shared ByRef slot keeps the caller's storage rules. A Control or Form parameter reads
+            // through its own declaration (#7539, D38 and D39).
+            if (p.ByRef && !p.IsArray && GenericReceiverView(p.TypeName) is { } receiverView)
+                callee.SetByRefReceiverView(p.Name, receiverView);
 
             // A blank slot at this position (`Foo 1, , 3`) occupies it only so the arguments after it bind
             // correctly. It is NOT a value: fall through to the Optional branch so the parameter takes its
@@ -3221,6 +3234,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 if (DeclaredSlotType(p) is { } declaredSlot)
                     value = VbNumeric.CoerceOnStore(value, declaredSlot, proc.Body as Antlr4.Runtime.ParserRuleContext);
                 ExecutionContext.AllocVariable(callee, p.Name, value, DeclaredSlotType(p));
+                if (!p.IsArray)
+                    ExecutionContext.SetReceiverReadView(callee, p.Name, DeclaredReceiverView(p.TypeName));
                 MarkParameterSlot(p, callee);
             }
             else

@@ -137,6 +137,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     // A Function declared As Control supplies its own read view (#7539).
     internal readonly bool ReadFromControlSlot;
     internal readonly bool HasSpecificReadView;
+    internal readonly bool ReadFromObjectArray;
 
     /// <summary>This value with a fixed type — a declared variable's value, or a literal.</summary>
     public Vb6Value AsFixedType() => new Vb6Value(Type, Value, true, DeclaredAs, stringBuffer: StringBuffer);
@@ -176,13 +177,17 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     internal Vb6Value WithSpecificReadView() =>
         new(Type, Value, HasFixedType, DeclaredAs, HeldAsVariant, StringBuffer, ReadFromControlSlot, hasSpecificReadView: true);
 
+    internal Vb6Value ViewedFromObjectArray(string declaredClass) =>
+        new(Type, Value, false, declaredClass, readFromObjectArray: true);
+
     /// <summary>This value with <paramref name="array"/> in place of the array it holds, keeping its type and flags.</summary>
     internal Vb6Value WithArray(VBArray array) => new Vb6Value(Type, array, HasFixedType, DeclaredAs, HeldAsVariant);
 
     internal static Vb6Value NewArray(VBArray array) => new(new ValueType(array.ElementType!, true), array);
 
     private Vb6Value(ValueType type, object? value, bool hasFixedType = false, string? declaredAs = null, bool heldAsVariant = false,
-        object? stringBuffer = null, bool readFromControlSlot = false, bool hasSpecificReadView = false)
+        object? stringBuffer = null, bool readFromControlSlot = false, bool hasSpecificReadView = false,
+        bool readFromObjectArray = false)
     {
         Type = type;
         payload = stringBuffer ?? value;
@@ -191,6 +196,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         HeldAsVariant = heldAsVariant && !hasFixedType;
         ReadFromControlSlot = readFromControlSlot;
         HasSpecificReadView = hasSpecificReadView;
+        ReadFromObjectArray = readFromObjectArray;
     }
 
     public Vb6Value(int value)
