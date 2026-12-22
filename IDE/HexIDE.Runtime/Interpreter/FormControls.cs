@@ -77,7 +77,7 @@ public sealed class FormControls : ICSharpAsyncProxy
             return Named(name);
         var position = Convert.ToInt32(VB6BuiltIns.NarrowNum(index, Vb6Value.ValueType.Integer).Value);
         return position >= 0 && position < controls.Count
-            ? new Vb6Value(controls[position])
+            ? ItemReference(controls[position])
             : throw new VBRunTimeException(VBStandardError.SubscriptOutOfRange);
     }
 
@@ -89,9 +89,13 @@ public sealed class FormControls : ICSharpAsyncProxy
             return new Vb6Value(array);
         foreach (var control in controls)
             if (string.Equals(VBProps.GetName(control), name, StringComparison.OrdinalIgnoreCase))
-                return new Vb6Value(control);
+                return ItemReference(control);
         throw new VBRunTimeException(VBStandardError.ControlNotFound(name));
     }
+
+    // The Timer reached through Controls.Item takes the late-bound Parent Let path (#7568).
+    private static Vb6Value ItemReference(Control control) =>
+        new Vb6Value(control).ViewedAs(control is VBTimer ? "Control" : null);
 
     /// <summary>
     /// Where a For Each over it has got to: the controls it held when the loop began, and how far through them it is. A

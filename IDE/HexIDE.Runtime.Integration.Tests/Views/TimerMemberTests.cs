@@ -274,10 +274,188 @@ public class TimerMemberTests
         }
     }
 
-    private static async Task<List<string>> RunFromMain(string body)
+    // The Container row in docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md (#801).
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("ControlContainer = -1")]
+    public void Set_cannot_move_a_Timer_into_a_UserControl(string settings)
+    {
+        using var run = new UserControlKeyTests.Run(settings,
+            blocks: UserControlKeyTests.Block("P.Dial", "uc1", 1)
+                + "Begin VB.Timer Timer1\nEnabled = 0\nEnd\n",
+            formCode: """
+                Private Sub Probe()
+                  Dim o As Object, p As Object
+                  Set o = Timer1
+                  On Error Resume Next
+                  Set o.Container = uc1
+                  Debug.Print Err.Number
+                  On Error GoTo 0
+                  Set p = o.Parent
+                  Debug.Print p Is Me
+                End Sub
+                """);
+        var timer = run.Named("Timer1");
+        var owner = timer.Parent;
+        owner.Should().NotBeNull();
+
+        run.Context.ExecuteSub("Probe");
+
+        run.Lib.Printed.Select(v => v.Value).Should().Equal(438L, true);
+        timer.Parent.Should().BeSameAs(owner);
+    }
+
+    // The Timer row in docs/vb6-fidelity-oracle/a-control-where-a-value-is-wanted-is-its-default-member.md (#790).
+    [AvaloniaFact]
+    public async Task CallByName_reads_the_Timers_Boolean_default()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, """
+            Timer1.Enabled = True
+            Debug.Print CallByName(Timer1, "_Default", VbGet)
+            Debug.Print TypeName(CallByName(Timer1, "_Default", VbGet))
+            Timer1.Enabled = False
+            Debug.Print CallByName(Timer1, "_Default", VbGet)
+            """);
+        printed.Select(v => v.Value).Should().Equal(true, "Boolean", false);
+    }
+
+    // The Parent Let row in docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md (#7568).
+    [AvaloniaTheory]
+    [InlineData("Form1.Controls(\"Timer1\")")]
+    [InlineData("timers(0)")]
+    public async Task Late_bound_Parent_Let_raises_13_and_keeps_the_form(string target)
+    {
+        var printed = await RunFromMain($"""
+            Dim timers(0) As Object, p As Object
+            Set timers(0) = Form1.Timer1
+            On Error Resume Next
+            {target}.Parent = Form2
+            Debug.Print CStr(Err.Number)
+            On Error GoTo 0
+            Set p = {target}.Parent
+            Debug.Print p Is Form1
+            """);
+        printed.Should().Equal("load", "13", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Timer1")]
+    [InlineData("Form1.Timer1")]
+    [InlineData("Form1.Timer2(0)")]
+    public async Task Early_bound_Parent_Let_of_a_form_refuses_pending_measurement(string target)
+    {
+        var act = () => RunFromMain("Form1.Probe", $"""
+            Public Sub Probe()
+              {target}.Parent = Form2
+            End Sub
+            """);
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7704*");
+    }
+
+    // A removed control's property reads and writes are 735 (docs/vb6-fidelity-oracle/controls-add-and-controls-remove.md).
+    [AvaloniaTheory]
+    [InlineData("Timer", "Parent")]
+    [InlineData("HScrollBar", "BackColor")]
+    public async Task Removed_controls_refuse_Set_with_735(string control, string member)
+    {
+        var printed = await RunFromMain($"""
+            Dim o As Object
+            Set o = Form1.Controls.Add("VB.{control}", "AddedControl")
+            Form1.Controls.Remove "AddedControl"
+            On Error Resume Next
+            Set o.{member} = Nothing
+            Debug.Print CStr(Err.Number)
+            """);
+        printed.Should().Equal("load", "735");
+    }
+
+    // The TabIndex and ToolTipText rows in docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md (#801).
+    [AvaloniaTheory]
+    [InlineData("Variant", "TabIndex")]
+    [InlineData("Variant", "ToolTipText")]
+    [InlineData("Control", "TabIndex")]
+    [InlineData("Control", "ToolTipText")]
+    public async Task Late_bound_extender_reads_raise_trappable_438(string declaration, string member)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim o As {declaration}, v As Variant
+            Set o = Timer1
+            On Error Resume Next
+            v = o.{member}
+            Debug.Print Err.Number
+            """);
+        printed.Single().Value.Should().Be(438);
+    }
+
+    // The colour rows in docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md (#7568).
+    [AvaloniaTheory]
+    [InlineData("HScroll1", "v = HScroll1.BackColor()")]
+    [InlineData("VScroll1", "v = VScroll1.ForeColor()")]
+    [InlineData("HScroll1", "Set HScroll1.BackColor = Nothing")]
+    [InlineData("VScroll1", "Set VScroll1.BackColor = Nothing")]
+    [InlineData("HScroll1", "Set o.ForeColor = Nothing")]
+    [InlineData("VScroll1", "Set o.ForeColor = Nothing")]
+    public async Task Scroll_bar_colours_refuse_parenthesized_reads_and_Set(string bar, string access)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim o As Object, v As Variant
+            Set o = {bar}
+            On Error Resume Next
+            {access}
+            Debug.Print Err.Number
+            """);
+        printed.Single().Value.Should().Be(438);
+    }
+
+    // Listed as hidden in docs/vb6-fidelity-oracle/a-controls-name-and-index-at-run-time.md. Calls are unmeasured (#7704).
+    [AvaloniaTheory]
+    [InlineData("o.AddItem \"x\"")]
+    [InlineData("o.RemoveItem 0")]
+    [InlineData("o.Clear")]
+    [InlineData("CallByName o, \"AddItem\", VbMethod, \"x\"")]
+    [InlineData("CallByName o, \"RemoveItem\", VbMethod, 0")]
+    [InlineData("CallByName o, \"Clear\", VbMethod")]
+    [InlineData("v = o.Clear()")]
+    public async Task Hidden_Timer_methods_refuse_pending_measurement(string call)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var act = () => ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim o As Object, v As Variant
+            Set o = Timer1
+            On Error Resume Next
+            {call}
+            """);
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7704*");
+    }
+
+    [AvaloniaFact]
+    public async Task A_Timer_without_a_runtime_form_refuses_Parent()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var act = () => ContainerRuntimeHarness.Run(ctx, env, "Dim p As Object\nSet p = Timer1.Parent");
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7704*");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Enabled")]
+    [InlineData("Index")]
+    [InlineData("Interval")]
+    [InlineData("Name")]
+    [InlineData("Tag")]
+    public async Task Set_on_a_scalar_Timer_property_refuses_pending_measurement(string member)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var act = () => ContainerRuntimeHarness.Run(ctx, env, $"Set Timer1.{member} = Nothing");
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7704*");
+    }
+
+    private static async Task<List<string>> RunFromMain(string body, string formCode = "")
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
-        var form = Form + "\nPrivate Sub Form_Load()\nDebug.Print \"load\"\nEnd Sub\n";
+        var form = Form + "\nPrivate Sub Form_Load()\nDebug.Print \"load\"\nEnd Sub\n" + formCode;
         project.AddForm(new FormDeserializer().Deserialize(project, form.ReplaceLineEndings("\r\n"),
             Substitute.For<IDeserializeErrorSink>())!);
         project.AddForm(new FormDeserializer().Deserialize(project, """

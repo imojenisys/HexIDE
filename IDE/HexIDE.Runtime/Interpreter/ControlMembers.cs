@@ -54,11 +54,11 @@ internal static class ControlMembers
 
     // A late-bound default reads as a Variant (#5504, SP6 native and p-code).
     private static Vb6Value WrapLateBoundDefault(Vb6Value value, Vb6Value result) =>
-        IsLateBoundListReference(value) ? result.AsVariant() : result;
+        IsLateBoundControlReference(value) ? result.AsVariant() : result;
 
     // Measured late-bound list receivers, including Collection items and function results (#5135).
     // VB.Control declarations also reach dispatch with the bare Control view.
-    private static bool IsLateBoundListReference(Vb6Value variable) =>
+    internal static bool IsLateBoundControlReference(Vb6Value variable) =>
         variable.HeldAsVariant
             || string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)
             || string.Equals(variable.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
@@ -107,7 +107,7 @@ internal static class ControlMembers
             if (item || itemData && !fileSystemList)
             {
                 var indexes = await Arguments();
-                if (IsLateBoundListReference(variable) && indexes.Count == 0)
+                if (IsLateBoundControlReference(variable) && indexes.Count == 0)
                 {
                     VBProps.RefuseIfRemoved(listControl);
                     throw new VBRunTimeException(VBStandardError.NeedPropertyArrayIndex);
@@ -176,9 +176,15 @@ internal static class ControlMembers
         if (control is VBShape or VBLine && memberIdentifier.Equals("MousePointer", StringComparison.OrdinalIgnoreCase))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
 
-        if (control is VBTimer && TimerMembers.TryGet(control, memberIdentifier, out var timerValue,
-                throughObject: string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)))
-            return timerValue;
+        if (control is VBTimer)
+        {
+            TimerMembers.RefuseHiddenMethod(memberName);
+            if (TimerMembers.TryGet(control, memberIdentifier, out var timerValue,
+                    throughObject: IsLateBoundControlReference(variable)))
+                return timerValue;
+        }
+        if (AvaloniaInteroperability.IsScrollBarColour(control, memberName))
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
 
         AvaloniaInterop.UserControlMembers.Check(variable, memberIdentifier, reading: true);
         if (AvaloniaInterop.UserControlMembers.TryGet(control, memberIdentifier, out var userControlValue))
@@ -226,7 +232,7 @@ internal static class ControlMembers
         if (TextBoxMembers.TryGet(control, memberIdentifier, out var textBoxMember))
             return textBoxMember;
         // A list's ListCount (#821), and a ListBox's SelCount and Text (#1395).
-        if (ListMembers.TryGet(control, memberIdentifier, out var listMember, IsLateBoundListReference(variable)))
+        if (ListMembers.TryGet(control, memberIdentifier, out var listMember, IsLateBoundControlReference(variable)))
             return listMember;
         if (ContainerMembers.TryGet(control, memberIdentifier, out var containerMember))
             return containerMember;
@@ -264,12 +270,12 @@ internal static class ControlMembers
         {
             if (memberIdentifier.Equals("ItemData", StringComparison.OrdinalIgnoreCase))
             {
-                ListMembers.WriteItemData(control, args, value, IsLateBoundListReference(variable));
+                ListMembers.WriteItemData(control, args, value, IsLateBoundControlReference(variable));
                 return true;
             }
             if (memberIdentifier.Equals("List", StringComparison.OrdinalIgnoreCase))
             {
-                ListMembers.WriteItem(control, args, value, IsLateBoundListReference(variable));
+                ListMembers.WriteItem(control, args, value, IsLateBoundControlReference(variable));
                 return true;
             }
             if (control is VBListBox list && memberIdentifier.Equals("Selected", StringComparison.OrdinalIgnoreCase))
@@ -324,7 +330,7 @@ internal static class ControlMembers
         if (TextBoxMembers.TrySet(control, memberIdentifier, value))
             return true;
         // A list's ListCount, which is read-only (#821), and a ListBox's Text (#1395).
-        if (ListMembers.TrySet(control, memberIdentifier, value, IsLateBoundListReference(variable)))
+        if (ListMembers.TrySet(control, memberIdentifier, value, IsLateBoundControlReference(variable)))
             return true;
         // Any control's Name and Index, which are read-only at run time (#1431).
         if (IdentityMembers.TrySet(control, memberIdentifier))

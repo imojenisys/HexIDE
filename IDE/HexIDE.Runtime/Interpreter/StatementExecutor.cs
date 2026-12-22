@@ -3057,12 +3057,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (await IsFormIconLet(context.implicitCallStmt_InStmt()))
             return value;
 
-        // A form reference in a Let into Timer.Parent raises 13 (#7568).
-        if (value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } parentForm
-            && !parentForm.ClassDef.PrePass.DeclaresDefaultMember
-            && IsTimerParentLet(context.implicitCallStmt_InStmt()))
-            return value;
-
         // SSTab picture puts accept the object through Let too (#3426 / #4297).
         if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } pictureCall
             && pictureCall.iCS_S_VariableOrProcedureCall() is { } pictureLead
@@ -3151,19 +3145,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (value.Value is VBSlider sliderValue)
             return new Vb6Value(sliderValue.Value);
         return value;
-    }
-
-    private bool IsTimerParentLet(VB6Parser.ImplicitCallStmt_InStmtContext target)
-    {
-        if (target.iCS_S_MembersCall() is not { } call || call.dictionaryCallStmt() is not null
-            || call.iCS_S_MemberCall() is not [var member] || MemberHasArgs(member)
-            || !TimerMembers.IsParent(UdtFieldName(member)))
-            return false;
-        if (call.iCS_S_VariableOrProcedureCall() is { } lead)
-            return interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.GetText(), out var receiver)
-                && receiver.Value is VBTimer;
-        return call.iCS_S_ProcedureOrArrayCall() is null && call.iCS_S_DictionaryCall() is null
-            && withTargets.TryPeek(out var withReceiver) && withReceiver.Value is VBTimer;
     }
 
     private bool IsMeasuredTemporaryOrApp(VB6Parser.ValueStmtContext rhs, Vb6Value value)
@@ -3499,11 +3480,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 return default;
         }
         // A fresh object field is the Let target, before the right-hand object's default is read (E7, #3924).
-        if (IsNothingObjectField(context.implicitCallStmt_InStmt()))
-            throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
-        value = await LetValue(context, IntoArray(context), value);
-
         var target = context.implicitCallStmt_InStmt();
+        if (IsNothingObjectField(target))
+            throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
+
+        // A form reference in a Let into Timer.Parent raises 13 (#7568).
+        var formParentLet = context.PLUS_EQ() is null && context.MINUS_EQ() is null
+            && value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } parentForm
+            && !parentForm.ClassDef.PrePass.DeclaresDefaultMember
+            && target.iCS_S_MembersCall() is { } parentCall && parentCall.dictionaryCallStmt() is null
+            && parentCall.iCS_S_MemberCall() is [.., var parentMember] && !MemberHasArgs(parentMember)
+            && TimerMembers.IsParent(UdtFieldName(parentMember));
+        if (!formParentLet)
+            value = await LetValue(context, IntoArray(context), value);
+
         if ((target.iCS_S_DictionaryCall()?.dictionaryCallStmt()
              ?? target.iCS_S_VariableOrProcedureCall()?.dictionaryCallStmt()
              ?? target.iCS_S_ProcedureOrArrayCall()?.dictionaryCallStmt())?.argsCall() is not null)
@@ -3639,7 +3629,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 && enumMembers.ContainsKey(PrePass.EnumMemberName(ExpressionExecutor.MemberName(enumTail[0]))))
                 throw new VBCompileErrorException("Assignment to constant not permitted");
 
-            if (await TryStoreModuleMember(membersCall, value, false, context))
+            if (!formParentLet && await TryStoreModuleMember(membersCall, value, false, context))
                 return default;
 
             // A leading dot (`.Member = value`) has no leading part — resolve against the innermost With target.
@@ -3710,15 +3700,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 variable = WithTargetOrError(context);
             }
 
-            // UDT field assignment (`e.City = x`, nested `e.Address.City = x`) — navigate to the innermost owned
-            // bag and set the field in place (the slot holds the same VbUdt reference, so the write persists).
-            // The owned bag is shared with its slot; a returned UDT instead owns a disposable copy.
-            if (variable.Value is VbUdt && members.Length == 1)
-            {
-                await SetUdtField(variable, members, value, context);
-                return default;
-            }
-
             // A chain of objects, `Form2.Text1.Text = x` or `obj.Child.Name = x`: every member but the last is read as an
             // expression reads it, which loads Form2 as a read of its control does, and the last is the one assigned
             // (#822). A returned UDT is a copy: its field store is discarded (#173).
@@ -3732,11 +3713,27 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 variable = await expressionExecutor.ResolveMemberChain(variable, members[..^1], 0, context);
                 members = members[^1..];
-                if (variable.Value is VbUdt)
+            }
+
+            if (formParentLet)
+            {
+                if (variable.Value is VBTimer timer)
                 {
-                    await SetUdtField(variable, members, value, context);
-                    return default;
+                    VBProps.RefuseIfRemoved(timer);
+                    if (!ControlMembers.IsLateBoundControlReference(variable))
+                        throw new NotImplementedException("An early-bound Let of a form into a Timer's Parent is not implemented (#7704)");
+                    throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
                 }
+                value = await LetValue(context, evaluated: value);
+            }
+
+            // UDT field assignment (`e.City = x`, nested `e.Address.City = x`) — navigate to the innermost owned
+            // bag and set the field in place (the slot holds the same VbUdt reference, so the write persists).
+            // The owned bag is shared with its slot; a returned UDT instead owns a disposable copy.
+            if (variable.Value is VbUdt)
+            {
+                await SetUdtField(variable, members, value, context);
+                return default;
             }
 
             ExpressionExecutor.RequireMemberReceiver(variable, context);
@@ -5291,7 +5288,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         AvaloniaInteroperability.TrySet(setControl, VBProperties.PictureProperty, value, byReference: true);
                         return ControlFlow.Nothing;
                     }
-                    if (UserControlContainers.TrySet(setControl, member, value))
+                    if (setControl is not VBTimer && UserControlContainers.TrySet(setControl, member, value))
                         return ControlFlow.Nothing;
                 }
             }
@@ -5343,15 +5340,19 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             else if (setLead && chainMembers.Length > 1)
                 target = await expressionExecutor.ResolveMemberChain(target, chainMembers[..^1], 0, context);
-            if (setLead && target.Value is VBTimer)
+            if (setLead && target.Value is VBTimer timer)
             {
+                VBProps.RefuseIfRemoved(timer);
                 var member = UdtFieldName(chainMembers[^1]);
                 TimerMembers.CheckWrite(member, byReference: true);
-                throw new NotImplementedException($"Set on a Timer's {member} is not measured (#7568)");
+                throw new NotImplementedException($"Set on a Timer's {member} is not measured (#7704)");
             }
             if (setLead && target.Value is VBScrollBar scrollBar
                 && AvaloniaInteroperability.IsScrollBarColour(scrollBar, UdtFieldName(chainMembers[^1])))
+            {
+                VBProps.RefuseIfRemoved(scrollBar);
                 throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            }
             if (setLead && target.Value is (VbPrinter or VbPrinter.PrinterFont) && target.Value is ICSharpPropertyBag printerBag
                 && printerBag.TrySetProperty(UdtFieldName(chainMembers[^1]), value))
                 return default;

@@ -1860,16 +1860,26 @@ Parent SHALL return the owning form. Left and Top SHALL raise 393 on reads and 3
 absent members SHALL raise trappable 438 when executed, including early-bound accesses translated to runtime,
 except early-bound TabIndex and ToolTipText reads SHALL retain the missing-member compile error (#801 review).
 
-TabIndex and ToolTipText reads through Object references SHALL raise trappable 438, as measured in
-[the Timer oracle](../../../docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md) (#3431).
+TabIndex and ToolTipText reads through Object, Variant or Control references SHALL raise trappable 438.
+[The Timer oracle](../../../docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md) records the Object route (#3431).
 
-Timer method calls and members outside the runtime table SHALL raise trappable 438, subject to the
-position and extender rules above. `Set` on Timer.Parent SHALL raise 383 and `Let` SHALL raise 13,
-leaving Parent unchanged. A reference to `Form1.Timer1.Parent` SHALL load the default form when needed
-and return that same form. HScrollBar and VScrollBar BackColor and ForeColor reads and writes SHALL
-raise trappable 438, including through `CallByName`. These results were measured on VB6 SP6 as native
-code and p-code in [#7568](https://github.com/hexide-io/HexIDE/issues/7568) and recorded in
-[oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682).
+Timer calls to `Refresh`, `ZOrder`, `SetFocus`, `Drag`, `ShowWhatsThis` and `OLEDrag`, including
+`CallByName` with `Refresh`, SHALL raise trappable 438. `Set` on a Timer's `Container` SHALL raise 438
+and leave its owner unchanged. `CallByName(Timer1, "_Default", VbGet)` SHALL return `Enabled` as a Boolean
+([default-member oracle](../../../docs/vb6-fidelity-oracle/a-control-where-a-value-is-wanted-is-its-default-member.md)).
+`Set` on Timer.Parent SHALL raise 383 and a late-bound `Let` of a form SHALL raise 13, leaving Parent
+unchanged. A reference to `Form1.Timer1.Parent` SHALL load the default form when needed and return that
+same form. HScrollBar and VScrollBar BackColor and ForeColor reads and writes SHALL raise trappable 438,
+including parenthesized reads, `Set` and `CallByName`. A removed control's property reads and writes SHALL
+raise 735 before member dispatch ([removal oracle](../../../docs/vb6-fidelity-oracle/controls-add-and-controls-remove.md)).
+See the native and p-code measurements in [the Timer oracle](../../../docs/vb6-fidelity-oracle/what-a-timer-has-at-run-time.md)
+and [oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682).
+
+Calls to the Timer's hidden `AddItem`, `RemoveItem` and `Clear` SHALL refuse as not implemented. The
+[type-library inventory](../../../docs/vb6-fidelity-oracle/a-controls-name-and-index-at-run-time.md#each-intrinsic-controls-members-from-vb6olb-2026-11-21-1433)
+records those names. Early-bound `Let` of a form into Timer.Parent, `Parent` on a host-created Timer without
+a runtime form, and `Set` on scalar Timer properties SHALL also refuse pending measurement
+([#7704](https://github.com/hexide-io/HexIDE/issues/7704)).
 
 #### Scenario: Timer size is absent
 - **WHEN** code reads Timer1.Width or assigns o.Width with o holding a Timer

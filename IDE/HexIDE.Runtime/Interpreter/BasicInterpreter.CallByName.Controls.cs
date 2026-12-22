@@ -62,10 +62,18 @@ public partial class BasicInterpreter
         }
 
         var control = (Control)receiver.Value!;
+        if (control is VBTimer && kind == 2 && name.Equals("_Default", StringComparison.OrdinalIgnoreCase))
+        {
+            VBProps.RefuseIfRemoved(control);
+            CallByNameArity(args.Count, 0, 0);
+            return await ControlMembers.Read(receiver, "Enabled", null);
+        }
         if (AvaloniaInteroperability.IsScrollBarColour(control, name)
             || control is VBTimer && (kind == 1 || name.Length != 0 && !TimerMembers.HasProperty(name)))
         {
             VBProps.RefuseIfRemoved(control);
+            if (control is VBTimer && kind == 1)
+                TimerMembers.RefuseHiddenMethod(name);
             throw CallByNameMissingMember();
         }
         if (control is VBUserControl && kind == 2 && args.Count == 0 && UserControlMembers.LacksExtenderProperty(name)

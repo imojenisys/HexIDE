@@ -2690,9 +2690,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// scalar-element array is read through its own name. The element's stored flag does not decide it: a Variant
     /// element holding the literal 5 is a Variant (`w(0) * 7000` is 35000), and so is anything else a Variant array holds.
     /// An element of an object or UDT array is left as it is.
+    /// A Timer from an As Object array keeps the late-bound view for member dispatch (#7568).
     /// </summary>
     private static Vb6Value ElementAsRead(Vb6Value holder, VBArray array, Vb6Value element) =>
         holder.HeldAsVariant || array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? element.AsVariant()
+        : type == Vb6Value.ValueType.Object && array.DeclaredClass is null && element.Value is VBTimer ? element.ViewedAs("Object")
         : VbNumeric.IsDeclarableScalar(type) ? element.AsFixedType()
         : element;
 

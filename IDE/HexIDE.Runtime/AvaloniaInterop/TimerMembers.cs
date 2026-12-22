@@ -20,6 +20,13 @@ internal static class TimerMembers
 
     internal static bool IsParent(string name) => name.Equals("Parent", StringComparison.OrdinalIgnoreCase);
 
+    // These hidden methods are listed in VB6.OLB (#1433). Their calls are unmeasured (#7704).
+    internal static void RefuseHiddenMethod(string name)
+    {
+        if (name.ToLowerInvariant() is "additem" or "removeitem" or "clear")
+            throw new NotImplementedException($"Calling a Timer's {name} is not implemented (#7704)");
+    }
+
     private static void Check(string name)
     {
         if (!HasProperty(name))
@@ -38,7 +45,7 @@ internal static class TimerMembers
             return false;
         var form = control.GetLogicalAncestors().OfType<IFormView>().FirstOrDefault()?.Context.FormInstance;
         value = form is not null ? Vb6Value.NewObject(form)
-            : throw new NotImplementedException("A Timer's Parent outside a running form is not implemented (#7568)");
+            : throw new NotImplementedException("A Timer's Parent outside a running form is not implemented (#7704)");
         return true;
     }
 

@@ -500,9 +500,12 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   untrappably with their class and member name ([#7123](https://github.com/hexide-io/HexIDE/issues/7123)).
   Existing resolved members retain their dispatch, including hidden
   AddItem. Set assignments, forms, classes, UserControls, OCX controls and CallByName
-  keep their own paths. The Timer member table raises 438 for missing members and all method calls, and
+  keep their own paths. The Timer member table raises 438 for missing members and the measured method calls, and
   scroll-bar BackColor and ForeColor raise 438 on reads and writes, including through CallByName
   ([#7568](https://github.com/hexide-io/HexIDE/issues/7568), [oracle PR #7682](https://github.com/hexide-io/HexIDE/pull/7682)).
+  Calls to a Timer's hidden AddItem, RemoveItem and Clear, early-bound Let of a form into Parent, Parent on a
+  host-created Timer without a runtime form, and Set on its scalar properties refuse pending measurement
+  ([#7704](https://github.com/hexide-io/HexIDE/issues/7704)).
   Runtime GetIDsOfNames acceptance beyond the recorded probes remains unmeasured.
   See the [oracle](vb6-fidelity-oracle/a-controls-name-and-index-at-run-time.md#a-member-no-object-has-late-bound).
 
