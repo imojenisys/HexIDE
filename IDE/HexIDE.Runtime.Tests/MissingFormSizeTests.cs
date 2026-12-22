@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using AwesomeAssertions.Execution;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -10,6 +12,8 @@ namespace HexIDE.Runtime.Tests;
 public class MissingFormSizeTests
 {
     private const string Client = "ClientHeight = 2010\r\nClientLeft = 60\r\nClientTop = 345\r\nClientWidth = 4800\r\n";
+    private const string UserControlClient = "ClientHeight = 2400\r\nClientLeft = 0\r\nClientTop = 0\r\nClientWidth = 3600\r\n"
+        + "ScaleHeight = 2400\r\nScaleWidth = 3600\r\n";
     private const string PixelClient = "ClientHeight = 4500\r\nClientLeft = 60\r\nClientTop = 345\r\nClientWidth = 7200\r\n";
     private const string PixelScale = "ScaleMode = 3\r\nScaleHeight = 300\r\nScaleWidth = 480\r\n";
     private const string Outer = "Height = 5000\r\nLeft = 1200\r\nTop = 1200\r\nWidth = 8000\r\n";
@@ -31,11 +35,11 @@ public class MissingFormSizeTests
         new ProjectDefinition(VBProjectType.EXE, "P"),
         $"VERSION 5.00\r\nBegin VB.{root} Form1\r\n{contents}End\r\nAttribute VB_Name = \"Form1\"\r\n", new Sink())!;
 
-    private static string[] Save(FormDefinition form)
+    private static string[] Save(FormDefinition form, string fileName = "Form1.frm")
     {
         form.LoadedWithErrors.Should().BeFalse();
         form.CanSaveFaithfully.Should().BeTrue();
-        return new FormSerializer().Serialize(form, "Form1.frm").frmText.ReplaceLineEndings("\n").Split('\n');
+        return new FormSerializer().Serialize(form, fileName).frmText.ReplaceLineEndings("\n").Split('\n');
     }
 
     private static void Measurement(string[] saved, string name, double? expected)
@@ -767,8 +771,72 @@ public class MissingFormSizeTests
         Measurement(saved, "ClientHeight", 2010);
     }
 
+    // VB6 SP6 native and p-code loads at 96 DPI, probes zd6229 and zf6229 (oracle PR #7663, #6229).
     [Theory]
-    [InlineData("CommandButton", "", "UserControl", "")]
+    [InlineData("ListBox", "Width = 1215\r\n", UserControlClient, 1215, 450)]
+    [InlineData("TextBox", "", UserControlClient, 1200, 480)]
+    [InlineData("ComboBox", "Style = 2\r\n", UserControlClient, 1200, 315)]
+    [InlineData("CommandButton", "", UserControlClient, 1200, 480)]
+    [InlineData("Label", "", "", 1200, 480)]
+    public void Omitted_sizes_on_a_twips_UserControl_load_and_save(string type, string properties, string client, int width, int height)
+    {
+        var part = Load(client + Control(type, properties), "UserControl");
+        using var scope = new AssertionScope();
+        Size(part.Components[1], Save(part, "Form1.ctl"), width, height);
+    }
+
+    [Theory]
+    [InlineData("UserControl1", UserControlClient, "UC1", "Width = 3600\r\nHeight = 2400\r\n_ExtentX = 6350\r\n_ExtentY = 4233\r\n", 3600, 2400)]
+    [InlineData("UserControl1", UserControlClient, "UA", "", 3000, 1125)]
+    [InlineData("UserControl2", "", "UC2", "", 3000, 1125)]
+    [InlineData("UserControl2", "", "UC", "_ExtentX = 3528\r\n_ExtentY = 1764\r\n", 3000, 1125)]
+    [InlineData("UserControl2", "", "UB", "Width = 2000\r\nHeight = 1000\r\n_ExtentX = 3528\r\n_ExtentY = 1764\r\n", 2000, 1000)]
+    [InlineData("UserControl1", UserControlClient, "UD", "Width = 2000\r\nHeight = 1000\r\n", 2000, 1000)]
+    [InlineData("UserControl1", UserControlClient, "WidthOnly", "Width = 2000\r\n", 2000, null)]
+    [InlineData("UserControl2", "", "HeightAndExtents", "Height = 1000\r\n_ExtentX = 3528\r\n_ExtentY = 1764\r\n", null, 1000)]
+    public void Project_UserControl_instance_sizes_load_and_save(string type, string client, string name, string properties, int? width, int? height)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var reader = new FormDeserializer();
+        var part = reader.Deserialize(project, $"VERSION 5.00\r\nBegin VB.UserControl {type}\r\n{client}End\r\n", new Sink())!;
+        var qualifiedType = $"P.{type}";
+        var registry = new Dictionary<string, ComponentBaseClass>();
+        registry.Add(qualifiedType, UserControlComponentClass.ForModule(qualifiedType, part, registry));
+        var form = reader.Deserialize(project,
+            $"VERSION 5.00\r\nBegin VB.Form Form1\r\n{Client}Begin {qualifiedType} {name}\r\n{properties}End\r\nEnd\r\n",
+            new Sink(), extraComponents: registry)!;
+
+        using var scope = new AssertionScope();
+        var saved = Save(form);
+        Size(form.Components[1], saved, width, height);
+        foreach (var extent in new[] { "_ExtentX", "_ExtentY" })
+            saved.Select(line => line.TrimStart()).Where(line => line.StartsWith(extent + " ", StringComparison.Ordinal))
+                .Should().Equal(properties.Split("\r\n").Where(line => line.StartsWith(extent + " ", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("X2 = 2000\r\n", 2000)]
+    public void Omitted_Line_endpoints_read_as_zero(string secondEndpoint, int x2)
+    {
+        var form = Load(Client + Control("Line", "X1 = 120\r\nY1 = 1800\r\n" + secondEndpoint));
+        var line = form.Components[1];
+        line.GetPropertyOrDefault(VBProperties.X2Property).Should().Be(x2);
+        line.GetPropertyOrDefault(VBProperties.Y2Property).Should().Be(0);
+    }
+
+    [Fact]
+    public void TextBox_inside_a_Frame_on_a_UserControl_keeps_its_missing_dimensions()
+    {
+        var part = Load(UserControlClient + Control("Frame", Control("TextBox", "")), "UserControl");
+        Size(part.Components[2], Save(part, "Form1.ctl"), null, null);
+    }
+
+    [Theory]
+    [InlineData("CheckBox", "", "UserControl", "")]
+    [InlineData("TextBox", "", "UserControl", "ScaleMode = 3\r\n")]
+    [InlineData("TextBox", "", "UserControl", "Left = 60\r\n")]
+    [InlineData("TextBox", "", "UserControl", "BeginProperty Font\r\nName = \"Arial\"\r\nSize = 12\r\nWeight = 400\r\nItalic = 0\r\nEndProperty\r\n")]
     [InlineData("CommandButton", "", "PropertyPage", "")]
     [InlineData("PictureBox", "", "MDIForm", "")]
     [InlineData("CommandButton", "", "Form", "ScaleMode = 3\r\n")]
