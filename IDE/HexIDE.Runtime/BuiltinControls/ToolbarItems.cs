@@ -303,6 +303,7 @@ public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag
     private bool enabled = true, visible = true, mixedState;
     private float width;
     internal bool IsVisible => visible;
+    internal bool IsPlain => style == 0;
     internal bool HasCaptionSpace => style is 0 or 1 or 2 or 5;
     internal bool CanBreakRow => style is 3 or 4;
     internal float BreakRowHeight => style == 3 ? 75 : 390;

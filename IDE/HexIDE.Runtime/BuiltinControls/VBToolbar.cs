@@ -372,6 +372,9 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal int LoadedAlign = 1;
     internal bool KeepsLoadedGeometry;
     internal bool KeepsLoadedSideGeometry => KeepsLoadedGeometry && LoadedAlign is 3 or 4;
+    internal bool CanHideLoadedBar { get; private set; }
+    internal bool CanShareWithEmptyTopBar => CanHideLoadedBar
+        && Buttons.Items.All(item => item.Caption.Length == 0) && Buttons.FitsOneRow();
     internal int? SavedButtonHeight;
 
     internal bool Flat => style == 1;
@@ -394,12 +397,23 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private float? loadedFlatEmptyButtonHeight;
     private bool unmeasuredEmptyHeight;
 
-    internal void CheckLoadedGeometry()
+    internal void CheckLoadedGeometry(bool directlyOnOrdinaryForm, out bool realignOnResize)
     {
-        if (Buttons.Items.Count == 0 || !Buttons.FitsOneRow()
-            || KeepsLoadedSideGeometry && (Flat || !Wrappable || Buttons.Items.Any(item => item.Caption.Length != 0))
-            || LoadedAlign == 0 && Math.Round(Height * 15, 6) < LayoutHeight)
+        var hasCaptions = Buttons.Items.Any(item => item.Caption.Length != 0);
+        // #7432's side bars had plain, visible buttons and no held controls or images.
+        CanHideLoadedBar = KeepsLoadedSideGeometry && directlyOnOrdinaryForm && IsVisible && ChildHost is null
+            && TextBelow && SavedImageListName is null && Buttons.Items.Count > 0
+            && Buttons.Items.All(item => item.IsPlain && item.IsVisible)
+            && (Flat ? Wrappable && !hasCaptions
+                : !hasCaptions || Wrappable && Buttons.Items.All(item => item.Caption.Length != 0));
+
+        var fitsPreviousLayout = Buttons.Items.Count > 0
+            && !(KeepsLoadedSideGeometry && (Flat || !Wrappable || hasCaptions))
+            && Buttons.FitsOneRow()
+            && !(LoadedAlign == 0 && Math.Round(Height * 15, 6) < LayoutHeight);
+        if (!fitsPreviousLayout && !CanHideLoadedBar)
             throw ToolbarItems.Unmeasured(7432);
+        realignOnResize = !fitsPreviousLayout;
     }
 
     internal void SetFormWidth(double width, bool shown)
@@ -635,7 +649,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             case "showtips": showTips = Boolean(value); return true;
             case "wrappable":
                 var wrap = Boolean(value);
-                if (!wrap && KeepsLoadedSideGeometry) throw ToolbarItems.Unmeasured(7432);
+                if (KeepsLoadedSideGeometry && (!wrap || !wrappable)) throw ToolbarItems.Unmeasured(7432);
                 wrappable = wrap; return true;
             case "enabled": IsEnabled = Boolean(value); return true;
             // VB6 accepts these assignments without changing the size, even negative ButtonWidth (measured).

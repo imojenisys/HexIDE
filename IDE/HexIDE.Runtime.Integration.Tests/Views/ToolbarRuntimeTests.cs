@@ -153,6 +153,199 @@ public class ToolbarRuntimeTests
         top!.Value.Should().BeApproximately(2, 0.01);
     }
 
+    // #7432, VB6 SP6 nar/cap/flat/now in docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md.
+    [AvaloniaTheory]
+    [InlineData(3, 1, "nar")]
+    [InlineData(4, 1, "nar")]
+    [InlineData(3, 1.5, "nar")]
+    [InlineData(4, 1.5, "nar")]
+    [InlineData(3, 1, "cap")]
+    [InlineData(4, 1, "cap")]
+    [InlineData(3, 1.5, "cap")]
+    [InlineData(4, 1.5, "cap")]
+    [InlineData(3, 1, "flat")]
+    [InlineData(4, 1, "flat")]
+    [InlineData(3, 1.5, "flat")]
+    [InlineData(4, 1.5, "flat")]
+    [InlineData(3, 1, "now")]
+    [InlineData(4, 1, "now")]
+    [InlineData(3, 1.5, "now")]
+    [InlineData(4, 1.5, "now")]
+    public void Saved_side_toolbar_buttons_wrap_only_when_wrappable(int align, double scaling, string row)
+    {
+        (FontFamily Family, double Size)? portableFace = null;
+        if (row == "cap")
+        {
+            if (OperatingSystem.IsWindows()) RequireConsoleMessageFont();
+            else portableFace = PortableFaceForAlpha();
+        }
+
+        const string reads = """
+            Debug.Print "bar|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height & "|" & .Visible
+            Debug.Print "size|" & .ButtonWidth & "|" & .ButtonHeight
+            For i = 1 To .Buttons.Count
+                With .Buttons(i)
+                    Debug.Print "button|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height
+                End With
+            Next
+            """;
+        var narrow = row == "nar";
+        var width = narrow ? 700 : 1000;
+        var properties = row == "flat" ? "Style = 1" : row == "now" ? "Wrappable = 0" : "";
+        var caption = row == "cap" ? "Caption = \"Alpha\"" : "";
+        var drawn = new List<Point>();
+        var run = MDIChildRuntimeTests.Run($$"""
+            Dim i As Integer
+            Form1.Show
+            Debug.Print "shown"
+            With Form1.Toolbar1
+                {{reads}}
+                Form1.Height = Form1.Height + 600
+                {{reads}}
+                Form1.Width = Form1.Width + 900
+                {{reads}}
+                .Visible = False
+                {{reads}}
+                .Visible = True
+                {{reads}}
+            End With
+            """, designerLines: SideToolbar(align, width, properties, caption, caption, caption),
+            ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, scaling: scaling, onOutput: (window, line) =>
+            {
+                if (line != "shown" && !line.StartsWith("bar|", StringComparison.Ordinal)) return;
+                var bar = window.GetVisualDescendants().OfType<VBToolbar>().Single();
+                if (line == "shown")
+                {
+                    if (portableFace is { } face)
+                    {
+                        bar.FontFamily = face.Family;
+                        bar.FontSize = face.Size;
+                    }
+                    return;
+                }
+                if (row is not ("nar" or "now") || !bar.IsVisible) return;
+                window.UpdateLayout();
+                var button = bar.GetVisualDescendants().OfType<Button>().ElementAt(2);
+                drawn.Add(button.TranslatePoint(new Point(0, 0), bar)!.Value);
+            });
+
+        run.Errors.Should().BeEmpty();
+        string size = row == "cap" ? "569.7638|569.7638" : "345.2599|329.9528";
+        string[] positions = row switch
+        {
+            "nar" => ["0|30.04725", "345.2599|30.04725", "0|360"],
+            "cap" => ["0|30.04725", "0|599.811", "0|1170.142"],
+            "flat" => ["0|0", "345.2599|0", "0|329.9528"],
+            "now" => ["0|30.04725", "345.2599|30.04725", "689.9528|30.04725"],
+            _ => throw new ArgumentOutOfRangeException(nameof(row)),
+        };
+        int snapped = narrow ? 705 : 1005;
+        var shown = align == 4 && narrow ? "5295|0|705|4005" : $"{(align == 3 ? 0 : 5000)}|0|{width}|4000";
+        var taller = $"{(align == 3 ? 0 : 6000 - snapped)}|0|{snapped}|4605";
+        var wider = $"{(align == 3 ? 0 : 6900 - snapped)}|0|{snapped}|4605";
+        string[] bounds = [shown, taller, wider, wider, wider];
+        run.Log.Where(line => line.Contains('|')).Should().Equal(bounds.SelectMany((bar, step) =>
+            new[] { $"bar|{bar}|{step != 3}", $"size|{size}" }.Concat(positions.Select(position => $"button|{position}|{size}"))));
+        if (row is "nar" or "now")
+        {
+            drawn.Should().HaveCount(4);
+            foreach (var point in drawn)
+            {
+                point.X.Should().BeApproximately(narrow ? 0 : 46, 1 / scaling);
+                point.Y.Should().BeApproximately(narrow ? 24 : 2, 1 / scaling);
+            }
+        }
+    }
+
+    // #7432, VB6 SP6 "Beside a top bar" in docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md.
+    [AvaloniaTheory]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(3, 1.5)]
+    [InlineData(4, 1.5)]
+    public void Side_toolbar_follows_an_empty_top_toolbars_visibility(int align, double scaling)
+    {
+        const string reads = """
+            Debug.Print "bar|" & .Toolbar1.Left & "|" & .Toolbar1.Top & "|" & .Toolbar1.Width & "|" & .Toolbar1.Height & "|" & .Toolbar1.Visible
+            Debug.Print "top|" & .Top1.Left & "|" & .Top1.Top & "|" & .Top1.Width & "|" & .Top1.Height & "|" & .Top1.Visible
+            For i = 1 To .Toolbar1.Buttons.Count
+                With .Toolbar1.Buttons(i)
+                    Debug.Print "button|" & .Left & "|" & .Top
+                End With
+            Next
+            """;
+        var run = MDIChildRuntimeTests.Run($$"""
+            Dim i As Integer
+            Form1.Show
+            With Form1
+                {{reads}}
+                .Height = .Height + 600
+                {{reads}}
+                .Width = .Width + 900
+                {{reads}}
+                .Toolbar1.Visible = False
+                {{reads}}
+                .Toolbar1.Visible = True
+                {{reads}}
+                .Top1.Visible = False
+                {{reads}}
+                .Top1.Visible = True
+                {{reads}}
+            End With
+            """, designerLines: SideToolbar(align, 2500, "Top = 420", "", "")
+                .Replace("Height = 4000", "Height = 3500", StringComparison.Ordinal) + "\n" + EmptyTopToolbar,
+            ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, scaling: scaling);
+
+        run.Errors.Should().BeEmpty();
+        var expected = new List<string>();
+        for (var step = 0; step < 7; step++)
+        {
+            var left = align == 3 ? 0 : step < 2 ? 3495 : 4395;
+            var top = step == 5 ? 0 : 420;
+            var height = step == 0 ? 3585 : step == 5 ? 4605 : 4185;
+            expected.Add($"bar|{left}|{top}|2505|{height}|{step != 3}");
+            expected.Add($"top|0|0|{(step < 2 ? 6000 : 6900)}|420|{step != 5}");
+            expected.AddRange(["button|0|30.04725", "button|345.2599|30.04725"]);
+        }
+        run.Log.Where(line => line.Contains('|')).Should().Equal(expected);
+    }
+
+    private const string EmptyTopToolbar = """
+           Begin MSComctlLib.Toolbar Top1
+              Align = 1
+              Left = 0
+              Top = 0
+              Width = 6000
+              Height = 420
+              ButtonWidth = 609
+              ButtonHeight = 582
+           End
+        """;
+
+    private static string SideToolbar(int align, int width, string properties, params string[] buttons)
+    {
+        var entries = buttons.Select((button, index) => $$"""
+                         BeginProperty Button{{index + 1}}
+                            {{button}}
+                         EndProperty
+            """);
+        return $$"""
+               Begin MSComctlLib.Toolbar Toolbar1
+                  Align = {{align}}
+                  Left = {{(align == 4 ? 5000 : 0)}}
+                  Width = {{width}}
+                  Height = 4000
+                  ButtonWidth = 609
+                  ButtonHeight = 582
+                  {{properties}}
+                  BeginProperty Buttons
+                     NumButtons = {{buttons.Length}}
+            {{string.Join("\n", entries)}}
+                  EndProperty
+               End
+            """;
+    }
+
     // #7432 tracks the configurations outside the measured #7378 rows.
     [AvaloniaTheory]
     [InlineData(0, "Align = 0", "Align = 0\n      Visible = 0")]
@@ -185,6 +378,51 @@ public class ToolbarRuntimeTests
                End
             """);
 
+    [AvaloniaTheory]
+    [InlineData("Style = 1", "Caption = \"Alpha\"")]
+    [InlineData("Wrappable = 0", "Caption = \"Alpha\"")]
+    [InlineData("Style = 1\n      Wrappable = 0", "")]
+    public void An_unmeasured_side_toolbar_style_and_caption_combination_refuses(string properties, string caption) =>
+        AssertUnmeasuredToolbarLoad(SideToolbar(3, 1000, properties, caption, caption, caption));
+
+    [AvaloniaFact]
+    public void A_plain_side_toolbar_with_only_some_buttons_captioned_refuses() =>
+        AssertUnmeasuredToolbarLoad(SideToolbar(3, 1000, "", "Caption = \"Alpha\"", "", ""));
+
+    [AvaloniaTheory]
+    [InlineData("Style = 3")]
+    [InlineData("Style = 4\n            Object.Width = 600")]
+    [InlineData("Style = 5")]
+    [InlineData("Visible = 0")]
+    public void A_side_toolbar_needing_a_second_row_with_special_or_hidden_buttons_refuses(string button) =>
+        AssertUnmeasuredToolbarLoad(SideToolbar(4, 700, "", "", button, "", ""));
+
+    [AvaloniaFact]
+    public void A_wrapping_side_toolbar_holding_controls_refuses() =>
+        AssertUnmeasuredToolbarLoad(ToolbarAt(3, held: true)
+            .Replace("Width = 4560", "Width = 500", StringComparison.Ordinal)
+            .Replace("Style = 4", "Style = 0", StringComparison.Ordinal)
+            .Replace("Object.Width = 1500", "", StringComparison.Ordinal));
+
+    [AvaloniaTheory]
+    [InlineData("Align = 3")]
+    [InlineData("Align = 1\n      Visible = 0")]
+    [InlineData("Align = 1\n      Index = 0")]
+    [InlineData("Align = 1\n      BeginProperty Buttons\n         NumButtons = 1\n         BeginProperty Button1\n         EndProperty\n      EndProperty")]
+    public void A_side_toolbar_refuses_another_aligned_toolbar_outside_the_measured_pair(string topProperties)
+    {
+        var neighbour = topProperties == "Align = 3"
+            ? SideToolbar(3, 1000, "", "", "").Replace("Toolbar1", "Top1", StringComparison.Ordinal)
+            : EmptyTopToolbar.Replace("Align = 1", topProperties, StringComparison.Ordinal);
+        AssertUnmeasuredToolbarLoad(SideToolbar(4, 2500, "", "", "") + "\n" + neighbour);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(700, "")]
+    [InlineData(2500, "Caption = \"Alpha\"")]
+    public void An_empty_top_toolbar_beside_a_wrapping_or_captioned_side_toolbar_refuses(int width, string caption) =>
+        AssertUnmeasuredToolbarLoad(SideToolbar(3, width, "", caption, caption, caption) + "\n" + EmptyTopToolbar);
+
     private static void AssertUnmeasuredToolbarLoad(string designerLines)
     {
         var run = MDIChildRuntimeTests.Run("Form1.Show", designerLines: designerLines, ordinaryForm: true,
@@ -193,6 +431,41 @@ public class ToolbarRuntimeTests
         run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
             .Should().Contain("#7432");
         run.Log.Should().NotContain("Form1 Load");
+    }
+
+    [AvaloniaFact]
+    public void A_saved_nonwrappable_side_toolbar_refuses_to_turn_wrapping_on()
+    {
+        VBToolbar? toolbar = null;
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Debug.Print "wrappable|" & Form1.Toolbar1.Wrappable
+            Form1.Toolbar1.Wrappable = True
+            Debug.Print "after"
+            """, designerLines: SideToolbar(4, 1000, "Wrappable = 0", "", "", ""),
+            ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, onOutput: (window, line) =>
+            {
+                if (line == "wrappable|False")
+                    toolbar = window.GetVisualDescendants().OfType<VBToolbar>().Single();
+            });
+
+        run.Log.Should().Contain("wrappable|False").And.NotContain("after");
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message
+            .Should().Contain("#7432");
+        toolbar!.Wrappable.Should().BeFalse();
+    }
+
+    [AvaloniaFact]
+    public void A_loaded_wrappable_side_toolbar_still_accepts_wrappable_true()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Form1.Toolbar1.Wrappable = True
+            Debug.Print "wrappable|" & Form1.Toolbar1.Wrappable
+            """, designerLines: ToolbarAt(4), ordinaryForm: true, clientHeight: 3015, clientWidth: 4560);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().Contain("wrappable|True");
     }
 
     // The #7432 refusals leave the loaded #7378 bar and its buttons intact at the VB statement.
