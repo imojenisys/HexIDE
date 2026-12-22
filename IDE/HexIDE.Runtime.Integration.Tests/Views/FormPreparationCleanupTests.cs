@@ -6,6 +6,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using HexIDE.IDE;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Running;
@@ -263,10 +265,12 @@ public class FormPreparationCleanupTests
     }
 
     [AvaloniaFact]
-    public void A_desktop_form_whose_saved_client_width_throws_during_setup_closes_its_window()
+    public void A_desktop_form_whose_client_width_throws_during_setup_closes_its_window()
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
-        var form = AddSavedForm(project, "Form1", 0, clientWidth: -15);
+        var form = AddSavedForm(project, "Form1", 0);
+        // The reader now recovers a negative saved width (#7675). Inject it into the model to exercise window setup.
+        form.Components[0].SetProperty(VBProperties.WidthProperty, -1d);
         var windows = new List<VBFormRuntime>();
         using var observation = ObserveDesktopWindows("Form1", windows);
         using var cancel = new CancellationTokenSource();
@@ -282,6 +286,49 @@ public class FormPreparationCleanupTests
             cancel.Cancel();
             foreach (var window in windows)
                 window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    // #7675, VB6 SP6 native and p-code (oracle PR #7676).
+    [AvaloniaFact]
+    public void A_negative_saved_client_width_shows_the_default_rectangle()
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        const string source = """
+            VERSION 5.00
+            Begin VB.Form Form1
+               Caption = "Form1"
+               ClientLeft = 9000
+               ClientTop = 6000
+               ClientWidth = -100
+               ClientHeight = 3000
+               StartUpPosition = 0
+            End
+            Attribute VB_Name = "Form1"
+            """;
+        var form = new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"),
+            Substitute.For<IDeserializeErrorSink>())!;
+        project.AddForm(form);
+        using var cancel = new CancellationTokenSource();
+        var debug = new DebugController { TimeSliceMs = -1 };
+        debug.Reset();
+        VBFormRuntime? window = null;
+        try
+        {
+            _ = VBLoader.RunForm(form, cancel.Token, out window, debug);
+            Dispatcher.UIThread.RunJobs();
+
+            window.IsVisible.Should().BeTrue();
+            FormPosition.Read(window, vertical: false).Should().Be(0);
+            FormPosition.Read(window, vertical: true).Should().Be(0);
+            FormFrame.Read(window, vertical: false).Should().Be(4800);
+            FormFrame.Read(window, vertical: true).Should().Be(3600);
+        }
+        finally
+        {
+            cancel.Cancel();
+            window?.Close();
             Dispatcher.UIThread.RunJobs();
         }
     }
@@ -313,8 +360,7 @@ public class FormPreparationCleanupTests
         }
     }
 
-    private static FormDefinition AddSavedForm(ProjectDefinition project, string name, int position, string code = "",
-        int clientWidth = 3000)
+    private static FormDefinition AddSavedForm(ProjectDefinition project, string name, int position, string code = "")
     {
         // Invariant, so a culture whose minus sign isn't "-" writes the line VB6 would (sv-SE writes U+2212).
         var source = FormattableString.Invariant($"""
@@ -322,7 +368,7 @@ public class FormPreparationCleanupTests
             Begin VB.Form {name}
                Caption = "{name}"
                ClientHeight = 1500
-               ClientWidth = {clientWidth}
+               ClientWidth = 3000
                StartUpPosition = {position}
             End
             Attribute VB_Name = "{name}"

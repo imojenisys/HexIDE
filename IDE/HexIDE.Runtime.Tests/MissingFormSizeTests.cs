@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using AwesomeAssertions.Execution;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -713,6 +715,68 @@ public class MissingFormSizeTests
         Measurement(saved, "ClientTop", 465);
         Measurement(saved, "ClientWidth", 4560);
         Measurement(saved, "ClientHeight", 3015);
+    }
+
+    // #7675, VB6 SP6 native and p-code at 96 DPI (oracle PR #7676).
+    [Theory]
+    [InlineData(1, 3000, VBStartupPosition.StartUpManual, 0, 0)]
+    [InlineData(0, 3000, VBStartupPosition.StartUpManual, 0, 0)]
+    [InlineData(-100, 3000, VBStartupPosition.StartUpManual, 0, 0)]
+    [InlineData(4000, 0, VBStartupPosition.StartUpManual, 0, 0)]
+    [InlineData(4000, -100, VBStartupPosition.StartUpManual, 0, 0)]
+    [InlineData(-100, 3000, VBStartupPosition.StartUpScreen, 5280, 3960)]
+    public void Undersized_client_dimension_resets_the_entire_rectangle(
+        int clientWidth, int clientHeight, VBStartupPosition startup, int left, int top)
+    {
+        var root = Load(SavedClientRectangle(clientWidth, clientHeight, startup)).Components[0];
+        var chrome = FormChrome.Read(root, menu: false);
+        var (across, down) = FormFrame.Of(chrome.BorderStyle, chrome.CaptionBar, menu: false);
+        var width = root.GetPropertyOrDefault(VBProperties.WidthProperty) * 15 + across;
+        var height = root.GetPropertyOrDefault(VBProperties.HeightProperty) * 15 + down;
+        width.Should().Be(4800);
+        height.Should().Be(3600);
+
+        root.GetPropertyOrDefault(VBProperties.StartUpPositionProperty).Should().Be(startup);
+        if (startup == VBStartupPosition.StartUpScreen)
+        {
+            (FormPosition.Centred(0, 1024, width, 1) * 15).Should().Be(left);
+            (FormPosition.Centred(0, 768, height, 1) * 15).Should().Be(top);
+        }
+        else
+        {
+            (root.GetPropertyOrDefault(VBProperties.LeftProperty) * 15 - across / 2).Should().Be(left);
+            (root.GetPropertyOrDefault(VBProperties.TopProperty) * 15 - (down - across / 2)).Should().Be(top);
+        }
+    }
+
+    // #7675's one-pixel rows kept their client rectangle. The probe's session 0 frame is smaller than FormFrame's themed frame.
+    [Theory]
+    [InlineData(15, 3000)]
+    [InlineData(4000, 15)]
+    public void One_pixel_client_dimension_keeps_the_saved_rectangle(int width, int height)
+    {
+        var root = Load(SavedClientRectangle(width, height, VBStartupPosition.StartUpManual)).Components[0];
+        (root.GetPropertyOrDefault(VBProperties.LeftProperty) * 15).Should().Be(9000);
+        (root.GetPropertyOrDefault(VBProperties.TopProperty) * 15).Should().Be(6000);
+        (root.GetPropertyOrDefault(VBProperties.WidthProperty) * 15).Should().BeApproximately(width, 1e-9);
+        (root.GetPropertyOrDefault(VBProperties.HeightProperty) * 15).Should().BeApproximately(height, 1e-9);
+    }
+
+    private static string SavedClientRectangle(int width, int height, VBStartupPosition startup) => FormattableString.Invariant(
+        $"Caption = \"Form1\"\r\nClientLeft = 9000\r\nClientTop = 6000\r\nClientWidth = {width}\r\nClientHeight = {height}\r\nStartUpPosition = {(int)startup}\r\n");
+
+    [Theory]
+    [InlineData("ClientWidth", "-100.0", "ClientHeight = 3000\r\n")]
+    [InlineData("ClientHeight", "-100", "ClientWidth = 4000\r\n")]
+    public void A_form_with_a_menu_refuses_a_negative_saved_client_dimension(string property, string value, string otherDimension)
+    {
+        var sink = new CollectingSink();
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
+            $"VERSION 5.00\r\nBegin VB.Form Form1\r\n{property} = {value}\r\n{otherDimension}"
+            + "Begin VB.Menu Menu1\r\nCaption = \"File\"\r\nEnd\r\nEnd\r\nAttribute VB_Name = \"Form1\"\r\n", sink);
+
+        form.Should().BeNull();
+        sink.Errors.Should().Equal($"Failed to load form Form1: {property} = {value} (#6229)");
     }
 
     [Theory]
