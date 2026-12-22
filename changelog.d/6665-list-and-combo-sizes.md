@@ -1,0 +1,7 @@
+### Fixed
+
+- **MultiSelect ListBoxes fit their loaded height to whole rows, and Simple Combos widen when their width
+  rounds below 26 pixels** (Part of [#6665](https://github.com/hexide-io/HexIDE/issues/6665)). This applies to
+  form-level controls on twips forms in MS Sans Serif 8.25 with a 3-D border. ListBoxes fit rows with
+  `Columns = 0` and `IntegralHeight` enabled. Simple Combos apply the minimum on load and on direct
+  Width assignments.

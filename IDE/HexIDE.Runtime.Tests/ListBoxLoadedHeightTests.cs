@@ -100,6 +100,29 @@ public class ListBoxLoadedHeightTests
         CheckHeight(loaded, expected, "Columns = 2", width: width);
     }
 
+    // VB6 SP6 native and p-code readback in #6665, oracle PR #7663 (ms6665, L0-L6).
+    [Theory]
+    [InlineData(0, 1000, 840)]
+    [InlineData(1, 1000, 840)]
+    [InlineData(2, 1000, 840)]
+    [InlineData(1, 1100, 1035)]
+    [InlineData(2, 1100, 1035)]
+    [InlineData(2, 600, 450)]
+    [InlineData(2, null, 450)]
+    // Applying the same rule gives the plain list's measured 645 at 765.
+    [InlineData(1, 765, 645)]
+    public void Default_list_loads_and_saves_whole_rows_with_multiselect(int multiSelect, int? loaded, int expected)
+    {
+        CheckHeight(loaded, expected, $"MultiSelect = {multiSelect}", width: 1215);
+    }
+
+    [Fact]
+    public void Nonintegral_multiselect_list_keeps_its_measured_height()
+    {
+        // VB6 SP6 #6665, oracle PR #7663 (ms6665, L7).
+        CheckHeight(1000, 1000, "MultiSelect = 2\nIntegralHeight = 0", width: 1215);
+    }
+
     [Theory]
     [InlineData(150)]
     [InlineData(765)]
@@ -112,7 +135,8 @@ public class ListBoxLoadedHeightTests
     [InlineData(765, "Appearance = 0")]
     [InlineData(765, "Columns = 3")]
     [InlineData(765, "Columns = 2\nAppearance = 0")]
-    [InlineData(765, "MultiSelect = 1")]
+    [InlineData(765, "MultiSelect = 2\nAppearance = 0")]
+    [InlineData(765, "MultiSelect = 2\nColumns = 2")]
     [InlineData(100, "")]
     public void Excluded_list_loads_and_saves_the_file_height(int height, string properties)
     {
@@ -123,6 +147,12 @@ public class ListBoxLoadedHeightTests
     public void Two_column_arial_list_loads_and_saves_the_file_height()
     {
         CheckHeight(765, 765, "Columns = 2\n" + Font("Arial", 12));
+    }
+
+    [Fact]
+    public void Multiselect_arial_list_loads_and_saves_the_file_height()
+    {
+        CheckHeight(765, 765, "MultiSelect = 2\n" + Font("Arial", 12));
     }
 
     [Theory]
@@ -145,9 +175,10 @@ public class ListBoxLoadedHeightTests
     private static string Font(string name, double size, int weight = 400, int italic = 0) => FormattableString.Invariant(
         $"BeginProperty Font\nName = \"{name}\"\nSize = {size}\nWeight = {weight}\nItalic = {italic}\nEndProperty");
 
-    private static void CheckHeight(int loaded, int expected, string properties, string? container = null, int width = 1500)
+    private static void CheckHeight(int? loaded, int expected, string properties, string? container = null, int width = 1500)
     {
-        var list = $"Begin VB.ListBox List1\nWidth = {width}\nHeight = {loaded}\n{properties}\nEnd\n";
+        var height = loaded is int twips ? $"Height = {twips}\n" : "";
+        var list = $"Begin VB.ListBox List1\nWidth = {width}\n{height}{properties}\nEnd\n";
         var controls = container is null ? list : $"Begin VB.{container} Container1\n{list}End\n";
         var source = $"VERSION 5.00\nBegin VB.Form Form1\n{controls}End\nAttribute VB_Name = \"Form1\"\n";
         var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
