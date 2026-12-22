@@ -356,8 +356,9 @@ a way to apply other edits by restarting the project.
 
 #### Scenario: Completion in a code window that opens the reset prompt
 - **WHEN** an edit in either pane opens the reset prompt
-- **THEN** both panes close completion lists and snippet choice pickers and discard pending completion replies
+- **THEN** both panes close completion lists, end active snippet sessions (including choice pickers), and discard pending completion replies
 - **AND** neither pane opens or applies a completion while the prompt is open
+- **AND** a completion commit that opens the prompt leaves Tab available for ordinary editing after either answer
 
 #### Scenario: Edit the body at a deferred compile halt
 - **GIVEN** a deferred compile halt with editable lines for the procedure body

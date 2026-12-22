@@ -2042,8 +2042,8 @@ public partial class CodeEditorView : UserControl
             return;
         var owner = _splitOwner ?? this;
         owner._resetPromptOpen = true;
-        owner._languageFeatures?.CloseCompletionAndChoices();
-        owner._secondPane?._languageFeatures?.CloseCompletionAndChoices();
+        owner._languageFeatures?.CloseCompletionAndSnippet();
+        owner._secondPane?._languageFeatures?.CloseCompletionAndSnippet();
         _preEditBody = vm.BufferBody;
         // Kept relative to the code, like the code itself: the header can change length before the answer comes.
         _preEditCaret = TextEditor.CaretOffset - vm.BufferPrefixLength;

@@ -248,19 +248,39 @@ public class ResetPromptTests : IDisposable
         return pane.FindControl<TextEditor>("TextEditor")!;
     }
 
-    private void AcceptChoiceSnippet(TextEditor editor, int offset)
+    private void AcceptChoiceSnippet(TextEditor editor, int offset, string snippet = "${1|Hide,Show|}$0")
     {
         lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(
             [
-                new CompletionItem("Unload", CompletionItemKind.Snippet, InsertText: "${1|Hide,Show|}$0", InsertTextFormat: 2),
+                new CompletionItem("Unload", CompletionItemKind.Snippet, InsertText: snippet, InsertTextFormat: 2),
                 new CompletionItem("UnloadForm", CompletionItemKind.Function),
             ]);
         editor.CaretOffset = offset + "Unload".Length;
         PressCompleteWord();
         CompletionLists(editor).Should().ContainSingle();
+        PressTab();
+    }
+
+    private void PressTab()
+    {
         windows[^1].KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
         windows[^1].KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private void AssertTabEditsNormally(TextEditor editor, bool reset)
+    {
+        var before = editor.Document.Text;
+        answer = new();
+        PressTab();
+        CompletionLists(editor).Count().Should().Be(0, "Tab should not reopen a snippet choice picker");
+        editor.Document.Text.Should().NotBe(before, "Tab should insert indentation");
+        Prompts().Should().Be(reset ? 1 : 2);
+        if (!reset)
+        {
+            Answer(MessageBoxResult.Cancel);
+            editor.Document.Text.Should().Be(before);
+        }
     }
 
     [AvaloniaTheory]
@@ -417,6 +437,66 @@ public class ResetPromptTests : IDisposable
         Answer(MessageBoxResult.Cancel);
 
         openWhenAsked.Should().Be(0);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MessageBoxResult.Cancel, "${1:${2|Hide,Show|}} $1$0", "Hide Hide")]
+    [InlineData(MessageBoxResult.Ok, "${1:${2|Hide,Show|}} $1$0", "Hide Hide")]
+    [InlineData(MessageBoxResult.Cancel, "${1:${2|Hide,Show|}}$0", "Hide")]
+    [InlineData(MessageBoxResult.Ok, "${1:${2|Hide,Show|}}$0", "Hide")]
+    public async Task A_snippet_committed_at_the_breakpoint_does_not_stay_active(MessageBoxResult result,
+        string snippet, string inserted)
+    {
+        var debugger = new DebugController();
+        var vm = OpenForm(completion: true, debugger: debugger);
+        var editor = Show(vm);
+        await StartInterpreterAtBreakpoint(vm, debugger);
+        var before = vm.Document.Text;
+        var offset = InCode(vm);
+        AcceptChoiceSnippet(editor, offset, snippet);
+        Prompts().Should().Be(1);
+        Answer(result);
+
+        var reset = result == MessageBoxResult.Ok;
+        AssertRunAfterAnswer(debugger, reset);
+        vm.Document.Text.Should().Be(reset ? before.Remove(offset, "Unload".Length).Insert(offset, inserted) : before);
+        AssertTabEditsNormally(editor, reset);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MessageBoxResult.Cancel, false)]
+    [InlineData(MessageBoxResult.Ok, false)]
+    [InlineData(MessageBoxResult.Cancel, true)]
+    public async Task The_prompt_ends_a_snippet_that_was_active_before_the_run(MessageBoxResult result, bool split)
+    {
+        var debugger = new DebugController();
+        var vm = OpenForm(completion: true, debugger: debugger);
+        var primary = Show(vm);
+        var snippetEditor = split ? Split() : primary;
+        snippetEditor.TextArea.Focus();
+        var offset = InCode(vm);
+        AcceptChoiceSnippet(snippetEditor, offset, "Debug.Print ${1|1,2|}+${2:${3:3}}+$1: Unload$0");
+        var before = vm.Document.Text;
+        before.Should().Contain("Debug.Print 1+3+1: Unload Me");
+        await StartInterpreterAtBreakpoint(vm, debugger);
+        snippetEditor.TextArea.Selection.GetText().Should().Be("1");
+
+        var field = offset + "Debug.Print ".Length;
+        if (split)
+        {
+            primary.TextArea.Focus();
+            primary.Select(field, 1);
+        }
+        windows[^1].KeyTextInput("4");
+        Dispatcher.UIThread.RunJobs();
+        Prompts().Should().Be(1);
+        Answer(result);
+
+        var reset = result == MessageBoxResult.Ok;
+        AssertRunAfterAnswer(debugger, reset);
+        vm.Document.Text.Should().Be(reset ? before.Remove(field, 1).Insert(field, "4") : before);
+        snippetEditor.TextArea.Focus();
+        AssertTabEditsNormally(snippetEditor, reset);
     }
 
     [AvaloniaFact]

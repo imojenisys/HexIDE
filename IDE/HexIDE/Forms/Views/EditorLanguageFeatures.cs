@@ -289,11 +289,10 @@ internal sealed class EditorLanguageFeatures : IDisposable
         _completionWindow?.Close();
     }
 
-    public void CloseCompletionAndChoices()
+    public void CloseCompletionAndSnippet()
     {
         CloseCompletion();
-        foreach (var window in CompletionSnippet.OpenChoiceWindows(area).ToArray())
-            window.Close();
+        CompletionSnippet.Deactivate(area);
     }
 
     public void OnTextEntering(object? sender, TextInputEventArgs e)
@@ -785,7 +784,9 @@ internal sealed class VbCompletionData(CompletionItem item, Func<int, int, bool>
         }
         textArea.ClearSelection();
         textArea.Caret.Offset = caret;
-        snippet?.Activate(textArea, caret - mainText.Length, isCompletionBlocked);
+        // The edit itself can open the reset prompt before the snippet's linked fields are activated.
+        if (snippet is not null && isCompletionBlocked?.Invoke() != true)
+            snippet.Activate(textArea, caret - mainText.Length, isCompletionBlocked);
 
         // A server computes its ranges for the position it was asked at, and the caret has moved on by the word typed between
         // there and here. An insert range stops at the request position, so applied as sent it put the item in front of
