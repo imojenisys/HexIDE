@@ -26,12 +26,19 @@ A runtime Label with AutoSize True SHALL recompute its dimensions on a changed C
 - **THEN** Width is 420 and Height is 255 twips
 
 ### Requirement: Caption measurement uses the Label's own font
-On Windows, a runtime Label SHALL measure the drawn caption in its VBFont through GDI at 96 DPI. Elsewhere it SHALL approximate using whole-pixel glyph advances in the drawn font, without overhang. The extent SHALL include the border. CR, LF and CRLF SHALL delimit lines, including empty lines. WordWrap SHALL wrap at the old width less the border and widen only for a word needing more space.
+On Windows, a runtime Label SHALL measure the drawn caption in its VBFont through GDI at 96 DPI. Elsewhere it SHALL approximate using whole-pixel glyph advances without overhang and retain the measurement face when drawing uses an installed alias substitute. The extent SHALL include the border. CR, LF and CRLF SHALL delimit lines, including empty lines. WordWrap SHALL wrap at the old width less the border and widen only for a word needing more space.
 
 #### Scenario: Windows measures the default font
 - **GIVEN** a running AutoSize Label on Windows in MS Sans Serif 8.25 with no border and Caption x
 - **WHEN** Caption becomes Hello
 - **THEN** Width is 360 and Height 195 twips
+
+### Requirement: Label drawing uses the caption layout
+Fixed-size Labels and AutoSize Labels with WordWrap SHALL draw the lines determined by the caption measurement rule at the Label's width less its border. Lines SHALL break at spaces and at explicit CR, LF and CRLF. The drawing SHALL keep an overlong word on its line and clip it at the border. Alignment SHALL apply to each line and UseMnemonic SHALL retain the access key on its original character. The drawing SHALL follow changes to Caption, Width, Font, BorderStyle, AutoSize, WordWrap and UseMnemonic in a run and in the designer. See [#5017 measurements](https://github.com/hexide-io/HexIDE/issues/5017).
+
+#### Scenario: A hyphenated caption in a narrow box
+- **GIVEN** a fixed-size Label in MS Sans Serif 8.25 with caption Hello-Hello and a 24-pixel box
+- **THEN** it draws a single line clipped at the edge with either value of WordWrap
 
 ### Requirement: Unwrapped break-only captions count pairs from the left
 A caption drawn as only CR and LF with WordWrap False SHALL use one pixel of text width and one line plus one more per break. Adjacent CR and LF in either order SHALL count as one break, paired from the left.
