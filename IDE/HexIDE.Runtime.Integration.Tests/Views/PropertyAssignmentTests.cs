@@ -1314,9 +1314,9 @@ public class PropertyAssignmentTests
 
     internal static async Task<List<string>> RunBindingProbe(
         string body, bool inForm = false, bool withClass = false, string declarations = "", string procedures = "",
-        string formCode = "", string? class2Code = null)
+        string formCode = "", string? class2Code = null, string projectName = "P", string className = "Class1")
     {
-        var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = !inForm };
+        var project = new ProjectDefinition(VBProjectType.EXE, projectName) { StartsAtSubMain = !inForm };
         var formText = Form.ReplaceLineEndings("\n").Replace("   Begin VB.Label Label1", """
                Begin VB.Label Label3
                   Caption         =   "Label3"
@@ -1348,7 +1348,7 @@ public class PropertyAssignmentTests
         }
         if (withClass)
         {
-            var cls = new ModuleDefinition(project, "Class1", ModuleKind.ClassModule);
+            var cls = new ModuleDefinition(project, className, ModuleKind.ClassModule);
             cls.UpdateCode("Public N As Integer\r\nPublic Property Get P() As Integer\r\nP = 5\r\nEnd Property\r\n");
             project.AddModule(cls);
         }

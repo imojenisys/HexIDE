@@ -1706,12 +1706,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         };
         if (target.Value is VbObject formObject)
         {
-            if (string.Equals(target.DeclaredAs, formObject.ClassName, StringComparison.OrdinalIgnoreCase)
-                && formObject.InstanceEnv.TryGetVariableLocation(key, out var slot)
+            if (IsLateBoundMemberRead(target) || string.Equals(target.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase))
+                value = value.AsVariant();
+            else if (formObject.InstanceEnv.TryGetVariableLocation(key, out var slot)
                 && interpreter.ExecutionContext.State.HasSpecificReadView(slot))
                 value = value.WithSpecificReadView();
-            else
-                value = value.AsVariant();
         }
         if (bang.argsCall() is not { } args)
             return value;
@@ -2312,6 +2311,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         // VB6 crashed on this read (measured 2026-12-21, #7539). HexIDE raises 438.
         if (variable.ReadFromObjectArray && variable.Value is not (null or Control or VbObject { ClassDef.HostedControl: true })
             && !IsLateBoundMemberRead(variable) && variable.DeclaredAs is { } declaredClass
+            && interpreter.ProjectClassFor(declaredClass) is null
             && ControlObjectType.IsControlClass(declaredClass))
             throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         // #6815: .Item(i) and (i) pick the same control (VB6 SP6 native and p-code).
@@ -2507,9 +2507,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     }
 
     internal static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver)
-        || string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase)
-        || receiver.DeclaredAs is null && !receiver.HasSpecificReadView
-            && receiver.Value is (Control or ControlArrayGroup or VbObject or VbCollection);
+        || string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
 
     internal async Task<object?> ResolveQualifiedMemberValue(
         BasicInterpreter.QualifierTarget qualifier,

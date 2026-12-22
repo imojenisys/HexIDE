@@ -363,6 +363,118 @@ public class DeclarationFormBindingTests
         actual.Should().Equal("ByRef Label=True");
     }
 
+    // #7539, round 11, Table 2 (2026-12-22, vb6.exe SP6, native and p-code).
+    [AvaloniaTheory]
+    [InlineData("field")]
+    [InlineData("ByRef")]
+    [InlineData("ByVal")]
+    public async Task A_Type_field_declared_As_New_reads_early(string form)
+    {
+        var read = Report(form, form == "field" ? "h.m.P * 7000" : "q.P * 7000");
+        var actual = await PropertyAssignmentTests.RunBindingProbe(
+            $"Dim h As AutoNewHolder\n{(form == "field" ? read : "Probe h.m")}", withClass: true, declarations: """
+            Private Type AutoNewHolder
+                m As New Class1
+            End Type
+            """, procedures: $"""
+            Private Sub Probe({(form == "ByVal" ? "ByVal " : "")}q As Class1)
+                {read}
+            End Sub
+            """);
+        actual.Should().Equal($"{form}=error 6");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dim", "Dim s As PQ.Class1\nSet s = New PQ.Class1", "s.P")]
+    [InlineData("ByVal", "ByValProbe New PQ.Class1", "")]
+    [InlineData("ByRef", "Dim s As PQ.Class1\nSet s = New PQ.Class1\nByRefProbe s", "")]
+    [InlineData("Optional", "OptionalProbe", "")]
+    [InlineData("Function", "", "FQ().P")]
+    public async Task A_project_qualified_class_reads_early(string form, string setup, string expression)
+    {
+        var actual = await PropertyAssignmentTests.RunBindingProbe(
+            $"{setup}\n{(expression.Length == 0 ? "" : Report(form, $"{expression} * 7000"))}",
+            withClass: true, projectName: "PQ", procedures: $"""
+            Private Sub ByValProbe(ByVal q As PQ.Class1)
+                {Report(form, "q.P * 7000")}
+            End Sub
+            Private Sub ByRefProbe(q As PQ.Class1)
+                {Report(form, "q.P * 7000")}
+            End Sub
+            Private Sub OptionalProbe(Optional q As PQ.Class1)
+                Set q = New PQ.Class1
+                {Report(form, "q.P * 7000")}
+            End Sub
+            Private Function FQ() As PQ.Class1
+                Set FQ = New PQ.Class1
+            End Function
+            """);
+        actual.Should().Equal($"{form}=error 6");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Image", "s")]
+    [InlineData("Image", "s(0)")]
+    [InlineData("Label", "s")]
+    [InlineData("Label", "s(0)")]
+    public async Task A_project_class_takes_precedence_over_the_control_of_the_same_name(string className, string slot)
+    {
+        var setup = $"Dim {slot} As {className}\nSet {slot} = New {className}";
+        var actual = await PropertyAssignmentTests.RunBindingProbe($"""
+            {setup}
+            {Report("P", $"{slot}.P")}
+            Multiply
+            """, withClass: true, className: className, procedures: $"""
+            Private Sub Multiply()
+                {setup}
+                {Report("P * 7000", $"{slot}.P * 7000")}
+            End Sub
+            """);
+        actual.Should().Equal("P=5", "P * 7000=error 6");
+    }
+
+    public static TheoryData<string, string, string, bool> FormLookups
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string, bool>();
+            foreach (var tag in new[] { "\"10\"", "10" })
+            {
+                foreach (var type in new[] { "Object", "Variant", "Form", "Form1", "Function" })
+                {
+                    rows.Add(type, "!", tag, type is "Form1" or "Function");
+                    rows.Add(type, ".", tag, type is "Form1" or "Function");
+                }
+                rows.Add("Variable", "!", tag, true);
+                rows.Add("Default instance", "!", tag, true);
+            }
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormLookups))]
+    public async Task Bang_and_dot_use_the_form_receivers_declaration(string form, string separator, string tag, bool early)
+    {
+        var setup = form switch
+        {
+            "Variable" => $"Dim g As Form1\nSet g = Form1\n{Report(form, "g!Label1.Tag < v")}",
+            "Default instance" => Report(form, "Form1!Label1.Tag < v"),
+            "Function" => "Probe GF()",
+            _ => "Probe Form1",
+        };
+        var type = form is "Function" or "Variable" or "Default instance" ? "Form1" : form;
+        var actual = await PropertyAssignmentTests.RunBindingProbe($"Form1.Label1.Tag = {tag}\n{setup}", procedures: $"""
+            Private Sub Probe(q As {type})
+                {Report(form, $"q{separator}Label1.Tag < v")}
+            End Sub
+            Private Function GF() As Form1
+                Set GF = Form1
+            End Function
+            """);
+        actual.Should().Equal($"{form}={early}");
+    }
+
     private sealed class Capture(List<Vb6Value> values) : IBasicStandardLibrary
     {
         public void DebugPrint(Vb6Value value) => values.Add(value);

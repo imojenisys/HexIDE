@@ -605,8 +605,11 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
     declared `As Object`, `As Variant` or `As Control`, and `CallByName` with `VbGet`, including
     ComboBox `Text`. A variable, parameter, field, array element or Function result declared as a
     specific class reads early-bound. This includes `As New` fields, `WithEvents` variables,
-    omitted optional parameters and reads of a Function's own return slot. A ParamArray element,
-    a Collection item or a reference with no specific declaration reads late-bound. A Function's
+    omitted optional parameters and reads of a Function's own return slot. A ParamArray element
+    and a Collection item read late-bound. A read whose declaration HexIDE does not recognise
+    keeps its earlier binding. A form's own `As Label` member through `As Form` and assignment of a
+    Variant to an `As Object()` Function's return slot still differ from VB6
+    ([#7677](https://github.com/hexide-io/HexIDE/issues/7677)). A Function's
     array result indexed directly also reads late-bound, regardless of its declared element class.
     A control reached through a generic `As Form` array element, `ByVal` parameter or Function result
     reads late-bound, as does a control-array element reached through a `Controls` lookup or

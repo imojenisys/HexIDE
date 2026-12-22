@@ -2543,6 +2543,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         // NOT the return-name (its hold transfers to the caller) and NOT ByRef params (they alias the caller slot).
         var ownedSlots = new List<int>();
         callee.ReturnName = proc.IsFunction ? proc.Name : null;
+        callee.ReturnsVariant = proc.ReturnsVariant;
         bool countMe = me is not null && !IsLifecycleHook(proc.Name);
         var refSlots = new List<int>();
         var fixedStringCopies = new List<(int Slot, IByRefTarget Target)>();
@@ -3050,7 +3051,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         if (name is null)
             return null;
-        if (Modules.TryGet(name, out var module) && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
+        var dot = name.IndexOf('.');
+        var projectType = dot >= 0 && name.AsSpan(0, dot).Equals(ProjectName, StringComparison.OrdinalIgnoreCase)
+            ? name[(dot + 1)..] : name;
+        if (Modules.TryGet(projectType, out var module) && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
             return module.Name;
         var intrinsicName = name.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
         return GenericReceiverView(name) ?? (ControlObjectType.IsIntrinsic(intrinsicName) ? intrinsicName : ControlClassFor(name));

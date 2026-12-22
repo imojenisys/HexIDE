@@ -93,6 +93,7 @@ public class ExecutionEnvironment
 
     // Per activation, never cloned: a Function's own name still resolves to a recursive call (#741).
     internal string? ReturnName { get; set; }
+    internal bool ReturnsVariant { get; set; }
 
     // Only RunProcedure enables ownership; a clone never inherits another activation's slots.
     internal List<int>? AllocatedSlots { get; set; }
