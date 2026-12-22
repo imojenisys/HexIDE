@@ -763,28 +763,258 @@ public class ToolbarRuntimeTests
             "shown|0|420|2", "size|4560|420|4560|420|3015", "hidden|0|False|0|3015");
     }
 
-    [AvaloniaTheory]
-    [InlineData("Form1.Toolbar1(0).Visible = True", "Toolbar shown again on a shared edge")]
-    [InlineData("Load Form1.Toolbar1(2)", "#7400")]
-    [InlineData("Form1.LoadBar", "#7400")]
-    public void Toolbar_array_operations_outside_the_settled_layout_refuse_at_the_statement(string statement, string reason)
+    // #7402, VB6 SP6 native and p-code, oracle PR #7716: Separate bars sharing an edge of an ordinary form.
+    public static TheoryData<int, double, bool, bool> TopStackRows()
     {
+        var rows = new TheoryData<int, double, bool, bool>();
+        for (var step = 0; step < 5; step++)
+        {
+            rows.Add(step, 1, false, false);
+            rows.Add(step, 1.5, false, false);
+            rows.Add(step, 1, true, false);
+            rows.Add(step, 1, false, true);
+        }
+        return rows;
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(TopStackRows))]
+    public void Separate_top_bars_keep_their_order(int step, double scaling, bool reversedBlocks, bool pictureBox)
+    {
+        var bar = SeparateToolbar("BarA", 1, 0);
+        var inner = pictureBox ? """
+               Begin VB.PictureBox BarB
+                  Align = 1
+                  Top = 420
+                  Width = 6000
+                  Height = 600
+               End
+            """ : SeparateToolbar("BarB", 1, 420);
+        string[] changes = [".BarA.Visible = False", ".BarA.Visible = True", ".BarB.Visible = False", ".BarB.Visible = True"];
+        var blocks = reversedBlocks ? $"{inner}\n{bar}" : $"{bar}\n{inner}";
+        var actions = string.Join(Environment.NewLine, changes.Take(step));
+        CheckStack(blocks, actions, scaling, 4005, ("BarA", 0, step != 1), ("BarB", step == 1 ? 0 : 420, step != 3));
+    }
+
+    // Oracle PR #7716: the PictureBox-first probe completed as p-code.
+    [AvaloniaTheory]
+    [InlineData(false, 0)]
+    [InlineData(true, 600)]
+    public void A_toolbar_follows_the_outer_picturebox_visibility(bool reshow, int top)
+    {
+        const string picture = """
+               Begin VB.PictureBox Picture1
+                  Align = 1
+                  Top = 0
+                  Width = 6000
+                  Height = 600
+               End
+            """;
+        var actions = ".Picture1.Visible = False" + (reshow ? "\n.Picture1.Visible = True" : "");
+        CheckStack(picture + "\n" + SeparateToolbar("BarA", 1, 600), actions, 1, 4005,
+            ("Picture1", 0, reshow), ("BarA", top, true));
+    }
+
+    // #7402, oracle PR #7716: a bottom bar starts at its saved Top, and reflow can expose the five-twip difference.
+    [AvaloniaTheory]
+    [InlineData(0, 3580, 3160, true, true)]
+    [InlineData(1, 3580, 3585, false, true)]
+    [InlineData(2, 3580, 3165, true, true)]
+    [InlineData(3, 3580, 3165, true, false)]
+    [InlineData(4, 3580, 3165, true, true)]
+    [InlineData(5, 4185, 3765, true, true)]
+    public void Separate_bottom_bars_keep_their_order(int step, int outer, int inner, bool outerVisible, bool innerVisible)
+    {
+        string[] changes = [".BarA.Visible = False", ".BarA.Visible = True", ".BarB.Visible = False",
+            ".BarB.Visible = True", ".Height = .Height + 600"];
+        CheckStack(SeparateToolbar("BarA", 2, 3580) + "\n" + SeparateToolbar("BarB", 2, 3160),
+            string.Join(Environment.NewLine, changes.Take(step)), 1, step == 5 ? 4605 : 4005,
+            ("BarA", outer, outerVisible), ("BarB", inner, innerVisible));
+    }
+
+    // #7400, VB6 SP6 native and p-code, oracle PR #7716: Load of new elements into a Toolbar array on an ordinary form.
+    [AvaloniaTheory]
+    [InlineData(false, 0, 0, 420, null, false, null, false)]
+    [InlineData(false, 1, 0, 420, 0, false, 0, false)]
+    [InlineData(false, 2, 420, 840, 420, false, 0, true)]
+    [InlineData(false, 3, 840, 1260, 420, true, 0, true)]
+    [InlineData(false, 4, 420, 840, 0, true, null, false)]
+    [InlineData(false, 5, 0, 420, null, false, null, false)]
+    [InlineData(true, 2, 420, 840, 0, true, 0, false)]
+    [InlineData(true, 3, 840, 1260, 420, true, 0, true)]
+    public void Loaded_top_bars_stack_in_load_order(bool showTwoFirst, int step, int zero, int one,
+        int? two, bool twoVisible, int? three, bool threeVisible)
+    {
+        string[] changes = ["Load Form1.Toolbar1(2)\nLoad Form1.Toolbar1(3)",
+            showTwoFirst ? ".Toolbar1(2).Visible = True" : ".Toolbar1(3).Visible = True",
+            showTwoFirst ? ".Toolbar1(3).Visible = True" : ".Toolbar1(2).Visible = True",
+            "Unload Form1.Toolbar1(3)", "Unload Form1.Toolbar1(2)"];
+        var expected = new List<(string, int, bool)> { ("Toolbar1(0)", zero, true), ("Toolbar1(1)", one, true) };
+        if (two.HasValue)
+            expected.Add(("Toolbar1(2)", two.Value, twoVisible));
+        if (three.HasValue)
+            expected.Add(("Toolbar1(3)", three.Value, threeVisible));
+        CheckStack(ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420), string.Join(Environment.NewLine, changes.Take(step)),
+            1, 4005, [.. expected]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, 3580, 3160, null, true, false)]
+    [InlineData(1, 3580, 3160, 3580, true, false)]
+    [InlineData(2, 3165, 2745, 3580, true, true)]
+    [InlineData(3, 3165, 3165, 3580, false, true)]
+    [InlineData(4, 3165, 2745, 3580, true, true)]
+    [InlineData(5, 3585, 3165, null, true, false)]
+    public void Loaded_bottom_bars_stack_in_load_order(int step, int zero, int one, int? two, bool zeroVisible, bool twoVisible)
+    {
+        string[] changes = ["Load Form1.Toolbar1(2)", ".Toolbar1(2).Visible = True",
+            ".Toolbar1(0).Visible = False", ".Toolbar1(0).Visible = True", "Unload Form1.Toolbar1(2)"];
+        var expected = new List<(string, int, bool)> { ("Toolbar1(0)", zero, zeroVisible), ("Toolbar1(1)", one, true) };
+        if (two.HasValue)
+            expected.Add(("Toolbar1(2)", two.Value, twoVisible));
+        CheckStack(ArrayToolbar(0, 3580, 2) + "\n" + ArrayToolbar(1, 3160, 2),
+            string.Join(Environment.NewLine, changes.Take(step)), 1, 4005, [.. expected]);
+    }
+
+    [AvaloniaFact]
+    public void A_saved_toolbar_array_element_cannot_be_unloaded()
+    {
+        CheckStack(ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420), """
+            On Error Resume Next
+            Unload Form1.Toolbar1(1)
+            Debug.Print "error|" & Err.Number
+            On Error GoTo 0
+            """, 1, 4005, ("Toolbar1(0)", 0, true), ("Toolbar1(1)", 420, true))
+            .Log.Should().Contain("error|362");
+    }
+
+    [AvaloniaFact]
+    public void Loading_a_toolbar_element_copies_its_saved_buttons()
+    {
+        const string buttons = """
+            BeginProperty Buttons
+               NumButtons = 2
+               BeginProperty Button1
+                  Key = "first"
+               EndProperty
+               BeginProperty Button2
+                  Key = "second"
+               EndProperty
+            EndProperty
+            """;
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Load Form1.Toolbar1(2)
+            With Form1
+                Debug.Print "count|" & .Toolbar1(2).Buttons.Count
+                For i = 1 To 2
+                    Debug.Print "button|" & (.Toolbar1(2).Buttons(i).Left = .Toolbar1(0).Buttons(i).Left) & "|" & (.Toolbar1(2).Buttons(i).Top = .Toolbar1(0).Buttons(i).Top) & "|" & (.Toolbar1(2).Buttons(i).Width = .Toolbar1(0).Buttons(i).Width) & "|" & (.Toolbar1(2).Buttons(i).Height = .Toolbar1(0).Buttons(i).Height)
+                Next
+            End With
+            """, designerLines: ArrayToolbar(0, 0, extra: buttons) + "\n" + ArrayToolbar(1, 420),
+            ordinaryForm: true, errorSink: new NullSink());
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.Contains('|')).Should().Equal("count|2", "button|True|True|True|True", "button|True|True|True|True");
+    }
+
+    // #7400 and ta1 in docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md.
+    [AvaloniaFact]
+    public void A_toolbar_loaded_inside_its_form_starts_hidden_and_appends_to_controls_and_tab_order()
+    {
+        var run = CheckStack(ArrayToolbar(0, 0, extra: "TabIndex = 0") + "\n" + ArrayToolbar(1, 420, extra: "TabIndex = 1"),
+            """
+            .Toolbar1(0).Visible = False
+            .LoadBar
+            Debug.Print "loaded|" & .Toolbar1(2).Width & "|" & .Toolbar1(2).Height & "|" & .Toolbar1(2).TabIndex & "|" & .Controls.Count
+            """, 1, 3015, [("Toolbar1(0)", 0, false), ("Toolbar1(1)", 0, true), ("Toolbar1(2)", 0, false)],
+            """
+            Public Sub LoadBar()
+                Load Toolbar1(2)
+            End Sub
+            """, clientWidth: 4560, clientHeight: 3015);
+
+        run.Log.Should().Contain("loaded|4560|420|2|3");
+    }
+
+    [AvaloniaFact]
+    public void A_hidden_saved_toolbar_array_element_can_show_again_on_its_edge()
+    {
+        CheckStack(ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420),
+            ".Toolbar1(0).Visible = False\n.Toolbar1(0).Visible = True",
+            1, 4005, ("Toolbar1(0)", 0, true), ("Toolbar1(1)", 420, true));
+    }
+
+    [AvaloniaFact]
+    public void Loading_a_toolbar_array_element_on_an_MDI_form_still_refuses()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            MDIForm1.Show
+            Load MDIForm1.Toolbar1(2)
+            """, mdiBlocks: ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420), errorSink: new NullSink());
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+            .Which.Message.Should().Contain("Load of a Toolbar array element is not implemented (#7400).");
+    }
+
+    private static string SeparateToolbar(string name, int align, int top) => $"""
+           Begin MSComctlLib.Toolbar {name}
+              Align = {align}
+              Top = {top}
+              Width = 6000
+              Height = 420
+              ButtonHeight = 582
+           End
+        """;
+
+    private static MDIChildRuntimeTests.Result CheckStack(string blocks, string actions, double scaling, int scaleHeight,
+        params (string Name, int Top, bool Visible)[] expected) =>
+        CheckStack(blocks, actions, scaling, scaleHeight, expected, "");
+
+    private static MDIChildRuntimeTests.Result CheckStack(string blocks, string actions, double scaling, int scaleHeight,
+        (string Name, int Top, bool Visible)[] expected, string formEvents, int clientWidth = 6000, int clientHeight = 4005)
+    {
+        var reads = string.Join(Environment.NewLine, expected.Select(entry =>
+            $"Debug.Print \"bar|{entry.Name}|\" & .{entry.Name}.Top & \"|\" & .{entry.Name}.Visible"));
+        var drawn = new List<(string Name, double CanvasTop, double BoundsTop, bool Visible)>();
         var run = MDIChildRuntimeTests.Run($"""
             Form1.Show
-            Form1.Toolbar1(0).Visible = False
-            Debug.Print "before"
-            {statement}
-            Debug.Print "after"
-            """, designerLines: ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420),
-            ordinaryForm: true, errorSink: new NullSink(), form1Events: """
-                Public Sub LoadBar()
-                    Load Toolbar1(2)
-                End Sub
-                """);
+            DoEvents
+            With Form1
+                {actions}
+                DoEvents
+                {reads}
+                Debug.Print "scale|" & .ScaleHeight
+            End With
+            """, designerLines: blocks, ordinaryForm: true, scaling: scaling, clientWidth: clientWidth,
+            clientHeight: clientHeight, errorSink: new NullSink(), form1Events: formEvents,
+            onOutput: (window, line) =>
+            {
+                if (!line.StartsWith("scale|", StringComparison.Ordinal))
+                    return;
+                window.UpdateLayout();
+                foreach (var control in window.GetVisualDescendants().OfType<Control>().Where(c => c is VBToolbar or VBPictureBox))
+                {
+                    var name = VBProps.GetName(control);
+                    if (VBProps.GetIndex(control) is { } index)
+                        name += $"({index})";
+                    drawn.Add((name ?? "", Canvas.GetTop(control), control.Bounds.Y, control.IsVisible && control.Opacity != 0));
+                }
+            });
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-            .Which.Message.Should().Contain(reason);
-        run.Log.Should().Contain("before").And.NotContain("after");
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.StartsWith("bar|", StringComparison.Ordinal))
+            .Should().Equal(expected.Select(entry => $"bar|{entry.Name}|{entry.Top}|{entry.Visible}"));
+        run.Log.Should().Contain($"scale|{scaleHeight}");
+        drawn.Select(entry => entry.Name).Should().BeEquivalentTo(expected.Select(entry => entry.Name));
+        foreach (var (name, top, visible) in expected)
+        {
+            var actual = drawn.Single(entry => entry.Name == name);
+            actual.Visible.Should().Be(visible, name);
+            actual.CanvasTop.Should().BeApproximately(top / 15d, 0.001, name);
+            if (visible)
+                actual.BoundsTop.Should().BeApproximately(top / 15d, 1 / scaling, name);
+        }
+        return run;
     }
 
     // #7310 applies the control-array event convention by inference.
@@ -865,7 +1095,9 @@ public class ToolbarRuntimeTests
 
     [AvaloniaTheory]
     [InlineData("Begin MSComctlLib.Toolbar Toolbar2\r\n   Align = 1\r\n   Top = 840\r\nEnd", "Toolbar array sharing an edge with another aligned control")]
+    [InlineData("Begin MSComctlLib.StatusBar StatusBar1\r\n   Align = 1\r\n   Top = 840\r\nEnd", "Toolbar array sharing an edge with another aligned control")]
     [InlineData("Begin VB.PictureBox Picture1\r\n   Align = 2\r\nEnd", "Toolbar array with an aligned PictureBox")]
+    [InlineData("Begin VB.PictureBox Picture1\r\n   Align = 1\r\nEnd\r\nBegin VB.PictureBox Picture2\r\n   Align = 1\r\nEnd", "Toolbar array with an aligned PictureBox")]
     [InlineData("Begin MSComctlLib.Toolbar Toolbar1\r\n   Align = 1\r\n   Index = 2\r\n   Top = 420\r\nEnd", "Toolbar array elements with the same saved position")]
     public void Ordinary_toolbar_array_layout_refusals_name_the_shape_before_Initialize(string block, string reason)
     {

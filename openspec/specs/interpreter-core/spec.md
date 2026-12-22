@@ -4967,16 +4967,36 @@ as one control in the form's Controls collection. [#7310](https://github.com/hex
 - **WHEN** array elements on the same edge have tied saved positions, or an ordinary form has an aligned PictureBox or a control outside the array on the array's edge
 - **THEN** the runtime SHALL refuse before Initialize and name the unsupported configuration
 
-#### Scenario: Refuse a Toolbar array re-show on a shared edge
+#### Scenario: Refuse an MDI Toolbar array re-show on a shared edge
 
-- **WHEN** the program re-shows a hidden element that shares its edge with a visible bar on an ordinary form
+- **WHEN** the program re-shows a hidden element that shares its edge with a visible bar on an MDI form
 - **THEN** the runtime SHALL refuse at the assignment and name the shape
-- **AND** the existing MDI shared-edge re-show refusal SHALL apply to Toolbar arrays on MDI forms
 
-#### Scenario: Refuse dynamic loading of a Toolbar array element
+### Requirement: Toolbars sharing an ordinary form's edge keep a fixed order
 
-- **WHEN** the program uses Load to add a Toolbar array element at a new index
-- **THEN** the runtime SHALL refuse before creating it, naming [#7400](https://github.com/hexide-io/HexIDE/issues/7400)
+On an ordinary form, separate Toolbars on the same top or bottom edge and the measured top Toolbar/PictureBox
+pair SHALL stack in order of their saved positions. Each newly loaded array element SHALL go outside the
+elements already on its edge. [VB6 SP6 separate bars](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#separate-bars-sharing-an-edge-of-an-ordinary-form-2026-12-22-7402-make-native-and-p-code-sp6).
+
+#### Scenario: Hide and re-show an aligned control in the stack
+
+- **WHEN** the program hides or re-shows a Toolbar or the measured PictureBox
+- **THEN** the stack SHALL keep its order, with only visible controls taking space
+- **AND** the form's ScaleHeight SHALL stay the same
+- **AND** a bottom stack SHALL start at its saved Top positions and reflow as measured on visibility changes and client-height changes
+
+#### Scenario: Load and unload an aligned Toolbar array element
+
+- **WHEN** the program uses Load to add an element to a supported ordinary-form Toolbar array
+- **THEN** the new element SHALL start hidden with the template's size and saved buttons, at the end of the tab order and the Controls collection
+- **AND** Unload SHALL remove a loaded element and close the stack, or raise 362 if the element is saved in the .frm
+
+[VB6 SP6 Toolbar array Load](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#load-of-new-elements-into-a-toolbar-array-on-an-ordinary-form-2026-12-22-7400-make-native-and-p-code-sp6).
+
+#### Scenario: Refuse to load a Toolbar element in an unmeasured configuration
+
+- **WHEN** the program uses Load to add an element to a Toolbar array on an MDI form, or from a template holding controls
+- **THEN** the runtime SHALL refuse before creating it
 
 ### Requirement: A saved MDI WindowList menu lists shown children
 

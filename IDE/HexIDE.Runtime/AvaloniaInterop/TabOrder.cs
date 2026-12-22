@@ -35,7 +35,9 @@ internal static class TabOrder
 
     internal static void Append(Control control, FormControls form)
     {
-        var last = form.All.Where(c => !ReferenceEquals(c, control) && HasTabIndex(c))
+        // #7400: a new Toolbar element follows the Toolbars already on the form as well.
+        var last = form.All.Where(c => !ReferenceEquals(c, control)
+                && (HasTabIndex(c) || control is VBToolbar && c is VBToolbar))
             .Select(Get).Where(index => index < int.MaxValue).DefaultIfEmpty(-1).Max();
         KeyboardNavigation.SetTabIndex(control, last + 1);
     }
