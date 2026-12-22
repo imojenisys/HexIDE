@@ -152,8 +152,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is null
             ? new(value) : ResolveObjectDefaultMember(value, use, callerFrames);
 
+    internal ValueTask<Vb6Value> ReadDefaultMemberOnce(Vb6Value value, Stack<List<Vb6Value>> callerFrames) =>
+        ResolveObjectDefaultMember(value, null, callerFrames, allowObjectResult: true);
+
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
-        Stack<List<Vb6Value>>? callerFrames = null)
+        Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
     {
         if (value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is not { } member)
             return value;
@@ -189,8 +192,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             result = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames)
                 ?? throw new NotImplementedException("A default member without a value is not implemented (#174)");
         }
-        if (result.Type == Vb6Value.ValueType.Object || result.Type == Vb6Value.ValueType.Control
-            || result.Type == Vb6Value.ValueType.CSharpProxyObject || result.Type == Vb6Value.ValueType.Nothing)
+        if (!allowObjectResult && (result.Type == Vb6Value.ValueType.Object || result.Type == Vb6Value.ValueType.Control
+            || result.Type == Vb6Value.ValueType.CSharpProxyObject || result.Type == Vb6Value.ValueType.Nothing))
             throw new NotImplementedException("Nested default members are unmeasured (#174)");
         // A late-bound read gives a Variant; an early-bound read keeps the member's declared type (#174).
         return IsLateBound(value) ? result.AsVariant() : result;

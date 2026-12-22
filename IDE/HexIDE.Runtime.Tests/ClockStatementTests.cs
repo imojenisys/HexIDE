@@ -1,3 +1,4 @@
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
@@ -69,32 +70,83 @@ public class ClockStatementTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(70L)]);
     }
 
+    // SP6 native and p-code, unelevated: https://github.com/hexide-io/HexIDE/issues/7557
+    // Measurement: https://github.com/hexide-io/HexIDE/pull/7682.
     [Theory]
     [InlineData("Date")]
     [InlineData("Time")]
     [InlineData("Date$")]
     [InlineData("Time$")]
-    public async Task UnmeasuredObjectsExplicitlyRefuse(string statement)
+    public async Task ObjectWithoutDefaultMemberRaises438(string statement)
     {
-        foreach (var body in new[] { "Public Tag As Long\n",
-            "Public Function Value() As Long\nAttribute Value.VB_UserMemId = 0\nValue = 5\nEnd Function\n" })
-        {
-            var run = () => RunClasses($"Dim c As ClockValue\nSet c = New ClockValue\n{statement} = c",
-                ("ClockValue", body));
-            await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#4733*");
-        }
+        await RunClasses($"Dim c As ClockValue\nSet c = New ClockValue\nOn Error Resume Next\n{statement} = c\nDebug.Print Err.Number",
+            ("ClockValue", "Public Tag As Long\n"));
+        AssertDebugLog([new Vb6Value(438L)]);
+    }
+
+    public static IEnumerable<object[]> NonDateDefaultRows()
+    {
+        foreach (var statement in new[] { "Date", "Time" })
+            foreach (var (type, value) in new[] { ("Integer", "5"), ("Double", "5#"), ("Boolean", "True"),
+                ("Variant", "Empty"), ("Variant", "Null") })
+                yield return [statement, type, value];
+        foreach (var statement in new[] { "Date", "Time", "Date$", "Time$" })
+            yield return [statement, "Long", "5"];
     }
 
     [Theory]
-    [InlineData("Date")]
-    [InlineData("Time")]
-    [InlineData("Date$")]
-    [InlineData("Time$")]
-    public async Task UnmeasuredNestedDefaultExplicitlyRefuses(string statement)
+    [MemberData(nameof(NonDateDefaultRows))]
+    public async Task NonDateOrStringDefaultRaises13(string statement, string type, string value)
     {
-        var run = () => RunClasses($"Dim c As ClockValue\nSet c = New ClockValue\n{statement} = c",
-            ("ClockValue", "Public Function Value() As Object\nAttribute Value.VB_UserMemId = 0\nSet Value = Nothing\nEnd Function\n"));
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#4733*");
+        await RunClasses($"Dim c As ClockValue\nSet c = New ClockValue\nOn Error Resume Next\n{statement} = c\nDebug.Print Err.Number",
+            ("ClockValue", $"Public Function Value() As {type}\nAttribute Value.VB_UserMemId = 0\nValue = {value}\nEnd Function\n"));
+        AssertDebugLog([new Vb6Value(13L)]);
+    }
+
+    [Theory]
+    [InlineData("Date", "Nothing")]
+    [InlineData("Time", "Nothing")]
+    [InlineData("Date$", "Nothing")]
+    [InlineData("Time$", "Nothing")]
+    [InlineData("Date", "New ClockDate")]
+    [InlineData("Time", "New ClockDate")]
+    public async Task ObjectDefaultRaises13WithoutReadingASecondDefault(string statement, string value)
+    {
+        await RunClasses($"Dim c As ClockValue\nSet c = New ClockValue\nOn Error Resume Next\n{statement} = c\nDebug.Print Err.Number",
+            ("ClockValue", $"Public Function Value() As Object\nAttribute Value.VB_UserMemId = 0\nSet Value = {value}\nEnd Function\n"),
+            ("ClockDate", "Public Function Value() As Date\nAttribute Value.VB_UserMemId = 0\nDebug.Print \"Second default read\"\nValue = Date\nEnd Function\n"));
+        AssertDebugLog([new Vb6Value(13L)]);
+    }
+
+    [Theory]
+    [InlineData("Date", "ClockValue")]
+    [InlineData("Date", "Object")]
+    [InlineData("Time", "ClockValue")]
+    [InlineData("Time", "Object")]
+    public async Task StringDefaultMemberIsRead(string statement, string declaredType)
+    {
+        await RunClasses($"Dim c As {declaredType}\nSet c = New ClockValue\nOn Error Resume Next\n{statement} = c\nDebug.Print Err.Number",
+            ("ClockValue", "Public Function Value() As String\nAttribute Value.VB_UserMemId = 0\nValue = CStr(Date)\nEnd Function\n"));
+        AssertDebugLog([new Vb6Value(70L)]);
+    }
+
+    [Theory]
+    [InlineData("Date", "Text1")]
+    [InlineData("Date", "o")]
+    [InlineData("Time", "Text1")]
+    [InlineData("Time", "o")]
+    public async Task TextBoxDefaultMemberIsRead(string statement, string value)
+    {
+        context.AllocVariable(rootEnv, "Text1", new Vb6Value(new VBTextBox()));
+        await Run($"""
+            Text1.Text = CStr(Date)
+            Dim o As Object
+            Set o = Text1
+            On Error Resume Next
+            {statement} = {value}
+            Debug.Print Err.Number
+            """);
+        AssertDebugLog([new Vb6Value(70L)]);
     }
 
     [Theory]

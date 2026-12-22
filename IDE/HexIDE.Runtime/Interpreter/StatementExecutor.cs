@@ -804,18 +804,17 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             if (value.Value is null)
                 throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
-            try
-            {
-                value = await interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames);
-            }
-            catch (NotImplementedException ex)
-            {
-                throw new NotImplementedException("Date/Time assignment from this object is not implemented (#4733)", ex);
-            }
-            // Other default results remain unmeasured for these statements (#4733).
+            // #7557 / oracle PR #7682: a class with no default raises 438. An object returned by a default raises 13.
+            if (value.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false, PrePass.DeclaresDefaultMember: false } })
+                throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            if (value.Value is not VbObject { ClassDef.PrePass.DeclaresDefaultMember: true })
+                throw new NotImplementedException("Date/Time assignment from this object is not implemented (#7557)");
+            value = await interpreter.ReadDefaultMemberOnce(value, stmtFrames);
             if (value.Type != Vb6Value.ValueType.Date && value.Type != Vb6Value.ValueType.String)
-                throw new NotImplementedException("Date/Time assignment from this object is not implemented (#4733)");
+                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
         }
+        else if (value.Value is VBTextBox)
+            value = await ControlMembers.ReadDefaultValue(value, "Date/Time assignment");
         if (value.Type == Vb6Value.ValueType.Integer || value.Type == Vb6Value.ValueType.Long
             || value.Type == Vb6Value.ValueType.Byte || value.Type == Vb6Value.ValueType.Single
             || value.Type == Vb6Value.ValueType.Double || value.Type == Vb6Value.ValueType.Currency
@@ -824,7 +823,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             || value.IsNull || value.Value is VBArray)
             throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
         if (value.Type != Vb6Value.ValueType.Date && value.Type != Vb6Value.ValueType.String)
-            throw new NotImplementedException("Date/Time assignment conversion from this type is not implemented (#4733)");
+            throw new NotImplementedException("Date/Time assignment conversion from this type is not implemented (#7557)");
         _ = VB6BuiltIns.CDate(value);
         // Deliberate divergence (#4681): never change the host clock, even elevated, where VB6 would set it. The maintainer's
         // decision (2026-11-24): no opt-in without a serious use case; docs/interpreter-gaps.md has the reasons.

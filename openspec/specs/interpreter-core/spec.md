@@ -4318,7 +4318,8 @@ The interpreter SHALL evaluate `Date`, `Date$`, `Time` and `Time$` assignment op
 raising the measured conversion error or error 70. It SHALL never change the host clock, even
 elevated (deliberate divergence from VB6, the maintainer's decision of 2026-11-24 on #4681: no opt-in without a
 serious use case). Measurements: #4681 and
-[#4733](https://github.com/hexide-io/HexIDE/issues/4733), SP6 native and p-code, measurement PR #4777.
+[#4733](https://github.com/hexide-io/HexIDE/issues/4733), SP6 native and p-code, measurement PR #4777,
+and [#7557](https://github.com/hexide-io/HexIDE/issues/7557), measurement PR #7682.
 
 #### Scenario: Scalar conversion precedes permission
 - **WHEN** a clock statement receives Integer, Long, Byte, Single, Double, Currency, Decimal, Boolean, Empty, Error, Null or an array
@@ -4330,9 +4331,16 @@ serious use case). Measurements: #4681 and
 #### Scenario: An object operand
 - **WHEN** the object holds Nothing
 - **THEN** it raises error 91
-- **WHEN** a class default member returns a Date, including through an As Object variable
+- **WHEN** a class has no default member
+- **THEN** it raises error 438
+- **WHEN** a class default member returns a Date or a convertible String, or a TextBox's Text holds a convertible String, including through an As Object variable
 - **THEN** the member is read and the statement raises error 70
-- **AND** an object with no default member or a default returning anything other than Date or String explicitly refuses as not implemented, pending measurement (#7557)
+- **WHEN** a class default member returns any other type, including an object
+- **THEN** it raises error 13 after one default member read
+
+#### Scenario: An unmeasured operand
+- **WHEN** a clock statement receives an unsupported operand such as an odd-byte String or a control other than a TextBox
+- **THEN** it SHALL refuse with NotImplementedException
 
 ### Requirement: Running menu bars wrap in the host menu font
 A running form's in-window menu bar SHALL measure displayed captions in the host menu font, adding 14 pixels per item,
