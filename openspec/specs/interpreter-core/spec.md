@@ -5010,20 +5010,39 @@ elements already on its edge. [VB6 SP6 separate bars](../../../docs/vb6-fidelity
 - **WHEN** the program hides or re-shows a Toolbar or the measured PictureBox
 - **THEN** the stack SHALL keep its order, with only visible controls taking space
 - **AND** the form's ScaleHeight SHALL stay the same
-- **AND** a bottom stack SHALL start at its saved Top positions and reflow as measured on visibility changes and client-height changes
+- **AND** an all-visible bottom stack SHALL start at its saved Top positions and reflow as measured on visibility changes and client-height changes
+
+#### Scenario: An outer bottom bar is saved hidden
+
+- **WHEN** an ordinary form loads with the outer bottom Toolbar of a control array saved hidden
+- **THEN** the visible array elements SHALL close up at load
+- **AND** separate bottom Toolbars in this configuration SHALL retain their saved positions at load
+
+#### Scenario: A bar on the edge wraps its buttons
+
+- **WHEN** a Toolbar on the edge draws more than one row of buttons, at load or during execution
+- **THEN** array elements SHALL stack using their drawing heights and refuse to re-show an element beside a visible bar on that edge
+- **AND** separate Toolbars SHALL use their saved positions through visibility changes
+- **AND** the measured stack behavior SHALL resume when the edge has no wrapped bars
+
+This preserves the prior layout while the next bar's position is unmeasured. [#7817](https://github.com/hexide-io/HexIDE/issues/7817)
 
 #### Scenario: Load and unload an aligned Toolbar array element
 
 - **WHEN** the program uses Load to add an element to a supported ordinary-form Toolbar array
 - **THEN** the new element SHALL start hidden with the template's size and saved buttons, at the end of the tab order and the Controls collection
+- **AND** Toolbars and UserControls loaded on that form SHALL append to the same tab order
 - **AND** Unload SHALL remove a loaded element and close the stack, or raise 362 if the element is saved in the .frm
+- **AND** unloading a loaded element SHALL release its ImageList bindings and declaring form event registration, including when its Click handler unloads it
 
 [VB6 SP6 Toolbar array Load](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#load-of-new-elements-into-a-toolbar-array-on-an-ordinary-form-2026-12-22-7400-make-native-and-p-code-sp6).
 
 #### Scenario: Refuse to load a Toolbar element in an unmeasured configuration
 
-- **WHEN** the program uses Load to add an element to a Toolbar array on an MDI form, or from a template holding controls
-- **THEN** the runtime SHALL refuse before creating it
+- **WHEN** the program uses Load to add an element to a Toolbar array outside an ordinary form or a supported top or bottom stack
+- **OR** the lowest saved element holds controls, has wrapped buttons or an ImageList reference, or differs in height, Style, buttons or wrapping settings from when the form loaded
+- **OR** a button of the template has a saved or assigned image, or its saved ImageList name did not resolve
+- **THEN** the runtime SHALL refuse before creating an element or moving any bars, citing #7400
 
 ### Requirement: A saved MDI WindowList menu lists shown children
 

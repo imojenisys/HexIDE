@@ -108,7 +108,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         if (templateControl is VBToolbar toolbar)
         {
             toolbarLayout = FormToolbarLayout.Of(toolbar);
-            if (toolbar.ChildHost is not null || toolbarLayout?.Contains(toolbar) != true)
+            if (toolbarLayout?.CanLoad(toolbar) != true)
                 throw new NotImplementedException("Load of a Toolbar array element is not implemented (#7400).");
         }
         if (templateControl is not (VBUserControl or VBLine))
@@ -266,7 +266,11 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             && !plainBar.Items.OfType<Control>().Any(other => !ReferenceEquals(other, control) && other.IsVisible))
             AvaloniaInterop.MenuMembers.ChangeBar(plainBar, 0);
         if (control is VBToolbar bar)
+        {
             FormToolbarLayout.Of(bar)?.Remove(bar);
+            bar.DetachImageLists();
+            ControlEvents.UnregisterDeclaringRoot(bar);
+        }
         if (hosts.TryGetValue(index, out var host))
             host.Children.Remove(control);
         if (menu is not null)

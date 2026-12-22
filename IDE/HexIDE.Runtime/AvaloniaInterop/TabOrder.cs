@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -36,10 +37,32 @@ internal static class TabOrder
     internal static void Append(Control control, FormControls form)
     {
         // #7400: a new Toolbar element follows the Toolbars already on the form as well.
-        var last = form.All.Where(c => !ReferenceEquals(c, control)
-                && (HasTabIndex(c) || control is VBToolbar && c is VBToolbar))
-            .Select(Get).Where(index => index < int.MaxValue).DefaultIfEmpty(-1).Max();
-        KeyboardNavigation.SetTabIndex(control, last + 1);
+        var occupied = new HashSet<int>();
+        var implicitToolbars = 0;
+        foreach (var peer in form.All)
+        {
+            if (ReferenceEquals(peer, control))
+                continue;
+            var layout = peer is VBToolbar bar ? FormToolbarLayout.Of(bar) : null;
+            if (peer is VBToolbar toolbar && (control is VBToolbar || layout?.Contains(toolbar) == true))
+            {
+                // ta1: each saved Toolbar takes a slot even if its block has no TabIndex line.
+                if (layout?.HasDefaultTabIndex(toolbar) == true)
+                {
+                    implicitToolbars++;
+                    continue;
+                }
+            }
+            else if (!HasTabIndex(peer))
+                continue;
+            var index = Get(peer);
+            if (index < int.MaxValue)
+                occupied.Add(index);
+        }
+        var next = occupied.DefaultIfEmpty(-1).Max() + 1;
+        if (implicitToolbars != 0)
+            next = System.Math.Max(next, occupied.Count + implicitToolbars);
+        KeyboardNavigation.SetTabIndex(control, next);
     }
 
     /// <summary>Move <paramref name="control"/> to <paramref name="place"/> in its form's order.</summary>

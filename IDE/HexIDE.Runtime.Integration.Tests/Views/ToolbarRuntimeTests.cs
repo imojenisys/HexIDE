@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -935,6 +936,263 @@ public class ToolbarRuntimeTests
             """, clientWidth: 4560, clientHeight: 3015);
 
         run.Log.Should().Contain("loaded|4560|420|2|3");
+    }
+
+    // #7402 round 3 preserves the original Array / separate-bar positions in this saved bottom shape.
+    [AvaloniaTheory]
+    [InlineData(true, 3585)]
+    [InlineData(false, 3165)]
+    public void A_saved_hidden_outer_bottom_bar_keeps_the_original_layout(bool array, int innerTop)
+    {
+        var blocks = array
+            ? ArrayToolbar(0, 3585, 2, "Visible = 0") + "\n" + ArrayToolbar(1, 3165, 2)
+            : SeparateToolbar("BarA", 2, 3585).Replace("Align = 2", "Align = 2\n   Visible = 0", StringComparison.Ordinal)
+              + "\n" + SeparateToolbar("BarB", 2, 3165);
+        CheckStack(blocks, "", 1, 4005,
+            (array ? "Toolbar1(0)" : "BarA", 3585, false), (array ? "Toolbar1(1)" : "BarB", innerTop, true));
+    }
+
+    private const string WrapButtons = """
+        BeginProperty Buttons
+           NumButtons = 4
+           BeginProperty Button1
+              Caption = "x"
+           EndProperty
+           BeginProperty Button2
+              Style = 4
+              Object.Width = 1200
+           EndProperty
+           BeginProperty Button3
+              Caption = "x"
+           EndProperty
+           BeginProperty Button4
+              Caption = "x"
+           EndProperty
+        EndProperty
+        """;
+
+    // #7817 tracks the unmeasured stacked geometry. These positions guard upstream/main's behavior.
+    [AvaloniaTheory]
+    [InlineData(true, 1230, 0)]
+    [InlineData(false, 660, 660)]
+    public void A_wrapped_edge_uses_the_original_array_or_separate_layout(bool array, int wrapped, int hidden)
+    {
+        var blocks = array
+            ? ArrayToolbar(0, 0, extra: WrapButtons) + "\n" + ArrayToolbar(1, 660)
+            : SeparateToolbar("BarA", 1, 0).Replace("ButtonHeight = 582", "ButtonHeight = 582\n" + WrapButtons, StringComparison.Ordinal)
+              + "\n" + SeparateToolbar("BarB", 1, 660);
+        var outer = array ? "Toolbar1(0)" : "BarA";
+        var inner = array ? "Toolbar1(1)" : "BarB";
+        var run = MDIChildRuntimeTests.Run($"""
+            Form1.Show
+            With Form1
+                .Width = 2040
+                DoEvents
+                Debug.Print "wrapped|" & .{outer}.Height & "|" & .{inner}.Top
+                .{outer}.Visible = False
+                DoEvents
+                Debug.Print "hidden|" & .{inner}.Top
+                .{outer}.Visible = True
+                DoEvents
+                Debug.Print "shown|" & .{inner}.Top
+            End With
+            """, designerLines: blocks, ordinaryForm: true, clientWidth: 4560, clientHeight: 3015,
+            errorSink: new NullSink(), onOutput: (window, line) =>
+            {
+                if (!line.StartsWith("wrapped|", StringComparison.Ordinal) && !line.StartsWith("hidden|", StringComparison.Ordinal))
+                    return;
+                window.UpdateLayout();
+                var bar = window.GetVisualDescendants().OfType<VBToolbar>().Single(control =>
+                    array ? VBProps.GetIndex(control) == 1 : VBProps.GetName(control) == inner);
+                bar.Bounds.Y.Should().BeApproximately((line.StartsWith("wrapped", StringComparison.Ordinal) ? wrapped : hidden) / 15d, 1);
+            });
+
+        run.Log.Where(line => line.StartsWith("wrapped|", StringComparison.Ordinal) || line.StartsWith("hidden|", StringComparison.Ordinal))
+            .Should().Equal($"wrapped|1800|{wrapped}", $"hidden|{hidden}");
+        if (array)
+            run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+                .Which.Message.Should().Contain("Toolbar shown again on a shared edge");
+        else
+        {
+            run.Errors.Should().BeEmpty();
+            run.Log.Should().Contain($"shown|{wrapped}");
+        }
+    }
+
+    [AvaloniaFact]
+    public void Separate_bars_resume_stacking_after_the_button_that_wraps_is_removed()
+    {
+        var twoButtons = WrapButtons[..WrapButtons.IndexOf("   BeginProperty Button3", StringComparison.Ordinal)]
+            .Replace("NumButtons = 4", "NumButtons = 2", StringComparison.Ordinal) + "EndProperty";
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            With Form1
+                .Width = 2040
+                Debug.Print "stack|" & .BarB.Top
+                .BarA.Buttons.Add , , "x"
+                Debug.Print "stack|" & .BarB.Top
+                .BarA.Buttons.Remove 3
+                Debug.Print "stack|" & .BarB.Top
+                .BarA.Visible = False
+                Debug.Print "stack|" & .BarB.Top
+            End With
+            """, designerLines: SeparateToolbar("BarA", 1, 0)
+                .Replace("ButtonHeight = 582", "ButtonHeight = 582\n" + twoButtons, StringComparison.Ordinal)
+                + "\n" + SeparateToolbar("BarB", 1, 900),
+            ordinaryForm: true, clientWidth: 4560, clientHeight: 3015, errorSink: new NullSink());
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.StartsWith("stack|", StringComparison.Ordinal))
+            .Should().Equal("stack|660", "stack|900", "stack|660", "stack|0");
+    }
+
+    // #7402 round 3 keeps Load's original refusal outside the shapes measured for #7400.
+    [AvaloniaTheory]
+    [InlineData("style", "Toolbar1(0).Style = 1")]
+    [InlineData("wrap", "")]
+    [InlineData("saved list", "")]
+    [InlineData("missing list", "")]
+    [InlineData("assigned list", "Set Toolbar1(0).ImageList = ImageList1")]
+    [InlineData("saved image", "")]
+    [InlineData("new button", "Toolbar1(0).Buttons.Add")]
+    [InlineData("button edit", "Toolbar1(0).Buttons(1).Caption = \"x\"")]
+    [InlineData("wrappable", "Toolbar1(0).Wrappable = False")]
+    public async Task Loading_an_unmeasured_toolbar_template_refuses_without_adding_or_moving_a_bar(string shape, string setup)
+    {
+        var extra = shape switch
+        {
+            "wrap" => WrapButtons,
+            "saved list" => "ImageList = \"ImageList1\"",
+            "missing list" => "ImageList = \"Missing\"",
+            "button edit" or "saved image" => $"""
+                BeginProperty Buttons
+                   NumButtons = 1
+                   BeginProperty Button1
+                      {(shape == "saved image" ? "ImageIndex = 1" : """Key = "saved" """)}
+                   EndProperty
+                EndProperty
+                """,
+            _ => "",
+        };
+        var blocks = ArrayToolbar(0, 0, extra: extra) + "\n" + ArrayToolbar(1, 420) + "\n";
+        using var run = ToolbarArrayWithImages(blocks);
+        var form = run.Context.FormInstance!.Controls!;
+        if (shape == "wrap")
+        {
+            run.Window.Width = 136;
+            run.Window.UpdateLayout();
+            var bar = form.All.OfType<VBToolbar>().Single(control => VBProps.GetIndex(control) == 0);
+            bar.Buttons.DrawingRowHeight.Should().BeGreaterThan(bar.ButtonHeight);
+        }
+        if (setup.Length != 0)
+            await run.Code(setup);
+        if (shape == "missing list")
+        {
+            var read = () => run.Code("Debug.Print TypeName(Toolbar1(0).ImageList)");
+            (await read.Should().ThrowAsync<VBRunTimeException>()).Which.Error.ErrNo.Should().Be(430);
+        }
+
+        var before = form.All.OfType<VBToolbar>().Select(bar => (bar, Canvas.GetTop(bar))).ToArray();
+        ControlArrayGroup.TryGetArrayOf(before[0].bar, out var array).Should().BeTrue();
+        var count = form.Count;
+        var load = () => run.Code("Load Toolbar1(2)");
+        await load.Should().ThrowAsync<NotImplementedException>()
+            .WithMessage("Load of a Toolbar array element is not implemented (#7400).");
+        form.Count.Should().Be(count);
+        array.Elements.Keys.Should().Equal(0, 1);
+        form.All.OfType<VBToolbar>().Select(bar => (bar, Canvas.GetTop(bar))).Should().Equal(before);
+    }
+
+    // ta1 in the Toolbar oracle reads 2 even without explicit TabIndex lines.
+    [AvaloniaFact]
+    public void Loaded_toolbar_tab_order_counts_both_saved_bars_without_tabindex_lines()
+    {
+        var run = CheckStack(ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420), """
+            .Toolbar1(0).Visible = False
+            Load Form1.Toolbar1(2)
+            Debug.Print "tab|" & .Toolbar1(2).TabIndex
+            """, 1, 3015, [("Toolbar1(0)", 0, false), ("Toolbar1(1)", 0, true), ("Toolbar1(2)", 0, false)],
+            "", clientWidth: 4560, clientHeight: 3015);
+        run.Log.Should().Contain("tab|2");
+    }
+
+    // #7402 round 3. Both kinds append to the same form's order.
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_loaded_toolbar_and_usercontrol_have_distinct_tab_indexes_in_load_order(bool toolbarFirst)
+    {
+        var loads = toolbarFirst ? "Load Toolbar1(2)\nLoad Dial1(1)" : "Load Dial1(1)\nLoad Toolbar1(2)";
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Form1.LoadBoth
+            """, designerLines: ArrayToolbar(0, 0, extra: "TabIndex = 0") + "\n" + ArrayToolbar(1, 420, extra: "TabIndex = 1")
+                + "\n" + UserControlKeyTests.Block("P.Dial", "Dial1", 1, extra: "Index = 0")
+                + UserControlKeyTests.Block("VB.CommandButton", "Command1", 0),
+            ordinaryForm: true, errorSink: new NullSink(), userControlName: "Dial", form1Events: $"""
+                Public Sub LoadBoth()
+                    {loads}
+                    Debug.Print "tabs|" & Toolbar1(2).TabIndex & "|" & Dial1(1).TabIndex & "|" & Dial1(0).TabIndex
+                End Sub
+                """);
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().Contain(toolbarFirst ? "tabs|2|3|0" : "tabs|3|2|0");
+    }
+
+    // #7402 round 3. Hold a reference across Unload so the binding cannot disappear by garbage collection.
+    [AvaloniaFact]
+    public async Task Unloading_a_toolbar_releases_its_imagelist_binding()
+    {
+        using var run = ToolbarArrayWithImages(ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420) + "\n");
+        await run.Code("""
+            Load Toolbar1(2)
+            Dim retained As Object
+            Set retained = Toolbar1(2)
+            Set retained.ImageList = ImageList1
+            Unload Toolbar1(2)
+            ImageList1.ListImages.Clear
+            Debug.Print ImageList1.ListImages.Count
+            """);
+        run.Lib.Printed.Should().Equal(new Vb6Value(0));
+    }
+
+    private static UserControlKeyTests.Run ToolbarArrayWithImages(string blocks)
+    {
+        var path = Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "saved", "imagelist", "three", "Form1.frm");
+        var source = Vb6TextFile.ReadAllText(path).ReplaceLineEndings("\n");
+        var list = source[source.IndexOf("   Begin MSComctlLib.ImageList", StringComparison.Ordinal)
+            ..source.IndexOf("\nEnd\n", StringComparison.Ordinal)];
+        return new UserControlKeyTests.Run("", blocks: blocks + list + "\n",
+            frxBlobs: FrxDeserializer.Read(File.ReadAllBytes(Path.ChangeExtension(path, ".frx")), source));
+    }
+
+    // #7402 round 3. The real pointer release delivers Click and unloads the bar during that event.
+    [AvaloniaFact]
+    public void A_toolbar_that_unloads_from_its_click_leaves_no_declaring_form_handler()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Load Form1.Toolbar1(2)
+            Form1.Toolbar1(2).Visible = True
+            DoEvents
+            """, designerLines: ArrayToolbar(0, 0) + "\n" + ArrayToolbar(1, 420), ordinaryForm: true,
+            errorSink: new NullSink(), form1Events: """
+                Private Sub Toolbar1_Click(Index As Integer)
+                    Unload Toolbar1(Index)
+                    Debug.Print "unloaded|" & Index & "|" & Toolbar1.Count
+                End Sub
+                """, input: window =>
+            {
+                var bar = window.GetVisualDescendants().OfType<VBToolbar>().Single(control => VBProps.GetIndex(control) == 2);
+                ControlEvents.DeclaringRoot(bar).Should().NotBeNull();
+                var point = bar.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                bar.GetVisualParent().Should().BeNull();
+                ControlEvents.DeclaringRoot(bar).Should().BeNull();
+            });
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().Contain("unloaded|2|2");
     }
 
     [AvaloniaFact]

@@ -174,6 +174,9 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal void RefreshButtons()
     {
         UpdateButtonSize();
+        var wasWrapped = WrapsButtons;
+        var previousHeight = Height;
+        WrapsButtons = Buttons.Items.Count != 0 && lastHeight > ButtonHeight + HeightPadding;
         strip.Children.Clear();
         targets.Clear();
         foreach (var item in Buttons.Items)
@@ -280,6 +283,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             if (!KeepsLoadedGeometry)
                 Height = strip.Height;
         }
+        if (WrapsButtons != wasWrapped && Height.Equals(previousHeight))
+            WrappingChanged?.Invoke(this);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -298,6 +303,31 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal string? SavedImageListName;
     internal bool UnresolvedSavedImageList;
     private ToolbarItems? buttons;
+    private ToolbarItem.SavedState[]? savedArrayButtons;
+    private (double Height, long Style, long TextAlignment, bool Wrappable, bool HasHadButtons) savedArrayGeometry;
+
+    private (double Height, long Style, long TextAlignment, bool Wrappable, bool HasHadButtons) ArrayGeometry =>
+        (Height, style, textAlignment, Wrappable, HasHadButtons);
+
+    internal void RememberArrayTemplate()
+    {
+        savedArrayGeometry = ArrayGeometry;
+        savedArrayButtons = Buttons.SaveState().ToArray();
+    }
+
+    // #7400 and #7402 round 3: only the saved, image-free, single-row button bag has a measured Load.
+    internal bool CanCloneArrayTemplate => ChildHost is null && SavedImageListName is null
+        && ImageList is null && HotImageList is null && DisabledImageList is null && !UnresolvedSavedImageList
+        && !WrapsButtons && ArrayGeometry == savedArrayGeometry
+        && savedArrayButtons is not null && savedArrayButtons.All(item => item.Image == new Vb6Value(0))
+        && savedArrayButtons.SequenceEqual(Buttons.SaveState());
+
+    internal void DetachImageLists()
+    {
+        foreach (var list in new[] { ImageList, HotImageList, DisabledImageList })
+            list?.BoundToolbars.RemoveAll(reference => !reference.TryGetTarget(out var bar) || ReferenceEquals(bar, this));
+        ImageList = HotImageList = DisabledImageList = null;
+    }
 
     internal Vb6Value ValidateImage(Vb6Value image)
     {
@@ -380,6 +410,9 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal float ButtonWidth => buttonWidth;
     internal float ButtonHeight => buttonHeight;
     internal bool Wrappable => wrappable;
+    internal bool WrapsButtons { get; private set; }
+    // A button edit can change the row count while leaving the drawing height unchanged.
+    internal event Action<VBToolbar>? WrappingChanged;
     internal float DropdownWidth => 225;
     internal float ButtonTop => style == 1 ? 0 : 30;
     internal bool ReadsSpecialGeometry => !Flat && TextBelow && (KeepsLoadedGeometry ||

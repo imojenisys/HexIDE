@@ -288,6 +288,8 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
     internal float RowHeight => Position(null).Height;
 
     internal ToolbarItems Menus(ToolbarItem item) => new(toolbar, item);
+
+    internal IEnumerable<ToolbarItem.SavedState> SaveState() => Items.SelectMany(item => item.SaveState());
 }
 
 public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag
@@ -302,6 +304,18 @@ public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag
     private long style, value;
     private bool enabled = true, visible = true, mixedState;
     private float width;
+    internal readonly record struct SavedState(ToolbarItem Item, string Key, string Text, string Tag,
+        string Description, string ToolTip, long Style, long Value, bool Enabled, bool Visible, bool MixedState,
+        float Width, Vb6Value Image);
+
+    internal IEnumerable<SavedState> SaveState()
+    {
+        yield return new SavedState(this, Key, text, tag, description, toolTip, style, value, enabled, visible, mixedState, width, Image);
+        if (menus is not null)
+            foreach (var menu in menus.SaveState())
+                yield return menu;
+    }
+
     internal bool IsVisible => visible;
     internal bool HasCaptionSpace => style is 0 or 1 or 2 or 5;
     internal bool CanBreakRow => style is 3 or 4;
