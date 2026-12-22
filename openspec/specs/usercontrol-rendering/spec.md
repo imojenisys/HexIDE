@@ -298,17 +298,34 @@ These are HexIDE's limits. VB6's limits across files are unmeasured ([#7570](htt
 
 Measured in [#6685](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-read-from-inside-it.md#a-usercontrol-array-element-holding-a-project-usercontrol-6685).
 
-### Requirement: Form-hosted Ambient reads
+### Requirement: Placed UserControl Ambient reads
 
-A running form-hosted UserControl SHALL read its container's BackColor, ForeColor and Font object,
-its instance DisplayName, and the measured constants from [#4149](https://github.com/hexide-io/HexIDE/issues/4149).
-UserMode SHALL be True and ShowHatching False. Palette, RightToLeft on a right-to-left form and non-form
-containers SHALL refuse explicitly as not implemented.
+A running UserControl SHALL read BackColor, ForeColor and Font from the nearest UserControl or form.
+Intermediate containers SHALL pass those values through. The other Ambient reads SHALL follow
+[#4149](https://github.com/hexide-io/HexIDE/issues/4149) and [#7581](https://github.com/hexide-io/HexIDE/issues/7581).
 Design-time UserControl execution remains unavailable.
 
 #### Scenario: Reading the form font during startup
 - **WHEN** a UserControl reads Ambient.Font in ReadProperties on a form with Arial 12 Bold
 - **THEN** the object reads Name Arial, Size 12, Bold True and Italic False
+
+#### Scenario: Reading colours and Font through a container
+- **WHEN** a UserControl reads Ambient.BackColor, Ambient.ForeColor and Ambient.Font on an SSTab page or in a Toolbar on a form
+- **THEN** it reads the form's colours and Font
+- **AND** a UserControl inside another UserControl reads the outer UserControl's colours and Font
+
+#### Scenario: Reading Palette
+- **WHEN** a running UserControl reads Ambient.Palette
+- **THEN** it receives a Picture object with Handle 0
+
+#### Scenario: Reading the instance name and mode
+- **WHEN** a running UserControl reads Ambient.DisplayName, Ambient.UserMode and Ambient.ShowHatching
+- **THEN** it reads its instance name, True and False respectively
+
+#### Scenario: Reading an unmeasured member
+- **WHEN** a UserControl reads a Palette picture member other than Handle, RightToLeft on a right-to-left form,
+  or RightToLeft or UIDead inside another UserControl, on an SSTab page or in a Toolbar
+- **THEN** the read is explicitly refused as unimplemented
 
 #### Scenario: A refusal while the form loads its controls
 - **WHEN** a UserControl's Initialize, ReadProperties or Resize reads a member HexIDE refuses
@@ -418,8 +435,8 @@ Measured in [VB6 SP6](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-
 
 The runtime SHALL raise UserControl_AmbientChanged synchronously on each UserControl, in file order, when
 its form's colour changes or font is assigned. Unchanged colours SHALL be silent; unchanged font assignments SHALL notify.
-PictureBox- and Frame-hosted controls SHALL read the form's ambients. Notifications SHALL run during Form_Load
-without Paint. Other, unmeasured containers SHALL retain their explicit refusal.
+PictureBox- and Frame-hosted controls on a form SHALL read the form's ambients. Notifications SHALL run during Form_Load
+without Paint.
 
 #### Scenario: Colour assignments
 

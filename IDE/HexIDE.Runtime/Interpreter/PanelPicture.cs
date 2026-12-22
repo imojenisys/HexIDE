@@ -34,6 +34,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     // Also measured on a form's empty MouseIcon, including after assignment (oracle PR #6477).
     internal bool EmptyHandleMeasured { get; set; }
 
+    // #7581 measured the Palette picture's Handle.
+    internal bool AmbientPalette { get; init; }
+
     /// <summary>The pixel size a PNG's IHDR declares, for one that doesn't decode (#4967); null for any other picture.</summary>
     private Avalonia.PixelSize? DeclaredSize { get; init; }
 
@@ -483,11 +486,13 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = default;
-        if (EmptyHandleMeasured && FileBytes.Length == 0 && name.Equals("Handle", StringComparison.OrdinalIgnoreCase))
+        if ((EmptyHandleMeasured || AmbientPalette) && FileBytes.Length == 0 && name.Equals("Handle", StringComparison.OrdinalIgnoreCase))
         {
             value = new Vb6Value(0L);
             return true;
         }
+        if (AmbientPalette)
+            throw new NotImplementedException($"Ambient.Palette.{name} is not implemented (#7581)");
         // Empty Type is measured by #3426; native handles remain refused (#2626).
         if (FileBytes.Length == 0 && name.Equals("Type", StringComparison.OrdinalIgnoreCase))
         {

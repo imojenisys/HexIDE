@@ -54,8 +54,9 @@ public partial class UserControlKeyTests
     [InlineData("Resize")]
     public void A_refusal_while_the_form_loads_its_controls_is_reported(string handler)
     {
-        using var run = new Run("", controlCode: $"Private Sub UserControl_{handler}\nDebug.Print Ambient.Palette\nEnd Sub\n");
-        run.Faults.Should().ContainSingle().Which.Message.Should().Match("Ambient.Palette*");
+        using var run = new Run("", controlCode: $"Private Sub UserControl_{handler}\nDebug.Print Ambient.RightToLeft\nEnd Sub\n",
+            formSettings: "RightToLeft = -1\n");
+        run.Faults.Should().ContainSingle().Which.Message.Should().Match("Ambient.RightToLeft*");
     }
 
     // That the start goes on after it is HexIDE's rule for any event's run-time error (debugger-vb6-divergences D23),
@@ -102,7 +103,6 @@ public partial class UserControlKeyTests
 
     // These are explicit HexIDE refusals, not invented VB6 results (#4732, left from #4149).
     [AvaloniaTheory]
-    [InlineData("Palette", "en-US", "", false)]
     [InlineData("RightToLeft", "en-US", "RightToLeft = -1\n", false)]
     public void Ambient_refuses_unmeasured_cases(string member, string culture, string settings, bool frame)
     {
@@ -112,7 +112,7 @@ public partial class UserControlKeyTests
             formSettings: settings, blocks: frame ? Block("VB.Frame", "Frame1", 0, Block("P.Dial", "uc1", 1)) : null);
         // Reported as the run's fault, as a refusal anywhere else is, not thrown past the start (#4266).
         run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
-            .Which.Message.Should().Match($"Ambient.{member}*#4732*");
+            .Which.Message.Should().Match($"Ambient.{member}*#7581*");
     }
     // vb6.exe SP6 native and p-code: https://github.com/hexide-io/HexIDE/issues/4448 (oracle PR #4630).
     [AvaloniaTheory]
@@ -201,6 +201,98 @@ public partial class UserControlKeyTests
         using var run = AmbientRun(readMember: member, container: container);
         var expected = new Vb6Value(member == "Font.Name" ? "Arial" : member == "Font.Size" ? "12" : member == "BackColor" ? "12648447" : "255");
         run.Lib.Printed.Should().Equal(expected, expected);
+    }
+
+    // VB6 SP6 native and p-code: https://github.com/hexide-io/HexIDE/issues/7581 (oracle PR #7682).
+    [AvaloniaTheory]
+    [InlineData("UserControl", "65280", "16711680", "Tahoma", "9", "True", "True")]
+    [InlineData("TabDlg.SSTab", "12648447", "255", "Arial", "12", "False", "False")]
+    [InlineData("MSComctlLib.Toolbar", "12648447", "255", "Arial", "12", "False", "False")]
+    [InlineData("Nested Frame", "65280", "16711680", "Tahoma", "9", "True", "True")]
+    public void Ambient_reads_the_nearest_UserControls_or_forms_values(string host, string backColor, string foreColor,
+        string fontName, string fontSize, string bold, string italic)
+    {
+        using var languages = WindowsLanguages.Use(new(1033, 1033, 1033));
+        using var locale = VbLocale.Use(CultureInfo.GetCultureInfo("en-US"));
+        using var run = RunInAmbientHost(host, """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Debug.Print CStr(Ambient.BackColor), CStr(Ambient.ForeColor)
+                Debug.Print Ambient.Font.Name, CStr(Ambient.Font.Size), CStr(Ambient.Font.Bold), CStr(Ambient.Font.Italic)
+                Debug.Print Ambient.DisplayName, CStr(Ambient.UserMode), Ambient.ScaleUnits, CStr(Ambient.TextAlign)
+                Debug.Print CStr(Ambient.LocaleID), CStr(Ambient.MessageReflect)
+                Debug.Print CStr(Ambient.ShowGrabHandles), CStr(Ambient.ShowHatching), CStr(Ambient.SupportsMnemonics)
+            End Sub
+            """);
+        run.Faults.Should().BeEmpty();
+        run.Lib.Printed.Select(value => value.Value).Should().Equal(backColor, foreColor, fontName, fontSize, bold, italic,
+            "Probe1", "True", "Twip", "0", "1033", "True", "False", "False", "True");
+    }
+
+    // #7581 also measured DisplayAsDefault on these hosts, which HexIDE already reads.
+    [AvaloniaTheory]
+    [InlineData("UserControl")]
+    [InlineData("TabDlg.SSTab")]
+    [InlineData("MSComctlLib.Toolbar")]
+    public void Ambient_DisplayAsDefault_reads_false_on_the_measured_hosts(string host)
+    {
+        using var run = RunInAmbientHost(host, """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Debug.Print Ambient.DisplayAsDefault
+            End Sub
+            """);
+        run.Faults.Should().BeEmpty();
+        run.Lib.Printed.Should().Equal(new Vb6Value(false));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form")]
+    [InlineData("UserControl")]
+    [InlineData("TabDlg.SSTab")]
+    [InlineData("MSComctlLib.Toolbar")]
+    public void Ambient_Palette_is_a_Picture_with_a_zero_handle(string host)
+    {
+        using var run = RunInAmbientHost(host, """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Dim p As Object
+                Set p = Ambient.Palette
+                Debug.Print TypeName(p), p Is Nothing, CStr(p.Handle)
+            End Sub
+            """);
+        run.Faults.Should().BeEmpty();
+        run.Lib.Printed.Select(value => value.Value).Should().Equal("Picture", false, "0");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form", "Palette.Type")]
+    [InlineData("UserControl", "UIDead")]
+    [InlineData("TabDlg.SSTab", "RightToLeft")]
+    public void Ambient_reads_outside_the_measured_members_still_refuse(string host, string member)
+    {
+        using var run = RunInAmbientHost(host,
+            $"Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print Ambient.{member}\nEnd Sub\n");
+        run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
+            .Which.Message.Should().StartWith("Ambient." + member.Split('.')[0]);
+    }
+
+    private static Run RunInAmbientHost(string host, string probeCode)
+    {
+        const string formSettings = "BackColor = &H00C0FFFF&\nForeColor = &H000000FF&\nBeginProperty Font\nName = \"Arial\"\nSize = 12\nWeight = 400\nItalic = 0\nEndProperty\n";
+        const string hostSettings = "BackColor = &H0000FF00&\nForeColor = &H00FF0000&\nBeginProperty Font\nName = \"Tahoma\"\nSize = 9\nWeight = 700\nItalic = -1\nEndProperty\n";
+        var probe = Block("P.Inner", "Probe1", 1);
+        if (host is "UserControl" or "Nested Frame")
+        {
+            var contents = host == "UserControl" ? probe : Block("VB.Frame", "Frame1", 0, probe);
+            return new Run(hostSettings + contents, controlName: "UCHost", innerCode: probeCode, formSettings: formSettings,
+                blocks: Block("P.UCHost", "UCHost1", 0));
+        }
+
+        var blocks = host switch
+        {
+            "TabDlg.SSTab" => Block(host, "Tab1", 0, probe, hostSettings + "Tab(0).Control(0) = \"Probe1\"\nTab(0).ControlCount = 1"),
+            "MSComctlLib.Toolbar" => Block(host, "Toolbar1", 0, probe, "Align = 1"),
+            _ => probe,
+        };
+        return new Run("", controlName: "Inner", controlCode: probeCode, formSettings: formSettings, blocks: blocks);
     }
 
     private static Run AmbientRun(string formCode = "", string? readMember = null, string container = "VB.PictureBox") => new("", formCode: formCode,
