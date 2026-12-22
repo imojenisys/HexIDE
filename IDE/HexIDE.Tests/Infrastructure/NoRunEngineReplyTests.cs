@@ -131,6 +131,23 @@ public class NoRunEngineReplyTests : IdeCompositionTestBase
     }
 
     [AvaloniaFact]
+    public async Task With_two_launches_and_no_stored_choice_the_reply_explains_the_missing_engine_and_names_both_paths()
+    {
+        var project = AnAddInsProjectAtStartup();
+        Composition.RunChoices.HasChoice(project).Should().BeFalse();
+        using var debug = Composition.HexIdeHost.RegisterDebugLaunch(Launch("Debug"));
+        using var profile = Composition.HexIdeHost.RegisterDebugLaunch(Launch("Profile"));
+
+        var reply = await Tools().RunProjectAsync(Ct);
+
+        reply.Success.Should().BeFalse();
+        reply.Error.Should().Contain(NoEngine).And.Contain("invoke_menu_item")
+            .And.Contain("'Run/Start Once With/Debug (from HexIDE.Tests)'")
+            .And.Contain("'Run/Start Once With/Profile (from HexIDE.Tests)'");
+        Composition.ProjectRunnerService.IsRunning.Should().BeFalse();
+    }
+
+    [AvaloniaFact]
     public async Task With_no_engine_the_reply_names_the_menu_path_for_an_installed_make_and_start()
     {
         var project = TestHelpers.CreateProject("Invoices");

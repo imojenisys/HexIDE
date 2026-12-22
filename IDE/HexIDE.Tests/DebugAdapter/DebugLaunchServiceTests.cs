@@ -146,7 +146,7 @@ public class DebugLaunchServiceTests
         service.Register(Launch("RDCore"), "rdcore", "RDCore");
         if (stored.Length > 0) choices.Set(project, stored == "IDE" ? null : stored);
 
-        service.ChoiceFor(project, choices).Should().Be(stored switch
+        service.ChoiceFor(project, choices, engineRuns: !contributed).Should().Be(stored switch
         {
             "" => "rdcore/RDCore",
             "IDE" => null,
@@ -175,6 +175,6 @@ public class DebugLaunchServiceTests
         service.Register(Launch("Other"), "other", "Other");
         if (registered) service.Register(Launch("RDCore", claims: _ => false), "rdcore", "RDCore");
 
-        service.ChoiceFor(project, new RunChoiceStore()).Should().Be(expected);
+        service.ChoiceFor(project, new RunChoiceStore(), engineRuns: expected is null).Should().Be(expected);
     }
 }

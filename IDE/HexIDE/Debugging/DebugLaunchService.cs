@@ -101,17 +101,17 @@ public sealed class DebugLaunchService(ExternalDebugService debugger, ILogger<De
     }
 
     /// <summary>The effective F5 choice, without persisting a default as the user's choice.</summary>
-    public string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices) =>
-        ChoiceFor(project, choices, launch => Claims(launch, project), out _);
+    internal string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, bool engineRuns) =>
+        ChoiceFor(project, choices, engineRuns, launch => Claims(launch, project), out _);
 
-    internal string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, Predicate<ContributedDebugLaunch> claims,
-        out string? unavailableProfileRunner)
+    internal string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, bool engineRuns,
+        Predicate<ContributedDebugLaunch> claims, out string? unavailableProfileRunner)
     {
         unavailableProfileRunner = null;
         if (choices.HasChoice(project))
             return choices.GetMakeAndStart(project) is null ? choices.Get(project) : null;
         return ProfileRunnerFor(claims, out unavailableProfileRunner) ??
-            (project.Offers.Runs ? null : DefaultFor(project, Launches)?.Key);
+            (engineRuns ? null : DefaultFor(project, Launches)?.Key);
     }
 
     private string? ProfileRunnerFor(Predicate<ContributedDebugLaunch> claims, out string? unavailableProfileRunner)

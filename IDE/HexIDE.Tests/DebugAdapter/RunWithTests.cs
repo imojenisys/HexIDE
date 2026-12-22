@@ -796,6 +796,42 @@ public class RunWithTests : IdeCompositionTestBase
     }
 
     [AvaloniaFact]
+    public async Task F5_uses_the_add_in_s_launch_when_the_engine_declines_a_project_that_offers_runs()
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        _project.Offers.Runs.Should().BeTrue();
+        Composition.ProjectManager.StartupProject = _project;
+        var configuring = new TaskCompletionSource<AddinLaunchConfiguration>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launch = ((HexIdeHost)Composition.HexIdeHost).RegisterDebugLaunch(new AddinDebugLaunch("RDCore")
+        {
+            CreateConfigurationAsync = (project, token) =>
+            {
+                _asked.TrySetResult(project);
+                return configuring.Task.WaitAsync(token);
+            },
+        }, new AddinOrigin("com.rdcore.hexide", "RDCore for HexIDE") { IsComposed = true });
+        var debugger = Composition.ExternalDebugger;
+        var root = Composition.Root;
+        try
+        {
+            root.StartDefaultProjectCommand.CanExecute(null).Should().BeTrue();
+            root.RunWith!.Refresh();
+            root.RunWith.Choices.Should().ContainSingle().Which.IsChecked.Should().BeTrue();
+
+            await Dispatcher.UIThread.InvokeAsync(() => root.StartDefaultProjectCommand.Execute(null));
+
+            debugger.IsActive.Should().BeTrue();
+            _asked.Task.IsCompletedSuccessfully.Should().BeTrue();
+            (await _asked.Task).ProjectName.Should().Be(_project.Name);
+        }
+        finally
+        {
+            await debugger.StopAsync();
+            await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task The_default_launch_notice_is_visible_after_F5_enters_the_external_run_state()
     {
         _project.ContributedBy = "com.rdcore.hexide";
@@ -819,6 +855,53 @@ public class RunWithTests : IdeCompositionTestBase
         {
             await debugger.StopAsync();
             await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task F5_s_default_launch_notice_stays_visible_after_the_adapter_starts(bool missingProfileRunner)
+    {
+        var previousProfile = Static.Profile;
+        var directory = ResolvedTemp.CreateDirectory("hexide-run-profile-");
+        try
+        {
+            if (missingProfileRunner)
+            {
+                File.WriteAllText(Path.Combine(directory, "profile.json"),
+                    """{"schemaVersion":1,"id":"custom","defaultRunner":"rdcore/RDCore"}""");
+                Static.Profile = new HexIDE.Profiles.ProfileResolver(directory, directory).Resolve(directory);
+            }
+            _project.ContributedBy = "com.rdcore.hexide";
+            _project.Offers = ProjectOffers.Nothing;
+            Composition.ProjectManager.StartupProject = _project;
+            using var launch = ((HexIdeHost)Composition.HexIdeHost).RegisterDebugLaunch(new AddinDebugLaunch("RDCore")
+            {
+                CreateConfigurationAsync = (_, _) => Task.FromResult(ExternalDebugServiceTests.Contributed("start-running")),
+            }, new AddinOrigin("com.rdcore.hexide", "RDCore for HexIDE") { IsComposed = true });
+            var debugger = Composition.ExternalDebugger;
+            var root = Composition.Root;
+            try
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => root.StartDefaultProjectCommand.Execute(null));
+                await ExternalDebugServiceTests.WaitFor(debugger, () => debugger.State == HexIDE.Dap.DapSessionState.Running && debugger.ThreadId is not null);
+
+                var expected = "F5 runs RDCore. Change it under Run > F5 Runs.";
+                if (missingProfileRunner)
+                    expected += $" The profile's runner {ProfileRunner} isn't available for this project.";
+                root.StatusBar.Message.Should().Be(expected);
+            }
+            finally
+            {
+                await debugger.StopAsync();
+                await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+            }
+        }
+        finally
+        {
+            Static.Profile = previousProfile;
+            Directory.Delete(directory, recursive: true);
         }
     }
 

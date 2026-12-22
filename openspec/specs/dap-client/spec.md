@@ -373,6 +373,7 @@ in a session. A start that asks which runner to use SHALL show no default launch
 #### Scenario: F5 uses a default launch
 - **WHEN** F5 uses the default launch
 - **THEN** the status bar names the default launch and directs the user to Run > F5 Runs once per project in a session
+- **AND** the notice stays visible through ordinary adapter startup updates and includes the unavailable profile runner if one is reported for that start
 
 ### Requirement: First F5 runner prompt
 When two or more runners can run the project and no stored choice or applicable profile runner exists, the first

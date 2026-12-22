@@ -519,12 +519,14 @@ public partial class ProjectRunnerService : IProjectRunnerService
             return;
         }
         if (LaunchChosenFor(startupProject, out var unavailableProfileRunner) is { } launch)
-            StartContributedLaunch(launch, startupProject, noticeDefault: true);
+            StartContributedLaunch(launch, startupProject, noticeDefault: true, unavailableProfileRunner);
         else
+        {
             RunProject(startupProject);
 
-        // Entering Run mode updates the status bar. Show the profile's fallback notice after that update.
-        NoticeProfileRunnerUnavailable(startupProject, unavailableProfileRunner);
+            // Entering Run mode updates the status bar. Show the profile's fallback notice after that update.
+            NoticeProfileRunnerUnavailable(startupProject, unavailableProfileRunner);
+        }
     }
 
     /// <inheritdoc />
@@ -592,25 +594,30 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     private void NoticeProfileRunnerUnavailable(ProjectDefinition project, string? key)
     {
-        if (key is not null && profileRunnerNotices.TryAdd(project, new object()))
-            statusBar?.SetTemporaryMessage(
-                string.Format(localization.GetString("Str.Debug.RunWith.ProfileRunnerUnavailable"), key), TimeSpan.FromSeconds(10));
+        if (TakeProfileRunnerNotice(project, key) is { } message)
+            statusBar?.SetTemporaryMessage(message, TimeSpan.FromSeconds(10));
     }
+
+    private string? TakeProfileRunnerNotice(ProjectDefinition project, string? key) =>
+        key is not null && profileRunnerNotices.TryAdd(project, new object())
+            ? string.Format(localization.GetString("Str.Debug.RunWith.ProfileRunnerUnavailable"), key)
+            : null;
 
     /// <inheritdoc />
     public void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project) =>
         StartContributedLaunch(launch, project, noticeDefault: false);
 
-    private void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project, bool noticeDefault)
+    private void StartContributedLaunch(ContributedDebugLaunch launch, ProjectDefinition project, bool noticeDefault,
+        string? unavailableProfileRunner = null)
     {
         if (debugLaunches is null || archives?.IsActive == true || IsRunning) return;
-        if (AskFirst(project, () => StartContributedLaunch(launch, project, noticeDefault)))
+        if (AskFirst(project, () => StartContributedLaunch(launch, project, noticeDefault, unavailableProfileRunner)))
             return;
         externalDebugger?.ClearSessionResult();
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
         debugLaunches.StartAsync(launch, project).ListenErrors();
         // Entering the external run state updates the status bar before the start asks for its configuration.
-        if (noticeDefault) NoticeDefault(project, launch);
+        if (noticeDefault) NoticeDefault(project, launch, unavailableProfileRunner);
     }
 
     /// <inheritdoc />
@@ -674,7 +681,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         unavailableProfileRunner = null;
         unavailableChoice = null;
         if (chosenLaunch is null) return null;
-        if (chosenLaunch.Ask(project, out var key, out unavailableProfileRunner) is { } launch)
+        if (chosenLaunch.Ask(project, runEngine.Runs(project), out var key, out unavailableProfileRunner) is { } launch)
             return launch;
         if (key is not null)
         {
@@ -819,12 +826,17 @@ public partial class ProjectRunnerService : IProjectRunnerService
         RunStartupProject();
     }
 
-    private void NoticeDefault(ProjectDefinition project, ContributedDebugLaunch launch)
+    private void NoticeDefault(ProjectDefinition project, ContributedDebugLaunch launch, string? unavailableProfileRunner = null)
     {
-        if (runChoices?.HasChoice(project) != false || defaultNotices.TryGetValue(project, out _)) return;
-        defaultNotices.Add(project, new object());
-        statusBar?.SetTemporaryMessage(
-            string.Format(localization.GetString("Str.Debug.RunWith.Default"), launch.Title), TimeSpan.FromSeconds(10));
+        if (runChoices?.HasChoice(project) != false || !defaultNotices.TryAdd(project, new object()))
+        {
+            NoticeProfileRunnerUnavailable(project, unavailableProfileRunner);
+            return;
+        }
+        var message = string.Format(localization.GetString("Str.Debug.RunWith.Default"), launch.Title);
+        if (TakeProfileRunnerNotice(project, unavailableProfileRunner) is { } profileNotice)
+            message += " " + profileNotice;
+        statusBar?.SetTemporaryMessage(message, TimeSpan.FromSeconds(10));
     }
 
     // A launch's kept answer avoids calling add-in code at every edit; a start asks again.

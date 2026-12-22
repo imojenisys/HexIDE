@@ -74,20 +74,20 @@ internal sealed class ChosenLaunchAnswer
     {
         var candidates = canAsk && !_choices.HasChoice(project) ? _launches.Launches : [];
         var canChoose = candidates.Count >= 2;
-        return Resolve(project, fresh: false, out _, out _, keepUnchosenAnswers: canChoose) is not null ||
+        return Resolve(project, engineRuns: false, fresh: false, out _, out _, keepUnchosenAnswers: canChoose) is not null ||
             (canChoose && candidates.Where(launch => Answer(project, launch, fresh: false)).Take(2).Count() == 2);
     }
 
     /// <summary>The chosen launch, while it is registered and says, asked now, that it runs the project; null otherwise.</summary>
-    public ContributedDebugLaunch? Ask(ProjectDefinition project, out string? key, out string? unavailableProfileRunner) =>
-        Resolve(project, fresh: true, out key, out unavailableProfileRunner);
+    public ContributedDebugLaunch? Ask(ProjectDefinition project, bool engineRuns, out string? key, out string? unavailableProfileRunner) =>
+        Resolve(project, engineRuns, fresh: true, out key, out unavailableProfileRunner);
 
-    private ContributedDebugLaunch? Resolve(ProjectDefinition project, bool fresh, out string? key,
+    private ContributedDebugLaunch? Resolve(ProjectDefinition project, bool engineRuns, bool fresh, out string? key,
         out string? unavailableProfileRunner, bool keepUnchosenAnswers = false)
     {
         ContributedDebugLaunch? profile = null;
         bool profileClaims = false;
-        key = _launches.ChoiceFor(project, _choices, CheckProfile, out unavailableProfileRunner);
+        key = _launches.ChoiceFor(project, _choices, engineRuns, CheckProfile, out unavailableProfileRunner);
         if (key is not null && _launches.Find(key) is { } launch)
         {
             var claims = ReferenceEquals(launch, profile) ? profileClaims : Answer(project, launch, fresh);
