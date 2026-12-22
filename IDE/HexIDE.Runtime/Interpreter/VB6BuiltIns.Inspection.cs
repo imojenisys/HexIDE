@@ -251,7 +251,7 @@ public partial class VB6BuiltIns
         PointerIdentities.CheckArgumentCount(args.Count);
         return args is IntrinsicArgumentValues { PointerIdentity: { } identity }
             ? new Vb6Value(identity)
-            : throw new NotImplementedException("Unmeasured pointer argument shape (#7577)");
+            : throw new NotImplementedException("Unmeasured pointer argument shape (#7708)");
     }
 
     private Vb6Value ObjPtr(IReadOnlyList<Vb6Value> args)
@@ -268,14 +268,14 @@ public partial class VB6BuiltIns
                 && (type == VT.Byte || type == VT.Long || type == VT.Double || type == VT.Currency
                     || type == VT.Boolean || type == VT.Date))
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            throw new NotImplementedException("ObjPtr of this non-object type is unmeasured (#7577)");
+            throw new NotImplementedException("ObjPtr of this non-object type is unmeasured (#7708)");
         }
         if (value.Value is null)
             return new Vb6Value(0L);
         return new Vb6Value(objectIdentities.GetValue(value.Value, _ =>
         {
             if (nextObjectIdentity == int.MaxValue)
-                throw new NotImplementedException("ObjPtr identity space exhausted (#2622)");
+                throw new NotImplementedException("ObjPtr identity space exhausted (#7708)");
             return new ObjectIdentity(++nextObjectIdentity);
         }).Number);
     }

@@ -957,6 +957,7 @@ as not implemented.
 #### Scenario: Variant operands
 - **WHEN** a Variant holds Empty, a Long or Null
 - **THEN** `ObjPtr` SHALL raise run-time error 424
+- **AND** an implicit Variant SHALL read as Empty on its first use
 - **WHEN** a Variant holds Nothing or an object
 - **THEN** `ObjPtr` SHALL return zero or the identity of that object, respectively
 
@@ -964,6 +965,7 @@ as not implemented.
 `StrPtr` and `VarPtr` SHALL return Long identities satisfying the native/p-code relations in
 [issue #2622](https://github.com/hexide-io/HexIDE/issues/2622), measured in PRs #2624 and #2628.
 The additional operands follow [#7577's SP6 measurements](../../../docs/vb6-fidelity-oracle/objptr-strptr-and-varptr-by-their-relations.md#the-operand-shapes-and-argument-counts-left-2026-12-22-7577-sp6).
+The whole-array and additional `StrPtr` cases follow [oracle PR #7716](https://github.com/hexide-io/HexIDE/pull/7716).
 The identities SHALL NOT promise native addresses. Unmeasured conversions and target shapes SHALL
 be refused as not implemented.
 
@@ -975,26 +977,35 @@ be refused as not implemented.
 - **AND** repeated reads SHALL preserve its identity
 - **WHEN** VarPtr reads variables
 - **THEN** each variable SHALL have a stable, distinct, non-zero identity separate from its String buffer
+- **AND** local Type identity ranges SHALL be reclaimed at the end of the call
+- **AND** each program run SHALL have its own identity allocator
 
 #### Scenario: Array storage and parameter passing
 - **WHEN** VarPtr reads adjacent one-dimensional Long, Integer, Currency or Variant elements
 - **THEN** their identities SHALL differ by 4, 2, 8 or 16 respectively
 - **WHEN** a parameter is passed ByRef
 - **THEN** VarPtr and a String parameter's StrPtr SHALL match the caller's identities
+- **AND** a ByRef field's VarPtr SHALL still match after a whole-record assignment to its owner
 - **WHEN** it is passed ByVal
 - **THEN** those identities SHALL differ from the caller's
 
 #### Scenario: Measured temporary operands
 - **WHEN** StrPtr(5) or VarPtr(5) executes
 - **THEN** it SHALL return a non-zero Long identity
-- **WHEN** `VarPtr` reads the measured Integer literal or the sum of a Long variable and an Integer literal twice
+- **WHEN** `VarPtr` reads the measured Integer literal or the sum of a declared Long variable and an Integer literal twice
 - **THEN** its identity SHALL be stable and the sum's identity SHALL be distinct from the variable's
+- **AND** a Variant parameter SHALL use its own declared view when classifying the sum
 
 #### Scenario: String conversions and Variant buffers
 - **WHEN** `StrPtr` reads a measured Long, Double, Boolean, Date or Currency operand, or a Variant holding Empty
 - **THEN** it SHALL return a non-zero identity for a converted String
-- **WHEN** it reads a Variant holding Null
+- **AND** an implicit Variant SHALL read as Empty on its first use
+- **WHEN** it reads Null or a Variant holding Null
 - **THEN** it SHALL raise run-time error 94
+- **WHEN** it reads `CVErr(1)`
+- **THEN** it SHALL raise run-time error 13
+- **WHEN** it reads literal Nothing
+- **THEN** it SHALL report VB6's compile error "Invalid use of object" as the statement runs
 - **WHEN** it reads a Variant holding a copy of a String
 - **THEN** it SHALL return the copy's stable non-zero identity, distinct from the original's
 - **WHEN** it reads a `String * 5` variable
@@ -1022,8 +1033,10 @@ be refused as not implemented.
 #### Scenario: Measured invalid calls
 - **WHEN** any of the three pointer intrinsics receives zero or two positional arguments
 - **THEN** it SHALL raise run-time error 449 or 450, respectively
-- **WHEN** `StrPtr` or `VarPtr` receives a whole dynamic Long array
+- **WHEN** `VarPtr` receives a whole declared array or `StrPtr` receives a whole dynamic Long array
 - **THEN** it SHALL raise run-time error 13
+- **WHEN** `VarPtr` receives a Variant holding an array
+- **THEN** it SHALL return the Variant's slot identity
 
 ### Requirement: ErrObject assignments and creation SHALL match measured VB6 errors
 

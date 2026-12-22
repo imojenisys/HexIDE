@@ -1,37 +1,82 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace HexIDE.Runtime.Interpreter;
 
 // Synthetic identities only: #2622, measured native/p-code in PRs #2624 and #2628.
-internal static class PointerIdentities
+internal sealed class PointerIdentities
 {
     private sealed record Identity(long Number);
-    private sealed class Temporaries
+    private sealed class Temporaries(PointerIdentities pointers)
     {
-        internal readonly long Integer = Allocate();
-        internal readonly long Long = Allocate();
+        internal readonly long Integer = pointers.Allocate();
+        internal readonly long Long = pointers.Allocate();
     }
 
-    private static readonly ConditionalWeakTable<object, Identity> identities = new();
-    private static readonly ConditionalWeakTable<ExecutionEnvironment, Temporaries> temporaries = new();
-    private static long next;
+    private readonly ConditionalWeakTable<object, Identity> identities = new();
+    private readonly ConditionalWeakTable<ExecutionEnvironment, Temporaries> temporaries = new();
+    private readonly Lock rangeLock = new();
+    private readonly List<(long Start, long End)> freeRanges = new();
+    private long next = 1;
 
-    internal static long Allocate(long size = 1)
+    internal long Allocate(long size = 1)
     {
-        var end = Interlocked.Add(ref next, size);
-        if (end > int.MaxValue)
-            throw new NotImplementedException("Pointer identity space exhausted (#2622)");
-        return end - size + 1;
+        lock (rangeLock)
+        {
+            for (var i = 0; i < freeRanges.Count; i++)
+            {
+                var (start, end) = freeRanges[i];
+                if (size > end - start)
+                    continue;
+                if (size == end - start)
+                    freeRanges.RemoveAt(i);
+                else
+                    freeRanges[i] = (start + size, end);
+                return start;
+            }
+            if (size > int.MaxValue + 1L - next)
+                throw new NotImplementedException("Pointer identity space exhausted (#7708)");
+            var identity = next;
+            next += size;
+            return identity;
+        }
     }
 
-    internal static long Of(object? key) => key is null ? 0 : identities.GetValue(key, _ => new Identity(Allocate())).Number;
+    // Only a record whose slot has gone out of scope returns a range. Merge neighbouring ranges so the
+    // available space can also be reused by records with a different layout.
+    internal void FreeRecord(long start, int size)
+    {
+        lock (rangeLock)
+        {
+            var end = start + size;
+            var i = 0;
+            while (i < freeRanges.Count && freeRanges[i].Start < start)
+                i++;
+            if (i > 0 && freeRanges[i - 1].End == start)
+            {
+                start = freeRanges[--i].Start;
+                freeRanges.RemoveAt(i);
+            }
+            if (i < freeRanges.Count && freeRanges[i].Start == end)
+            {
+                end = freeRanges[i].End;
+                freeRanges.RemoveAt(i);
+            }
+            if (end == next)
+                next = start;
+            else
+                freeRanges.Insert(i, (start, end));
+        }
+    }
+
+    internal long Of(object? key) => key is null ? 0 : identities.GetValue(key, _ => new Identity(Allocate())).Number;
 
     // #7577, SP6 native and p-code: the two measured temporary shapes reuse storage within the activation.
-    internal static long Temporary(ExecutionEnvironment scope, bool isLong)
+    internal long Temporary(ExecutionEnvironment scope, bool isLong)
     {
-        var storage = temporaries.GetValue(scope, _ => new Temporaries());
+        var storage = temporaries.GetValue(scope, _ => new Temporaries(this));
         return isLong ? storage.Long : storage.Integer;
     }
 
@@ -42,37 +87,27 @@ internal static class PointerIdentities
         if (count == 2)
             throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         if (count != 1)
-            throw new NotImplementedException("Unmeasured pointer argument count (#7577)");
+            throw new NotImplementedException("Unmeasured pointer argument count (#7708)");
     }
 
-    internal static long Record(VbUdt record, int size) =>
-        identities.GetValue(record, _ => new Identity(Allocate(size))).Number;
-
-    internal static void KeepRecordIdentity(VbUdt previous, VbUdt replacement)
-    {
-        // Assigning a Type copies its field bag but keeps the variable's storage.
-        if (identities.TryGetValue(previous, out var identity))
-            identities.AddOrUpdate(replacement, identity);
-    }
-
-    internal static long Target(IByRefTarget target)
+    internal long Target(IByRefTarget target)
     {
         if (target is SlotRef slot)
             return slot.State.VariableIdentity(slot.Location);
         if (target is UdtFieldRef field)
         {
             if (field.FixedStringWidth is not null)
-                throw new NotImplementedException("VarPtr of a fixed-string Type field has no fixed offset (#7577)");
-            if (field.IsDirectVariableField && VbUdtLayout.ScalarLayout(field.Bag, field.Name) is { } layout)
-                return Record(field.Bag, layout.Size) + layout.Offset;
+                throw new NotImplementedException("VarPtr of a fixed-string Type field has no fixed offset (#7708)");
+            if (field.PointerOwner is { } owner && VbUdtLayout.ScalarLayout(field.Bag, field.Name) is { } layout)
+                return owner.State.VariableIdentity(owner.Location) + layout.Offset;
         }
         if (target is not ArrayElementRef element)
-            throw new NotImplementedException("VarPtr of this target is unmeasured (#7577)");
+            throw new NotImplementedException("VarPtr of this target is unmeasured (#7708)");
 
         var array = element.Array;
         var type = array.ElementType ?? Vb6Value.ValueType.EmptyVariant;
         if (array.Rank > 1 && type != Vb6Value.ValueType.Long && type != Vb6Value.ValueType.Integer)
-            throw new NotImplementedException("VarPtr of this multidimensional array is unmeasured (#7577)");
+            throw new NotImplementedException("VarPtr of this multidimensional array is unmeasured (#7708)");
         var size = array.FixedStringWidth is { } width
             ? array.IsLocalFixedStringArray && width == 3 ? 4 : 0
             : type == Vb6Value.ValueType.UserDefinedType && element.Read().Value is VbUdt record
@@ -81,7 +116,7 @@ internal static class PointerIdentities
         if (size == 0 || array.DeclaredClass is { } declared
             && !declared.Equals("Collection", StringComparison.OrdinalIgnoreCase)
             && !declared.Equals("Object", StringComparison.OrdinalIgnoreCase))
-            throw new NotImplementedException("VarPtr array element width is unmeasured (#7577)");
+            throw new NotImplementedException("VarPtr array element width is unmeasured (#7708)");
 
         // #7577: the first subscript varies fastest. A ParamArray has its own Variant cells even when its values alias arguments.
         long offset = 0, length = 1;

@@ -118,6 +118,162 @@ public class PointerIdentityTests : BaseVBTestFixture
         AssertDebugLog([true]);
     }
 
+    // VB6 measurements in oracle PR #7716.
+    [Theory]
+    [InlineData("CDate(5)", "<>")]
+    [InlineData("a(0)", "<>")]
+    [InlineData("vbNullString", "=")]
+    public async Task StrPtr_of_measured_expressions(string operand, string comparison)
+    {
+        await Run($"Dim a(1) As Long: Debug.Print StrPtr({operand}) {comparison} 0");
+        AssertDebugLog([true]);
+    }
+
+    [Theory]
+    [InlineData("Null", 94L)]
+    [InlineData("CVErr(1)", 13L)]
+    public async Task StrPtr_of_measured_invalid_values_raises_the_error(string operand, long error)
+    {
+        await Run($"Dim p As Long: On Error Resume Next: p = StrPtr({operand}): Debug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(error)]);
+    }
+
+    [Fact]
+    public async Task StrPtr_of_Nothing_reports_invalid_use_of_object()
+    {
+        Func<Task> run = () => Run("Debug.Print StrPtr(Nothing)");
+        await run.Should().ThrowAsync<VBCompileErrorException>().WithMessage("*Invalid use of object");
+    }
+
+    // An undeclared variable reads as Empty from its first use (#171, #1505).
+    [Fact]
+    public async Task StrPtr_of_an_implicit_Variant_is_nonzero_on_first_use()
+    {
+        await Run("Debug.Print StrPtr(unknownName) <> 0");
+        AssertDebugLog([true]);
+    }
+
+    // VB6 measurements in oracle PR #7716.
+    [Theory]
+    [InlineData("Byte", "")]
+    [InlineData("Byte", "1")]
+    [InlineData("Integer", "")]
+    [InlineData("Integer", "1")]
+    [InlineData("String", "")]
+    [InlineData("String", "1")]
+    public async Task VarPtr_of_a_whole_array_raises_type_mismatch(string type, string bound)
+    {
+        await Run($"Dim a({bound}) As {type}, p As Long: On Error Resume Next: p = VarPtr(a): Debug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(13L)]);
+    }
+
+    [Fact]
+    public async Task VarPtr_of_a_Variant_holding_an_array_names_the_Variant_slot()
+    {
+        await Run("Dim v As Variant, p As Long: p = VarPtr(v): v = Array(1): Debug.Print p <> 0 And p = VarPtr(v)");
+        AssertDebugLog([true]);
+    }
+
+    // #2622's ByRef relation also applies across a whole-record assignment (#7577 round 2).
+    [Theory]
+    [InlineData("")]
+    [InlineData("p = VarPtr(rec)")]
+    public async Task ByRef_field_keeps_its_identity_after_whole_record_assignment(string beforeCall)
+    {
+        await RunProgram($"""
+            Private Type T
+                a As Integer
+                b As Long
+            End Type
+            Private rec As T, other As T
+            Sub Main()
+                Dim p As Long
+                {beforeCall}
+                Check rec.b
+            End Sub
+            Sub Check(ByRef x As Long)
+                rec = other
+                Debug.Print VarPtr(x) = VarPtr(rec.b)
+            End Sub
+            """);
+        AssertDebugLog([true]);
+    }
+
+    // #7577 round 2 reproduces round one's synthetic identity exhaustion after repeated local Type allocations.
+    private const string LargeRecordLoop = """
+        Private Type LargeRecord
+            value As Long
+            text As String * 30000
+        End Type
+        Sub Main()
+            Dim i As Long
+            For i = 1 To 36001
+                Measure
+            Next
+            Dim m As LargeRecord
+            Debug.Print VarPtr(m) <> 0
+        End Sub
+        Sub Measure()
+            Dim m As LargeRecord, p As Long
+            p = VarPtr(m)
+        End Sub
+        """;
+
+    [Fact]
+    public async Task Local_record_pointer_ranges_are_reclaimed_between_calls()
+    {
+        await RunProgram(LargeRecordLoop);
+        AssertDebugLog([true]);
+    }
+
+    [Fact]
+    public async Task A_later_program_can_take_a_record_pointer_after_the_loop()
+    {
+        var firstRun = await Record.ExceptionAsync(() => RunProgram(LargeRecordLoop));
+        await RunProgram("""
+            Private Type LargeRecord
+                value As Long
+                text As String * 30000
+            End Type
+            Sub Main()
+                Dim m As LargeRecord
+                Debug.Print VarPtr(m) <> 0
+            End Sub
+            """);
+        firstRun.Should().BeNull();
+        AssertDebugLog([true, true]);
+    }
+
+    [Fact]
+    public async Task A_full_allocator_does_not_affect_a_new_program()
+    {
+        // Fill one run's reserved identity space without making gigabytes of VB values.
+        var previousRun = new ModuleExecutionContext();
+        previousRun.State.Pointers.Allocate(int.MaxValue);
+        await Run("Dim n As Long: Debug.Print VarPtr(n) <> 0");
+        AssertDebugLog([true]);
+    }
+
+    private Task RunProgram(string code) => new BasicInterpreter(new MockStdLib(debug),
+        new ModuleExecutionContext(), new ExecutionEnvironment(), code).RunStartupSubMain();
+
+    // #7577 measured the sum only for a declared Long; a Variant parameter has its own declared view.
+    [Theory]
+    [InlineData("Long")]
+    [InlineData("Variant")]
+    public async Task VarPtr_of_a_Variant_parameter_sum_still_refuses(string callerType)
+    {
+        Func<Task> run = () => Run($"""
+            Dim n As {callerType}
+            n = 5&
+            Check n
+            Sub Check(ByRef v As Variant)
+                Debug.Print VarPtr(v + 1)
+            End Sub
+            """);
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*VarPtr temporary*");
+    }
+
     [Fact]
     public async Task StrPtr_of_a_Variant_string_preserves_its_own_buffer()
     {
@@ -242,7 +398,6 @@ public class PointerIdentityTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("StrPtr(Null)")]
     [InlineData("VarPtr(Null)")]
     [InlineData("VarPtr(True)")]
     [InlineData("VarPtr(5&)")]
@@ -250,14 +405,14 @@ public class PointerIdentityTests : BaseVBTestFixture
     public async Task Unmeasured_shapes_are_refused(string call)
     {
         Func<Task> run = () => Run("Debug.Print " + call);
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7577*");
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7708*");
     }
 
     [Fact]
     public async Task A_fixed_string_field_still_refuses()
     {
         Func<Task> run = () => Run(MeasuredRecord + Environment.NewLine + "Debug.Print VarPtr(t.s)");
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*fixed-string Type field*#7577*");
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*fixed-string Type field*#7708*");
     }
 
     [Fact]
@@ -271,6 +426,6 @@ public class PointerIdentityTests : BaseVBTestFixture
             Dim a(1) As T
             Debug.Print VarPtr(a(0).x)
             """);
-        await run.Should().ThrowAsync<NotImplementedException>();
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("VarPtr of this target is unmeasured (#7708)");
     }
 }

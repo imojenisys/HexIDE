@@ -50,16 +50,22 @@ public class ExecutionState
     /// </summary>
     private readonly HashSet<int> readOnlyLocations = new();
 
-    private readonly Dictionary<int, long> variableIdentities = new();
+    internal PointerIdentities Pointers { get; } = new();
+
+    // Assigning a Type copies its field bag but keeps the variable's storage.
+    private readonly Dictionary<int, (long Number, int RecordSize)> variableIdentities = new();
     internal long VariableIdentity(int location)
     {
         if (refSlots.TryGetValue(location, out var target))
-            return PointerIdentities.Target(target);
-        if (!IsVariant(location) && memory[location].Value is VbUdt record && VbUdtLayout.ScalarLayout(record) is { } layout)
-            return PointerIdentities.Record(record, layout.Size);
+            return Pointers.Target(target);
         if (!variableIdentities.TryGetValue(location, out var identity))
-            variableIdentities[location] = identity = PointerIdentities.Allocate();
-        return identity;
+        {
+            var recordSize = !IsVariant(location) && memory[location].Value is VbUdt record
+                ? VbUdtLayout.ScalarLayout(record)?.Size ?? 0
+                : 0;
+            variableIdentities[location] = identity = (Pointers.Allocate(Math.Max(recordSize, 1)), recordSize);
+        }
+        return identity.Number;
     }
 
     private readonly Dictionary<int, int> fixedStringWidths = new();
@@ -254,7 +260,8 @@ public class ExecutionState
         ReleaseRef(location);
         memory.Remove(location);
         unmeasuredInputs.Remove(location);
-        variableIdentities.Remove(location);
+        if (variableIdentities.Remove(location, out var identity) && identity.RecordSize > 0)
+            Pointers.FreeRecord(identity.Number, identity.RecordSize);
         declaredTypes.Remove(location);
         fixedStringWidths.Remove(location);
         declaredClasses.Remove(location);
@@ -295,8 +302,6 @@ public class ExecutionState
                 ref var stored = ref CollectionsMarshal.GetValueRefOrNullRef(memory, location);
                 if (Unsafe.IsNullRef(ref stored))
                     throw new InvalidOperationException($"Execution slot {location} is out of scope.");
-                if (stored.Value is VbUdt previous && value.Value is VbUdt replacement)
-                    PointerIdentities.KeepRecordIdentity(previous, replacement);
                 stored = value;
             }
             unmeasuredInputs.Remove(location);

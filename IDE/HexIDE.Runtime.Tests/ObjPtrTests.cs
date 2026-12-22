@@ -30,6 +30,14 @@ public class ObjPtrTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(424L)]);
     }
 
+    // An undeclared variable reads as Empty from its first use (#171, #1505).
+    [Fact]
+    public async Task ObjPtr_of_an_implicit_Variant_raises_object_required_on_first_use()
+    {
+        await Run("Dim p As Long: On Error Resume Next: p = ObjPtr(unknownName): Debug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(424L)]);
+    }
+
     [Fact]
     public async Task Variant_holding_Nothing_has_zero_identity()
     {
@@ -103,6 +111,6 @@ public class ObjPtrTests : BaseVBTestFixture
     public async Task Unmeasured_shapes_are_explicitly_refused(string call)
     {
         Func<Task> run = () => Run("Debug.Print " + call);
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*unmeasured*");
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*unmeasured*#7708*");
     }
 }
