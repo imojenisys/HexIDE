@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -103,6 +104,79 @@ public class LogicallyParentedPopupTests
             rectOnOpen.Should().Be(new Rect(40, 20, 1, 1));
         }
         finally { menu.Close(); window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PlacementMode.Pointer)]
+    [InlineData(PlacementMode.Bottom)]
+    public void Expand_honours_a_context_menus_Opening_cancellation(PlacementMode placement)
+    {
+        var placementRect = new Rect(3, 6, 2, 4);
+        var placementTarget = new Border { Width = 10, Height = 10 };
+        var menu = new ContextMenu
+        {
+            Items = { new MenuItem { Header = "Properties" } }, Placement = placement,
+            PlacementRect = placementRect, PlacementAnchor = PopupAnchor.BottomLeft,
+            PlacementGravity = PopupGravity.TopRight, PlacementTarget = placementTarget,
+        };
+        var opening = 0;
+        menu.Opening += (_, args) =>
+        {
+            opening++;
+            args.Cancel = true;
+        };
+        var owner = new Button { ContextMenu = menu, Content = "Owner", Width = 80, Height = 40 };
+        var window = Show(new Grid { Children = { placementTarget, owner } });
+        try
+        {
+            var outcome = UiAutomationDriver.Interact(owner, "expand", null);
+            Dispatcher.UIThread.RunJobs();
+
+            outcome.Success.Should().BeFalse();
+            outcome.Error.Should().Contain("Opening").And.Contain("cancelled");
+            menu.IsOpen.Should().BeFalse();
+            menu.Placement.Should().Be(placement);
+            menu.PlacementRect.Should().Be(placementRect);
+            menu.PlacementAnchor.Should().Be(PopupAnchor.BottomLeft);
+            menu.PlacementGravity.Should().Be(PopupGravity.TopRight);
+            menu.PlacementTarget.Should().BeSameAs(placementTarget);
+            opening.Should().Be(1);
+        }
+        finally { menu.Close(); window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Expand_shows_a_context_menu_item_added_by_Opening()
+    {
+        var menu = new ContextMenu();
+        var added = new MenuItem { Header = "Added by Opening" };
+        var opening = 0;
+        menu.Opening += (_, _) =>
+        {
+            opening++;
+            menu.Items.Add(added);
+        };
+        var owner = new Button { ContextMenu = menu, Content = "Owner", Width = 80, Height = 40 };
+        var window = Show(owner);
+        try
+        {
+            var outcome = UiAutomationDriver.Interact(owner, "expand", null);
+            Dispatcher.UIThread.RunJobs();
+
+            outcome.Success.Should().BeTrue(outcome.Error);
+            TopLevel.GetTopLevel(added).Should().NotBeNull();
+            Find(UiAutomationDriver.Dump(window, "Window", 20, false), "Added by Opening").Should().NotBeNull();
+            opening.Should().Be(1);
+        }
+        finally { menu.Close(); window.Close(); }
+    }
+
+    [Fact]
+    public void Avalonia_context_menu_opening_bridge_is_available()
+    {
+        var returnType = typeof(ContextMenu).GetMethod("CancelOpening", BindingFlags.Instance | BindingFlags.NonPublic, [])?.ReturnType;
+        returnType.Should().Be(typeof(bool),
+            "ContextMenu.CancelOpening is the Opening bridge; see ContextMenu.ControlContextRequested if it changes");
     }
 
     [AvaloniaFact]
