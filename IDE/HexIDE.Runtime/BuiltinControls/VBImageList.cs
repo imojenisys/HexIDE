@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using HexIDE.Imaging;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
@@ -36,7 +37,7 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
         useMaskColor = instance.GetPropertyOrDefault(UseMaskColorProperty);
         Images = new ImageListImages(this);
         if (instance.GetPropertyOrDefault(PicturesProperty) is null && instance.UnknownRawProperties.Any(p => p.Name == "Images"))
-            throw new NotImplementedException("This ImageList Images group is unmeasured and not implemented (#7588)");
+            throw new NotImplementedException("This ImageList Images group is unmeasured and not implemented (#7700)");
         foreach (var picture in instance.GetPropertyOrDefault(PicturesProperty) ?? [])
             Images.Load(picture);
         IsVisible = false;
@@ -81,14 +82,16 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
             case "listimages": throw Error(383);
             case "himagelist": throw new NotImplementedException("ImageList.hImageList is not implemented (#1081)");
             case "left" or "top" or "index":
-                throw new NotImplementedException("Setting this ImageList extender member is unmeasured (#7588)");
+                throw new NotImplementedException("Setting this ImageList extender member is unmeasured (#7700)");
             case "maskcolor":
                 if (value.Type != Vb6Value.ValueType.Double && value.Type != Vb6Value.ValueType.Boolean
                     && value.Type != Vb6Value.ValueType.String)
                     Integral(value);
                 maskColor = Long(value); InvalidateImages(); return true;
             case "backcolor":
-                if (value.Type != Vb6Value.ValueType.String) Integral(value);
+                if (value.Type == Vb6Value.ValueType.String && value.Value is "&HFF&")
+                    throw new VBRunTimeException(VBStandardError.TypeMismatch);
+                Integral(value);
                 backColor = Long(value); return true;
             case "usemaskcolor":
                 if (value.Type != Vb6Value.ValueType.Boolean && value.Type != Vb6Value.ValueType.Integer
@@ -128,7 +131,7 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     }
 
     private static NotImplementedException UnmeasuredConversion() =>
-        new("This ImageList property conversion is unmeasured and not implemented (#7588)");
+        new("This ImageList property conversion is unmeasured and not implemented (#7700)");
 
     public void Call(string method, List<Vb6Value> args) => throw new InvalidOperationException("ImageList calls must be awaited");
     public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
@@ -177,7 +180,7 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
         if (value.Type != Vb6Value.ValueType.String)
         {
             if (Vb6Value.TryNumericToDouble(value, out _)) throw VBImageList.Error(35603);
-            throw new NotImplementedException("This ImageList key conversion is unmeasured (#7588)");
+            throw new NotImplementedException("This ImageList key conversion is unmeasured (#7700)");
         }
         var key = (string)value.WithoutOddBytes("VBImageList text use").Value!;
         if (key.Length > 0 && double.TryParse(key, out _)) throw VBImageList.Error(35603);
@@ -214,10 +217,13 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
                 var picture = Arg(2);
                 if (picture.IsMissing) throw VBImageList.Error(35607);
                 if (picture.Type == Vb6Value.ValueType.Object && picture.Value is null) throw new VBRunTimeException(VBStandardError.InvalidPicture);
-                if (picture.Value is not ImageListPictureObject image)
+                var image = picture.Value as ImageListPictureObject;
+                if (image is null && picture.Value is PanelPicture icon)
+                    image = ImageListPictureObject.FromIcon(icon);
+                if (image is null)
                 {
                     if (picture.Type == Vb6Value.ValueType.String) throw new VBRunTimeException(VBStandardError.TypeMismatch);
-                    throw new NotImplementedException("Converting this value to an ImageList Picture is unmeasured (#7588)");
+                    throw new NotImplementedException("Converting this value to an ImageList Picture is unmeasured (#7700)");
                 }
                 if (items.Count == 0) { owner.ImageWidth = image.PixelWidth; owner.ImageHeight = image.PixelHeight; }
                 var added = new ImageListImage(this, owner, image, key, new Vb6Value(""));
@@ -308,14 +314,28 @@ internal sealed class ImageListPictureObject : ICSharpAsyncProxy
     internal int PixelHeight { get; }
     private readonly int pictureType;
     internal readonly byte[] Payload;
-    internal ImageListPictureObject(byte[] record)
+    internal ImageListPictureObject(byte[] record) : this(ReadRecord(record)) { }
+
+    // #7588, oracle PR #7682: ListImages.Add accepts a form's Icon.
+    internal static ImageListPictureObject? FromIcon(PanelPicture picture)
+    {
+        var file = picture.FileBytes;
+        return !picture.FromCursor && file.Length >= 8 && FrxImageHelper.DetectKind(file) == FrxImageHelper.FrxBlobKind.Icon
+            ? new ImageListPictureObject(file.AsSpan()) : null;
+    }
+
+    private static ReadOnlySpan<byte> ReadRecord(byte[] record)
     {
         if (record.Length < 28 || BitConverter.ToInt32(record, 0) != record.Length - 4
             || new Guid(record.AsSpan(4, 16)) != new Guid("0BE35204-8F91-11CE-9DE3-00AA004BB851")
             || BitConverter.ToInt32(record, 20) != 0x746c || BitConverter.ToInt32(record, 24) != record.Length - 28)
             throw new NotImplementedException("Unmeasured ImageList picture record (#1083)");
-        Payload = record[28..];
-        var file = record.AsSpan(28);
+        return record.AsSpan(28);
+    }
+
+    private ImageListPictureObject(ReadOnlySpan<byte> file)
+    {
+        Payload = file.ToArray();
         if (file.Length >= 26 && file[0] == 'B' && file[1] == 'M')
         {
             pictureType = 1; PixelWidth = BitConverter.ToInt32(file[18..]); PixelHeight = Math.Abs(BitConverter.ToInt32(file[22..]));

@@ -117,7 +117,9 @@ public static class AvaloniaMethodsInteroperability
                 if (args.Count != 0)
                 {
                     var error = VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment;
-                    if (receiver is { } flatReceiver && !RuntimeScale.IsLateBound(flatReceiver)
+                    // A lookup through Controls gives a control value without a slot or a declared class (#7588).
+                    if (receiver is { } flatReceiver && (flatReceiver.ReadFromControlSlot || flatReceiver.DeclaredAs is not null)
+                        && !RuntimeScale.IsLateBound(flatReceiver)
                         && !string.Equals(flatReceiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase))
                         throw new VBCompileErrorException(error.Description);
                     throw new VBRunTimeException(error);

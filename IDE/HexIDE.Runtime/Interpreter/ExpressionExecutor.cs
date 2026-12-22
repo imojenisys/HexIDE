@@ -2399,7 +2399,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (isField)
             {
                 if (MemberArgs(member) is not { } fieldArgs)
-                    return fieldVal;
+                    return fieldVal.Value is VBFlatScrollBar && vobj.ClassDef.Kind == InterpreterModuleKind.Form
+                        && RuntimeScale.IsLateBound(variable) ? fieldVal.AsVariant() : fieldVal;
                 if (IsEarlyBoundTextBoxField(variable, fieldVal))
                     throw new VBCompileErrorException("Wrong number of arguments or invalid property assignment");
                 return await FieldElement(variable, vobj, memberName, fieldVal, await EvaluateCallArgs(fieldArgs), ctx);

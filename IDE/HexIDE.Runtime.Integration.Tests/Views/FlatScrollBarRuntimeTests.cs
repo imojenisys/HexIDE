@@ -304,7 +304,7 @@ public class FlatScrollBarRuntimeTests
             Debug.Print Err.Number
             Debug.Print Flat1.{member}
             """);
-        result.Select(v => Convert.ToInt32(v.Value)).Should().Equal(error, expected);
+        result.Should().Equal(new Vb6Value((long)error), new Vb6Value((long)expected));
     }
 
     private sealed class Sink : IDeserializeErrorSink
@@ -496,6 +496,28 @@ public class FlatScrollBarRuntimeTests
             await act.Should().ThrowAsync<VBCompileErrorException>()
                 .WithMessage("*Wrong number of arguments or invalid property assignment");
         }
+    }
+
+    // #7588 round 2: each of these expressions is a late-bound receiver.
+    [AvaloniaTheory]
+    [InlineData("Form1.Controls(\"Flat1\")")]
+    [InlineData("Form1.Controls.Item(\"Flat1\")")]
+    [InlineData("f.Flat1")]
+    public async Task Late_bound_form_lookups_make_Refresh_arity_error_trappable(string receiver)
+    {
+        var output = await ContainerRuntimeHarness.RunSubMain(FlatForm, $$"""
+            Sub Main()
+                Dim f As Object
+                Load Form1
+                Set f = Form1
+                On Error Resume Next
+                {{receiver}}.Refresh 1
+                Debug.Print Err.Number
+                On Error GoTo 0
+                Unload Form1
+            End Sub
+            """);
+        output.Should().Equal(new Vb6Value(450L));
     }
 
     [AvaloniaFact]

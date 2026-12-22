@@ -292,5 +292,5 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag
     }
     private static VBRunTimeException Invalid() => new(VBStandardError.InvalidPropertyValue);
     private static VBRunTimeException Missing(string name) => new(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod, name);
-    private static NotImplementedException Unimplemented(string name) => new($"FlatScrollBar {name} is not implemented (#7588)");
+    private static NotImplementedException Unimplemented(string name) => new($"FlatScrollBar {name} is not implemented (#7700)");
 }

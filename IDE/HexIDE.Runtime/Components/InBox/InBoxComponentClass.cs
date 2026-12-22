@@ -58,7 +58,7 @@ public abstract class InBoxComponentClass : ComponentBaseClass, IComponentMember
         Members.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     internal static NotImplementedException AboutBoxRefusal(string control) =>
-        new($"{control}.AboutBox is not implemented by design. It displays Microsoft's own About dialog in VB6 (#7588).");
+        new($"{control}.AboutBox is not implemented by design. It displays Microsoft's own About dialog in VB6 (#7700).");
 
     /// <summary>An own property written whatever its value: a ProgressBar's Appearance (measured).</summary>
     public virtual bool IsAlwaysWritten(PropertyClass property) => false;

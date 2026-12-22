@@ -207,17 +207,18 @@ public class ImageListTests : BaseVBTestFixture
     [Theory]
     [InlineData("ImageWidth", "\"16\"", 0, 16)]
     [InlineData("ImageWidth", "16.6", 0, 17)]
-    [InlineData("ImageWidth", "True", 380, 0)]
+    [InlineData("ImageWidth", "True", 380, 24)]
     [InlineData("ImageWidth", "CCur(20)", 0, 20)]
     [InlineData("ImageHeight", "\"16\"", 0, 16)]
     [InlineData("ImageHeight", "16.6", 0, 17)]
-    [InlineData("ImageHeight", "True", 380, 0)]
+    [InlineData("ImageHeight", "True", 380, 24)]
     [InlineData("ImageHeight", "CCur(20)", 0, 20)]
     public async Task Measured_dimension_conversions(string member, string expression, int error, int expected)
     {
         Loaded();
         await Run($"""
             il.ListImages.Clear
+            il.{member} = 24
             On Error Resume Next
             il.{member} = {expression}
             Debug.Print Err.Number, il.{member}, TypeName(il.{member})
@@ -229,17 +230,32 @@ public class ImageListTests : BaseVBTestFixture
     [InlineData("MaskColor", "\"255\"", 0, 255L)]
     [InlineData("MaskColor", "255.5", 0, 256L)]
     [InlineData("MaskColor", "True", 0, -1L)]
-    [InlineData("BackColor", "\"&HFF&\"", 13, -2147483643L)]
+    [InlineData("BackColor", "\"&HFF&\"", 13, 255L)]
     public async Task Measured_color_conversions(string member, string expression, int error, long expected)
     {
         Loaded();
         await Run($"""
             il.ListImages.Clear
+            il.BackColor = vbRed
             On Error Resume Next
             il.{member} = {expression}
             Debug.Print Err.Number, il.{member}, TypeName(il.{member})
             """);
         AssertDebugLog([new Vb6Value((long)error), new Vb6Value(expected), "Long"]);
+    }
+
+    // #7700: the #7588 probe measured only "&HFF&" for String assignments to BackColor.
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("255")]
+    public async Task Unmeasured_BackColor_strings_refuse(string text)
+    {
+        Loaded();
+        var act = () => Run($"""
+            On Error Resume Next
+            il.BackColor = "{text}"
+            """);
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*ImageList property conversion*#7700*");
     }
 
     [Theory]
