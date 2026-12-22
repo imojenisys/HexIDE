@@ -2040,6 +2040,7 @@ public partial class CodeEditorView : UserControl
         if (_resetPromptOpen || DataContext is not CodeEditorViewModel vm || !vm.IsProjectRunning || vm.TakesEditsAtCurrentStop)
             return;
         _resetPromptOpen = true;
+        _languageFeatures?.CloseCompletion();
         _preEditBody = vm.BufferBody;
         // Kept relative to the code, like the code itself: the header can change length before the answer comes.
         _preEditCaret = TextEditor.CaretOffset - vm.BufferPrefixLength;
@@ -2942,7 +2943,7 @@ public partial class CodeEditorView : UserControl
 
     private sealed class CodeWindowCompletionRules(CodeEditorView view, CodeEditorViewModel vm) : IEditorCompletionRules
     {
-        public bool MayOpenCompletion() => vm.Settings.AutoListMembers && !view.CaretIsInFreeText();
+        public bool MayOpenCompletion() => !view._resetPromptOpen && vm.Settings.AutoListMembers && !view.CaretIsInFreeText();
         public bool LettersOpenCompletion => vm.Settings.ListMembersAsYouType;
         public bool LettersSelect => false;
         public bool RefusesTyping(int offset, int length) => vm.RefusesTyping(offset, length);

@@ -10,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using HexIDE.Bookmarks;
@@ -43,6 +44,8 @@ public class ResetPromptTests : IDisposable
     private readonly List<CodeEditorViewModel> made = [];
     private readonly IWindowManager windowManager = Substitute.For<IWindowManager>();
     private readonly IDebugController debugController = Substitute.For<IDebugController>();
+    private readonly IEventBus eventBus = Substitute.For<IEventBus>();
+    private readonly ILspClient lsp = Substitute.For<ILspClient>();
     private readonly RunScope runScope = new();
     private TaskCompletionSource<MessageBoxResult> answer = new();
 
@@ -84,9 +87,8 @@ public class ResetPromptTests : IDisposable
         "    Unload Me\r\n" +
         "End Sub\r\n";
 
-    private CodeEditorViewModel OpenForm(bool startsWithOptionExplicit = false)
+    private CodeEditorViewModel OpenForm(bool startsWithOptionExplicit = false, bool completion = false)
     {
-        var eventBus = Substitute.For<IEventBus>();
         eventBus.Subscribe<CreateOrNavigateToSubEvent>(Arg.Any<Action<CreateOrNavigateToSubEvent>>()).Returns(Substitute.For<IDisposable>());
         eventBus.Subscribe<ApplyAllUnsavedChangesEvent>(Arg.Any<Action<ApplyAllUnsavedChangesEvent>>()).Returns(Substitute.For<IDisposable>());
         eventBus.Subscribe<FormUnloadedEvent>(Arg.Any<Action<FormUnloadedEvent>>()).Returns(Substitute.For<IDisposable>());
@@ -94,9 +96,17 @@ public class ResetPromptTests : IDisposable
 
         var settings = Substitute.For<ISettingsService>();
         settings.TabWidth.Returns(4);
-        var lsp = Substitute.For<ILspClient>();
-        lsp.IsRunning.Returns(false);
+        settings.AutoListMembers.Returns(completion);
+        settings.ListMembersAsYouType.Returns(completion);
+        lsp.IsRunning.Returns(completion);
         lsp.RequestDocumentSymbolsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<DocumentSymbol>());
+        if (completion)
+            lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(
+            [
+                new CompletionItem("Unload", CompletionItemKind.Function),
+                new CompletionItem("UnloadForm", CompletionItemKind.Function),
+                new CompletionItem("zUnload", CompletionItemKind.Function),
+            ]);
 
         var vm = new CodeEditorViewModel(
             windowManager, Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
@@ -176,6 +186,104 @@ public class ResetPromptTests : IDisposable
         debugController.CurrentStop.Returns(stop);
         debugController.Stopped += Raise.Event<Action<StoppedInfo>>(stop);
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private void StopAtBreakpoint(CodeEditorViewModel vm)
+    {
+        var form = vm.FormDefinition!;
+        runScope.RunningProject = form.Owner;
+        StopAt(new StoppedInfo(StopReason.Breakpoint, form.Name, vm.Document.GetLineByOffset(InCode(vm)).LineNumber - 1));
+    }
+
+    private static IEnumerable<CompletionWindow> CompletionLists(TextEditor editor) =>
+        CodeEditorView.OpenPopupsOf(editor).OfType<CompletionWindow>();
+
+    [AvaloniaTheory]
+    [InlineData(MessageBoxResult.Cancel)]
+    [InlineData(MessageBoxResult.Ok)]
+    public void The_keystroke_that_opens_the_reset_prompt_leaves_no_completion_list(MessageBoxResult result)
+    {
+        var vm = OpenForm(completion: true);
+        var editor = Show(vm);
+        StopAtBreakpoint(vm);
+        var before = vm.Document.Text;
+        var offset = InCode(vm);
+        editor.CaretOffset = offset;
+
+        windows[^1].KeyTextInput("z");
+        Dispatcher.UIThread.RunJobs();
+
+        Prompts().Should().Be(1);
+        vm.Document.Text.Should().Be(before.Insert(offset, "z"));
+        var openWhilePrompting = CompletionLists(editor).Count();
+        Answer(result);
+
+        var reset = result == MessageBoxResult.Ok;
+        vm.Document.Text.Should().Be(reset ? before.Insert(offset, "z") : before);
+        eventBus.Received(reset ? 1 : 0).Publish(Arg.Any<EndProjectRequestedEvent>());
+        CompletionLists(editor).Should().BeEmpty("the edit opened a reset prompt (lists open while prompting: {0})", openWhilePrompting);
+        openWhilePrompting.Should().Be(0);
+    }
+
+    [AvaloniaFact]
+    public async Task A_completion_reply_from_before_the_prompt_cannot_open_a_list_afterwards()
+    {
+        var vm = OpenForm(completion: true);
+        var editor = Show(vm);
+        StopAtBreakpoint(vm);
+        var reply = new TaskCompletionSource<CompletionItem[]>();
+        lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(reply.Task);
+        editor.CaretOffset = InCode(vm) + 1;
+        var complete = ApplicationCommands.CompleteWordCommand.Gestures.Single();
+        Press(editor, complete.Key, complete.KeyModifiers);
+        var pending = CodeEditorView.PendingKeyRequestsOf(editor);
+        pending.Should().NotBeNull();
+
+        Press(editor, Key.Back);
+        Prompts().Should().Be(1);
+        Answer(MessageBoxResult.Cancel);
+        reply.SetResult([new CompletionItem("Unload", CompletionItemKind.Function), new CompletionItem("UnloadForm", CompletionItemKind.Function)]);
+        await pending!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        CompletionLists(editor).Should().BeEmpty();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_clipboard_edit_closes_an_open_completion_list_when_it_prompts(bool paste)
+    {
+        var vm = OpenForm(completion: true);
+        var editor = Show(vm);
+        StopAtBreakpoint(vm);
+        await TopLevel.GetTopLevel(editor)!.Clipboard!.SetTextAsync("Pasted ");
+        editor.CaretOffset = InCode(vm) + 1;
+        var complete = ApplicationCommands.CompleteWordCommand.Gestures.Single();
+        Press(editor, complete.Key, complete.KeyModifiers);
+        CompletionLists(editor).Should().ContainSingle();
+        var openWhenAsked = -1;
+        windowManager.TaskModalMessageBox(Arg.Any<string>(), Arg.Any<string?>(), MessageBoxButtons.OkCancel, Arg.Any<MessageBoxIcon>(), Arg.Any<Window?>())
+            .Returns(_ =>
+            {
+                openWhenAsked = CompletionLists(editor).Count();
+                return answer.Task;
+            });
+        var before = vm.Document.Text;
+        var clipboard = (paste ? ApplicationCommands.PasteCommand : ApplicationCommands.CutCommand).Gestures[0];
+
+        Press(editor, clipboard.Key, clipboard.KeyModifiers);
+        for (var i = 0; i < 50 && vm.Document.Text == before; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        vm.Document.Text.Should().NotBe(before);
+        Prompts().Should().Be(1);
+        Answer(MessageBoxResult.Cancel);
+        vm.Document.Text.Should().Be(before);
+        openWhenAsked.Should().Be(0);
+        CompletionLists(editor).Should().BeEmpty();
     }
 
     // ── Only an edit that lands asks ────────────────────────────────────────────────────────────────────
