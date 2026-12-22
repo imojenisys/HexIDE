@@ -43,6 +43,7 @@ public class VBWindowContext : IModuleExecutionRoot
     private bool started;
     private bool controlsStarted;
     private bool controlsShown;
+    private bool controlShowRaised;
     private bool stoppingControl;
 
     public ModuleExecutionContext ExecutionContext { get; private set; } = new();
@@ -341,19 +342,25 @@ public class VBWindowContext : IModuleExecutionRoot
             if ((!control.LoadedAtRunTime || control.IsVisible) && !AvaloniaInterop.UserControlMembers.Invisible(control))
             {
                 control.Context?.ShowControls();
-                control.ExecuteSub("UserControl_Show");
+                control.Context?.RaiseUserControlShow();
             }
     }
 
-    private async Task StopControls(bool nested = false, bool hideOnlyIfVisible = false)
+    // Track Show at dispatch even if the program has no Show handler.
+    internal void RaiseUserControlShow(Func<bool>? when = null) =>
+        Raise("UserControl_Show", () => null, when: when, onDispatch: () => controlShowRaised = true);
+
+    private async Task StopControls(bool nested = false, bool standaloneUnload = false)
     {
         foreach (var control in OrderedUserControls)
-            await StopControl(control, nested, hideOnlyIfVisible);
+            // A Terminate handler can unload a later element after OrderedUserControls has grouped it.
+            if (FormControls.TryOf(control, out _))
+                await StopControl(control, nested, standaloneUnload);
         controlsStarted = false;
         controlsShown = false;
     }
 
-    internal static async Task<bool> StopControl(VBUserControl control, bool nested = false, bool hideOnlyIfVisible = false)
+    internal static async Task<bool> StopControl(VBUserControl control, bool nested = false, bool standaloneUnload = false)
     {
         if (control.Context is not { } context)
             return true;
@@ -366,10 +373,12 @@ public class VBWindowContext : IModuleExecutionRoot
             // #6584 measured inner Terminate order. #6685 measured inner Hide and the disconnected Terminate raise.
             if (nested)
                 control.DisconnectContainerEvents();
-            if ((!hideOnlyIfVisible || control.IsEffectivelyVisible) && !AvaloniaInterop.UserControlMembers.Invisible(control))
+            // #7710: Visible can be set in Form_Load while Show is still pending.
+            if ((!standaloneUnload || context.controlShowRaised && control.IsEffectivelyVisible)
+                && !AvaloniaInterop.UserControlMembers.Invisible(control))
                 await control.HideAtUnload(context);
             await context.ControlEvent("UserControl_Terminate");
-            await context.StopControls(nested: true, hideOnlyIfVisible: hideOnlyIfVisible);
+            await context.StopControls(nested: true, standaloneUnload: standaloneUnload);
         }
         finally
         {
@@ -940,7 +949,7 @@ public class VBWindowContext : IModuleExecutionRoot
 
     private void Raise(string name, Func<IReadOnlyList<Vb6Value>?> args,
         EventCoalescing coalescing = EventCoalescing.None, string? key = null, Func<bool>? when = null,
-        int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false)
+        int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false, Action? onDispatch = null)
     {
         // An event raised before SetCode has no code to run, as when a form's controls fail to build and the
         // run is abandoned half way. It used to reach here anyway and log a NullReferenceException after the
@@ -948,7 +957,7 @@ public class VBWindowContext : IModuleExecutionRoot
         if (interpreter is null)
             return;
         var form = EnsureInstance();
-        if (form.FindEventHandler(name) is null)
+        if (onDispatch is null && form.FindEventHandler(name) is null)
             return;
         // The event is the form's: its own procedure of that name, run on its instance (#822). A context that was never
         // started, as a test's is, runs the declarations first; a started one ran them in StartAsync. The arguments are
@@ -968,6 +977,7 @@ public class VBWindowContext : IModuleExecutionRoot
             {
                 if (!started)
                     await EnsureDeclarations();
+                onDispatch?.Invoke();
                 var values = args();
                 if (byRefIndex is not { } index)
                     await interpreter.RaiseFormEvent(form, name, values);

@@ -241,7 +241,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         if (designTimeIndices.Contains(index))
             throw new VBRunTimeException(VBStandardError.CantUnloadControlsCreatedAtDesignTime);      // 362
         // #7560: standalone Unload runs the element's events before removing it, with Hide only when shown.
-        if (control is VBUserControl userControl && !await VBWindowContext.StopControl(userControl, hideOnlyIfVisible: true))
+        if (control is VBUserControl userControl && !await VBWindowContext.StopControl(userControl, standaloneUnload: true))
             return;
         RemoveElement(index, control);
     }
