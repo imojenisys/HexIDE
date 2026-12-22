@@ -1,11 +1,14 @@
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using HexIDE.Automation;
 using HexIDE.Integration.Tests.Automation;
+using HexIDE.Localization;
 
 namespace HexIDE.Integration.Tests.Views;
 
@@ -48,6 +51,70 @@ public class StatusBarFitsItsTextTests
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_F5_notice_fits_at_800_DIPs_in_every_shipped_pack(bool automationVisible)
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetRenderScaling(1.5);
+        var automation = AutomationServerStatus.Current;
+        try
+        {
+            ToolbarAutomationNameTests.ShowMainView(window);
+            // Without the dock's view model, the main panel sizes to the toolbars. Give the status bar the full client width.
+            ((Panel)((MainView)window.Content!).Content!).HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            if (automationVisible)
+                automation.Listening(5140, "run-notices", "");
+            Dispatcher.UIThread.RunJobs();
+
+            window.ClientSize.Width.Should().Be(800);
+            window.RenderScaling.Should().Be(1.5);
+            var statusBar = window.GetVisualDescendants().OfType<Control>()
+                .Single(c => Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "StatusBar");
+            statusBar.Bounds.Width.Should().BeApproximately(800, 1);
+            statusBar.GetVisualDescendants().OfType<AutomationStatusSection>().Single()
+                .IsEffectivelyVisible.Should().Be(automationVisible);
+            var panel = (DockPanel)statusBar.GetVisualChildren().Single();
+            var message = panel.Children[^1].GetVisualDescendants().OfType<TextBlock>().Single();
+            var insert = panel.Children[0].GetVisualDescendants().OfType<TextBlock>().Single();
+            var position = panel.Children[1].GetVisualDescendants().OfType<TextBlock>().Single();
+            var localization = new LocalizationService();
+            var clipped = new List<string>();
+            var ids = LanguageManifest.Packs.Select(p => p.Id)
+                .Concat(LanguageManifest.Regions.Values.SelectMany(regions => regions.Select(r => r.Id)));
+            foreach (var id in ids)
+            {
+                localization.TryResolveMap(id, out var strings, out var direction).Should().BeTrue(id);
+                window.FlowDirection = direction == "rtl" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                insert.Text = strings["Str.StatusBar.Insert"];
+                position.Text = string.Format(strings["Str.StatusBar.LineColumn"], 1, 1);
+                window.Resources["Str.StatusBar.Automation.TextSession"] = strings["Str.StatusBar.Automation.TextSession"];
+                foreach (var (key, argument) in new[] { ("ProfileRunnerUnavailable", "probe.missing/Gone"), ("Default", "Debug") })
+                {
+                    message.Text = string.Format(strings["Str.Debug.RunWith." + key], argument);
+                    message.Text.Should().Contain(argument);
+                    Dispatcher.UIThread.RunJobs();
+                    var probe = new TextBlock
+                    {
+                        Text = message.Text, FontSize = message.FontSize, FontFamily = message.FontFamily,
+                        FlowDirection = message.FlowDirection,
+                    };
+                    probe.Measure(Size.Infinity);
+                    if (message.Bounds.Width < probe.DesiredSize.Width - 0.5)
+                        clipped.Add($"{id} {key}: {probe.DesiredSize.Width:0.0} DIPs in {message.Bounds.Width:0.0} DIPs");
+                }
+            }
+
+            string.Join(Environment.NewLine, clipped).Should().BeEmpty("each F5 notice must fit on its own (#7706)");
+        }
+        finally
+        {
+            window.Close();
+            automation.Reset();
         }
     }
 }

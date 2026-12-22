@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using HexIDE.Addins;
@@ -27,6 +28,8 @@ public class RunWithTests : IdeCompositionTestBase
 {
     private const string Key = "com.rdcore.hexide/RDCore";
     internal const string ProfileRunner = "rdcore/RDCore";
+    private const string ProfileNotice = $"The profile's runner {ProfileRunner} isn't available for this project.";
+    private const string DefaultNotice = "F5 runs RDCore. Change it under Run > F5 Runs.";
 
     private readonly ConversationLog _log = new();
     private readonly ProjectDefinition _project = TestHelpers.CreateProject("Invoices");
@@ -907,7 +910,7 @@ public class RunWithTests : IdeCompositionTestBase
             }
             _project.ContributedBy = "com.rdcore.hexide";
             _project.Offers = ProjectOffers.Nothing;
-            Composition.ProjectManager.StartupProject = _project;
+            Composition.ProjectManager.AddProject(_project);
             using var launch = ((HexIdeHost)Composition.HexIdeHost).RegisterDebugLaunch(new AddinDebugLaunch("RDCore")
             {
                 CreateConfigurationAsync = (_, _) => Task.FromResult(ExternalDebugServiceTests.Contributed("start-running")),
@@ -919,10 +922,16 @@ public class RunWithTests : IdeCompositionTestBase
                 await Dispatcher.UIThread.InvokeAsync(() => root.StartDefaultProjectCommand.Execute(null));
                 await ExternalDebugServiceTests.WaitFor(debugger, () => debugger.State == HexIDE.Dap.DapSessionState.Running && debugger.ThreadId is not null);
 
-                var expected = "F5 runs RDCore. Change it under Run > F5 Runs.";
+                root.StatusBar.Message.Should().Be(missingProfileRunner ? ProfileNotice : DefaultNotice);
                 if (missingProfileRunner)
-                    expected += $" The profile's runner {ProfileRunner} isn't available for this project.";
-                root.StatusBar.Message.Should().Be(expected);
+                {
+                    QueueNoticeExpiry(root.StatusBar);
+                    Dispatcher.UIThread.RunJobs();
+                    root.StatusBar.Message.Should().Be(DefaultNotice);
+                    QueueNoticeExpiry(root.StatusBar);
+                    Dispatcher.UIThread.RunJobs();
+                    root.StatusBar.Message.Should().Be("Running…");
+                }
             }
             finally
             {
@@ -935,6 +944,76 @@ public class RunWithTests : IdeCompositionTestBase
             Static.Profile = previousProfile;
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [AvaloniaFact]
+    public void A_newer_status_message_suppresses_the_default_notice_until_the_next_F5()
+    {
+        var (runner, status, launch) = RegisterDefaultLaunchWithMissingProfileRunner();
+        using (launch)
+        {
+            runner.StartDefaultProject();
+            status.Message.Should().Be(ProfileNotice);
+            QueueNoticeExpiry(status);
+            status.SetImmediateMessage(ProfileNotice);
+            Dispatcher.UIThread.RunJobs();
+            status.Message.Should().Be(ProfileNotice, "even identical text can be a newer status message");
+
+            runner.StartDefaultProject();
+            status.Message.Should().Be(DefaultNotice, "the interrupted default notice has never been shown");
+            status.SetImmediateMessage("Ready");
+            runner.StartDefaultProject();
+            status.Message.Should().Be("Ready", "both notices have now been shown once for this project");
+        }
+    }
+
+    [AvaloniaFact]
+    public void Closing_the_project_suppresses_its_pending_default_notice()
+    {
+        var (runner, status, launch) = RegisterDefaultLaunchWithMissingProfileRunner();
+        using (launch)
+        {
+            status.SetMessage("Ready");
+            runner.StartDefaultProject();
+            status.Message.Should().Be(ProfileNotice);
+            _projects.LoadedProjects.Returns([]);
+            _projects.StartupProject.Returns((ProjectDefinition?)null);
+
+            QueueNoticeExpiry(status);
+            Dispatcher.UIThread.RunJobs();
+            status.Message.Should().Be("Ready");
+        }
+    }
+
+    private (ProjectRunnerService Runner, StatusBarService Status, IDisposable Launch) RegisterDefaultLaunchWithMissingProfileRunner()
+    {
+        _project.ContributedBy = "com.rdcore.hexide";
+        _project.Offers = ProjectOffers.Nothing;
+        _projects.LoadedProjects.Returns([_project]);
+        var debugger = new ExternalDebugService(_log);
+        var launches = new DebugLaunchService(debugger, ProfileRunner, null);
+        var strings = new LocalizationService();
+        var status = new StatusBarService(strings);
+        var runner = TestRunners.WithEngine(_engine, Substitute.For<IEventBus>(), _projects, strings,
+            Substitute.For<IDebugController>(), Substitute.For<IBreakpointService>(), new WatchService(), new RunScope(), debugger,
+            debugLaunches: launches, runChoices: _choices, statusBar: status);
+        var launch = launches.Register(new AddinDebugLaunch("RDCore")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("this test stops at the configuration"),
+        }, "com.rdcore.hexide", "RDCore for HexIDE");
+        return (runner, status, launch);
+    }
+
+    private static void QueueNoticeExpiry(IStatusBarService statusBar)
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var timer = typeof(StatusBarService).GetField("_temporaryMessageDispatcherTimer", fields)!.GetValue(statusBar);
+        var dispatcherTimer = timer.Should().BeOfType<DispatcherTimer>().Which;
+        dispatcherTimer.Interval.Should().Be(TimeSpan.FromSeconds(10));
+        // Make only this timer due, then let the dispatcher's normal timer queue promote its job.
+        typeof(DispatcherTimer).GetProperty("DueTimeInMs", fields)!.SetValue(dispatcherTimer, 0L);
+        typeof(Dispatcher).GetMethod("RescheduleTimers", fields)!.Invoke(Dispatcher.UIThread, null);
+        typeof(Dispatcher).GetMethod("PromoteTimers", fields)!.Invoke(Dispatcher.UIThread, null);
     }
 
     [AvaloniaTheory]
