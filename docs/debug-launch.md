@@ -253,8 +253,9 @@ the project, F5 follows the runner prompt and usual default rules, and the statu
 once per project in the session when F5 starts a runner. See the
 [white-label guide](white-label.md#your-default-profile).
 
-The usual default is the interpreter for projects it runs. For a project opened by an add-in, F5 defaults to
-that same add-in's first registered debug launch, when it offers one that runs the project (#4111).
+F5 defaults to the IDE's run engine when it can run the project and no add-in default applies. For a project
+opened by an add-in, F5 defaults to that add-in's first registered debug launch that claims the project if
+the project type does not offer IDE runs or the engine declines the project (#4111, #7702).
 **The first F5 asks (#5917)** when the interpreter runs the project and a contributed launch says it runs it too. It
 lists In the IDE, chosen to begin with, and each such launch, as F5 Runs names them. If only add-in launches run
 the project and at least two claim it, F5 lists those launches, selecting the project's own add-in's first eligible

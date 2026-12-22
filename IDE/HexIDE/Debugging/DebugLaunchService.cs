@@ -101,17 +101,17 @@ public sealed class DebugLaunchService(ExternalDebugService debugger, ILogger<De
     }
 
     /// <summary>The effective F5 choice, without persisting a default as the user's choice.</summary>
-    public string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices) =>
-        ChoiceFor(project, choices, launch => Claims(launch, project), out _);
+    public string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, bool engineRuns) =>
+        ChoiceFor(project, choices, engineRuns, launch => Claims(launch, project), out _);
 
-    internal string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, Predicate<ContributedDebugLaunch> claims,
-        out string? unavailableProfileRunner)
+    internal string? ChoiceFor(ProjectDefinition project, IRunChoiceStore choices, bool engineRuns,
+        Predicate<ContributedDebugLaunch> claims, out string? unavailableProfileRunner)
     {
         unavailableProfileRunner = null;
         if (choices.HasChoice(project))
             return choices.GetMakeAndStart(project) is null ? choices.Get(project) : null;
         return ProfileRunnerFor(claims, out unavailableProfileRunner) ??
-            (project.Offers.Runs ? null : DefaultFor(project, Launches)?.Key);
+            (project.Offers.Runs && engineRuns ? null : DefaultFor(project, Launches, claims)?.Key);
     }
 
     private string? ProfileRunnerFor(Predicate<ContributedDebugLaunch> claims, out string? unavailableProfileRunner)
@@ -140,16 +140,17 @@ public sealed class DebugLaunchService(ExternalDebugService debugger, ILogger<De
         offered ??= For(project);
         if (offered.Count < (engineRuns ? 1 : 2) || ProfileRunnerFor(offered.Contains, out unavailableProfileRunner) is not null)
             return null;
-        if (!engineRuns && DefaultFor(project, offered) is { } own && !ReferenceEquals(own, offered[0]))
+        if (!engineRuns && DefaultFor(project, offered, static _ => true) is { } own && !ReferenceEquals(own, offered[0]))
             return [own, .. offered.Where(launch => !ReferenceEquals(launch, own))];
         return offered;
     }
 
-    private static ContributedDebugLaunch? DefaultFor(ProjectDefinition project, IReadOnlyList<ContributedDebugLaunch> launches)
+    private static ContributedDebugLaunch? DefaultFor(ProjectDefinition project, IReadOnlyList<ContributedDebugLaunch> launches,
+        Predicate<ContributedDebugLaunch> claims)
     {
         if (project.ContributedBy is not { } origin) return null;
-        // Several launches from the project's add-in: the first registered is its default.
-        return launches.FirstOrDefault(launch => launch.Key.StartsWith(origin + "/", StringComparison.Ordinal));
+        // Several launches from the project's add-in: the first registered that claims the project is its default.
+        return launches.FirstOrDefault(launch => launch.Key.StartsWith(origin + "/", StringComparison.Ordinal) && claims(launch));
     }
 
     /// <summary>The launches that say they can run this project.</summary>

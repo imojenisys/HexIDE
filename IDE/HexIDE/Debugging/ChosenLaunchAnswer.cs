@@ -74,32 +74,35 @@ internal sealed class ChosenLaunchAnswer
     {
         var candidates = canAsk && !_choices.HasChoice(project) ? _launches.Launches : [];
         var canChoose = candidates.Count >= 2;
-        return Resolve(project, fresh: false, out _, out _, keepUnchosenAnswers: canChoose) is not null ||
+        return Resolve(project, engineRuns: false, fresh: false, out _, out _, keepUnchosenAnswers: canChoose) is not null ||
             (canChoose && candidates.Where(launch => Answer(project, launch, fresh: false)).Take(2).Count() == 2);
     }
 
     /// <summary>The chosen launch, while it is registered and says, asked now, that it runs the project; null otherwise.</summary>
-    public ContributedDebugLaunch? Ask(ProjectDefinition project, out string? key, out string? unavailableProfileRunner) =>
-        Resolve(project, fresh: true, out key, out unavailableProfileRunner);
+    public ContributedDebugLaunch? Ask(ProjectDefinition project, bool engineRuns, out string? key, out string? unavailableProfileRunner) =>
+        Resolve(project, engineRuns, fresh: true, out key, out unavailableProfileRunner);
 
-    private ContributedDebugLaunch? Resolve(ProjectDefinition project, bool fresh, out string? key,
+    private ContributedDebugLaunch? Resolve(ProjectDefinition project, bool engineRuns, bool fresh, out string? key,
         out string? unavailableProfileRunner, bool keepUnchosenAnswers = false)
     {
-        ContributedDebugLaunch? profile = null;
-        bool profileClaims = false;
-        key = _launches.ChoiceFor(project, _choices, CheckProfile, out unavailableProfileRunner);
+        // A fresh check ignores kept answers. Within this start, a profile launch can also be a candidate for the default.
+        var startAnswers = fresh ? new Dictionary<ContributedDebugLaunch, bool>(ReferenceEqualityComparer.Instance) : null;
+        ContributedDebugLaunch? claiming = null;
+        var checkedLaunch = false;
+        key = _launches.ChoiceFor(project, _choices, engineRuns, Check, out unavailableProfileRunner);
         if (key is not null && _launches.Find(key) is { } launch)
-        {
-            var claims = ReferenceEquals(launch, profile) ? profileClaims : Answer(project, launch, fresh);
-            return claims ? launch : null;
-        }
-        if (profile is null && !keepUnchosenAnswers) Release();
+            return ReferenceEquals(launch, claiming) || Check(launch) ? launch : null;
+        if (!checkedLaunch && !keepUnchosenAnswers) Release();
         return null;
 
-        bool CheckProfile(ContributedDebugLaunch candidate)
+        bool Check(ContributedDebugLaunch candidate)
         {
-            profile = candidate;
-            return profileClaims = Answer(project, candidate, fresh);
+            checkedLaunch = true;
+            if (startAnswers?.TryGetValue(candidate, out var kept) == true) return kept;
+            var claims = Answer(project, candidate, fresh);
+            startAnswers?.Add(candidate, claims);
+            if (claims) claiming = candidate;
+            return claims;
         }
     }
 
