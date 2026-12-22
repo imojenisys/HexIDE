@@ -1402,8 +1402,10 @@ automation name, or else its text, and SHALL list that name, never a type name, 
 - **THEN** the item is reached, and a miss in that menu lists it by that name
 
 #### Scenario: A toolchain's menu header contains a slash
-- **WHEN** the rest of the path names a menu item including a literal slash and no submenu matches the next segment
-- **THEN** the tool SHALL match the entire remainder as that item's header
+- **WHEN** the path cannot be resolved segment by segment and the remainder names a toolchain entry under
+  File > Make With or Run > Start Once With
+- **THEN** the tool SHALL match the entire remainder as that entry's header, including any leading slash
+- **AND** a path that resolves segment by segment SHALL keep that match
 
 ### Requirement: A Make from the menu SHALL say what it made, or why it made nothing
 When `invoke_menu_item` starts a Make, its reply SHALL wait for Make to end and SHALL name the program and project it

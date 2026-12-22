@@ -15,6 +15,7 @@ using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Tests.Infrastructure;
 using HexIDE.Tests.Projects;
 
 namespace HexIDE.Tests.DebugAdapter;
@@ -63,21 +64,23 @@ public class RunWithMenuTests : IdeCompositionTestBase
         public readonly IStatusBarService Status = Substitute.For<IStatusBarService>();
         public readonly StandInRunEngine Engine = new() { StartFailure = new RunFailure("Stopped at the engine", null) };
         private readonly ContributedProjects contributed = new();
-        private readonly ILocalizationService strings = Substitute.For<ILocalizationService>();
+        public readonly ILocalizationService Strings = Substitute.For<ILocalizationService>();
 
         public Fixture(string? defaultRunner = null, string? profile = null)
         {
             Choices = profile is null ? new RunChoiceStore() : new RunChoiceStore(new ProjectRunRecords(profile));
             Launches = new DebugLaunchService(new ExternalDebugService(Log), defaultRunner, null);
             Projects.StartupProject.Returns(Project);
-            strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("In the IDE");
-            strings.GetString("Str.Menu.Run.RunWith.Launch").Returns("{0} (from {1})");
-            strings.GetString("Str.Menu.Run.RunWith.Unavailable").Returns("{0} (not available)");
-            strings.GetString("Str.Menu.Run.RunWith.MakeAndStart").Returns("Make and start with {0}");
-            strings.GetString("Str.Menu.ToolchainSuffix").Returns("{0} ({1})");
-            strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
-            strings.GetString("Str.MakeProject.TestToolchain").Returns("Compiler");
-            strings.GetString("Str.MakeProject.OtherToolchain").Returns("Other Compiler");
+            Strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("In the IDE");
+            Strings.GetString("Str.Menu.Run.RunWith.Launch").Returns("{0} (from {1})");
+            Strings.GetString("Str.Menu.Run.RunWith.Unavailable").Returns("{0} (not available)");
+            Strings.GetString("Str.Menu.Run.RunWith.MakeAndStart").Returns("Make and start with {0}");
+            Strings.GetString("Str.Menu.ToolchainSuffix").Returns("{0} ({1})");
+            Strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
+            Strings.GetString("Str.MakeProject.TestToolchain").Returns("Compiler");
+            Strings.GetString("Str.MakeProject.OtherToolchain").Returns("Other Compiler");
+            Strings.GetString("Str.Menu.Run").Returns("_Run");
+            Strings.GetString("Str.Menu.Run.StartWith").Returns("Start _Once With");
             Builder.MakeAndStartAsync(Arg.Any<ProjectDefinition>(), Arg.Any<IProjectToolchain>()).Returns(MakeAndStartOutcome.Accepted);
             Menu = NewMenu(Runner);
         }
@@ -97,12 +100,12 @@ public class RunWithMenuTests : IdeCompositionTestBase
         }
 
         public RunWithMenuViewModel NewMenu(IProjectRunnerService runner) =>
-            new(Launches, Choices, Projects, runner, strings, contributed, Builder, Engine);
+            new(Launches, Choices, Projects, runner, Strings, contributed, Builder, Engine);
 
-        public ProjectRunnerService NewRunner() => new(Substitute.For<IEventBus>(), Projects, strings,
+        public ProjectRunnerService NewRunner() => new(Substitute.For<IEventBus>(), Projects, Strings,
             Substitute.For<IDebugController>(), Substitute.For<IBreakpointService>(), new WatchService(),
             new RunScope(), Engine, contributed, Builder, debugLaunches: Launches, runChoices: Choices, statusBar: Status,
-            runnerQuestion: new RunnerQuestion(Substitute.For<IWindowManager>(), strings));
+            runnerQuestion: new RunnerQuestion(Substitute.For<IWindowManager>(), Strings));
 
         public ValueTask DisposeAsync() => Log.DisposeAsync();
     }
@@ -130,7 +133,60 @@ public class RunWithMenuTests : IdeCompositionTestBase
         using var first = fixture.Register("first");
         using var second = fixture.Register("second/toolchain_id");
         fixture.Menu.Refresh();
-        var starts = new MenuItem { Header = "Start _Once With", ItemsSource = fixture.Menu.Starts };
+        fixture.Menu.Starts.Should().HaveCount(2);
+        var tools = new HexIdeTools(null!);
+
+        await WithStartMenu(fixture.Menu, async () =>
+        {
+            foreach (var (start, id) in fixture.Menu.Starts.Zip(new[] { "first", "second/toolchain_id" }))
+            {
+                fixture.Runner.ClearReceivedCalls();
+                var path = $"Run/Start Once With/{MenuPath.StripAccessKey(start.Header)}";
+                var reply = await tools.InvokeMenuItemAsync(path, TestContext.Current.CancellationToken);
+                reply.Success.Should().BeTrue(reply.Error);
+                fixture.Runner.Received(1).StartMakeAndStart(Arg.Is<IProjectToolchain>(toolchain => toolchain.Id == id), fixture.Project);
+                fixture.Runner.Received(1).StartMakeAndStart(Arg.Any<IProjectToolchain>(), fixture.Project);
+            }
+        });
+
+        MenuPath.StripAccessKey(fixture.Menu.Starts[1].Header).Should().EndWith("(second/toolchain_id)");
+    }
+
+    [AvaloniaFact]
+    public async Task Run_project_names_the_toolchain_path_even_when_an_add_in_launch_has_that_caption()
+    {
+        await using var fixture = new Fixture();
+        fixture.Strings.GetString("Str.MakeProject.TestToolchain").Returns("VB6 compiler");
+        using var first = fixture.Register("first");
+        using var second = fixture.Register("from Acme");
+        using var launch = fixture.Launches.Register(Launch("Make and start with VB6 compiler"), "acme", "Acme");
+        fixture.Choices.SetMakeAndStart(fixture.Project, TestMakers.BasicProvider.Id, "from Acme");
+        fixture.Menu.Refresh();
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, fixture.NewRunner(), fixture.Projects, fixture.Strings);
+        var ct = TestContext.Current.CancellationToken;
+
+        await WithStartMenu(fixture.Menu, async () =>
+        {
+            var reply = await tools.RunProjectAsync(ct);
+            reply.Success.Should().BeFalse();
+            var path = reply.Error!.Split('\'').Single(part => part.StartsWith("Run/Start Once With/", StringComparison.Ordinal));
+
+            var start = await tools.InvokeMenuItemAsync(path, ct);
+            start.Success.Should().BeTrue(start.Error);
+            fixture.Runner.Received(1).StartMakeAndStart(
+                Arg.Is<IProjectToolchain>(toolchain => toolchain.Id == "from Acme"), fixture.Project);
+            fixture.Runner.DidNotReceiveWithAnyArgs().StartContributedLaunch(default!, default!);
+
+            var runLaunch = await tools.InvokeMenuItemAsync("Run/Start Once With/Make and start with VB6 compiler (from Acme)", ct);
+            runLaunch.Success.Should().BeTrue(runLaunch.Error);
+            fixture.Runner.Received(1).StartContributedLaunch(fixture.Launches.Launches.Single(), fixture.Project);
+        });
+        fixture.Menu.Starts.Select(item => item.Header).Should().OnlyHaveUniqueItems();
+    }
+
+    private static async Task WithStartMenu(RunWithMenuViewModel runMenu, Func<Task> use)
+    {
+        var starts = new MenuItem { Header = "Start _Once With", ItemsSource = runMenu.Starts };
         var menu = new Menu { Items = { new MenuItem { Header = "_Run", Items = { starts } } } };
         var window = new Window { Content = menu };
         var app = Application.Current!;
@@ -145,13 +201,7 @@ public class RunWithMenuTests : IdeCompositionTestBase
         try
         {
             window.Show();
-            var tools = new HexIdeTools(null!);
-            foreach (var start in fixture.Menu.Starts)
-            {
-                var path = $"Run/Start Once With/{MenuPath.StripAccessKey(start.Header)}";
-                var reply = await tools.InvokeMenuItemAsync(path, TestContext.Current.CancellationToken);
-                reply.Success.Should().BeTrue(reply.Error);
-            }
+            await use();
         }
         finally
         {
@@ -159,12 +209,6 @@ public class RunWithMenuTests : IdeCompositionTestBase
             app.Styles.Remove(theme);
             field.SetValue(app, previous);
         }
-
-        fixture.Runner.Received(1).StartMakeAndStart(
-            Arg.Is<IProjectToolchain>(toolchain => toolchain.Id == "second/toolchain_id"), fixture.Project);
-        fixture.Runner.Received(1).StartMakeAndStart(
-            Arg.Is<IProjectToolchain>(toolchain => toolchain.Id == "first"), fixture.Project);
-        MenuPath.StripAccessKey(fixture.Menu.Starts[1].Header).Should().EndWith("(second/toolchain_id)");
     }
 
     [AvaloniaFact]
@@ -376,6 +420,23 @@ public class RunWithMenuTests : IdeCompositionTestBase
         fixture.Menu.Choices.Select(item => (item.Header, item.IsChecked, item.Command.CanExecute(null))).Should().Equal(
             ("In the IDE", false, true), ($"{caption} (not available)", true, false));
         await fixture.Builder.DidNotReceiveWithAnyArgs().MakeAndStartAsync(default!, default!);
+    }
+
+    [AvaloniaFact]
+    public async Task An_unavailable_F5_choice_keeps_its_disambiguated_toolchain_header()
+    {
+        await using var fixture = new Fixture();
+        using var first = fixture.Register("first");
+        using var second = fixture.Register("second", availability: ToolchainAvailability.NotInstalled);
+        fixture.Choices.SetMakeAndStart(fixture.Project, TestMakers.BasicProvider.Id, "second");
+
+        fixture.Menu.Refresh();
+
+        var start = fixture.Menu.Starts[1];
+        start.Header.Should().Be("Make and start with Compiler (second)");
+        var chosen = fixture.Menu.Choices.Should().ContainSingle(item => item.IsChecked).Which;
+        chosen.Header.Should().Be($"{start.Header} (not available)");
+        chosen.Command.CanExecute(null).Should().BeFalse();
     }
 
     [AvaloniaFact]

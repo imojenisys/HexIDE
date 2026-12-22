@@ -1,5 +1,6 @@
 using System.Linq;
 using HexIDE.Automation;
+using HexIDE.Debugging;
 using HexIDE.IDE;
 using HexIDE.Localization;
 
@@ -34,9 +35,9 @@ internal static class NoRunEngine
 
     private static string WithLaunches(NoEngineStartup none, ILocalizationService strings)
     {
-        var names = none.Launches.Select(launch => HexIDE.Debugging.RunnerQuestion.NameOf(launch, strings)).ToArray();
-        var menu = MenuPathOf(strings, "Str.Menu.Run", "Str.Menu.Run.StartWith");
-        var paths = names.Select(name => $"'{menu}/{MenuPath.StripAccessKey(name)}'");
+        var names = none.Launches.Select(launch => RunnerQuestion.NameOf(launch, strings));
+        var paths = MakeAndStartToolchains.LaunchMenuHeaders(none.Launches, strings)
+            .Select(header => $"'{MakeAndStartMenuPath(strings, header)}'");
         return $"Pass {string.Join(" or ", names.Select(name => $"'{name}'"))} as 'runner' to run_project, or call "
                + $"invoke_menu_item with {string.Join(" or ", paths)}. get_debug_state then follows that session.";
     }

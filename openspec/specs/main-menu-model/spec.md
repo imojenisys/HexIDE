@@ -69,13 +69,29 @@ Save Project Group header, and stop following a project or group when it is repl
 File > Make With, File > Make Uses, Run > Start Once With and Run > F5 Runs SHALL distinguish toolchain
 entries whose captions collide after any bitness labels are applied. The IDE SHALL suffix those entries
 with their toolchain ids for a single owner, or with the owners' Add-In Manager names for different
-owners. If the resulting headers still collide, the IDE SHALL distinguish those entries as well.
+owners. If the resulting headers still collide, the IDE SHALL distinguish those entries as well. The IDE
+SHALL preserve literal trailing underscores when adding a suffix.
 
 #### Scenario: Two toolchains from one provider share a caption
 
 - **WHEN** both toolchains appear together under Make With or Start Once With
 - **THEN** each entry displays its own toolchain id alongside the caption
 - **AND** its corresponding choice under Make Uses or F5 Runs uses the same header
+
+#### Scenario: An add-in launch shares a Start Once With header
+
+- **WHEN** an add-in launch's header would match another launch's or a toolchain's header in Start Once With
+- **THEN** the IDE SHALL give them distinct headers so each can be started by its own path
+
+#### Scenario: The chosen toolchain is unavailable
+
+- **WHEN** F5's unavailable toolchain is still listed in Start Once With with a disambiguated header
+- **THEN** the checked F5 Runs entry SHALL retain that header and indicate that the toolchain is unavailable
+
+#### Scenario: An offered toolchain would share a withdrawn Make Uses choice's header
+
+- **WHEN** a withdrawn Make Uses choice has the same header as an offered toolchain would display
+- **THEN** the IDE SHALL preserve the withdrawn choice's header and distinguish the offered toolchain
 
 ### Requirement: Command arguments have registered types
 

@@ -554,7 +554,8 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (runChoices?.GetMakeAndStart(project) is not { } choice) return null;
         var registered = toolchains?.For(project) ?? [];
         var toolchain = toolchains is null ? null : MakeAndStartToolchains.Find(toolchains, registered, choice);
-        var header = toolchain is null ? null : MakeAndStartToolchains.MenuEntries(registered, localization)
+        var header = toolchain is null ? null : MakeAndStartToolchains.MenuEntries(registered, localization,
+                MakeAndStartToolchains.LaunchMenuHeaders(debugLaunches?.For(project) ?? [], localization))
             .FirstOrDefault(entry => ReferenceEquals(entry.Toolchain, toolchain)).Header;
         var installedHeader = header is not null && toolchain?.Availability == ToolchainAvailability.Installed ? header : null;
         return (MakeAndStartToolchains.Caption(localization, toolchain, choice.Toolchain), installedHeader);
@@ -863,11 +864,18 @@ public partial class ProjectRunnerService : IProjectRunnerService
     /// <inheritdoc />
     public NoEngineStartup? StartupWithNoEngine =>
         !IsRunning && projectManager.StartupProject is { } project && !runEngine.Runs(project)
-            ? new NoEngineStartup(project, debugLaunches?.For(project) ?? [])
-            {
-                MakeAndStartHeaders = MakeAndStartToolchains.MenuEntries(toolchains?.For(project) ?? [], localization)
-                    .Where(entry => entry.Toolchain.Availability == ToolchainAvailability.Installed)
-                    .Select(entry => entry.Header).ToArray(),
-            }
+            ? DescribeNoEngineStartup(project)
             : null;
+
+    private NoEngineStartup DescribeNoEngineStartup(ProjectDefinition project)
+    {
+        var launches = debugLaunches?.For(project) ?? [];
+        var launchHeaders = MakeAndStartToolchains.LaunchMenuHeaders(launches, localization);
+        return new NoEngineStartup(project, launches)
+        {
+            MakeAndStartHeaders = MakeAndStartToolchains.MenuEntries(toolchains?.For(project) ?? [], localization, launchHeaders)
+                .Where(entry => entry.Toolchain.Availability == ToolchainAvailability.Installed)
+                .Select(entry => entry.Header).ToArray(),
+        };
+    }
 }

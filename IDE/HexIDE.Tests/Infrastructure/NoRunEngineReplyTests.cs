@@ -130,6 +130,24 @@ public class NoRunEngineReplyTests : IdeCompositionTestBase
     }
 
     [AvaloniaFact]
+    public async Task With_no_engine_the_reply_names_distinct_paths_for_launches_that_share_a_header()
+    {
+        AnAddInsProjectAtStartup();
+        var firstHost = new AddinOwnedHost(Composition.HexIdeHost, null!, new AddinOrigin("first", "Acme") { IsComposed = true });
+        var secondHost = new AddinOwnedHost(Composition.HexIdeHost, null!, new AddinOrigin("second", "Acme") { IsComposed = true });
+        using var first = firstHost.RegisterDebugLaunch(Launch("Debug"));
+        using var second = secondHost.RegisterDebugLaunch(Launch("Debug"));
+        var menu = Composition.Root.RunWith!;
+        menu.Refresh();
+
+        var reply = await Tools().RunProjectAsync(Ct);
+
+        menu.Starts.Select(item => item.Header).Should().Equal("Debug (from Acme)", "Debug (from Acme) 2");
+        reply.Error.Should().Contain("'Run/Start Once With/Debug (from Acme)'")
+            .And.Contain("'Run/Start Once With/Debug (from Acme) 2'");
+    }
+
+    [AvaloniaFact]
     public async Task With_no_engine_the_reply_names_the_menu_path_for_an_installed_make_and_start()
     {
         var project = TestHelpers.CreateProject("Invoices");

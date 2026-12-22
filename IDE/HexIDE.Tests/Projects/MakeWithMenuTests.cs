@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
+using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using HexIDE.Addins;
+using HexIDE.Automation;
 using HexIDE.Debugging;
 using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
@@ -48,6 +50,10 @@ public sealed class MakeWithMenuTests : IDisposable
         strings.GetString("Str.Acme.Package").Returns("Packager");
         strings.GetString("Str.Acme.Compile").Returns("Compiler");
         strings.GetString("Str.Acme.Other").Returns("Compiler (first)");
+        strings.GetString("Str.Acme.Slash").Returns("/usr/bin/cc");
+        strings.GetString("Str.Acme.NoLeadingSlash").Returns("usr/bin/cc (second)");
+        strings.GetString("Str.Acme.TrailingSlash").Returns("Compiler/");
+        strings.GetString("Str.Acme.Underscore").Returns("Compiler_");
         strings.GetString("Str.Menu.File.MakeWith.Bitness").Returns("{0} ({1})");
         strings.GetString("Str.Menu.ToolchainSuffix").Returns("{0} ({1})");
         strings.GetString("Str.Menu.File.MakeWith.Bits32").Returns("32-bit");
@@ -429,5 +435,65 @@ public sealed class MakeWithMenuTests : IDisposable
         menu.Makes.Select(item => item.Header).Should().Equal("Packager");
         menu.Choices.Select(item => (item.Header, item.IsChecked, item.Command.CanExecute(null))).Should().Equal(
             ("Packager", false, true), ("gone (not available)", true, false));
+    }
+
+    [AvaloniaFact]
+    public void Make_Uses_reserves_the_withdrawn_choices_caption()
+    {
+        Register("not available", ToolchainBuildInput.ProjectInPlace, Architecture.X86);
+        Register("second", ToolchainBuildInput.ProjectInPlace, Architecture.X86);
+        choices.Set(project, Owner.Id, "Compiler");
+
+        menu.Refresh();
+
+        menu.Choices.Select(item => item.Header).Should().OnlyHaveUniqueItems();
+        menu.Choices.Select(item => (item.Header, item.IsChecked, item.Command.CanExecute(null))).Should().Equal(
+            ("Compiler (not available) 2", false, true), ("Compiler (second)", false, true), ("Compiler (not available)", true, false));
+    }
+
+    [AvaloniaFact]
+    public async Task Make_With_paths_keep_the_leading_slash_in_the_toolchains_caption()
+    {
+        var first = Register("first", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.Slash");
+        var second = Register("second", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.Slash");
+        var third = Register("third", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.NoLeadingSlash");
+        File.WriteAllText(project.AbsolutePath!, "project");
+        menu.Refresh();
+        var bar = new[] { new MenuItem { Header = "_File", Items = { new MenuItem { Header = "Make _With", ItemsSource = menu.Makes } } } };
+
+        var resolved = MenuPath.Resolve(bar, "File/Make With//usr/bin/cc (second)");
+
+        resolved.Error.Should().BeNull();
+        var command = (DelegateCommand)resolved.Command!;
+        command.Execute(resolved.CommandParameter);
+        await command.ExecutionTask!;
+        second.Builds.Should().ContainSingle();
+        first.Builds.Should().BeEmpty();
+        third.Builds.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public void A_segment_match_takes_precedence_over_a_toolchain_header_with_a_slash()
+    {
+        Register("plain", ToolchainBuildInput.ProjectInPlace, Architecture.X86);
+        Register("slash", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.TrailingSlash");
+        menu.Refresh();
+        var bar = new[] { new MenuItem { Header = "_File", Items = { new MenuItem { Header = "Make _With", ItemsSource = menu.Makes } } } };
+
+        var resolved = MenuPath.Resolve(bar, "File/Make With/Compiler/");
+
+        resolved.Error.Should().BeNull();
+        resolved.Command.Should().BeSameAs(menu.Makes[0].Command);
+    }
+
+    [AvaloniaFact]
+    public void A_suffix_keeps_a_literal_trailing_underscore_in_the_caption()
+    {
+        Register("first", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.Underscore");
+        Register("second", ToolchainBuildInput.ProjectInPlace, Architecture.X86, captionKey: "Str.Acme.Underscore");
+
+        menu.Refresh();
+
+        menu.Makes.Select(item => MenuPath.StripAccessKey(item.Header)).Should().Equal("Compiler_ (first)", "Compiler_ (second)");
     }
 }

@@ -9,7 +9,10 @@ using HexIDE.Utils;
 
 namespace HexIDE.Forms.ViewModels;
 
-internal sealed record MakeMenuItemViewModel(string Header, ICommand Command, bool IsChecked = false);
+internal sealed record MakeMenuItemViewModel(string Header, ICommand Command, bool IsChecked = false)
+{
+    internal bool IsToolchainMake { get; init; }
+}
 
 /// <summary>The File menu's Make With and Make Uses lists, rebuilt for the focused project when the menu opens.</summary>
 internal sealed class MakeWithMenuViewModel(ProjectToolchainMakes makes, IMakeChoiceStore choices, IFocusedProjectUtil focus,
@@ -45,10 +48,15 @@ internal sealed class MakeWithMenuViewModel(ProjectToolchainMakes makes, IMakeCh
                 return (toolchain, header);
             });
 
-            foreach (var (toolchain, header) in ToolchainMenuHeaders.Disambiguate(entries, localization))
+            var unavailableHeader = kept is { } unavailable && chosen is null
+                ? string.Format(localization.GetString("Str.Menu.File.MakeWith.Unavailable"), unavailable.Toolchain)
+                : null;
+            foreach (var (toolchain, header) in ToolchainMenuHeaders.Disambiguate(entries, localization,
+                         unavailableHeader is null ? [] : [unavailableHeader]))
             {
                 Makes.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>
-                    ReferenceEquals(focus.FocusedOrStartupProject, project) ? makes.MakeOnceAsync(project, toolchain) : Task.CompletedTask)));
+                    ReferenceEquals(focus.FocusedOrStartupProject, project) ? makes.MakeOnceAsync(project, toolchain) : Task.CompletedTask))
+                { IsToolchainMake = true });
                 Choices.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>
                 {
                     if (ReferenceEquals(focus.FocusedOrStartupProject, project))
@@ -56,9 +64,8 @@ internal sealed class MakeWithMenuViewModel(ProjectToolchainMakes makes, IMakeCh
                 }), ReferenceEquals(chosen, toolchain)));
             }
 
-            if (kept is { } unavailable && chosen is null)
-                Choices.Add(new MakeMenuItemViewModel(
-                    string.Format(localization.GetString("Str.Menu.File.MakeWith.Unavailable"), unavailable.Toolchain),
+            if (unavailableHeader is not null)
+                Choices.Add(new MakeMenuItemViewModel(unavailableHeader,
                     new DelegateCommand(() => { }, () => false), IsChecked: true));
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMakes)));
