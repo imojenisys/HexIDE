@@ -35,10 +35,12 @@ namespace HexIDE.Integration.Tests.Views;
 public class MenuRendererTests
 {
     [AvaloniaTheory]
-    [InlineData("run", "run.startwith", "OpenStartOnceWithCommand", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5)]
-    [InlineData("file", "file.makewith", "OpenMakeWithCommand", Key.F8, RawInputModifiers.Alt, PhysicalKey.F8)]
+    [InlineData("run", "run.startwith", "OpenStartOnceWithCommand", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5, null)]
+    [InlineData("file", "file.makewith", "OpenMakeWithCommand", Key.F8, RawInputModifiers.Alt, PhysicalKey.F8, null)]
+    [InlineData("run", "run.startwith", "OpenStartOnceWithCommand", Key.F9, RawInputModifiers.None, PhysicalKey.F9, "RunWithVb6Command")]
     public async Task Submenu_shortcut_opens_both_menus_and_focuses_the_first_item(
-        string topId, string submenuId, string commandName, Key key, RawInputModifiers modifiers, PhysicalKey physicalKey)
+        string topId, string submenuId, string commandName, Key key, RawInputModifiers modifiers, PhysicalKey physicalKey,
+        string? retiredCommand)
     {
         await using var owned = new RealComposition();
         var setup = owned.Composition;
@@ -60,10 +62,19 @@ public class MenuRendererTests
         var top = (MenuItem)menu.Items[topIndex]!;
         var submenu = (MenuItem)top.Items[declarations[topIndex].Children!.ToList().FindIndex(item => item.Id == submenuId)]!;
         var command = CommandKeyMapping.Table[commandName];
-        var original = command.Gestures.ToArray();
+        var original = CommandKeyMapping.Table.Values.ToDictionary(
+            routedCommand => routedCommand, routedCommand => routedCommand.Gestures.ToArray());
+        var directory = Path.Combine(Path.GetTempPath(), "HexIDE-submenu-keymap-" + Guid.NewGuid());
         try
         {
-            if (key != Key.F5) command.Gestures.Add(new KeyGesture(key, KeyModifiers.Alt));
+            if (retiredCommand is not null)
+            {
+                var keymaps = new KeymapService(directory);
+                keymaps.SaveOverrides(new Dictionary<string, string> { [retiredCommand] = key.ToString() });
+                keymaps.Apply("Default");
+                ApplicationCommands.ToggleBreakpointCommand.Gestures.Should().Contain(new KeyGesture(key));
+            }
+            else if (key != Key.F5) command.Gestures.Add(new KeyGesture(key, KeyModifiers.Alt));
             host.Show();
             view.Focus().Should().BeTrue();
 
@@ -88,8 +99,12 @@ public class MenuRendererTests
         }
         finally
         {
-            command.Gestures.Clear();
-            foreach (var gesture in original) command.Gestures.Add(gesture);
+            foreach (var (routedCommand, gestures) in original)
+            {
+                routedCommand.Gestures.Clear();
+                foreach (var gesture in gestures) routedCommand.Gestures.Add(gesture);
+            }
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
             host.Close();
             view.DataContext = null;
         }

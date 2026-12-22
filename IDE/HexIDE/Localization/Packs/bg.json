@@ -1163,7 +1163,7 @@
     "Str.StatusBar.BuildInProgress": "Вече се изпълнява компилация. Изчакайте да завърши.",
     "Str.StatusBar.Ready": "Готово",
     "Str.StatusBar.FileReloaded": "Презаредено: {0}",
-    "Str.StatusBar.KeyBindingMoved": "Клавишната комбинация {0} вече отваря {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Ново за {0}: {1}.",
     "Str.PrintedDocuments.Heading": "Разпечатки, записани като PDF",
     "Str.PrintedDocuments.Open": "Отваряне",
     "Str.PrintedDocuments.ShowInFolder": "Показване в папката",

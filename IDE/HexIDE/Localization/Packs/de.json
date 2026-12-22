@@ -962,7 +962,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} liegt auf keinem Laufwerk dieses Computers und kann daher nicht verwendet werden.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Ordner für gedruckte Dokumente",
     "Str.StatusBar.FileReloaded": "{0} neu geladen",
-    "Str.StatusBar.KeyBindingMoved": "Mit {0} jetzt {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Neu auf {0}: {1}.",
     "Str.PrintedDocuments.Heading": "Als PDF gespeicherte Ausdrucke",
     "Str.PrintedDocuments.Open": "Öffnen",
     "Str.PrintedDocuments.ShowInFolder": "Im Ordner anzeigen",

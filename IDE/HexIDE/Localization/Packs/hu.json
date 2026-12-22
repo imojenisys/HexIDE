@@ -1164,7 +1164,7 @@
     "Str.StatusBar.BuildInProgress": "A build már folyamatban van. Várjon, amíg befejeződik.",
     "Str.StatusBar.Ready": "Kész",
     "Str.StatusBar.FileReloaded": "Újratöltve: {0}",
-    "Str.StatusBar.KeyBindingMoved": "A(z) {0} gyorsbillentyű új művelete – {1}.",
+    "Str.StatusBar.KeyBindingMoved": "{0} új művelete: {1}.",
     "Str.PrintedDocuments.Heading": "PDF-ként mentett nyomatok",
     "Str.PrintedDocuments.Open": "Megnyitás",
     "Str.PrintedDocuments.ShowInFolder": "Megjelenítés a mappában",

@@ -60,8 +60,6 @@ public partial class MainView : UserControl
         // Register shortcut tracking before markup or the renderer assigns its first command.
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MenuUtils).TypeHandle);
         InitializeComponent();
-        BindSubmenuCommand(ApplicationCommands.OpenMakeWithCommand, "MakeWithMenuItem", vm => vm.MakeWith?.Refresh());
-        BindSubmenuCommand(ApplicationCommands.OpenStartOnceWithCommand, "StartOnceWithMenuItem", vm => vm.RunWith?.Refresh());
         DockControl.AttachedToVisualTree += (_, _) => PresentRestoredWindows();
         DockControl.PropertyChanged += (_, e) =>
         {
@@ -113,13 +111,20 @@ public partial class MainView : UserControl
 #endif
     }
 
-    private void BindSubmenuCommand(RoutedCommand command, string name, Action<MainViewViewModel> refresh)
-    {
-        CommandManager.GetCommandBindings(this).Add(new CommandBinding(command,
-            (_, _) => _menuRenderer?.OpenSubmenu(name),
-            (_, e) => e.CanExecute = DataContext is MainViewViewModel vm &&
-                _menuRenderer?.CanOpenSubmenu(name, () => refresh(vm)) == true));
-    }
+    private void OpenStartOnceWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
+        _menuRenderer?.OpenSubmenu("StartOnceWithMenuItem");
+
+    private void CanOpenStartOnceWithSubmenu(object? sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = CanOpenSubmenu("StartOnceWithMenuItem", vm => vm.RunWith?.Refresh());
+
+    private void OpenMakeWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
+        _menuRenderer?.OpenSubmenu("MakeWithMenuItem");
+
+    private void CanOpenMakeWithSubmenu(object? sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = CanOpenSubmenu("MakeWithMenuItem", vm => vm.MakeWith?.Refresh());
+
+    private bool CanOpenSubmenu(string name, Action<MainViewViewModel> refresh) =>
+        DataContext is MainViewViewModel vm && _menuRenderer?.CanOpenSubmenu(name, () => refresh(vm)) == true;
 
     private void FocusPausedIde()
     {

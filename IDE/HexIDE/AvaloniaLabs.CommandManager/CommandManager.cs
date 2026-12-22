@@ -214,30 +214,11 @@ public sealed class CommandManager : AvaloniaObject
         // TODO
         
         // Step 3: If no command, check local command bindings
-        if (GetCommandBindings(targetElement) is { Count :> 0 } bindings)
+        if (FindGestureCommand(targetElement, inputEventArgs) is { } match)
         {
-            command = FindMatch();
-
-            ICommand? FindMatch()
-            {
-                foreach (var binding in bindings)
-                {
-                    if (binding.Command is RoutedCommand routedCommand
-                        && routedCommand.NativeGesture?.Matches(inputEventArgs) != true)
-                    {
-                        foreach (var gesture in routedCommand.Gestures)
-                        {
-                            if (gesture.Matches(inputEventArgs))
-                            {
-                                // TODO: wpf doesn't set DataContext here as it seems, should we?
-                                parameter = (inputEventArgs.Source as InputElement)?.DataContext;
-                                return routedCommand;
-                            }
-                        }
-                    }
-                }
-                return null;
-            }
+            command = match;
+            // TODO: wpf doesn't set DataContext here as it seems, should we?
+            parameter = (inputEventArgs.Source as InputElement)?.DataContext;
         }
 
         // Step 4: If no command, look at class command bindings
@@ -283,6 +264,18 @@ public sealed class CommandManager : AvaloniaObject
             // to continue the route.
             inputEventArgs.Handled = !continueRouting;
         }
+    }
+
+    internal static RoutedCommand? FindGestureCommand(InputElement targetElement, KeyEventArgs inputEventArgs)
+    {
+        foreach (var binding in GetCommandBindings(targetElement))
+        {
+            if (binding.Command is RoutedCommand command && command.NativeGesture?.Matches(inputEventArgs) != true)
+                foreach (var gesture in command.Gestures)
+                    if (gesture.Matches(inputEventArgs))
+                        return command;
+        }
+        return null;
     }
 
     private static void CanExecuteEventHandler(InputElement inputElement, CanExecuteRoutedEventArgs args)

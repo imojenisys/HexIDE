@@ -117,8 +117,9 @@ public sealed class KeymapServiceTests : IDisposable
             && message.Contains(gesture.ToString(), StringComparison.Ordinal));
 
         status.ClearReceivedCalls();
-        service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
-        service.Apply("Default");
+        var reopened = new KeymapService(_directory);
+        reopened.Apply("Default");
+        reopened.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
         CommandKeyMapping.Table[replacement].Gestures.Should().Equal(gesture);
         status.DidNotReceiveWithAnyArgs().SetTemporaryMessage(default!, default);
         log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal));
@@ -165,6 +166,35 @@ public sealed class KeymapServiceTests : IDisposable
         await shown.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
         status.Received(1).SetTemporaryMessage(packNotice, Arg.Any<TimeSpan>());
         new SettingsService(settingsPath).HasKeymapMigrationNotice("RunWithVb6Command:Shift+F12").Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public void MoveThatLosesShellKeyRoutingStaysPendingUntilTheConflictClears()
+    {
+        WriteOverrides("""
+            "RunWithVb6Command":"F5","StartDefaultProjectCommand":"F5"
+            """);
+        var shell = new MainView();
+        var service = new KeymapService(_directory);
+        var settings = new SettingsService(Path.Combine(_directory, "settings.json"));
+        var status = Substitute.For<IStatusBarService>();
+        using var log = new CapturedLog();
+
+        service.Apply("Default");
+        service.ReportMigrationNoticesTo(settings, status, MigrationLocalization(), shell);
+
+        status.DidNotReceiveWithAnyArgs().SetTemporaryMessage(default!, default);
+        settings.HasKeymapMigrationNotice("RunWithVb6Command:F5").Should().BeFalse();
+        log.Messages.Should().Contain(message => message.Contains("loses shell key routing", StringComparison.Ordinal)
+            && message.Contains(nameof(ApplicationCommands.StartDefaultProjectCommand), StringComparison.Ordinal));
+
+        WriteOverrides("""
+            "RunWithVb6Command":"F5","StartDefaultProjectCommand":""
+            """);
+        service.RefreshOverrides();
+
+        status.Received(1).SetTemporaryMessage("Shortcut F5 now opens Open Start Once With.", Arg.Any<TimeSpan>());
+        settings.HasKeymapMigrationNotice("RunWithVb6Command:F5").Should().BeTrue();
     }
 
     [AvaloniaFact]

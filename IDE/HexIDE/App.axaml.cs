@@ -336,7 +336,7 @@ public partial class App : Application
                 ShowKeymapNotices();
             }
             void ShowKeymapNotices() => keymaps.ReportMigrationNoticesTo((SettingsService)_diSetup.SettingsService,
-                rootViewModel.StatusBar, _diSetup.LocalizationService);
+                rootViewModel.StatusBar, _diSetup.LocalizationService, view);
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -889,7 +889,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} не находится на дисках этого компьютера, поэтому её нельзя использовать.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Папка для печатных документов",
     "Str.StatusBar.FileReloaded": "Перезагружен {0}",
-    "Str.StatusBar.KeyBindingMoved": "Сочетание {0} теперь вызывает команду {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Теперь {0}: {1}.",
     "Str.PrintedDocuments.Heading": "Печатные версии, сохранённые в PDF",
     "Str.PrintedDocuments.Open": "Открыть",
     "Str.PrintedDocuments.ShowInFolder": "Показать в папке",

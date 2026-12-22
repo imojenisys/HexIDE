@@ -1164,7 +1164,7 @@
     "Str.StatusBar.BuildInProgress": "Darinys jau kuriamas. Palaukite, kol kūrimas bus baigtas.",
     "Str.StatusBar.Ready": "Parengta",
     "Str.StatusBar.FileReloaded": "Iš naujo įkelta {0}",
-    "Str.StatusBar.KeyBindingMoved": "Spartusis klavišas {0} dabar atveria {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Naujas {0} veiksmas: {1}.",
     "Str.PrintedDocuments.Heading": "Spaudiniai, įrašyti kaip PDF",
     "Str.PrintedDocuments.Open": "Atverti",
     "Str.PrintedDocuments.ShowInFolder": "Rodyti aplanke",

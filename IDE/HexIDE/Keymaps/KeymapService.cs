@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Avalonia.Input;
+using Avalonia.Labs.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Serilog;
@@ -297,9 +298,9 @@ public sealed class KeymapService : IKeymapService
                 unknown?.Invoke(name);
                 continue;
             }
+            var gesture = string.IsNullOrEmpty(value) ? null : KeyGesture.Parse(value);
             // The replacement's own binding takes precedence within the same layer.
             if (command != name && pack.Bindings.ContainsKey(command)) continue;
-            var gesture = string.IsNullOrEmpty(value) ? null : KeyGesture.Parse(value);
             result[preserveRetiredNames ? name : command] = gesture is null ? [] : [gesture];
             if (command != name && gesture is not null)
                 moves?.Add(new BindingMove(name, command, gesture));
@@ -317,12 +318,14 @@ public sealed class KeymapService : IKeymapService
         }
     }
 
-    internal void ReportMigrationNoticesTo(SettingsService settings, IStatusBarService status, ILocalizationService localization)
+    internal void ReportMigrationNoticesTo(SettingsService settings, IStatusBarService status,
+        ILocalizationService localization, InputElement? shell = null)
     {
         _reportNextMove = () =>
         {
             if (_migrationNoticeShowing ||
-                _effectiveMoves.FirstOrDefault(move => !settings.HasKeymapMigrationNotice(move.Id)) is not { } move)
+                _effectiveMoves.FirstOrDefault(move => !settings.HasKeymapMigrationNotice(move.Id) &&
+                    (shell is null || WinsShellGesture(shell, move))) is not { } move)
                 return;
             var format = localization.GetString("Str.StatusBar.KeyBindingMoved");
             var message = string.Format(format, move.Gesture,
@@ -340,5 +343,22 @@ public sealed class KeymapService : IKeymapService
             settings.RecordKeymapMigrationNotices([move.Id]);
         };
         _reportNextMove();
+    }
+
+    private static bool WinsShellGesture(InputElement shell, BindingMove move)
+    {
+        var winner = CommandManager.FindGestureCommand(shell, new KeyEventArgs
+        {
+            Key = move.Gesture.Key,
+            KeyModifiers = move.Gesture.KeyModifiers
+        });
+        if (winner == CommandKeyMapping.Table[move.Command])
+            return true;
+
+        // Earlier shell bindings can still own the shortcut. Leave the move pending so a later
+        // keymap change that clears the conflict can announce it.
+        Log.Information("KeymapService: Moved shortcut {Gesture} from {Retired} to {Command} loses shell key routing to {Winner}",
+            move.Gesture.ToString(), move.Retired, move.Command, winner?.Name);
+        return false;
     }
 }

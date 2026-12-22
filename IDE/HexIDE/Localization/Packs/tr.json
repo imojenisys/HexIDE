@@ -889,7 +889,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} bu bilgisayarın kendi sürücülerinde değil, bu yüzden kullanılamaz.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Yazdırılan belgeler için klasör",
     "Str.StatusBar.FileReloaded": "{0} yeniden yüklendi",
-    "Str.StatusBar.KeyBindingMoved": "{0} kısayolu artık {1} komutunu açar.",
+    "Str.StatusBar.KeyBindingMoved": "{0} için yeni eylem: {1}.",
     "Str.PrintedDocuments.Heading": "PDF olarak kaydedilen çıktılar",
     "Str.PrintedDocuments.Open": "Aç",
     "Str.PrintedDocuments.ShowInFolder": "Klasörde göster",

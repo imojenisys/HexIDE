@@ -71,6 +71,22 @@ public class SettingsServiceTests : IDisposable
     }
 
     [Fact]
+    public void MigrationNoticesSurviveSavesFromTwoOpenSettingsInstances()
+    {
+        const string run = "RunWithVb6Command:F9";
+        const string make = "MakeWithVb6Command:Shift+F12";
+        var first = CreateSut();
+        var second = CreateSut();
+
+        first.RecordKeymapMigrationNotices([run]);
+        second.RecordKeymapMigrationNotices([make]);
+
+        var reloaded = CreateSut();
+        reloaded.HasKeymapMigrationNotice(run).Should().BeTrue("the second IDE must preserve the first IDE's notice");
+        reloaded.HasKeymapMigrationNotice(make).Should().BeTrue();
+    }
+
+    [Fact]
     public void LinkedEditingDefaultsOffAndRoundTrips()
     {
         var settings = CreateSut();

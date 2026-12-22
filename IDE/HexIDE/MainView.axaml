@@ -87,6 +87,11 @@
                               ExecutingCommand="{CompiledBinding OpenProject}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.MakeProjectCommand}"
                               ExecutingCommand="{CompiledBinding MakeProjectCommand}" />
+        <!-- Keep the submenu shortcuts at the retired commands' positions to preserve conflict precedence (#7635). -->
+        <input:CommandBinding Command="{x:Static vb:ApplicationCommands.OpenStartOnceWithCommand}"
+                              Executed="OpenStartOnceWithSubmenu" CanExecute="CanOpenStartOnceWithSubmenu" />
+        <input:CommandBinding Command="{x:Static vb:ApplicationCommands.OpenMakeWithCommand}"
+                              Executed="OpenMakeWithSubmenu" CanExecute="CanOpenMakeWithSubmenu" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.RemoveProjectCommand}"
                               ExecutingCommand="{CompiledBinding RemoveProjectCommand}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.MakeProjectGroupCommand}"

@@ -164,6 +164,21 @@ public sealed class KeymapEditingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void InvalidRetiredBindingIsRejectedEvenWhenItsReplacementIsPresent()
+    {
+        var page = Page();
+        page.ImportJson("""{"bindings":{"CopyCommand":"Shift+F24"}}""").Should().BeTrue();
+        var before = page.ExportJson();
+
+        page.ImportJson("""
+            {"bindings":{"RunWithVb6Command":"NotAKey","OpenStartOnceWithCommand":"Alt+F8","PasteCommand":""}}
+            """).Should().BeFalse();
+
+        page.Error.Should().Contain("NotAKey");
+        page.ExportJson().Should().Be(before);
+    }
+
+    [AvaloniaFact]
     public async Task ImportAnnouncesARetiredShortcutOnlyAfterCommit()
     {
         var input = Path.Combine(_directory, "import.json");

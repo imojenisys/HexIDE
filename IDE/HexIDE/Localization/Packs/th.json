@@ -1125,7 +1125,7 @@
     "Str.StatusBar.BuildInProgress": "กำลังสร้างโปรแกรมอยู่แล้ว โปรดรอจนกว่าจะเสร็จ",
     "Str.StatusBar.Ready": "พร้อม",
     "Str.StatusBar.FileReloaded": "โหลด {0} ใหม่แล้ว",
-    "Str.StatusBar.KeyBindingMoved": "ตอนนี้ปุ่มลัด {0} ใช้เปิด {1}",
+    "Str.StatusBar.KeyBindingMoved": "คำสั่งใหม่ของ {0}: {1}",
     "Str.PrintedDocuments.Heading": "งานพิมพ์ที่บันทึกเป็น PDF",
     "Str.PrintedDocuments.Open": "เปิด",
     "Str.PrintedDocuments.ShowInFolder": "แสดงในโฟลเดอร์",

@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} nie znajduje się na dysku tego komputera, więc nie można go użyć.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Folder na wydrukowane dokumenty",
     "Str.StatusBar.FileReloaded": "Wczytano ponownie {0}",
-    "Str.StatusBar.KeyBindingMoved": "Skrót {0} uruchamia teraz polecenie {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Nowa akcja dla {0}: {1}.",
     "Str.PrintedDocuments.Heading": "Wydruki zapisane jako PDF",
     "Str.PrintedDocuments.Open": "Otwórz",
     "Str.PrintedDocuments.ShowInFolder": "Pokaż w folderze",

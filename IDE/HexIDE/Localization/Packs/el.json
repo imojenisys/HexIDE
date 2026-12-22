@@ -894,7 +894,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "Ο {0} δεν βρίσκεται στις μονάδες δίσκου αυτού του υπολογιστή, επομένως δεν μπορεί να χρησιμοποιηθεί.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Φάκελος για εκτυπωμένα έγγραφα",
     "Str.StatusBar.FileReloaded": "Έγινε επαναφόρτωση του {0}",
-    "Str.StatusBar.KeyBindingMoved": "Η συντόμευση {0} ανοίγει τώρα το {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Νέα ενέργεια για {0}: {1}.",
     "Str.PrintedDocuments.Heading": "Εκτυπώσεις αποθηκευμένες ως PDF",
     "Str.PrintedDocuments.Open": "Άνοιγμα",
     "Str.PrintedDocuments.ShowInFolder": "Εμφάνιση στον φάκελο",

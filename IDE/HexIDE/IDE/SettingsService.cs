@@ -474,6 +474,15 @@ public partial class SettingsService : ObservableObject, ISettingsService
 
         try
         {
+            // Preserve fields changed outside this instance, including settings from newer versions.
+            var latest = File.Exists(_filePath)
+                ? JsonNode.Parse(File.ReadAllText(_filePath))!.AsObject()
+                : new JsonObject();
+            if (_changedProperties.Contains("keymapMigrationNotices") && latest["keymapMigrationNotices"] is JsonArray notices)
+                foreach (var notice in notices)
+                    if (notice is JsonValue value && value.TryGetValue<string>(out var id))
+                        _keymapMigrationNotices.Add(id);
+
             var data = new SettingsData
             {
                 LanguageServerSettings = _languageServerSettings,
@@ -526,10 +535,6 @@ public partial class SettingsService : ObservableObject, ISettingsService
                     Height = _window.Height
                 }
             };
-            // Preserve fields changed outside this instance, including settings from newer versions.
-            var latest = File.Exists(_filePath)
-                ? JsonNode.Parse(File.ReadAllText(_filePath))!.AsObject()
-                : new JsonObject();
             var current = JsonSerializer.SerializeToNode(data)!.AsObject();
             // Only keys the file actually holds: a property that raises a change but isn't persisted must not
             // write a null over whatever the file says under that name.

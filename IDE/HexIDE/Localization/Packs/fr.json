@@ -962,7 +962,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ne se trouve sur aucun lecteur de cet ordinateur ; il ne peut donc pas être utilisé.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Dossier des documents imprimés",
     "Str.StatusBar.FileReloaded": "{0} rechargé",
-    "Str.StatusBar.KeyBindingMoved": "Le raccourci {0} correspond désormais à {1}.",
+    "Str.StatusBar.KeyBindingMoved": "Nouvelle action ({0}) : {1}.",
     "Str.PrintedDocuments.Heading": "Impressions enregistrées au format PDF",
     "Str.PrintedDocuments.Open": "Ouvrir",
     "Str.PrintedDocuments.ShowInFolder": "Afficher dans le dossier",
