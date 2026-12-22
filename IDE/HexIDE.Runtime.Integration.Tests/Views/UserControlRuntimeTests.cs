@@ -280,4 +280,38 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Select(v => v.Value).Should().EndWith(new object[] { "unload", "hide0", "terminate0", "hide1", "terminate1", "hide2", "terminate2" });
     }
 
+    // #7560, VB6 SP6 native and p-code, docs/vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md.
+    [AvaloniaTheory]
+    [InlineData(1, true, false, "hide1,terminate1,returned")]
+    [InlineData(2, false, false, "terminate2,returned")]
+    [InlineData(1, true, true, "hide1,terminate1,inner hide,inner terminate,returned")]
+    public async Task Standalone_Unload_of_a_loaded_UserControl_runs_its_lifecycle_events(
+        int index, bool shown, bool nested, string expected)
+    {
+        const string writeProperties = "Private Sub UserControl_WriteProperties(PropBag As PropertyBag)\nDebug.Print \"write\"\nEnd Sub\n";
+        using var run = new Run(nested ? Block("P.Inner", "uc3", 0) : "", blocks: ArrayBlock,
+            formCode: "Public Current As Integer\n", controlCode: ArrayCode + writeProperties,
+            innerCode: nested ? writeProperties + """
+                Private Sub UserControl_Hide()
+                    Debug.Print "inner hide"
+                End Sub
+                Private Sub UserControl_Terminate()
+                    Debug.Print "inner terminate"
+                End Sub
+                """ : null);
+        await run.Code($"Current = {index}\nLoad uc1({index})");
+        if (shown)
+        {
+            await run.Code($"uc1({index}).Visible = True");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            run.Lib.Printed.Select(v => v.Value).Should().Contain($"show{index}");
+        }
+        run.Lib.Printed.Clear();
+
+        await run.Code($"Unload uc1({index})\nDebug.Print \"returned\"");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        run.Lib.Printed.Select(v => v.Value).Should().Equal(expected.Split(','));
+    }
+
 }

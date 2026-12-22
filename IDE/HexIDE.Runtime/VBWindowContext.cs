@@ -43,6 +43,7 @@ public class VBWindowContext : IModuleExecutionRoot
     private bool started;
     private bool controlsStarted;
     private bool controlsShown;
+    private bool stoppingControl;
 
     public ModuleExecutionContext ExecutionContext { get; private set; } = new();
 
@@ -344,22 +345,37 @@ public class VBWindowContext : IModuleExecutionRoot
             }
     }
 
-    private async Task StopControls(bool nested = false)
+    private async Task StopControls(bool nested = false, bool hideOnlyIfVisible = false)
     {
         foreach (var control in OrderedUserControls)
+            await StopControl(control, nested, hideOnlyIfVisible);
+        controlsStarted = false;
+        controlsShown = false;
+    }
+
+    internal static async Task<bool> StopControl(VBUserControl control, bool nested = false, bool hideOnlyIfVisible = false)
+    {
+        if (control.Context is not { } context)
+            return true;
+        // An event handler can try to unload this element while its teardown is still running.
+        if (context.stoppingControl)
+            return false;
+        context.stoppingControl = true;
+        try
         {
-            if (control.Context is not { } context)
-                continue;
             // #6584 measured inner Terminate order. #6685 measured inner Hide and the disconnected Terminate raise.
             if (nested)
                 control.DisconnectContainerEvents();
-            if (!AvaloniaInterop.UserControlMembers.Invisible(control))
+            if ((!hideOnlyIfVisible || control.IsEffectivelyVisible) && !AvaloniaInterop.UserControlMembers.Invisible(control))
                 await control.HideAtUnload(context);
             await context.ControlEvent("UserControl_Terminate");
-            await context.StopControls(nested: true);
+            await context.StopControls(nested: true, hideOnlyIfVisible: hideOnlyIfVisible);
         }
-        controlsStarted = false;
-        controlsShown = false;
+        finally
+        {
+            context.stoppingControl = false;
+        }
+        return true;
     }
 
     // Whether the window has been shown since the form loaded, and its extent when Resize was last raised (#994).
