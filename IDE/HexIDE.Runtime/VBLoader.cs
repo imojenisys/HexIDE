@@ -181,7 +181,7 @@ public class VBLoader
             {
                 // Form-module scope is flat in VB6: Text1 inside Frame1 is still Text1. So every control gets a
                 // form-level variable regardless of how deeply it is nested.
-                executionContext.AllocVariable(environment, name, new Vb6Value(control));
+                executionContext.AllocNamedControl(environment, name, new Vb6Value(control));
             }
             VBProps.SetRunTimeId(control);
         }
@@ -228,7 +228,7 @@ public class VBLoader
             if (useSavedCarriedContainers)
                 RegisterSavedOwner(control, placement.Owner);
             placement.Host.Children.Add(control);
-            executionContext.AllocVariable(environment, name, new Vb6Value(control));
+            executionContext.AllocNamedControl(environment, name, new Vb6Value(control));
             dialogs[block] = control;
         }
 
@@ -440,20 +440,35 @@ public class VBLoader
                 group.AddDesignTimeMenuElement(index, control, parent, live => NewMenuLike(component, live, menu));
             }
             else
-                executionContext.AllocVariable(environment, name, new Vb6Value(control));
+                executionContext.AllocNamedControl(environment, name, new Vb6Value(control));
             VBProps.SetRunTimeId(control);
         }
 
         // Bind each control-array group to its shared Name once every element is in place.
         foreach (var (name, group) in arrayGroups)
-            executionContext.AllocVariable(environment, name, new Vb6Value(group));
+            executionContext.AllocNamedControl(environment, name, new Vb6Value(group));
 
         var fileOrder = InFileOrder(element, placed, dialogs, runtimeBlocks).ToList();
         // Preserved Animation blocks share the file's stacking order with ordinary controls (#1096).
-        if (dialogs.Values.Any(control => control is VBAnimation))
+        // The same restack is needed for every control placed from a carried block (#7536).
+        // MDI children (#7655) and a .ctl's contents (#7657) need to host carried controls in their
+        // saved containers before using the broader restack.
+        if (ordinaryForm ? dialogs.Count > 0 : dialogs.Values.Any(control => control is VBAnimation))
+        {
+            var fallbackControls = new HashSet<Control>();
+            foreach (var (block, placement) in carried)
+                // A saved owner with no child host can leave its carried control on the form's canvas (#7594).
+                if (placement.Host == canvas && placement.Owner is not null && dialogs.TryGetValue(block, out var control))
+                    fallbackControls.Add(control);
+
             foreach (var control in fileOrder.AsEnumerable().Reverse())
-                if (control.Parent is Panel parent)
+                if (!fallbackControls.Contains(control) && control.Parent is Panel parent)
                     ControlStacking.PlaceOver(control, ControlStacking.IsWindowless(control), parent);
+
+            // Keep the fallback controls on top of their planes, in the order they were added to the canvas.
+            foreach (var control in canvas.Children.Where(fallbackControls.Contains))
+                ControlStacking.PlaceOver(control, ControlStacking.IsWindowless(control), canvas);
+        }
         var controls = new FormControls(fileOrder.OrderBy(AvaloniaInterop.UserControlMembers.Windowless), arrayGroups) { Form = form };
         // #4371 / oracle PR #4376: the last holder in file order wins, independently for each role.
         var defaultButton = fileOrder.OfType<VBCommandButton>().LastOrDefault(button => button.Default);
@@ -1180,7 +1195,8 @@ public class VBLoader
 
         // Under what its plane already holds there, so the first block in a container is drawn on top, and a windowless
         // control under every windowed one, as VB6 runs a form (measured, #1497).
-        ControlStacking.PlaceUnder(control, componentClass.IsWindowless, target);
+        var windowless = componentClass.IsWindowless || (forRun && UserControlMembers.Windowless(control));
+        ControlStacking.PlaceUnder(control, windowless, target);
         target.Children.Add(control);
         onPlaced?.Invoke(component, control, target);
 

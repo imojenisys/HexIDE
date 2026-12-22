@@ -284,9 +284,9 @@ reads back `02/01/2003` under en-GB, as measured above. It was refused until the
   under "A Label's colours, read back and painted".
 
 **Where HexIDE still differs:**
-- **`Tag` holds what it is given**, not a String: `Tag = 5` reads back the Integer 5, where VB6 has `"5"`. Making
-  it a String waits on #211, because `If Tag = 1` and `Tag + 1` rely on it. An unset `Tag` reads back `""`, and
-  Null is 94, as in VB6.
+- ~~**`Tag` holds what it is given**, not a String: `Tag = 5` reads back the Integer 5, where VB6 has `"5"`. Making
+  it a String waits on #211, because `If Tag = 1` and `Tag + 1` rely on it.~~ It is a String since #7539, converted
+  as every String property is, and both idioms still work. An unset `Tag` reads back `""`, and Null is 94, as in VB6.
 - ~~**Positions are not rounded to whole twips** (#791).~~ They are since #933, which holds them in twips at the
   property: see *A control's position at run time*.
 - **A comma in a numeric String** (#770).
@@ -915,3 +915,48 @@ The numeric and quoted `Tag` gave the same answers, since a `Tag` holds a String
 
 **HexIDE:** #7539's last round pins these rows. A form's own member read through `As Form`, which VB6 reads late, is
 #7677.
+
+#### A bang on a held `Controls` collection, `CallByName` with 3, and a project class named `Control` (2026-12-22, #7539, SP6)
+
+**The question.** Astra's review of #7539's round 11 found three more shapes the matrix hadn't measured: a `!` lookup
+through a `Controls` collection held in a variable, `CallByName` given the literal call type 3, and a project class
+named `Control`. What does VB6 do with each?
+
+**The probe.** Six `Sub Main` projects, built and run as above as native code and as p-code at 08:3xZ, with the matrix's
+probes. Native code and p-code gave identical output. `Form1.Label1.Tag` was `"10"` in one project of each pair and `10`
+in the other, and the answers matched.
+
+| Read | VB6 |
+|---|---|
+| `co!Label1.Tag < v`, `co("Label1")…` and `co.Item("Label1")…`, with `Dim co As Object` set to `Form1.Controls` | late (False), all three |
+| `cv!Label1.Tag < v`, with `Dim cv As Variant` set to `Form1.Controls` | late |
+| `Form1.Controls!Label1.Tag < v` | late |
+| `CallByName(Form1, "Label1", VbGet).Tag < v`; `CallByName(Form1.Combo1, "List", VbGet, 0) < v` with `"10"` listed | late, both |
+| `CallByName(c, "F", VbGet) * 7000` and `CallByName(c, "F", 3) * 7000`, with `F` a public Integer field holding 5 | 35000, late, both |
+| in project `PQ`, a class `Control` whose `P` returns Integer 5: `Dim a(0) As PQ.Control`, `a(0).P * 7000`; `Dim s As PQ.Control`, `s.P * 7000` | error 6, early, both |
+
+**What it shows.**
+- **A `Controls` collection's items read late,** through `!`, the default and `Item` alike. Each is a Variant, as a
+  Collection's item is.
+- **`CallByName` with 3 reads late, as with `VbGet` (2).** Its result is a Variant either way.
+- **A project class named `Control` is that class.** Declared with its project's name, it reads early, as `Image` and
+  `Label` did in the section above.
+
+**HexIDE:** #7539 pins the `Controls` rows and the `PQ.Control` array. `CallByName` with 3 and `Form1.Controls!Label1`
+are #7677's, and #7617 holds the dotted `Controls!Name` form.
+
+## A parameter typed by project-qualified class reads the class's own member (2026-12-22, #7697, `/make`, native and p-code, SP6)
+
+**The probe.** Project `PQ`, VB6 SP6 `/make`, as native code and as p-code, each EXE run unelevated on the Win10 guest's console on 2026-12-22 (hexide-int). The two builds logged the same lines. `Class1` has a public `V` of 22, and implements `IGet`, whose `V` it answers
+with 11. One `Class1` was passed as a `Class1`, as an `IGet` and as an `Object`, and each procedure read `q.V`.
+
+| Parameter | passed as `Class1` | as `IGet` | as `Object` |
+|---|---|---|---|
+| `ByVal q As PQ.Class1` | 22 | 22 | 22 |
+| `ByVal q As Class1` | 22 | 22 | 22 |
+| `ByVal q As PQ.IGet` | 11 | 11 | 11 |
+| `ByVal q As IGet` | 11 | 11 | 11 |
+| `ByVal q As Object` | 22 | **11** | 22 |
+
+`ByRef q As PQ.Class1`, passed a `Class1`, read 22. The qualifier changed nothing. An `IGet` passed `As Object` kept its
+interface.
