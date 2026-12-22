@@ -113,6 +113,38 @@ public class ImageListTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value((long)error), new Vb6Value((long)error)]);
     }
 
+    // #7588, oracle PR #7682: VB6 SP6 native and p-code agree on case-sensitive lookup and insertion.
+    [Theory]
+    [InlineData("key1")]
+    [InlineData("KEY1")]
+    public async Task Lookup_requires_the_exact_key_case(string key)
+    {
+        Loaded();
+        await Run($"""
+            Set p = il.ListImages(1).Picture
+            il.ListImages.Clear
+            il.ListImages.Add , "Key1", p
+            On Error Resume Next
+            Set li = il.ListImages("{key}")
+            Debug.Print Err.Number
+            """);
+        AssertDebugLog([new Vb6Value(35601L)]);
+    }
+
+    [Fact]
+    public async Task Add_accepts_a_key_with_different_case()
+    {
+        Loaded();
+        await Run("""
+            Set p = il.ListImages(1).Picture
+            il.ListImages.Clear
+            il.ListImages.Add , "Key1", p
+            il.ListImages.Add , "KEY1", p
+            Debug.Print il.ListImages.Count
+            """);
+        AssertDebugLog([2]);
+    }
+
     // #1083 issuecomment-6427015606: insertion, rounding, renumbering and Clear's size reset.
     [Fact]
     public async Task Add_remove_and_clear_update_indices_and_dimensions()
@@ -163,6 +195,70 @@ public class ImageListTests : BaseVBTestFixture
         await ((Func<Task>)(() => Run("On Error Resume Next\n" + statement + "\n"))).Should().ThrowAsync<NotImplementedException>();
     }
 
+    [Fact]
+    public async Task AboutBox_refuses_by_design()
+    {
+        Loaded();
+        var act = () => Run("On Error Resume Next\nil.AboutBox");
+        await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*ImageList.AboutBox*Microsoft*");
+    }
+
+    // #7588, oracle PR #7682: VB6 SP6 native and p-code stores into the empty list.
+    [Theory]
+    [InlineData("ImageWidth", "\"16\"", 0, 16)]
+    [InlineData("ImageWidth", "16.6", 0, 17)]
+    [InlineData("ImageWidth", "True", 380, 0)]
+    [InlineData("ImageWidth", "CCur(20)", 0, 20)]
+    [InlineData("ImageHeight", "\"16\"", 0, 16)]
+    [InlineData("ImageHeight", "16.6", 0, 17)]
+    [InlineData("ImageHeight", "True", 380, 0)]
+    [InlineData("ImageHeight", "CCur(20)", 0, 20)]
+    public async Task Measured_dimension_conversions(string member, string expression, int error, int expected)
+    {
+        Loaded();
+        await Run($"""
+            il.ListImages.Clear
+            On Error Resume Next
+            il.{member} = {expression}
+            Debug.Print Err.Number, il.{member}, TypeName(il.{member})
+            """);
+        AssertDebugLog([new Vb6Value((long)error), expected, "Integer"]);
+    }
+
+    [Theory]
+    [InlineData("MaskColor", "\"255\"", 0, 255L)]
+    [InlineData("MaskColor", "255.5", 0, 256L)]
+    [InlineData("MaskColor", "True", 0, -1L)]
+    [InlineData("BackColor", "\"&HFF&\"", 13, -2147483643L)]
+    public async Task Measured_color_conversions(string member, string expression, int error, long expected)
+    {
+        Loaded();
+        await Run($"""
+            il.ListImages.Clear
+            On Error Resume Next
+            il.{member} = {expression}
+            Debug.Print Err.Number, il.{member}, TypeName(il.{member})
+            """);
+        AssertDebugLog([new Vb6Value((long)error), new Vb6Value(expected), "Long"]);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("\"True\"")]
+    [InlineData("\"1\"")]
+    [InlineData("0.5")]
+    public async Task Measured_UseMaskColor_conversions(string expression)
+    {
+        Loaded();
+        await Run($"""
+            il.ListImages.Clear
+            il.UseMaskColor = False
+            il.UseMaskColor = {expression}
+            Debug.Print il.UseMaskColor
+            """);
+        AssertDebugLog([true]);
+    }
+
     // #4849: zero is known to name no drawing surface, even without a window.
     [Fact]
     public async Task Draw_zero_is_a_noop()
@@ -195,8 +291,7 @@ public class ImageListTests : BaseVBTestFixture
         // These conversions/setters were not in the probe: they must not fabricate trappable VB6 errors.
         foreach (var unmeasured in new[]
         {
-            "il.Left = 1", "il.UseMaskColor = 1", "il.ImageWidth = \"16\"", "il.ListImages.Add , , il",
-            "Set li = il.ListImages(1)\nli.Key = \"caseKey\"\nSet p = il.ListImages(\"CASEKEY\")",
+            "il.Left = 1", "il.ListImages.Add , , il",
         })
         {
             context = new ModuleExecutionContext();
