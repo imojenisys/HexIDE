@@ -800,6 +800,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         // SP6 native and p-code, #4681/#4733: conversion precedes the clock privilege check.
         var value = await expressionExecutor.EvaluateValueFast(context);
+        // #7557 / oracle PR #7716: a Form and a Collection both raise 450.
+        if (value.Value is VbCollection or VbObject { ClassDef: { Kind: InterpreterModuleKind.Form, PrePass.DeclaresDefaultMember: false } })
+            throw new VBRunTimeException(context, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         if (value.Type == Vb6Value.ValueType.Object)
         {
             if (value.Value is null)
@@ -808,22 +811,36 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (value.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false, PrePass.DeclaresDefaultMember: false } })
                 throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
             if (value.Value is not VbObject { ClassDef.PrePass.DeclaresDefaultMember: true })
-                throw new NotImplementedException("Date/Time assignment from this object is not implemented (#7557)");
+                throw new NotImplementedException("Date/Time assignment from this object is not implemented (#7696)");
             value = await interpreter.ReadDefaultMemberOnce(value, stmtFrames);
-            if (value.Type != Vb6Value.ValueType.Date && value.Type != Vb6Value.ValueType.String)
+            if (value.Type != Vb6Value.ValueType.Date && value.Type != Vb6Value.ValueType.String && !value.IsOddByteString)
                 throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
         }
-        else if (value.Value is VBTextBox)
-            value = await ControlMembers.ReadDefaultValue(value, "Date/Time assignment");
+        // #7682 measured TextBox both ways. #7716 measured the other controls through Object.
+        else if (value.Type == Vb6Value.ValueType.Control && (value.Value is VBTextBox || BasicInterpreter.IsLateBound(value)))
+        {
+            if (value.Value is VBTextBox or VBLabel or VBComboBox or VBFrame or VBListBox)
+                value = await ControlMembers.ReadDefaultValue(value, "Date/Time assignment");
+            else if (value.Value is VBDTPicker or VBMonthView)
+                value = ObjectAsValue.DefaultMemberIfAny(value);
+            else if (value.Value is VBCheckBox or VBOptionButton or VBCommandButton or VBPictureBox or VBTimer or VBImage
+                or VBUpDown or VBScrollBar { Orientation: Avalonia.Layout.Orientation.Horizontal })
+                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
+        }
         if (value.Type == Vb6Value.ValueType.Integer || value.Type == Vb6Value.ValueType.Long
             || value.Type == Vb6Value.ValueType.Byte || value.Type == Vb6Value.ValueType.Single
             || value.Type == Vb6Value.ValueType.Double || value.Type == Vb6Value.ValueType.Currency
             || value.Type == Vb6Value.ValueType.Decimal || value.Type == Vb6Value.ValueType.Boolean
             || value.Type == Vb6Value.ValueType.EmptyVariant || value.Type == Vb6Value.ValueType.Error
+            || value.Type == Vb6Value.ValueType.Missing || value.Type == Vb6Value.ValueType.AutomationUnsignedLong
+            || value.Type == Vb6Value.ValueType.LongLong
             || value.IsNull || value.Value is VBArray)
             throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
+        // #7557 / oracle PR #7716: only complete UTF-16 code units take part in clock conversion.
+        if (value.IsOddByteString)
+            value = Vb6Value.FromStringBytes(value.StringBytes()[..^1]);
         if (value.Type != Vb6Value.ValueType.Date && value.Type != Vb6Value.ValueType.String)
-            throw new NotImplementedException("Date/Time assignment conversion from this type is not implemented (#7557)");
+            throw new NotImplementedException("Date/Time assignment conversion from this type is not implemented (#7696)");
         _ = VB6BuiltIns.CDate(value);
         // Deliberate divergence (#4681): never change the host clock, even elevated, where VB6 would set it. The maintainer's
         // decision (2026-11-24): no opt-in without a serious use case; docs/interpreter-gaps.md has the reasons.

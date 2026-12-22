@@ -4319,28 +4319,40 @@ raising the measured conversion error or error 70. It SHALL never change the hos
 elevated (deliberate divergence from VB6, the maintainer's decision of 2026-11-24 on #4681: no opt-in without a
 serious use case). Measurements: #4681 and
 [#4733](https://github.com/hexide-io/HexIDE/issues/4733), SP6 native and p-code, measurement PR #4777,
-and [#7557](https://github.com/hexide-io/HexIDE/issues/7557), measurement PR #7682.
+and [#7557](https://github.com/hexide-io/HexIDE/issues/7557), measurement PRs #7682 and #7716.
 
 #### Scenario: Scalar conversion precedes permission
-- **WHEN** a clock statement receives Integer, Long, Byte, Single, Double, Currency, Decimal, Boolean, Empty, Error, Null or an array
+- **WHEN** a clock statement receives Integer, Long, Byte, Single, Double, Currency, Decimal, Boolean, Empty, Error, Null, Missing, an unsigned Automation Long, a LongLong or an array
 - **THEN** it raises error 13
 - **WHEN** it receives a Date or a convertible String, including the measured boundary dates
 - **THEN** it raises error 70 without changing the host clock
 - **AND** String `"1/1/10000"` or `"25:00"` raises error 13
+- **WHEN** the operand is an odd-byte String, directly or from a default member
+- **THEN** its complete characters are converted under the same rule, ignoring the final lone byte
 
 #### Scenario: An object operand
 - **WHEN** the object holds Nothing
 - **THEN** it raises error 91
 - **WHEN** a class has no default member
 - **THEN** it raises error 438
-- **WHEN** a class default member returns a Date or a convertible String, or a TextBox's Text holds a convertible String, including through an As Object variable
-- **THEN** the member is read and the statement raises error 70
+- **WHEN** a class default member returns a Date or a convertible String, including through an As Object variable
+- **THEN** the member is read once and the statement raises error 70
 - **WHEN** a class default member returns any other type, including an object
 - **THEN** it raises error 13 after one default member read
+- **WHEN** the operand is a Form with no declared default or a Collection
+- **THEN** it raises error 450
 
-#### Scenario: An unmeasured operand
-- **WHEN** a clock statement receives an unsupported operand such as an odd-byte String or a control other than a TextBox
-- **THEN** it SHALL refuse with NotImplementedException
+#### Scenario: A control operand
+- **WHEN** a TextBox is used early- or late-bound, or a Label, ComboBox, Frame or ListBox is used late-bound
+- **THEN** the statement raises error 70 for convertible text, or error 13 for text that fails conversion
+- **WHEN** a Date is read from a late-bound DTPicker or MonthView's Value
+- **THEN** it raises error 70
+- **WHEN** the operand is a late-bound CheckBox, OptionButton, CommandButton, HScrollBar, PictureBox, Timer, Image or UpDown
+- **THEN** it raises error 13
+
+#### Scenario: A whole Type or a default requiring an argument
+- **WHEN** a clock statement receives a whole user-defined Type or a class default requiring an argument
+- **THEN** it SHALL refuse with NotImplementedException naming [#7696](https://github.com/hexide-io/HexIDE/issues/7696)
 
 ### Requirement: Running menu bars wrap in the host menu font
 A running form's in-window menu bar SHALL measure displayed captions in the host menu font, adding 14 pixels per item,

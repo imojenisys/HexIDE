@@ -153,7 +153,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ? new(value) : ResolveObjectDefaultMember(value, use, callerFrames);
 
     internal ValueTask<Vb6Value> ReadDefaultMemberOnce(Vb6Value value, Stack<List<Vb6Value>> callerFrames) =>
-        ResolveObjectDefaultMember(value, null, callerFrames, allowObjectResult: true);
+        ResolveObjectDefaultMember(value, "Date/Time assignment", callerFrames, allowObjectResult: true);
 
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
         Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
@@ -188,7 +188,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 ? obj.ClassDef.PrePass.Procedures.GetValueOrDefault(member.Name)
                 : obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Get;
             if (proc is null || proc.Parameters.Any(p => !p.Optional && !p.ParamArray))
-                throw new NotImplementedException("A default member requiring arguments is not implemented (#174)");
+                throw new NotImplementedException(use == "Date/Time assignment"
+                    ? "Date/Time assignment from a default member requiring arguments is not implemented (#7696)"
+                    : "A default member requiring arguments is not implemented (#174)");
             result = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames)
                 ?? throw new NotImplementedException("A default member without a value is not implemented (#174)");
         }
