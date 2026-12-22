@@ -1075,6 +1075,208 @@ public class PropertyAssignmentTests
         actual.Should().Equal("String");
     }
 
+    // #7539, round 9, Tables 1, 1b and 2b: VB6 SP6 native and p-code, 2026-12-21.
+    // https://github.com/hexide-io/HexIDE/issues/7539
+    [AvaloniaTheory]
+    [InlineData("m1", "TextBox", "Form1.Text1", "Control", "TextBox")]
+    [InlineData("m2", "Control", "Form1.Text1", "TextBox", "TextBox")]
+    [InlineData("m3", "TextBox", "Form1.Text1", "Object", "TextBox")]
+    [InlineData("m4", "CommandButton", "Form1.Command1", "Control", "CommandButton")]
+    [InlineData("m5", "Control", "Form1.Command1", "CommandButton", "CommandButton")]
+    [InlineData("m6", "Control", "Form1.Text1", "Label", "TextBox")]
+    [InlineData("m7", "Control", "Form1.Label1", "Object", "Label")]
+    [InlineData("m8", "Object", "Form1.Label1", "Label", "Label")]
+    [InlineData("m9", "Object", "Form1.Label1", "Control", "Label")]
+    [InlineData("m10", "TextBox", "Form1.Text1", "Label", "TextBox")]
+    [InlineData("m11", "Label", "Form1.Label1", "TextBox", "Label")]
+    [InlineData("n3", "Collection", "New Collection", "Label", "Collection")]
+    [InlineData("n4", "Label", "Form1.Label1", "Collection", "Label")]
+    [InlineData("n5", "Label", null, "Control", "Nothing")]
+    [InlineData("n7", "Collection", "New Collection", "Control", "Collection")]
+    [InlineData("o1", "Label", "Form1.Label1", "Form1", "Label")]
+    [InlineData("o2", "Form1", "Form1", "Label", "Form1")]
+    [InlineData("o3", "Form", "Form1", "Form1", "Form1")]
+    [InlineData("o4", "Form1", "Form1", "Form", "Form1")]
+    [InlineData("o5", "Class1", "New Class1", "Label", "Class1")]
+    [InlineData("o6", "Label", "Form1.Label1", "Class1", "Label")]
+    [InlineData("o7", "Class1", "New Class1", "Collection", "Class1")]
+    [InlineData("o8", "Object", "New Class1", "Class1", "Class1")]
+    [InlineData("o9", "Class1", "New Class1", "Object", "Class1")]
+    [InlineData("o10", "Form1", "Form1", "Control", "Form1")]
+    [InlineData("ComboBox to Control", "ComboBox", "Form1.Combo1", "Control", "ComboBox")]
+    [InlineData("Control to ComboBox", "Control", "Form1.Combo1", "ComboBox", "ComboBox")]
+    public async Task Copying_an_object_array_through_a_Variant_keeps_its_objects(
+        string row, string source, string? element, string destination, string typeName)
+    {
+        var actual = await RunBindingProbe($"""
+            {CopyObjectArray(source, element, destination)}
+            Debug.Print CStr(Err.Number)
+            Debug.Print TypeName(d(0))
+            Debug.Print CStr(UBound(d))
+            """, withClass: source == "Class1" || destination == "Class1" || element == "New Class1");
+
+        actual.Should().Equal(["0", typeName, "0"], "round 9 row {0}", row);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("n1", "Integer", "s(0) = 7", "Label")]
+    [InlineData("n2", "Variant", "Set s(0) = Form1.Label1", "Label")]
+    [InlineData("n6", "Variant", "Set s(0) = Form1.Label1", "Control")]
+    public async Task Copying_a_non_object_array_through_a_Variant_leaves_the_destination_unallocated(
+        string row, string source, string initialize, string destination)
+    {
+        var indexCheck = row == "n1" ? "Err.Clear\nDebug.Print TypeName(d(0))\nDebug.Print CStr(Err.Number)" : "";
+        var actual = await RunBindingProbe($"""
+            Dim s(0) As {source}, d() As {destination}, x As Variant
+            {initialize}
+            x = s
+            On Error Resume Next
+            d = x
+            Debug.Print CStr(Err.Number)
+            Err.Clear
+            Debug.Print CStr(UBound(d))
+            Debug.Print CStr(Err.Number)
+            {indexCheck}
+            """);
+
+        actual.Should().Equal(row == "n1" ? ["13", "9", "9"] : ["13", "9"], "round 9 row {0}", row);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("m1", "TextBox", "Text1", "Control", true)]
+    [InlineData("m2", "Control", "Text1", "TextBox", false)]
+    [InlineData("m3", "TextBox", "Text1", "Object", true)]
+    [InlineData("m4", "CommandButton", "Command1", "Control", true)]
+    [InlineData("m5", "Control", "Command1", "CommandButton", false)]
+    [InlineData("m6", "Control", "Text1", "Label", false)]
+    [InlineData("m7", "Control", "Label1", "Object", true)]
+    [InlineData("m8", "Object", "Label1", "Label", false)]
+    [InlineData("m9", "Object", "Label1", "Control", true)]
+    [InlineData("m10", "TextBox", "Text1", "Label", false)]
+    [InlineData("m11", "Label", "Label1", "TextBox", false)]
+    public async Task A_copied_object_array_reads_Tag_with_the_destinations_binding(
+        string row, string source, string control, string destination, bool late)
+    {
+        var actual = await RunBindingProbe($"""
+            {CopyObjectArray(source, $"Form1.{control}", destination)}
+            Form1.{control}.Tag = "10"
+            {CompareTagWithVariant("d(0).Tag")}
+            """);
+
+        actual.Should().Equal(ExpectedTagComparison(late, "\"10\""), "round 9 row {0}", row);
+    }
+
+    // n3 crashed VB6 in both builds. HexIDE gives the same 438 as n7's measured late-bound read.
+    [AvaloniaTheory]
+    [InlineData("n3", "Collection", "New Collection", "Label", "438")]
+    [InlineData("n5", "Label", null, "Control", "91")]
+    [InlineData("n7", "Collection", "New Collection", "Control", "438")]
+    public async Task Reading_Tag_from_a_copied_object_array_reports_the_member_error(
+        string row, string source, string? element, string destination, string error)
+    {
+        var actual = await RunBindingProbe($"""
+            {CopyObjectArray(source, element, destination)}
+            On Error Resume Next
+            Debug.Print d(0).Tag
+            Debug.Print CStr(Err.Number)
+            """);
+
+        actual.Should().Equal([error], "round 9 row {0}", row);
+    }
+
+    private static string CopyObjectArray(string source, string? element, string destination) => $"""
+        Dim s(0) As {source}, d() As {destination}, x As Variant
+        {(element is null ? "" : $"Set s(0) = {element}")}
+        x = s
+        d = x
+        """;
+
+    // #7539, round 9, Table 1c and the lower-case declaration in Table 2b.
+    public static TheoryData<string, string, string, string, string, string> IndirectTagRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string, string, string, string>();
+            foreach (var stored in new[] { "10", "\"10\"", "True" })
+            {
+                const string group = "Set g = Form1.Controls(\"Label2\")";
+                rows.Add("p1", stored, "g(0).Tag", $"Dim g As Object\n{group}", "", "");
+                rows.Add("p1", stored, "g.Item(0).Tag", $"Dim g As Object\n{group}", "", "");
+                rows.Add("p1", stored, "g(0).Tag", $"Dim g As Variant\n{group}", "", "");
+                const string controlField = "Private Type HolderControl\n    c As Control\nEnd Type";
+                const string unsetField = "Dim hc As HolderControl\nReadTag hc.c";
+                rows.Add("p2", stored, "z.Tag", unsetField, controlField, "z As Control\nSet z = Form1.Label1");
+                rows.Add("p2", stored, "hc.c.Tag", unsetField, controlField, "z As Control\nSet z = Form1.Label1");
+                const string form = "Dim a(0) As Form\nSet a(0) = Form1";
+                rows.Add("p3", stored, "fp.Label1.Tag", $"{form}\nReadTag a(0)", "", "fp As Form");
+                rows.Add("p3", stored, "fp.Label2(0).Tag", $"{form}\nReadTag a(0)", "", "fp As Form");
+                rows.Add("p3", stored, "a(0).Label1.Tag", form, "", "");
+                rows.Add("lower-case field", stored, "z.Tag",
+                    "Dim ha As HolderArray\nSet ha.ac(0) = Form1.Label1\nReadTag ha.ac(0)",
+                    "Private Type HolderArray\n    ac(0) As control\nEnd Type", "z As Control");
+            }
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(IndirectTagRows))]
+    public async Task A_held_group_or_ByRef_alias_uses_its_declared_binding(
+        string row, string stored, string member, string setup, string declarations, string parameter)
+    {
+        var parameterLines = parameter.Split('\n');
+        var call = parameter.Length > 0;
+        var readInProcedure = call && !member.StartsWith("hc.", StringComparison.Ordinal);
+        var comparison = CompareTagWithVariant(member);
+        var actual = await RunBindingProbe($"""
+            Form1.Label1.Tag = {stored}
+            Form1.Label2(0).Tag = {stored}
+            {setup}
+            {(readInProcedure ? "" : comparison)}
+            """, declarations: declarations, procedures: call ? $"""
+            Private Sub ReadTag({parameterLines[0]})
+                {string.Join('\n', parameterLines.Skip(1))}
+                {(readInProcedure ? comparison : "")}
+            End Sub
+            """ : "");
+
+        actual.Should().Equal(ExpectedTagComparison(true, stored), "round 9 row {0}", row);
+    }
+
+    [AvaloniaFact]
+    public async Task A_held_control_array_group_indexes_the_same_control_as_the_form()
+    {
+        var actual = await RunBindingProbe("""
+            Dim g As Object
+            Set g = Form1.Controls("Label2")
+            Debug.Print CStr(g(0) Is Form1.Label2(0))
+            """);
+
+        actual.Should().Equal("True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("p4", "Object", 1)]
+    [InlineData("p4", "Object", 2)]
+    [InlineData("p5", "Control", 1)]
+    [InlineData("p5", "Control", 2)]
+    public async Task An_unset_or_Nothing_object_array_element_copies_as_Nothing(string row, string destination, int index)
+    {
+        var actual = await RunBindingProbe($"""
+            Dim s(2) As Label, d() As {destination}, x As Variant
+            Set s(0) = Form1.Label1
+            Set s(2) = Nothing
+            x = s
+            d = x
+            Debug.Print TypeName(d({index}))
+            Debug.Print CStr(IsObject(d({index})))
+            Debug.Print CStr(VarType(d({index})))
+            Debug.Print CStr(d({index}) Is Nothing)
+            """);
+
+        actual.Should().Equal(["Nothing", "True", "9", "True"], "round 9 row {0}", row);
+    }
+
     // The Boolean assignment yields the same answers for both bindings.
     private static string[] ExpectedTagComparison(bool late, string stored) =>
         late || stored == "True" ? ["False", "True"] : ["True", "False"];

@@ -172,7 +172,7 @@ public class ModuleExecutionContext
                 : value.AsVariantSubtype();
             // And the NAME the slot was declared with, for a class-typed or Object slot — set and cleared by the same
             // rule and for the same reason. This is what an `As IFoo` read carries into member dispatch.
-            value = value.ViewedFromSlot(state.DeclaredViewOf(loc));
+            value = value.ViewedFromSlot(state.DeclaredViewOf(loc), state.HasSpecificReadView(loc));
             return true;
         }
         value = default;
@@ -207,5 +207,12 @@ public class ModuleExecutionContext
         var loc = state.Alloc(value, declaredType, declaredClass);
         env.AllocatedSlots?.Add(loc);
         env.DefineVariable(name, loc);
+    }
+
+    internal void AllocNamedControl(ExecutionEnvironment env, string name, Vb6Value value)
+    {
+        AllocVariable(env, name, value);
+        if (env.TryGetOwnVariableLocation(name, out var loc))
+            state.MarkSpecificReadView(loc);
     }
 }

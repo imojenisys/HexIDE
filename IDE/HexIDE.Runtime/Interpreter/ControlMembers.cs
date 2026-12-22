@@ -54,7 +54,7 @@ internal static class ControlMembers
 
     // A late-bound default reads as a Variant (#5504, SP6 native and p-code).
     private static Vb6Value WrapLateBoundDefault(Vb6Value value, Vb6Value result) =>
-        IsLateBoundListReference(value) ? result.AsVariant() : result;
+        ExpressionExecutor.IsLateBoundMemberRead(value) ? result.AsVariant() : result;
 
     // Measured late-bound list receivers, including Collection items and function results (#5135).
     // VB.Control declarations also reach dispatch with the bare Control view.
@@ -107,7 +107,7 @@ internal static class ControlMembers
             if (item || itemData && !fileSystemList)
             {
                 var indexes = await Arguments();
-                var lateBound = IsLateBoundListReference(variable);
+                var lateBound = ExpressionExecutor.IsLateBoundMemberRead(variable);
                 if (lateBound && indexes.Count == 0)
                 {
                     VBProps.RefuseIfRemoved(listControl);
@@ -227,7 +227,7 @@ internal static class ControlMembers
         if (TextBoxMembers.TryGet(control, memberIdentifier, out var textBoxMember))
             return textBoxMember;
         // A list's ListCount (#821), and a ListBox's SelCount and Text (#1395).
-        if (ListMembers.TryGet(control, memberIdentifier, out var listMember, IsLateBoundListReference(variable)))
+        if (ListMembers.TryGet(control, memberIdentifier, out var listMember, ExpressionExecutor.IsLateBoundMemberRead(variable)))
             return listMember;
         if (ContainerMembers.TryGet(control, memberIdentifier, out var containerMember))
             return containerMember;

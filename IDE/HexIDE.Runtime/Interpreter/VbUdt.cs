@@ -145,6 +145,8 @@ public sealed class VbUdt
     public Vb6Value.ValueType? DeclaredTypeOf(string field) =>
         typedFields.TryGetValue(field, out var declared) ? declared : null;
 
+    internal string? DeclaredObjectClassOf(string field) => objectFields.GetValueOrDefault(field);
+
     /// <summary>Whether a field is declared As Variant, or with no As clause.</summary>
     public bool IsVariantField(string field) => variantFields.Contains(field);
 

@@ -898,7 +898,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             return await call();
         }
-        catch (VBCompileErrorException refused) when (reference.Value is VbCollection && !VbCollection.IsEarlyBound(reference)
+        catch (VBCompileErrorException refused) when (reference.Value is VbCollection && IsLateBoundMemberRead(reference)
             && VbCollection.LateBound(refused, member) is { } lateBound)
         {
             throw lateBound;
@@ -1704,6 +1704,15 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 => throw new VBRunTimeException(bang, VBStandardError.ObjectVariableOrWithBlockVariableNotSet),
             _ => throw new NotImplementedException($"`!{key}` is supported only on a Collection and a form's Controls"),
         };
+        if (target.Value is VbObject formObject)
+        {
+            if (string.Equals(target.DeclaredAs, formObject.ClassName, StringComparison.OrdinalIgnoreCase)
+                && formObject.InstanceEnv.TryGetVariableLocation(key, out var slot)
+                && interpreter.ExecutionContext.State.HasSpecificReadView(slot))
+                value = value.WithSpecificReadView();
+            else
+                value = value.AsVariant();
+        }
         if (bang.argsCall() is not { } args)
             return value;
         if (value.Value is not ControlArrayGroup group)
@@ -1711,7 +1720,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         var indices = await EvaluateCallArgs(args);
         if (indices.Count != 1)
             throw new VBRunTimeException(bang, VBStandardError.SubscriptOutOfRange);
-        return ReadControlArrayElement(group, indices[0], bang);
+        var element = ReadControlArrayElement(group, indices[0], bang);
+        return IsLateBoundMemberRead(value) ? element.AsVariant() : element;
     }
 
     // A leading bang followed by a dot member was measured on a form (#6604).
@@ -1927,7 +1937,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     internal async Task<Vb6Value> IndexResult(Vb6Value value, IReadOnlyList<Vb6Value> indices, Antlr4.Runtime.ParserRuleContext ctx)
     {
         // Indexing a Controls lookup's result also keeps its late binding (#7539).
-        if (value.HeldAsVariant && value.Value is ControlArrayGroup group && indices.Count == 1)
+        if (IsLateBoundMemberRead(value) && value.Value is ControlArrayGroup group && indices.Count == 1)
             return ReadControlArrayElement(group, indices[0], ctx).AsVariant();
         if (value.Value is VBArray array)
         {
@@ -2097,7 +2107,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             var idxArgs = await EvaluateCallArgs(argsCtx);
             if (idxArgs.Count != 1)
                 throw new VBRunTimeException(procOrArrayCall, VBStandardError.SubscriptOutOfRange);
-            return ReadControlArrayElement(group, idxArgs[0], procOrArrayCall);
+            var element = ReadControlArrayElement(group, idxArgs[0], procOrArrayCall);
+            return IsLateBoundMemberRead(maybeGroup) ? element.AsVariant() : element;
         }
         if (named && !string.Equals(env.ReturnName, name, StringComparison.OrdinalIgnoreCase)
             && (maybeGroup.Value is VbObject || maybeGroup.Value is null
@@ -2243,20 +2254,20 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         var element = ReadControlArrayElement(group, indexes[0], ctx);
         // Indexing a named control array through As Form is late-bound too (#7539).
         return obj.ClassDef.Kind == InterpreterModuleKind.Form
-            && string.Equals(receiver.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase)
+            && (IsLateBoundMemberRead(receiver) || string.Equals(receiver.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase))
             ? element.AsVariant() : element;
     }
 
     internal static bool IsEarlyBoundTextBoxField(Vb6Value receiver, Vb6Value field) =>
         receiver.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form, ClassDef.HostedControl: false }
-        && !BasicInterpreter.IsLateBound(receiver) && field.Value is VBTextBox textBox && VBProps.GetIndex(textBox) is null;
+        && !IsLateBoundMemberRead(receiver) && field.Value is VBTextBox textBox && VBProps.GetIndex(textBox) is null;
 
     private static Vb6Value ReadControlArrayElement(ControlArrayGroup group, Vb6Value argument,
         Antlr4.Runtime.ParserRuleContext ctx)
     {
         var index = ControlArrayIndex(argument);
         return group.TryGetElement(index, out var element)
-            ? new Vb6Value(element)
+            ? new Vb6Value(element).WithSpecificReadView()
             : throw new VBRunTimeException(ctx, VBStandardError.ControlArrayElementIsMissing(index));
     }
 
@@ -2293,6 +2304,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         Func<Task>? beforeLast = null)
     {
         RequireMemberReceiver(variable, ctx);
+        // VB6 crashed on this read (measured 2026-12-21, #7539). HexIDE raises 438.
+        if (variable.Value is not (null or Control or VbObject { ClassDef.HostedControl: true })
+            && !IsLateBoundMemberRead(variable) && variable.DeclaredAs is { } declaredClass
+            && (ControlObjectType.IsIntrinsic(declaredClass) || interpreter.ControlClassFor(declaredClass) is not null))
+            throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         // #6815: .Item(i) and (i) pick the same control (VB6 SP6 native and p-code).
         if (variable.Value is ControlArrayGroup group && beforeLast is null
             && MemberName(member).Equals("Item", StringComparison.OrdinalIgnoreCase)
@@ -2484,8 +2500,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         return current;
     }
 
-    private static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver)
-        || receiver.ReadFromControlSlot && string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver)
+        || string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase)
+        || receiver.DeclaredAs is null && !receiver.HasSpecificReadView
+            && receiver.Value is (Control or ControlArrayGroup or VbObject or VbCollection);
 
     internal async Task<object?> ResolveQualifiedMemberValue(
         BasicInterpreter.QualifierTarget qualifier,
@@ -2723,7 +2741,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         : string.Equals(array.DeclaredClass, "Control", StringComparison.OrdinalIgnoreCase)
             || string.Equals(array.DeclaredClass, "VB.Control", StringComparison.OrdinalIgnoreCase) ? element.ViewedFromSlot("Control")
         : type == Vb6Value.ValueType.Object && array.DeclaredClass is { } declaredClass
-            && !IsCollectionType(declaredClass) ? element.AsVariantSubtype()
+            ? element.AsVariantSubtype().ViewedAs(declaredClass)
         : element;
 
     // Read a UDT field chain (`e.City`, `e.Address.City`) — navigate owned bags, returning the final field's
@@ -3244,7 +3262,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         // VB6 compiles New ErrObject but refuses its creation at run time (#2627).
         if (className.Equals("ErrObject", StringComparison.OrdinalIgnoreCase) && !interpreter.Modules.TryGet(className, out _))
             throw new VBRunTimeException(context, new VBStandardError(-2147221164, "Class not registered\r\n"));
-        var created = Vb6Value.NewObject(await interpreter.NewObject(className));
+        var created = Vb6Value.NewObject(await interpreter.NewObject(className)).ViewedAs(className);
         // Hold the transient in the current statement frame so a New that is never stored (consumed by a built-in
         // arg, a condition, a member read) still terminates at statement-end; a subsequent Set / ByVal-bind
         // AddRefs again so the destination out-lives the flush by exactly one net reference.

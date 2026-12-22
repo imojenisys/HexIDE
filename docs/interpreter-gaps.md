@@ -608,11 +608,16 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
     A control reached through a generic `As Form` array element, `ByVal` parameter or Function result
     reads late-bound, as does a control-array element reached through a `Controls` lookup or
     generic `As Form`. So do `ByVal` parameters and Function results declared `As Control`,
-    and `As Control` array elements or fields passed `ByRef` as `Control`.
-    A whole array copied through a Variant between `Label()` and `Control()`,
-    or from `Label()` to `Object()`, uses the destination's binding
+    and named or indexed controls reached through a `ByRef` alias of an `As Form` array element.
+    `As Control` fields and array elements carry their declaration through a `ByRef` alias even when
+    unset. A control-array group held as `Object` or `Variant` reads late through its default index and `.Item`.
+    A Variant holding an object array copies into any declared object array without checking elements'
+    classes, using the destination's binding and copying unset elements as `Nothing`. An `Integer()` or
+    `Variant()` held in a Variant raises 13 and preserves the destination
     ([#7539 measurements](https://github.com/hexide-io/HexIDE/issues/7539),
     [#7564](https://github.com/hexide-io/HexIDE/issues/7564), [oracle PR #7561](https://github.com/hexide-io/HexIDE/pull/7561)).
+    **Divergence:** after a Variant copies a `Collection()` into a `Label()`, reading `Tag` through the
+    destination raises 438 in HexIDE. Both the native and p-code VB6 builds crashed in the measured n3 case.
     Binding still differs from VB6 for `CallByName` call type 3 on a ComboBox and control-class fields
     in a `Type` ([#7624](https://github.com/hexide-io/HexIDE/issues/7624)). Hex/octal String widths and
     a trailing `&` now follow the measured conversions (#788). Positions are whole twips, in the container's ScaleMode, since #933 (#791). A colour read in code is the Long, since #789. Detail
