@@ -69,7 +69,7 @@ public class VBLoader
         var useSavedCarriedContainers = element.RootVBTypeName == "VB.Form" || mdi;
         RefuseUnsupportedControls(element, runtimeBlocks.Keys, runtimeComponents, useSavedCarriedContainers);
         if (ordinaryForm)
-            FormToolbarArrayLayout.CheckControls(runtimeComponents);
+            FormToolbarLayout.CheckControls(runtimeComponents);
         var mdiWindow = mdi ? windowContext?.Window as Window : null;
         if (mdi && mdiWindow is null && (element.Components.Count > 1 || runtimeBlocks.Count > 0))
             throw MDIFormRunRefusal.ControlsAndMenus();
@@ -629,7 +629,8 @@ public class VBLoader
             windowContext.PictureBoxLayout = FormPictureBoxLayout.Create(ordinaryWindow, menu, canvas,
                 placed, element.UnknownChildSubtreeTexts);
             windowContext.PictureBoxLayout?.PlaceAtLoad();
-            windowContext.ToolbarArrayLayout = FormToolbarArrayLayout.Create(ordinaryWindow, menu, placed);
+            windowContext.ToolbarLayout = FormToolbarLayout.Create(ordinaryWindow, menu, canvas, placed,
+                element.UnknownChildSubtreeTexts.Where(block => !runtimeBlocks.ContainsKey(block)));
         }
 
         AvaloniaInterop.UserControlKeys.Attach(root, controls);

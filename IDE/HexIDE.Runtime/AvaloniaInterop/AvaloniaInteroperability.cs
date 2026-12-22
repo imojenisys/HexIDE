@@ -414,7 +414,7 @@ public static class AvaloniaInteroperability
                     mdi.SetBarVisible(control, (bool)converted!);
                     return true;
                 }
-                if (property == VBProperties.VisibleProperty && FormToolbarArrayLayout.TrySetVisible(control, (bool)converted!))
+                if (property == VBProperties.VisibleProperty && FormToolbarLayout.TrySetVisible(control, (bool)converted!))
                     return true;
                 if (control is VBScrollBar bar && ReferenceEquals(property, VBProperties.ValueProperty) && converted is int position)
                     CheckScrollBarValue(bar, position);

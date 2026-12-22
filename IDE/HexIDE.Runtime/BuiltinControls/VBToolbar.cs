@@ -543,6 +543,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             "buttonheight" => new(ReadButtonHeight()),
             "height" when KeepsLoadedGeometry => ControlPositions.Read(this, VBProperties.HeightProperty, Height),
             "height" => new(ReadHeight()),
+            "tabindex" when FormToolbarLayout.Of(this)?.IsLoaded(this) == true => new(TabOrder.Get(this)),
             "align" => new(LoadedAlign),
             "helpcontextid" => new(helpContextId),
             "helpfile" => new(helpFile),
