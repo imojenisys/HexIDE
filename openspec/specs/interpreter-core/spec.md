@@ -253,7 +253,13 @@ The interpreter SHALL refuse Let into a variable declared As Collection, or as a
 - **THEN** Let raises 91
 - **WHEN** a Variant getter returns a non-object
 - **THEN** Let raises 424
-- **AND** a Variant getter returning an object remains unmeasured and refused as not implemented (#7567)
+- **WHEN** a parameterless Variant getter in a standard module returns an object and the Let supplies no indexes
+- **THEN** Let calls the held object's default Property Let when the default property takes no index, as through an Object variable
+- **AND** a default requiring an argument raises 449
+- **AND** a class without a default member or a Collection raises 438
+- **AND** Nothing raises 91
+
+The Variant object results follow [#7567's VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/7567).
 
 ### Requirement: Set through an undeclared member receiver
 

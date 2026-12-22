@@ -3245,7 +3245,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 {
                     if (!IsObjectReference(result))
                         throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
-                    throw new NotImplementedException("Let into a Variant module property without Let returning an object is not measured (#4675)");
+                    // #7567 measured a parameterless standard-module Get used without indexes.
+                    if (owner.Kind != InterpreterModuleKind.Standard || getter.Parameters.Count != 0 || indices is not null)
+                        throw new NotImplementedException("Let through this Variant getter's object result is not measured (#7567)");
                 }
                 // The value goes to the held object's default member, as into a variable of the Get's type (row a4, #4694).
                 if (await LetClassDefault(result, value, interpreter.ProjectClassFor(declaredType ?? "") is not null, context,
