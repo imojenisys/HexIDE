@@ -1125,7 +1125,7 @@
     "Str.StatusBar.BuildInProgress": "Izrada je već u toku. Sačekajte da se završi.",
     "Str.StatusBar.Ready": "Spremno",
     "Str.StatusBar.FileReloaded": "Ponovo učitano: {0}",
-    "Str.StatusBar.KeyBindingMoved": "Prečica {0} premeštena je sa komande {1} na komandu {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Prečica {0} sada otvara {1}.",
     "Str.PrintedDocuments.Heading": "Otisci sačuvani kao PDF",
     "Str.PrintedDocuments.Open": "Otvori",
     "Str.PrintedDocuments.ShowInFolder": "Prikaži u fascikli",

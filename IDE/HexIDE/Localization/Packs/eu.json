@@ -1130,7 +1130,7 @@
     "Str.StatusBar.BuildInProgress": "Eraikuntza bat abian da dagoeneko. Itxaron amaitu arte.",
     "Str.StatusBar.Ready": "Prest",
     "Str.StatusBar.FileReloaded": "{0} birkargatuta",
-    "Str.StatusBar.KeyBindingMoved": "{0} lasterbidea «{1}» komandotik {2} komandora aldatu da.",
+    "Str.StatusBar.KeyBindingMoved": "{0} lasterbideak {1} irekitzen du orain.",
     "Str.PrintedDocuments.Heading": "PDF gisa gordetako inprimaketak",
     "Str.PrintedDocuments.Open": "Ireki",
     "Str.PrintedDocuments.ShowInFolder": "Erakutsi karpetan",

@@ -1,11 +1,19 @@
+using System;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AwesomeAssertions.Execution;
 using HexIDE.Integration.Tests.Automation;
+using HexIDE.Keymaps;
+using HexIDE.Localization;
 
 namespace HexIDE.Integration.Tests.Views;
 
@@ -43,6 +51,64 @@ public class StatusBarFitsItsTextTests
                 probe.Measure(Size.Infinity);
                 label.Bounds.Width.Should().BeGreaterThanOrEqualTo(probe.DesiredSize.Width - 0.5,
                     "a cell narrower than its text cuts the end off, which a translation longer than English hits");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Moved_shortcut_notices_fit_at_800_dips_in_every_shipped_pack()
+    {
+        const string gesture = "Ctrl+Shift+Alt+F12";
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetRenderScaling(1.5);
+        ToolbarAutomationNameTests.ShowMainView(window);
+        try
+        {
+            window.ClientSize.Width.Should().Be(800);
+            window.RenderScaling.Should().Be(1.5);
+            var statusBar = window.GetVisualDescendants().OfType<Control>()
+                .Single(c => Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "StatusBar");
+            var labels = statusBar.GetVisualDescendants().OfType<TextBlock>().Where(l => l.IsEffectivelyVisible).ToList();
+            var message = labels.Single(l => l.TextTrimming == TextTrimming.CharacterEllipsis);
+            var localization = new LocalizationService();
+            var regionalPacks = LanguageManifest.Regions.Values.SelectMany(regions => regions).Select(region => region.Id)
+                .Where(id => AssetLoader.Exists(new Uri($"avares://HexIDE/Localization/Packs/{id}.json")));
+            var packIds = LanguageManifest.Packs.Select(pack => pack.Id).Concat(regionalPacks);
+
+            using var assertions = new AssertionScope();
+            foreach (var id in packIds)
+            {
+                string Text(string key) => localization.GetStringFrom(id, key);
+                statusBar.FlowDirection = LanguageManifest.Packs.Any(pack => pack.Id == id && pack.Direction == "rtl")
+                    ? FlowDirection.RightToLeft
+                    : FlowDirection.LeftToRight;
+                labels[0].Text = Text("Str.StatusBar.Overtype");
+                labels[1].Text = string.Format(Text("Str.StatusBar.LineColumn"), 999, 99);
+                var format = CompositeFormat.Parse(Text("Str.StatusBar.KeyBindingMoved"));
+                format.MinimumArgumentCount.Should().Be(2, "pack {0} formats the shortcut and its new command", id);
+                if (format.MinimumArgumentCount != 2)
+                    continue;
+
+                // Measure both names in the message cell. The longer one depends on the pack and its glyphs.
+                foreach (var command in new[]
+                         {
+                             nameof(ApplicationCommands.OpenMakeWithCommand),
+                             nameof(ApplicationCommands.OpenStartOnceWithCommand),
+                         })
+                {
+                    var name = CommandDisplayNames.DisplayName(command, Text);
+                    message.Text = string.Format(CultureInfo.InvariantCulture, format, gesture, name);
+                    window.UpdateLayout();
+
+                    message.Text.Should().Contain(gesture, "pack {0} names the shortcut", id)
+                        .And.Contain(name, "pack {0} names what the shortcut opens", id);
+                    message.TextLayout.TextLines.Single().HasCollapsed.Should().BeFalse(
+                        "pack {0} should show the whole notice at 800 DIPs: {1}", id, message.Text);
+                }
             }
         }
         finally

@@ -962,7 +962,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} no está en ninguna unidad de este equipo, así que no se puede usar.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Carpeta para los documentos impresos",
     "Str.StatusBar.FileReloaded": "{0} recargado",
-    "Str.StatusBar.KeyBindingMoved": "El atajo {0} se ha reasignado del comando {1} al comando {2}.",
+    "Str.StatusBar.KeyBindingMoved": "El atajo {0} ahora abre {1}.",
     "Str.PrintedDocuments.Heading": "Impresiones guardadas como PDF",
     "Str.PrintedDocuments.Open": "Abrir",
     "Str.PrintedDocuments.ShowInFolder": "Mostrar en la carpeta",

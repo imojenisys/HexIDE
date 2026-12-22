@@ -889,7 +889,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ligger inte på den här datorns egna enheter och kan därför inte användas.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Mapp för utskrivna dokument",
     "Str.StatusBar.FileReloaded": "Läste in {0} på nytt",
-    "Str.StatusBar.KeyBindingMoved": "Kortkommandot {0} har flyttats från {1} till {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Kortkommandot {0} är nu kopplat till {1}.",
     "Str.PrintedDocuments.Heading": "Utskrifter sparade som PDF",
     "Str.PrintedDocuments.Open": "Öppna",
     "Str.PrintedDocuments.ShowInFolder": "Visa i mapp",

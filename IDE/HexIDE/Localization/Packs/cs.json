@@ -927,7 +927,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} není na vlastních jednotkách tohoto počítače, a proto ji nelze použít.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Složka pro vytištěné dokumenty",
     "Str.StatusBar.FileReloaded": "Znovu načteno: {0}",
-    "Str.StatusBar.KeyBindingMoved": "Klávesová zkratka {0} byla přesunuta z příkazu {1} na příkaz {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Zkratka {0} nyní otevírá {1}.",
     "Str.PrintedDocuments.Heading": "Výtisky uložené jako PDF",
     "Str.PrintedDocuments.Open": "Otevřít",
     "Str.PrintedDocuments.ShowInFolder": "Zobrazit ve složce",

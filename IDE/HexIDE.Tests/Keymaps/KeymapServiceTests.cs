@@ -107,11 +107,11 @@ public sealed class KeymapServiceTests : IDisposable
 
         var status = Substitute.For<IStatusBarService>();
         var localization = Substitute.For<ILocalizationService>();
-        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} now opens {1}.");
         localization.GetString(CommandDisplayNames.Keys[replacement]).Returns(label);
         var settingsPath = Path.Combine(_directory, "settings.json");
         service.ReportMigrationNoticesTo(new SettingsService(settingsPath), status, localization);
-        status.Received(1).SetTemporaryMessage($"Shortcut {gesture} moved from {retired} to {label}.", Arg.Any<TimeSpan>());
+        status.Received(1).SetTemporaryMessage($"Shortcut {gesture} now opens {label}.", Arg.Any<TimeSpan>());
         log.Messages.Should().ContainSingle(message => message.Contains("Moved shortcut", StringComparison.Ordinal)
             && message.Contains(retired, StringComparison.Ordinal) && message.Contains(replacement, StringComparison.Ordinal)
             && message.Contains(gesture.ToString(), StringComparison.Ordinal));
@@ -146,8 +146,8 @@ public sealed class KeymapServiceTests : IDisposable
         var service = new KeymapService(_directory);
         var settingsPath = Path.Combine(_directory, "settings.json");
         var status = Substitute.For<IStatusBarService>();
-        const string overrideNotice = "Shortcut Alt+F8 moved from RunWithVb6Command to Open Start Once With.";
-        const string packNotice = "Shortcut Shift+F12 moved from RunWithVb6Command to Open Start Once With.";
+        const string overrideNotice = "Shortcut Alt+F8 now opens Open Start Once With.";
+        const string packNotice = "Shortcut Shift+F12 now opens Open Start Once With.";
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         status.When(s => s.SetTemporaryMessage(packNotice, Arg.Any<TimeSpan>())).Do(_ => shown.SetResult());
 
@@ -174,8 +174,8 @@ public sealed class KeymapServiceTests : IDisposable
         var settingsPath = Path.Combine(_directory, "settings.json");
         var settings = new SettingsService(settingsPath);
         var status = Substitute.For<IStatusBarService>();
-        const string first = "Shortcut Alt+F8 moved from RunWithVb6Command to Open Start Once With.";
-        const string second = "Shortcut Shift+F12 moved from MakeWithVb6Command to Open Make With.";
+        const string first = "Shortcut Alt+F8 now opens Open Start Once With.";
+        const string second = "Shortcut Shift+F12 now opens Open Make With.";
         var recordedBeforeDisplay = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Read what reached the status bar and verify settings at the point the second notice is shown.
         status.When(s => s.SetTemporaryMessage(second, Arg.Any<TimeSpan>())).Do(_ => recordedBeforeDisplay.SetResult(
@@ -198,7 +198,7 @@ public sealed class KeymapServiceTests : IDisposable
     private static ILocalizationService MigrationLocalization()
     {
         var localization = Substitute.For<ILocalizationService>();
-        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} now opens {1}.");
         localization.GetString(CommandDisplayNames.Keys["OpenStartOnceWithCommand"]).Returns("Open Start Once With");
         localization.GetString(CommandDisplayNames.Keys["OpenMakeWithCommand"]).Returns("Open Make With");
         return localization;

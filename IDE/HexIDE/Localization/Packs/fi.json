@@ -929,7 +929,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ei ole tämän tietokoneen omalla asemalla, joten sitä ei voi käyttää.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Tulostettujen asiakirjojen kansio",
     "Str.StatusBar.FileReloaded": "Ladattu uudelleen {0}",
-    "Str.StatusBar.KeyBindingMoved": "Pikanäppäin {0} siirrettiin komennolta ”{1}” komennolle {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Pikanäppäin {0} avaa nyt toiminnon {1}.",
     "Str.PrintedDocuments.Heading": "PDF-tiedostoina tallennetut tulosteet",
     "Str.PrintedDocuments.Open": "Avaa",
     "Str.PrintedDocuments.ShowInFolder": "Näytä kansiossa",

@@ -1160,7 +1160,7 @@
     "Str.StatusBar.BuildInProgress": "Gradnja že poteka. Počakajte, da se konča.",
     "Str.StatusBar.Ready": "Pripravljeno",
     "Str.StatusBar.FileReloaded": "Znova naloženo: {0}",
-    "Str.StatusBar.KeyBindingMoved": "Bližnjica {0} je bila preusmerjena z ukaza {1} na ukaz {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Bližnjica {0} zdaj odpre {1}.",
     "Str.PrintedDocuments.Heading": "Izpisi, shranjeni kot PDF",
     "Str.PrintedDocuments.Open": "Odpri",
     "Str.PrintedDocuments.ShowInFolder": "Pokaži v mapi",

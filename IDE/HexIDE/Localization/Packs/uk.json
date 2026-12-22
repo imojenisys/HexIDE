@@ -924,7 +924,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} не на дисках цього комп’ютера, тому її не можна використати.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Папка для надрукованих документів",
     "Str.StatusBar.FileReloaded": "Перезавантажено {0}",
-    "Str.StatusBar.KeyBindingMoved": "Сполучення клавіш {0} перенесено з команди {1} на команду {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Сполучення клавіш {0} тепер відкриває {1}.",
     "Str.PrintedDocuments.Heading": "Друковані версії, збережені як PDF",
     "Str.PrintedDocuments.Open": "Відкрити",
     "Str.PrintedDocuments.ShowInFolder": "Показати в папці",

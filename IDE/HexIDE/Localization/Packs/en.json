@@ -1164,7 +1164,7 @@
     "Str.StatusBar.BuildInProgress": "A build is already running. Wait for it to finish.",
     "Str.StatusBar.Ready": "Ready",
     "Str.StatusBar.FileReloaded": "Reloaded {0}",
-    "Str.StatusBar.KeyBindingMoved": "Shortcut {0} moved from {1} to {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Shortcut {0} now opens {1}.",
     "Str.PrintedDocuments.Heading": "Printouts saved as PDF",
     "Str.PrintedDocuments.Open": "Open",
     "Str.PrintedDocuments.ShowInFolder": "Show in folder",

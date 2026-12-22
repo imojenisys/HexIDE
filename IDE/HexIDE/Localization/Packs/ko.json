@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0}은(는) 이 컴퓨터의 자체 드라이브에 없으므로 사용할 수 없습니다.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "인쇄된 문서 폴더",
     "Str.StatusBar.FileReloaded": "{0} 다시 불러옴",
-    "Str.StatusBar.KeyBindingMoved": "단축키 {0}의 할당이 {1}에서 {2}(으)로 변경되었습니다.",
+    "Str.StatusBar.KeyBindingMoved": "이제 단축키 {0}으로 {1} 명령을 엽니다.",
     "Str.PrintedDocuments.Heading": "PDF로 저장된 인쇄물",
     "Str.PrintedDocuments.Open": "열기",
     "Str.PrintedDocuments.ShowInFolder": "폴더에 표시",

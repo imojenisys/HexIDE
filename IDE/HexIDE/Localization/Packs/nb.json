@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ligger ikke på denne datamaskinens egne stasjoner og kan derfor ikke brukes.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Mappe for utskrevne dokumenter",
     "Str.StatusBar.FileReloaded": "Lastet inn {0} på nytt",
-    "Str.StatusBar.KeyBindingMoved": "Hurtigtasten {0} ble flyttet fra kommandoen «{1}» til {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Hurtigtasten {0} åpner nå {1}.",
     "Str.PrintedDocuments.Heading": "Utskrifter lagret som PDF",
     "Str.PrintedDocuments.Open": "Åpne",
     "Str.PrintedDocuments.ShowInFolder": "Vis i mappe",

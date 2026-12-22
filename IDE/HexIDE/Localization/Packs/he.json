@@ -961,7 +961,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} אינה בכוננים של מחשב זה, ולכן אי אפשר להשתמש בה.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "תיקייה למסמכים מודפסים",
     "Str.StatusBar.FileReloaded": "{0} נטען מחדש",
-    "Str.StatusBar.KeyBindingMoved": "קיצור המקשים {0} הועבר מהפקודה ״{1}״ אל {2}.",
+    "Str.StatusBar.KeyBindingMoved": "קיצור המקשים {0} משויך כעת לפקודה {1}.",
     "Str.PrintedDocuments.Heading": "תדפיסים שנשמרו כ-PDF",
     "Str.PrintedDocuments.Open": "פתח",
     "Str.PrintedDocuments.ShowInFolder": "הצג בתיקייה",

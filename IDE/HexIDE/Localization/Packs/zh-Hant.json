@@ -957,7 +957,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} 不在這部電腦自己的磁碟機上，因此無法使用。",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "列印文件的資料夾",
     "Str.StatusBar.FileReloaded": "已重新載入 {0}",
-    "Str.StatusBar.KeyBindingMoved": "快速鍵 {0} 已從命令 {1} 重新指派給命令 {2}。",
+    "Str.StatusBar.KeyBindingMoved": "快速鍵 {0} 現在用於{1}。",
     "Str.PrintedDocuments.Heading": "已另存為 PDF 的列印內容",
     "Str.PrintedDocuments.Open": "開啟",
     "Str.PrintedDocuments.ShowInFolder": "在資料夾中顯示",

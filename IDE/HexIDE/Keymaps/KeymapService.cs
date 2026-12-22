@@ -325,7 +325,7 @@ public sealed class KeymapService : IKeymapService
                 _effectiveMoves.FirstOrDefault(move => !settings.HasKeymapMigrationNotice(move.Id)) is not { } move)
                 return;
             var format = localization.GetString("Str.StatusBar.KeyBindingMoved");
-            var message = string.Format(format, move.Gesture, move.Retired,
+            var message = string.Format(format, move.Gesture,
                 CommandDisplayNames.DisplayName(move.Command, localization.GetString));
             var dwell = TimeSpan.FromSeconds(10);
             _migrationNoticeShowing = true;

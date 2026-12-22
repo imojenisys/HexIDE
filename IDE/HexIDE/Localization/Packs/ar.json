@@ -962,7 +962,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ليس على محركات أقراص هذا الكمبيوتر، لذا لا يمكن استخدامه.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "مجلد المستندات المطبوعة",
     "Str.StatusBar.FileReloaded": "تمت إعادة تحميل {0}",
-    "Str.StatusBar.KeyBindingMoved": "نُقل الاختصار {0} من «{1}» إلى «{2}».",
+    "Str.StatusBar.KeyBindingMoved": "يفتح الاختصار {0} الآن {1}.",
     "Str.PrintedDocuments.Heading": "المطبوعات المحفوظة بتنسيق PDF",
     "Str.PrintedDocuments.Open": "فتح",
     "Str.PrintedDocuments.ShowInFolder": "إظهار في المجلد",

@@ -174,7 +174,7 @@ public sealed class KeymapEditingTests : IDisposable
         var settings = new SettingsService(settingsPath);
         var localization = Substitute.For<ILocalizationService>();
         localization.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
-        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} moved from {1} to {2}.");
+        localization.GetString("Str.StatusBar.KeyBindingMoved").Returns("Shortcut {0} now opens {1}.");
         localization.GetString(CommandDisplayNames.Keys["OpenMakeWithCommand"]).Returns("Open Make With");
         var status = Substitute.For<IStatusBarService>();
         _service.Apply("Default");
@@ -191,7 +191,7 @@ public sealed class KeymapEditingTests : IDisposable
         page.SaveToSettings();
 
         ApplicationCommands.OpenMakeWithCommand.Gestures.Should().Equal(gesture);
-        status.Received(1).SetTemporaryMessage("Shortcut Shift+F12 moved from MakeWithVb6Command to Open Make With.",
+        status.Received(1).SetTemporaryMessage("Shortcut Shift+F12 now opens Open Make With.",
             Arg.Any<TimeSpan>());
         new SettingsService(settingsPath).HasKeymapMigrationNotice("MakeWithVb6Command:Shift+F12").Should().BeTrue();
     }

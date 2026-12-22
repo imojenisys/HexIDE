@@ -894,7 +894,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} ligger ikke på denne computers egne drev og kan derfor ikke bruges.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Mappe til udskrevne dokumenter",
     "Str.StatusBar.FileReloaded": "Genindlæste {0}",
-    "Str.StatusBar.KeyBindingMoved": "Genvejen {0} er flyttet fra kommandoen »{1}« til {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Genvejen {0} åbner nu {1}.",
     "Str.PrintedDocuments.Heading": "Udskrifter gemt som PDF",
     "Str.PrintedDocuments.Open": "Åbn",
     "Str.PrintedDocuments.ShowInFolder": "Vis i mappe",

@@ -335,7 +335,6 @@
     "Str.Print.FontFailure.SyntheticFace": "a face da fonte é simulada",
     "Str.Print.FontFailure.MissingGlyphs": "faltam na fonte caracteres presentes no texto",
     "Str.Options.Keymap.OpenMakeWith": "Abrir “Criar com”",
-    "Str.Options.Keymap.OpenStartOnceWith": "Abrir “Iniciar uma vez com”",
-    "Str.StatusBar.KeyBindingMoved": "O atalho {0} passou do comando “{1}” para {2}."
+    "Str.Options.Keymap.OpenStartOnceWith": "Abrir “Iniciar uma vez com”"
   }
 }

@@ -1197,7 +1197,7 @@
     "Str.StatusBar.BuildInProgress": "Izgradnja je već u tijeku. Pričekajte da završi.",
     "Str.StatusBar.Ready": "Spremno",
     "Str.StatusBar.FileReloaded": "Ponovno učitano: {0}",
-    "Str.StatusBar.KeyBindingMoved": "Prečac {0} premješten je s naredbe {1} na naredbu {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Prečac {0} sada otvara {1}.",
     "Str.PrintedDocuments.Heading": "Ispisi spremljeni kao PDF",
     "Str.PrintedDocuments.Open": "Otvori",
     "Str.PrintedDocuments.ShowInFolder": "Prikaži u mapi",

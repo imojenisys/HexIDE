@@ -1125,7 +1125,7 @@
     "Str.StatusBar.BuildInProgress": "O compilare este deja în curs. Așteptați să se termine.",
     "Str.StatusBar.Ready": "Pregătit",
     "Str.StatusBar.FileReloaded": "{0} reîncărcat",
-    "Str.StatusBar.KeyBindingMoved": "Combinația de taste {0} a fost mutată de la comanda {1} la comanda {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Scurtătura {0} deschide acum {1}.",
     "Str.PrintedDocuments.Heading": "Documente de imprimat salvate ca PDF",
     "Str.PrintedDocuments.Open": "Deschide",
     "Str.PrintedDocuments.ShowInFolder": "Afișează în dosar",

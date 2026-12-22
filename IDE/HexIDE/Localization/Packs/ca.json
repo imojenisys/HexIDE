@@ -1163,7 +1163,7 @@
     "Str.StatusBar.BuildInProgress": "Ja hi ha una compilació en curs. Espereu que acabi.",
     "Str.StatusBar.Ready": "A punt",
     "Str.StatusBar.FileReloaded": "S'ha tornat a carregar {0}",
-    "Str.StatusBar.KeyBindingMoved": "La drecera {0} s’ha reassignat de l’ordre «{1}» a {2}.",
+    "Str.StatusBar.KeyBindingMoved": "La drecera {0} ara obre {1}.",
     "Str.PrintedDocuments.Heading": "Impressions desades com a PDF",
     "Str.PrintedDocuments.Open": "Obre",
     "Str.PrintedDocuments.ShowInFolder": "Mostra a la carpeta",

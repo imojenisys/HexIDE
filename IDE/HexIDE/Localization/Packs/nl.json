@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} staat niet op een station van deze computer en kan dus niet worden gebruikt.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Map voor afgedrukte documenten",
     "Str.StatusBar.FileReloaded": "{0} opnieuw geladen",
-    "Str.StatusBar.KeyBindingMoved": "Sneltoets {0} is verplaatst van {1} naar {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Sneltoets {0} opent nu {1}.",
     "Str.PrintedDocuments.Heading": "Als PDF opgeslagen afdrukken",
     "Str.PrintedDocuments.Open": "Openen",
     "Str.PrintedDocuments.ShowInFolder": "Weergeven in map",

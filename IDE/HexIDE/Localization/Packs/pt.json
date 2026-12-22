@@ -894,7 +894,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} não está numa unidade deste computador, pelo que não pode ser utilizada.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Pasta para os documentos impressos",
     "Str.StatusBar.FileReloaded": "{0} recarregado",
-    "Str.StatusBar.KeyBindingMoved": "O atalho {0} passou do comando «{1}» para {2}.",
+    "Str.StatusBar.KeyBindingMoved": "O atalho {0} passa a abrir {1}.",
     "Str.PrintedDocuments.Heading": "Impressões guardadas em PDF",
     "Str.PrintedDocuments.Open": "Abrir",
     "Str.PrintedDocuments.ShowInFolder": "Mostrar na pasta",

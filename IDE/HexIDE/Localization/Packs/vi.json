@@ -889,7 +889,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} không nằm trên ổ đĩa của máy tính này, nên không thể dùng.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Thư mục cho tài liệu đã in",
     "Str.StatusBar.FileReloaded": "Đã nạp lại {0}",
-    "Str.StatusBar.KeyBindingMoved": "Phím tắt {0} đã được chuyển từ lệnh {1} sang lệnh {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Phím tắt {0} giờ mở {1}.",
     "Str.PrintedDocuments.Heading": "Bản in đã lưu dưới dạng PDF",
     "Str.PrintedDocuments.Open": "Mở",
     "Str.PrintedDocuments.ShowInFolder": "Hiển thị trong thư mục",

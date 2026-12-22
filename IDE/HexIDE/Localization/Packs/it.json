@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} non si trova su un'unità di questo computer, quindi non può essere usata.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Cartella per i documenti stampati",
     "Str.StatusBar.FileReloaded": "{0} ricaricato",
-    "Str.StatusBar.KeyBindingMoved": "La scorciatoia {0} è passata dal comando «{1}» a {2}.",
+    "Str.StatusBar.KeyBindingMoved": "La scorciatoia {0} ora apre {1}.",
     "Str.PrintedDocuments.Heading": "Stampe salvate come PDF",
     "Str.PrintedDocuments.Open": "Apri",
     "Str.PrintedDocuments.ShowInFolder": "Mostra nella cartella",

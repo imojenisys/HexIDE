@@ -1164,7 +1164,7 @@
     "Str.StatusBar.BuildInProgress": "Būvējums jau tiek veidots. Uzgaidiet, līdz būvēšana tiks pabeigta.",
     "Str.StatusBar.Ready": "Gatavs",
     "Str.StatusBar.FileReloaded": "Pārlādēts {0}",
-    "Str.StatusBar.KeyBindingMoved": "Īsinājumtaustiņš {0} tika pārcelts no komandas {1} uz komandu {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Īsinājumtaustiņš {0} tagad atver {1}.",
     "Str.PrintedDocuments.Heading": "Izdrukas, saglabātas kā PDF",
     "Str.PrintedDocuments.Open": "Atvērt",
     "Str.PrintedDocuments.ShowInFolder": "Rādīt mapē",

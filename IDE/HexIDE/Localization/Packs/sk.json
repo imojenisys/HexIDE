@@ -1160,7 +1160,7 @@
     "Str.StatusBar.BuildInProgress": "Zostavovanie už prebieha. Počkajte na jeho dokončenie.",
     "Str.StatusBar.Ready": "Pripravené",
     "Str.StatusBar.FileReloaded": "Znova načítané {0}",
-    "Str.StatusBar.KeyBindingMoved": "Klávesová skratka {0} bola presunutá z príkazu {1} na príkaz {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Skratka {0} teraz otvára {1}.",
     "Str.PrintedDocuments.Heading": "Výtlačky uložené ako PDF",
     "Str.PrintedDocuments.Open": "Otvoriť",
     "Str.PrintedDocuments.ShowInFolder": "Zobraziť v priečinku",

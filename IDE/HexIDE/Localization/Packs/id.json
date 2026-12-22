@@ -928,7 +928,7 @@
     "Str.Options.Environment.PrintedDocuments.NotLocal": "{0} tidak berada di drive komputer ini sendiri, jadi tidak dapat digunakan.",
     "Str.Options.Environment.PrintedDocuments.PickerTitle": "Folder untuk dokumen yang dicetak",
     "Str.StatusBar.FileReloaded": "{0} dimuat ulang",
-    "Str.StatusBar.KeyBindingMoved": "Pintasan {0} dipindahkan dari perintah {1} ke perintah {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Pintasan {0} kini membuka {1}.",
     "Str.PrintedDocuments.Heading": "Cetakan yang disimpan sebagai PDF",
     "Str.PrintedDocuments.Open": "Buka",
     "Str.PrintedDocuments.ShowInFolder": "Tampilkan di folder",

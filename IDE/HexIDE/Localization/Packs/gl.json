@@ -1163,7 +1163,7 @@
     "Str.StatusBar.BuildInProgress": "Xa hai unha compilación en curso. Agarde a que remate.",
     "Str.StatusBar.Ready": "Listo",
     "Str.StatusBar.FileReloaded": "Recargouse {0}",
-    "Str.StatusBar.KeyBindingMoved": "O atallo {0} pasou do comando «{1}» a {2}.",
+    "Str.StatusBar.KeyBindingMoved": "O atallo {0} agora abre {1}.",
     "Str.PrintedDocuments.Heading": "Impresións gardadas como PDF",
     "Str.PrintedDocuments.Open": "Abrir",
     "Str.PrintedDocuments.ShowInFolder": "Amosar no cartafol",

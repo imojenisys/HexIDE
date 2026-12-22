@@ -1130,7 +1130,7 @@
     "Str.StatusBar.BuildInProgress": "Järk on juba koostamisel. Oodake, kuni koostamine lõpeb.",
     "Str.StatusBar.Ready": "Valmis",
     "Str.StatusBar.FileReloaded": "{0} laaditi uuesti",
-    "Str.StatusBar.KeyBindingMoved": "Kiirklahv {0} seoti käsu „{1}“ asemel käsuga {2}.",
+    "Str.StatusBar.KeyBindingMoved": "Kiirklahv {0} avab nüüd käsu {1}.",
     "Str.PrintedDocuments.Heading": "PDF-ina salvestatud väljatrükid",
     "Str.PrintedDocuments.Open": "Ava",
     "Str.PrintedDocuments.ShowInFolder": "Kuva kaustas",
