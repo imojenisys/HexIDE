@@ -90,6 +90,7 @@ public static class MenuPath
 
             // A toolchain header can contain slashes of its own. Keep empty segments in the remainder
             // and use the literal header only if the normal walk cannot resolve the path.
+            // An add-in's launch title and id can also contain slashes (#7720).
             if (remainderStart < segments.Length - 1 && entries.Any(e => e.AllowsLiteralSlash))
             {
                 var remainder = string.Join("/", segments, remainderStart, segments.Length - remainderStart);
@@ -170,7 +171,7 @@ public static class MenuPath
         if (item is null)
             return null;
 
-        var allowsLiteralSlash = item is MakeMenuItemViewModel { IsToolchain: true } or RunMenuItemViewModel { IsToolchain: true };
+        var allowsLiteralSlash = item is MakeMenuItemViewModel { IsToolchain: true } or RunMenuItemViewModel { AllowsLiteralSlash: true };
         if ((item as MenuItem ?? parent?.ContainerFromItem(item) as MenuItem) is { } menuItem)
             return new Entry(HeaderOf(menuItem), menuItem,
                 menuItem.Command, menuItem.CommandParameter, menuItem.Items, menuItem.IsVisible, allowsLiteralSlash);

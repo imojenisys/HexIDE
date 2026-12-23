@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HexIDE.Automation;
 using HexIDE.Debugging;
 using HexIDE.IDE;
 using HexIDE.Localization;
@@ -18,15 +19,15 @@ internal sealed record RunnerItem(string Header, ContributedDebugLaunch? Launch)
 internal sealed partial class ChooseRunnerViewModel : IDialog
 {
     public ChooseRunnerViewModel(string projectName, IReadOnlyList<ContributedDebugLaunch> launches, bool engineRuns,
-        ILocalizationService localization)
+        ILocalizationService localization, IReadOnlyDictionary<string, string> launchHeaders)
     {
         Title = localization.GetString("Str.Debug.ChooseRunner.Title");
         Prompt = string.Format(localization.GetString("Str.Debug.ChooseRunner.Prompt"), projectName);
         var runners = new List<RunnerItem>();
         if (engineRuns)
-            runners.Add(new RunnerItem(RunnerQuestion.NameOf(null, localization), null));
+            runners.Add(new RunnerItem(MenuPath.StripAccessKey(RunnerQuestion.NameOf(null, localization)), null));
         foreach (var launch in launches)
-            runners.Add(new RunnerItem(RunnerQuestion.NameOf(launch, localization), launch));
+            runners.Add(new RunnerItem(MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, localization, launchHeaders)), launch));
         Runners = runners;
         selectedRunner = runners[0];
         RunCommand = new DelegateCommand(() => CloseRequested?.Invoke(true));

@@ -16,7 +16,7 @@ public sealed class RunMenuItemViewModel(string header, ICommand command, bool i
     public string Header { get; } = header;
     public ICommand Command { get; } = command;
     public bool IsChecked { get; } = isChecked;
-    internal bool IsToolchain { get; init; }
+    internal bool AllowsLiteralSlash { get; init; }
 }
 
 /// <summary>
@@ -75,26 +75,28 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
         Starts.Clear();
         if (projects.StartupProject is { } project)
         {
-            var offered = launches.For(project);
+            var offered = launches.For(project, out var registeredLaunches);
             var makeAndStart = choices.GetMakeAndStart(project);
             var toolchains = contributed.Toolchains;
             var registered = toolchains.For(project);
-            var buildOptions = MakeAndStartToolchains.MenuEntries(registered, localization, launches.Launches);
+            var buildOptions = MakeAndStartToolchains.MenuEntries(registered, localization, registeredLaunches, out var launchHeaders);
             if (offered.Count > 0 || buildOptions.Length > 0 || choices.HasChoice(project))
             {
                 var engineRuns = runEngine.Runs(project);
                 var chosen = makeAndStart is null ? launches.ChoiceFor(project, choices, engineRuns, offered.Contains, out _) : null;
                 var inIdeChosen = chosen is null && makeAndStart is null;
                 if (engineRuns || (choices.HasChoice(project) && inIdeChosen))
-                    Choices.Add(new RunMenuItemViewModel(localization.GetString("Str.Menu.Run.RunWith.Interpreter"),
+                    Choices.Add(new RunMenuItemViewModel(RunnerQuestion.NameOf(null, localization),
                         new DelegateCommand(() => choices.Set(project, null)), inIdeChosen));
                 foreach (var launch in offered)
                 {
-                    var header = string.Format(localization.GetString("Str.Menu.Run.RunWith.Launch"), launch.Title, launch.Origin);
+                    var header = RunnerQuestion.NameOf(launch, localization, launchHeaders);
                     Choices.Add(new RunMenuItemViewModel(header,
-                        new DelegateCommand(() => choices.Set(project, launch.Key)), chosen == launch.Key));
+                        new DelegateCommand(() => choices.Set(project, launch.Key)), chosen == launch.Key)
+                    { AllowsLiteralSlash = true });
                     Starts.Add(new RunMenuItemViewModel(header,
-                        new DelegateCommand(() => Start(launch, project), () => !runner.IsRunning)));
+                        new DelegateCommand(() => Start(launch, project), () => !runner.IsRunning))
+                    { AllowsLiteralSlash = true });
                 }
 
                 // A choice whose launch is gone, or no longer runs the project: shown, checked and disabled.
@@ -114,7 +116,7 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
                     {
                         Choices.Add(new RunMenuItemViewModel(header,
                             new DelegateCommand(() => choices.SetMakeAndStart(project, owner, toolchain.Id), () => installed), isChosen)
-                        { IsToolchain = true });
+                        { AllowsLiteralSlash = true });
                         chosenToolchainShown |= isChosen;
                     }
                     Starts.Add(new RunMenuItemViewModel(header,
@@ -122,7 +124,7 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
                         {
                             if (ReferenceEquals(projects.StartupProject, project)) runner.StartMakeAndStart(toolchain, project);
                         }, () => installed && !runner.IsRunning && !builder.IsBuilding))
-                    { IsToolchain = true });
+                    { AllowsLiteralSlash = true });
                 }
 
                 if (makeAndStart is { } missing && !chosenToolchainShown)

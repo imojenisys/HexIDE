@@ -7,7 +7,8 @@ namespace HexIDE.Projects;
 internal static class ToolchainMenuHeaders
 {
     /// <summary>
-    /// Suffixes the toolchains whose header another toolchain has too. Every other header stays as it is, and no suffixed one
+    /// Suffixes toolchains whose header another toolchain or one of <paramref name="otherHeaders"/> has too.
+    /// Every other header stays as it is, and no suffixed one
     /// lands on another toolchain's header or on one of <paramref name="otherHeaders"/>: it takes the next free number instead
     /// (#7638). Nor does it read as the menu's entry for a choice that is gone, which <paramref name="unavailableKey"/> formats.
     /// </summary>
@@ -20,9 +21,9 @@ internal static class ToolchainMenuHeaders
         // Match what people see and what MenuPath compares, including captions with access keys.
         var groups = headers.Select((entry, index) => (Caption: MenuPath.StripAccessKey(entry.Header), Index: index))
             .GroupBy(entry => entry.Caption, StringComparer.OrdinalIgnoreCase).ToArray();
-        var used = groups.Select(group => group.Key).Concat((otherHeaders ?? []).Select(MenuPath.StripAccessKey))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in groups.Where(group => group.Count() > 1))
+        var reserved = (otherHeaders ?? []).Select(MenuPath.StripAccessKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var used = groups.Select(group => group.Key).Concat(reserved).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups.Where(group => group.Count() > 1 || reserved.Contains(group.Key)))
         {
             var differentOwners = group.Select(entry => ProjectToolchains.OwnerOf(headers[entry.Index].Toolchain)?.Id)
                 .Distinct(StringComparer.Ordinal).Count() > 1;
@@ -40,7 +41,7 @@ internal static class ToolchainMenuHeaders
         return headers;
     }
 
-    private static string Unique(string header, HashSet<string> used, string[] unavailable)
+    internal static string Unique(string header, HashSet<string> used, string[] unavailable)
     {
         var candidate = header;
         for (var number = 2; ReadsAsUnavailable(candidate, unavailable) || !used.Add(MenuPath.StripAccessKey(candidate)); number++)

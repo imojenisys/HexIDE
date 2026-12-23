@@ -187,10 +187,13 @@ public sealed class DebugLaunchService(ExternalDebugService debugger, ILogger<De
     }
 
     /// <summary>The launches that say they can run this project.</summary>
-    public IReadOnlyList<ContributedDebugLaunch> For(ProjectDefinition project)
+    public IReadOnlyList<ContributedDebugLaunch> For(ProjectDefinition project) => For(project, out _);
+
+    internal IReadOnlyList<ContributedDebugLaunch> For(ProjectDefinition project, out IReadOnlyList<ContributedDebugLaunch> registered)
     {
+        registered = Launches;
         var described = AddinProjectService.Describe(project);
-        return [.. Launches.Where(launch => Claims(launch, described))];
+        return [.. registered.Where(launch => Claims(launch, described))];
     }
 
     /// <summary>Whether this launch says it can run this project. One whose answer throws cannot.</summary>

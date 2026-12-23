@@ -1393,6 +1393,11 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             if (named.Length == 0)
                 named = runners.Where(candidate => string.Equals(candidate.Name, runner, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (named.Length == 0)
+            {
+                var displayed = MenuPath.StripAccessKey(runner);
+                named = runners.Where(candidate => string.Equals(candidate.Name, displayed, StringComparison.OrdinalIgnoreCase)).ToArray();
+            }
+            if (named.Length == 0)
                 return RefuseRunner($"'{runner}' is not an offered runner for this project.");
             if (named.Length > 1)
                 return RefuseRunner(named.Select(candidate => candidate.Name).Distinct(StringComparer.Ordinal).Count() > 1
@@ -1433,7 +1438,10 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
         if (launch is not null)
         {
             ctx.RootViewModel.RuntimeErrors.Clear();
-            return await StartAndAwaitLaunchAsync(project, launch, unavailable, ct);
+            var name = runners.FirstOrDefault(candidate => ReferenceEquals(candidate.Launch, launch)).Name
+                ?? service.GetRunnerName(project, launch)
+                ?? MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, ctx.Localization));
+            return await StartAndAwaitLaunchAsync(project, launch, name, unavailable, ct);
         }
 
         var (refused, outcome) = await StartAndAwaitStopAsync(() =>
@@ -1492,9 +1500,8 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     private const int MostDeferredListed = 10;
 
     private async Task<MutateResult> StartAndAwaitLaunchAsync(ProjectDefinition project, ContributedDebugLaunch launch,
-        string unavailable, CancellationToken ct)
+        string name, string unavailable, CancellationToken ct)
     {
-        var name = RunnerQuestion.NameOf(launch, ctx.Localization);
         var external = ctx.RootViewModel.ExternalDebugger;
         if (external is null)
             return new MutateResult(false, $"'{name}' could not start because external debugging is unavailable." + unavailable);

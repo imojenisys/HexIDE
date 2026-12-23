@@ -279,6 +279,10 @@ kept in the `.user.hexproj` sidecar, which sits beside the project where a downl
 **Run > Start Once With** runs a launch once without changing what F5 runs, and is shown while an add-in offers a launch
 for the startup project. F5 Runs is also shown while the project has a choice whose launch is gone.
 
+Launches with the same displayed name include their add-in ids in both submenus and in the F5 question. The IDE
+compares all registered launches, including ones that cannot run this project, and adds a number if the longer name
+is already taken. Automation uses the displayed names for menu paths and for `run_project`'s `runner`. (#7720)
+
 If a stored launch choice is gone, because its add-in was removed or turned off, or no longer runs the project, F5 runs the
 project in the IDE and the status bar says so. The choice stays, for when the add-in is back, and shows under F5 Runs as
 not available. Choose an offered launch, or choose In the IDE if the IDE can run the project.

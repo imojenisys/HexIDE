@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Labs.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using HexIDE.Automation;
 using HexIDE.Controls;
 using HexIDE.Debugging;
 using HexIDE.Events;
@@ -549,16 +550,24 @@ public partial class ProjectRunnerService : IProjectRunnerService
     {
         if (archives?.IsActive == true || IsRunning || projectManager.StartupProject is not { } project) return null;
         var engineRuns = runEngine.Runs(project);
-        var launches = debugLaunches?.For(project) ?? [];
+        IReadOnlyList<ContributedDebugLaunch> registered = [];
+        var launches = debugLaunches?.For(project, out registered) ?? [];
         var question = runnerQuestion is not null && runChoices is not null
             ? debugLaunches?.RunnersToAsk(project, runChoices, engineRuns, out _, launches) : null;
+        var headers = LaunchHeaders(project, registered);
         var runners = new List<(string, ContributedDebugLaunch?)>();
         if (engineRuns)
-            runners.Add((RunnerQuestion.NameOf(null, localization), null));
+            runners.Add((MenuPath.StripAccessKey(RunnerQuestion.NameOf(null, localization)), null));
         foreach (var launch in question ?? launches)
-            runners.Add((RunnerQuestion.NameOf(launch, localization), launch));
+            runners.Add((MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, localization, headers)), launch));
         return (project, runners, runnerQuestion?.IsAsking == true || question is not null);
     }
+
+    string IProjectRunnerService.GetRunnerName(ProjectDefinition project, ContributedDebugLaunch launch) =>
+        MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, localization, LaunchHeaders(project, debugLaunches?.Launches ?? [])));
+
+    private IReadOnlyDictionary<string, string> LaunchHeaders(ProjectDefinition project, IReadOnlyList<ContributedDebugLaunch> registered) =>
+        MakeAndStartToolchains.LaunchHeaders(toolchains?.For(project) ?? [], localization, registered);
 
     /// <inheritdoc />
     public (ContributedDebugLaunch? Launch, string? UnavailableKey) GetDefaultRunner(ProjectDefinition project)
@@ -599,7 +608,8 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (runnerQuestion.IsAsking) return true;
         // Before any launch is asked: a project with a stored choice asks nothing here.
         if (runChoices.HasChoice(project)) return false;
-        var offered = debugLaunches.Launches.Where(launch => claims(launch)).ToArray();
+        var registered = debugLaunches.Launches;
+        var offered = registered.Where(launch => claims(launch)).ToArray();
         if (debugLaunches.RunnersToAsk(project, runChoices, engineRuns, out var unavailableProfileRunner, offered) is not { } launches)
             return false;
         Ask().ListenErrors();
@@ -607,7 +617,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
         async Task Ask()
         {
-            if (await runnerQuestion.AskAsync(project.Name, launches, engineRuns) is not { } answer) return;
+            if (await runnerQuestion.AskAsync(project.Name, launches, engineRuns, LaunchHeaders(project, registered)) is not { } answer) return;
             runChoices.Set(project, answer.Launch?.Key);
             if (!ReferenceEquals(projectManager.StartupProject, project) || IsRunning) return;
             StartDefaultProject();
@@ -900,9 +910,13 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     private NoEngineStartup DescribeNoEngineStartup(ProjectDefinition project)
     {
-        return new NoEngineStartup(project, debugLaunches?.For(project) ?? [])
+        IReadOnlyList<ContributedDebugLaunch> registered = [];
+        var offered = debugLaunches?.For(project, out registered) ?? [];
+        var entries = MakeAndStartToolchains.MenuEntries(toolchains?.For(project) ?? [], localization, registered, out var launchHeaders);
+        return new NoEngineStartup(project, offered)
         {
-            MakeAndStartHeaders = MakeAndStartToolchains.MenuEntries(toolchains?.For(project) ?? [], localization, debugLaunches?.Launches ?? [])
+            LaunchHeaders = launchHeaders,
+            MakeAndStartHeaders = entries
                 .Where(entry => entry.Toolchain.Availability == ToolchainAvailability.Installed)
                 .Select(entry => entry.Header).ToArray(),
         };

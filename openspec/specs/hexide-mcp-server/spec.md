@@ -1893,6 +1893,12 @@ F5's choice, and an unknown name SHALL be refused with the available names.
 - **WHEN** F5 would ask which runner to use and `run_project` is called without `runner`
 - **THEN** the reply lists the runners and explains how to pass one as `runner`, and nothing starts or is saved
 
+#### Scenario: Two offered add-in launches share a short name
+
+- **WHEN** `run_project` receives the shared short name as `runner`
+- **THEN** it refuses and lists both full names as the Run menu displays them
+- **AND** passing either full name selects its own launch for this start
+
 #### Scenario: F5 makes and starts with an installed toolchain
 - **WHEN** `run_project` is called without `runner` and F5 is set to make and start with an installed toolchain
 - **THEN** the tool SHALL refuse without starting anything and name the project, the toolchain and the localized

@@ -128,6 +128,7 @@ public class RunWithTests : IdeCompositionTestBase
         strings.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
         strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("In the IDE");
         strings.GetString("Str.Menu.Run.RunWith.Launch").Returns("{0} (from {1})");
+        strings.GetString("Str.Menu.Run.RunWith.LaunchFromId").Returns("{0} (from {1}, {2})");
         strings.GetString("Str.Debug.RunWith.Default").Returns("F5 runs {0}. Change it under Run > F5 Runs.");
         strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
         var runner = TestRunners.WithEngine(_engine, Substitute.For<IEventBus>(), _projects, strings,
@@ -217,6 +218,75 @@ public class RunWithTests : IdeCompositionTestBase
         {
             answer.SetResult(false);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task Run_project_lists_distinct_runner_names_and_paths_when_no_engine_runs_the_project()
+    {
+        _project.Offers = ProjectOffers.Nothing;
+        using var first = _launches.Register(new AddinDebugLaunch("Debug")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "acme.first", "Acme");
+        using var second = _launches.Register(new AddinDebugLaunch("Debug")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "acme.second", "Acme");
+        var runner = AskingRunner(Answering(-1, []));
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, runner, _projects);
+
+        var reply = await tools.RunProjectAsync(TestContext.Current.CancellationToken);
+
+        reply.Success.Should().BeFalse();
+        reply.Error.Should().Contain("Available runners: Debug (from Acme, acme.first); Debug (from Acme, acme.second)")
+            .And.Contain("'Run/Start Once With/Debug (from Acme, acme.first)'")
+            .And.Contain("'Run/Start Once With/Debug (from Acme, acme.second)'");
+    }
+
+    [AvaloniaFact]
+    public async Task Run_project_accepts_each_full_name_and_refuses_the_shared_short_name()
+    {
+        var debugger = Composition.ExternalDebugger;
+        var launches = new DebugLaunchService(debugger);
+        var started = new List<string>();
+        IDisposable Register(string id) => launches.Register(new AddinDebugLaunch("Debug")
+        {
+            CreateConfigurationAsync = (_, _) =>
+            {
+                started.Add(id);
+                return Task.FromResult(ExternalDebugServiceTests.Contributed("start-ended"));
+            },
+        }, id, "Acme");
+        using var first = Register("acme.first");
+        using var second = Register("acme.second");
+        var runner = AskingRunner(Answering(-1, []), launches, debugger: debugger);
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, runner, _projects);
+        var ct = TestContext.Current.CancellationToken;
+
+        var refused = await tools.RunProjectAsync(ct, "Debug (from Acme)");
+
+        refused.Success.Should().BeFalse();
+        refused.Error.Should().Contain("Debug (from Acme, acme.first)").And.Contain("Debug (from Acme, acme.second)");
+        started.Should().BeEmpty();
+        foreach (var id in new[] { "acme.first", "acme.second" })
+        {
+            try
+            {
+                var name = $"Debug (from Acme, {id})";
+                var reply = await tools.RunProjectAsync(ct, name);
+
+                reply.Success.Should().BeTrue(reply.Error);
+                reply.Note.Should().Contain($"'{name}' ended");
+                started.Last().Should().Be(id);
+            }
+            finally
+            {
+                await debugger.StopAsync();
+                await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+            }
+        }
+        started.Should().Equal("acme.first", "acme.second");
+        _choices.HasChoice(_project).Should().BeFalse();
     }
 
     [AvaloniaFact]

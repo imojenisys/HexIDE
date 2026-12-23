@@ -28,10 +28,26 @@ internal static class MakeAndStartToolchains
     internal static (IProjectToolchain Toolchain, string Header)[] MenuEntries(
         IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization,
         IReadOnlyList<ContributedDebugLaunch> launches) =>
-        ToolchainMenuHeaders.Disambiguate(
-            registered.Where(CanMakeAndStart).Select(toolchain => (toolchain, Header(localization, toolchain.CaptionKey))),
-            localization, "Str.Menu.Run.RunWith.Unavailable",
-            launches.Select(launch => RunnerQuestion.NameOf(launch, localization)).Append(RunnerQuestion.NameOf(null, localization)));
+        MenuEntries(registered, localization, launches, out _);
+
+    internal static (IProjectToolchain Toolchain, string Header)[] MenuEntries(
+        IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization,
+        IReadOnlyList<ContributedDebugLaunch> launches, out IReadOnlyDictionary<string, string> launchHeaders)
+    {
+        var entries = BaseEntries(registered, localization).ToArray();
+        var names = RunnerQuestion.Disambiguate(launches, localization, entries.Select(entry => entry.Header));
+        launchHeaders = names;
+        return ToolchainMenuHeaders.Disambiguate(entries, localization, "Str.Menu.Run.RunWith.Unavailable",
+            launches.Select(launch => RunnerQuestion.NameOf(launch, localization, names)).Append(RunnerQuestion.NameOf(null, localization)));
+    }
+
+    internal static IReadOnlyDictionary<string, string> LaunchHeaders(IReadOnlyList<IProjectToolchain> registered,
+        ILocalizationService localization, IReadOnlyList<ContributedDebugLaunch> launches) =>
+        RunnerQuestion.Disambiguate(launches, localization, BaseEntries(registered, localization).Select(entry => entry.Header));
+
+    private static IEnumerable<(IProjectToolchain Toolchain, string Header)> BaseEntries(
+        IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization) =>
+        registered.Where(CanMakeAndStart).Select(toolchain => (toolchain, Header(localization, toolchain.CaptionKey)));
 
     internal static string Caption(ILocalizationService localization, IProjectToolchain? toolchain, string id) =>
         toolchain is null ? id : localization.GetString(toolchain.CaptionKey);

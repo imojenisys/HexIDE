@@ -67,7 +67,7 @@ Save Project Group header, and stop following a project or group when it is repl
 ### Requirement: Toolchains with colliding captions have distinct menu headers
 
 File > Make With, File > Make Uses, Run > Start Once With and Run > F5 Runs SHALL distinguish toolchain
-entries whose captions collide after any bitness labels are applied. The IDE SHALL suffix those entries
+entries whose captions collide with another toolchain or a launch after any bitness labels are applied. The IDE SHALL suffix those entries
 with their toolchain ids for a single owner, or with the owners' Add-In Manager names for different
 owners. A suffixed header SHALL NOT match one already in the menu, a toolchain's or a launch's, or read as
 the entry for a choice that is gone: it SHALL take the next free number instead. Every other header SHALL stay
@@ -81,6 +81,11 @@ as it is. The IDE SHALL preserve literal trailing underscores when adding a suff
 
 #### Scenario: An add-in launch shares a Start Once With header
 
+- **WHEN** a toolchain's own header matches the header of a launch
+- **THEN** the toolchain's header gets a suffix and the launch keeps its header, so each can be started by its own path
+
+#### Scenario: An add-in launch shares a suffixed toolchain header
+
 - **WHEN** a toolchain's suffixed header would match the header of a launch any add-in registered
 - **THEN** the toolchain's takes the next free number and the launch's stays as it is, so each can be started by its own path
 
@@ -88,6 +93,20 @@ as it is. The IDE SHALL preserve literal trailing underscores when adding a suff
 
 - **WHEN** F5's chosen toolchain isn't installed, and shares its caption with another
 - **THEN** the checked F5 Runs entry SHALL show the caption as not available, without the suffix
+
+### Requirement: Add-in launches with colliding names have distinct Run menu headers
+
+Run > Start Once With and Run > F5 Runs SHALL name an add-in launch by its title and the add-in's name.
+When two or more registered launches share a name after access keys are stripped and case is ignored, each
+SHALL also show its add-in's id. The IDE SHALL assign those names in registration order, across all registered
+launches. A longer name that matches a launch name, the IDE runner's header, a toolchain's own header, or the
+format of an unavailable choice SHALL take the next free number.
+
+#### Scenario: Only one of two identically named launches claims the project
+
+- **WHEN** two registered launches share a name but only one claims the startup project
+- **THEN** the Run submenus show the offered launch with its add-in id, as they do when both claim the project
+- **AND** if F5 asks which runner to use, the question shows the same name
 
 ### Requirement: Command arguments have registered types
 

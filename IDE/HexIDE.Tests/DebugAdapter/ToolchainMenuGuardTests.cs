@@ -48,6 +48,7 @@ public class ToolchainMenuGuardTests : IdeCompositionTestBase
         strings.GetString("Str.Menu.Run.StartWith").Returns("Start _Once With");
         strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("In the IDE");
         strings.GetString("Str.Menu.Run.RunWith.Launch").Returns("{0} (from {1})");
+        strings.GetString("Str.Menu.Run.RunWith.LaunchFromId").Returns("{0} (from {1}, {2})");
         strings.GetString("Str.Menu.Run.RunWith.Unavailable").Returns("{0} (not available)");
         strings.GetString("Str.Menu.Run.RunWith.MakeAndStart").Returns("Make and start with {0}");
         strings.GetString("Str.Menu.ToolchainSuffix").Returns("{0} ({1})");
@@ -100,7 +101,7 @@ public class ToolchainMenuGuardTests : IdeCompositionTestBase
         await WithRunMenu(async () =>
         {
             (await Invoke($"Start Once With/{Acme} 2")).Success.Should().BeTrue();
-            (await Invoke($"Start Once With/{Acme}")).Success.Should().BeTrue();
+            (await Invoke("Start Once With/Make and start with Compiler (from Acme, a)")).Success.Should().BeTrue();
         });
 
         started.Should().Equal("toolchain compiler", "launch a/Make and start with Compiler");
@@ -158,6 +159,127 @@ public class ToolchainMenuGuardTests : IdeCompositionTestBase
         });
 
         started.Should().Equal("launch a/Debug", "launch b/Profile");
+    }
+
+    // The short path reached only the first launch on main (https://github.com/hexide-io/HexIDE/issues/7720).
+    [AvaloniaFact]
+    public async Task Shared_launch_names_are_distinct_in_both_Run_menus_and_the_F5_question()
+    {
+        using var first = Launch("Make and start with Compiler", "acme/a_id");
+        using var second = Launch("Make and start with Compiler", "acme.b");
+        var windows = Substitute.For<IWindowManager>();
+        string[]? asked = null;
+        windows.ShowDialog(Arg.Any<IDialog>()).Returns(call =>
+        {
+            asked = ((ChooseRunnerViewModel)call.Arg<IDialog>()).Runners.Select(item => item.Header).ToArray();
+            return Task.FromResult(false);
+        });
+        var service = new ProjectRunnerService(Substitute.For<IEventBus>(), projects, strings, Substitute.For<IDebugController>(),
+            Substitute.For<IBreakpointService>(), new WatchService(), new RunScope(), engine, contributed, builder,
+            debugLaunches: launches, runChoices: choices, runnerQuestion: new RunnerQuestion(windows, strings));
+        string[] names = ["Make and start with Compiler (from Acme, acme/a_id)", "Make and start with Compiler (from Acme, acme.b)"];
+
+        menu.Refresh();
+        service.StartDefaultProject();
+
+        menu.Starts.Select(item => MenuPath.StripAccessKey(item.Header)).Should().Equal(names);
+        menu.Choices.Select(item => MenuPath.StripAccessKey(item.Header)).Should().Equal(["In the IDE", .. names]);
+        asked.Should().Equal(["In the IDE", .. names]);
+        await WithRunMenu(async () =>
+        {
+            (await Invoke("Start Once With/" + Acme)).Success.Should().BeFalse();
+            foreach (var (name, launch) in names.Zip(launches.Launches))
+            {
+                (await Invoke("Start Once With/" + name)).Success.Should().BeTrue();
+                (await Invoke("F5 Runs/" + name)).Success.Should().BeTrue();
+                choices.Get(project).Should().Be(launch.Key);
+            }
+        });
+        started.Should().Equal("launch acme%2Fa_id/Make and start with Compiler", "launch acme.b/Make and start with Compiler");
+    }
+
+    [AvaloniaFact]
+    public async Task A_launch_keeps_its_long_name_when_the_other_launch_declines_the_project()
+    {
+        var claims = true;
+        using var first = Launch("Make and start with Compiler", "a");
+        using var second = Launch("Make and start with Compiler", "b", _ => claims);
+        menu.Refresh();
+        menu.Starts.Should().HaveCount(2);
+        claims = false;
+
+        menu.Refresh();
+
+        menu.Starts.Select(item => item.Header).Should().Equal("Make and start with Compiler (from Acme, a)");
+        menu.Choices.Select(item => item.Header).Should().Equal("In the IDE", "Make and start with Compiler (from Acme, a)");
+    }
+
+    [AvaloniaFact]
+    public void A_launch_suffix_skips_a_third_launch_and_a_toolchains_existing_headers()
+    {
+        using var first = Launch("Make and start with Compiler", "a) (from Tools");
+        using var second = Launch("Make and start with Compiler", "b");
+        using var third = launches.Register(new AddinDebugLaunch("Make and start with Compiler (from Acme, a)")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("not started in this test"),
+        }, "c", "Tools");
+        using var toolchain = Toolchain("compiler", "Compiler (from Acme, a) (from Tools) 2");
+
+        menu.Refresh();
+
+        menu.Starts.Select(item => item.Header).Should().Equal("Make and start with Compiler (from Acme, a) (from Tools) 3",
+            "Make and start with Compiler (from Acme, b)", "Make and start with Compiler (from Acme, a) (from Tools)",
+            "Make and start with Compiler (from Acme, a) (from Tools) 2");
+    }
+
+    [AvaloniaFact]
+    public void Launch_suffixes_keep_clear_of_the_IDE_and_unavailable_choices_in_registration_order()
+    {
+        strings.GetString("Str.Menu.Run.RunWith.Interpreter").Returns("Debug (from Acme, a)");
+        using var first = Launch("DEBUG", "a");
+        using var second = Launch("Debug", "a");
+        using var third = Launch("Debug", "(not available");
+
+        menu.Refresh();
+
+        menu.Choices.Select(item => item.Header).Should().Equal("Debug (from Acme, a)", "DEBUG (from Acme, a) 2",
+            "Debug (from Acme, a) 3", "Debug (from Acme, (not available) 2");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Debug", "DEBUG", "Debug", "DEBUG")]
+    [InlineData("De_bug", "Debug", "Debug", "Debug")]
+    [InlineData("Debug__now", "Debug___now", "Debug_now", "Debug_now")]
+    public async Task Launch_names_use_the_menus_case_and_access_key_comparison(string first, string second, string shownFirst, string shownSecond)
+    {
+        using var a = Launch(first, "a");
+        using var b = Launch(second, "b");
+        menu.Refresh();
+
+        await WithRunMenu(async () =>
+        {
+            (await Invoke($"Start Once With/{shownFirst} (from Acme, a)")).Success.Should().BeTrue();
+            (await Invoke($"Start Once With/{shownSecond} (from Acme, b)")).Success.Should().BeTrue();
+        });
+        started.Should().Equal($"launch a/{first}", $"launch b/{second}");
+    }
+
+    [AvaloniaFact]
+    public async Task A_single_toolchain_sharing_a_launch_header_gets_its_own_path()
+    {
+        using var toolchain = Toolchain("compiler", "Compiler (from Acme)");
+        using var launch = Launch("Make and start with Compiler", "a");
+        menu.Refresh();
+        string[] names = [Acme, Acme + " (compiler)"];
+
+        menu.Starts.Select(item => item.Header).Should().Equal(names);
+        menu.Choices.Select(item => item.Header).Should().Equal(["In the IDE", .. names]);
+        await WithRunMenu(async () =>
+        {
+            foreach (var name in names)
+                (await Invoke("Start Once With/" + name)).Success.Should().BeTrue();
+        });
+        started.Should().Equal("launch a/Make and start with Compiler", "toolchain compiler");
     }
 
     private IDisposable Toolchain(string id, string caption, ToolchainAvailability availability = ToolchainAvailability.Installed)

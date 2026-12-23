@@ -48,6 +48,8 @@ public interface IProjectRunnerService : INotifyPropertyChanged
     /// <summary>F5's launch without asking, null for the IDE, with the key of an unavailable choice if any.</summary>
     (ContributedDebugLaunch? Launch, string? UnavailableKey) GetDefaultRunner(ProjectDefinition project);
 
+    internal string? GetRunnerName(ProjectDefinition project, ContributedDebugLaunch launch) => null;
+
     /// <summary>
     /// The caption of F5's make-and-start choice, or null when there is no such choice. The menu header is returned
     /// only when the toolchain is installed and offered under Start Once With.
@@ -159,5 +161,6 @@ public interface IProjectRunnerService : INotifyPropertyChanged
 /// <param name="Launches">The launches add-ins offer for it, in the order the Run menu lists them. Empty when none does.</param>
 public sealed record NoEngineStartup(ProjectDefinition Project, IReadOnlyList<HexIDE.Debugging.ContributedDebugLaunch> Launches)
 {
+    internal IReadOnlyDictionary<string, string>? LaunchHeaders { get; init; }
     internal IReadOnlyList<string> MakeAndStartHeaders { get; init; } = [];
 }
