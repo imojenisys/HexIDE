@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Collections.Generic;
+using Antlr4.Runtime;
 using VT = HexIDE.Runtime.Interpreter.Vb6Value.ValueType;
 
 namespace HexIDE.Runtime.Interpreter;
@@ -72,21 +73,24 @@ public partial class VB6BuiltIns
         }
         v = RefuseNonScalar(v);
         if (v.Type == VT.String && (target == VT.Currency || target == VT.Decimal))
-        {
-            // Preserve decimal digits and exact half-to-even rounding (measured, #1531).
-            // Other accepted forms (hex, octal, exponents) retain the Double reader.
-            try
-            {
-                var number = decimal.TryParse(WithoutThousandsAfterDigit(AsStr(v).Trim()), NumberStyle & ~NumberStyles.AllowExponent,
-                    VbLocale.Current, out var parsed)
-                    ? Vb6Value.NewDecimal(parsed)
-                    : new Vb6Value(ToNum(v));
-                return VbNumeric.Narrow(number, target, null);
-            }
-            catch (OverflowException) { throw new VBRunTimeException(VBStandardError.Overflow); }
-        }
+            return NarrowDecimalString(v, target, null);
         var num = v.Type == VT.String || v.Type == VT.Boolean ? new Vb6Value(ToNum(v, target, allowCurrency: target == VT.Long)) : v;
         return VbNumeric.Narrow(num, target, null);
+    }
+
+    internal static Vb6Value NarrowDecimalString(Vb6Value v, VT target, ParserRuleContext? ctx)
+    {
+        // Preserve decimal digits and exact half-to-even rounding (measured, #1531).
+        // Other accepted forms (hex, octal, exponents) retain the Double reader.
+        try
+        {
+            var number = decimal.TryParse(WithoutThousandsAfterDigit(AsStr(v).Trim()), NumberStyle & ~NumberStyles.AllowExponent,
+                VbLocale.Current, out var parsed)
+                ? Vb6Value.NewDecimal(parsed)
+                : new Vb6Value(ToNum(v));
+            return VbNumeric.Narrow(number, target, ctx);
+        }
+        catch (OverflowException) { throw new VBRunTimeException(ctx, VBStandardError.Overflow); }
     }
 
     /// <summary>
@@ -137,7 +141,7 @@ public partial class VB6BuiltIns
     /// <summary>The number of the error value VB6 passes for an omitted argument (DISP_E_PARAMNOTFOUND): 448, "Named argument not found".</summary>
     private const long MissingArgumentNumber = 448;
 
-    internal static double ToNum(Vb6Value v, VT? target = null, bool allowCurrency = false)
+    internal static double ToNum(Vb6Value v, VT? target = null, bool allowCurrency = false, bool wrapWideRadix = true)
     {
         if (v.IsNull) throw InvalidUseOfNull();
         if (v.Value is bool bo) return bo ? -1 : 0;
@@ -150,7 +154,7 @@ public partial class VB6BuiltIns
                 var digits = s.Substring(2);
                 try
                 {
-                    return RadixNumber(Convert.ToInt64(digits, s[1] is 'H' or 'h' ? 16 : 8), target);
+                    return RadixNumber(Convert.ToInt64(digits, s[1] is 'H' or 'h' ? 16 : 8), target, wrapWideRadix);
                 }
                 catch (Exception e) when (e is FormatException or OverflowException or ArgumentException)
                 {
@@ -178,11 +182,11 @@ public partial class VB6BuiltIns
 
     // SP6 native and p-code (#788): CInt/Val sign-extend 16 bits only while V fits;
     // above that use 32 bits, retaining the low bits for CInt/CByte/Val beyond a Long.
-    private static double RadixNumber(long value, VT? target)
+    private static double RadixNumber(long value, VT? target, bool wrapWideRadix = true)
     {
         if (value >= 0 && value <= ushort.MaxValue && target == VT.Integer)
             return unchecked((short)value);
-        if (value >= 0 && (value <= uint.MaxValue || target == VT.Integer || target == VT.Byte))
+        if (value >= 0 && (value <= uint.MaxValue || (wrapWideRadix && (target == VT.Integer || target == VT.Byte))))
             return unchecked((int)value);
         return value;
     }
