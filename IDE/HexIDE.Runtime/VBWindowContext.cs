@@ -994,6 +994,12 @@ public class VBWindowContext : IModuleExecutionRoot
 
     internal Task DispatchInput(Func<Task> work) => Dispatch(work);
 
+    internal void ReportDrawingRefusal(NotImplementedException refusal)
+    {
+        if (!Events.IsClosed)
+            Report(() => Task.FromException(refusal)).ListenErrors();
+    }
+
     // How a piece of a dispatch ended: it finished; it stopped on a run-time or compile error, which was reported and
     // leaves the run going (D22, D23); or the run is over, after a fault, a cancellation, or the debugger's Stop.
     private enum Outcome { Completed, Reported, Over }

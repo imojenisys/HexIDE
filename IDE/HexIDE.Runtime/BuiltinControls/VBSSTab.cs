@@ -19,7 +19,8 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     private readonly List<bool> enabled = [true, true, true];
     private readonly List<bool> visible = [true, true, true];
 
-    private readonly List<PanelPicture> pictures = [new([]), new([]), new([])];
+    private readonly List<(PanelPicture Picture, NotImplementedException? DrawRefusal)> pictures =
+        [(EmptyPicture(), null), (EmptyPicture(), null), (EmptyPicture(), null)];
 
     private readonly SSTabStrip strip;
     static VBSSTab()
@@ -175,7 +176,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
                 captions.Add($"Tab {captions.Count}");
                 enabled.Add(true);
                 visible.Add(true);
-                pictures.Add(new PanelPicture([]));
+                pictures.Add((EmptyPicture(), null));
             }
             if (captions.Count > value)
             {
@@ -277,12 +278,22 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
             throw new VBRunTimeException(VBStandardError.InvalidPropertyArrayIndex);
     }
 
-    internal PanelPicture TabPicture(int index) { CheckIndex(index); return pictures[index]; }
+    // #7566 and #3426 measured the empty handle, including after clearing a tab.
+    internal static PanelPicture EmptyPicture() => new([]) { EmptyHandleMeasured = true };
+
+    internal PanelPicture TabPicture(int index) { CheckIndex(index); return pictures[index].Picture; }
     internal void TabPicture(int index, PanelPicture value)
     {
         CheckIndex(index);
         value.RequireDrawable();
-        pictures[index] = value;
+        pictures[index] = (value, null);
+        strip.Refresh();
+    }
+
+    internal NotImplementedException? PictureDrawRefusal(int index) => pictures[index].DrawRefusal;
+    internal void RefuseSavedPictureAtDraw(int index, NotImplementedException refusal)
+    {
+        pictures[index] = (pictures[index].Picture, refusal);
         strip.Refresh();
     }
 

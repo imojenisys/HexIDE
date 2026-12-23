@@ -4,6 +4,8 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -18,6 +20,23 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
         StrokeThickness = 1,
         StrokeDashArray = [1, 1],
     };
+
+    private sealed class RefusedPicture(NotImplementedException refusal) : Control
+    {
+        private bool reported;
+
+        public override void Render(DrawingContext context)
+        {
+            if (RuntimePaint.Form(this) is not { } form)
+                throw refusal;
+            if (reported)
+                return;
+
+            // Let the run handle the refusal after this render pass, when it can close its window safely.
+            reported = true;
+            Dispatcher.UIThread.Post(() => form.Context.ReportDrawingRefusal(refusal));
+        }
+    }
 
     internal int? TabAt(Point point)
     {
@@ -57,7 +76,9 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
                     ? VBColor.Black.ToBrush() : VBColor.FromSystemColor(VbSystemColor.Graytext).ToBrush(),
             };
             Control content = caption;
-            if (owner.TabPicture(i).Bitmap is { } bitmap)
+            if (owner.PictureDrawRefusal(i) is { } refusal)
+                content = new Panel { Children = { caption, new RefusedPicture(refusal) } };
+            else if (owner.TabPicture(i).Bitmap is { } bitmap)
             {
                 content = new StackPanel
                 {
