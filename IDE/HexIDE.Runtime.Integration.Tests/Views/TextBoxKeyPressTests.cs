@@ -7,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using HexIDE.IDE;
 using HexIDE.Runtime;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.ProjectElements;
@@ -59,12 +60,175 @@ public class TextBoxKeyPressTests
     public void KeyPress_keeps_the_control_array_Index_before_KeyAscii() =>
         Run(false, "a", "b", "D65,P97,C,U65", array: true);
 
+    // #7939, VB6 SP6 native and p-code: the ANSI byte is delivered, then the handler's result is applied.
+    [AvaloniaTheory]
+    [InlineData(128, "€")]
+    [InlineData(129, "\u0081")]
+    [InlineData(163, "£")]
+    [InlineData(201, "É")]
+    [InlineData(255, "ÿ")]
+    [InlineData(256, "")]
+    [InlineData(-32768, "")]
+    [InlineData(321, "A")]
+    [InlineData(353, "a")]
+    [InlineData(419, "£")]
+    [InlineData(955, "»")]
+    [InlineData(8364, "¬")]
+    [InlineData(32767, "ÿ")]
+    [InlineData(-1, "ÿ")]
+    [InlineData(-100, "œ")]
+    [InlineData(257, "")]
+    public void KeyAscii_replacement_uses_the_low_byte(int replacement, string expected) =>
+        RunAnsiKey("a", expected, expected.Length == 0 ? "D65,P97,U65" : "D65,P97,C,U65",
+            keyPress: $"KeyAscii = {replacement}", key: Key.A);
+
+    public static IEnumerable<TheoryDataRow<string, string, string, string>> AnsiCharacters()
+    {
+        foreach (var (typed, codes, upper) in new[]
+        {
+            ("£", "P163", "£"), ("€", "P128", "€"), ("é", "P233", "É"), ("É", "P201", "É"),
+            ("¬", "P172", "¬"), ("ü", "P252", "Ü"), ("ß", "P223", "ß"), ("ÿ", "P255", "Ÿ"),
+            ("†", "P134", "†"), ("\u0081", "P129", "\u0081"), ("ł", "P108", "L"),
+            ("α", "P97", "A"), ("中", "P63", "中"), ("😀", "P63,P63", "😀"),
+        })
+        {
+            yield return new(typed, "", typed, codes + ",C");
+            yield return new(typed, "KeyAscii = 0", "", codes);
+            yield return new(typed, "KeyAscii = Asc(UCase$(Chr$(KeyAscii)))", upper, codes + ",C");
+        }
+    }
+
+    // #7939 keeps the original Unicode text when the ANSI result is unchanged, including both halves of a pair.
+    [AvaloniaTheory]
+    [MemberData(nameof(AnsiCharacters))]
+    public void Typed_characters_deliver_ANSI_KeyAscii(string typed, string handler, string expected, string events) =>
+        RunAnsiKey(typed, expected, events, keyPress: handler);
+
+    [AvaloniaTheory]
+    [InlineData("ł", "KeyAscii = Asc(\"L\")", "L", "P108,C")]
+    [InlineData("😀", "KeyAscii = Asc(\"L\")", "LL", "P63,P63,C,C")]
+    [InlineData("😀", "If Seen = 1 Then KeyAscii = Asc(\"L\")", "L", "P63,P63,C")]
+    [InlineData("😀", "If Seen = 2 Then KeyAscii = Asc(\"L\")", "L", "P63,P63,C")]
+    [InlineData("😀", "If Seen = 1 Then KeyAscii = 0", "", "P63,P63")]
+    [InlineData("😀", "If Seen = 2 Then KeyAscii = 0", "", "P63,P63")]
+    public void A_changed_pair_never_types_an_unchanged_half(string typed, string handler, string expected, string events) =>
+        RunAnsiKey(typed, expected, events, keyPress: handler);
+
+    [AvaloniaTheory]
+    [InlineData("", "é", "FP233,P233,C")]
+    [InlineData("KeyAscii = 201", "É", "FP233,P201,C")]
+    [InlineData("KeyAscii = 0", "", "FP233")]
+    public void ANSI_KeyPreview_delivers_the_forms_result_first(string handler, string expected, string events) =>
+        RunAnsiKey("é", expected, events, formKeyPress: handler);
+
     [AvaloniaFact]
-    public void Unmeasured_non_ASCII_replacement_is_refused() =>
-        Run(false, "a", "", "D65,P97,U65", unsupported: true);
+    public void ANSI_KeyPress_precedes_Change_and_KeyUp() =>
+        RunAnsiKey("£", "£", "D51,P163,C,U51", key: Key.D3, modifiers: KeyModifiers.Shift);
+
+    [AvaloniaTheory]
+    [InlineData("Locked = -1", false, "", "", "P233")]
+    [InlineData("MaxLength = 4", false, "", "abcd", "P233")]
+    [InlineData("", true, "", "aéd", "P233,C")]
+    [InlineData("", true, "KeyAscii = 0", "abcd", "P233")]
+    public void ANSI_KeyPress_runs_before_editing_checks(string properties, bool select, string handler, string expected, string events) =>
+        RunAnsiKey("é", expected, events, keyPress: handler, properties: properties, prepare: box =>
+        {
+            if (properties.StartsWith("Locked", StringComparison.Ordinal))
+                return;
+            box.Text = "abcd";
+            box.CaretIndex = 4;
+            if (select)
+                (box.SelectionStart, box.SelectionEnd) = (1, 3);
+        });
+
+    [AvaloniaFact]
+    public void A_pair_that_does_not_fit_is_not_split() =>
+        RunAnsiKey("😀", "", "P63,P63", properties: "MaxLength = 1");
+
+    public static IEnumerable<TheoryDataRow<Key, KeyModifiers, int, int, int, string, bool>> SpecialKeys() =>
+        from key in new[] { (Key.Enter, 13, 13), (Key.Escape, 27, 27), (Key.Back, 8, 8), (Key.A, 65, 1), (Key.Space, 32, 32) }
+        from replacement in new[] { (163, "£"), (128, "€"), (201, "É"), (65, "A") }
+        from multiLine in new[] { false, true }
+        select new TheoryDataRow<Key, KeyModifiers, int, int, int, string, bool>(
+            key.Item1, key.Item1 == Key.A ? KeyModifiers.Control : KeyModifiers.None, key.Item2, key.Item3,
+            replacement.Item1, replacement.Item2, multiLine);
+
+    [AvaloniaTheory]
+    [MemberData(nameof(SpecialKeys))]
+    public void Special_keys_type_the_replacement_in_place_of_the_editing_action(
+        Key key, KeyModifiers modifiers, int keyCode, int ascii, int replacement, string expected, bool multiLine) =>
+        RunAnsiKey(key == Key.Space ? " " : null, "ab" + expected, $"D{keyCode},P{ascii},C,U{keyCode}",
+            keyPress: $"KeyAscii = {replacement}", key: key, modifiers: modifiers,
+            properties: multiLine ? "MultiLine = -1" : "", prepare: box => { box.Text = "ab"; box.CaretIndex = 2; });
+
+    [AvaloniaFact]
+    public void KeyPress_reads_the_programs_code_page() =>
+        RunAnsiKey("ł", "ł", "P179,C", codePage: 1250);
+
+    [AvaloniaFact]
+    public void Double_byte_input_keeps_the_current_typing_and_refusal()
+    {
+        RunAnsiKey("a日", "a日", "C", codePage: 932);
+        RunAnsiKey("a", "", "D65,P97,U65", keyPress: "KeyAscii = 128", key: Key.A, codePage: 932,
+            expectedRefusal: "Non-ASCII KeyAscii conversion is not implemented (#2325)");
+    }
+
+    private static void RunAnsiKey(string? typed, string expected, string events, string keyPress = "", string? formKeyPress = null,
+        Key key = Key.None, KeyModifiers modifiers = KeyModifiers.None, string properties = "", Action<VBTextBox>? prepare = null,
+        int codePage = 1252, string? expectedRefusal = null)
+    {
+        var source = $"""
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientHeight = 1500
+               ClientWidth = 3000
+               KeyPreview = {(formKeyPress is null ? 0 : -1)}
+               Begin VB.TextBox Text1
+                  Height = 600
+                  Width = 1800
+                  Text = ""
+                  {properties}
+               End
+            End
+            Attribute VB_Name = "Form1"
+            Private Seen As Integer
+            Private Sub Form_KeyPress(KeyAscii As Integer)
+                Debug.Print "FP" & KeyAscii
+                {formKeyPress}
+            End Sub
+            Private Sub Text1_KeyDown(KeyCode As Integer, Shift As Integer)
+                Debug.Print "D" & KeyCode
+            End Sub
+            Private Sub Text1_KeyPress(KeyAscii As Integer)
+                Debug.Print "P" & KeyAscii
+                Seen = Seen + 1
+                {keyPress}
+            End Sub
+            Private Sub Text1_Change()
+                Debug.Print "C"
+            End Sub
+            Private Sub Text1_KeyUp(KeyCode As Integer, Shift As Integer)
+                Debug.Print "U" & KeyCode
+            End Sub
+            """;
+        try
+        {
+            Vb6TextEncoding.SimulateHostCodePage(codePage);
+            RunForm(source, prepare, window =>
+            {
+                if (key != Key.None) window.KeyPress(key, (RawInputModifiers)modifiers, PhysicalKey.None, null);
+                if (typed is not null) window.KeyTextInput(typed);
+                if (key != Key.None) window.KeyRelease(key, (RawInputModifiers)modifiers, PhysicalKey.None, null);
+            }, expected, events, expectedRefusal);
+        }
+        finally
+        {
+            Vb6TextEncoding.ResetHostCodePage();
+        }
+    }
 
     private static void Run(bool preview, string input, string expected, string events,
-        bool runtimePreview = false, bool array = false, bool unsupported = false)
+        bool runtimePreview = false, bool array = false)
     {
         var source = """
             VERSION 5.00
@@ -111,8 +275,6 @@ public class TextBoxKeyPressTests
         if (input.StartsWith("CtrlBack", StringComparison.Ordinal))
             source = source.Replace(preview ? "If KeyAscii = 101 Then KeyAscii = 69" : "If KeyAscii = 97 Then KeyAscii = 98",
                 "If KeyAscii = 127 Then KeyAscii = " + (input == "CtrlBackSwallow" ? "0" : "98"));
-        if (unsupported)
-            source = source.Replace("KeyAscii = 98", "KeyAscii = 128");
         if (runtimePreview)
             source += "Private Sub Form_Load()\r\nKeyPreview = True\r\nIf Not KeyPreview Then Err.Raise 5\r\nEnd Sub\r\n";
         if (array)
@@ -124,29 +286,15 @@ public class TextBoxKeyPressTests
                 .Replace("Text1_Change()", "Text1_Change(Index As Integer)")
                 .Replace("Debug.Print \"P\" & KeyAscii", "If Index <> 3 Then Err.Raise 5\r\nDebug.Print \"P\" & KeyAscii");
         }
-        var project = new ProjectDefinition(VBProjectType.EXE, "P");
-        var form = new FormDeserializer().Deserialize(project,
-            source.Replace("PREVIEW", preview && !runtimePreview ? "-1" : "0").ReplaceLineEndings("\r\n"), new Sink())!;
-        project.AddForm(form);
-        var printed = new List<string>();
-        var faults = new List<Exception>();
-        void Faulted(VBWindowContext _, Exception e) => faults.Add(e);
-        VBWindowContext.Faulted += Faulted;
-        VBDebugConsole.Output += printed.Add;
-        VBFormRuntime? window = null;
-        try
+        RunForm(source.Replace("PREVIEW", preview && !runtimePreview ? "-1" : "0"), box =>
         {
-            VBLoader.RunForm(form, CancellationToken.None, out window, null);
-            Dispatcher.UIThread.RunJobs();
-            var box = window.GetVisualDescendants().OfType<VBTextBox>().Single();
-            box.Focus();
-            window.UpdateLayout();
             if (input == "Back")
             {
                 box.Text = "k";
                 box.CaretIndex = 1;
             }
-            printed.Clear();
+        }, window =>
+        {
             var key = input switch
             {
                 "AltX" => Key.X, "CtrlA" => Key.A,
@@ -162,9 +310,35 @@ public class TextBoxKeyPressTests
             if (input.Length == 1)
                 window.KeyTextInput(input);
             window.KeyRelease(key, (RawInputModifiers)modifiers, PhysicalKey.None, null);
+        }, expected, events);
+    }
+
+    private static void RunForm(string source, Action<VBTextBox>? prepare, Action<VBFormRuntime> type,
+        string expected, string events, string? expectedRefusal = null)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var form = new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"), new Sink())!;
+        project.AddForm(form);
+        var printed = new List<string>();
+        var faults = new List<Exception>();
+        void Faulted(VBWindowContext _, Exception e) => faults.Add(e);
+        VBWindowContext.Faulted += Faulted;
+        VBDebugConsole.Output += printed.Add;
+        VBFormRuntime? window = null;
+        try
+        {
+            VBLoader.RunForm(form, CancellationToken.None, out window, null);
             Dispatcher.UIThread.RunJobs();
-            if (unsupported)
-                faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>();
+            var box = window.GetVisualDescendants().OfType<VBTextBox>().Single();
+            box.Focus();
+            window.UpdateLayout();
+            prepare?.Invoke(box);
+            printed.Clear();
+            type(window);
+            Dispatcher.UIThread.RunJobs();
+            if (expectedRefusal is not null)
+                faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+                    .Which.Message.Should().Be(expectedRefusal);
             else
                 faults.Should().BeEmpty();
             box.Text.Should().Be(expected);

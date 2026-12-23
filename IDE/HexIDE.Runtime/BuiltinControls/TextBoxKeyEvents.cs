@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -112,5 +114,95 @@ internal static class TextBoxKeyEvents
         }
         else
             Control(code);
+    }
+
+    internal static bool HasNonAscii(string text) => text.Any(character => character > 127);
+
+    internal static void DeliverText(TextInputEventArgs e, Action<int, Action<int>> deliver, Action<string>? type)
+    {
+        if (e.Text is not { Length: > 0 } text)
+            return;
+        var ansi = VB6BuiltIns.AnsiText();
+        if (type is not null)
+        {
+            // #1509: multibyte KeyAscii is unmeasured. Leave the entire input to the host as before.
+            if (!ansi.IsSingleByte && HasNonAscii(text))
+                return;
+            e.Handled = true;
+        }
+        for (var i = 0; i < text.Length; i++)
+        {
+            var unit = text[i];
+            if (type is null)
+            {
+                // A form with no focused control has no text effect and still leaves control characters to its key route.
+                if (unit >= ' ' && (ansi.IsSingleByte || unit <= 127))
+                    deliver(VB6BuiltIns.AscInCodePage(unit, ansi), _ => { });
+                continue;
+            }
+            if (char.IsHighSurrogate(unit) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                DeliverPair(text.Substring(i, 2), ansi, deliver, type);
+                i++;
+                continue;
+            }
+            var code = VB6BuiltIns.AscInCodePage(unit, ansi);
+            deliver(code, result =>
+            {
+                if (result == 0)
+                    return;
+                // #7939: keep the original Unicode when the handler leaves KeyAscii alone, even for an ANSI best fit.
+                if (result != code)
+                {
+                    if (ReplacementText(result, ansi) is { } replacement)
+                        type(replacement);
+                }
+                else if (!char.IsSurrogate(unit))
+                    type(unit.ToString());
+            });
+        }
+    }
+
+    private static void DeliverPair(string pair, Encoding ansi, Action<int, Action<int>> deliver, Action<string> type)
+    {
+        var firstCode = VB6BuiltIns.AscInCodePage(pair[0], ansi);
+        var secondCode = VB6BuiltIns.AscInCodePage(pair[1], ansi);
+        var firstResult = 0;
+        var secondResult = 0;
+        var remaining = 2;
+        void Apply()
+        {
+            if (--remaining != 0)
+                return;
+            // Both UTF-16 units raise KeyPress. An unchanged half can only be typed as part of the original pair.
+            if (firstResult == firstCode && secondResult == secondCode)
+                type(pair);
+            else
+            {
+                if (firstResult != firstCode && ReplacementText(firstResult, ansi) is { } first)
+                    type(first);
+                if (secondResult != secondCode && ReplacementText(secondResult, ansi) is { } second)
+                    type(second);
+            }
+        }
+        deliver(firstCode, result => { firstResult = result; Apply(); });
+        deliver(secondCode, result => { secondResult = result; Apply(); });
+    }
+
+    internal static string? ReplacementText(int ascii, Encoding? ansi = null)
+    {
+        if (ascii == 0)
+            return null;
+        ansi ??= VB6BuiltIns.AnsiText();
+        if (ascii is < 0 or > 127)
+        {
+            // #1509: multibyte KeyAscii replacements keep their existing refusal.
+            if (!ansi.IsSingleByte)
+                throw new NotImplementedException("Non-ASCII KeyAscii conversion is not implemented (#2325)");
+            ascii &= 0xff;
+            if (ascii < 32)
+                return null;
+        }
+        return VB6BuiltIns.ChrInCodePage(ascii, ansi);
     }
 }
