@@ -4948,6 +4948,8 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **THEN** the child SHALL read Visible False and retain its position and WindowState
 - **AND** hiding an inactive child SHALL leave activation alone
 - **AND** hiding the active child SHALL make the most recently active visible, unminimized child active, posting the old child's LostFocus if the form had focus, its Deactivate, then the new child's Activate and GotFocus if the form takes focus
+- **AND** if the only remaining shown children are minimized, the first one minimized SHALL become active and receive Activate without GotFocus
+- **AND** a minimized child chosen this way SHALL receive Deactivate without LostFocus if another child becomes active, or GotFocus after Resize if restored while active
 - **AND** `Show` or `Visible = True` on the hidden child SHALL raise Resize during the statement and post Activate if it is unminimized and has no pending Deactivate of its own
 - **AND** showing a minimized child SHALL leave activation alone
 - **AND** `SetFocus` on a hidden child SHALL raise run-time error 5 at the statement
@@ -4959,10 +4961,26 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **AND** its Deactivate SHALL wait until another child is activated and run before that child's Activate
 - **AND** showing the same child again first SHALL raise Resize during the statement, restore ActiveForm and discard the pending Deactivate without another Activate
 
+#### Scenario: Unload while an MDI child's Deactivate waits
+
+- **WHEN** a program unloads the hidden child whose Deactivate is waiting, or its parent unloads by code or the close box
+- **THEN** the interpreter SHALL discard that child's waiting Deactivate when the child unloads
+- **AND** unloading a different hidden child SHALL preserve the waiting Deactivate
+
+#### Scenario: A child changes its own visibility during an event
+
+- **WHEN** the child calls Hide or sets Visible in its own Load, first Show's Resize, Activate or Deactivate, as measured in [#7744](https://github.com/hexide-io/HexIDE/issues/7744)
+- **THEN** Hide and Visible False while it is still hidden in Load SHALL let the first Show continue, and Visible True in Load SHALL raise Resize during the assignment
+- **AND** Hide and Visible False during the first Show's Resize SHALL hide the child, then the Show puts it back with a second Resize before it returns. The initial activation, the fallback activation and the child's reactivation run at DoEvents
+- **AND** Hide and Visible False in Activate SHALL leave the child hidden, with its already posted GotFocus before the ensuing LostFocus and Deactivate
+- **AND** Hide and Visible False in Deactivate SHALL leave the child hidden while the other child activates
+- **AND** Visible True while the child is shown in Resize, Activate or Deactivate SHALL leave visibility and activation alone
+- **AND** Visible True in the Deactivate posted by Hide when switching to another normal child SHALL raise Resize during the assignment and reactivate the child after the other child's posted activation
+
 #### Scenario: Refuse unmeasured MDI child visibility transitions
 
-- **WHEN** a program attempts Hide or Visible False during the child's own Load, Resize, Activate or Deactivate, or Visible True in those events would re-show a child hidden since its first Show
-- **OR** it hides the last visible, unminimized child while another is shown minimized, or unloads a child while the Deactivate of a child that handles it is pending
+- **WHEN** a program attempts Hide or Visible False during the child's own Resize outside its first Show, or during Load after it has already been shown
+- **OR** Visible True in the child's own Load, Resize, Activate or Deactivate would re-show a child hidden since its first Show, outside the measured Deactivate after Hide
 - **THEN** the runtime SHALL refuse with [#7744](https://github.com/hexide-io/HexIDE/issues/7744)
 
 #### Scenario: Minimize and restore a child

@@ -486,24 +486,6 @@ public class MDIChildRuntimeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("Load", "Me.Hide")]
-    [InlineData("Resize", "Me.Hide")]
-    [InlineData("Activate", "Me.Hide")]
-    [InlineData("Deactivate", "Me.Hide")]
-    [InlineData("Load", "Me.Visible = False")]
-    [InlineData("Resize", "Me.Visible = False")]
-    [InlineData("Activate", "Me.Visible = False")]
-    [InlineData("Deactivate", "Me.Visible = False")]
-    public void Hiding_from_the_childs_own_event_refuses_at_the_statement(string handler, string statement)
-    {
-        var run = RunChildVisibilityInEvent(handler, statement);
-
-        var member = statement == "Me.Hide" ? "Hide" : "Visible";
-        Refusal(run, $"Form.{member} during Form_{handler} (MDI child)", 7744);
-        run.Log.Should().Contain("before handler statement").And.NotContain("after handler statement");
-    }
-
-    [AvaloniaTheory]
     [InlineData("Load")]
     [InlineData("Resize")]
     [InlineData("Activate")]
@@ -520,9 +502,10 @@ public class MDIChildRuntimeTests
 
         run.Errors.Should().BeEmpty();
         // Main's results at c94ade99c, before Hide ran. They aren't VB6 measurements.
+        // The Deactivate row now uses the active child measured by #7744 project oDT.
         run.Log.Where(line => line.StartsWith("visible ", StringComparison.Ordinal) || line.StartsWith("end|", StringComparison.Ordinal))
             .Should().Equal(handler == "Load" ? "visible False" : "visible True", "visible True",
-                handler == "Deactivate" ? "end|True|Form1" : "end|True|Form2");
+                "end|True|Form2");
     }
 
     private static Result RunChildVisibilityInEvent(string handler, string statement, string atEnd = "")
@@ -540,70 +523,6 @@ public class MDIChildRuntimeTests
             {atEnd}
             """, form1Load: handler == "Load" ? body : "", form1Resize: handler == "Resize" ? body : "",
             form1Activate: handler == "Activate" ? body : "", form1Deactivate: handler == "Deactivate" ? body : "");
-    }
-
-    [AvaloniaFact]
-    public void Visible_True_refuses_from_the_Deactivate_of_a_child_that_has_just_hidden()
-    {
-        var run = Run("""
-            Form1.Show
-            DoEvents
-            Form2.Show
-            DoEvents
-            Form2.Hide
-            DoEvents
-            """, form2Deactivate: """
-            Debug.Print "before Visible"
-            Me.Visible = True
-            Debug.Print "after Visible"
-            """);
-
-        Refusal(run, "Form.Visible during Form_Deactivate (MDI child)", 7744);
-        run.Log.Should().Contain("before Visible").And.NotContain("after Visible");
-    }
-
-    [AvaloniaTheory]
-    [InlineData("Form2.Hide")]
-    [InlineData("Form2.Visible = False")]
-    public void Hiding_the_last_unminimized_child_refuses_while_a_minimized_child_is_shown(string statement)
-    {
-        var run = Run($"""
-            Form1.Show
-            DoEvents
-            Form2.Show
-            DoEvents
-            Form1.WindowState = vbMinimized
-            DoEvents
-            Debug.Print "before"
-            {statement}
-            Debug.Print "after"
-            """);
-
-        Refusal(run, "Hiding the last visible MDI child while another is minimized", 7744);
-        run.Log[^1].Should().Be("before");
-    }
-
-    [AvaloniaTheory]
-    [InlineData("Form1")]
-    [InlineData("Form2")]
-    [InlineData("MDIForm1")]
-    public void Unloading_a_child_while_Deactivate_is_pending_refuses_before_child_QueryUnload(string form)
-    {
-        var run = Run($"""
-            Load Form2
-            Form1.Show
-            DoEvents
-            Form1.Hide
-            DoEvents
-            Debug.Print "before Unload"
-            Unload {form}
-            Debug.Print "after Unload"
-            """, mdiBlocks: "   AutoShowChildren = 0");
-
-        Refusal(run, "Unloading an MDI child while Deactivate is pending", 7744);
-        run.Log.Should().Contain("before Unload").And.NotContain("after Unload").And.NotContain(
-            line => line.StartsWith("Form1 QueryUnload", StringComparison.Ordinal) ||
-                    line.StartsWith("Form2 QueryUnload", StringComparison.Ordinal));
     }
 
     // #7256: a program that hides its last child can still close, unless that child has a Deactivate to wait for.
@@ -1161,7 +1080,7 @@ public class MDIChildRuntimeTests
         int? clientWidth = null, string form1Load = "", string form2Blocks = "", int mdiClientWidth = 4560,
         int mdiClientHeight = 3015, string? userControlName = null, bool userControlPlaceholder = false,
         string? userControlSource = null, bool thirdChild = false, bool logChildFocus = false, string form1Activate = "",
-        string form1Deactivate = "", string form2Deactivate = "", bool form1Deactivates = true)
+        string form1Deactivate = "", string form2Deactivate = "", bool form1Deactivates = true, bool fourthChild = false)
     {
         var project = CreateProject(main, designerLines, cancelChild, ordinaryForm, otherClientSize, mdiBlocks,
             mdiResize, mdiEvents, mdiLoad: mdiLoad, childLoadVisible: childLoadVisible, form1Resize: form1Resize,
@@ -1170,7 +1089,7 @@ public class MDIChildRuntimeTests
             userControlName: userControlName, userControlPlaceholder: userControlPlaceholder,
             userControlSource: userControlSource, thirdChild: thirdChild, logChildFocus: logChildFocus,
             form1Activate: form1Activate, form1Deactivate: form1Deactivate, form2Deactivate: form2Deactivate,
-            form1Deactivates: form1Deactivates);
+            form1Deactivates: form1Deactivates, fourthChild: fourthChild);
 
         var run = new Result([], []);
         var owner = new Window();
@@ -1238,7 +1157,7 @@ public class MDIChildRuntimeTests
         int mdiClientWidth = 4560, int mdiClientHeight = 3015, string? userControlName = null,
         bool userControlPlaceholder = false, string? userControlSource = null, bool thirdChild = false,
         bool logChildFocus = false, string form1Activate = "", string form1Deactivate = "", string form2Deactivate = "",
-        bool form1Deactivates = true)
+        bool form1Deactivates = true, bool fourthChild = false)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = main is not null };
         var components = new Dictionary<string, ComponentBaseClass>(StringComparer.OrdinalIgnoreCase);
@@ -1276,6 +1195,8 @@ public class MDIChildRuntimeTests
         AddChild("Form2", form2Blocks);
         if (thirdChild)
             AddChild("Form3", "");
+        if (fourthChild)
+            AddChild("Form4", "");
         if (main is not null)
         {
             var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);

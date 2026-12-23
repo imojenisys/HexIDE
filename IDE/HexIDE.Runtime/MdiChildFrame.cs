@@ -175,12 +175,18 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         if (State == state)
             return;
         State = state;
+        workspace.ChildStateChanged(this);
         ApplyGeometry();
         Context.WindowResized();
         if (workspace is null || !IsShown || State != state)
             return;
         if (state == WindowState.Minimized)
             workspace.Minimized(this);
+        else if (IsActive && IsEnabled && HeldBy is null)
+        {
+            using var posting = Context.Events.Posting();
+            workspace.FocusChild(this);
+        }
         else
             ActivateForm();
     }
@@ -235,8 +241,9 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
     public void HideForm()
     {
         var unloading = Context.FormInstance is { FormUnloaded: true };
-        if (!unloading)
-            workspace?.CheckChildHide(this);
+        // #7744 oRH and oRF: post the first Show's activation before the Hide switches children.
+        if (!unloading && IsShown && Context.InFirstMdiShowResize)
+            ActivateForm();
         using var posting = unloading ? null : Context.Events.Posting();
         IsVisible = false;
         workspace?.UpdateScrollBars();

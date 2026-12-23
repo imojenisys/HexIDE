@@ -24,6 +24,7 @@ internal sealed class MdiWorkspace : Canvas
     // #7090 inferred 17-DIP scroll bars from the 255-twip loss per axis.
     private const double ScrollBarSize = 17;
     private readonly List<MdiChildFrame> activationOrder = [];
+    private readonly List<MdiChildFrame> minimizedOrder = [];
     private readonly List<MdiChildFrame> windowListOrder = [];
     // When the last shown child hides, its Deactivate waits for another child to take over (#7256).
     private MdiChildFrame? pendingDeactivate;
@@ -217,6 +218,13 @@ internal sealed class MdiWorkspace : Canvas
 
     private void UpdateWindowList() => windowListMenu?.Update(windowListOrder, ActiveChild);
 
+    internal void ChildStateChanged(MdiChildFrame child)
+    {
+        minimizedOrder.Remove(child);
+        if (child.State == WindowState.Minimized)
+            minimizedOrder.Add(child);
+    }
+
     internal void Minimized(MdiChildFrame child)
     {
         child.ZIndex = 0;
@@ -224,29 +232,19 @@ internal sealed class MdiWorkspace : Canvas
             SwitchTo(NextChild(child));
     }
 
-    internal void CheckChildHide(MdiChildFrame child)
-    {
-        if (!child.IsShown || child.State == WindowState.Minimized)
-            return;
-        var others = Children.OfType<MdiChildFrame>().Where(frame => frame != child && frame.IsShown);
-        if (others.Any() && others.All(frame => frame.State == WindowState.Minimized))
-            throw MDIFormRunRefusal.For("Hiding the last visible MDI child while another is minimized", 7744);
-    }
-
-    // Whether the waiting Deactivate runs at an unload isn't measured. With no handler for it, a program can't tell.
-    internal void CheckChildUnload()
-    {
-        if (pendingDeactivate?.Context.Handles("Form_Deactivate") == true)
-            throw MDIFormRunRefusal.For("Unloading an MDI child while Deactivate is pending", 7744);
-    }
-
     internal void RemoveFromActivation(MdiChildFrame child, bool unloading)
     {
+        // #7744 ua–ud measured that only unloading the child that owes Deactivate discards it.
+        if (unloading && ReferenceEquals(pendingDeactivate, child))
+            pendingDeactivate = null;
         activationOrder.Remove(child);
         var removed = windowListOrder.Remove(child);
         if (ReferenceEquals(ActiveChild, child))
         {
             var next = Unloading ? null : NextChild(child);
+            // #7744 mn1–mo3: Hide falls back to the first minimized child still shown.
+            if (next is null && !unloading && !Unloading)
+                next = minimizedOrder.FirstOrDefault(frame => frame.IsShown);
             if (!unloading && !Unloading && next is null)
                 pendingDeactivate = child;
             SwitchTo(next, unloading);
@@ -260,6 +258,7 @@ internal sealed class MdiWorkspace : Canvas
         if (ReferenceEquals(pendingDeactivate, child))
             pendingDeactivate = null;
         activationOrder.Remove(child);
+        minimizedOrder.Remove(child);
         var removed = windowListOrder.Remove(child);
         if (ReferenceEquals(ActiveChild, child))
         {
@@ -297,7 +296,12 @@ internal sealed class MdiWorkspace : Canvas
             previous.BlurControl();
             previous.Context.BlurForm();
             if (!ReferenceEquals(previous, pendingDeactivate))
-                previous.Context.ExecuteFormEvent("Deactivate");
+            {
+                if (!previous.IsShown && next is { State: WindowState.Normal })
+                    previous.Context.ExecuteMdiDeactivateAfterHide();
+                else
+                    previous.Context.ExecuteFormEvent("Deactivate");
+            }
         }
         if (next is not null)
         {
@@ -313,10 +317,16 @@ internal sealed class MdiWorkspace : Canvas
             deferred?.Context.ExecuteFormEvent("Deactivate");
             ParentForm.BlurControl();
             next.Context.ExecuteFormEvent("Activate");
-            next.Context.FocusFirstControl();
-            next.RestoreControlFocus();
-            next.Context.FocusFormWithoutControl();
+            if (next.State != WindowState.Minimized)
+                FocusChild(next);
         }
+    }
+
+    internal void FocusChild(MdiChildFrame child)
+    {
+        child.Context.FocusFirstControl();
+        child.RestoreControlFocus();
+        child.Context.FocusFormWithoutControl();
     }
 
     private void UpdateMenuBar()

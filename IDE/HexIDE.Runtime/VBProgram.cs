@@ -477,10 +477,16 @@ public sealed class VBProgram : IFormProgram
     /// Show a form modelessly. While a modal form is displayed that is 401, "Can't show non-modal form when modal form is
     /// displayed", for any form, one already shown and the modal form itself included (measured, #822).
     /// </summary>
-    internal void Show(IFormView view)
+    internal void Show(IFormView view) => Show(view, assigningVisible: false);
+
+    internal void Show(IFormView view, bool assigningVisible)
     {
+        var ignore = assigningVisible && view is MdiChildFrame child
+            && child.Context.IgnoreMdiChildVisibility("Visible", showing: true);
         if (modals.Count > 0)
             throw new VBRunTimeException(VBStandardError.CantShowNonModalFormWhenModalFormIsDisplayed);
+        if (ignore)
+            return;
         if (view is MdiChildFrame { Workspace.ParentForm: { IsShown: false } parent })
             parent.ShowForMdiChild();
         view.ShowForm();
@@ -504,8 +510,8 @@ public sealed class VBProgram : IFormProgram
             throw new VBRunTimeException(VBStandardError.CodeMustCloseTopmostModalFormFirst);
         if (view is MdiChildFrame child)
         {
-            child.Context.CheckMdiChildVisibility(reportModalError ? "Hide" : "Visible", showing: false);
-            child.HideForm();
+            if (!child.Context.IgnoreMdiChildVisibility(reportModalError ? "Hide" : "Visible", showing: false))
+                child.HideForm();
             return;
         }
         var next = ReferenceEquals(active, view.Context) ? NextShown(view.Context) : null;
