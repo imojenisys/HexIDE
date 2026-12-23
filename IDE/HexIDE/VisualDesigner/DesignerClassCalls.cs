@@ -114,6 +114,10 @@ internal static class DesignerClassCalls
     internal static void LoadPages(ComponentInstance instance) =>
         AskPages(instance, pages => { pages.LoadPages(instance); return true; }, out _);
 
+    /// <summary>Whether selecting the container changed anything the form saves.</summary>
+    internal static bool PageOwnerSelected(ComponentInstance instance) =>
+        AskPages(instance, pages => pages.OnSelected(instance), out var changed) && changed;
+
     /// <summary>Lets <paramref name="instance"/>'s class record which page each of <paramref name="children"/> is on.</summary>
     internal static void SynchronizePages(ComponentInstance instance, IReadOnlyList<ComponentInstance> children) =>
         AskPages(instance, pages => { pages.SynchronizePages(instance, children); return true; }, out _);

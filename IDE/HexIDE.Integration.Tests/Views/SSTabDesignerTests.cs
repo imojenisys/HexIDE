@@ -218,7 +218,9 @@ public class SSTabDesignerTests : WindowTestFixture
     public void LoadedSSTabAddsPicturesOnlyForShownPagesAndRetainsExistingRecords()
     {
         var vm = Designer();
-        var tab = vm.AllComponents.Single(c => c.Instance.BaseClass is SSTabComponentClass).Instance;
+        var selected = vm.AllComponents.Single(c => c.Instance.BaseClass is SSTabComponentClass);
+        vm.SelectedComponent = selected;
+        var tab = selected.Instance;
         var record = Convert.FromHexString("180000000452E30B918FCE119DE300AA004BB8516C74000000000000");
         tab.UnknownRawProperties.Add(new("TabPicture(2)", ["TabPicture(2) = \"Original.frx\":0040"],
             new System.Collections.Generic.Dictionary<int, byte[]> { [0x40] = record }));
@@ -407,5 +409,20 @@ public class SSTabDesignerTests : WindowTestFixture
         text.Should().Contain("\"Renamed\"").And.NotContain("\"Command1\"");
         vm.SwitchDesignerPage(new Point(40, 8)).Should().BeTrue();
         child.RelativeLeft.Should().Be(22);
+    }
+
+    [AvaloniaFact]
+    public void RewritingPageMembershipDoesNotAddAPictureToAnUnselectedSSTab()
+    {
+        using var vm = Designer();
+        var child = vm.AllComponents.Single(c => c.Name == "Command1");
+        vm.SelectedComponent = child;
+        child.Instance.SetProperty(VBProperties.NameProperty, "Renamed");
+
+        vm.FlushComponentsToModel();
+        var (text, companion) = new FormSerializer().Serialize(vm.FormDefinition!, "Form1.frm");
+
+        text.Should().Contain("Tab(0).Control(0)=   \"Renamed\"").And.NotContain("TabPicture(");
+        companion.Should().BeNull();
     }
 }

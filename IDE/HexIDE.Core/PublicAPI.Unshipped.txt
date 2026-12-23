@@ -708,6 +708,7 @@ HexIDE.Runtime.Components.IDesignerLibraryControl.LibraryOf(HexIDE.Runtime.Compo
 HexIDE.Runtime.Components.IDesignerLibraryControl.PlacedFrom(HexIDE.Runtime.Components.ComponentInstance! instance, HexIDE.Runtime.Components.IControlLibrary! library) -> void
 HexIDE.Runtime.Components.IDesignerPages
 HexIDE.Runtime.Components.IDesignerPages.LoadPages(HexIDE.Runtime.Components.ComponentInstance! instance) -> void
+HexIDE.Runtime.Components.IDesignerPages.OnSelected(HexIDE.Runtime.Components.ComponentInstance! instance) -> bool
 HexIDE.Runtime.Components.IDesignerPages.PageCount(HexIDE.Runtime.Components.ComponentInstance! instance) -> int
 HexIDE.Runtime.Components.IDesignerPages.PageOf(HexIDE.Runtime.Components.ComponentInstance! instance, string! childName) -> int?
 HexIDE.Runtime.Components.IDesignerPages.PageSwitchRefusal(HexIDE.Runtime.Components.ComponentInstance! instance) -> string?

@@ -31,6 +31,11 @@ public interface IDesignerPages
     void LoadPages(ComponentInstance instance);
 
     /// <summary>
+    /// Notifies the container that it is selected in the designer. Returns whether it changed anything the form saves.
+    /// </summary>
+    bool OnSelected(ComponentInstance instance) => false;
+
+    /// <summary>
     /// Records which page each of <paramref name="children"/> is on, before the designer's components go into the model:
     /// a child added or moved onto the page shown joins it.
     /// </summary>

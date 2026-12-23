@@ -34,7 +34,6 @@ internal sealed class SSTabDesignerPages
             }
             pages.Add(children);
         }
-        EnsureShownPicture();
     }
 
     internal bool Select(Point point, Size size, IReadOnlyList<ComponentInstance> children)
@@ -45,10 +44,19 @@ internal sealed class SSTabDesignerPages
         if (preview.DesignerTabAt(point) is not { } next)
             return false;
         Select(next, children);
+        EnsureShownPicture();
         return true;
     }
 
-    internal void Select(int next, IReadOnlyList<ComponentInstance> children)
+    internal void SelectFromProperty(int next, IReadOnlyList<ComponentInstance> children)
+    {
+        // A Tab property edit can happen without selection. Keep recording both pages for that unmeasured path (#7937).
+        EnsureShownPicture();
+        Select(next, children);
+        EnsureShownPicture();
+    }
+
+    private void Select(int next, IReadOnlyList<ComponentInstance> children)
     {
         if (next == showing)
             return;
@@ -89,20 +97,20 @@ internal sealed class SSTabDesignerPages
         Write(children);
     }
 
-    private void EnsureShownPicture()
+    internal bool EnsureShownPicture()
     {
         var name = $"TabPicture({showing})";
         if (owner.UnknownRawProperties.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            return;
+            return false;
         // Empty StdPicture, measured in VB6 SP6: oracle in-box-controls-the-sstab.md, #2696 / #5242.
         var record = Convert.FromHexString("180000000452E30B918FCE119DE300AA004BB8516C74000000000000");
         owner.UnknownRawProperties.Add(new(name, [$"{name.PadRight(16)}=   \"Form1.frx\":0000"],
             new Dictionary<int, byte[]> { [0] = record }));
+        return true;
     }
 
     private void Write(IReadOnlyList<ComponentInstance> children)
     {
-        EnsureShownPicture();
         var properties = owner.GetPropertyOrDefault(SSTabSavedState.Property)?.CopyProperties()
             ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         void Set(string name, object value) => SSTabSavedState.SetPropertyLine(owner, properties, name, value);

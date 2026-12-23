@@ -163,6 +163,8 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
     {
         if (selectedComponent is { HasDesignerPreview: false })
             SelectedComponent = Form;
+        else if (!IsReadOnly && selectedComponent is { } selected && DesignerClassCalls.PageOwnerSelected(selected.Instance))
+            CommitLayout();
     }
 
     public IReadOnlyList<ComponentInstanceViewModel> SelectedComponents { get; private set; } = [];
