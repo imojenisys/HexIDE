@@ -28,8 +28,14 @@ internal static class ControlKeyEvents
         InputElement.TextInputEvent.AddClassHandler<T>((control, e) => Text(control, e), RoutingStrategies.Tunnel);
     }
 
-    private static bool Eligible(Control control) => control is not VBComboBox { IsSimpleCombo: true };
+    private static bool Eligible(Control control, object? source) => control switch
+    {
+        VBComboBox combo => !combo.IsSimpleCombo,
+        VBMSFlexGrid => ReferenceEquals(control, source),
+        _ => AttachedEvents.OwnsThePointerEvent(control, source),
+    };
     private static bool Button(Control control) => control is VBCommandButton or VBCheckBox or VBOptionButton;
+    private static bool GridOrList(Control control) => control is VBMSFlexGrid or VBListBox;
     private static int Shift(KeyModifiers modifiers) =>
         (modifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
         | (modifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
@@ -38,7 +44,7 @@ internal static class ControlKeyEvents
     private static void RaiseKey(Control control, KeyEventArgs e, bool up)
     {
         // A combo's popup is on its routed input path, though it is not a visual child.
-        if (e.Handled || !Eligible(control) || control is not VBComboBox && !AttachedEvents.OwnsThePointerEvent(control, e.Source))
+        if (e.Handled || !Eligible(control, e.Source))
             return;
         if (!up && control is VBComboBox { IsEditable: true, IsDropDownOpen: false, SelectedIndex: < 0 } combo
             && !string.IsNullOrEmpty(combo.Text) && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
@@ -50,9 +56,14 @@ internal static class ControlKeyEvents
             return;
         // Buttons give arrows to focus navigation. A combo that receives their release still raises KeyUp.
         if (e.Key == Key.Tab
+            || control is VBMSFlexGrid && VBMSFlexGrid.IsNavigationKey(e.Key)
             || Button(control) && e.Key is Key.Left or Key.Up or Key.Right or Key.Down)
             return;
         var code = TextBoxKeyEvents.KeyCode(e);
+        // #7866 reasons from the measured keyboard sweep (#2325) for the grid and its ListBox comparison.
+        if (GridOrList(control) && e.Key == Key.OemMinus
+            && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt)
+            code = 189;
         if (code == 0)
             return;
         var movingBar = !up && e.KeyModifiers == KeyModifiers.None && control is VBScrollBar
@@ -72,6 +83,9 @@ internal static class ControlKeyEvents
                 openCombo.SetCurrentValue(ComboBox.IsDropDownOpenProperty, false);
             e.Handled = true;
         }
+        // Avalonia on Windows filters out the Backspace character before TextInput (#7866).
+        if (!up && GridOrList(control) && e.Key == Key.Back && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+            TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, 8, null, _ => { });
         if (Button(control) && e.Key == Key.Space)
         {
             if (!up)
@@ -89,6 +103,8 @@ internal static class ControlKeyEvents
             TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, keyAscii, null,
                 ascii =>
                 {
+                    if (control is VBMSFlexGrid)
+                        return;
                     var replacement = ascii != 0 && ascii != keyAscii;
                     var suppressed = ascii == 0 || ascii is < 0 or > 127 || replacement;
                     if (Button(control) && e.Key == Key.Space)
@@ -103,8 +119,7 @@ internal static class ControlKeyEvents
 
     private static void Text(Control control, TextInputEventArgs e)
     {
-        if (e.Handled || Forwarded.Contains(e) || !Eligible(control)
-            || control is not VBComboBox && !AttachedEvents.OwnsThePointerEvent(control, e.Source) || string.IsNullOrEmpty(e.Text))
+        if (e.Handled || Forwarded.Contains(e) || !Eligible(control, e.Source) || string.IsNullOrEmpty(e.Text))
             return;
         if (Button(control) && e.Text == " ")
         {
@@ -116,8 +131,13 @@ internal static class ControlKeyEvents
                 return; // Incoming ANSI conversion is unmeasured, as on the TextBox.
         e.Handled = true;
         foreach (var character in e.Text)
+        {
+            if (character == '\b' && GridOrList(control))
+                continue;
             TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, character, null, ascii =>
             {
+                if (control is VBMSFlexGrid)
+                    return;
                 CheckAscii(ascii);
                 if (ascii == 0)
                     return;
@@ -135,6 +155,7 @@ internal static class ControlKeyEvents
                     Forwarded.Remove(forwarded);
                 }
             });
+        }
     }
 
     private static void CheckAscii(int ascii)
