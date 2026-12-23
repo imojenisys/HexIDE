@@ -169,24 +169,27 @@ public class ClassicRenderTests
             {
                 const double scaling = 1.5;
                 window.SetRenderScaling(scaling);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
                 var label = canvas.Children.OfType<VBLabel>().Single();
-                var origin = label.TranslatePoint(new Point(), window)!.Value;
-                var region = PixelRect.FromRect(new Rect(origin, label.Bounds.Size), scaling);
-                using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No rendered frame");
-                var pixels = ReadPixels(frame, region);
-                var rowCount = 0;
-                var previousHadInk = false;
-                for (var y = 0; y < region.Height; y++)
+
+                int CountInk()
                 {
-                    var hasInk = false;
-                    for (var x = 0; x < region.Width; x++)
-                        hasInk |= (pixels[y * region.Width + x] & 0xff) < 128;
-                    if (hasInk && !previousHadInk) rowCount++;
-                    previousHadInk = hasInk;
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    var origin = label.TranslatePoint(new Point(), window)!.Value;
+                    var region = PixelRect.FromRect(new Rect(origin, label.Bounds.Size), scaling);
+                    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No rendered frame");
+                    return ReadPixels(frame, region).Count(pixel => (pixel & 0xff) < 128);
                 }
-                rowCount.Should().Be(lines, "'{0}' should draw all of its lines in its saved bounds", caption);
+
+                // A dot can leave a blank pixel row inside a line. Compare the saved box with a taller
+                // rendering at the same width, and check the line count in that unclipped layout.
+                var savedInk = CountInk();
+                label.Height *= 2;
+                var fullInk = CountInk();
+                var text = label.GetVisualDescendants().OfType<TextBlock>().Single();
+                text.TextLayout.TextLines.Count.Should().Be(lines, "'{0}' should wrap as in VB6", caption);
+                fullInk.Should().BePositive("'{0}' should be painted by Skia", caption);
+                savedInk.Should().Be(fullInk, "'{0}' should draw all of its lines in its saved bounds", caption);
             }
             finally { window.Close(); }
         }
