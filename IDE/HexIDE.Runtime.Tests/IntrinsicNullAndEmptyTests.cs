@@ -545,13 +545,19 @@ public class IntrinsicNullAndEmptyTests : BaseVBTestFixture
         try
         {
             var setup = "";
+            string? inputPath = null;
             if (openFile || name is "Dir" or "CurDir" or "GetAttr" or "FileLen")
             {
                 folder = Directory.CreateTempSubdirectory("hexide-intrinsics-");
                 File.WriteAllText(Path.Combine(folder.FullName, "P.vbp"), "");
-                File.WriteAllText(Path.Combine(folder.FullName, "data.bin"), "hello\r\n");
+                var dataPath = Path.Combine(folder.FullName, "data.bin");
+                File.WriteAllText(dataPath, "hello\r\n");
                 setup = $"ChDir \"{folder.FullName}\"\n";
-                if (openFile) setup += "Open \"data.bin\" For Input As #1\n";
+                if (openFile)
+                {
+                    inputPath = dataPath;
+                    setup += "Open \"data.bin\" For Input As #1\n";
+                }
             }
 
             var statement = expression.EndsWith(" = \"ZZ\"", StringComparison.Ordinal);
@@ -566,16 +572,30 @@ public class IntrinsicNullAndEmptyTests : BaseVBTestFixture
                 Debug.Print Err.Number
                 Debug.Print TypeName({{result}})
                 If Not IsNull({{result}}) And Not IsError({{result}}) Then Debug.Print CStr({{result}})
-                """;
+                """ + "\n";
 
             if (expected == "Refused #742")
             {
-                var refused = () => Run(program + "\n");
+                var refused = () => Run(program);
                 (await refused.Should().ThrowAsync<NotImplementedException>()).WithMessage("*Replace$*#742*");
                 return;
             }
 
-            await Run(program + "\n");
+            if (inputPath is not null)
+            {
+                var vb = new BasicInterpreter(new MockStdLib(debug, written, dialogs, SettingsStore), context, rootEnv,
+                    program, compilationConstants: Compilation);
+                try { await vb.Execute(); }
+                finally { vb.BuiltIns.Files.CloseAll(); }
+
+                // Linux lets the folder be deleted even while its file is open.
+                using var released = File.Open(inputPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            else
+            {
+                await Run(program);
+            }
+
             var error = expected.StartsWith("Err ", StringComparison.Ordinal)
                 ? long.Parse(expected.AsSpan(4), CultureInfo.InvariantCulture) : 0L;
             debug[0].Should().Be(new Vb6Value(error), "Err.Number for {0}", expression);
