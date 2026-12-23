@@ -463,7 +463,8 @@ public class VBWindowContext : IModuleExecutionRoot
             return;
         }
         var now = view.Extent;
-        if (now == resizedAt)
+        // The MDI child reports a changed outer size even when the client still rounds to the same pixels (#7839).
+        if (now == resizedAt && !(sizeSet && Window is MdiChildFrame))
             return;
         // Mixed growth and shrinkage was not measured; keep its existing lack of Paint (#2389).
         var grew = now.Size.Width >= resizedAt.Size.Width && now.Size.Height >= resizedAt.Size.Height

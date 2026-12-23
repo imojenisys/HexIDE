@@ -149,6 +149,22 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         ApplyGeometry();
     }
 
+    internal void SetGeometry(double? left, double? top, double? width, double? height)
+    {
+        if (State == WindowState.Minimized)
+            throw new VBRunTimeException(VBStandardError.FormCantBeMovedOrSized);
+        const double twipsPerDip = VBScaleModeExtensions.PixelToTwips;
+        // #7839: the sizable child's minimum is 2040 by 585 twips. Keep the assigned twips in the outer bounds.
+        var bounds = new Rect(left / twipsPerDip ?? normal.X, top / twipsPerDip ?? normal.Y,
+            width is { } w ? Math.Max(w, 2040) / twipsPerDip : normal.Width,
+            height is { } h ? Math.Max(h, 585) / twipsPerDip : normal.Height);
+        var resized = bounds.Size != normal.Size;
+        normal = bounds;
+        ApplyGeometry();
+        if (resized)
+            Context.WindowResized(sizeSet: true);
+    }
+
     private void ApplyGeometry()
     {
         var minimized = State == WindowState.Minimized;
@@ -197,8 +213,9 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         ? ClientSizeOf(normal.Width, normal.Height)
         : ClientSize;
 
+    // #7839: the client comes from the whole-pixel outer size less the frame, while Width and Height keep their twips.
     private static Size ClientSizeOf(double width, double height) =>
-        new(Math.Max(0, width - 2 * Side), Math.Max(0, height - 2 * Side - CaptionHeight));
+        new(Math.Max(0, Math.Round(width) - 2 * Side), Math.Max(0, Math.Round(height) - 2 * Side - CaptionHeight));
 
     public (Size Size, WindowState State) Extent
     {
