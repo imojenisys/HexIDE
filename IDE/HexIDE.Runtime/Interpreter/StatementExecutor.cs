@@ -1411,6 +1411,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 return next;
             }, iterator.Dispose);
         }
+        if (collection.Value is IIndexedControlCollection indexed)
+        {
+            var iterator = indexed.EnumerateByIndex().GetEnumerator();
+            return await ForEachItem(context, varName, (out Vb6Value item) =>
+            {
+                var next = iterator.MoveNext();
+                item = next ? iterator.Current : default;
+                return next;
+            }, iterator.Dispose);
+        }
         // #4516 measures a CommonDialog array with its sole design-time element left after Unload.
         if (collection.Value is ControlArrayGroup dialogs && dialogs.Elements.Values.All(c => c is VBCommonDialog))
         {
@@ -1481,7 +1491,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 Control control when ControlObjectType.IsBuiltInControl(control) =>
                     new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
                 VbObject or Avalonia.Controls.Control or ICSharpProxy => throw new NotImplementedException(
-                    "For Each over this object is not supported yet: it walks arrays, a Collection, a control array, a form or its Controls, Forms, TabStrip Tabs, ImageList Images and a class's own enumerator."),
+                    "For Each over this object is not supported yet: it walks arrays, a Collection, a control array, a form or its Controls, Forms, TabStrip Tabs, ImageList Images, ListView ListItems, ColumnHeaders and ListSubItems, TreeView Nodes and a class's own enumerator."),
                 _ => new VBRunTimeException(context, VBStandardError.TypeMismatch),
             };
             // P-code and the IDE skip Next with a failed For Each over Nothing when it directly follows
@@ -1611,8 +1621,27 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             var first = !atBody;
             Vb6Value item = default;
-            while (atBody || next(out item))
+            while (true)
             {
+                if (!atBody)
+                {
+                    try
+                    {
+                        if (!next(out item))
+                            break;
+                    }
+                    catch (ControlCollectionModifiedException ex)
+                    {
+                        if (!ResumesNext)
+                        {
+                            var token = context.NEXT().Symbol;
+                            throw ex.At(new ParserRuleContext { Start = token, Stop = token });
+                        }
+                        // #8071: a failed Next leaves the variable holding the item from this pass.
+                        CaptureError(ex);
+                        return ControlFlow.Nothing;
+                    }
+                }
                 try
                 {
                     if (!atBody)

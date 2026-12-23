@@ -6,9 +6,10 @@ namespace HexIDE.Runtime.Components.InBox;
 /// The TreeView's hierarchy (#1086), independent of drawing and persistence. Index order and sibling order are separate.
 /// Behaviour is measured in the oracle's "In-box controls: the TreeView". The interpreter proxies share these identities; the control owns the same model.
 /// </summary>
-internal sealed partial class TreeNodes(Action? sortPending = null)
+internal sealed partial class TreeNodes(Action? sortPending = null) : IIndexedControlCollection
 {
     private readonly List<TreeNode> items = [];
+    private int clearVersion;
     internal readonly List<TreeNode> Roots = [];
     private readonly Dictionary<string, TreeNode> byKey = new(StringComparer.Ordinal);
     private TreeNode? selectedItem;
@@ -24,6 +25,9 @@ internal sealed partial class TreeNodes(Action? sortPending = null)
 
     public short Count => unchecked((short)items.Count);
     public string PathSeparator { get; set; } = "\\";
+
+    IEnumerable<Vb6Value> IIndexedControlCollection.EnumerateByIndex() =>
+        ControlCollectionEnumeration.ByIndex(items, () => clearVersion);
 
     public bool Sorted
     {
@@ -169,6 +173,7 @@ internal sealed partial class TreeNodes(Action? sortPending = null)
         pendingSort = false;
         foreach (var node in items) node.Alive = false;
         items.Clear();
+        clearVersion++;
         Roots.Clear();
         byKey.Clear();
         NotifyChanged();

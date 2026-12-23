@@ -6,9 +6,16 @@ using HexIDE.Runtime.BuiltinControls;
 namespace HexIDE.Runtime.Interpreter;
 
 // Measured on vb6.exe SP6, native and p-code (docs/vb6-fidelity-oracle/in-box-controls-the-listview.md).
-internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, INamedParameterSource, ICSharpPropertyBag, IListViewCollection
+internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, INamedParameterSource, ICSharpPropertyBag, IListViewCollection, IIndexedControlCollection
 {
     internal List<ListViewItem> Entries { get; } = [];
+    private int clearVersion;
+
+    IEnumerable<Vb6Value> IIndexedControlCollection.EnumerateByIndex()
+    {
+        owner.CheckSort();
+        return ControlCollectionEnumeration.ByIndex(Entries, () => clearVersion);
+    }
 
     internal static VBRunTimeException Error(int number) => new ListViewError(number, number switch
     {
@@ -149,6 +156,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             }
             case "clear":
                 Entries.Clear();
+                clearVersion++;
                 owner.SelectedItem = null;
                 break;
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
