@@ -88,7 +88,7 @@ public class ExecutionState
         {
             throw new VBRunTimeException(VBStandardError.OutOfMemory);
         }
-        memory[loc] = value;
+        memory[loc] = value.WithStoredObjectView(declaredClass);
         if (declaredType != null)
             declaredTypes[loc] = declaredType;
         if (declaredClass != null)
@@ -328,7 +328,8 @@ public class ExecutionState
                 ref var stored = ref CollectionsMarshal.GetValueRefOrNullRef(memory, location);
                 if (Unsafe.IsNullRef(ref stored))
                     throw new InvalidOperationException($"Execution slot {location} is out of scope.");
-                stored = value;
+                stored = value.Type == Vb6Value.ValueType.Object
+                    ? value.WithStoredObjectView(DeclaredViewOf(location)) : value;
             }
             unmeasuredInputs.Remove(location);
         }

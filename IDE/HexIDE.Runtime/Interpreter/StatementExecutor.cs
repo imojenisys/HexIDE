@@ -1269,6 +1269,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await interpreter.RunProcedure(vobj.ClassDef, method, objCallArgs, vobj.InstanceEnv, value, stmtFrames);
                 return ControlFlow.Nothing;
             }
+            VbInterface.RefuseMissingLateBoundMember(value, vobj, context);
             if (vobj.ClassDef.Kind == InterpreterModuleKind.Form
                 && string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)
                 && !FormMembers.IsMember(vobj, identifier, out _))
@@ -1701,21 +1702,24 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         if (held.Value is not VbObject obj)
             return false;
-        var defaults = (view is null ? null : interpreter.ProjectClassFor(view)) ?? obj.ClassDef;
+        var interfaceView = held.CarriedInterface(obj);
+        var defaults = interpreter.ProjectClassFor(interfaceView ?? view ?? "") ?? obj.ClassDef;
         if (defaults.PrePass.DefaultMember is not { } member)
             return false;
         if (DefaultNeedsArgument(defaults))
             throw earlyBound
                 ? new VBCompileErrorException("Argument not optional")
                 : new VBRunTimeException(context, VBStandardError.ArgumentNotOptionalOrInvalidPropertyAssignment);
-        if (!string.Equals(defaults.Name, obj.ClassDef.Name, StringComparison.OrdinalIgnoreCase))
+        var isInterfaceDefault = !string.Equals(defaults.Name, obj.ClassDef.Name, StringComparison.OrdinalIgnoreCase);
+        if (isInterfaceDefault && (interfaceView is null || member.Kind != PrePass.DefaultMemberKind.Property))
             throw new NotImplementedException(
                 $"A Let into a variable declared {view} reaches that interface's default member, which is not measured (#4675). "
                 + "Name the member instead.");
         switch (member.Kind)
         {
             case PrePass.DefaultMemberKind.Property:
-                if (obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Let is { } letter)
+                var name = isInterfaceDefault ? VbInterface.MangledName(defaults.Name, member.Name) : member.Name;
+                if (obj.ClassDef.PrePass.Properties.GetValueOrDefault(name)?.Let is { } letter)
                 {
                     await interpreter.RunProcedure(obj.ClassDef, letter, [new CallArg(value, null)], obj.InstanceEnv, held, stmtFrames);
                     return true;
@@ -1755,7 +1759,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (!IsObjectReference(held))
             return;
         var defaults = held.Value is VbObject obj
-            ? (view is null ? null : interpreter.ProjectClassFor(view)) ?? obj.ClassDef
+            ? interpreter.ProjectClassFor(held.CarriedInterface(obj) ?? view ?? "") ?? obj.ClassDef
             : null;
         throw held.Value switch
         {
@@ -3857,11 +3861,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         && interpreter.ExecutionContext.TryInspectVariable(vobj.InstanceEnv, indexedName, out var controlField)
                         && ExpressionExecutor.IsEarlyBoundTextBoxField(variable, controlField))
                         throw new VBCompileErrorException("Can't assign to read-only property");
+                    VbInterface.RefuseMissingLateBoundMember(variable, vobj, context);
                     throw new NotImplementedException("Parameterized/indexed object member assignment is not supported");
                 }
-                var fieldName = VbInterface.ResolveMember(variable, vobj, UdtFieldName(members[0]))
-                    ?? throw new VBRunTimeException(context, VBStandardError.MethodOrDataMemberNotFound,
+                var fieldName = VbInterface.ResolveMember(variable, vobj, UdtFieldName(members[0]));
+                if (fieldName is null)
+                {
+                    VbInterface.RefuseMissingLateBoundMember(variable, vobj, context);
+                    throw new VBRunTimeException(context, VBStandardError.MethodOrDataMemberNotFound,
                         UdtFieldName(members[0]));
+                }
                 if (vobj.ClassDef.PrePass.Properties.TryGetValue(fieldName, out var prop) && prop.Let is { } letter)
                 {
                     await interpreter.RunProcedure(vobj.ClassDef, letter, [new CallArg(value, null)], vobj.InstanceEnv, variable, stmtFrames);
@@ -5516,6 +5525,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (MemberHasArgs(setMember))
             {
                 var propertyName = VbInterface.ResolveMember(target, targetObj, UdtFieldName(setMember));
+                if (propertyName is null)
+                    VbInterface.RefuseMissingLateBoundMember(target, targetObj, context);
                 if (propertyName is null
                     || !targetObj.ClassDef.PrePass.Properties.TryGetValue(propertyName, out var indexedProperty)
                     || indexedProperty.Set is not { } indexedSetter
@@ -5529,9 +5540,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await interpreter.RunProcedure(targetObj.ClassDef, indexedSetter, args, targetObj.InstanceEnv, target, stmtFrames);
                 return ControlFlow.Nothing;
             }
-            var fieldName = VbInterface.ResolveMember(target, targetObj, UdtFieldName(setMember))
-                ?? throw new VBRunTimeException(context, VBStandardError.MethodOrDataMemberNotFound,
+            var fieldName = VbInterface.ResolveMember(target, targetObj, UdtFieldName(setMember));
+            if (fieldName is null)
+            {
+                VbInterface.RefuseMissingLateBoundMember(target, targetObj, context);
+                throw new VBRunTimeException(context, VBStandardError.MethodOrDataMemberNotFound,
                     UdtFieldName(setMember));
+            }
             if (targetObj.ClassDef.PrePass.Properties.TryGetValue(fieldName, out var prop) && prop.Set is { } setter)
             {
                 // The reference flows through the setter's ByVal param (counted on bind, released at its scope-exit)
@@ -6973,6 +6988,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await interpreter.RunProcedure(vobj.ClassDef, method, objCallArgs, vobj.InstanceEnv, value, stmtFrames);
                 return ControlFlow.Nothing;
             }
+            VbInterface.RefuseMissingLateBoundMember(value, vobj, context);
             // Both form classes accept the Print statement through Object despite its absence from VB6.OLB (#6632).
             if (vobj.ClassDef.Kind == InterpreterModuleKind.Form
                 && string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)

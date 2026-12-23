@@ -86,7 +86,12 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
 
     public readonly ValueType Type;
     private readonly object? payload;
-    public object? Value => payload is StringStorage text ? text.Text : payload;
+    public object? Value => payload switch
+    {
+        StringStorage text => text.Text,
+        InterfaceReference reference => reference.Instance,
+        _ => payload,
+    };
 
     // A BSTR identity, independent of its text. Null denotes vbNullString or an unassigned String (#2622).
     // Keep the identity in the payload: a separate reference here fattens every value copied on the recursive walk.
@@ -94,6 +99,13 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     {
         public string Text { get; } = text;
     }
+
+    // Only a widened interface reference needs extra storage. Keep it in the payload so the value stays the same
+    // size, and expose the same VbObject for identity and reference counting.
+    private sealed record InterfaceReference(VbObject Instance, string View);
+
+    internal string? CarriedInterface(VbObject instance) => payload is InterfaceReference reference
+        ? reference.View : VbInterface.ViewOf(instance, DeclaredAs);
 
     internal object? StringBuffer => payload as StringStorage;
     internal Vb6Value CopyString() => Type == ValueType.String
@@ -155,14 +167,14 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     }
 
     /// <summary>This value with a fixed type — a declared variable's value, or a literal.</summary>
-    public Vb6Value AsFixedType() => new Vb6Value(Type, Value, true, DeclaredAs, stringBuffer: StringBuffer);
+    public Vb6Value AsFixedType() => new Vb6Value(Type, payload, true, DeclaredAs);
 
     /// <summary>This value as neither typed nor a Variant's: no ceiling, so arithmetic widens rather than overflowing,
     /// and Select Case compares it as before (see <see cref="HeldAsVariant"/>).</summary>
-    public Vb6Value AsVariantSubtype() => new Vb6Value(Type, Value, false, DeclaredAs, stringBuffer: StringBuffer);
+    public Vb6Value AsVariantSubtype() => new Vb6Value(Type, payload, false, DeclaredAs);
 
     /// <summary>This value as a Variant's (see <see cref="HeldAsVariant"/>).</summary>
-    public Vb6Value AsVariant() => new Vb6Value(Type, Value, false, DeclaredAs, heldAsVariant: true, stringBuffer: StringBuffer);
+    public Vb6Value AsVariant() => new Vb6Value(Type, payload, false, DeclaredAs, heldAsVariant: true);
 
     /// <summary>
     /// The class or interface name this reference was READ THROUGH, for an object read out of a slot
@@ -173,9 +185,8 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     /// reachable: through <c>Dim x As IFoo</c> a <c>Bar</c> exposes <c>IFoo_Draw</c> as <c>Draw</c> and
     /// exposes nothing else — <c>x.Own</c> is "Method or data member not found", measured.
     ///
-    /// Rides on the value for the same reason <see cref="HasFixedType"/> does, and follows the same rule:
-    /// set AND cleared on every slot read, so it describes the name it came through rather than being
-    /// inherited from whatever was stored. The slot decides, not the history.
+    /// Set and cleared on a slot read to describe its binding. An Object or Variant slot keeps the
+    /// interface carried by the reference independently of that binding (#7865).
     ///
     /// Deliberately NOT part of Equals or GetHashCode: two references to the same object are the same
     /// reference however they were reached.
@@ -183,17 +194,36 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     public readonly string? DeclaredAs;
 
     /// <summary>This reference as read through <paramref name="declaredClass"/> (null = through a Variant).</summary>
-    public Vb6Value ViewedAs(string? declaredClass) => new Vb6Value(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer);
+    public Vb6Value ViewedAs(string? declaredClass) =>
+        new(Type, PayloadForView(declaredClass), HasFixedType, declaredClass, HeldAsVariant);
 
     internal Vb6Value ViewedFromSlot(string? declaredClass, bool hasSpecificReadView = false) =>
-        new(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer,
+        new(Type, PayloadForView(declaredClass), HasFixedType, declaredClass, HeldAsVariant,
             readFromControlSlot: Type == ValueType.Control, hasSpecificReadView: hasSpecificReadView);
 
     internal Vb6Value WithSpecificReadView() =>
-        new(Type, Value, HasFixedType, DeclaredAs, HeldAsVariant, StringBuffer, ReadFromControlSlot, hasSpecificReadView: true);
+        new(Type, payload, HasFixedType, DeclaredAs, HeldAsVariant, readFromControlSlot: ReadFromControlSlot, hasSpecificReadView: true);
 
     internal Vb6Value ViewedFromObjectArray(string declaredClass) =>
-        new(Type, Value, false, declaredClass, readFromObjectArray: true);
+        new(Type, PayloadForView(declaredClass), false, declaredClass, readFromObjectArray: true);
+
+    internal Vb6Value WithStoredObjectView(string? declaredClass) =>
+        payload is VbObject or InterfaceReference ? ViewedAs(declaredClass) : this;
+
+    // #4601 leaves a copied argument to a typed ByRef parameter on its old concrete dispatch path.
+    internal Vb6Value WithoutInterfaceView() =>
+        new(Type, Value, HasFixedType, heldAsVariant: HeldAsVariant, stringBuffer: StringBuffer);
+
+    private object? PayloadForView(string? declaredClass)
+    {
+        if (declaredClass == DeclaredAs)
+            return payload;
+        if (declaredClass is not null && !declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase))
+            return payload is InterfaceReference reference ? reference.Instance : payload;
+        if (payload is VbObject instance && CarriedInterface(instance) is { } view)
+            return new InterfaceReference(instance, view);
+        return payload;
+    }
 
     /// <summary>This value with <paramref name="array"/> in place of the array it holds, keeping its type and flags.</summary>
     internal Vb6Value WithArray(VBArray array) => new Vb6Value(Type, array, HasFixedType, DeclaredAs, HeldAsVariant);
@@ -921,7 +951,7 @@ public class VBArray
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         ModuleExecutionContext.CheckObjectStore(val, DeclaredClass);
 
-        ((object[])arr)[index[^1] - bounds[^1].lbound] = val;
+        ((object[])arr)[index[^1] - bounds[^1].lbound] = val.WithStoredObjectView(DeclaredClass);
     }
 
     // A subscript out of range falls through to the ordinary path, which raises 9 as it does for any array.

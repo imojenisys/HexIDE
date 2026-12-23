@@ -271,14 +271,14 @@ public class ImplementsTests : BaseVBTestFixture
     }
 
     [Fact]
-    public async Task ThroughAVariant_TheConcreteMembersAreReachableAgain()
+    public async Task ThroughAVariant_TheConcreteMembersRemainHidden()
     {
-        // The view is per-name, so widening to a Variant widens what is reachable. VB6 agrees: a Variant is
-        // late-bound and resolves against the real object.
+        // #7865 measured that a Variant late-binds against the carried interface.
         await RunClasses(
-            "Dim x As IShape\nSet x = New Square\nDim v As Variant\nSet v = x\nDebug.Print v.Own\n",
+            "Dim x As IShape\nSet x = New Square\nDim v As Variant\nSet v = x\n" +
+            "On Error Resume Next\nDebug.Print v.Own\nDebug.Print Err.Number\n",
             ("IShape", IShape), ("Square", Square));
-        AssertDebugLog([99]);
+        AssertDebugLog([new Vb6Value(438L)]);
     }
 
     [Fact]

@@ -164,7 +164,7 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
             : !after.IsMissing ? Position(after)
             : items.Count;
 
-        var stored = interpreter.CopyForStore(item);
+        var stored = interpreter.CopyForStore(item).WithStoredObjectView(null);
         interpreter.AddRef(stored);
         var entry = new Entry(stored, keyText);
         items.Insert(at, entry);

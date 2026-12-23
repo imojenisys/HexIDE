@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Antlr4.Runtime;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -7,7 +8,7 @@ namespace HexIDE.Runtime.Interpreter;
 /// The rules for <c>Implements</c> — how a class claims an interface, what that obliges it to supply, and
 /// which members are reachable through an interface-typed reference.
 ///
-/// Every rule here is measured against vb6.exe; see "Implements, and interface-typed variables" in
+    /// See "Implements, and interface-typed variables" in
 /// docs/vb6-fidelity-oracle/implements-and-interface-typed-variables.md. The two that are easy to get wrong: <c>TypeName</c> of an interface-typed
 /// variable reports the CONCRETE class, and the <c>Private</c> on <c>IFoo_Draw</c> is convention, not a rule.
 ///
@@ -25,14 +26,15 @@ internal static class VbInterface
     /// The name to look up on <paramref name="target"/>'s own class for <paramref name="memberName"/>, given
     /// the static type the reference was read through, or null when the member is not reachable that way.
     ///
-    /// A reference read through its own class (or through a Variant, or through <c>Object</c>) reaches
-    /// everything the class declares. One read through an interface reaches ONLY that interface's members —
+    /// A reference to the concrete class reaches everything the class declares. A reference carrying an
+    /// interface reaches ONLY that interface's members, including through an Object or Variant (#7865) —
     /// measured: <c>x.Own</c> where <c>x As IFoo</c> is "Method or data member not found", even though the
     /// object really does have an <c>Own</c>.
     /// </summary>
     internal static string? ResolveMember(Vb6Value reference, VbObject target, string memberName)
     {
-        var view = reference.DeclaredAs;
+        var carried = reference.CarriedInterface(target);
+        var view = carried ?? reference.DeclaredAs;
         if (view == null
             || string.Equals(view, target.ClassName, StringComparison.OrdinalIgnoreCase)
             || target.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(view, "Form", StringComparison.OrdinalIgnoreCase)
@@ -46,8 +48,26 @@ internal static class VbInterface
         // upstream, so this is the residual case — e.g. a slot seeded to Nothing and never Set).
         if (!Implements(target.ClassDef, view))
             return null;
+        if (BasicInterpreter.IsLateBound(reference)
+            && InterfaceModule(target, view) is { } contract && !Declares(contract, memberName))
+            return null;
         var mangled = MangledName(view, memberName);
         return Declares(target.ClassDef, mangled) ? mangled : null;
+    }
+
+    // Forms and hosted UserControls share the class reference rule here by reasoning (#7865). Their widened
+    // interface references have not been measured.
+    internal static string? ViewOf(VbObject instance, string? view) =>
+        view is not null && !string.Equals(instance.ClassName, view, StringComparison.OrdinalIgnoreCase)
+        && Implements(instance.ClassDef, view) ? view : null;
+
+    internal static ModuleInfo? InterfaceModule(VbObject instance, string view) =>
+        instance.Interpreter?.ProjectClassFor(view);
+
+    internal static void RefuseMissingLateBoundMember(Vb6Value reference, VbObject instance, ParserRuleContext context)
+    {
+        if (BasicInterpreter.IsLateBound(reference) && reference.CarriedInterface(instance) is not null)
+            throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
     }
 
     /// <summary>Whether <paramref name="classDef"/> claims <paramref name="interfaceName"/> via <c>Implements</c>.</summary>

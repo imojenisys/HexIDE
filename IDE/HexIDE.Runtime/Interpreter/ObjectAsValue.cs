@@ -40,7 +40,7 @@ internal static class ObjectAsValue
     public static Vb6Value Scalar(Vb6Value value, ParserRuleContext? context) => value.Value switch
     {
         VbCollectionEnumerator => throw new VBRunTimeException(context, VBStandardError.TypeMismatch),
-        VbObject obj when obj.ClassDef.PrePass.DeclaresDefaultMember => throw DefaultMemberRefused(obj),
+        VbObject obj when BasicInterpreter.DefaultMemberFor(value, obj) is not null => throw DefaultMemberRefused(obj),
         VbObject => throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
         VBAnimation => throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
         VBFlatScrollBar bar => new Vb6Value(bar.Value),
@@ -86,7 +86,7 @@ internal static class ObjectAsValue
     /// </summary>
     public static Vb6Value DefaultMemberIfAny(Vb6Value value) => value.Value switch
     {
-        VbObject obj when obj.ClassDef.PrePass.DeclaresDefaultMember => throw DefaultMemberRefused(obj),
+        VbObject obj when BasicInterpreter.DefaultMemberFor(value, obj) is not null => throw DefaultMemberRefused(obj),
         VBFlatScrollBar bar => new Vb6Value(bar.Value),
         VBDTPicker picker => PickerValue(picker),
         VBUpDown upDown => new Vb6Value((long)upDown.Value),

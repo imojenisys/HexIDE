@@ -562,7 +562,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         }
         var value = await EvaluateValueFast(valueStmt);
         int? location = byVal ? null : TryGetArgLocation(valueStmt) ?? DeclareUnclaimed(valueStmt);
-        return new CallArg(value, location);
+        return new CallArg(value, location) { Parenthesized = valueStmt is VB6Parser.VsStructContext };
     }
 
     /// <summary>
@@ -2520,11 +2520,13 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // Through an interface-typed name, `Draw` means `IFoo_Draw`, and nothing else the class declares
             // is reachable at all — so resolve what to look up before any of the three lookups below. (#186)
             //
-            // Folding a chain gives the right scope for free: only the FIRST hop's value came from a slot
-            // read, so only it carries a declared class. `x.A.B` views `A` through the interface and then
-            // resolves `B` against whatever A returned, which is what VB6 does.
-            var memberName = VbInterface.ResolveMember(variable, vobj, MemberName(member))
-                ?? throw new VBMethodOrDataMemberNotFoundException(MemberName(member), variable.Type);
+            // `x.A.B` views `A` through the interface and resolves `B` against the reference returned by `A`.
+            var memberName = VbInterface.ResolveMember(variable, vobj, MemberName(member));
+            if (memberName is null)
+            {
+                VbInterface.RefuseMissingLateBoundMember(variable, vobj, ctx);
+                throw new VBMethodOrDataMemberNotFoundException(MemberName(member), variable.Type);
+            }
             PlacedUserControlMembers.RefuseUnexposedMember(variable, vobj, currentModule, env.Instance,
                 memberName, PlacedUserControlMembers.Access.Read, ctx);
             if (vobj.ClassDef.PrePass.Procedures.TryGetValue(memberName, out var method))

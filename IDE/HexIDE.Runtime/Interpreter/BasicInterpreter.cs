@@ -149,7 +149,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     // Measured uses: docs/vb6-fidelity-oracle/an-object-used-as-a-value.md (#174).
     internal ValueTask<Vb6Value> ResolveDefaultMember(Vb6Value value, string? use = null,
         Stack<List<Vb6Value>>? callerFrames = null) =>
-        value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is null
+        value.Value is not VbObject obj || DefaultMemberFor(value, obj) is null
             ? new(value) : ResolveObjectDefaultMember(value, use, callerFrames);
 
     internal ValueTask<Vb6Value> ReadDefaultMemberOnce(Vb6Value value, Stack<List<Vb6Value>> callerFrames) =>
@@ -158,7 +158,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
         Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
     {
-        if (value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is not { } member)
+        if (value.Value is not VbObject obj || DefaultMemberFor(value, obj) is not { } member)
             return value;
         if (member.Kind == PrePass.DefaultMemberKind.Sub)
             throw new NotImplementedException(allowObjectResult
@@ -206,6 +206,16 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal static bool IsLateBound(Vb6Value value) =>
         value.HeldAsVariant || string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
 
+    // #7580: the carried interface owns the default, even through an Object slot.
+    internal static PrePass.DefaultMemberInfo? DefaultMemberFor(Vb6Value reference, VbObject instance)
+    {
+        if (reference.CarriedInterface(instance) is not { } view)
+            return instance.ClassDef.PrePass.DefaultMember;
+        return VbInterface.InterfaceModule(instance, view)?.PrePass.DefaultMember is { } member
+            ? member with { Name = VbInterface.MangledName(view, member.Name) }
+            : null;
+    }
+
     // Giving a class instance arguments calls its default member (#4606, #4747).
     internal async Task<Vb6Value> CallDefaultMember(Vb6Value value, List<CallArg> args,
         ParserRuleContext ctx, Stack<List<Vb6Value>>? frames, ExpressionExecutor indexer, bool fromVariable = false)
@@ -216,7 +226,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return BuiltInDefaultMember(value, args, ctx, let: false);
         if (value.Value is not VbObject obj)
             throw new NotImplementedException("Arguments on a class without a default member are unmeasured (#4906)");
-        if (obj.ClassDef.PrePass.DefaultMember is not { } member)
+        if (DefaultMemberFor(value, obj) is not { } member)
             throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         if (member.Kind == PrePass.DefaultMemberKind.Sub)
         {
@@ -252,7 +262,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         }
         if (value.Value is not VbObject obj)
             throw new NotImplementedException("Arguments assigned to a class without a default Property Let are unmeasured (#4906)");
-        if (obj.ClassDef.PrePass.DefaultMember is not { } member)
+        if (DefaultMemberFor(value, obj) is not { } member)
             throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         if (member.Kind == PrePass.DefaultMemberKind.Property
             && obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Let is { } letter)
@@ -301,7 +311,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             || returned.Type == Vb6Value.ValueType.Nothing))
         {
             var returnedObject = returned.Value as VbObject;
-            var returnedDefault = returnedObject?.ClassDef.PrePass.DefaultMember;
+            var returnedDefault = returnedObject is null ? null : DefaultMemberFor(returned, returnedObject);
             var property = returnedDefault is { Kind: PrePass.DefaultMemberKind.Property }
                 ? returnedObject!.ClassDef.PrePass.Properties.GetValueOrDefault(returnedDefault.Name) : null;
             if (property?.Let is { Parameters.Count: 1 } resultLetter)
@@ -341,8 +351,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
 
     private static bool UsesBuiltInDefault(Vb6Value value) =>
         value.Value is not VbObject
-        || value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form, ClassDef.PrePass.DefaultMember: null }
-        && IsLateBound(value);
+        || value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form, ClassDef.PrePass.DefaultMember: null } form
+        && IsLateBound(value) && value.CarriedInterface(form) is null;
 
     // The indexed variable rows in #4906 were measured with one positional argument.
     private static Vb6Value BuiltInDefaultMember(Vb6Value value, List<CallArg> args, ParserRuleContext ctx, bool let)
@@ -3206,6 +3216,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     // A UDT arg is deep-copied so the callee's mutations don't touch the caller's value. An object
                     // passed to a declared scalar parameter stands for its default member (ObjectAsValue); a Variant
                     // or object parameter takes the object itself (measured).
+                    // Parentheses force a value read for the measured As Object call (#7865).
+                    if (!p.ByRef && p.DeclaredObject && arg.Parenthesized
+                        && arg.Value.Value is VbObject instance && arg.Value.CarriedInterface(instance) is { } view
+                        && VbInterface.InterfaceModule(instance, view)?.PrePass.DefaultMember is null)
+                        throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
                     var passed = p.DeclaredType is { } declared && VbNumeric.IsDeclarableScalar(declared)
                         ? ObjectAsValue.Scalar(await ResolveDefaultMember(arg.Value), proc.Body as Antlr4.Runtime.ParserRuleContext)
                         : arg.Value;
@@ -3218,6 +3233,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         ? VbNumeric.CoerceOnStore(passed, dt, proc.Body as Antlr4.Runtime.ParserRuleContext).CopyString()
                         : CopyForStore(passed);
                     var parameterView = p.TypeName is { } parameterClassName ? DeclaredReceiverView(parameterClassName) : null;
+                    if (p.ByRef && parameterView is not null && ProjectClassFor(parameterView) is not null
+                        && stored.Value is VbObject copied && stored.CarriedInterface(copied) is not null)
+                        stored = stored.WithoutInterfaceView();
                     ExecutionContext.AllocVariable(callee, p.Name, stored, DeclaredSlotType(p),
                         declaredClass: p.ByRef ? null : parameterView);
                     MarkParameterSlot(p, callee);

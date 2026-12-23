@@ -136,7 +136,7 @@ public sealed class VbUdt
             value = FixedLengthString.Store(value, width, ctx);
         if (objectFields.TryGetValue(field, out var declaredClass))
             ModuleExecutionContext.CheckObjectStore(value, declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase) ? null : declaredClass, ctx, builtinUdtField: BuiltinObjectFields?.Contains(field) == true);
-        fields[field] = value;
+        fields[field] = value.WithStoredObjectView(DeclaredObjectClassOf(field));
         return true;
     }
 

@@ -40,6 +40,10 @@ internal static class PlacedUserControlMembers
     internal static void RefuseUnexposedMember(Vb6Value reference, VbObject instance, ModuleInfo caller,
         VbObject? callerInstance, string? name, Access access, ParserRuleContext context)
     {
+        // ResolveMember has already selected the implementation of the interface's public member (#7865).
+        if (name is not null && reference.CarriedInterface(instance) is { } view
+            && name.Length > view.Length && name[view.Length] == '_' && name.StartsWith(view, StringComparison.OrdinalIgnoreCase))
+            return;
         if (instance.ClassDef.HostedControl)
         {
             if (instance.ClassDef != caller && RuntimeScale.IsLateBound(reference)

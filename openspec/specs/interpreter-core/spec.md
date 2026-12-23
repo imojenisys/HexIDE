@@ -296,6 +296,24 @@ The interpreter SHALL refuse Let into a variable declared As Collection, or as a
 
 The Variant object results follow [#7567's VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/7567).
 
+### Requirement: Object and Variant storage preserve the carried interface
+
+An object reference SHALL carry the interface through which it was read. Object and Variant variables, array
+elements, Type fields, Collection items, parameters and procedure results SHALL preserve that interface. A slot
+typed as a project class or interface SHALL select its declared view. The slot determines whether dispatch is
+early or late. [VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/7865).
+
+#### Scenario: A late-bound lookup on an interface reference
+- **WHEN** a late-bound expression or CallByName reads a member through a carried interface
+- **THEN** the interface's implementation answers the lookup
+- **AND** a class-only member raises run-time error 438
+- **AND** a Let through an Object reference selects the interface's default property ([#7580 measurement](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md))
+
+#### Scenario: The same instance is read through different views
+- **WHEN** a Collection holds both the interface reference and the concrete class reference
+- **THEN** Item and For Each preserve the view of each reference
+- **AND** Is, TypeName and TypeOf answer for the object itself
+
 ### Requirement: Set through an undeclared member receiver
 
 Without Option Explicit, Set through an undeclared receiver that defaults to Empty SHALL raise 424,

@@ -43,20 +43,25 @@ public partial class BasicInterpreter
             && PlacedUserControlMembers.Instance(receiver) is { } placed
             && PlacedUserControlMembers.HasPublicEnabledAccessor(placed, PlacedUserControlMembers.Access.Read))
             receiver = PlacedUserControlMembers.Resolve(receiver, name, PlacedUserControlMembers.Access.Read);
-        if (receiver.Value is VbObject obj && obj.ClassDef.Kind == InterpreterModuleKind.Class)
+        if (receiver.Value is VbObject obj && (obj.ClassDef.Kind == InterpreterModuleKind.Class
+            || receiver.CarriedInterface(obj) is not null))
         {
             if (kind is 0 or 16 || name.Length == 0)
                 throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
             if (kind is not (1 or 2 or 3 or 4 or 8))
                 throw new NotImplementedException("CallByName call-type combination is not implemented (#4520)");
+            var throughInterface = receiver.CarriedInterface(obj) is not null;
+            if (throughInterface)
+                name = VbInterface.ResolveMember(receiver.AsVariant(), obj, name) ?? throw CallByNameMissingMember();
             var memberArgs = new List<CallArg>();
             for (var i = 3; i < callArgs.Count; i++) memberArgs.Add(callArgs[i]);
             ProcedureInfo? procedure;
             if (obj.ClassDef.PrePass.Procedures.TryGetValue(name, out var method))
             {
-                if (obj.ClassDef.HostedControl && method.IsPrivate)
+                if (!throughInterface && obj.ClassDef.HostedControl && method.IsPrivate)
                     throw new NotImplementedException("CallByName private members are not implemented (#4520)");
-                PlacedUserControlMembers.RefuseNonPublicClassMember(obj, method);
+                if (!throughInterface)
+                    PlacedUserControlMembers.RefuseNonPublicClassMember(obj, method);
                 if (kind == 2)
                     throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
                 if (kind != 1)
@@ -66,9 +71,10 @@ public partial class BasicInterpreter
             else if (obj.ClassDef.PrePass.Properties.TryGetValue(name, out var property))
             {
                 procedure = kind switch { 2 => property.Get, 4 => property.Let, 8 => property.Set, _ => null };
-                if (procedure is null || (obj.ClassDef.HostedControl && procedure.IsPrivate))
+                if (procedure is null || (!throughInterface && obj.ClassDef.HostedControl && procedure.IsPrivate))
                     throw new NotImplementedException("CallByName property accessor is not implemented (#4520)");
-                PlacedUserControlMembers.RefuseNonPublicClassMember(obj, procedure);
+                if (!throughInterface)
+                    PlacedUserControlMembers.RefuseNonPublicClassMember(obj, procedure);
             }
             else if (obj.ClassDef.PrePass.PublicVariables.Contains(name))
             {
