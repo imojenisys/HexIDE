@@ -212,4 +212,99 @@ public class UdtObjectArrayFieldTests : BaseVBTestFixture
             """, ("Class1", ClassSource));
         AssertDebugLog(["Collection"]);
     }
+
+    // docs/vb6-fidelity-oracle/as-new.md and #7697, measured on SP6 native and p-code.
+    [Theory]
+    [InlineData("Collection", true)]
+    [InlineData("New Collection", true)]
+    [InlineData("Collection", false)]
+    public async Task Whole_array_copy_keeps_an_As_New_field_creating_elements(string source, bool variant)
+    {
+        await Run($"""
+            Private Type T
+                a() As New Collection
+            End Type
+            Dim u As T, c(1) As {source}, v As Variant
+            Set c(0) = New Collection
+            {(variant ? "v = c" : "")}
+            u.a = {(variant ? "v" : "c")}
+            Set u.a(0) = Nothing
+            Debug.Print u.a(0) Is Nothing
+            {(variant ? "Debug.Print u.a(0).Count" : "")}
+            Debug.Print u.a(1) Is Nothing
+            """);
+
+        AssertDebugLog(variant ? [false, new Vb6Value(0L), false] : [false, false]);
+    }
+
+    // #7697's direct same-class stores.
+    [Theory]
+    [InlineData("Collection")]
+    [InlineData("Class1")]
+    [InlineData("New Class1")]
+    [InlineData("New Collection")]
+    public async Task Whole_array_field_takes_a_named_array_of_its_class(string type)
+    {
+        var className = type.StartsWith("New ", StringComparison.Ordinal) ? type[4..] : type;
+        await RunClasses($"""
+            Private Type T
+                a() As {type}
+            End Type
+            Dim u As T, c(0) As {type}
+            Set c(0) = New {className}
+            u.a = c
+            Debug.Print u.a(0) Is c(0)
+            """, ("Class1", ""));
+
+        AssertDebugLog([true]);
+    }
+
+    [Fact]
+    public async Task Whole_array_field_refuses_a_named_array_of_another_class()
+    {
+        // #7697 keeps the direct-array class check measured for variables in #999.
+        var run = () => RunClasses("""
+            Private Type T
+                a() As Class1
+            End Type
+            Dim u As T, c(0) As Class2
+            u.a = c
+            """, ("Class1", ""), ("Class2", ""));
+
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage("*Can't assign to array*");
+    }
+
+    [Fact]
+    public async Task Whole_array_field_copy_holds_each_object_until_its_last_reference()
+    {
+        // #7697 keeps the shared references measured in #970 and last-holder release measured in #4596.
+        await RunClasses("""
+            Private Type T
+                a() As Class1
+            End Type
+            Dim u As T, c(1) As Class1
+            Set c(0) = New Class1
+            c(0).V = 10
+            Set c(1) = New Class1
+            c(1).V = 20
+            u.a = c
+            Debug.Print u.a(0) Is c(0)
+            Debug.Print u.a(1) Is c(1)
+            Set c(0) = Nothing
+            Set u.a(1) = Nothing
+            Debug.Print "first holds released"
+            Set u.a(0) = Nothing
+            Debug.Print "first object released"
+            Set c(1) = Nothing
+            Debug.Print "second object released"
+            """, ("Class1", """
+                Public V As Long
+                Private Sub Class_Terminate()
+                    Debug.Print V
+                End Sub
+                """));
+
+        AssertDebugLog([true, true, "first holds released", new Vb6Value(10L),
+            "first object released", new Vb6Value(20L), "second object released"]);
+    }
 }

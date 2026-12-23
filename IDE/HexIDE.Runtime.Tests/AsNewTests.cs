@@ -74,6 +74,45 @@ public class AsNewTests : BaseVBTestFixture
 
         """;
 
+    // VB6 SP6, native and p-code: https://github.com/hexide-io/HexIDE/issues/7697 and oracle PR #7883.
+    [Theory]
+    [InlineData("n", "c", false, false)]
+    [InlineData("n", "n2", false, false)]
+    [InlineData("n", "v", false, false)]
+    [InlineData("c", "n2", false, false)]
+    [InlineData("c", "v", false, false)]
+    [InlineData("n", "c", true, false)]
+    [InlineData("n", "c", false, true)]
+    public async Task A_whole_array_copy_keeps_the_variables_As_New_declaration(string target, string source, bool local, bool preserve)
+    {
+        const string declarations = "Dim n() As New Collection, n2(1) As New Collection, c() As Collection, v As Variant";
+        var setup = target == "n" ? "ReDim c(1)\nSet c(0) = New Collection" : "";
+        var variant = target == "n" ? "c" : "n2";
+        var initialized = source == "n2" || target == "c" ? "Set n2(0) = New Collection" : "";
+        var body = $"""
+            {setup}
+            {initialized}
+            {(source == "v" ? $"v = {variant}" : "")}
+            {target} = {source}
+            Debug.Print {target}(0) Is Nothing
+            Debug.Print {target}(1) Is Nothing
+            Set {target}(0) = Nothing
+            Debug.Print {target}(0) Is Nothing
+            Debug.Print {target}(1) Is Nothing
+            On Error Resume Next
+            Debug.Print {target}(0).Count
+            Debug.Print Err.Number
+            On Error GoTo 0
+            {(preserve ? "ReDim Preserve n(2)\nDebug.Print n(2) Is Nothing" : "")}
+            """;
+        await Run(local ? $"Probe\nSub Probe()\n{declarations}\n{body}\nEnd Sub" : $"{declarations}\n{body}");
+
+        var zero = new Vb6Value(0L);
+        AssertDebugLog(target == "c" ? [false, true, true, true, new Vb6Value(91L)]
+            : preserve ? [false, false, false, false, zero, zero, false]
+            : [false, false, false, false, zero, zero]);
+    }
+
     [Fact]
     public async Task The_issues_own_program_runs()
     {

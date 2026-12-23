@@ -87,6 +87,43 @@ public class ImplementsTests : BaseVBTestFixture
         AssertDebugLog(["q Collection"]);
     }
 
+    // #7697, docs/vb6-fidelity-oracle/assigning-to-a-control-property.md, first four parameter rows.
+    [Theory]
+    [InlineData("PQ.Class1", 22)]
+    [InlineData("Class1", 22)]
+    [InlineData("PQ.IGet", 11)]
+    [InlineData("IGet", 11)]
+    public async Task ByVal_parameter_dispatches_through_its_own_class_or_interface(string type, int expected)
+    {
+        var interpreter = new BasicInterpreter(new MockStdLib(debug), context, rootEnv, $"""
+            Dim concrete As Class1, iface As IGet, late As Object
+            Set concrete = New Class1
+            Set iface = concrete
+            Set late = concrete
+            Probe concrete
+            Probe iface
+            Probe late
+            Private Sub Probe(ByVal q As {type})
+                Debug.Print q.V
+            End Sub
+            """, "Module1", null,
+            [
+                ("IGet", "Public Property Get V() As Integer\nEnd Property"),
+                ("Class1", """
+                    Implements IGet
+                    Public Property Get V() As Integer
+                        V = 22
+                    End Property
+                    Private Property Get IGet_V() As Integer
+                        IGet_V = 11
+                    End Property
+                    """),
+            ]) { ProjectName = "PQ" };
+        await interpreter.Execute();
+
+        AssertDebugLog([expected, expected, expected]);
+    }
+
     [Fact]
     public async Task OptionalByValInterfaceParameter_WithArgumentDispatchesMethod()
     {

@@ -464,6 +464,42 @@ public class DeclarationFormBindingTests
         actual.Should().Equal("a(0)=error 6");
     }
 
+    // #7697, VB6 SP6 native and p-code, for the project class PQ.Control.
+    [AvaloniaTheory]
+    [InlineData("scalar", "Dim s As PQ.Control\nSet s = New PQ.Control", "s.P")]
+    [InlineData("parameter", "Probe New PQ.Control", "")]
+    [InlineData("result", "", "Make().P")]
+    public async Task A_project_class_named_Control_reads_early(string form, string setup, string expression)
+    {
+        var actual = await PropertyAssignmentTests.RunBindingProbe(
+            $"{setup}\n{(expression.Length == 0 ? "" : Report(form, $"{expression} * 7000"))}",
+            withClass: true, projectName: "PQ", className: "Control", procedures: $"""
+            Private Sub Probe(ByVal q As PQ.Control)
+                {Report(form, "q.P * 7000")}
+            End Sub
+            Private Function Make() As PQ.Control
+                Set Make = New PQ.Control
+            End Function
+            """);
+        actual.Should().Equal($"{form}=error 6");
+    }
+
+    [AvaloniaFact]
+    public async Task An_unqualified_Control_slot_still_accepts_intrinsic_controls()
+    {
+        // #7697 retains the generic Control store measured in #4864.
+        var actual = await PropertyAssignmentTests.RunBindingProbe("""
+            Dim s As Control
+            Set s = Form1.Label1
+            Debug.Print TypeName(s)
+            On Error Resume Next
+            Set s = New PQ.Control
+            Debug.Print CStr(Err.Number)
+            Debug.Print TypeName(s)
+            """, withClass: true, projectName: "PQ", className: "Control");
+        actual.Should().Equal("Label", "13", "Label");
+    }
+
     public static TheoryData<string, string, string, bool> FormLookups
     {
         get

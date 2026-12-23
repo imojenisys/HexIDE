@@ -3662,16 +3662,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     throw new VBCompileErrorException("Type mismatch");
                 throw new VBCompileErrorException("Can't assign or coerce array of fixed-length string or user-defined type to Variant");
             }
+            var previousArray = oldLet.Value as VBArray;
+            var intoArray = IntoArray(context);
             var stored = objectArrayDestination is not null ? interpreter.CopyObjectArrayForStore((VBArray)value.Value!, objectArrayDestination)
-                : IntoArray(context) ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value);
-            if (objectArrayDestination is null && IntoArray(context) && stored.Value is VBArray storedArray)
-            {
-                var previousArray = oldLet.Value as VBArray;
-                if (storedArray.ElementType == Vb6Value.ValueType.Object)
-                    storedArray.DeclaredClass = previousArray?.DeclaredClass;
-                storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
+                : intoArray ? interpreter.CopyDeclaredArrayForStore(value, previousArray) : interpreter.CopyForStore(value);
+            if (objectArrayDestination is null && intoArray && stored.Value is VBArray storedArray)
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
-            }
             interpreter.ExecutionContext.TryUpdateVariable(currentEnv, identifier, stored);
             // Refcount (Phase 4.2): a Variant slot that held an object and is now overwritten by a scalar drops
             // that reference — release it (no-op unless the old value was an object). The new value is non-object
@@ -6161,6 +6157,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // The class or interface name a class-typed Dim was declared with, kept because an object slot
                 // has nothing to coerce and the NAME is the whole of its declared type (see ExecutionState).
                 string? declaredClass = null;
+                string? qualifiedControlView = null;
                 // `Dim o As New C1`, `Dim c As New Collection`: Nothing until its first use makes the object (#435).
                 string? autoNew = asType?.NEW() != null ? AutoNewClass(asType) : null;
                 if (BaseTypeMapper.VbaType(asType?.type()?.GetText(), interpreter.VbaBitness) is { } wide)
@@ -6221,6 +6218,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     {
                         value = Vb6Value.Nothing;
                         declaredClass = classMod.Name;   // the module's own casing, not the Dim's
+                        if (!isArray && typeName.Equals("Control", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Keep PQ.Control distinct from the generic VB Control slot (#7697).
+                            qualifiedControlView = string.Equals(interpreter.ProjectQualifiedTypeName(typeText), typeName,
+                                StringComparison.OrdinalIgnoreCase) ? classMod.Name : null;
+                            declaredClass = qualifiedControlView is null ? "Control" : typeText;
+                        }
                     }
                     else if (ExpressionExecutor.IsCollectionType(typeText))
                     {
@@ -6315,6 +6319,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // wholesale, and `Dim v` / `Dim v As Variant` must stay exactly as untyped as they read.
                 var declared = VbNumeric.IsDeclarableScalar(value.Type) ? value.Type : null;
                 interpreter.ExecutionContext.AllocVariable(currentEnv, localName, value, declared, declaredClass);
+                interpreter.ExecutionContext.SetReceiverReadView(currentEnv, localName, qualifiedControlView);
                 if (!isArray && fixedWidth is { } widthToKeep && currentEnv.TryGetOwnVariableLocation(localName, out var stringLoc))
                     interpreter.ExecutionContext.State.MarkFixedString(stringLoc, widthToKeep);
                 if (!isArray && autoNew is not null && currentEnv.TryGetOwnVariableLocation(localName, out var autoNewLoc))
@@ -6823,7 +6828,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         await interpreter.ReleaseRef(field);
                         return;
                     }
-                    value = ArrayStore(field.Type, value, ctx, fixedStringWidth: array.FixedStringWidth);
+                    value = ArrayStore(field.Type, value, ctx, array.DeclaredClass, array.FixedStringWidth);
                 }
                 if (bag.IsObjectField(fieldName))
                 {
@@ -6840,8 +6845,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     }
                     RefuseLetIntoObject(field, fieldName, ctx);
                 }
-                bag.TrySet(fieldName, field.Value is VBArray
-                    ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value), ctx);
+                bag.TrySet(fieldName, field.Value is VBArray destination
+                    ? interpreter.CopyDeclaredArrayForStore(value, destination) : interpreter.CopyForStore(value), ctx);
                 await interpreter.ReleaseRef(field);
                 return;
             }

@@ -46,9 +46,10 @@ public class ModuleExecutionContext
                 value = VbNumeric.CoerceOnStore(value, declared, ctx);
             if (state.FixedStringWidthOf(loc) is { } width)
                 value = FixedLengthString.Store(value, width, ctx);
+            var declaredView = state.DeclaredViewOf(loc);
             // #4864: Control still selects late binding on reads, but these measured non-controls
             // cannot replace a scalar's reference. Parameters and other object kinds remain unmeasured.
-            if (state.DeclaredViewOf(loc) == "Control" && !env.Parameters.Contains(name)
+            if (declaredView == "Control" && !env.Parameters.Contains(name)
                 && value.Value is VbObject { ClassDef.HostedControl: false } or VbCollection
                     or AvaloniaInterop.ControlFont or FormControls)
                 throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
@@ -56,8 +57,12 @@ public class ModuleExecutionContext
             // interface. Anything else is Err 13 "Type mismatch" at the Set — measured, both for two unrelated
             // classes and for an interface-typed slot given a non-implementer. Nothing always stores (its Value
             // is null); measured intrinsic and common controls are checked by their runtime class too.
-            CheckObjectStore(value, value.Value is VbCollectionEnumerator
-                ? state.DeclaredViewOf(loc) : state.DeclaredClassOf(loc), ctx);
+            var declaredClass = state.DeclaredClassOf(loc);
+            // A project-qualified Control declaration names a project class (#7697).
+            if (declaredClass != declaredView && string.Equals(declaredClass, "Control", StringComparison.OrdinalIgnoreCase)
+                && value.Value is not (null or VbObject))
+                throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+            CheckObjectStore(value, value.Value is VbCollectionEnumerator ? declaredView : declaredClass, ctx);
             state[loc] = value;
             return true;
         }
@@ -176,7 +181,7 @@ public class ModuleExecutionContext
             // And the NAME the slot was declared with, for a class-typed or Object slot — set and cleared by the same
             // rule and for the same reason. This is what an `As IFoo` read carries into member dispatch.
             var receiverView = env.ByRefReceiverView(name) ?? state.ReceiverReadViewOf(loc) ?? state.DeclaredViewOf(loc);
-            value = value.ViewedFromSlot(receiverView, state.HasSpecificReadView(loc));
+            value = value.ViewedFromSlot(receiverView);
             return true;
         }
         value = default;
@@ -211,13 +216,6 @@ public class ModuleExecutionContext
         var loc = state.Alloc(value, declaredType, declaredClass);
         env.AllocatedSlots?.Add(loc);
         env.DefineVariable(name, loc);
-    }
-
-    internal void AllocNamedControl(ExecutionEnvironment env, string name, Vb6Value value)
-    {
-        AllocVariable(env, name, value);
-        if (env.TryGetOwnVariableLocation(name, out var loc))
-            state.MarkSpecificReadView(loc);
     }
 
     internal void SetReceiverReadView(ExecutionEnvironment env, string name, string? view)

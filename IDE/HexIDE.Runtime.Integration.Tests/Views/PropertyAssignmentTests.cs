@@ -1191,6 +1191,28 @@ public class PropertyAssignmentTests
         d = x
         """;
 
+    [AvaloniaFact]
+    public async Task A_Type_field_As_New_recreates_elements_after_copying_a_Label_array_through_a_Variant()
+    {
+        // #7697, docs/vb6-fidelity-oracle/as-new.md, measured on SP6 native and p-code.
+        var actual = await RunBindingProbe("""
+            Dim u As T, labels(1) As Label, v As Variant
+            Set labels(0) = Form1.Label1
+            v = labels
+            u.a = v
+            Debug.Print TypeName(u.a(0))
+            Set u.a(0) = Nothing
+            Debug.Print CStr(u.a(0) Is Nothing)
+            Debug.Print CStr(u.a(0).Count)
+            Debug.Print CStr(u.a(1) Is Nothing)
+            """, declarations: """
+            Private Type T
+                a() As New Collection
+            End Type
+            """);
+        actual.Should().Equal("Label", "False", "0", "False");
+    }
+
     // #7539, round 9, Table 1c and the lower-case declaration in Table 2b.
     public static TheoryData<string, string, string, string, string, string> IndirectTagRows
     {

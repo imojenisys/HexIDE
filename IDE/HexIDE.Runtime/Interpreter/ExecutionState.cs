@@ -102,17 +102,13 @@ public class ExecutionState
 
     /// <summary>The declared class/interface name of a slot, or null when the slot isn't class-typed.</summary>
     public string? DeclaredClassOf(int location) =>
-        DeclaredViewOf(location) is { } name && name is not ("Object" or "Control") ? name : null;
+        DeclaredViewOf(location) is { } name && name is not ("Object" or "Control")
+            ? ReceiverReadViewOf(location) ?? name : null;
 
     // Object/Control select named-call late binding on a read (#1435, #4737).
     // Scalar Control stores separately check the measured non-controls (#4864).
     public string? DeclaredViewOf(int location) =>
         declaredClasses.TryGetValue(location, out var c) ? c : null;
-
-    // Designer controls and copied ByRef arguments can have a specific declaration for reads without a class view for dispatch.
-    private readonly HashSet<int> specificReadLocations = new();
-    internal void MarkSpecificReadView(int location) => specificReadLocations.Add(location);
-    internal bool HasSpecificReadView(int location) => specificReadLocations.Contains(location);
 
     // A slot can carry a member-read view independently of its storage rules (#7539).
     private Dictionary<int, string>? receiverReadViews;
@@ -289,7 +285,6 @@ public class ExecutionState
         declaredTypes.Remove(location);
         fixedStringWidths.Remove(location);
         declaredClasses.Remove(location);
-        specificReadLocations.Remove(location);
         receiverReadViews?.Remove(location);
         variantLocations.Remove(location);
         declaredArrayLocations.Remove(location);

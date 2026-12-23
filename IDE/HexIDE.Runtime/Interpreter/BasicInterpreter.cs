@@ -884,8 +884,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     public Vb6Value CopyForStore(Vb6Value v) => CopyForStore(v, 0);
 
     // Whole fixed String arrays are only copyable into matching declared arrays (#179 / PR #4923).
-    internal Vb6Value CopyDeclaredArrayForStore(Vb6Value v) => v.Value is VBArray array
-        ? v.WithArray(array.CopyForLet(element => CopyElement(element, 1))) : CopyForStore(v);
+    internal Vb6Value CopyDeclaredArrayForStore(Vb6Value v, VBArray? destination)
+    {
+        if (v.Value is not VBArray array)
+            return CopyForStore(v);
+
+        var copy = array.CopyForLet(element => CopyElement(element, 1));
+        if (copy.ElementType == Vb6Value.ValueType.Object)
+            copy.DeclaredClass = destination?.DeclaredClass;
+        copy.DeclaredControlView = destination?.DeclaredControlView;
+        copy.AutoNew = destination?.AutoNew;
+        return v.WithArray(copy);
+    }
 
     internal Vb6Value CopyObjectArrayForStore(VBArray source, VBArray destination)
     {
@@ -893,6 +903,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             destination.ElementType);
         copy.DeclaredClass = destination.DeclaredClass;
         copy.DeclaredControlView = destination.DeclaredControlView;
+        copy.AutoNew = destination.AutoNew;
         return Vb6Value.NewArray(copy);
     }
 
@@ -3090,13 +3101,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         if (name is null)
             return null;
-        var dot = name.IndexOf('.');
-        var projectType = dot >= 0 && name.AsSpan(0, dot).Equals(ProjectName, StringComparison.OrdinalIgnoreCase)
-            ? name[(dot + 1)..] : name;
+        var projectType = ProjectQualifiedTypeName(name) ?? name;
         if (Modules.TryGet(projectType, out var module) && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
             return module.Name;
         var intrinsicName = name.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
         return GenericReceiverView(name) ?? (ControlObjectType.IsIntrinsic(intrinsicName) ? intrinsicName : ControlClassFor(name));
+    }
+
+    internal string? ProjectQualifiedTypeName(string name)
+    {
+        var dot = name.IndexOf('.');
+        return dot >= 0 && name.AsSpan(0, dot).Equals(ProjectName, StringComparison.OrdinalIgnoreCase)
+            ? name[(dot + 1)..] : null;
     }
 
     private async Task BindParameters(ProcedureInfo proc, IReadOnlyList<CallArg> args, ExecutionEnvironment callee, ModuleInfo owner,
@@ -3244,10 +3260,6 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     ExecutionContext.AllocVariable(callee, p.Name, stored, DeclaredSlotType(p),
                         declaredClass: p.ByRef ? null : parameterView);
                     MarkParameterSlot(p, callee);
-                    // A copied ByRef argument uses its parameter's read type and the existing concrete-member dispatch (#186).
-                    if (p.ByRef && parameterView is not (null or "Form" or "Control")
-                        && callee.TryGetOwnVariableLocation(p.Name, out var copiedSlot))
-                        ExecutionContext.State.MarkSpecificReadView(copiedSlot);
                     // A ByVal object param is a counted hold for the call's duration (so a `New T` passed straight
                     // into a call terminates right after the call, per the oracle); release it at scope-exit. A ByVal
                     // array is the callee's own copy, whose objects the copy holds, so it is released there too.

@@ -1919,14 +1919,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 => throw new VBRunTimeException(bang, VBStandardError.ObjectVariableOrWithBlockVariableNotSet),
             _ => throw new NotImplementedException($"`!{key}` is supported only on a Collection and a form's Controls"),
         };
-        if (target.Value is VbObject formObject)
-        {
-            if (IsLateBoundMemberRead(target) || string.Equals(target.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase))
-                value = value.AsVariant();
-            else if (formObject.InstanceEnv.TryGetVariableLocation(key, out var slot)
-                && interpreter.ExecutionContext.State.HasSpecificReadView(slot))
-                value = value.WithSpecificReadView();
-        }
+        if (target.Value is VbObject
+            && (IsLateBoundMemberRead(target) || string.Equals(target.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase)))
+            value = value.AsVariant();
         if (bang.argsCall() is not { } args)
             return value;
         if (value.Value is not ControlArrayGroup group)
@@ -2508,7 +2503,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         var index = ControlArrayIndex(argument);
         return group.TryGetElement(index, out var element)
-            ? new Vb6Value(element).WithSpecificReadView()
+            ? new Vb6Value(element)
             : throw new VBRunTimeException(ctx, VBStandardError.ControlArrayElementIsMissing(index));
     }
 

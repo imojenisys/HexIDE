@@ -136,7 +136,6 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     // Set when this control was read from a variable or parameter, cleared at a function return.
     // A Function declared As Control supplies its own read view (#7539).
     internal bool ReadFromControlSlot => (flags & Flags.ReadFromControlSlot) != 0;
-    internal bool HasSpecificReadView => (flags & Flags.SpecificReadView) != 0;
     internal bool ReadFromObjectArray => (flags & Flags.ReadFromObjectArray) != 0;
 
     // One byte for every flag: a bool field each took the value past four pointers on x86, and the recursive walk copies it
@@ -150,7 +149,6 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         FixedType = 1,
         HeldAsVariant = 2,
         ReadFromControlSlot = 4,
-        SpecificReadView = 8,
         ReadFromObjectArray = 16,
     }
 
@@ -185,12 +183,9 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     /// <summary>This reference as read through <paramref name="declaredClass"/> (null = through a Variant).</summary>
     public Vb6Value ViewedAs(string? declaredClass) => new Vb6Value(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer);
 
-    internal Vb6Value ViewedFromSlot(string? declaredClass, bool hasSpecificReadView = false) =>
+    internal Vb6Value ViewedFromSlot(string? declaredClass) =>
         new(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer,
-            readFromControlSlot: Type == ValueType.Control, hasSpecificReadView: hasSpecificReadView);
-
-    internal Vb6Value WithSpecificReadView() =>
-        new(Type, Value, HasFixedType, DeclaredAs, HeldAsVariant, StringBuffer, ReadFromControlSlot, hasSpecificReadView: true);
+            readFromControlSlot: Type == ValueType.Control);
 
     internal Vb6Value ViewedFromObjectArray(string declaredClass) =>
         new(Type, Value, false, declaredClass, readFromObjectArray: true);
@@ -201,15 +196,13 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     internal static Vb6Value NewArray(VBArray array) => new(new ValueType(array.ElementType!, true), array);
 
     private Vb6Value(ValueType type, object? value, bool hasFixedType = false, string? declaredAs = null, bool heldAsVariant = false,
-        object? stringBuffer = null, bool readFromControlSlot = false, bool hasSpecificReadView = false,
-        bool readFromObjectArray = false)
+        object? stringBuffer = null, bool readFromControlSlot = false, bool readFromObjectArray = false)
     {
         Type = type;
         payload = stringBuffer ?? value;
         DeclaredAs = declaredAs;
         flags = (hasFixedType ? Flags.FixedType : heldAsVariant ? Flags.HeldAsVariant : Flags.None)
             | (readFromControlSlot ? Flags.ReadFromControlSlot : Flags.None)
-            | (hasSpecificReadView ? Flags.SpecificReadView : Flags.None)
             | (readFromObjectArray ? Flags.ReadFromObjectArray : Flags.None);
     }
 
