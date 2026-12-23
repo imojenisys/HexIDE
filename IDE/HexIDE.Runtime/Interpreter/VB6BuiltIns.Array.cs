@@ -71,9 +71,9 @@ public partial class VB6BuiltIns
     {
         if (a.Count < 1) throw InvalidCall();
         var text = Supplied(a, 3) ? IsTextCompare(CompareArgument(a[3]), databaseAsText: true) : compareText;
-        string s = AsStr(a[0]);
-        string delim = Supplied(a, 1) ? AsStr(a[1]) : " ";
-        int limit = Supplied(a, 2) ? AsInt(a[2]) : -1;
+        string s = AsStringArgument(a[0]);
+        string delim = Supplied(a, 1) ? AsStringArgument(a[1]) : " ";
+        int limit = Supplied(a, 2) ? AsIntArgument(a[2]) : -1;
 
         var parts = SplitVb(s, delim, limit, text);
         var items = new List<Vb6Value>(parts.Count);

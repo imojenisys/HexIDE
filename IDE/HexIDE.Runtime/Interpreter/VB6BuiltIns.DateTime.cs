@@ -24,13 +24,13 @@ public partial class VB6BuiltIns
         d["Timer"] = (_, _, _) => new Vb6Value((float)DateTime.Now.TimeOfDay.TotalSeconds);
 
         // Parts -> Integer.
-        d["Year"]    = (_, a, _) => new Vb6Value(AsDate(a[0]).Year);
-        d["Month"]   = (_, a, _) => new Vb6Value(AsDate(a[0]).Month);
-        d["Day"]     = (_, a, _) => new Vb6Value(AsDate(a[0]).Day);
-        d["Hour"]    = (_, a, _) => new Vb6Value(AsDate(a[0]).Hour);
-        d["Minute"]  = (_, a, _) => new Vb6Value(AsDate(a[0]).Minute);
-        d["Second"]  = (_, a, _) => new Vb6Value(AsDate(a[0]).Second);
-        d["Weekday"] = (_, a, _) => new Vb6Value(WeekdayNum(AsDate(a[0]), Fdow(a, 1)));
+        d["Year"]    = (_, a, _) => DateComponent(a[0], date => date.Year);
+        d["Month"]   = (_, a, _) => DateComponent(a[0], date => date.Month);
+        d["Day"]     = (_, a, _) => DateComponent(a[0], date => date.Day);
+        d["Hour"]    = (_, a, _) => DateComponent(a[0], date => date.Hour);
+        d["Minute"]  = (_, a, _) => DateComponent(a[0], date => date.Minute);
+        d["Second"]  = (_, a, _) => DateComponent(a[0], date => date.Second);
+        d["Weekday"] = (_, a, _) => DateComponent(a[0], date => WeekdayNum(date, DateFirstDay(a, 1)));
 
         // Constructors -> Date.
         d["DateSerial"] = (_, a, _) => DateSerial(AsInteger(a[0]), AsInteger(a[1]), AsInteger(a[2]));
@@ -41,24 +41,57 @@ public partial class VB6BuiltIns
         d["TimeValue"]  = (_, a, _) => new Vb6Value(VbDate.FromDateTime(Epoch + AsDateText(a[0]).TimeOfDay));
 
         // Arithmetic.
-        d["DateAdd"]  = (_, a, _) => DateAdd(Interval(a[0]), DateAddCount(a[1]), AsSerialDate(a[2]));
-        d["DateDiff"] = (_, a, _) => new Vb6Value(DateDiff(Interval(a[0]), AsDate(a[1]), AsDate(a[2]), Fdow(a, 3)));
-        d["DatePart"] = (_, a, _) => new Vb6Value(DatePart(Interval(a[0]), AsDate(a[1]), Fdow(a, 2), Supplied(a, 3) ? AsInt(a[3]) : 1));
+        d["DateAdd"]  = (_, a, _) => AddDate(a);
+        d["DateDiff"] = (_, a, _) => DateDifference(a);
+        d["DatePart"] = (_, a, _) => ReadDatePart(a);
 
         // Names -> String (current culture).
-        d["MonthName"]   = (_, a, _) => MonthName(AsInt(a[0]), Supplied(a, 1) && AsDouble(a[1]) != 0);
-        d["WeekdayName"] = (_, a, _) => WeekdayName(AsInt(a[0]), Supplied(a, 1) && AsDouble(a[1]) != 0, Fdow(a, 2, omitted: 0));
+        d["MonthName"]   = (_, a, _) => MonthName(AsIntArgument(a[0]), Supplied(a, 1) && AsDouble(a[1]) != 0);
+        d["WeekdayName"] = (_, a, _) => WeekdayName(AsIntArgument(a[0]), Supplied(a, 1) && AsDouble(a[1]) != 0, DateFirstDay(a, 2, omitted: 0));
     }
 
     private static string Interval(Vb6Value v) => AsStr(v).Trim().ToLowerInvariant();
+
+    private static Vb6Value AddDate(IReadOnlyList<Vb6Value> a)
+    {
+        if (a[0].IsNull) throw InvalidUseOfNull();
+        var interval = Interval(a[0]);
+        var count = DateAddCount(a[1]);
+        return a[2].IsNull ? Vb6Value.Null : DateAdd(interval, count, AsSerialDateArgument(a[2]));
+    }
+
+    private static Vb6Value DateDifference(IReadOnlyList<Vb6Value> a)
+    {
+        var interval = Interval(a[0]);
+        if (a[1].IsNull || a[2].IsNull) return Vb6Value.Null;
+        var first = AsSerialDateArgument(a[1]).Instant;
+        var second = AsSerialDateArgument(a[2]).Instant;
+        var firstDay = DateFirstDay(a, 3);
+        if (Supplied(a, 4) && a[4].IsNull) throw InvalidUseOfNull();
+        return new Vb6Value(DateDiff(interval, first, second, firstDay));
+    }
+
+    private static Vb6Value ReadDatePart(IReadOnlyList<Vb6Value> a)
+    {
+        var interval = Interval(a[0]);
+        return DateComponent(a[1], date => DatePart(interval, date, DateFirstDay(a, 2), Supplied(a, 3) ? AsIntArgument(a[3]) : 1));
+    }
+
+    private static Vb6Value DateComponent(Vb6Value v, Func<DateTime, int> read) =>
+        v.IsNull ? Vb6Value.Null : new Vb6Value(read(AsSerialDateArgument(v).Instant));
 
     private static DateTime WholeSeconds(DateTime t) => new(t.Ticks - t.Ticks % TimeSpan.TicksPerSecond, t.Kind);
 
     // The FirstDayOfWeek argument at index i. Left out it is vbSunday, but for WeekdayName vbUseSystemDayOfWeek, 0, which is
     // the regional setting's first day (measured under en-GB, en-US and de-DE, #7846).
     private static int Fdow(IReadOnlyList<Vb6Value> a, int i, int omitted = 1)
+        => FirstDayOfWeek(Supplied(a, i) ? AsInt(a[i]) : omitted);
+
+    private static int DateFirstDay(IReadOnlyList<Vb6Value> a, int i, int omitted = 1)
+        => FirstDayOfWeek(Supplied(a, i) ? AsIntArgument(a[i]) : omitted);
+
+    private static int FirstDayOfWeek(int f)
     {
-        int f = Supplied(a, i) ? AsInt(a[i]) : omitted;
         if (f is < 0 or > 7) throw InvalidCall();   // measured, #7846
         return f == 0 ? (int)VbLocale.Current.DateTimeFormat.FirstDayOfWeek + 1 : f;
     }
@@ -66,7 +99,7 @@ public partial class VB6BuiltIns
     // DateSerial's and TimeSerial's arguments are Integers: 32768, or 32767.5, which rounds to it, is 6 (measured, #7846).
     private static int AsInteger(Vb6Value v)
     {
-        var n = v.Value is long l ? l : AsInt(v);
+        var n = v.Value is long l ? l : AsIntArgument(v);
         return n is >= short.MinValue and <= short.MaxValue ? (int)n : throw new VBRunTimeException(VBStandardError.Overflow);
     }
 
@@ -210,10 +243,14 @@ public partial class VB6BuiltIns
     // The instant a date function reads: the serial rounded to the second, as VB6 shows it (#783, VbDate.Instant).
     private static DateTime AsDate(Vb6Value v) => AsSerialDate(v).Instant;
 
+    private static VbDate AsSerialDateArgument(Vb6Value v) =>
+        v.Type == Vb6Value.ValueType.EmptyVariant ? new VbDate(0) : AsSerialDate(v);
+
     // DateValue and TimeValue read a String as date text only, with no serial (measured, #967: DateValue("36526") and
     // TimeValue("36526.5") are 13, where TimeValue("1.5") is 01:05). Anything else is read as AsDate reads it.
     private static DateTime AsDateText(Vb6Value v)
     {
+        if (v.IsNull) throw InvalidUseOfNull();
         if (v.Value is not string s)
             return AsDate(v);
         return TryReadDate(s.Trim(), out var date)
@@ -242,11 +279,7 @@ public partial class VB6BuiltIns
         if (v.Value is int i) return i;
         if (v.Value is long l) return (int)l;
         if (v.Value is byte b) return b;
-        double count;
-        if (Vb6Value.TryNumericToDouble(v, out var d)) count = d;
-        else if (v.Type == Vb6Value.ValueType.String) count = ToNum(v);
-        else throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        count = Math.Truncate(count);
+        double count = Math.Truncate(AsDouble(v));
         if (count < int.MinValue || count > int.MaxValue)
             throw new VBRunTimeException(VBStandardError.Overflow);
         return (int)count;
@@ -292,8 +325,13 @@ public partial class VB6BuiltIns
     }
 
     // TimeSerial builds a time by adding h/m/s to the epoch. Its three Integers can't leave the Date range.
-    private static Vb6Value TimeSerial(int h, int m, int s) =>
-        new(VbDate.FromDateTime(Epoch.AddHours(h).AddMinutes(m).AddSeconds(s)));
+    private static Vb6Value TimeSerial(int h, int m, int s)
+    {
+        // A negative time within the zero day has its magnitude as the time of day (#8022).
+        var seconds = h * 3600 + m * 60 + s;
+        if (seconds is > -86400 and < 0) return new Vb6Value(new VbDate(seconds / 86400.0));
+        return new Vb6Value(VbDate.FromDateTime(Epoch.AddHours(h).AddMinutes(m).AddSeconds(s)));
+    }
 
     // Boundary-counting: floor each operand to the interval, then subtract (verified vs vb6.exe).
     private static long DateDiff(string iv, DateTime d1, DateTime d2, int fdow) => iv switch

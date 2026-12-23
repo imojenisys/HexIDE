@@ -41,7 +41,7 @@ public partial class VB6BuiltIns
         // their range, and Tan's asymptote is unreachable in binary floating point.
         d["Exp"]   = (_, a, _) => Finite(Math.Exp(AsDouble(a[0])));
         d["Log"]   = (_, a, _) => { var x = AsDouble(a[0]); if (x <= 0) throw InvalidCall(); return new Vb6Value(Math.Log(x)); };
-        d["Round"] = (_, a, _) => new Vb6Value(RoundHalfEven(AsDouble(a[0]), Supplied(a, 1) ? AsInt(a[1]) : 0));
+        d["Round"] = (_, a, _) => new Vb6Value(RoundHalfEven(AsDouble(a[0]), Supplied(a, 1) ? AsIntArgument(a[1]) : 0));
         d["Rnd"]   = (self, a, _) => new Vb6Value(self.Rnd(Supplied(a, 0) ? (float)AsDouble(a[0]) : 1f));
         var roundDouble = d["Round"];
         d["Round"] = (self, a, text) => RoundKeepingType(a, () => roundDouble(self, a, text));
@@ -66,7 +66,10 @@ public partial class VB6BuiltIns
     // that decides how a Double rounds.
     private static Vb6Value RoundKeepingType(IReadOnlyList<Vb6Value> a, Func<Vb6Value> roundDouble)
     {
-        var digits = Supplied(a, 1) ? AsInt(a[1]) : 0;
+        var digits = Supplied(a, 1) ? AsIntArgument(a[1]) : 0;
+        if (digits < 0) throw InvalidCall();   // measured, #8022
+        if (a[0].IsNull) return Vb6Value.Null;
+        if (a[0].Type == VT.EmptyVariant) return new Vb6Value(0);
         return a[0].Value switch
         {
             decimal m when a[0].Type == VT.Currency => Vb6Value.NewCurrency(Math.Round(m, digits, MidpointRounding.ToEven)),
@@ -126,6 +129,8 @@ public partial class VB6BuiltIns
 
     private static Vb6Value Whole(Vb6Value v, bool truncate)
     {
+        if (v.IsNull) return Vb6Value.Null;
+        if (v.Type == VT.EmptyVariant) return new Vb6Value(0);
         if (v.Value is int or long or byte) return v;   // already integral
         double d = AsDouble(v);
         double r = truncate ? Math.Truncate(d) : Math.Floor(d);

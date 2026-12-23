@@ -269,13 +269,13 @@ public partial class VB6BuiltIns
             ? new Vb6Value(self.Erl)
             : throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         // FreeFile is an Integer, 1 with nothing open, and FreeFile(1) the first from 256 (measured, #1145).
-        d["FreeFile"] = (self, a, _) => new Vb6Value(self.Files.FreeFile(Supplied(a, 0) ? AsInt(a[0]) : 0));
-        d["CurDir"] = (self, a, _) => new Vb6Value(self.Files.CurDir(Supplied(a, 0) ? (a[0].IsNull ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : AsStr(a[0])) : ""));
-        d["FileLen"] = (self, a, _) => new Vb6Value((long)self.Files.FileLength(AsStr(a[0])));
+        d["FreeFile"] = (self, a, _) => new Vb6Value(self.Files.FreeFile(Supplied(a, 0) ? AsIntArgument(a[0]) : 0));
+        d["CurDir"] = (self, a, _) => new Vb6Value(self.Files.CurDir(Supplied(a, 0) ? DirectoryArgument(a[0]) : ""));
+        d["FileLen"] = (self, a, _) => new Vb6Value((long)self.Files.FileLength(AsStringArgument(a[0])));
         // Whole seconds, as Now is (measured, #783), and as the file time showed when a fraction was still cut off.
         d["FileDateTime"] = (self, a, _) => new Vb6Value(VbDate.FromDateTime(WholeSeconds(self.Files.FileDateTime(AsStr(a[0])))));
-        d["GetAttr"] = (self, a, _) => new Vb6Value((long)self.Files.GetAttributes(AsStr(a[0])));
-        d["Dir"] = (self, a, _) => new Vb6Value(self.Files.Dir(Supplied(a, 0) ? (a[0].IsNull ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : AsStr(a[0])) : null, Supplied(a, 1) ? AsInt(a[1]) : 0));
+        d["GetAttr"] = (self, a, _) => new Vb6Value((long)self.Files.GetAttributes(AsStringArgument(a[0])));
+        d["Dir"] = (self, a, _) => new Vb6Value(self.Files.Dir(Supplied(a, 0) ? DirectoryArgument(a[0]) : null, Supplied(a, 1) ? AsIntArgument(a[1]) : 0));
         d["FileAttr"] = (self, a, _) =>
         {
             var number = Convert.ToInt32(NarrowNum(a[0], Vb6Value.ValueType.Integer).Value);
@@ -283,17 +283,17 @@ public partial class VB6BuiltIns
             return new Vb6Value(self.Files.FileAttr(number, Supplied(a, 1)
                 ? Convert.ToInt64(NarrowNum(a[1], Vb6Value.ValueType.Integer).Value) : 1));
         };
-        d["EOF"] = (self, a, _) => new Vb6Value(self.Files.Eof(AsInt(a[0])));
+        d["EOF"] = (self, a, _) => new Vb6Value(self.Files.Eof(AsIntArgument(a[0])));
         // LOF, Loc and Seek are Longs, and Input a String (measured, #1645). Input's file number may be written #n: the
         // expression executor reads it as a file number, for InputB too (#4895).
-        d["LOF"] = (self, a, _) => new Vb6Value(self.Files.Length(AsInt(a[0])));
-        d["Loc"] = (self, a, _) => new Vb6Value(self.Files.Loc(AsInt(a[0])));
-        d["Seek"] = (self, a, _) => new Vb6Value(self.Files.SeekPosition(AsInt(a[0])));
+        d["LOF"] = (self, a, _) => new Vb6Value(self.Files.Length(AsIntArgument(a[0])));
+        d["Loc"] = (self, a, _) => new Vb6Value(self.Files.Loc(AsIntArgument(a[0])));
+        d["Seek"] = (self, a, _) => new Vb6Value(self.Files.SeekPosition(AsIntArgument(a[0])));
         d["Input"] = (self, a, _) => a.Count == 2
-            ? new Vb6Value(self.Files.Read(AsInt(a[1]), AsInt(a[0])))
+            ? new Vb6Value(self.Files.Read(AsIntArgument(a[1]), AsIntArgument(a[0])))
             : throw new VBCompileErrorException("Syntax error");
         d["InputB"] = (self, a, _) => a.Count == 2
-            ? Vb6Value.FromStringBytes(self.Files.ReadBytes(AsInt(a[1]), AsInt(a[0])))
+            ? Vb6Value.FromStringBytes(self.Files.ReadBytes(AsInt(a[1]), AsIntArgument(a[0])))
             : throw new VBCompileErrorException("Syntax error");
         // DoEvents, for code run with no window, as a module test's is: nothing can be waiting, so it does nothing. A program
         // running in a window reaches BasicInterpreter.CallBuiltIn first, which runs what is waiting, as VB6 does (#766).
@@ -314,6 +314,13 @@ public partial class VB6BuiltIns
     // ---- shared coercion helpers (the VB6Visitor.TryUnpack ones aren't reachable here) ----
     private static string AsStr(Vb6Value v) => VbDisplay.ToText(v);
 
+    private static string AsStringArgument(Vb6Value v) => v.IsNull ? throw InvalidUseOfNull() : AsStr(v);
+
+    // An explicit Null or Empty path gives 13 in CurDir and Dir (#8022).
+    private static string DirectoryArgument(Vb6Value v) =>
+        v.IsNull || v.Type == Vb6Value.ValueType.EmptyVariant
+            ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : AsStr(v);
+
     /// <summary>
     /// Was argument <paramref name="i"/> actually supplied at the call site?
     ///
@@ -332,6 +339,15 @@ public partial class VB6BuiltIns
     private static bool Supplied(IReadOnlyList<Vb6Value> a, int i) =>
         a.Count > i && a[i].Type != Vb6Value.ValueType.Missing;
 
+    // Measured typed slots (#8022). Format and resource intrinsics keep using their existing conversion.
+    private static int AsIntArgument(Vb6Value v)
+    {
+        if (v.IsNull) throw InvalidUseOfNull();
+        if (v.Type == Vb6Value.ValueType.EmptyVariant) return 0;
+        if (v.Value is bool b) return b ? -1 : 0;
+        return AsInt(v);
+    }
+
     private static int AsInt(Vb6Value v)
     {
         if (v.Value is int i) return i;
@@ -344,6 +360,8 @@ public partial class VB6BuiltIns
 
     private static double AsDouble(Vb6Value v)
     {
+        if (v.IsNull) throw InvalidUseOfNull();
+        if (v.Type == Vb6Value.ValueType.EmptyVariant) return 0;
         if (v.Value is bool bo) return bo ? -1 : 0;
         if (Vb6Value.TryNumericToDouble(v, out var d)) return d;
         // A NUMERIC string is a valid operand in VB6 and a non-numeric one is Err 13 — measured: `Abs("5")`

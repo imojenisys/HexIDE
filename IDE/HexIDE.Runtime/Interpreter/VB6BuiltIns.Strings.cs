@@ -13,17 +13,17 @@ public partial class VB6BuiltIns
 {
     private static void RegisterStrings(Dictionary<string, BuiltinFn> d)
     {
-        d["Left"]       = (_, a, _) => NullOrStr(a[0], s => Left(s, AsInt(a[1])));
-        d["Right"]      = (_, a, _) => NullOrStr(a[0], s => Right(s, AsInt(a[1])));
-        d["Mid"]        = (_, a, _) => NullOrStr(a[0], s => Mid(s, AsInt(a[1]), Supplied(a, 2) ? AsInt(a[2]) : (int?)null));
+        d["Left"]       = (_, a, _) => NullOrStr(a[0], s => Left(s, AsIntArgument(a[1])));
+        d["Right"]      = (_, a, _) => NullOrStr(a[0], s => Right(s, AsIntArgument(a[1])));
+        d["Mid"]        = (_, a, _) => NullOrStr(a[0], s => Mid(s, AsIntArgument(a[1]), Supplied(a, 2) ? AsIntArgument(a[2]) : (int?)null));
         d["Len"]        = (_, a, _) => a[0].IsOddByteString ? new Vb6Value((long)a[0].StringBytes().Length / 2) : a[0].IsNull ? Vb6Value.Null : a is IntrinsicArgumentValues { LenVariableSize: { } size } ? (a[0].Value is VbUdt && size <= short.MaxValue ? new Vb6Value((int)size) : new Vb6Value(size)) : new Vb6Value((long)AsStr(a[0]).Length);
         d["InStr"]      = (_, a, text) => InStr(a, text);
         d["LenB"]       = (_, a, _) => LenB(a);
         d["AscB"]       = (_, a, _) => AscB(a[0]);
         d["InStrB"]     = (_, a, _) => InStrB(a);
-        d["MidB"]       = (_, a, _) => NullOrBytes(a[0], s => MidB(s, AsInt(a[1]), Supplied(a, 2) ? AsInt(a[2]) : null));
-        d["LeftB"]      = (_, a, _) => NullOrBytes(a[0], s => LeftB(s, AsInt(a[1])));
-        d["RightB"]     = (_, a, _) => NullOrBytes(a[0], s => RightB(s, AsInt(a[1])));
+        d["MidB"]       = (_, a, _) => NullOrBytes(a[0], s => MidB(s, AsIntArgument(a[1]), Supplied(a, 2) ? AsIntArgument(a[2]) : null));
+        d["LeftB"]      = (_, a, _) => NullOrBytes(a[0], s => LeftB(s, AsIntArgument(a[1])));
+        d["RightB"]     = (_, a, _) => NullOrBytes(a[0], s => RightB(s, AsIntArgument(a[1])));
         d["ChrB"]       = (_, a, _) => ChrB(a[0]);
         d["InStrRev"]   = (_, a, text) => InStrRev(a, text);
         d["Replace"]    = (_, a, text) => new Vb6Value(Replace(a, text));
@@ -32,15 +32,15 @@ public partial class VB6BuiltIns
         d["RTrim"]      = (_, a, _) => NullOrStr(a[0], s => s.TrimEnd(' '));
         d["UCase"]      = (_, a, _) => NullOrStr(a[0], VbCase.Upper);
         d["LCase"]      = (_, a, _) => NullOrStr(a[0], VbCase.Lower);
-        d["StrReverse"] = (_, a, _) => NullOrStr(a[0], s => { var c = s.ToCharArray(); Array.Reverse(c); return new string(c); });
+        d["StrReverse"] = (_, a, _) => { var c = AsStringArgument(a[0]).ToCharArray(); Array.Reverse(c); return new Vb6Value(new string(c)); };
         d["Space"]      = (_, a, _) => new Vb6Value(new string(' ', CountArg(a[0])));
-        d["String"]     = (_, a, _) => new Vb6Value(new string(CharArg(a[1]), CountArg(a[0])));
+        d["String"]     = (_, a, _) => a[1].IsNull ? Vb6Value.Null : new Vb6Value(new string(CharArg(a[1]), CountArg(a[0])));
         d["Chr"]        = (_, a, _) => new Vb6Value(ChrInCodePage(CharCode(a[0]), AnsiText()));
         d["Asc"]        = (_, a, _) => new Vb6Value(AscInCodePage(FirstCharacterOf(a[0]), AnsiText()));
         d["ChrW"]       = (_, a, _) => ChrW(a[0]);
         d["AscW"]       = (_, a, _) => new Vb6Value((int)(short)FirstCharacterOf(a[0]));
         d["Str"]        = (_, a, _) => a[0].IsNull ? Vb6Value.Null : new Vb6Value(StrFn(a[0]));
-        d["Val"]        = (_, a, _) => new Vb6Value(Val(AsStr(a[0])));
+        d["Val"]        = (_, a, _) => new Vb6Value(Val(AsStringArgument(a[0])));
         d["StrComp"]    = (_, a, text) => StrComp(a, text);
         d["StrConv"]    = (_, a, _) => StrConv(a);
     }
@@ -195,7 +195,7 @@ public partial class VB6BuiltIns
     private static Vb6Value InStrB(IReadOnlyList<Vb6Value> a)
     {
         int start = 1, i = 0;
-        if (a.Count >= 3) { start = AsInt(a[0]); i = 1; }
+        if (a.Count >= 3) { start = AsIntArgument(a[0]); i = 1; }
         if (Supplied(a, 3)) AsInt(a[3]);
         if (a[i].IsNull || a[i + 1].IsNull) return Vb6Value.Null;
         if (start < 1) throw InvalidCall();
@@ -246,7 +246,7 @@ public partial class VB6BuiltIns
 
     // How many characters Space and String make: a negative count is 5, and so is 2147483647 (measured, #7874). The most a
     // .NET String holds is 0x3FFFFFDF.
-    private static int CountArg(Vb6Value v) => AsInt(v) is var n and >= 0 and <= 0x3FFFFFDF ? n : throw InvalidCall();
+    private static int CountArg(Vb6Value v) => AsIntArgument(v) is var n and >= 0 and <= 0x3FFFFFDF ? n : throw InvalidCall();
 
     private static string Left(string s, int n)
     {
@@ -282,12 +282,13 @@ public partial class VB6BuiltIns
         if (target.IsNull || replacement.IsNull) throw InvalidUseOfNull();
         string s = AsStr(target);
         string repl = AsStr(replacement);
-        int st = AsInt(start);
+        Func<Vb6Value, int> position = bytes ? AsInt : AsIntArgument;
+        int st = position(start);
         int units = bytes ? 2 : 1;
         if (st < 1 || st > s.Length * units) throw InvalidCall();
         int from = st - 1;
         int count = Math.Min(repl.Length * units, s.Length * units - from);
-        if (length is { } lv) count = Math.Min(count, AsInt(lv) is var asked and >= 0 ? asked : throw InvalidCall());   // measured, #7874
+        if (length is { } lv) count = Math.Min(count, position(lv) is var asked and >= 0 ? asked : throw InvalidCall());   // measured, #7874
         if (count <= 0) return new Vb6Value(s);
         var chars = s.ToCharArray();
         for (int i = 0; i < count; i++)
@@ -314,7 +315,7 @@ public partial class VB6BuiltIns
         // InStr([start,] string1, string2[, compare]). A leading numeric start is present only with 3+ args.
         int start = 1, i = 0;
         long compare = compareText ? 1 : 0;
-        if (a.Count >= 3) { start = AsInt(a[0]); i = 1; }
+        if (a.Count >= 3) { start = AsIntArgument(a[0]); i = 1; }
         if (Supplied(a, 3)) compare = CompareArgument(a[3]);
         if (a[i].IsNull || a[i + 1].IsNull) return Vb6Value.Null;
         if (start < 1) throw InvalidCall();
@@ -361,9 +362,9 @@ public partial class VB6BuiltIns
     {
         // InStrRev(string1, string2[, start[, compare]]) — start defaults to -1 (from the end).
         var text = Supplied(a, 3) ? IsTextCompare(CompareArgument(a[3]), databaseAsText: true) : compareText;
-        if (a[0].IsNull || a[1].IsNull) return Vb6Value.Null;
-        string s1 = AsStr(a[0]), s2 = AsStr(a[1]);
-        int start = Supplied(a, 2) ? AsInt(a[2]) : -1;
+        string s1 = AsStringArgument(a[0]), s2 = AsStringArgument(a[1]);
+        int start = Supplied(a, 2) ? AsIntArgument(a[2]) : -1;
+        if (start == 0) throw InvalidCall();
         // A start past the end is 0, even where the text is there to find (measured, #1567).
         if (start > s1.Length) return new Vb6Value(0L);
         int from = start < 0 ? s1.Length - 1 : start - 1;
@@ -379,9 +380,9 @@ public partial class VB6BuiltIns
     {
         // Replace(expression, find, replace[, start[, count[, compare]]]) — returns from `start` onward.
         var compare = Supplied(a, 5) ? IsTextCompare(CompareArgument(a[5]), databaseAsText: true) : compareText;
-        string s = AsStr(a[0]), find = AsStr(a[1]), repl = AsStr(a[2]);
-        int start = Supplied(a, 3) ? AsInt(a[3]) : 1;
-        int count = Supplied(a, 4) ? AsInt(a[4]) : -1;
+        string s = AsStringArgument(a[0]), find = AsStringArgument(a[1]), repl = AsStringArgument(a[2]);
+        int start = Supplied(a, 3) ? AsIntArgument(a[3]) : 1;
+        int count = Supplied(a, 4) ? AsIntArgument(a[4]) : -1;
         if (start < 1) throw InvalidCall();
         string sub = start <= s.Length ? s.Substring(start - 1) : "";
         if (find.Length == 0 || count == 0) return sub;
@@ -405,7 +406,7 @@ public partial class VB6BuiltIns
     private static char CharArg(Vb6Value v) =>
         v.Type == Vb6Value.ValueType.String
             ? (AsStr(v).Length > 0 ? AsStr(v)[0] : throw InvalidCall())
-            : (char)(AsInt(v) & 0xFF);      // String(2, 300) is ",," (measured, #7874)
+            : v.Type == Vb6Value.ValueType.EmptyVariant ? '\0' : (char)(AsInt(v) & 0xFF);      // String(2, 300) is ",," (measured, #7874)
 
     private static Encoding? ansiText;
 
@@ -485,6 +486,8 @@ public partial class VB6BuiltIns
         // CStr's, without the zero before the point: Str(0.5) is " .5" and Str(-0.5) is "-.5" (measured). The point
         // is always a period, which is documented rather than measured: the oracle's locale already uses one.
         double d = AsDouble(v);
+        if (v.Type == Vb6Value.ValueType.String || v.Type == Vb6Value.ValueType.EmptyVariant)
+            v = new Vb6Value(d);
         string s = v.Value is VbDate ? AsStr(v) : VbDisplay.ToText(v, CultureInfo.InvariantCulture);
         if (s.StartsWith("0.", StringComparison.Ordinal))
             s = s.Substring(1);

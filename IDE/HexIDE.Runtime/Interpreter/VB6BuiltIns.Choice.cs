@@ -56,7 +56,7 @@ public partial class VB6BuiltIns
         {
             if (a.Count == 0 || !Supplied(a, 0))
                 throw new VBCompileErrorException("Argument not optional");
-            var index = Math.Truncate(ToNum(a[0]));
+            var index = a[0].Type == Vb6Value.ValueType.EmptyVariant ? 0 : Math.Truncate(ToNum(a[0]));
             return index >= 1 && index <= a.Count - 1 ? a[(int)index].AsVariant() : Vb6Value.Null;
         };
         // Switch(expr1, value1[, expr2, value2, ...]) is the value after the first expression that holds, or Null where none

@@ -1637,7 +1637,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     && !env.TryGetVariableLocation(hinted, out _)
                     && !interpreter.TryResolveProcedure(hinted, currentModule, out _, out _)
                     && await EvaluateFunction(hinted, []) is { } bareResult)
-                    return DollarResult(bareResult, varOrProcCall);
+                    return DollarResult(hinted, bareResult, varOrProcCall);
                 // The program's own Function read bare, `F% + 1` for `Function F%()`: the character must be its return type
                 // (measured, #740).
                 if (!env.TryGetVariableLocation(hinted, out _)
@@ -2041,12 +2041,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// <summary>The library's functions that have a <c>$</c> form, every one measured to compile and answer a String.</summary>
     private static readonly HashSet<string> DollarForms = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Chr", "ChrB", "ChrW", "Command", "CurDir", "Dir", "Environ", "Error", "Format", "Hex", "Input", "InputB", "LCase", "Left", "LeftB", "LTrim", "Mid",
-        "MidB", "Oct", "Right", "RightB", "RTrim", "Space", "Str", "String", "Trim", "UCase",
+        "Chr", "ChrB", "ChrW", "Command", "CurDir", "Date", "Dir", "Environ", "Error", "Format", "Hex", "Input", "InputB", "LCase", "Left", "LeftB", "LTrim", "Mid",
+        "MidB", "Oct", "Right", "RightB", "RTrim", "Space", "Str", "String", "Time", "Trim", "UCase",
     };
 
     /// <summary>The <c>$</c> forms read with no parentheses, as a variable is: measured for each.</summary>
-    private static readonly HashSet<string> BareDollarForms = new(StringComparer.OrdinalIgnoreCase) { "Command", "CurDir", "Dir" };
+    private static readonly HashSet<string> BareDollarForms = new(StringComparer.OrdinalIgnoreCase) { "Command", "CurDir", "Date", "Dir", "Time" };
 
     /// <summary>Library functions on which VB6 refuses a <c>$</c> at compile time (measured).</summary>
     private static readonly HashSet<string> DollarRefused = new(StringComparer.OrdinalIgnoreCase)
@@ -2456,7 +2456,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             await beforeLast();
         var args = await EvaluateIntrinsicArgs(name, argsCtx);
         if (await EvaluateFunction(name, args) is { } builtInResult)
-            return dollar && DollarForms.Contains(name) ? DollarResult(builtInResult, procOrArrayCall) : builtInResult;
+            return dollar && DollarForms.Contains(name) ? DollarResult(name, builtInResult, procOrArrayCall) : builtInResult;
 
         throw interpreter.UnqualifiedProcedureNotFound(name);
     }
@@ -2468,6 +2468,19 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         result.IsNull
             ? throw new VBRunTimeException(ctx, VBStandardError.InvalidUseOfNull)
             : new Vb6Value(VbDisplay.ToText(result)).AsFixedType();
+
+    // The clock's String forms have their own fixed layouts (#8022).
+    private static Vb6Value DollarResult(string name, Vb6Value result, Antlr4.Runtime.ParserRuleContext ctx)
+    {
+        if (result.Value is VbDate date)
+        {
+            if (name.Equals("Date", StringComparison.OrdinalIgnoreCase))
+                return new Vb6Value(date.Instant.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture)).AsFixedType();
+            if (name.Equals("Time", StringComparison.OrdinalIgnoreCase))
+                return new Vb6Value(date.Instant.ToString("HH:mm:ss", CultureInfo.InvariantCulture)).AsFixedType();
+        }
+        return DollarResult(result, ctx);
+    }
 
     /// <summary>
     /// A field of an object, given an index: <c>Form1.Text1(0)</c>, a control array named through its form, picks its
@@ -2849,7 +2862,15 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     args.Count == 1 && args[0].Value is VbUdt)
                     throw new VBCompileErrorException("Only user-defined types defined in public object modules can be coerced to or from a variant or passed to late-bound functions");
                 if (await EvaluateFunction(memberName, args, libraryQualified: true) is { } fn)
+                {
+                    var segment = members[idx];
+                    var hint = segment.iCS_S_VariableOrProcedureCall()?.typeHint() ?? segment.iCS_S_ProcedureOrArrayCall()?.typeHint();
+                    // Qualified odd-byte results already reach the caller as raw bytes. Their $ view is unmeasured.
+                    if (library.Equals("VBA", StringComparison.OrdinalIgnoreCase) && hint?.GetText() == "$"
+                        && DollarForms.Contains(memberName) && !fn.IsOddByteString)
+                        fn = DollarResult(memberName, fn, segment);
                     return await ThenTheRest(fn);
+                }
                 if (args.Count == 0 && VB6InBoxLibraries.TryInLibrary(library, memberName, out var c))
                     return await ThenTheRest(c);
 
