@@ -96,3 +96,18 @@ a scalar one is its type's zero. `(discriminating: `IsMissing(p)`; rules out eve
 | `Set keep = p`, then the end of the Sub | not until `Set keep = Nothing` |
 | `Err.Raise 5` after the Set, trapped by the caller | as the Sub is left, before the caller's next statement |
 | `Set F = p` in a Function | not until the caller lets the result go |
+
+**It holds to its declared type.** `Baz` is another class of the project's. ByRef and ByVal, left out and given `Nothing`, all gave the same:
+
+| Parameter | `Set p = New Baz` | `For Each p In c`, over a 5 | Over a `Bar` |
+|---|---|---|---|
+| `As Bar`, a class of the project's | 13, and `p` stays Nothing | 424 in the first pass, then Nothing | runs, then Nothing |
+| `As Collection` | 13, and `p` stays Nothing | 424 in the first pass, then Nothing | 13 in the first pass, then Nothing |
+| `As Form`, `As TextBox` | 13, and `p` stays Nothing | – | – |
+| `As Object` | fine | 424 in the first pass, then Nothing | runs, then Nothing |
+| `As Variant` | fine | runs, then Empty | runs, then Empty |
+
+The loops ran with the argument left out, ByRef, under `On Error Resume Next`.
+
+**A library's Enum, or its name for a number, isn't an object type.** An omitted `Optional p As VbCompareMethod`, `VbMsgBoxResult`,
+`VBRUN.AlignConstants`, `OLE_COLOR` or `stdole.OLE_HANDLE` is the Long 0, and `IsMissing` of it is False.

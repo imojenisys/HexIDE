@@ -61,6 +61,17 @@ Run the same way, a few hours later.
 
 So a name that's assigned somewhere is a variable, declared or not.
 
+**In more places,** each with an index that counts its calls. It ran once in every row, before the error:
+
+| Variable | Read, Let and `Set` |
+|---|---|
+| `Dim c As Collection`, Nothing | 91 each |
+| `p As Variant`, or `p` with no type, ByRef, given the caller's `Dim n As Long`, `As Integer` or `As String` | 13 each |
+| A Public Variant in another module, named `Other.v(1)`, holding 5 or nothing yet | 13 each, and for `.Key` and `.Go` after it |
+| A Public `As Object`, `As Collection` or Variant holding Nothing, named the same way | 91 each, and for `.Key` and `.Go` after it |
+
+An error in the index itself comes first: `c(1 / 0)` on an unset Object or Collection is 11, read or stored.
+
 ### Not measured here
 
 - **A variable declared with a scalar type,** such as `As Long`. A local `Left As String` gives the compile error

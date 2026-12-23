@@ -2304,7 +2304,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         // Indexing a variable declared As Collection that holds Nothing is 91 (measured, #1471).
         if (named && maybeGroup.Type == Vb6Value.ValueType.Object && maybeGroup.Value is null
             && maybeGroup.DeclaredAs is { } declaredAs && IsCollectionType(declaredAs))
+        {
+            await EvaluateCallArgs(argsCtx, beforeLast);   // the index first (measured, #8052)
             throw new VBRunTimeException(procOrArrayCall, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
+        }
         if (named && maybeGroup.Value is ControlArrayGroup group)
         {
             if (dollar)

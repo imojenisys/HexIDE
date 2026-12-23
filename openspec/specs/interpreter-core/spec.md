@@ -584,9 +584,10 @@ SHALL keep the object itself. Measurements are recorded in
 
 ### Requirement: An index on a variable that holds no object
 
-A read or a write that gives arguments to a declared variable holding neither an array nor an object SHALL raise a run-time error that
+A read or a write that names a declared variable and gives it arguments, where it holds neither an array nor an object, SHALL raise a run-time error that
 `On Error` traps: 91 where it holds Nothing, and 13 where it holds any other value, Empty, Null and a missing argument included. The
 arguments, and the value a write stores, SHALL be evaluated first.
+A variable named through its module, as `Module1.v(1)`, doesn't follow this yet (#8206).
 The rule is measured in [an index on a variable that holds no object](../../../docs/vb6-fidelity-oracle/an-index-on-a-variable-that-holds-no-object.md).
 
 #### Scenario: A recordset that never opened
@@ -617,6 +618,10 @@ The rows are measured in [an omitted argument declared as an object type](../../
 - **GIVEN** `Sub Init(Optional ByVal Parent As Form)`, called as `Init`
 - **WHEN** it runs `Set mParent = Parent`
 - **THEN** no error is raised, and `mParent Is Nothing` is True
+
+#### Scenario: The parameter is set to an object of another class
+- **WHEN** a parameter declared As a class, a form or control type, or Collection is left out and then Set to an object of another class
+- **THEN** 13 is raised and it stays Nothing
 
 #### Scenario: The procedure makes its own
 - **WHEN** a procedure sets a parameter that was left out to a new object, and returns or raises an error

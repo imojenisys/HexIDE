@@ -48,6 +48,37 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value("0 True")]);
     }
 
+    // The parameter holds to its type, as a variable declared with it does.
+    [Theory]
+    [InlineData("Thing", "13 Nothing")]
+    [InlineData("Collection", "13 Nothing")]
+    [InlineData("VBA.Collection", "13 Nothing")]
+    [InlineData("Form", "13 Nothing")]
+    [InlineData("TextBox", "13 Nothing")]
+    [InlineData("Object", "0 Other")]
+    [InlineData("Variant", "0 Other")]
+    public async Task Setting_it_to_another_class_is_refused(string type, string expected)
+    {
+        foreach (var given in new[] { "", "Nothing" })
+            foreach (var passing in new[] { "", "ByVal " })
+                await Omitting($"Optional {passing}p As {type}", "Set q = New Other: Set p = q: r = TypeName(p)", given);
+        AssertDebugLog([.. Enumerable.Repeat(new Vb6Value(expected), 4)]);
+    }
+
+    // It's an object variable as a loop's too: an item that's no object is 424, and the loop leaves it Nothing.
+    [Theory]
+    [InlineData("Object", "424 in Nothing, then Nothing")]
+    [InlineData("Thing", "424 in Nothing, then Nothing")]
+    [InlineData("Collection", "424 in Nothing, then Nothing")]
+    [InlineData("Variant", "0 in Integer, then Empty")]
+    public async Task A_loop_over_a_number(string type, string expected)
+    {
+        await Omitting($"Optional p As {type}",
+            "Dim c As New Collection: c.Add 5: For Each p In c: r = Err.Number & \" in \" & TypeName(p): Next: "
+            + "r = r & \", then \" & TypeName(p): Err.Clear");
+        AssertDebugLog([new Vb6Value("0 " + expected)]);
+    }
+
     // What isn't an object type keeps what it had: a Variant is missing, and a scalar or an Enum is its zero.
     [Theory]
     [InlineData("Optional p", "0 Error True")]
@@ -61,14 +92,39 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
     }
 
     // A library's scalar name or Enum isn't an object. It's still missing here, where VB6 gives its zero (#7994).
+    // Referencing another library, whose names HexIDE can't read, doesn't make objects of the ones it can.
     [Theory]
-    [InlineData("OLE_COLOR")]
-    [InlineData("stdole.OLE_COLOR")]
-    [InlineData("VbCompareMethod")]
-    public async Task A_library_name_that_is_a_number_is_no_object(string type)
+    [InlineData("OLE_COLOR", false)]
+    [InlineData("OLE_COLOR", true)]
+    [InlineData("stdole.OLE_COLOR", false)]
+    [InlineData("stdole.OLE_COLOR", true)]
+    [InlineData("VbCompareMethod", false)]
+    [InlineData("VbCompareMethod", true)]
+    [InlineData("VbMsgBoxResult", false)]
+    [InlineData("VbMsgBoxResult", true)]
+    [InlineData("VBA.VbMsgBoxResult", false)]
+    [InlineData("VBA.VbMsgBoxResult", true)]
+    [InlineData("Colours", false)]
+    [InlineData("Colours", true)]
+    [InlineData("Pair", false)]
+    [InlineData("Pair", true)]
+    public async Task A_name_that_is_no_object_type_is_no_object(string type, bool otherLibrary)
     {
-        await Omitting($"Optional p As {type}", "r = IsObject(p)");
-        AssertDebugLog([new Vb6Value("0 False")]);
+        var vb = new BasicInterpreter(new MockStdLib(debug, written, dialogs, SettingsStore), context, rootEnv, $"""
+            Enum Colours
+                Red = 1
+            End Enum
+            Type Pair
+                A As Long
+            End Type
+            Sub P1(Optional p As {type})
+                Debug.Print IsObject(p)
+            End Sub
+            P1
+
+            """) { ReferencesOtherLibraries = otherLibrary };
+        await vb.Execute();
+        AssertDebugLog([new Vb6Value(false)]);
     }
 
     // What the procedure sets the parameter to is released as it returns, or as the next Set replaces it.
@@ -139,7 +195,7 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
             "terminate failed", "error 5", "returned given", "terminate given", "done");
     }
 
-    private Task Omitting(string parameter, string use) => RunClasses($"""
+    private Task Omitting(string parameter, string use, string given = "") => RunClasses($"""
         Enum Colours
             Red = 1
         End Enum
@@ -155,7 +211,7 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
             {use}
             Debug.Print Err.Number & " " & r
         End Sub
-        P1
+        P1 {given}
 
-        """, ("Thing", "Public Name As String\n"));
+        """, ("Thing", "Public Name As String\n"), ("Other", "Public Name As String\n"));
 }

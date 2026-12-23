@@ -1006,7 +1006,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         if (!string.Equals(currentEnv.ReturnName, name, StringComparison.OrdinalIgnoreCase)
             && currentEnv.TryGetVariableLocation(name, out var location)
-            && !(interpreter.ExecutionContext.State.DeclaredTypeOf(location) is { } declared && VbNumeric.IsDeclarableScalar(declared))
+            && (currentEnv.VariantParameters.Contains(name)   // which can share a caller's scalar slot
+                || !(interpreter.ExecutionContext.State.DeclaredTypeOf(location) is { } declared && VbNumeric.IsDeclarableScalar(declared)))
             && interpreter.ExecutionContext.TryGetVariable(currentEnv, name, out var held)
             && ExpressionExecutor.IndexError(held) is { } error)
             throw new VBRunTimeException(context, error);
@@ -1668,7 +1669,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // The loop reads its variable before it stores the first item, so one declared As New makes its object here and
         // releases it at that store, or when an empty loop leaves the variable Nothing (measured, #435).
         var (_, initial) = await interpreter.ReadVariable(currentEnv, varName);
-        var objectVariable = !state.IsVariant(location) && !currentEnv.VariantParameters.Contains(varName)
+        // A parameter declared As Object reads as a Variant does, and is still an object variable (measured, #8198).
+        var objectVariable = currentEnv.ObjectParameters.Contains(varName)
+            || !state.IsVariant(location) && !currentEnv.VariantParameters.Contains(varName)
             && (state.DeclaredClassOf(location) is not null || IsObjectReference(initial));
         return await ContinueForEachItem(context, varName, next, end, collection, objectVariable, atBody: false);
     }
@@ -6227,23 +6230,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         if (qualifier is null && interpreter.TryResolveEnum(typeName, currentModule, out _))
             return typeName;
-        // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
-        // where a module-qualified type name is illegal — the LIBRARY may qualify it:
-        // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
-        // which is why this asks for an enum specifically: `Dim x As Constants` is illegal in
-        // VB6 ("Automation type not supported"), and falls through to the throw below.
-        if (qualifier is null
-            ? VB6InBoxLibraries.TryEnumType(typeName, out var container)
-            : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out container))
-            return $"{container.Library}.{container.Name}";
-        // A referenced control library's enum is a type as well (#1082): `Dim s As ScrollingConstants`, and
-        // `As MSComctlLib.ScrollingConstants`. Without this the first was an object of a referenced library's
-        // type, Nothing, where VB6's is a Long.
-        foreach (var library in interpreter.BuiltIns.ControlLibraries)
-            if ((qualifier is null || library.Name.Equals(qualifier, StringComparison.OrdinalIgnoreCase))
-                && library.ContainerName(typeName) is { } name)
-                return $"{library.Name}.{name}";
-        return null;
+        return interpreter.LibraryEnumName(qualifier, typeName);
     }
 
     /// <summary>

@@ -652,6 +652,28 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return MayBeFromUnreadLibrary(qualifier);
     }
 
+    /// <summary>A library's Enum that a declaration may name, as <c>Library.Name</c>, or null.</summary>
+    internal string? LibraryEnumName(string? qualifier, string typeName)
+    {
+        // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
+        // where a module-qualified type name is illegal — the LIBRARY may qualify it:
+        // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
+        // which is why this asks for an enum specifically: `Dim x As Constants` is illegal in
+        // VB6 ("Automation type not supported"), and falls through to the caller's refusal.
+        if (qualifier is null
+            ? VB6InBoxLibraries.TryEnumType(typeName, out var container)
+            : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out container))
+            return $"{container.Library}.{container.Name}";
+        // A referenced control library's enum is a type as well (#1082): `Dim s As ScrollingConstants`, and
+        // `As MSComctlLib.ScrollingConstants`. Without this the first was an object of a referenced library's
+        // type, Nothing, where VB6's is a Long.
+        foreach (var library in BuiltIns.ControlLibraries)
+            if ((qualifier is null || library.Name.Equals(qualifier, StringComparison.OrdinalIgnoreCase))
+                && library.ContainerName(typeName) is { } name)
+                return $"{library.Name}.{name}";
+        return null;
+    }
+
     /// <summary>Instantiate a UDT resolved from a specific module's point of view — so `Module2.Point`
     /// gets Module2's Point rather than whichever one loaded last into the program-wide table.</summary>
     public VbUdt NewUdt(string typeName, string? qualifier, ModuleInfo? from)
@@ -3094,8 +3116,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         p.DeclaredType is { } dt && VbNumeric.IsDeclarableScalar(dt) ? dt : null;
 
     // Whether a parameter is an object variable: `As Object`, `As Collection`, or a class, form or control type. A name only an
-    // unread library could declare counts too, as it does for a Dim. An Enum or a scalar alias such as OLE_COLOR does not.
-    private bool DeclaresObject(ParamInfo p)
+    // unread library could declare counts too, as it does for a Dim. A Type, an Enum, or a scalar alias such as OLE_COLOR does not.
+    private bool DeclaresObject(ParamInfo p, ModuleInfo owner)
     {
         if (p.IsArray || p.DeclaredObject)
             return p.DeclaredObject;
@@ -3107,8 +3129,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (string.Equals(qualifier, ProjectName, StringComparison.OrdinalIgnoreCase))
             qualifier = null;
         return ProjectClassFor(name) is not null || ExpressionExecutor.IsCollectionType(text) || ControlClassFor(text) is not null
-            || IsObjectTypeWithoutClass(qualifier, name, out var scalar) && scalar is null;
+            || !TryResolveType(name, owner, qualifier, out _) && LibraryEnumName(qualifier, name) is null
+            && IsObjectTypeWithoutClass(qualifier, name, out var scalar) && scalar is null;
     }
+
+    // The class an object parameter's own slot holds to, as a Dim's does: an object of another is 13 (measured, #8198).
+    private string? DeclaredParameterClass(ParamInfo p, ModuleInfo owner) =>
+        p.TypeName is { } name && !ExpressionExecutor.IsCollectionType(name) ? DeclaredReceiverView(name)
+        : !p.DeclaredObject && DeclaresObject(p, owner) ? "Collection" : null;
 
     // The generic receiver's declaration decides member reads on parameters and Function results (#7539).
     private static string? GenericReceiverView(string? name) => name?.ToUpperInvariant() switch
@@ -3279,7 +3307,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         : CopyForStore(passed);
                     var parameterView = p.TypeName is { } parameterClassName ? DeclaredReceiverView(parameterClassName) : null;
                     ExecutionContext.AllocVariable(callee, p.Name, stored, DeclaredSlotType(p),
-                        declaredClass: parameterView);
+                        declaredClass: DeclaredParameterClass(p, owner));
                     MarkParameterSlot(p, callee);
                     // A copied ByRef argument uses its parameter's read type and the existing concrete-member dispatch (#186).
                     if (p.ByRef && parameterView is not (null or "Form" or "Control")
@@ -3308,13 +3336,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 var value = p.Default != null
                     ? await new ExpressionExecutor(this, callee, owner, new Stack<Vb6Value>()).EvaluateValue(p.Default.valueStmt())
                     : p.DeclaredType is { } declared && declared != Vb6Value.ValueType.EmptyVariant ? new Vb6Value(declared)
-                    : DeclaresObject(p) ? Vb6Value.Nothing
+                    : DeclaresObject(p, owner) ? Vb6Value.Nothing
                     : Vb6Value.Missing;
                 // A default converts into the parameter's type too (measured, #874: `Optional x As String = 5` is "5",
                 // `As Date = "1/2/2003"` that date, `As Boolean = 1` True, and `As Integer = 2.5` 2).
                 if (DeclaredSlotType(p) is { } declaredSlot)
                     value = VbNumeric.CoerceOnStore(value, declaredSlot, proc.Body as Antlr4.Runtime.ParserRuleContext);
-                ExecutionContext.AllocVariable(callee, p.Name, value, DeclaredSlotType(p));
+                ExecutionContext.AllocVariable(callee, p.Name, value, DeclaredSlotType(p),
+                    declaredClass: DeclaredParameterClass(p, owner));
                 if (!p.IsArray)
                     ExecutionContext.SetReceiverReadView(callee, p.Name, DeclaredReceiverView(p.TypeName));
                 MarkParameterSlot(p, callee);

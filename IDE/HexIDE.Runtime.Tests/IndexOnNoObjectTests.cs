@@ -26,6 +26,12 @@ public class IndexOnNoObjectTests : BaseVBTestFixture
         Function PV(p As Variant) As Variant
             PV = p(2)
         End Function
+        Sub Store(p As Variant)
+            p(Bump()) = 1
+        End Sub
+        Sub StoreObject(p)
+            Set p(Bump()) = Nothing
+        End Sub
         Function Omitted(Optional p As Variant) As Variant
             Omitted = p(2)
         End Function
@@ -107,6 +113,18 @@ public class IndexOnNoObjectTests : BaseVBTestFixture
     [InlineData("Dim q As Variant", "q(Bump()) = 5", 13, 1)]
     [InlineData("Dim q As Object", "q(2) = Bump()", 91, 1)]
     [InlineData("Dim q As Variant", "q(2) = Bump()", 13, 1)]
+    [InlineData("Dim q As Object", "Set q(Bump()) = New Collection", 91, 1)]
+    [InlineData("Dim q As Collection", "x = q(Bump())", 91, 1)]
+    [InlineData("Dim q As Collection", "q(Bump()) = 5", 91, 1)]
+    [InlineData("Dim q As Collection", "Set q(Bump()) = New Collection", 91, 1)]
+    [InlineData("Dim q As Object", "x = q(1 / Ran)", 11, 0)]
+    [InlineData("Dim q As Collection", "x = q(1 / Ran)", 11, 0)]
+    [InlineData("Dim q As Collection", "q(1 / Ran) = 5", 11, 0)]
+    // A ByRef Variant sharing a variable of the caller's that has a scalar type.
+    [InlineData("Dim n As Long", "x = PV(n)", 13, 0)]
+    [InlineData("Dim n As Long", "Store n", 13, 1)]
+    [InlineData("Dim n As String", "Store n", 13, 1)]
+    [InlineData("Dim n As Long", "StoreObject n", 13, 1)]
     // A local comes before a procedure or a built-in of its name.
     [InlineData("Dim Twice As Object", "x = Twice(2)", 91, 0)]
     [InlineData("Dim Twice As Variant", "x = Twice(2)", 13, 0)]
