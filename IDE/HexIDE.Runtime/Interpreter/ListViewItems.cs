@@ -108,6 +108,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
         owner.CheckSort();
         if (args.Count != 1)
             throw new NotImplementedException("ListItems argument count is unmeasured (#1085)");
+        owner.SortPendingItems();
         return new Vb6Value(Entries[Position(args[0])]);
     }
 
@@ -137,7 +138,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 if (!icon.IsMissing) item.Icon = icon;
                 if (!smallIcon.IsMissing) item.SmallIcon = smallIcon;
                 var first = Entries.Count == 0;
-                Entries.Insert(owner.Sorted ? Entries.Count : at, item);
+                Entries.Insert(at, item);
                 try { owner.ItemAdded(item); }
                 catch { Entries.Remove(item); throw; }
                 changes++;
