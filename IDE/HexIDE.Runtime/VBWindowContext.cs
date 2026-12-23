@@ -994,9 +994,15 @@ public class VBWindowContext : IModuleExecutionRoot
 
     internal Task DispatchInput(Func<Task> work) => Dispatch(work);
 
+    internal Action<NotImplementedException>? PreviewDrawingRefusal { get; set; }
+
     internal void ReportDrawingRefusal(NotImplementedException refusal)
     {
-        if (!Events.IsClosed)
+        if (Events.IsClosed)
+            return;
+        if (PreviewDrawingRefusal is { } report)
+            report(refusal);
+        else
             Report(() => Task.FromException(refusal)).ListenErrors();
     }
 

@@ -538,10 +538,11 @@ a tab without a picture SHALL retain its existing rendering.
 
 ### Requirement: SSTab loads saved tab bitmaps
 As measured in [#7566](https://github.com/hexide-io/HexIDE/issues/7566), a Style 0 SSTab SHALL bind each
-saved `TabPicture(n)` bitmap from its StdPicture companion record. The runtime and preview SHALL use
-their respective picture limits. A missing or empty record SHALL leave an empty picture, and a cut-short
-record SHALL be treated as missing for drawing. An undecodable bitmap in a complete record or a saved
-cursor SHALL retain its existing refusal until the tab picture is drawn.
+saved `TabPicture(n)` bitmap from its StdPicture companion record. The strip SHALL use the picture
+limit inherited from its host when it decodes a saved bitmap for drawing. A missing or empty record
+SHALL leave an empty picture, and a cut-short record SHALL be treated as missing for drawing. An
+undecodable bitmap in a complete record or a saved cursor SHALL carry its existing refusal on the
+picture object and report it only when drawn.
 
 #### Scenario: A saved picture appears beside its tab caption
 - **GIVEN** an SSTab with 16 × 16 and 24 × 24 saved tab bitmaps
@@ -551,6 +552,16 @@ cursor SHALL retain its existing refusal until the tab picture is drawn.
 - **AND** a tab with no saved picture reads as Type 0, with Handle, Width and Height of zero
 - **AND** clearing one picture with Nothing leaves the other tab's picture
 - **AND** saving without edits preserves the tab picture lines and companion bytes
+
+#### Scenario: Preview a saved tab picture
+- **WHEN** the designer, a hosted UserControl in the designer, or Preview Form draws the tab picture
+- **THEN** the decoder uses the preview limit
+- **AND** Preview Form reports a drawing refusal in its error dialog once per picture
+
+#### Scenario: Reassign a saved picture that cannot be drawn
+- **WHEN** a running program assigns the picture back to its own tab or copies it to another tab
+- **THEN** drawing the assigned picture reports the refusal
+- **AND** replacing it with a drawable picture or Nothing clears the refusal from that tab
 
 ### Requirement: SSTab previews its saved strip in the designer
 The designer SHALL apply the implemented saved strip properties and select the saved Tab, without

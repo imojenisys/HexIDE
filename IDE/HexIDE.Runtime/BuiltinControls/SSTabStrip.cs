@@ -15,6 +15,7 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
 {
     private readonly List<(int Tab, Border Header)> headers = [];
     private readonly Border page = new();
+    private bool refreshPending;
     private readonly Avalonia.Controls.Shapes.Rectangle focus = new()
     {
         StrokeThickness = 1,
@@ -53,6 +54,12 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
 
     internal void Refresh()
     {
+        refreshPending = true;
+        InvalidateMeasure();
+    }
+
+    private void RebuildHeaders()
+    {
         Children.Clear();
         headers.Clear();
         var face = VBColor.FromSystemColor(VbSystemColor.Btnface).ToBrush();
@@ -76,9 +83,10 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
                     ? VBColor.Black.ToBrush() : VBColor.FromSystemColor(VbSystemColor.Graytext).ToBrush(),
             };
             Control content = caption;
-            if (owner.PictureDrawRefusal(i) is { } refusal)
+            var picture = owner.TabPicture(i);
+            if (picture.SavedTabDrawRefusal is { } refusal)
                 content = new Panel { Children = { caption, new RefusedPicture(refusal) } };
-            else if (owner.TabPicture(i).Bitmap is { } bitmap)
+            else if (picture.Bitmap is { } bitmap)
             {
                 content = new StackPanel
                 {
@@ -109,11 +117,15 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
         focus.Stroke = VBColor.Black.ToBrush();
         RefreshFocus();
         Children.Add(focus);
-        InvalidateMeasure();
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
+        if (refreshPending)
+        {
+            refreshPending = false;
+            RebuildHeaders();
+        }
         foreach (var child in Children)
             child.Measure(Size.Infinity);
         return default;

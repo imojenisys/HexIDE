@@ -27,6 +27,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     internal bool FromCursor { get; init; }
     internal bool HasInvertingPixels { get; init; }
 
+    // A saved tab picture carries its decoding refusal even when assigned to another tab (#7566).
+    internal NotImplementedException? SavedTabDrawRefusal { get; init; }
+
     // The LoadPicture sources measured for PictureBox.Picture and Image.Picture (oracle PR #6578).
     // Oracle PR #7009 adds a single-frame GIF without transparent pixels.
     internal bool ControlPictureIdentityMeasured { get; private set; }

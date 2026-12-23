@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using HexIDE.Imaging;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Serialization;
 using static HexIDE.Runtime.Components.VBProperties;
@@ -195,13 +194,13 @@ internal sealed class SSTabSavedState(IReadOnlyDictionary<string, object> proper
         }
         // #7566 measured saved bitmaps in Style 0. Empty and broken records keep the tab's empty picture.
         if (tab.VbStyle == 0)
-            ApplyPictures(tab, instance, forDesigner ? PictureLimits.Preview : PictureLimits.Run);
+            ApplyPictures(tab, instance);
         // The designer shows the saved page; ControlEnabled's tab-zero quirk is runtime-only.
         if (forDesigner)
             tab.Tab = Number("Tab", 0);
     }
 
-    private static void ApplyPictures(VBSSTab tab, ComponentInstance instance, long limit)
+    private static void ApplyPictures(VBSSTab tab, ComponentInstance instance)
     {
         for (var index = 0; index < tab.Tabs; index++)
         {
@@ -218,17 +217,19 @@ internal sealed class SSTabSavedState(IReadOnlyDictionary<string, object> proper
             if (!file.StartsWith("BM"u8) && file is not [0, 0, 2, 0, ..])
                 continue;
 
-            PanelPicture picture;
-            try
-            {
-                picture = PanelPicture.FromRecord(record, limit);
-            }
-            catch (NotImplementedException refusal)
-            {
-                tab.RefuseSavedPictureAtDraw(index, refusal);
-                continue;
-            }
-            tab.TabPicture(index, picture);
+            tab.TabPicture(index, limit => DecodePicture(record, limit));
+        }
+    }
+
+    private static PanelPicture DecodePicture(byte[] record, long limit)
+    {
+        try
+        {
+            return PanelPicture.FromRecord(record, limit);
+        }
+        catch (NotImplementedException refusal)
+        {
+            return new PanelPicture([]) { EmptyHandleMeasured = true, SavedTabDrawRefusal = refusal };
         }
     }
 

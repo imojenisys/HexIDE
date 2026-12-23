@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -7,10 +8,13 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HexIDE.Imaging;
 using HexIDE.Integration.Tests;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 
@@ -204,6 +208,147 @@ public class SSTabSavedPictureTests : WindowTestFixture
     private sealed class Sink : IDeserializeErrorSink
     {
         public void LogError(string message) => throw new InvalidOperationException(message);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DesignerPicturesUseThePreviewLimit(bool inUserControl)
+    {
+        var source = Form(PictureLine);
+        if (inUserControl)
+            source = source.Replace("VB.Form Form1", "VB.UserControl Form1");
+        var project = new ProjectDefinition(VBProjectType.EXE, "Probe");
+        var definition = new FormDeserializer().Deserialize(project, source, new Sink(),
+            FrxDeserializer.Read(Record(BitmapFile(16)), source))!;
+        Control visual;
+        if (inUserControl)
+        {
+            var component = UserControlComponentClass.ForModule("Probe.Form1", definition,
+                new Dictionary<string, ComponentBaseClass>());
+            visual = component.InstantiateForDesigner(new ComponentInstance(component, "Control1"));
+        }
+        else
+        {
+            var tab = definition.Components.Single(c => c.BaseClass is SSTabComponentClass);
+            visual = SSTabComponentClass.Instance.InstantiateForDesigner(tab);
+        }
+
+        var window = new Window { Width = 400, Height = 300, Content = visual };
+        window.Show();
+        try
+        {
+            Capture(window);
+            var tab = visual.GetSelfAndVisualDescendants().OfType<VBSSTab>().Single();
+            tab.TabPicture(1).Limit.Should().Be(PictureLimits.Preview);
+            tab.TabPicture(1).Bitmap!.PixelSize.Width.Should().Be(16);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ARunningFormDrawsWithTheRunLimit()
+    {
+        var source = Form(PictureLine);
+        var project = new ProjectDefinition(VBProjectType.EXE, "Probe");
+        var form = new FormDeserializer().Deserialize(project, source, new Sink(),
+            FrxDeserializer.Read(Record(BitmapFile(16)), source))!;
+        project.AddForm(form);
+        using var cancellation = new CancellationTokenSource();
+        VBLoader.RunForm(form, cancellation.Token, out var window);
+        try
+        {
+            Capture(window);
+            var tab = window.GetVisualDescendants().OfType<VBSSTab>().Single();
+            tab.TabPicture(1).Limit.Should().Be(PictureLimits.Run);
+            tab.TabPicture(1).Bitmap!.PixelSize.Width.Should().Be(16);
+        }
+        finally { cancellation.Cancel(); }
+    }
+
+    [AvaloniaFact]
+    public async Task AnUndecodablePictureKeepsItsIdentityAndEmptyReadbackWhenAssigned()
+    {
+        var source = Form(PictureLine);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source,
+            FrxDeserializer.Read(Record("BM"u8.ToArray()), source));
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            Set picture = SSTab1.TabPicture(1)
+            Debug.Print SSTab1.TabPicture(1) Is SSTab1.TabPicture(1)
+            Set SSTab1.TabPicture(1) = SSTab1.TabPicture(1)
+            Set SSTab1.TabPicture(0) = SSTab1.TabPicture(1)
+            Debug.Print SSTab1.TabPicture(1) Is picture
+            Debug.Print SSTab1.TabPicture(0) Is picture
+            Debug.Print picture.Handle
+            Debug.Print picture.Type
+            Debug.Print picture.Width
+            Debug.Print picture.Height
+            """);
+        values.Select(v => v.Value).Should().Equal(true, true, true, 0L, (short)0, 0L, 0L);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1, null)]
+    [InlineData(0, null)]
+    [InlineData(0, "Nothing")]
+    [InlineData(0, "LoadPicture")]
+    public void ReassigningAnUndecodablePictureKeepsItsDrawingRefusal(int destination, string? replacement)
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = files.Write("replacement.bmp", BitmapFile(16));
+        var replace = replacement == "LoadPicture" ? $"LoadPicture(\"{path}\")" : replacement;
+        var source = Form(PictureLine) + "\n" + $$"""
+            Private Sub Form_Load()
+                SSTab1.TabVisible(1) = False
+                Set SSTab1.TabPicture({{destination}}) = SSTab1.TabPicture(1)
+                {{(replace is null ? "" : $"Set SSTab1.TabPicture({destination}) = {replace}")}}
+            End Sub
+
+            Private Sub Reveal()
+                SSTab1.TabVisible(1) = True
+            End Sub
+            """;
+        var project = new ProjectDefinition(VBProjectType.EXE, "Probe");
+        var form = new FormDeserializer().Deserialize(project, source, new Sink(),
+            FrxDeserializer.Read(Record("BM"u8.ToArray()), source))!;
+        project.AddForm(form);
+        using var cancellation = new CancellationTokenSource();
+        var faults = new System.Collections.Generic.List<Exception>();
+        void RecordFault(VBWindowContext context, Exception fault)
+        {
+            if (ReferenceEquals(context.FormDefinition, form))
+                faults.Add(fault);
+        }
+
+        VBWindowContext.Faulted += RecordFault;
+        try
+        {
+            VBLoader.RunForm(form, cancellation.Token, out var window);
+            faults.Should().BeEmpty("the assignment completes before drawing");
+            if (destination == 1)
+            {
+                Capture(window);
+                Dispatcher.UIThread.RunJobs();
+                faults.Should().BeEmpty("the tab is still hidden");
+                window.Context.ExecuteSub("Reveal");
+            }
+            Capture(window);
+            Dispatcher.UIThread.RunJobs();
+            if (replacement is null)
+                faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+                    .Which.Message.Should().EndWith("(#4882)");
+            else
+            {
+                faults.Should().BeEmpty();
+                var picture = window.GetVisualDescendants().OfType<VBSSTab>().Single().TabPicture(destination);
+                (picture.Bitmap?.PixelSize.Width ?? 0).Should().Be(replacement == "Nothing" ? 0 : 16);
+            }
+        }
+        finally
+        {
+            VBWindowContext.Faulted -= RecordFault;
+            cancellation.Cancel();
+        }
     }
 
     [AvaloniaTheory]

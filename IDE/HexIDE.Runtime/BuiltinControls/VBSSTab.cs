@@ -19,8 +19,8 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     private readonly List<bool> enabled = [true, true, true];
     private readonly List<bool> visible = [true, true, true];
 
-    private readonly List<(PanelPicture Picture, NotImplementedException? DrawRefusal)> pictures =
-        [(EmptyPicture(), null), (EmptyPicture(), null), (EmptyPicture(), null)];
+    private readonly List<Lazy<PanelPicture>> pictures =
+        [new(EmptyPicture()), new(EmptyPicture()), new(EmptyPicture())];
 
     private readonly SSTabStrip strip;
     static VBSSTab()
@@ -176,7 +176,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
                 captions.Add($"Tab {captions.Count}");
                 enabled.Add(true);
                 visible.Add(true);
-                pictures.Add((EmptyPicture(), null));
+                pictures.Add(new(EmptyPicture()));
             }
             if (captions.Count > value)
             {
@@ -281,19 +281,20 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     // #7566 and #3426 measured the empty handle, including after clearing a tab.
     internal static PanelPicture EmptyPicture() => new([]) { EmptyHandleMeasured = true };
 
-    internal PanelPicture TabPicture(int index) { CheckIndex(index); return pictures[index].Picture; }
+    internal PanelPicture TabPicture(int index) { CheckIndex(index); return pictures[index].Value; }
     internal void TabPicture(int index, PanelPicture value)
     {
         CheckIndex(index);
         value.RequireDrawable();
-        pictures[index] = (value, null);
+        pictures[index] = new(value);
         strip.Refresh();
     }
 
-    internal NotImplementedException? PictureDrawRefusal(int index) => pictures[index].DrawRefusal;
-    internal void RefuseSavedPictureAtDraw(int index, NotImplementedException refusal)
+    // Saved pictures decode once the strip needs their size or the program reads them. By then the tab has its host's limit.
+    internal void TabPicture(int index, Func<long, PanelPicture> decode)
     {
-        pictures[index] = (pictures[index].Picture, refusal);
+        CheckIndex(index);
+        pictures[index] = new(() => decode(VBProps.GetPictureLimit(this)));
         strip.Refresh();
     }
 
