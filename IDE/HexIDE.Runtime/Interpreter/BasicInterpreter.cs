@@ -648,6 +648,56 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return MayBeFromUnreadLibrary(qualifier);
     }
 
+    internal static bool TryResolveInBoxEnum(string? qualifier, string typeName, out VB6InBoxLibraries.Container container) =>
+        qualifier is null
+            ? VB6InBoxLibraries.TryEnumType(typeName, out container)
+            : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out container);
+
+    // #6864, oracle PR #7009: these names require OLE Automation in the measured variable declarations.
+    private static readonly HashSet<string> StdoleVariableTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "OLE_COLOR", "OLE_HANDLE", "StdFont", "StdPicture", "Picture", "Font", "IPictureDisp", "IFontDisp",
+    };
+
+    internal bool MissingStdoleType(string typeText)
+    {
+        const string prefix = "stdole.";
+        return !ReferencesStdole
+            && StdoleVariableTypes.Contains(typeText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? typeText[prefix.Length..] : typeText);
+    }
+
+    // Procedure signatures resolve the library scalar as Dim does (#7994).
+    private Vb6Value.ValueType? ResolveProcedureLibraryScalar(string typeText, ModuleInfo owner)
+    {
+        var (qualifier, typeName) = SplitTypeName(typeText);
+        if (TryResolveType(typeName, owner, qualifier, out _)
+            || qualifier is null && TryResolveEnum(typeName, owner, out _))
+            return null;
+        if (TryResolveInBoxEnum(qualifier, typeName, out _))
+            return Vb6Value.ValueType.Long;
+        if (ProjectClassFor(typeName) is not null || ControlClassFor(typeText) is not null
+            || !IsObjectTypeWithoutClass(qualifier, typeName, out var aliasScalar) || aliasScalar is null)
+            return null;
+        if (MissingStdoleType(typeText))
+            throw new VBCompileErrorException("User-defined type not defined: " + typeName);
+        return aliasScalar;
+    }
+
+    internal (string? Qualifier, string Name) SplitTypeName(string text)
+    {
+        var parts = text.Split('.');
+        if (parts.Length == 1) return (null, parts[0]);
+
+        // Drop a leading project name if that is what it is.
+        var i = 0;
+        if (parts.Length > 1 && string.Equals(parts[0], ProjectName, StringComparison.OrdinalIgnoreCase))
+            i = 1;
+
+        var name = parts[^1];
+        return i < parts.Length - 1 ? (parts[^2], name) : (null, name);
+    }
+
     /// <summary>Instantiate a UDT resolved from a specific module's point of view — so `Module2.Point`
     /// gets Module2's Point rather than whichever one loaded last into the program-wide table.</summary>
     public VbUdt NewUdt(string typeName, string? qualifier, ModuleInfo? from)
@@ -2609,7 +2659,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             await BindParameters(proc, args, callee, owner, ownedSlots, refSlots, fixedStringCopies);
             var returnsEnum = proc.IsFunction && proc.ReturnUdtTypeName is { } named && !named.Contains('.')
                 && !Types.ContainsKey(named) && TryResolveEnum(named, owner, out _);
-            var scalarEnumReturn = returnsEnum && !proc.ReturnType.IsArray;
+            var namedScalarReturn = !proc.IsFunction || proc.ReturnType.IsArray ? null
+                : returnsEnum ? Vb6Value.ValueType.Long
+                : proc.ReturnUdtTypeName is { } scalarName && !Types.ContainsKey(scalarName)
+                    ? ResolveProcedureLibraryScalar(scalarName, owner) : null;
+            var scalarReturn = namedScalarReturn
+                ?? (proc.ReturnUdtTypeName is null && VbNumeric.IsDeclarableScalar(proc.ReturnType) ? proc.ReturnType : null);
             // The return slot is typed as the declaration says, so a failed store is raised inside the Function,
             // where its own handler traps it (measured, #1444).
             var checkedArrayReturn = proc.CheckedArrayReturn;
@@ -2617,12 +2672,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 await EnsureTypeBounds(returnedDef);
             if (proc.IsFunction)
             {
-                var seed = SeedReturnValue(proc, scalarEnumReturn);
+                var seed = SeedReturnValue(proc, namedScalarReturn);
                 if (proc.ReturnType.IsArray && seed.Value is VBArray { ElementType: var element } && element == Vb6Value.ValueType.Object)
                     checkedArrayReturn = seed.Type;
-                ExecutionContext.AllocVariable(callee, proc.Name, seed,
-                    scalarEnumReturn ? Vb6Value.ValueType.Long
-                        : proc.ReturnUdtTypeName is null && VbNumeric.IsDeclarableScalar(proc.ReturnType) ? proc.ReturnType : null);
+                ExecutionContext.AllocVariable(callee, proc.Name, seed, scalarReturn);
                 if (!proc.ReturnType.IsArray)
                     ExecutionContext.SetReceiverReadView(callee, proc.Name, DeclaredReceiverView(proc.ReturnUdtTypeName));
                 hasReturnSlot = true;
@@ -2689,13 +2742,13 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 ret = ExecutionContext.TryGetVariable(callee, proc.Name, out var rv)
                     // Coerce the function's value to its declared return type (banker's round + range-check).
                     ? (proc.Body is { } body && VbNumeric.IsCoreNumeric(proc.ReturnType) ? VbNumeric.Narrow(rv, proc.ReturnType, body) : rv)
-                    : SeedReturnValue(proc, scalarEnumReturn);
+                    : SeedReturnValue(proc, namedScalarReturn);
             // A Function or Property Get declared as a scalar or an Enum returns a typed value, and an untyped, Variant or
             // Object one a Variant's (measured: #987, `F() * 7000` with `F` As Integer returning 5 is 6, and `FV() * 7000`
             // is 35000; #1005, `GetColor()` As an Enum is a typed Long, and `GetObj().P` As Object is late-bound). A class,
             // UDT, array or Collection return keeps its value; a project class return reads through its declared view (#4601).
             if (ret is { } returned)
-                ret = returnsEnum || proc.ReturnUdtTypeName is null && VbNumeric.IsDeclarableScalar(proc.ReturnType)
+                ret = returnsEnum || scalarReturn is not null
                     ? returned.AsFixedType()
                     : proc.ReturnUdtTypeName is { } className && ProjectClassFor(className) is { } declaredClass
                         ? returned.ViewedAs(declaredClass.Name)
@@ -2804,8 +2857,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// raising 424. Other named objects and scalar aliases start as Dim does (#4622); everything else uses
     /// the primitive default. (An Enum/class return name isn't in
     /// <c>Types</c>, so each must be checked before the fallback.)</summary>
-    private Vb6Value SeedReturnValue(ProcedureInfo proc, bool scalarEnumReturn)
-        => scalarEnumReturn ? new Vb6Value(0L)
+    private Vb6Value SeedReturnValue(ProcedureInfo proc, Vb6Value.ValueType? namedScalarReturn)
+        => namedScalarReturn is { } scalar ? new Vb6Value(scalar)
             : proc.ReturnUdtTypeName is { } rn
             ? (Types.ContainsKey(rn) ? Vb6Value.NewUdt(NewUdt(rn))
                 : Enums.ContainsKey(rn) ? new Vb6Value(0L)
@@ -3140,6 +3193,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             if (p is { DeclaredType: null, IsArray: false, TypeName: { } typeName } && !typeName.Contains('.')
                 && TryResolveEnum(typeName, owner, out _))
                 p = p with { DeclaredType = Vb6Value.ValueType.Long };
+            // Preserve the ByRef alias rules for variables of another type (#7994).
+            var byRefType = p.DeclaredType;
+            if (p is { DeclaredType: null, IsArray: false, TypeName: { } libraryType }
+                && ResolveProcedureLibraryScalar(libraryType, owner) is { } libraryScalar)
+                p = p with { DeclaredType = libraryScalar };
             callee.Parameters.Add(p.Name);
             if (!p.ByRef)
                 callee.ByValParameters.Add(p.Name);
@@ -3215,14 +3273,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 // the caller's; #1001 for a scalar, so `v = 5` reaches a caller's Variant, and a caller's `Integer`, which
                 // the store converts into and which stays an Integer). It got a copy of a scalar, so the caller kept 1.
                 bool aliasable = p.ByRef && arg.Location is not null
-                    && (p.DeclaredType is null || p.DeclaredType == Vb6Value.ValueType.EmptyVariant
-                        || p.DeclaredType == arg.Value.Type);
+                    && (byRefType is null || byRefType == Vb6Value.ValueType.EmptyVariant
+                        || byRefType == arg.Value.Type);
                 // A UDT field (#1451) or an array element (#1455) is shared the same way, by a slot that reads and writes it
                 // for the whole call: given to a ByRef parameter of its type, or an untyped or Variant one. One of another type
                 // is VB6's compile error "ByRef argument type mismatch" (measured), and is copied here, as a variable is.
                 bool refAliasable = !aliasable && p.ByRef && arg.Ref is { } target
-                    && (p.DeclaredType is null || p.DeclaredType == Vb6Value.ValueType.EmptyVariant
-                        || p.DeclaredType == target.DeclaredType);
+                    && (byRefType is null || byRefType == Vb6Value.ValueType.EmptyVariant
+                        || byRefType == target.DeclaredType);
                 if (aliasable)
                     callee.DefineVariable(p.Name, arg.Location!.Value);            // ByRef: share the caller's slot
                                                                                    // (NOT counted — the caller's slot already holds the ref)
