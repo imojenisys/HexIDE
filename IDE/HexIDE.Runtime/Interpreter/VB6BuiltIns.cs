@@ -95,7 +95,9 @@ public partial class VB6BuiltIns
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
-            if (ReadsArgumentValue(name, i)
+            if (i == 0 && string.Equals(name, "Shell", StringComparison.OrdinalIgnoreCase))
+                arg = await ReadShellPathName(arg);
+            else if (ReadsArgumentValue(name, i)
                 && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
                 && ResolveDefaultForUse is { } resolve)
                 arg = await resolve(arg, name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"

@@ -4,12 +4,35 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Avalonia.Controls;
 using HexIDE.IDE;
+using HexIDE.Runtime.AvaloniaInterop;
 
 namespace HexIDE.Runtime.Interpreter;
 
 public partial class VB6BuiltIns
 {
+    // vb6.exe SP6, native and p-code: docs/vb6-fidelity-oracle/shell.md (#7829, oracle PR #7811).
+    private async ValueTask<Vb6Value> ReadShellPathName(Vb6Value value)
+    {
+        const int maxDefaultReads = 8;
+        for (var reads = 0; value.Value is VbObject
+             { ClassDef.Kind: not InterpreterModuleKind.Form, ClassDef.PrePass.DefaultMember: not null }; reads++)
+        {
+            if (reads == maxDefaultReads)
+                throw new NotImplementedException("Shell: the PathName default member chain exceeds the read limit (#7829)");
+            if (ResolveDefaultForUse is not { } resolve)
+                return value;
+            value = await resolve(value, "Shell");
+        }
+
+        return value.Value is VbObject
+            { ClassDef.Kind: not InterpreterModuleKind.Form, ClassDef.PrePass.DeclaresDefaultMember: false }
+            or VbApp or VbErr or ControlFont
+            ? ObjectAsValue.Scalar(value, null) : value;
+    }
+
     private static Vb6Value Shell(IReadOnlyList<Vb6Value> args)
     {
         if (args[0].IsNull)
@@ -21,9 +44,11 @@ public partial class VB6BuiltIns
         {
             if (args[0].Value is null)
                 throw new VBRunTimeException(VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
-            if (args[0].Value is VbCollection)
+            if (args[0].Value is VbCollection or VbObject { ClassDef.Kind: InterpreterModuleKind.Form } or IRuntimeFormView)
                 throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
-            throw new NotImplementedException("Shell: this object's PathName default member has not been measured (#4406)");
+            if (args[0].Type == Vb6Value.ValueType.Control || args[0].Value is Control)
+                throw new NotImplementedException("Shell: a control's PathName default member is not implemented (#790)");
+            throw new NotImplementedException("Shell: this object's PathName default member has not been measured (#7829)");
         }
         if (args[0].Type == Vb6Value.ValueType.UserDefinedType || args[0].Value is VbUdt
             || args[0].Type == Vb6Value.ValueType.Missing
@@ -31,8 +56,10 @@ public partial class VB6BuiltIns
             || args[0].Type == Vb6Value.ValueType.Color
             || args[0].Type == Vb6Value.ValueType.File
             || args[0].Type == Vb6Value.ValueType.Nothing)
-            throw new NotImplementedException("Shell: this PathName conversion has not been measured (#4406)");
-        var command = AsStr(args[0]).TrimStart(' ', '\t');
+            throw new NotImplementedException("Shell: this PathName conversion has not been measured (#7829)");
+        var originalCommand = AsStr(args[0]).TrimStart(' ');
+        var nul = originalCommand.IndexOf('\0');
+        var command = nul < 0 ? originalCommand : originalCommand[..nul];
         var style = Supplied(args, 1)
             ? Convert.ToInt32(NarrowNum(args[1], Vb6Value.ValueType.Integer).Value) : 2;
         if (style is < 0 or > 9 || command.Length == 0)
@@ -40,7 +67,7 @@ public partial class VB6BuiltIns
 
         var end = command[0] == '"' ? command.IndexOf('"', 1) : command.IndexOfAny([' ', '\t']);
         var program = end < 0 ? command : command[0] == '"' ? command[1..end] : command[..end];
-        if (Directory.Exists(command) || Directory.Exists(program))
+        if (program.Length == 0 || Directory.Exists(command) || Directory.Exists(program))
             throw InvalidCall();
 
         if (OperatingSystem.IsWindows())
@@ -57,17 +84,10 @@ public partial class VB6BuiltIns
             var buffer = (launchCommand + '\0').ToCharArray();
             if (!ShellCreateProcess(null, buffer, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null,
                     ref startup, out var process))
-            {
-                var error = Marshal.GetLastPInvokeError();
-                if (error is 2 or 3)
-                    throw new VBRunTimeException(VBStandardError.FileNotFound);
-                if (error is 5 or 193 or 216)
-                    throw InvalidCall();
-                throw new NotImplementedException($"Shell: process launch error {error} has not been measured (#4406)");
-            }
+                throw new VBRunTimeException(ShellWindowsLaunchError(Marshal.GetLastPInvokeError()));
             ShellCloseHandle(process.Thread);
             ShellCloseHandle(process.Process);
-            ShellLaunches.Record((int)process.ProcessId, command, style);
+            ShellLaunches.Record((int)process.ProcessId, originalCommand, style);
             return new Vb6Value((double)process.ProcessId);
         }
 
@@ -78,7 +98,7 @@ public partial class VB6BuiltIns
             {
                 UseShellExecute = false
             });
-            ShellLaunches.Record(process!.Id, command, style);
+            ShellLaunches.Record(process!.Id, originalCommand, style);
             return new Vb6Value((double)process.Id);
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 2 && !ShellProgramExists(program))
@@ -91,9 +111,16 @@ public partial class VB6BuiltIns
         }
         catch (Win32Exception e)
         {
-            throw new NotImplementedException($"Shell: process launch error {e.NativeErrorCode} has not been measured (#4406)");
+            throw new NotImplementedException($"Shell: process launch error {e.NativeErrorCode} has not been measured (#7829)");
         }
     }
+
+    internal static VBStandardError ShellWindowsLaunchError(int error) => error switch
+    {
+        2 or 3 => VBStandardError.FileNotFound,
+        5 or 87 or 193 or 206 or 216 or 740 => VBStandardError.InvalidProcedureCall,
+        _ => throw new NotImplementedException($"Shell: process launch error {error} has not been measured (#7829)")
+    };
 
     private static bool ShellProgramExists(string program)
     {

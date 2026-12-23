@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading.Tasks;
 using HexIDE.IDE;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
@@ -126,6 +127,12 @@ public class ShellTests : BaseVBTestFixture
     [InlineData("New Collection", 450)]
     public async Task MeasuredPathConversion(string expression, int error)
     {
+        await WithEmptySearchPath(() => Run($"On Error Resume Next\nShell {expression}, 1\nDebug.Print Err.Number"));
+        AssertDebugLog([new Vb6Value((long)error)]);
+    }
+
+    private static async Task WithEmptySearchPath(Func<Task> run)
+    {
         // A converted name is looked up like any other, so the 53 rows hold only where nothing of that name can be found.
         // Git for Windows puts usr\bin, with its true.exe, on PATH, and Windows matches "True" to it whatever the case:
         // Shell True then ran it and gave 0 on the Windows runner. Search an empty folder instead, PATH and current
@@ -138,7 +145,7 @@ public class ShellTests : BaseVBTestFixture
         {
             Environment.SetEnvironmentVariable("PATH", empty);
             Environment.CurrentDirectory = empty;
-            await Run($"On Error Resume Next\nShell {expression}, 1\nDebug.Print Err.Number");
+            await run();
         }
         finally
         {
@@ -146,15 +153,210 @@ public class ShellTests : BaseVBTestFixture
             Environment.SetEnvironmentVariable("PATH", originalPath);
             Directory.Delete(empty, recursive: true);
         }
-        AssertDebugLog([new Vb6Value((long)error)]);
+    }
+
+    // vb6.exe SP6, native and p-code: docs/vb6-fidelity-oracle/shell.md (oracle PR #7811, issue #7829).
+    [Fact]
+    public async Task ClassDefaultCanNameAMissingProgram()
+    {
+        await WithEmptySearchPath(() => RunClasses("Dim o As New Widget\nOn Error Resume Next\nShell o, 0\nDebug.Print Err.Number",
+            ("Widget", "Public Property Get Value() As String\nAttribute Value.VB_UserMemId = 0\nValue = \"missing.exe\"\nEnd Property")));
+        AssertDebugLog([new Vb6Value(53L)]);
+    }
+
+    [Theory]
+    [InlineData("Object", "String")]
+    [InlineData("Object", "Variant")]
+    [InlineData("Variant", "String")]
+    [InlineData("Variant", "Variant")]
+    public async Task ClassDefaultSuppliesCommandOnce(string objectType, string resultType)
+    {
+        await RunClasses($"""
+            Dim o As {objectType}
+            Set o = New Widget
+            Debug.Print Shell(o, 0)
+            Debug.Print o.Calls
+            """,
+            ("Widget", $"""
+                Public Calls As Long
+                Public Property Get Value() As {resultType}
+                Attribute Value.VB_UserMemId = 0
+                    Calls = Calls + 1
+                    Value = {Literal(Command)}
+                End Property
+                """));
+        await AssertMeasuredLaunch(new Vb6Value(1L));
     }
 
     [Fact]
-    public async Task OtherLiveObjectsRemainUnmeasured()
+    public async Task ObjectReturningDefaultSuppliesCommand()
     {
-        Func<Task> run = () => RunClasses("Dim o As New Widget\nShell o",
-            ("Widget", "Public Property Get Value() As String\nAttribute Value.VB_UserMemId = 0\nValue = \"missing.exe\"\nEnd Property"));
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*PathName default member*#4406*");
+        await RunClasses("""
+            Dim o As Object
+            Set o = New Wrapper
+            Debug.Print Shell(o, 0)
+            """,
+            ("Wrapper", """
+                Public Property Get Value() As Object
+                Attribute Value.VB_UserMemId = 0
+                    Set Value = New Widget
+                End Property
+                """),
+            ("Widget", $"""
+                Public Property Get Value() As String
+                Attribute Value.VB_UserMemId = 0
+                    Value = {Literal(Command)}
+                End Property
+                """));
+        await AssertMeasuredLaunch();
+    }
+
+    [Fact]
+    public async Task CyclicDefaultMemberChainRefuses()
+    {
+        // The getter stops the test program if the interpreter's read limit is removed.
+        Func<Task> run = () => RunClasses("Dim o As New Widget\nShell o, 0",
+            ("Widget", """
+                Private ReadCount As Long
+                Public Property Get Value() As Object
+                Attribute Value.VB_UserMemId = 0
+                    ReadCount = ReadCount + 1
+                    If ReadCount = 20 Then Err.Raise 1234
+                    Set Value = Me
+                End Property
+                """));
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*default member chain*#7829*");
+    }
+
+    [Theory]
+    [InlineData("", "Value = 5", 53L)]
+    [InlineData("", "Value = Null", 94L)]
+    [InlineData("", "Value = Empty", 5L)]
+    [InlineData("ByVal index As Long", "Value = index", 449L)]
+    [InlineData("", "Err.Raise 1234", 1234L)]
+    public async Task MeasuredClassDefaultErrors(string parameters, string body, long error)
+    {
+        await WithEmptySearchPath(() => RunClasses("""
+            Dim o As Object
+            Set o = New Widget
+            On Error Resume Next
+            Shell o, 0
+            Debug.Print Err.Number
+            """,
+            ("Widget", $"""
+                Public Property Get Value({parameters}) As Variant
+                Attribute Value.VB_UserMemId = 0
+                    {body}
+                End Property
+                """)));
+        AssertDebugLog([new Vb6Value(error)]);
+    }
+
+    [Fact]
+    public async Task ClassWithoutDefaultIs438()
+    {
+        await RunClasses("Dim o As New Widget\nOn Error Resume Next\nShell o, 0\nDebug.Print Err.Number",
+            ("Widget", "Public OtherValue As Long"));
+        AssertDebugLog([new Vb6Value(438L)]);
+    }
+
+    [Theory]
+    [InlineData("App", 438L)]
+    [InlineData("Err", 53L)]
+    [InlineData("New StdFont", 53L)]
+    public async Task MeasuredInBoxObject(string expression, long error)
+    {
+        await WithEmptySearchPath(() => Run($"On Error Resume Next\nShell {expression}, 0\nDebug.Print Err.Number"));
+        AssertDebugLog([new Vb6Value(error)]);
+    }
+
+    [Fact]
+    public async Task FormIs450()
+    {
+        const string code = "On Error Resume Next\nShell Me, 0\nDebug.Print Err.Number";
+        var vb = new BasicInterpreter(new MockStdLib(debug), context, rootEnv, code,
+            primaryKind: InterpreterModuleKind.Form);
+        context.AllocVariable(rootEnv, "Me", Vb6Value.NewObject(vb.NewFormInstance(vb.PrimaryModule)));
+        await vb.Execute();
+        AssertDebugLog([new Vb6Value(450L)]);
+    }
+
+    [Fact]
+    public async Task ControlRefusesWithoutStartingAProcess()
+    {
+        context.AllocVariable(rootEnv, "Text1", new Vb6Value(new VBTextBox { Text = Command }));
+        var before = ShellLaunches.All;
+        Func<Task> run = () => Run("Shell Text1, 0");
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#790*");
+        ShellLaunches.All.Should().Equal(before);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptyProgramNameIs5(bool leadingTab)
+    {
+        var before = ShellLaunches.All;
+        var expression = leadingTab ? $"Chr(9) & {Literal(Command)}" : Literal("\"\"");
+        await Run($"On Error Resume Next\nShell {expression}, 0\nDebug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(5L)]);
+        ShellLaunches.All.Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task NulEndsCommand()
+    {
+        await Run($"Debug.Print Shell({Literal(Command)} & Chr(0) & \"ignored\", 0)");
+        await AssertMeasuredLaunch();
+        ShellLaunches.All.Last().Command.Should().Be(Command + "\0ignored");
+    }
+
+    [Fact]
+    public async Task CommandWith32000ArgumentCharactersStarts()
+    {
+        await Run($"Debug.Print Shell({Literal(Command)} & \" \" & String$(32000, \"x\"), 0)");
+        await AssertMeasuredLaunch();
+    }
+
+    [WindowsOnlyFact]
+    public async Task CommandWith40000ArgumentCharactersIs5()
+    {
+        await Run($"On Error Resume Next\nShell {Literal(Command)} & \" \" & String$(40000, \"x\"), 0\nDebug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(5L)]);
+    }
+
+    [Theory]
+    [InlineData(2, 53)]
+    [InlineData(3, 53)]
+    [InlineData(5, 5)]
+    [InlineData(87, 5)]
+    [InlineData(193, 5)]
+    [InlineData(206, 5)]
+    [InlineData(216, 5)]
+    [InlineData(740, 5)]
+    public void MeasuredWindowsLaunchError(int nativeError, int error) =>
+        VB6BuiltIns.ShellWindowsLaunchError(nativeError).ErrNo.Should().Be(error);
+
+    [Fact]
+    public void UnmeasuredWindowsLaunchErrorRefuses()
+    {
+        var map = () => VB6BuiltIns.ShellWindowsLaunchError(123);
+        map.Should().Throw<NotImplementedException>().WithMessage("*process launch error 123*#7829*");
+    }
+
+    private async Task AssertMeasuredLaunch(params Vb6Value[] afterId)
+    {
+        var launch = ShellLaunches.All.Last();
+        try
+        {
+            launch.ProcessId.Should().BeGreaterThan(0);
+            launch.WindowStyle.Should().Be(0);
+            AssertDebugLog([new Vb6Value((double)launch.ProcessId), .. afterId]);
+        }
+        finally
+        {
+            await WaitForHelper(launch.ProcessId);
+        }
     }
 
     [UnixOnlyFact]
@@ -303,7 +505,7 @@ public class ShellTests : BaseVBTestFixture
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             Func<Task> run = () => Run($"Shell {Literal(path)}, 1");
-            await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*process launch error 2*#4406*");
+            await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*process launch error 2*#7829*");
         }
         finally
         {
