@@ -3435,6 +3435,33 @@ These outcomes are measured on vb6.exe SP6, native and p-code ([#2623](https://g
 - **WHEN** `v` holds Null and `Mid$(v, 1, 1) = "9"` runs
 - **THEN** error 94 is raised and `v` remains Null
 
+### Requirement: Run-time controls share one TabIndex order
+
+A form SHALL include each control with a TabIndex in one order across its containers and control arrays. This
+includes Toolbar, TreeView, ListView, TabStrip, ProgressBar, StatusBar, Slider, UpDown, FlatScrollBar, RichTextBox,
+MaskEdBox, MSFlexGrid, MonthView, DTPicker, Animation, SSTab and OLE. ImageList and CommonDialog have no place
+in that order. A placed UserControl's extender SHALL determine its own participation. ImageCombo's internal
+control model SHALL accept TabIndex while the ImageCombo collection model's F5 refusal applies.
+
+Code SHALL read the saved TabIndex and be able to move a control using its TabIndex, including through an Object
+reference. Assigning a different place SHALL move intervening controls one place, and a place past the end SHALL
+move the control last. Tab navigation, access keys and initial focus SHALL keep their existing eligibility rules.
+See the [VB6 SP6 measurements and saved-control evidence](https://github.com/hexide-io/HexIDE/issues/7880) and
+[TabIndex and TabStop at run time](../../../docs/vb6-fidelity-oracle/tabindex-and-tabstop-at-run-time.md).
+
+#### Scenario: A Toolbar and TreeView occupy saved places
+- **GIVEN** TreeView, Text1, Toolbar, Text2, Text3(0) and Command1 have saved indices 0 through 5
+- **WHEN** Text2 assigns its existing index to itself
+- **THEN** all six indices retain their saved values
+- **WHEN** Text2 is moved to 1
+- **THEN** Text1 and Toolbar move to 2 and 3
+
+#### Scenario: A loaded TextBox takes the final place
+- **WHEN** code loads a new TextBox array element on the measured form
+- **THEN** it takes the next index after all controls with a TabIndex
+- **WHEN** code moves another control past it and unloads the element
+- **THEN** the control after it takes the vacated index
+
 ### Requirement: A shown form focuses its first eligible tab stop
 
 On showing a startup form or a form through `Show vbModal` from Sub Main, the runtime SHALL focus

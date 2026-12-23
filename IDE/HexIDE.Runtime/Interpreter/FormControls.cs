@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Input;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 
 namespace HexIDE.Runtime.Interpreter;
@@ -61,8 +61,11 @@ public sealed class FormControls : ICSharpAsyncProxy
     /// <summary>An element unloaded at run time, which goes out.</summary>
     internal void Unloaded(Control control)
     {
-        controls.Remove(control);
-        Owners.Remove(control);
+        if (controls.Remove(control))
+        {
+            Owners.Remove(control);
+            TabOrder.CloseGap(control, this);
+        }
     }
 
     /// <summary>The default member, <c>Controls(i)</c>, <c>Controls("Name")</c> and <c>Controls!Name</c>: Item.</summary>
@@ -202,9 +205,8 @@ public sealed class FormControls : ICSharpAsyncProxy
         if (container is not null)
             containers[control] = container;
         // Last in the tab order, one past the highest on the form (measured), where its class has a TabIndex.
-        if (componentClass.Properties.Contains(VBProperties.TabIndexProperty))
-            KeyboardNavigation.SetTabIndex(control,
-                controls.Where(HasTabIndex).Select(KeyboardNavigation.GetTabIndex).DefaultIfEmpty(-1).Max() + 1);
+        if (TabOrder.HasTabIndex(control))
+            TabOrder.Append(control, this);
         controls.Add(control);
         return new Vb6Value(control);
     }
@@ -245,9 +247,6 @@ public sealed class FormControls : ICSharpAsyncProxy
         throw new NotImplementedException($"Controls.Add into a {value.Type} is not implemented (#1556)");
     }
 
-    // Whether a control has a place in the tab order: an Image, Shape, Line, Timer, menu or CommonDialog has none.
-    private static bool HasTabIndex(Control control) => control is not (VBImage or VBShape or VBLine or VBTimer or VBMenu or VBCommonDialog);
-
     /// <summary>
     /// <c>Controls.Remove(Index)</c> (#1556): a control added with Add, by its name in any case, the control itself, or its
     /// position, as <c>Controls(i)</c> reads one. A design-time control is 729, a name not there 730, <c>""</c> 728, and a
@@ -268,11 +267,7 @@ public sealed class FormControls : ICSharpAsyncProxy
             controls.Remove(gone);
             containers.Remove(gone);
             VBProps.SetRemoved(gone, true);
-            if (!HasTabIndex(gone))
-                continue;
-            var tab = KeyboardNavigation.GetTabIndex(gone);
-            foreach (var other in controls.Where(c => HasTabIndex(c) && KeyboardNavigation.GetTabIndex(c) > tab))
-                KeyboardNavigation.SetTabIndex(other, KeyboardNavigation.GetTabIndex(other) - 1);
+            TabOrder.CloseGap(gone, this);
         }
         return null;
     }
