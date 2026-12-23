@@ -20,6 +20,27 @@ public class InBoxTabOrderTests
     private const string TabStrip = "MSComctlLib.TabStrip";
     private const string FormHeader = "VERSION 5.00\nBegin VB.Form Form1\nClientWidth = 6000\nClientHeight = 4800\n";
     private const string FormFooter = "End\nAttribute VB_Name = \"Form1\"\n";
+    private const string PlacedArrayIndices =
+        "Lbl(0).TabIndex & \" \" & Cmd(0).TabIndex & \" \" & Fra(0).TabIndex & \" \" & " +
+        "Chk(0).TabIndex & \" \" & Lst(0).TabIndex & \" \" & Tvw(0).TabIndex & \" \" & Text1.TabIndex";
+    private const string LoadArrays = """
+        Load Lbl(1)
+        Load Cmd(1)
+        Load Fra(1)
+        Load Chk(1)
+        Load Lst(1)
+        Load Tvw(1)
+        """;
+
+    private static string ArrayForm() => FormHeader
+        + Block("VB.Label", "Lbl", 0, "Index = 0")
+        + Block("VB.CommandButton", "Cmd", 1, "Index = 0")
+        + Block("VB.Frame", "Fra", 2, "Index = 0")
+        + Block("VB.CheckBox", "Chk", 3, "Index = 0")
+        + Block("VB.ListBox", "Lst", 4, "Index = 0")
+        + Block(TreeView, "Tvw", 5, "Index = 0")
+        + Block("VB.TextBox", "Text1", 6)
+        + FormFooter;
 
     private static string Block(string type, string name, int tab, string extra = "") =>
         UserControlKeyTests.Block(type, name, tab, extra: type == TabStrip
@@ -113,6 +134,8 @@ public class InBoxTabOrderTests
     [InlineData("VB.OLE")]
     public async Task Saved_TabIndex_is_readable_and_moves_through_an_Object_reference(string type)
     {
+        // The minimal blocks omit the saved MaskEdBox PromptChar (#1098) and DTPicker Format (#1094)
+        // that still prevent the corpus forms from loading.
         var source = FormHeader + Block("VB.TextBox", "Text1", 0) + Block(type, "Subject", 1) + FormFooter;
         var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source);
         await CheckTabIndex(ctx, env);
@@ -148,6 +171,90 @@ public class InBoxTabOrderTests
         printed.Select(v => v.Value).Should().Equal(1, 1, 0, 1, 1, 0);
     }
 
+    // #7880 round 2 measures the same moves and removal for all four ProgIDs on VB6 SP6.
+    [AvaloniaTheory]
+    [InlineData("VB.TextBox")]
+    [InlineData("VB.Label")]
+    [InlineData("VB.CommandButton")]
+    [InlineData("MSComctlLib.TreeCtrl.2")]
+    public void Added_control_moves_in_the_forms_tab_order_and_removal_closes_its_gap(string progId)
+    {
+        const string others = "Lbl(0).TabIndex & \" \" & Cmd(0).TabIndex & \" \" & Fra(0).TabIndex & \" \" & Text1.TabIndex & \" \" & Tvw(1).TabIndex";
+        const string order = "added.TabIndex & \" \" & " + others;
+        var (printed, errors) = ControlsAddTests.Run($"""
+            {LoadArrays}
+            Unload Lbl(1)
+            Debug.Print {others}
+            Dim added As Object
+            Set added = Controls.Add("{progId}", "Added")
+            Debug.Print {order}
+            added.TabIndex = 0
+            Debug.Print {order}
+            added.TabIndex = 99
+            Debug.Print {order}
+            added.TabIndex = 2
+            Debug.Print {order}
+            Text1.TabIndex = 0
+            Debug.Print {order}
+            Controls.Remove "Added"
+            Debug.Print {others}
+            """, "", ArrayForm());
+
+        errors.Should().BeEmpty();
+        printed.Should().Equal("0 1 2 6 11", "12 0 1 2 6 11", "0 1 2 3 7 12", "12 0 1 2 6 11",
+            "2 0 1 3 7 12", "3 1 2 4 0 12", "1 2 3 0 11");
+    }
+
+    [AvaloniaFact]
+    public void A_TextBox_added_inside_a_Frame_appends_to_the_forms_order()
+    {
+        var (printed, errors) = ControlsAddTests.Run($"""
+            {LoadArrays}
+            Unload Lbl(1)
+            Dim added As Object
+            Set added = Controls.Add("VB.TextBox", "Inside", Fra(0))
+            Debug.Print CStr(added.TabIndex)
+            """, "", ArrayForm());
+
+        errors.Should().BeEmpty();
+        printed.Should().Equal("12");
+    }
+
+    [AvaloniaFact]
+    public void A_negative_TabIndex_leaves_the_order_unchanged()
+    {
+        var (printed, errors) = ControlsAddTests.Run($"""
+            {LoadArrays}
+            Unload Lbl(1)
+            Dim added As Object
+            Set added = Controls.Add("VB.TextBox", "Added")
+            On Error Resume Next
+            Text1.TabIndex = -1
+            Debug.Print CStr(Err.Number)
+            Debug.Print {PlacedArrayIndices} & " " & Cmd(1).TabIndex & " " & Fra(1).TabIndex & " " & Chk(1).TabIndex & " " & Lst(1).TabIndex & " " & Tvw(1).TabIndex & " " & added.TabIndex
+            """, "", ArrayForm());
+
+        errors.Should().BeEmpty();
+        printed.Should().Equal("380", "0 1 2 3 4 5 6 7 8 9 10 11 12");
+    }
+
+    [AvaloniaFact]
+    public void Loading_indexed_arrays_appends_each_kind_and_unloading_closes_the_gap()
+    {
+        const string remaining = "Cmd(1).TabIndex & \" \" & Fra(1).TabIndex & \" \" & Chk(1).TabIndex & \" \" & Lst(1).TabIndex & \" \" & Tvw(1).TabIndex";
+        var (printed, errors) = ControlsAddTests.Run($"""
+            {LoadArrays}
+            Debug.Print {PlacedArrayIndices}
+            Debug.Print Lbl(1).TabIndex & " " & {remaining}
+            Unload Lbl(1)
+            Debug.Print {PlacedArrayIndices}
+            Debug.Print {remaining}
+            """, "", ArrayForm());
+
+        errors.Should().BeEmpty();
+        printed.Should().Equal("0 1 2 3 4 5 6", "7 8 9 10 11 12", "0 1 2 3 4 5 6", "7 8 9 10 11");
+    }
+
     [AvaloniaFact]
     public void Tab_follows_the_saved_form_order()
     {
@@ -180,5 +287,21 @@ public class InBoxTabOrderTests
             run.Key(Key.Tab);
             run.Named(name).IsFocused.Should().BeTrue($"Tab should focus {name}");
         }
+    }
+
+    [AvaloniaFact]
+    public void A_UserControl_reached_by_Tab_keeps_its_saved_place()
+    {
+        // #7880 round 2: main excluded the TreeView when counting places and moved Command1
+        // into its gap. The UserControl now takes focus before Command1 as its saved index directs.
+        using var run = new UserControlKeyTests.Run("", blocks: Block("VB.TextBox", "Text1", 0)
+            + Block(TreeView, "First", 1) + Block("VB.CommandButton", "Command1", 3)
+            + Block("P.Dial", "uc1", 2), activate: true);
+
+        run.Named("Text1").IsFocused.Should().BeTrue();
+        run.Key(Key.Tab);
+        run.Named("uc1").IsFocused.Should().BeTrue();
+        run.Key(Key.Tab);
+        run.Named("Command1").IsFocused.Should().BeTrue();
     }
 }

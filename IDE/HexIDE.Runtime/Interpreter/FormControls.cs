@@ -191,10 +191,14 @@ public sealed class FormControls : ICSharpAsyncProxy
         if (progId.Length == 0
             || progId.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) && !Serialization.FormDeserializer.TryGetComponentClass(progId, out _))
             throw new VBRunTimeException(VBStandardError.InvalidClassString(progId));
+        ComponentBaseClass? componentClass;
+        // #7880 measured the in-box TreeView under this ProgID.
+        if (progId.Equals("MSComctlLib.TreeCtrl.2", StringComparison.OrdinalIgnoreCase))
+            componentClass = Components.InBox.TreeViewComponentClass.Instance;
         // Anything else is an ActiveX ProgID, which vb6.exe answers from the registry: 711 when nothing is registered for it,
         // 720 for Scripting.Dictionary, and an unmeasured answer for a control the project references.
-        if (!progId.StartsWith("VB.", StringComparison.OrdinalIgnoreCase)
-            || !Serialization.FormDeserializer.TryGetComponentClass(progId, out var componentClass))
+        else if (!progId.StartsWith("VB.", StringComparison.OrdinalIgnoreCase)
+            || !Serialization.FormDeserializer.TryGetComponentClass(progId, out componentClass))
             throw new NotImplementedException($"Controls.Add of an ActiveX control, {progId}, is not implemented (#1556)");
 
         var container = args.Count == 3 ? ContainerArgument(args[2]) : null;
@@ -207,7 +211,7 @@ public sealed class FormControls : ICSharpAsyncProxy
         // Last in the tab order, one past the highest on the form (measured), where its class has a TabIndex.
         if (TabOrder.HasTabIndex(control))
             TabOrder.Append(control, this);
-        controls.Add(control);
+        Loaded(control);
         return new Vb6Value(control);
     }
 
@@ -264,10 +268,9 @@ public sealed class FormControls : ICSharpAsyncProxy
         // What it holds first, then itself.
         foreach (var gone in controls.Where(c => !ReferenceEquals(c, target) && IsInside(c, target)).Append(target).ToList())
         {
-            controls.Remove(gone);
             containers.Remove(gone);
             VBProps.SetRemoved(gone, true);
-            TabOrder.CloseGap(gone, this);
+            Unloaded(gone);
         }
         return null;
     }
