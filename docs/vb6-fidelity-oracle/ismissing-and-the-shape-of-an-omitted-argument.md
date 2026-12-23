@@ -104,6 +104,7 @@ a scalar one is its type's zero. `(discriminating: `IsMissing(p)`; rules out eve
 | `As Bar`, a class of the project's | 13, and `p` stays Nothing | 424 in the first pass, then Nothing | runs, then Nothing |
 | `As Collection` | 13, and `p` stays Nothing | 424 in the first pass, then Nothing | 13 in the first pass, then Nothing |
 | `As Form`, `As TextBox` | 13, and `p` stays Nothing | – | – |
+| `As Control`, `As StdFont` | not run with a `Baz`: a Collection is 13, and `p` stays Nothing | – | – |
 | `As Object` | fine | 424 in the first pass, then Nothing | runs, then Nothing |
 | `As Variant` | fine | runs, then Empty | runs, then Empty |
 
@@ -111,3 +112,16 @@ The loops ran with the argument left out, ByRef, under `On Error Resume Next`.
 
 **A library's Enum, or its name for a number, isn't an object type.** An omitted `Optional p As VbCompareMethod`, `VbMsgBoxResult`,
 `VBRUN.AlignConstants`, `OLE_COLOR` or `stdole.OLE_HANDLE` is the Long 0, and `IsMissing` of it is False.
+
+**The project's own name comes first, unless the library is named.** The probe's project is `Proj4`. It has a class called
+`VbMsgBoxResult`, a form called `VbCompareMethod`, an Enum called `Colours`, and a reference to the Scripting library. Each was left out:
+
+| `Optional p As` | `TypeName(p)`, `IsMissing(p)`, `IsObject(p)` |
+|---|---|
+| `VbMsgBoxResult`, `Proj4.VbMsgBoxResult` | Nothing, False, True |
+| `VbCompareMethod`, `Proj4.VbCompareMethod` | Nothing, False, True |
+| `VBA.VbMsgBoxResult`, `VBA.VbCompareMethod` | Long, False, False |
+| `Colours`, `Proj4.Colours` | Long, False, False |
+
+**Handed on to `Sub Resize(a)`, which runs `ReDim a(3)`:** with `Optional p As Object`, left out or given `Nothing`, that's 13, and `p`
+is still Nothing afterwards. With `Optional p As Variant` it works both ways, and `p` is a `Variant()`.

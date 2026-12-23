@@ -219,6 +219,11 @@ public class ExecutionState
     /// </summary>
     public void MarkVariant(int location) => variantLocations.Add(location);
 
+    // An As Object parameter's own slot. It's marked a Variant too, which is how it's read.
+    private readonly HashSet<int> objectVariableLocations = new();
+    internal void MarkObjectVariable(int location) => objectVariableLocations.Add(location);
+    internal bool IsObjectVariable(int location) => objectVariableLocations.Contains(location);
+
     /// <summary>Whether a slot is known to be a Variant (<see cref="MarkVariant"/>).</summary>
     public bool IsVariant(int location) => variantLocations.Contains(location);
 
@@ -299,6 +304,7 @@ public class ExecutionState
         valueLocations.Remove(location);
         receiverReadViews?.Remove(location);
         variantLocations.Remove(location);
+        objectVariableLocations.Remove(location);
         declaredArrayLocations.Remove(location);
         fixedArrayLocations.Remove(location);
         paramArrayLocations.Remove(location);

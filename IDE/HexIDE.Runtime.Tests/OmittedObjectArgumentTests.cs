@@ -195,6 +195,63 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
             "terminate failed", "error 5", "returned given", "terminate given", "done");
     }
 
+    // The project's own class, form or Enum comes before a library's of the same name, unless the library is named too.
+    [Theory]
+    [InlineData("VbMsgBoxResult", true)]             // a class of the project's
+    [InlineData("Project1.VbMsgBoxResult", true)]
+    [InlineData("VBA.VbMsgBoxResult", false)]
+    [InlineData("VbCompareMethod", true)]            // a form of the project's
+    [InlineData("Project1.VbCompareMethod", true)]
+    [InlineData("VBA.VbCompareMethod", false)]
+    [InlineData("Colours", false)]                   // an Enum of the project's
+    [InlineData("Project1.Colours", false)]
+    public async Task A_name_the_project_shares_with_a_library(string type, bool isObject)
+    {
+        foreach (var otherLibrary in new[] { false, true })
+        {
+            var vb = new BasicInterpreter(new MockStdLib(debug, written, dialogs, SettingsStore), context, rootEnv, $"""
+                Enum Colours
+                    Red = 1
+                End Enum
+                Sub P1(Optional p As {type})
+                    Debug.Print IsObject(p)
+                End Sub
+                P1
+
+                """, classModules: [("VbMsgBoxResult", "Public Name As String" + Environment.NewLine)])
+            {
+                ReferencesOtherLibraries = otherLibrary,
+                ProjectFormNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "VbCompareMethod" },
+            };
+            await vb.Execute();
+        }
+        AssertDebugLog([new Vb6Value(isObject), new Vb6Value(isObject)]);
+    }
+
+    // Handed on to an untyped parameter, it's still an object variable, so a ReDim there is 13 and leaves it alone.
+    [Theory]
+    [InlineData("As Object", "", "13 Nothing", "Nothing")]
+    [InlineData("As Object", "Nothing", "13 Nothing", "Nothing")]
+    [InlineData("As Collection", "", "13 Nothing", "Nothing")]
+    [InlineData("As Variant", "Nothing", "0 Variant()", "Variant()")]
+    public async Task A_ReDim_where_it_is_handed_on(string declared, string given, string inside, string after)
+    {
+        await Run($"""
+            Sub Resize(a)
+                On Error Resume Next
+                ReDim a(3)
+                Debug.Print Err.Number & " " & TypeName(a)
+            End Sub
+            Sub P1(Optional p {declared})
+                Resize p
+                Debug.Print TypeName(p)
+            End Sub
+            P1 {given}
+
+            """);
+        AssertDebugLog([new Vb6Value(inside), new Vb6Value(after)]);
+    }
+
     private Task Omitting(string parameter, string use, string given = "") => RunClasses($"""
         Enum Colours
             Red = 1

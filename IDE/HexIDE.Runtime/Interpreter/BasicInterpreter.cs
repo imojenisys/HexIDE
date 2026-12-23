@@ -3128,9 +3128,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         var (qualifier, name) = dot < 0 ? (null, text) : (text[..dot], text[(dot + 1)..]);
         if (string.Equals(qualifier, ProjectName, StringComparison.OrdinalIgnoreCase))
             qualifier = null;
-        return ProjectClassFor(name) is not null || ExpressionExecutor.IsCollectionType(text) || ControlClassFor(text) is not null
-            || !TryResolveType(name, owner, qualifier, out _) && LibraryEnumName(qualifier, name) is null
-            && IsObjectTypeWithoutClass(qualifier, name, out var scalar) && scalar is null;
+        // The project's own name comes before a library's, unless the library is named too: with a class called VbMsgBoxResult,
+        // `As VbMsgBoxResult` is the class and `As VBA.VbMsgBoxResult` the number (measured, #8198).
+        if (qualifier is null)
+        {
+            if (ProjectClassFor(name) is not null || ProjectFormNames.Contains(name)
+                || Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form)
+                return true;
+            if (TryResolveEnum(name, owner, out _))
+                return false;
+        }
+        return !TryResolveType(name, owner, qualifier, out _) && LibraryEnumName(qualifier, name) is null
+            && (ExpressionExecutor.IsCollectionType(text) || ControlClassFor(text) is not null
+                || IsObjectTypeWithoutClass(qualifier, name, out var scalar) && scalar is null);
     }
 
     // The class an object parameter's own slot holds to, as a Dim's does: an object of another is 13 (measured, #8198).
@@ -3421,6 +3431,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ExecutionContext.State.MarkDeclaredArray(location);
         else if (p.ReadsAsVariant)
             ExecutionContext.State.MarkVariant(location);
+        // Read as a Variant is, and still an object variable, which ReDim refuses through whatever it's handed on to (measured, #8198).
+        if (p.DeclaredObject)
+            ExecutionContext.State.MarkObjectVariable(location);
     }
 
     public void SyntaxError(TextWriter output, IRecognizer recognizer, IToken offendingSymbol, int line, int charPositionInLine,

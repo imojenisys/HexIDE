@@ -1030,7 +1030,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return;
         var untyped = currentEnv.VariantParameters.Contains(name);
         // An As Object parameter is read as a Variant is, and isn't one.
-        var known = currentEnv.ObjectParameters.Contains(name)
+        var known = currentEnv.ObjectParameters.Contains(name) || state.IsObjectVariable(location)
             || !state.IsVariant(location) && !state.IsDeclaredArray(location)
                 // A number's slot, a String's and an Enum's carry their type, and a class's the class.
                 && (state.DeclaredTypeOf(location) is { IsArray: false }
