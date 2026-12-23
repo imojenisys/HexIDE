@@ -3093,6 +3093,23 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private static Vb6Value.ValueType? DeclaredSlotType(ParamInfo p) =>
         p.DeclaredType is { } dt && VbNumeric.IsDeclarableScalar(dt) ? dt : null;
 
+    // Whether a parameter is an object variable: `As Object`, `As Collection`, or a class, form or control type. A name only an
+    // unread library could declare counts too, as it does for a Dim. An Enum or a scalar alias such as OLE_COLOR does not.
+    private bool DeclaresObject(ParamInfo p)
+    {
+        if (p.IsArray || p.DeclaredObject)
+            return p.DeclaredObject;
+        // `As Collection` is a base type with no scalar type of its own, so it has neither a type nor a name here.
+        if (p.TypeName is not { } text)
+            return p.DeclaredType is null && !p.ReadsAsVariant;
+        var dot = text.LastIndexOf('.');
+        var (qualifier, name) = dot < 0 ? (null, text) : (text[..dot], text[(dot + 1)..]);
+        if (string.Equals(qualifier, ProjectName, StringComparison.OrdinalIgnoreCase))
+            qualifier = null;
+        return ProjectClassFor(name) is not null || ExpressionExecutor.IsCollectionType(text) || ControlClassFor(text) is not null
+            || IsObjectTypeWithoutClass(qualifier, name, out var scalar) && scalar is null;
+    }
+
     // The generic receiver's declaration decides member reads on parameters and Function results (#7539).
     private static string? GenericReceiverView(string? name) => name?.ToUpperInvariant() switch
     {
@@ -3282,14 +3299,16 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             {
                 // Optional defaults evaluate in the OWNER module's context (a default may name an owner-module
                 // helper); an empty With scope (a leading `.X` in a default is Error 91).
-                // Three cases, and VB6 distinguishes all three (measured — see the IsMissing section of
+                // Four cases, and VB6 distinguishes them all (measured — see the IsMissing section of
                 // docs/vb6-fidelity-oracle/ismissing-and-the-shape-of-an-omitted-argument.md):
                 //   a default    → that value, and IsMissing is False
                 //   a non-Variant declared type → that type's zero, and IsMissing is False
+                //   As Object, or As a class → Nothing, and IsMissing is False (#8198)
                 //   an untyped or As Variant parameter → Missing (#866, native and in the IDE)
                 var value = p.Default != null
                     ? await new ExpressionExecutor(this, callee, owner, new Stack<Vb6Value>()).EvaluateValue(p.Default.valueStmt())
                     : p.DeclaredType is { } declared && declared != Vb6Value.ValueType.EmptyVariant ? new Vb6Value(declared)
+                    : DeclaresObject(p) ? Vb6Value.Nothing
                     : Vb6Value.Missing;
                 // A default converts into the parameter's type too (measured, #874: `Optional x As String = 5` is "5",
                 // `As Date = "1/2/2003"` that date, `As Boolean = 1` True, and `As Integer = 2.5` 2).
@@ -3299,6 +3318,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 if (!p.IsArray)
                     ExecutionContext.SetReceiverReadView(callee, p.Name, DeclaredReceiverView(p.TypeName));
                 MarkParameterSlot(p, callee);
+                // An object the procedure sets it to, as `If p Is Nothing Then Set p = New Thing` does, goes when the procedure
+                // returns, whatever the parameter is declared (measured, #8198).
+                if (DeclaredSlotType(p) is null && !p.IsArray && callee.TryGetOwnVariableLocation(p.Name, out var omittedSlot))
+                    ownedSlots.Add(omittedSlot);
             }
             else
             {

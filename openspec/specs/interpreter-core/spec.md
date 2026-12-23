@@ -582,6 +582,50 @@ SHALL keep the object itself. Measurements are recorded in
 - **THEN** execution refuses untrappably naming #174
 - **AND** default writes without arguments, array bounds, control-array indexes and synchronous helper reads retain their refusals
 
+### Requirement: An index on a variable that holds no object
+
+A read or a write that gives arguments to a declared variable holding neither an array nor an object SHALL raise a run-time error that
+`On Error` traps: 91 where it holds Nothing, and 13 where it holds any other value, Empty, Null and a missing argument included. The
+arguments, and the value a write stores, SHALL be evaluated first.
+The rule is measured in [an index on a variable that holds no object](../../../docs/vb6-fidelity-oracle/an-index-on-a-variable-that-holds-no-object.md).
+
+#### Scenario: A recordset that never opened
+- **GIVEN** `Dim rs As Object`, holding Nothing, under `On Error Resume Next`
+- **WHEN** the program runs `x = rs("Name")` or `rs("Name") = 5`
+- **THEN** `Err.Number` is 91 and the next statement runs
+
+#### Scenario: A Variant that holds a value
+- **WHEN** the program indexes a Variant holding Empty, Null, a number or a String
+- **THEN** 13 is raised
+
+#### Scenario: A local shares a procedure's name
+- **GIVEN** a local `Hex` or `Twice`, declared As Object, beside VBA's `Hex` or a project Function `Twice`
+- **WHEN** the program runs `x = Hex(255)` or `x = Twice(2)`
+- **THEN** the local claims the name and 91 is raised
+
+#### Scenario: A name that stays as it was
+- **WHEN** a Function gives arguments to its own name, a variable declared with a scalar type is indexed, or a name nothing assigned is
+- **THEN** the Function is called, the compile error "Expected array" is given, and the compile error "Sub or Function not defined" is given
+
+### Requirement: An omitted object argument is Nothing
+
+An optional parameter declared As Object, As Collection, or as a class, form or control type SHALL hold Nothing when the caller leaves it out,
+and `IsMissing` of it SHALL be False. It SHALL then behave as any object variable holding Nothing does: it can be Set, passed on and tested.
+The rows are measured in [an omitted argument declared as an object type](../../../docs/vb6-fidelity-oracle/ismissing-and-the-shape-of-an-omitted-argument.md#an-omitted-argument-declared-as-an-object-type-2026-12-23-8198-make-native-and-p-code-sp6).
+
+#### Scenario: A parent that wasn't given
+- **GIVEN** `Sub Init(Optional ByVal Parent As Form)`, called as `Init`
+- **WHEN** it runs `Set mParent = Parent`
+- **THEN** no error is raised, and `mParent Is Nothing` is True
+
+#### Scenario: The procedure makes its own
+- **WHEN** a procedure sets a parameter that was left out to a new object, and returns or raises an error
+- **THEN** the object is released before the caller's next statement runs, unless something else holds it
+
+#### Scenario: A Variant left out
+- **WHEN** an Optional parameter with no type, or declared As Variant, is left out
+- **THEN** `IsMissing` of it is True, as before
+
 ### Requirement: Parameterized source-class default members
 
 The interpreter SHALL route arguments on a source-class instance to its default Function/Get on a read

@@ -45,7 +45,23 @@ After the error in `If q(2) Then x = 1`, the next statement to run is `x = 1`.
   `(discriminating: `Dim Twice As Object`; rules out looking for a procedure when the variable is no object)`
 - **A Function's own name is the exception.** With arguments, it calls the Function.
 
-### Not measured
+### Missing arguments, other values, and names never declared (2026-12-23, #8052, `/make`, native and p-code, SP6)
 
-- **A variable declared with a scalar type,** such as `As Long`. VB6 is expected to refuse it when it compiles.
-- **A `Missing` optional Variant.**
+Run the same way, a few hours later.
+
+| Row | VB6 |
+|---|---|
+| An omitted `Optional p As Variant`: `x = p(2)`, `p(2) = 5` | 13 each |
+| An omitted `Optional p As Object`: `x = p(2)` | 91 |
+| A Variant holding `CVErr(5)`, `CDec(5)`, a Date, True, `CCur(5)`, `CDbl(5)` or `CByte(5)`: `y = x(2)` | 13 each |
+| A Variant holding `CVErr(5)` or `CDec(5)`: `x(2) = 1` | 13 each |
+| With no `Option Explicit` and no `Dim`: `zz = 5: x = zz(2)` | 13 |
+| The same: `Set zz = Nothing: zz(2) = 5` | 91 |
+| The same, with nothing assigned to it anywhere: `x = zz(2)` | the compile error **"Sub or Function not defined"** |
+
+So a name that's assigned somewhere is a variable, declared or not.
+
+### Not measured here
+
+- **A variable declared with a scalar type,** such as `As Long`. A local `Left As String` gives the compile error
+  "Expected array" (TL_05 in [A type character on a name the program also declares](a-type-character-on-a-name-the-program-also-declares-left-beside-a-user-left.md)).
