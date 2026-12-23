@@ -4499,6 +4499,26 @@ coordinate system, with the state, syntax, pixels and refusals measured for
 - **AND** with AutoRedraw True no Paint SHALL run
 - **AND** Refresh used as a value and CallByName Refresh SHALL refuse explicitly with #991, pending measurement of their results
 
+#### Scenario: Point and drawing follow the kept picture's bounds
+
+- **WHEN** an ordinary form draws with AutoRedraw True
+- **THEN** it SHALL keep pixels up to the screen size in VB pixels or the current client size where larger, and display the part within the client
+- **AND** a shrink SHALL preserve kept marks for later growth
+- **WHEN** a PictureBox draws with AutoRedraw True
+- **THEN** it SHALL keep its largest client width and height since the picture was first kept, and discard marks past that extent
+- **AND** Cls and Picture assignment SHALL preserve that extent
+- **WHEN** Point reads either kept picture
+- **THEN** it SHALL round to the nearest pixel, half to even, and return Long -1 outside that extent
+- **WHEN** Cls runs or BackColor is assigned while either picture is kept
+- **THEN** it SHALL paint the whole kept surface with the background colour, including the part outside the client
+- **AND** drawing beyond the client SHALL keep the current hDC valid until the client changes size or another existing retirement rule applies
+
+The [drawing oracle](../../../docs/vb6-fidelity-oracle/the-drawing-methods-line-pset-circle-cls-and-point.md#where-point-reads--1)
+and [#7862](https://github.com/hexide-io/HexIDE/issues/7862) record the edge and resize measurements. The clear
+outside the client is inferred from the points measured after growth. The effect of BackColor on existing marks was
+unmeasured, so the assignment paints the pixels Cls would while preserving the current drawing position and hDC.
+The effect of Cls or Picture assignment on the retained extent of a shrunken PictureBox was also unmeasured.
+
 #### Scenario: Paint follows measured visibility and growth changes
 - **WHEN** a form first shows
 - **THEN** Resize SHALL run once synchronously, followed by posted Activate, form Paint and visible PictureBox Paint
@@ -4553,7 +4573,6 @@ The conflicting AutoRedraw-toggle Paint sequences and Cls's effect on each layer
 - **WHEN** PSet or Line receives a coordinate that overflows a Long in twips
 - **THEN** error 6 is raised without changing either current coordinate
 - **AND** Point returns Long -1 at the two measured outside points, but raises 6 for Point(1E+30, 0)
-- **AND** no additional VB6 backing-store boundary is asserted beyond the measured row outside the client area
 
 ### Requirement: Date and Time statements convert before denying clock changes
 
