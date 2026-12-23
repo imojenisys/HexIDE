@@ -3171,15 +3171,16 @@ A converted ReturnType other than 1 SHALL raise error 5, including the legacy ha
 
 The runtime SHALL reproduce Error Variant construction, inspection, conversions, comparisons,
 display and refusals measured in [#2520](https://github.com/hexide-io/HexIDE/issues/2520)
-and [#2613](https://github.com/hexide-io/HexIDE/pull/2613). It SHALL report VarType 10
+and [#2613](https://github.com/hexide-io/HexIDE/pull/2613), and the stores and CVDate conversion
+measured for [#7827](https://github.com/hexide-io/HexIDE/pull/7811). It SHALL report VarType 10
 and TypeName "Error". Missing SHALL remain a separate omitted-argument sentinel with its
-existing measured behaviour. Unmeasured Error conversions and declared stores SHALL refuse
-as not implemented.
+existing measured behaviour.
 
 #### Scenario: Explicit conversion differs from an implicit store
 - **WHEN** a Variant holds CVErr(5)
 - **THEN** CLng returns Long 5 and CStr returns "Error 5"
-- **AND** assigning it to a Long or String raises error 13 without changing the destination
+- **AND** storing it in a declared scalar variable, array element, Type field, ByVal parameter or function result raises error 13 before the store takes effect
+- **AND** a Variant variable, array element or ByVal parameter keeps the Error value
 
 #### Scenario: Constructing an Error value
 - **WHEN** CVErr receives 1.5 or 2.5
@@ -3189,7 +3190,7 @@ as not implemented.
 #### Scenario: The follow-up explicit conversions
 - **WHEN** a Variant holds CVErr(5)
 - **THEN** CBool, CByte, CSng and CCur return True, Byte 5, Single 5 and Currency 5
-- **AND** CDec and CDate raise error 13
+- **AND** CDec, CDate and CVDate raise error 13
 
 #### Scenario: An Error selector compared with a number
 - **WHEN** a Variant holding CVErr(5) reaches Case 5 under On Error Resume Next

@@ -518,7 +518,8 @@ public static class AvaloniaInteroperability
         // converting the reference itself would store a .NET type name as the caption. So it fails clearly instead
         // of answering wrong, for a Boolean property too: there it used to give a trappable 13, which On Error
         // Resume Next would step over. What VB6 does with each of these was not measured for this change.
-        if (!IsScalar(value))
+        // An Error value assigned to Left goes through its Double coercion (#7827).
+        if (!IsScalar(value) && !(value.Type == Vb6Value.ValueType.Error && ReferenceEquals(property, VBProperties.LeftProperty)))
             throw UnmeasuredAssignment(property, value);
 
         // Tag is a String in VB6 (`Label1.Tag = 5` reads back "5", measured in
