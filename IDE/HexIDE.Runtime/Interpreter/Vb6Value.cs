@@ -413,7 +413,19 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         /// <summary>A blank argument slot. See <see cref="ValueTypePrimitive.Missing"/>.</summary>
         public static readonly ValueType Missing = new ValueType(ValueTypePrimitive.Missing, false);
 
-        protected bool Equals(ValueType other) => type.Equals(other.type) && array == other.array;
+        protected bool Equals(ValueType other)
+        {
+            if (array != other.array)
+                return false;
+
+            // LanguageExt's first comparison or hash of an Either payload searches referenced assemblies (#7838).
+            return (type, other.type) switch
+            {
+                (Either<ValueType, ValueTypePrimitive>.Right(var left), Either<ValueType, ValueTypePrimitive>.Right(var right)) => left == right,
+                (Either<ValueType, ValueTypePrimitive>.Left(var left), Either<ValueType, ValueTypePrimitive>.Left(var right)) => left == right,
+                _ => false
+            };
+        }
 
         public override bool Equals(object? obj)
         {
@@ -423,7 +435,8 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
             return Equals((ValueType)obj);
         }
 
-        public override int GetHashCode() => HashCode.Combine(type, array);
+        public override int GetHashCode() =>
+            HashCode.Combine(type.Match(static inner => inner.GetHashCode(), static primitive => primitive.GetHashCode()), array);
 
         public static bool operator ==(ValueType? left, ValueType? right) => Equals(left, right);
 
