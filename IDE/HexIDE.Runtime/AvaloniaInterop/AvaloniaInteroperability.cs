@@ -453,6 +453,8 @@ public static class AvaloniaInteroperability
                 {
                     AttachedProperties.ClearUnreadableCompanionProperty(control, property.Name);
                     prop.SetUntyped(control, converted);
+                    if (property == VBProperties.LeftProperty && control is VBStatusBar movedBar)
+                        movedBar.FormLayout?.RecordManualPlacement();
                     ControlPositions.EnforceOtherDimension(control, property);
                 }
                 if (ambientChanged)

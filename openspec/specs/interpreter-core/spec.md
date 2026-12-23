@@ -5104,7 +5104,8 @@ its top or bottom position from that client. The measurements come from [VB6 SP6
 
 #### Scenario: Resize the form with a visible StatusBar
 
-- **WHEN** the form changes size, including in `Form_Load`, by a window-edge drag, or on maximize or restore
+- **WHEN** the form changes size, including in `Form_Load`, by a window-edge drag, or on maximize or restore, or when
+  a posted menu-bar change changes the client height, as exercised in the round-two review of #7861
 - **THEN** `Form_Resize` SHALL read the new client size and the previous bar bounds
 - **AND** the bar SHALL take its new bounds after `Form_Resize` returns, with spring panel widths available on the next statement
 
@@ -5120,6 +5121,14 @@ its top or bottom position from that client. The measurements come from [VB6 SP6
 - **THEN** the bar SHALL meet the selected edge at its new height while visible, without raising `Form_Resize`
 - **AND** while aligned, assigning `Width` SHALL raise 387 and assigning `Top` SHALL leave the bar in place
 - **AND** assigning `Align` 0 SHALL leave the bar in place and stop subsequent layout until it is aligned again
+- **AND** an assignment to `Height` or a supported `Align` during `Form_Resize` SHALL defer edge layout until the handler returns
+
+#### Scenario: Preserve existing setters for unmeasured placements
+
+- **WHEN** code assigns `Left` or calls `Move` on the StatusBar during `Form_Resize`
+- **THEN** the runtime SHALL keep the placement assigned by that handler
+- **AND** a bottom bar switched to `Align` 1 SHALL leave this layout if there is a top-aligned Toolbar or a Toolbar
+  saved with buttons at any alignment
 
 ### Requirement: Saved aligned Toolbar arrays run on ordinary and MDI forms
 

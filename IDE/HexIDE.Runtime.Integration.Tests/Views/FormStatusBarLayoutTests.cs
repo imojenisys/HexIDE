@@ -32,13 +32,13 @@ public class FormStatusBarLayoutTests
               EndProperty
         """;
 
-    private static string Toolbar(int edge, string buttons = "") => $"""
+    private static string Toolbar(int edge, string buttons = "", int height = 420) => $"""
            Begin MSComctlLib.Toolbar Toolbar1
               Align = {edge}
               Left = 0
               Top = 0
               Width = 6000
-              Height = 420
+              Height = {height}
               ButtonHeight = 582
         {buttons}
            End
@@ -273,8 +273,114 @@ public class FormStatusBarLayoutTests
         typeof(IWindowImpl).GetMethod("Resize", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
             .Invoke(window.PlatformImpl, [size, reason]);
 
+    // #7861 round 2 infers these assignments from the measured Form_Resize ordering.
+    [AvaloniaTheory]
+    [InlineData("Height = StatusBar1.Height")]
+    [InlineData("Align = 2")]
+    public void Assigning_Height_or_Align_during_Resize_keeps_the_old_width_until_it_returns(string assignment)
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            DoEvents
+            Form1.Width = Form1.Width + 1500
+            Debug.Print "after|" & Form1.StatusBar1.Width
+            DoEvents
+            Debug.Print "pumped|" & Form1.StatusBar1.Width
+            """, Bar() + "\n" + """
+               Begin VB.TextBox Text1
+                  Width = 1500
+                  Height = 375
+               End
+            """, ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, form1Resize: $"""
+            If ScaleWidth = 7500 Then
+                StatusBar1.{assignment}
+                Text1.Width = StatusBar1.Width
+                Debug.Print "handler|" & Text1.Width
+            End If
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.Contains('|')).Should().Equal("handler|6000", "after|7500", "pumped|7500");
+    }
+
+    // #7861 round 2 leaves these unmeasured placements as main puts them.
+    [AvaloniaTheory]
+    [InlineData("Left = 300", "300|3630|6000|375")]
+    [InlineData("Move 600, 900, 1200, 450", "600|900|1200|450")]
+    public void Placing_the_bar_during_Resize_survives_the_handler(string placement, string bounds)
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            DoEvents
+            Form1.Width = Form1.Width + 1500
+            Form1.ReadBounds "after"
+            DoEvents
+            Form1.ReadBounds "pumped"
+            """, Bar(), ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, form1Resize: $"""
+            If ScaleWidth = 7500 Then
+                StatusBar1.{placement}
+                ReadBounds "handler"
+            End If
+            """, form1Events: """
+            Public Sub ReadBounds(phase As String)
+                With StatusBar1
+                    Debug.Print phase & "|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height
+                End With
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.Contains('|')).Should().Equal($"handler|{bounds}", $"after|{bounds}", $"pumped|{bounds}");
+    }
+
+    // #7861 round 2 routes the posted menu change through Form_Resize and its layout.
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Showing_the_menu_moves_the_bar_after_the_posted_Resize(double scaling)
+    {
+        var systemMenuBar = FormNativeMenu.UseSystemMenuBar;
+        FormNativeMenu.UseSystemMenuBar = false;
+        try
+        {
+            var run = MDIChildRuntimeTests.Run("""
+                Form1.Show
+                DoEvents
+                Form1.ReadStep "initial"
+                Form1.mnuFile.Visible = True
+                Form1.ReadStep "posted"
+                DoEvents
+                Form1.ReadStep "pumped"
+                """, Bar() + "\n" + """
+                   Begin VB.Menu mnuFile
+                      Caption = "&File"
+                      Visible = 0
+                   End
+                """, scaling: scaling, ordinaryForm: true, clientWidth: 6000, clientHeight: 4005,
+                form1Events: FormEvents, form1Resize: "ReadStep \"resize\"");
+
+            run.Errors.Should().BeEmpty();
+            var reads = run.Log.Where(line => line.StartsWith("bar|", StringComparison.Ordinal)).Select(line => line.Split('|')).ToArray();
+            reads.Select(fields => fields[2]).Should().Equal("resize", "initial", "posted", "resize", "pumped");
+            var before = reads[1];
+            var resized = reads[3];
+            var after = reads[4];
+            Number(resized[4]).Should().Be(Number(before[4]) - 300);
+            reads[2][3..].Should().Equal(before[3..]);
+            resized[5..].Should().Equal(before[5..]);
+            after[3..5].Should().Equal(resized[3..5]);
+            ReadBounds(after).Should().Be(new Rect(0, Number(after[4]) - 375, Number(after[3]), 375));
+        }
+        finally
+        {
+            FormNativeMenu.UseSystemMenuBar = systemMenuBar;
+        }
+    }
+
     // VB6 SP6, in-box-controls-the-statusbar.md, "AutoSize: how the width is shared".
     // Start with the measured three default-width panels. The resize row records that a spring takes the extra room.
+    // The oracle does not give the fixed widths used at the resize. The preceding two 5000-twip panels
+    // cannot leave 2069.858 twips for the spring on a 7500-twip bar, so only growth is checked here.
     [AvaloniaFact]
     public void Spring_panel_width_follows_the_bar_before_paint()
     {
@@ -441,5 +547,33 @@ public class FormStatusBarLayoutTests
 
         run.Errors.Should().BeEmpty();
         run.Log.Should().ContainInOrder("top|1|0|6000", "width|1000");
+    }
+
+    // #7861 round 2 keeps main's setters on the unmeasured shared form, regardless of the Toolbar's Align.
+    [AvaloniaFact]
+    public void Assigning_top_with_an_unaligned_Toolbar_with_buttons_leaves_the_layout()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            DoEvents
+            Debug.Print "before|" & Form1.Toolbar1.Align & "|" & Form1.Toolbar1.Buttons.Count
+            Form1.StatusBar1.Align = 1
+            Form1.StatusBar1.Width = 1000
+            Form1.Width = Form1.Width + 1500
+            Debug.Print "after|" & Form1.StatusBar1.Align & "|" & Form1.StatusBar1.Top & "|" & Form1.StatusBar1.Width
+            """, Bar() + "\n" + Toolbar(0, """
+                  BeginProperty Buttons
+                     NumButtons = 2
+                     BeginProperty Button1
+                        Caption = "First"
+                     EndProperty
+                     BeginProperty Button2
+                        Caption = "Second"
+                     EndProperty
+                  EndProperty
+            """, height: 900), ordinaryForm: true, clientWidth: 6000, clientHeight: 4005);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.Contains('|')).Should().Equal("before|0|2", "after|1|0|1000");
     }
 }

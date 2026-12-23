@@ -51,7 +51,8 @@ internal static class StatusBarMembers
             case "align":
                 var align = StatusBarPanels.Choice(value, 2);
                 bar.Align = (short)align;
-                if (bar.FormLayout is { IsAligned: true } aligned) aligned.Place();
+                bar.FormLayout?.AlignAssigned();
+                if (bar.FormLayout is { IsAligned: true } aligned) aligned.PlaceOutsideResize();
                 else if (align == 1) Canvas.SetTop(bar, 0);
                 else if (align == 2) PlaceAtBottom(bar);
                 break;
@@ -59,7 +60,7 @@ internal static class StatusBarMembers
                 if (bar.FormLayout is { IsAligned: true } layout)
                 {
                     AvaloniaInteroperability.TrySet(bar, VBProperties.HeightProperty, value);
-                    layout.Place();
+                    layout.PlaceOutsideResize();
                     break;
                 }
                 if (bar.Align == 2 && !double.IsFinite(bar.ContainerHeight))
