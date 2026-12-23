@@ -1380,32 +1380,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
         }
         if (literal.DATELITERAL() is { } dateliteral)
-        {
-            // Try invariant month/day/year first. A time-only literal is
-            // that time on the zero date, not today (#771).
-            var inner = dateliteral.GetText().Trim('#');
-            if (!DateTime.TryParse(inner, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var date)
-                && !TryReadDayFirstDateLiteral(inner, out date))
-                throw new VBInvalidDateLiteralException();
-            if (date.Year < 100)
-            {
-                // The parser's time-only sentinel can also be an explicit date in year 1.
-                if (date.Date == DateTime.MinValue
-                    && DateTime.TryParse(inner, CultureInfo.InvariantCulture, DateTimeStyles.None, out var withDefaultDate)
-                    && withDefaultDate.Date != DateTime.MinValue)
-                    date = VB6BuiltIns.OnZeroDateIfTimeOnly(date);
-                else
-                {
-                    // #5877, oracle PR #5882: 0099 reads as 1999. Using DateSerial's regional window (#777)
-                    // for other years below 100 is reasoned from that result.
-                    var year = VbLocale.Current.DateTimeFormat.Calendar.ToFourDigitYear(date.Year);
-                    if (year < 100)
-                        throw new VBInvalidDateLiteralException();
-                    date = date.AddYears(year - date.Year);
-                }
-            }
-            return new Vb6Value(VbDate.FromDateTime(date));
-        }
+            return new Vb6Value(VbDate.FromDateTime(ReadDateLiteral(dateliteral.GetText().Trim('#'), DateTime.Today)));
         if (literal.HEXLITERAL() is { } hexliteral)
             return ClassifyRadixLiteral(hexliteral.GetText(), 16);   // VB6 &H is numeric, not a colour
         // A file number written #n is the Input function's second argument (EvaluateIntrinsicArgs) and a statement's; as a
@@ -1413,6 +1388,115 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (literal.FILENUMBER() is { })
             throw new VBCompileErrorException("Syntax error");
         throw new NotImplementedException($"{literal.GetChild(0)} literal is not supported");
+    }
+
+    private const RegexOptions DateLiteralNameOptions = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+    private static readonly Regex DateLiteralWeekday = new(@"\b(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\b", DateLiteralNameOptions);
+    private static readonly Regex DottedTimeLiteral = new(@"^[0-9]{1,2}\.[0-9]{2}(?:\.[0-9]{2})?$", RegexOptions.CultureInvariant);
+    private static readonly Regex ShortMeridiemLiteral = new(@"^[0-9]{1,2}:[0-9]{2}[ \t]+[AP]$", DateLiteralNameOptions);
+    private static readonly Regex NumericDateLiteralPair = new(@"^([0-9]{1,2})(?:[ \t]*[/,-][ \t]*|[ \t]+)([0-9]{1,2})$", RegexOptions.CultureInvariant);
+    private static readonly Regex YearlessNamedDateLiteral = new(@"^([0-9]{1,2})[ \t]+(Jan\.|Octob)$", DateLiteralNameOptions);
+    private static readonly Regex ShortenedMonthLiteral = new("""
+        ^(?:
+            [0-9]{1,2}[ \t]+(?<month>[a-z]{4,8})[ \t]+[0-9]{4}
+            | [0-9]{1,2}[ \t]+(?<month>Janu)[ \t]+[0-9]{4}[ \t]+[0-9]{1,2}:[0-9]{2}
+            | (?<month>Sept)[ \t]+[0-9]{1,2},[ \t]*[0-9]{4}
+        )$
+        """, DateLiteralNameOptions | RegexOptions.IgnorePatternWhitespace);
+
+    internal static DateTime ReadDateLiteral(string inner, DateTime today)
+    {
+        inner = inner.Trim();
+        // #7986 measured assignments in native and p-code. A weekday is a syntax error even when it agrees with the date.
+        if (DateLiteralWeekday.IsMatch(inner))
+            throw new VBInvalidDateLiteralException();
+
+        if (DottedTimeLiteral.IsMatch(inner)
+            && DateTime.TryParseExact(inner.Replace('.', ':'), ["H:mm", "H:mm:ss"], CultureInfo.InvariantCulture,
+                DateTimeStyles.NoCurrentDateDefault, out var dottedTime)
+            && dottedTime.Date == DateTime.MinValue)
+            return VB6BuiltIns.OnZeroDateIfTimeOnly(dottedTime);
+        if (ShortMeridiemLiteral.IsMatch(inner))
+            inner += "M";
+
+        if (TryReadNumericDateLiteralPair(inner, today.Year, out var pair))
+            return pair;
+
+        var namedDay = YearlessNamedDateLiteral.Match(inner);
+        if (namedDay.Success
+            && TryReadLiteralMonthDay(today.Year,
+                namedDay.Groups[2].Value.Equals("Jan.", StringComparison.OrdinalIgnoreCase) ? 1 : 10,
+                int.Parse(namedDay.Groups[1].ValueSpan, CultureInfo.InvariantCulture), out var namedDate))
+            return namedDate;
+
+        // Expand the measured shortened-month shapes before handing the date and optional time to the invariant reader.
+        var month = ShortenedMonthLiteral.Match(inner).Groups["month"];
+        if (month.Success)
+        {
+            var prefix = month.Value;
+            var fullName = Array.Find(CultureInfo.InvariantCulture.DateTimeFormat.MonthNames,
+                name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            if (fullName != null)
+                inner = inner[..month.Index] + fullName + inner[(month.Index + month.Length)..];
+        }
+
+        // Try invariant month/day/year first. A time-only literal is
+        // that time on the zero date, not today (#771).
+        if (!DateTime.TryParse(inner, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var date)
+            && !TryReadDayFirstDateLiteral(inner, out date))
+            throw new VBInvalidDateLiteralException();
+        if (date.Year < 100)
+        {
+            // The parser's time-only sentinel can also be an explicit date in year 1.
+            if (date.Date == DateTime.MinValue
+                && DateTime.TryParse(inner, CultureInfo.InvariantCulture, DateTimeStyles.None, out var withDefaultDate)
+                && withDefaultDate.Date != DateTime.MinValue)
+                date = VB6BuiltIns.OnZeroDateIfTimeOnly(date);
+            else
+            {
+                // #5877, oracle PR #5882: 0099 reads as 1999. Using DateSerial's regional window (#777)
+                // for other years below 100 is reasoned from that result.
+                var year = VbLocale.Current.DateTimeFormat.Calendar.ToFourDigitYear(date.Year);
+                if (year < 100)
+                    throw new VBInvalidDateLiteralException();
+                date = date.AddYears(year - date.Year);
+            }
+        }
+        return date;
+    }
+
+    private static bool TryReadNumericDateLiteralPair(string text, int currentYear, out DateTime date)
+    {
+        date = default;
+        var pair = NumericDateLiteralPair.Match(text);
+        if (!pair.Success)
+            return false;
+
+        var first = int.Parse(pair.Groups[1].ValueSpan, CultureInfo.InvariantCulture);
+        var second = int.Parse(pair.Groups[2].ValueSpan, CultureInfo.InvariantCulture);
+        // VB6's reading of #2/29# in a leap year is unmeasured. Keep the valid current-year date in that case.
+        if (TryReadLiteralMonthDay(currentYear, first, second, out date)
+            || TryReadLiteralMonthDay(currentYear, second, first, out date))
+            return true;
+
+        // #7986: when neither order is a day in this year, the pair can be a month and a short year.
+        if (first > 12)
+            (first, second) = (second, first);
+        if (first is < 1 or > 12 || second < 13)
+            return false;
+
+        var year = CultureInfo.InvariantCulture.DateTimeFormat.Calendar.ToFourDigitYear(second);
+        date = new DateTime(year, first, 1);
+        return true;
+    }
+
+    private static bool TryReadLiteralMonthDay(int year, int month, int day, out DateTime date)
+    {
+        date = default;
+        if (month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
+            return false;
+        date = new DateTime(year, month, day);
+        return true;
     }
 
     private static readonly Regex LeadingDateNumbers = new(@"^[ \t]*([0-9]+)([ \t/.,-]+)([0-9]+)", RegexOptions.CultureInvariant);
