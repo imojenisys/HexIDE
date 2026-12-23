@@ -2041,8 +2041,9 @@ step the storage selected by the `For` target. [VB6 SP6 measurements (#7884)](ht
 - **AND** p-code evaluates the index once in the header and once at each `Next`, regardless of the index written after `Next`
 
 #### Scenario: An invalid indexed For counter or a different array named by Next
-- **WHEN** the interpreter reaches an indexed `For` whose counter is an element of a String array or an array held in a Variant
+- **WHEN** the interpreter reaches an indexed `For` whose counter is an element of a variable-length String array or an array held in a Variant
 - **THEN** it raises “Type mismatch” or “Variable required - can't assign to this expression”, respectively
+- **AND** the String array reports “Type mismatch” before checking the subscript, even under `On Error Resume Next`
 - **AND** a nested `For` over the same plain array raises “For control variable already in use”
 - **AND** a named `Next` that specifies another plain array raises “Invalid Next control variable reference”
 
@@ -2051,6 +2052,16 @@ step the storage selected by the `For` target. [VB6 SP6 measurements (#7884)](ht
 - **THEN** the interpreter raises error 9, and under `On Error GoTo` the handler takes control before the loop body
 - **AND** under `On Error Resume Next` the body runs once, and a subscript still out of range at `Next` raises 9 again and exits the loop
 - **AND** `Resume` after a fault at `Next` retries `Next` with the handler's changes
+
+#### Scenario: Next retries after an index fault in the header
+- **WHEN** an Integer array counter's header faults under `On Error Resume Next` and the body repairs the index
+- **THEN** the body runs once, `Next` steps the repaired element, and `Err.Number` stays 9
+- **AND** if the body installs a handler and the index faults again at `Next`, the handler can repair the index and `Resume` retries `Next` with the state left by the failed header
+
+#### Scenario: A single Next closes nested loops with array counters
+- **WHEN** a `Next` lists the counters of nested counted loops, including elements of plain arrays
+- **THEN** it closes each loop in order from inner to outer, checking only the array's name for an indexed counter
+- **AND** a comma within a subscript list belongs to that counter
 
 ### Requirement: A declaration's type character SHALL be its As clause
 A `Dim`, `Private`, `Public` or `Static` declaration, a parameter, or a Property Get written with `%`, `&`, `!`, `#`,

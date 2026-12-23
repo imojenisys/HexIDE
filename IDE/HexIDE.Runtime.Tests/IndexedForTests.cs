@@ -233,5 +233,76 @@ public class IndexedForTests : BaseVBTestFixture
         AssertIntegers(1, 2, 3, 4);
     }
 
+    // #7884, 2026-12-23 p-code: the handler's Resume retries Next with the uninitialised loop state.
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("k(1) = 10", 11)]
+    public async Task Resume_after_a_failed_header_and_Next_retries_only_Next(string setElement, int result)
+    {
+        await Run($"""
+            Dim i As Integer, k(2) As Integer
+            i = 5
+            On Error Resume Next
+            For k(i) = 1 To 3
+                Debug.Print "body"
+                On Error GoTo fixit
+            Next
+            Debug.Print k(1)
+            Exit Sub
+            fixit:
+            Debug.Print "handler"
+            i = 1
+            {setElement}
+            Resume
+            """);
+        AssertDebugLog([new("body"), new("handler"), new(result)]);
+    }
+
+    [Fact]
+    public async Task The_body_can_repair_the_header_index_under_Resume_Next()
+    {
+        await Run("""
+            Dim i As Integer, k(2) As Integer
+            i = 5
+            On Error Resume Next
+            For k(i) = 1 To 3
+                Debug.Print "body"
+                i = 1
+            Next
+            Debug.Print k(1), Err.Number
+            """);
+        AssertDebugLog([new("body"), new(1), new(9L)]);
+    }
+
+    [Fact]
+    public async Task A_String_array_counter_reports_type_mismatch_before_checking_its_index()
+    {
+        var run = () => Run("""
+            Dim z(2) As String
+            On Error Resume Next
+            For z(5) = 1 To 3
+            Next
+            """);
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).Which.Message.Should().EndWith("Type mismatch");
+    }
+
+    [Theory]
+    [InlineData("i", "k(1)", "k(1), i")]
+    [InlineData("k(1)", "i", "i, k(1)")]
+    [InlineData("m(0)", "k(1)", "k(1), m(0)")]
+    [InlineData("i", "k(1)", "k(2), i")]
+    [InlineData("i", "n(1, 2)", "n(1, 2), i")]
+    public async Task One_Next_can_close_two_loops_with_array_counters(string outer, string inner, string next)
+    {
+        await Run($"""
+            Dim i As Integer, k(2) As Integer, m(2) As Integer, n(2, 2) As Integer
+            For {outer} = 1 To 2
+                For {inner} = 1 To 2
+                    Debug.Print CStr({outer}) & CStr({inner})
+                Next {next}
+            """);
+        AssertDebugLog([new("11"), new("12"), new("21"), new("22")]);
+    }
+
     private void AssertIntegers(params int[] values) => AssertDebugLog(values.Select(n => new Vb6Value(n)).ToList());
 }

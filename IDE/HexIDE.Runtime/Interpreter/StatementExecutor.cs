@@ -2081,6 +2081,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (last && (array.FixedStringWidth is not null || array.ElementType == Vb6Value.ValueType.Object
                 || array.ElementType == Vb6Value.ValueType.UserDefinedType))
                 throw UnmeasuredIndexedForCounter();
+            if (last && array.ElementType == Vb6Value.ValueType.String)
+                throw new VBCompileErrorException("Type mismatch");
             // P-code resolves the header's index here, once for the header and once for each Next (#7884).
             return await ForArrayElement(array, index.argsCall(), context);
         }
@@ -2506,7 +2508,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// </para>
     /// </summary>
     private async Task<ControlFlow> RunUninitialisedFor(VB6Parser.ForNextStmtContext context, string counter,
-        Func<Task<IByRefTarget>>? resolveCounter, Vb6Value.ValueType? counterType, (double Limit, double Step) state)
+        Func<Task<IByRefTarget>>? resolveCounter, Vb6Value.ValueType? counterType, (double Limit, double Step) state,
+        bool atNext = false)
     {
         var block = context.block();
         Func<Task<ControlFlow>> resumeLoop = () => RunUninitialisedFor(context, counter, resolveCounter, counterType, state);
@@ -2516,35 +2519,51 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // The body may be empty, and a Step 0 loop then has no statement of its own at which an abort can reach it.
             if (interpreter.Ending || interpreter.DebugController is { IsAborting: true })
                 throw new Debugging.StopExecutionSignal();
-            if (await RunLoopBodyOnce(block, context.NEXT(), resumeLoop) is { } left)
+            if (atNext)
+            {
+                atNext = false;
+                erlLine = context.NEXT().Symbol.Line;
+            }
+            else if (await RunLoopBodyOnce(block, context.NEXT(), resumeLoop) is { } left)
                 return left;
 
-            var field = resolveCounter is null ? null : await resolveCounter();
-            if ((field is null ? counterType : field.DeclaredType) is not { } type)
-                throw new VBRunTimeException(context, VBStandardError.ForLoopNotInitialized);
-
-            // In p-code a header that raised still steps by 1 when there is no Step clause, but only for an Integer or
-            // Long counter. Every other type steps by the step it last evaluated, 0 before it has (measured).
-            var impliedStep = context.valueStmt(2) is null
-                && (type == Vb6Value.ValueType.Integer || type == Vb6Value.ValueType.Long);
-            var step = impliedStep ? 1 : lastStep;
-            if (SteppedInItsType(type))
+            try
             {
-                // A Single, Double, Currency or Date counter steps in its own type, as an evaluated header's does (#983).
-                var limitValue = VbNumeric.Narrow(new Vb6Value(limit), type, context);
-                var stepValue = VbNumeric.Narrow(new Vb6Value(step), type, context);
-                TryReadForCounter(counter, field, out var held);
-                var (stored, tested) = ForNextValue(VbNumeric.Narrow(held, type, context), stepValue, context);
-                StoreForCounter(counter, field, stored, context);
-                var order = VbNumeric.CompareNumbers(tested, limitValue, context);
-                if (step >= 0 ? order > 0 : order < 0)
-                    return ControlFlow.Nothing;
-                continue;
-            }
+                var field = resolveCounter is null ? null : await resolveCounter();
+                if ((field is null ? counterType : field.DeclaredType) is not { } type)
+                    throw new VBRunTimeException(context, VBStandardError.ForLoopNotInitialized);
 
-            var next = AdvanceForCounter(context, counter, (long)step, field: field);
-            if (!(step >= 0 ? next <= limit : next >= limit))
-                return ControlFlow.Nothing;
+                // In p-code a header that raised still steps by 1 when there is no Step clause, but only for an Integer or
+                // Long counter. Every other type steps by the step it last evaluated, 0 before it has (measured).
+                var impliedStep = context.valueStmt(2) is null
+                    && (type == Vb6Value.ValueType.Integer || type == Vb6Value.ValueType.Long);
+                var step = impliedStep ? 1 : lastStep;
+                if (SteppedInItsType(type))
+                {
+                    // A Single, Double, Currency or Date counter steps in its own type, as an evaluated header's does (#983).
+                    var limitValue = VbNumeric.Narrow(new Vb6Value(limit), type, context);
+                    var stepValue = VbNumeric.Narrow(new Vb6Value(step), type, context);
+                    TryReadForCounter(counter, field, out var held);
+                    var (stored, tested) = ForNextValue(VbNumeric.Narrow(held, type, context), stepValue, context);
+                    StoreForCounter(counter, field, stored, context);
+                    var order = VbNumeric.CompareNumbers(tested, limitValue, context);
+                    if (step >= 0 ? order > 0 : order < 0)
+                        return ControlFlow.Nothing;
+                    continue;
+                }
+
+                var next = AdvanceForCounter(context, counter, (long)step, field: field);
+                if (!(step >= 0 ? next <= limit : next >= limit))
+                    return ControlFlow.Nothing;
+            }
+            catch (VBRunTimeException ex) when (context.indexedCounter is not null && TrapsWithLabel)
+            {
+                // P-code retries Next with the loop state left by the failed header (#7884).
+                await RecordResume(ex, new ConstructResumeFrame(() => replayingResume is { Next: true }
+                    ? Task.FromResult(ControlFlow.Nothing)
+                    : RunUninitialisedFor(context, counter, resolveCounter, counterType, state, atNext: true)));
+                throw;
+            }
         }
     }
 

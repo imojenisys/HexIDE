@@ -70,4 +70,44 @@ public class IndexedForTests
         Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_letStmt).Select(node => node.GetText())
             .Should().Equal("total = total + k(1)", "total = 42");
     }
+
+    // #7884, round 2: the plain counter on main is the yardstick for recovery after a Dim.
+    [Theory]
+    [InlineData("    Next\nEnd Sub", new[] { 3, 4, 5 })]
+    [InlineData("End Sub", new[] { 3, 4 })]
+    [InlineData("End Sub\nSub Other()\nEnd Sub", new[] { 3, 4 })]
+    public void An_incomplete_indexed_For_after_Dim_reports_on_the_same_lines_as_a_plain_For(
+        string closingLines, int[] expectedLines)
+    {
+        int[] ErrorLines(string counter) => VbDiagnosticsProvider.GetDiagnostics($"""
+            Sub Main()
+                Dim k(2) As Integer
+                For {counter} = 1 To
+            {closingLines}
+            """).Select(diagnostic => diagnostic.Range.Start.Line + 1).ToArray();
+
+        var plain = ErrorLines("i");
+        plain.Should().Equal(expectedLines);
+        ErrorLines("k(1)").Should().Equal(plain);
+    }
+
+    [Theory]
+    [InlineData("i", "k(1)", "k(1), i")]
+    [InlineData("k(1)", "i", "i, k(1)")]
+    [InlineData("m(0)", "k(1)", "k(1), m(0)")]
+    [InlineData("i", "k(1)", "k(2), i")]
+    [InlineData("i", "k(1, 2)", "k(1, 2), i")]
+    public void One_Next_can_close_two_loops_with_array_counters(string outer, string inner, string next)
+    {
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree($"""
+            Sub Main()
+                For {outer} = 1 To 2
+                    For {inner} = 1 To 2
+                    Next {next}
+            End Sub
+            """);
+
+        diagnostics.Should().BeEmpty();
+        Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_forNextStmt).Should().HaveCount(2);
+    }
 }
