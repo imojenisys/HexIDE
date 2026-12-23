@@ -985,6 +985,50 @@ public class RunWithTests : IdeCompositionTestBase
         }
     }
 
+    [AvaloniaFact]
+    public void Changing_the_startup_project_suppresses_the_default_notice_until_the_next_eligible_F5()
+    {
+        var (runner, status, launch) = RegisterDefaultLaunchWithMissingProfileRunner();
+        using (launch)
+        {
+            var other = TestHelpers.CreateProject("Other");
+            _projects.LoadedProjects.Returns([_project, other]);
+            status.SetMessage("Ready");
+            runner.StartDefaultProject();
+            status.Message.Should().Be(ProfileNotice);
+            _projects.StartupProject.Returns(other);
+
+            QueueNoticeExpiry(status);
+            Dispatcher.UIThread.RunJobs();
+            status.Message.Should().Be("Ready");
+
+            _projects.StartupProject.Returns(_project);
+            runner.StartDefaultProject();
+            status.Message.Should().Be(DefaultNotice);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Changing_the_F5_choice_suppresses_the_default_notice_until_the_next_eligible_F5()
+    {
+        var (runner, status, launch) = RegisterDefaultLaunchWithMissingProfileRunner();
+        using (launch)
+        {
+            status.SetMessage("Ready");
+            runner.StartDefaultProject();
+            status.Message.Should().Be(ProfileNotice);
+            _choices.Set(_project, null);
+
+            QueueNoticeExpiry(status);
+            Dispatcher.UIThread.RunJobs();
+            status.Message.Should().Be("Ready");
+
+            _choices.ClearProject(_project);
+            runner.StartDefaultProject();
+            status.Message.Should().Be(DefaultNotice);
+        }
+    }
+
     private (ProjectRunnerService Runner, StatusBarService Status, IDisposable Launch) RegisterDefaultLaunchWithMissingProfileRunner()
     {
         _project.ContributedBy = "com.rdcore.hexide";

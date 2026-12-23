@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -6,7 +7,9 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using HexIDE.Addins;
 using HexIDE.Automation;
+using HexIDE.Automation.Pipe;
 using HexIDE.Integration.Tests.Automation;
 using HexIDE.Localization;
 
@@ -55,9 +58,11 @@ public class StatusBarFitsItsTextTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Each_F5_notice_fits_at_800_DIPs_in_every_shipped_pack(bool automationVisible)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, AutomationEndpoint.DefaultSession)]
+    [InlineData(false, "run-notices")]
+    public void Each_F5_notice_fits_at_800_DIPs_in_every_shipped_pack(bool debugIndicator, string? pipeSession)
     {
         var window = new Window { Width = 800, Height = 600 };
         window.SetRenderScaling(1.5);
@@ -67,18 +72,35 @@ public class StatusBarFitsItsTextTests
             ToolbarAutomationNameTests.ShowMainView(window);
             // Without the dock's view model, the main panel sizes to the toolbars. Give the status bar the full client width.
             ((Panel)((MainView)window.Content!).Content!).HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
-            if (automationVisible)
+            if (debugIndicator)
                 automation.Listening(5140, "run-notices", "");
+
+            var statusBar = window.GetVisualDescendants().OfType<Control>()
+                .Single(c => Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "StatusBar");
+            var panel = (DockPanel)statusBar.GetVisualChildren().Single();
+            var pipe = panel.Children.OfType<AutomationPipeSection>().Single();
+            if (pipeSession is not null)
+            {
+                // Measure the real section with a listening launch's state, without claiming a shared pipe name.
+                var launch = new AutomationLaunch(new AutomationGrants(RegistrationGrants.All, _ => { }));
+                const BindingFlags properties = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(AutomationLaunch).GetProperty(nameof(AutomationLaunch.State), properties)!
+                    .SetValue(launch, AutomationLaunchState.Listening);
+                typeof(AutomationLaunch).GetProperty(nameof(AutomationLaunch.Session), properties)!
+                    .SetValue(launch, pipeSession);
+                var section = new AutomationPipeSection(launch);
+                DockPanel.SetDock(section, DockPanel.GetDock(pipe));
+                panel.Children[panel.Children.IndexOf(pipe)] = section;
+                pipe = section;
+            }
             Dispatcher.UIThread.RunJobs();
 
             window.ClientSize.Width.Should().Be(800);
             window.RenderScaling.Should().Be(1.5);
-            var statusBar = window.GetVisualDescendants().OfType<Control>()
-                .Single(c => Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "StatusBar");
             statusBar.Bounds.Width.Should().BeApproximately(800, 1);
             statusBar.GetVisualDescendants().OfType<AutomationStatusSection>().Single()
-                .IsEffectivelyVisible.Should().Be(automationVisible);
-            var panel = (DockPanel)statusBar.GetVisualChildren().Single();
+                .IsEffectivelyVisible.Should().Be(debugIndicator);
+            pipe.IsEffectivelyVisible.Should().Be(pipeSession is not null);
             var message = panel.Children[^1].GetVisualDescendants().OfType<TextBlock>().Single();
             var insert = panel.Children[0].GetVisualDescendants().OfType<TextBlock>().Single();
             var position = panel.Children[1].GetVisualDescendants().OfType<TextBlock>().Single();
@@ -93,6 +115,12 @@ public class StatusBarFitsItsTextTests
                 insert.Text = strings["Str.StatusBar.Insert"];
                 position.Text = string.Format(strings["Str.StatusBar.LineColumn"], 1, 1);
                 window.Resources["Str.StatusBar.Automation.TextSession"] = strings["Str.StatusBar.Automation.TextSession"];
+                if (pipeSession is not null)
+                {
+                    var caption = strings["Str.StatusBar.Automation.PipeText"];
+                    window.Resources["Str.StatusBar.Automation.PipeText"] = caption;
+                    pipe.Shown.Should().Be(string.Format(caption, pipeSession), id);
+                }
                 foreach (var (key, argument) in new[] { ("ProfileRunnerUnavailable", "probe.missing/Gone"), ("Default", "Debug") })
                 {
                     message.Text = string.Format(strings["Str.Debug.RunWith." + key], argument);

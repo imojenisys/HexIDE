@@ -846,7 +846,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
         if (TakeProfileRunnerNotice(project, unavailableProfileRunner) is { } profileNotice)
             statusBar.SetTemporaryMessage(profileNotice, RunNoticeDuration, () =>
-                projectManager.LoadedProjects.Contains(project) ? TakeDefaultNotice() : null);
+                ReferenceEquals(projectManager.StartupProject, project) &&
+                projectManager.LoadedProjects.Contains(project) && !runChoices.HasChoice(project)
+                    ? TakeDefaultNotice() : null);
         else if (TakeDefaultNotice() is { } message)
             statusBar.SetTemporaryMessage(message, RunNoticeDuration);
 

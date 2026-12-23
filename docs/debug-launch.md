@@ -264,7 +264,8 @@ the project answers in the question's place.
 When F5 starts a default launch, the status bar names it and points to Run > F5 Runs for 10 seconds, once per project
 in a session. If both notices are due, the unavailable profile runner appears first, followed by the default launch.
 Both notices stay visible through ordinary adapter startup. Replacing the profile notice with a newer message or
-closing the project cancels the pending default notice. The default notice can still appear on the next eligible F5.
+closing the project cancels the pending default notice. The pending notice is also skipped if another project is
+now the startup project or the user has chosen what F5 runs for this project. It can still appear on the next eligible F5.
 **Run > F5 Runs** lists each contributed launch that runs the startup project, with the current choice checked.
 In the IDE appears if the IDE's own run engine can start the project or In the IDE is already its stored choice.
 The choice is per project and per user, kept in the user's profile by the project file's full path, as the add-in's id

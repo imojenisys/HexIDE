@@ -384,7 +384,8 @@ adapter startup updates.
 
 #### Scenario: A pending default launch notice is interrupted
 - **GIVEN** the status bar is showing the unavailable profile runner and a default launch notice is pending
-- **WHEN** a newer message replaces the first notice or the project closes
+- **WHEN** a newer message replaces the first notice, the project closes, or the default notice comes due for
+  a project that is no longer the startup project or now has a stored F5 choice
 - **THEN** the status bar skips the pending default launch notice and keeps it due for the next eligible F5
 
 ### Requirement: First F5 runner prompt
