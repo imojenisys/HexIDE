@@ -156,8 +156,6 @@ public class FlexGridKeyboardTests
     [InlineData(Key.A, "a", 65, 97)]
     [InlineData(Key.A, "A", 65, 65, RawInputModifiers.Shift)]
     [InlineData(Key.Space, " ", 32, 32)]
-    [InlineData(Key.OemMinus, "-", 189, 45)]
-    [InlineData(Key.Back, null, 8, 8)]
     [InlineData(Key.Escape, null, 27, 27)]
     [InlineData(Key.Delete, null, 46, null)]
     [InlineData(Key.F2, null, 113, null)]
@@ -182,6 +180,101 @@ public class FlexGridKeyboardTests
         run.Log.Should().Equal(expected).And.Equal(listLog);
         run.Grid.Model.Text.Should().Be("unchanged");
         (run.Grid.Model.Row, run.Grid.Model.Col, run.Grid.Model.RowSel, run.Grid.Model.ColSel).Should().Be((1, 1, 1, 1));
+    }
+
+    // Reasoned from the UK keyboard sweep in key-events-keydown-keypress-and-keyup.md (#7866).
+    // The OEM key supplies KeyCode. Shift changes the character delivered by TextInput.
+    [AvaloniaTheory]
+    [InlineData(Key.OemPlus, 187, "=", "+")]
+    [InlineData(Key.OemOpenBrackets, 219, "[", "{")]
+    [InlineData(Key.OemCloseBrackets, 221, "]", "}")]
+    [InlineData(Key.OemSemicolon, 186, ";", ":")]
+    [InlineData(Key.Oem3, 192, "'", "@")]
+    [InlineData(Key.Oem8, 223, "`", "¬")]
+    [InlineData(Key.Oem7, 222, "#", "~")]
+    [InlineData(Key.OemComma, 188, ",", "<")]
+    [InlineData(Key.OemPeriod, 190, ".", ">")]
+    [InlineData(Key.OemQuestion, 191, "/", "?")]
+    [InlineData(Key.Oem5, 220, "\\", "|")]
+    public void Punctuation_uses_the_same_key_code_with_and_without_Shift(Key key, int code, string plain, string shifted)
+    {
+        using var run = new FormRun();
+        run.Grid.Focus().Should().BeTrue();
+        run.Key(key, plain);
+        run.Log.Should().Equal($"D{code}/0", $"P{(int)plain[0]}", $"U{code}/0");
+
+        run.Log.Clear();
+        run.Key(key, shifted, RawInputModifiers.Shift);
+        // As in round 1, incoming ANSI conversion is unmeasured. Shift+` still has KeyDown and KeyUp.
+        run.Log.Should().Equal(shifted[0] > 127
+            ? [$"D{code}/1", $"U{code}/1"]
+            : [$"D{code}/1", $"P{(int)shifted[0]}", $"U{code}/1"]);
+    }
+
+    // Reasoned from the Ctrl+Tab row in key-events-keydown-keypress-and-keyup.md (#7866).
+    [AvaloniaFact]
+    public void Control_Tab_delivers_key_codes_and_keeps_grid_focus()
+    {
+        using var run = new FormRun();
+        run.Grid.Focus().Should().BeTrue();
+        run.Key(Key.Tab, null, RawInputModifiers.Control);
+        run.Grid.IsFocused.Should().BeTrue();
+        run.Log.Should().Equal("D9/2", "U9/2");
+    }
+
+    // Reasoned from the TextBox keyboard sweep in key-events-keydown-keypress-and-keyup.md (#7866).
+    // Most of these ASCII control characters are filtered out before TextInput on Windows.
+    // Ctrl+Backspace's DEL can reach TextInput and must still raise only one KeyPress.
+    [AvaloniaTheory]
+    [InlineData(Key.Enter, RawInputModifiers.Shift, 13, 1, 13)]
+    [InlineData(Key.Enter, RawInputModifiers.Control, 13, 2, 10)]
+    [InlineData(Key.Escape, RawInputModifiers.Shift, 27, 1, 27)]
+    [InlineData(Key.Back, RawInputModifiers.Control, 8, 2, 127)]
+    [InlineData(Key.Back, RawInputModifiers.Control, 8, 2, 127, "\x7f")]
+    [InlineData(Key.OemOpenBrackets, RawInputModifiers.Control, 219, 2, 27)]
+    [InlineData(Key.OemCloseBrackets, RawInputModifiers.Control, 221, 2, 29)]
+    [InlineData(Key.Oem7, RawInputModifiers.Control, 222, 2, 28)]
+    [InlineData(Key.Oem5, RawInputModifiers.Control, 220, 2, 28)]
+    public void Modified_grid_keys_deliver_control_characters(Key key, RawInputModifiers modifiers, int code, int shift, int ascii,
+        string? text = null)
+    {
+        using var run = new FormRun();
+        run.Grid.Focus().Should().BeTrue();
+        run.Key(key, text, modifiers);
+        run.Log.Should().Equal($"D{code}/{shift}", $"P{ascii}", $"U{code}/{shift}");
+    }
+
+    // Reasoned from the A to Z row in key-events-keydown-keypress-and-keyup.md (#7866).
+    public static TheoryData<Key, int, int> ControlLetters => new(Enumerable.Range(0, 26)
+        .Select(offset => (Key.A + offset, 65 + offset, 1 + offset)));
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ControlLetters))]
+    public void Control_letters_deliver_their_control_character(Key key, int code, int ascii)
+    {
+        using var run = new FormRun();
+        run.Grid.Focus().Should().BeTrue();
+        run.Key(key, null, RawInputModifiers.Control);
+        run.Log.Should().Equal($"D{code}/2", $"P{ascii}", $"U{code}/2");
+    }
+
+    // The ListBox expectations pin upstream/main's input path. The grid codes are reasoned from
+    // the keyboard sweep in key-events-keydown-keypress-and-keyup.md (#7866).
+    [AvaloniaTheory]
+    [InlineData(Key.OemMinus, "-", 189, 45, "P45")]
+    [InlineData(Key.Back, null, 8, 8, "D8/0", "U8/0")]
+    public void Minus_and_Backspace_keep_the_grid_events_and_the_ListBoxs_original_events(Key key, string? text,
+        int code, int ascii, params string[] listEvents)
+    {
+        using var run = new FormRun();
+        run.Grid.Focus().Should().BeTrue();
+        run.Key(key, text);
+        run.Log.Should().Equal($"D{code}/0", $"P{ascii}", $"U{code}/0");
+
+        run.Log.Clear();
+        run.List.Focus().Should().BeTrue();
+        run.Key(key, text);
+        run.Log.Should().Equal(listEvents);
     }
 
     // Reasoned for the grid from the measured form-first delivery and ByRef filtering in key-events-keydown-keypress-and-keyup.md.

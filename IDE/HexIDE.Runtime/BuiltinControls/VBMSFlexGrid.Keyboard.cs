@@ -11,6 +11,8 @@ namespace HexIDE.Runtime.BuiltinControls;
 
 public sealed partial class VBMSFlexGrid
 {
+    internal int? SynthesizedKeyAscii { get; set; }
+
     internal static bool IsNavigationKey(Key key) =>
         key is Key.Down or Key.Up or Key.Left or Key.Right or Key.Home or Key.End or Key.PageDown or Key.PageUp;
 

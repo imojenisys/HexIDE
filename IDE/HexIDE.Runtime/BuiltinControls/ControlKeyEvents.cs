@@ -35,11 +35,42 @@ internal static class ControlKeyEvents
         _ => AttachedEvents.OwnsThePointerEvent(control, source),
     };
     private static bool Button(Control control) => control is VBCommandButton or VBCheckBox or VBOptionButton;
-    private static bool GridOrList(Control control) => control is VBMSFlexGrid or VBListBox;
     private static int Shift(KeyModifiers modifiers) =>
         (modifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
         | (modifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
         | (modifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
+
+    private static int GridKeyCode(KeyEventArgs e)
+    {
+        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt))
+            return TextBoxKeyEvents.KeyCode(e);
+        // #7866 reasons from the measured TextBox keyboard sweep (#2325). The OEM keys are those of the UK layout.
+        return e.Key switch
+        {
+            Key.OemPlus => 187, Key.OemOpenBrackets => 219, Key.OemCloseBrackets => 221,
+            Key.OemSemicolon => 186, Key.Oem3 => 192, Key.Oem8 => 223, Key.Oem7 => 222,
+            Key.OemComma => 188, Key.OemMinus => 189, Key.OemPeriod => 190, Key.OemQuestion => 191, Key.Oem5 => 220,
+            Key.Tab when e.KeyModifiers == KeyModifiers.Control => 9,
+            Key.Enter when e.KeyModifiers is KeyModifiers.Shift or KeyModifiers.Control => 13,
+            Key.Escape when e.KeyModifiers == KeyModifiers.Shift => 27,
+            _ => TextBoxKeyEvents.KeyCode(e),
+        };
+    }
+
+    private static int? GridKeyAscii(KeyEventArgs e) => (e.Key, e.KeyModifiers) switch
+    {
+        // Avalonia on Windows filters out the Backspace character before TextInput (#7866).
+        (Key.Back, KeyModifiers.None or KeyModifiers.Shift) => 8,
+        (Key.Back, KeyModifiers.Control) => 127,
+        (Key.Enter, KeyModifiers.None or KeyModifiers.Shift) => 13,
+        (Key.Enter, KeyModifiers.Control) => 10,
+        (Key.Escape, KeyModifiers.None or KeyModifiers.Shift) => 27,
+        (>= Key.A and <= Key.Z, KeyModifiers.Control) => 1 + e.Key - Key.A,
+        (Key.OemOpenBrackets, KeyModifiers.Control) => 27,
+        (Key.OemCloseBrackets, KeyModifiers.Control) => 29,
+        (Key.Oem7 or Key.Oem5, KeyModifiers.Control) => 28,
+        _ => null,
+    };
 
     private static void RaiseKey(Control control, KeyEventArgs e, bool up)
     {
@@ -54,16 +85,16 @@ internal static class ControlKeyEvents
         }
         if (up && UnmeasuredArrows.TryGetValue(control, out var arrows) && arrows.Remove(e.Key))
             return;
+        var grid = control as VBMSFlexGrid;
+        if (grid is not null)
+            grid.SynthesizedKeyAscii = null;
+        var gridControlTab = grid is not null && e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Control;
         // Buttons give arrows to focus navigation. A combo that receives their release still raises KeyUp.
-        if (e.Key == Key.Tab
-            || control is VBMSFlexGrid && VBMSFlexGrid.IsNavigationKey(e.Key)
+        if (e.Key == Key.Tab && !gridControlTab
+            || grid is not null && VBMSFlexGrid.IsNavigationKey(e.Key)
             || Button(control) && e.Key is Key.Left or Key.Up or Key.Right or Key.Down)
             return;
-        var code = TextBoxKeyEvents.KeyCode(e);
-        // #7866 reasons from the measured keyboard sweep (#2325) for the grid and its ListBox comparison.
-        if (GridOrList(control) && e.Key == Key.OemMinus
-            && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt)
-            code = 189;
+        var code = grid is null ? TextBoxKeyEvents.KeyCode(e) : GridKeyCode(e);
         if (code == 0)
             return;
         var movingBar = !up && e.KeyModifiers == KeyModifiers.None && control is VBScrollBar
@@ -76,6 +107,17 @@ internal static class ControlKeyEvents
                 if (movingBar && result != 0)
                     ((VBScrollBar)control).MoveFromKey(e.Key);
             });
+        if (grid is not null)
+        {
+            if (!up && GridKeyAscii(e) is { } ascii)
+            {
+                grid.SynthesizedKeyAscii = ascii;
+                TextBoxKeyEvents.Deliver(grid, ComponentBaseClass.KeyPressEvent, ascii, null, _ => { });
+            }
+            if (!up && (gridControlTab || e.Key is Key.Enter or Key.Escape && e.KeyModifiers == KeyModifiers.None))
+                e.Handled = true;
+            return;
+        }
         if (!up && e.Key is Key.Enter or Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, code, null, _ => { });
@@ -83,9 +125,6 @@ internal static class ControlKeyEvents
                 openCombo.SetCurrentValue(ComboBox.IsDropDownOpenProperty, false);
             e.Handled = true;
         }
-        // Avalonia on Windows filters out the Backspace character before TextInput (#7866).
-        if (!up && GridOrList(control) && e.Key == Key.Back && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
-            TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, 8, null, _ => { });
         if (Button(control) && e.Key == Key.Space)
         {
             if (!up)
@@ -103,8 +142,6 @@ internal static class ControlKeyEvents
             TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, keyAscii, null,
                 ascii =>
                 {
-                    if (control is VBMSFlexGrid)
-                        return;
                     var replacement = ascii != 0 && ascii != keyAscii;
                     var suppressed = ascii == 0 || ascii is < 0 or > 127 || replacement;
                     if (Button(control) && e.Key == Key.Space)
@@ -126,17 +163,29 @@ internal static class ControlKeyEvents
             e.Handled = true; // Space's KeyPress precedes the button's release-time Click.
             return;
         }
+        var grid = control as VBMSFlexGrid;
+        if (grid is not null)
+        {
+            var synthesized = grid.SynthesizedKeyAscii;
+            grid.SynthesizedKeyAscii = null;
+            // A host can still send text after a synthesized KeyPress, notably DEL from Ctrl+Backspace on Windows.
+            if (e.Text.Length == 1 && e.Text[0] == synthesized)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
         foreach (var character in e.Text)
             if (character > 127 || character is '\r' or '\x1b' or '\t')
                 return; // Incoming ANSI conversion is unmeasured, as on the TextBox.
         e.Handled = true;
         foreach (var character in e.Text)
         {
-            if (character == '\b' && GridOrList(control))
+            if (character == '\b' && grid is not null)
                 continue;
             TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, character, null, ascii =>
             {
-                if (control is VBMSFlexGrid)
+                if (grid is not null)
                     return;
                 CheckAscii(ascii);
                 if (ascii == 0)

@@ -3584,11 +3584,6 @@ Enter and Esc on a form holding controls SHALL follow the CommandButton Default 
 - **THEN** KeyDown and any KeyPress precede Click, which sees the new ListIndex
 - **AND** KeyUp follows Click
 
-#### Scenario: A list receives minus and Backspace
-- **WHEN** an unmodified minus or Backspace key is pressed and released on a ListBox
-- **THEN** the ListBox SHALL raise KeyDown, KeyPress and KeyUp in that order, using KeyCode 189 and KeyAscii 45 for minus, or KeyCode and KeyAscii 8 for Backspace
-- **AND** the codes follow the TextBox measurements used for the shared path in [#7866](https://github.com/hexide-io/HexIDE/issues/7866)
-
 #### Scenario: A combo retains keyboard delivery with its list open
 - **WHEN** Alt+Down opens a Style 0 or Style 2 ComboBox and Down advances its selection
 - **THEN** DropDown follows KeyDown 40 with Shift 4 and precedes its KeyUp
