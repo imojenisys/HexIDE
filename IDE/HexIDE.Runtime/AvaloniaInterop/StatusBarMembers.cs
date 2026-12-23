@@ -51,10 +51,17 @@ internal static class StatusBarMembers
             case "align":
                 var align = StatusBarPanels.Choice(value, 2);
                 bar.Align = (short)align;
-                if (align == 1) Canvas.SetTop(bar, 0);
+                if (bar.FormLayout is { IsAligned: true } aligned) aligned.Place();
+                else if (align == 1) Canvas.SetTop(bar, 0);
                 else if (align == 2) PlaceAtBottom(bar);
                 break;
             case "height":
+                if (bar.FormLayout is { IsAligned: true } layout)
+                {
+                    AvaloniaInteroperability.TrySet(bar, VBProperties.HeightProperty, value);
+                    layout.Place();
+                    break;
+                }
                 if (bar.Align == 2 && !double.IsFinite(bar.ContainerHeight))
                     throw new NotImplementedException("StatusBar bottom alignment needs a known container height (#4882)");
                 AvaloniaInteroperability.TrySet(bar, VBProperties.HeightProperty, value);
