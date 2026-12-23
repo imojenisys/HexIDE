@@ -50,7 +50,7 @@ internal static class UserControlKeys
             var focused = form.All.LastOrDefault(c => c.IsKeyboardFocusWithin);
             bool Eligible(Control c) => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible;
             Control? After(Control from, bool tab = false) => order.Skip(order.IndexOf(from) + 1).Concat(order.Take(order.IndexOf(from) + 1))
-                .FirstOrDefault(c => Eligible(c) && (!tab || TabOrder.GetTabStop(c)));
+                .FirstOrDefault(c => Eligible(c) && (!tab || TabOrder.GetKeyboardTabStop(c)));
             if (hasUserControls && e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && focused is not null && After(focused, tab: true) is { } next)
             {
                 e.Handled = true;

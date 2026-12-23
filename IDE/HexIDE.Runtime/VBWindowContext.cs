@@ -278,7 +278,7 @@ public class VBWindowContext : IModuleExecutionRoot
 
     internal Control? FirstFocusableControl() =>
         Window?.GetLogicalDescendants().OfType<Control>()
-            .Where(c => TabOrder.HasTabStop(c) && TabOrder.GetTabStop(c)
+            .Where(c => TabOrder.HasTabStop(c) && TabOrder.GetKeyboardTabStop(c)
                 && c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
             .OrderBy(TabOrder.Get).FirstOrDefault();
 

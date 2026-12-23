@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -40,7 +41,7 @@ internal sealed class SSTabPages
         for (var tab = 0; tab < pages.Count; tab++)
             if (controlEnabled is null ? tab != showing : !controlEnabled[tab])
                 foreach (var child in pages[tab])
-                    KeyboardNavigation.SetIsTabStop(child, false);
+                    TabOrder.HidePageTabStop(child);
     }
 
     internal int Tab { get; private set; }
@@ -58,7 +59,7 @@ internal sealed class SSTabPages
         foreach (var (child, tabStop) in pages[tab])
         {
             Canvas.SetLeft(child, Canvas.GetLeft(child) + OffPage);
-            KeyboardNavigation.SetIsTabStop(child, tabStop);
+            TabOrder.ShowPageTabStop(child, tabStop);
         }
         Tab = tab;
         Changed?.Invoke(previous);
@@ -74,7 +75,7 @@ internal sealed class SSTabPages
             {
                 leaving.Add((child, KeyboardNavigation.GetIsTabStop(child)));
                 Canvas.SetLeft(child, Canvas.GetLeft(child) - OffPage);
-                KeyboardNavigation.SetIsTabStop(child, false);
+                TabOrder.HidePageTabStop(child);
             }
         }
     }

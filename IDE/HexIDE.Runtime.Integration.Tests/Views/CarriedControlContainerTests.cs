@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Integration.Tests.Views;
@@ -239,6 +240,227 @@ public class CarriedControlContainerTests
 
     private static string Toolbar(string children) =>
         UserControlKeyTests.Block("MSComctlLib.Toolbar", "Toolbar1", 0, children, extra: "Align = 1");
+
+    private const string UpDownType = "MSComCtl2.UpDown";
+    private const string FlatScrollBarType = "MSComCtl2.FlatScrollBar";
+
+    // #7529, VB6 SP6 native, p-code and IDE (oracle PR #7837). The two modelled OCXs already follow the saved lists.
+    [AvaloniaTheory]
+    [InlineData(UpDownType, 0, "")]
+    [InlineData(UpDownType, 1, "")]
+    [InlineData("MSComCtl2.DTPicker", 0, "")]
+    [InlineData("MSComCtl2.DTPicker", 1, "")]
+    [InlineData("MSComCtl2.Animation", 0, "")]
+    [InlineData("MSComCtl2.Animation", 1, "")]
+    [InlineData("MSComctlLib.ListView", 0, "")]
+    [InlineData("MSComctlLib.ListView", 1, "")]
+    [InlineData(FlatScrollBarType, 0, "Orientation = 1")]
+    [InlineData(FlatScrollBarType, 1, "Orientation = 1")]
+    [InlineData(FlatScrollBarType, 0, "Orientation = 0")] // #7529's alternate file spelling.
+    [InlineData(FlatScrollBarType, 1, "Orientation = 0")]
+    [InlineData("VB.TextBox", 0, "")]
+    [InlineData("VB.TextBox", 1, "")]
+    public async Task Saved_SSTab_pages_move_their_controls_and_keep_OCX_TabStops(string type, int showing, string extra)
+    {
+        const string positions = "Debug.Print PageChild0.Left, PageChild1.Left";
+        var read = type == FlatScrollBarType ? positions : positions + "\nDebug.Print PageChild0.TabStop, PageChild1.TabStop";
+        read += "\nDebug.Print Button0.Left, Button1.Left, Button0.TabStop, Button1.TabStop";
+        using var run = new UserControlKeyTests.Run(ReadForm(SSTabPair(type, showing, extra: extra), $"""
+            Private Sub Form_Load()
+                {read}
+            End Sub
+            """));
+        run.Faults.Should().BeEmpty();
+        run.CompileErrors.Should().BeEmpty();
+        run.RunTimeErrors.Should().BeEmpty();
+
+        void Check(int page)
+        {
+            float left0 = page == 0 ? 330 : -74670;
+            float left1 = page == 1 ? 330 : -74670;
+            object[] expected = type == FlatScrollBarType ? [left0, left1]
+                : [left0, left1, type != "VB.TextBox" || page == 0, type != "VB.TextBox" || page == 1];
+            run.Lib.Printed.Select(value => value.Value)
+                .Should().Equal([.. expected, left0, left1, page == 0, page == 1], "page {0} is showing", page);
+            run.Lib.Printed.Clear();
+        }
+
+        Check(showing);
+        foreach (var page in new[] { 1, 0, 1, 0 })
+        {
+            await run.Code($"Tabs1.Tab = {page}\n{read}");
+            Check(page);
+        }
+
+        if (type == FlatScrollBarType)
+        {
+            Func<Task> readTabStop = () => run.Code("Debug.Print PageChild0.TabStop");
+            (await readTabStop.Should().ThrowAsync<VBRunTimeException>()).Which.Error.ErrNo
+                .Should().Be(438);
+        }
+    }
+
+    // The OCXs in #7529 keep their extender TabStop while the page is away.
+    [AvaloniaTheory]
+    [InlineData(UpDownType)]
+    [InlineData("MSComCtl2.DTPicker")]
+    [InlineData("MSComCtl2.Animation")]
+    public async Task TabStop_assigned_on_a_hidden_page_is_kept_when_it_returns(string type)
+    {
+        using var run = new UserControlKeyTests.Run(ReadForm(SSTabPair(type, 0)));
+        await run.Code("""
+            Tabs1.Tab = 1
+            Debug.Print PageChild0.TabStop
+            PageChild0.TabStop = False
+            Debug.Print PageChild0.TabStop
+            Tabs1.Tab = 0
+            Debug.Print PageChild0.Left, PageChild0.TabStop
+            Tabs1.Tab = 1
+            PageChild0.TabStop = True
+            Tabs1.Tab = 0
+            Debug.Print PageChild0.TabStop
+            """);
+        run.Lib.Printed.Select(value => value.Value).Should().Equal(true, false, 330f, false, true);
+    }
+
+    // Exercise the real Tab route for #7529, including the form-wide route with a project UserControl.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tab_skips_a_hidden_UpDown_even_when_its_TabStop_is_true(bool withUserControl)
+    {
+        var blocks = SSTabPair(UpDownType, 0) + UserControlKeyTests.Block("VB.CommandButton", "NextButton", 5);
+        using var run = withUserControl
+            ? new UserControlKeyTests.Run("CanGetFocus = 0", activate: true,
+                blocks: blocks + UserControlKeyTests.Block("P.Dial", "Dial1", 6))
+            : new UserControlKeyTests.Run(ReadForm(blocks), activate: true);
+        await run.Code("PageChild1.TabStop = True");
+        run.Named("PageChild0").Focus().Should().BeTrue();
+        run.Key(Key.Tab);
+        run.Named("NextButton").IsFocused.Should().BeTrue();
+    }
+
+    // #7529 exercises the same saved page lookup through each kind of host.
+    [AvaloniaTheory]
+    [InlineData("VB.Frame")]
+    [InlineData("VB.PictureBox")]
+    [InlineData("TabDlg.SSTab")]
+    [InlineData("MSComctlLib.Toolbar")]
+    public async Task An_UpDown_follows_the_pages_of_a_nested_SSTab(string host)
+    {
+        var inner = SSTabPair(UpDownType, 0);
+        var blocks = host switch
+        {
+            "TabDlg.SSTab" => SSTab("OuterTab", "Tab(0).Control(0) = \"Tabs1\"\nTab(0).ControlCount = 1", inner),
+            "MSComctlLib.Toolbar" => Toolbar(inner),
+            _ => Container(host, inner),
+        };
+        using var run = new UserControlKeyTests.Run(ReadForm(blocks));
+        await run.Code("""
+            Debug.Print PageChild1.Left
+            Tabs1.Tab = 1
+            Debug.Print PageChild1.Left, PageChild0.Left
+            """);
+        run.Lib.Printed.Select(value => value.Value).Should().Equal(-74670f, 330f, -74670f);
+    }
+
+    [AvaloniaFact]
+    public void An_UpDown_follows_its_SSTab_page_on_an_MDI_child()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            Debug.Print Form1.PageChild1.Left
+            Form1.Tabs1.Tab = 1
+            Debug.Print Form1.PageChild1.Left
+            Debug.Print Form1.PageChild0.Left
+            """, designerLines: SSTabPair(UpDownType, 0), errorSink: Substitute.For<IDeserializeErrorSink>());
+        run.Errors.Should().BeEmpty();
+        run.Log.Select(line => line.Trim()).Should().ContainInOrder("-74670", "330", "-74670");
+    }
+
+    // #7529 and the SSTab oracle's loading row D. This checks the existing load step for a file without flags.
+    [AvaloniaTheory]
+    [InlineData(UpDownType)]
+    [InlineData("VB.TextBox")]
+    public async Task Missing_ControlEnabled_lines_leave_tab_zero_including_carried_children(string type)
+    {
+        using var run = new UserControlKeyTests.Run(ReadForm(SSTabPair(type, 1, includeFlags: false)));
+        await run.Code("""
+            Debug.Print PageChild0.Left, PageChild1.Left, Button0.Left, Button1.Left
+            Tabs1.Tab = 0
+            Debug.Print PageChild0.Left, PageChild1.Left, Button0.Left, Button1.Left
+            """);
+        run.Lib.Printed.Select(value => value.Value).Should()
+            .Equal(-74670f, -74670f, -74670f, -74670f, 330f, 330f, 330f, 330f);
+    }
+
+    // #7529 and the SSTab oracle's loading row G. Without a saved list, the initially off-page control stays there.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unlisted_UpDown_stays_off_page(bool includeFlags)
+    {
+        using var run = new UserControlKeyTests.Run(ReadForm(SSTabPair(UpDownType, 0,
+            includeFlags: includeFlags, includeLists: false)));
+        foreach (var page in new[] { 1, 0, 1, 0 })
+            await run.Code($"Tabs1.Tab = {page}\nDebug.Print PageChild1.Left, PageChild1.TabStop");
+        run.Lib.Printed.Select(value => value.Value).Should()
+            .Equal(-74670f, true, -74670f, true, -74670f, true, -74670f, true);
+    }
+
+    // The UpDown in #7529 keeps its Visible and Enabled values off-page (oracle PR #7837).
+    [AvaloniaFact]
+    public async Task A_hidden_UpDown_stays_Visible_and_Enabled()
+    {
+        using var run = new UserControlKeyTests.Run(ReadForm(SSTabPair(UpDownType, 0)));
+        await run.Code("""
+            Debug.Print PageChild1.Visible, PageChild1.Enabled
+            Tabs1.Tab = 1
+            Debug.Print PageChild0.Visible, PageChild0.Enabled
+            """);
+        run.Lib.Printed.Select(value => value.Value).Should().Equal(true, true, true, true);
+    }
+
+    private static string SSTabPair(string type, int showing, string extra = "", bool includeFlags = true, bool includeLists = true)
+    {
+        string Metadata(int page) =>
+            (includeFlags ? $"Tab({page}).ControlEnabled = {(page == showing ? -1 : 0)}\n" : "")
+            + (includeLists && page < 2 ? $"""
+                Tab({page}).Control(0) = "Button{page}"
+                Tab({page}).Control(1) = "PageChild{page}"
+                Tab({page}).ControlCount = 2
+                """ + "\n" : "");
+        string Child(string controlType, string name, int tabIndex, int left, string properties = "") => $"""
+            Begin {controlType} {name}
+                Left = {left}
+                Top = {tabIndex * 600}
+                Width = 1200
+                Height = 375
+                TabIndex = {tabIndex}
+                {properties}
+            End
+            """ + "\n";
+        string Children(int page)
+        {
+            var left = page == showing || !includeFlags && includeLists ? 330 : -74670;
+            return Child("VB.CommandButton", $"Button{page}", page * 2 + 1, left)
+                + Child(type, $"PageChild{page}", page * 2 + 2, left, extra);
+        }
+        return SSTab("Tabs1", $"Tab = {showing}\n{Metadata(0)}{Metadata(1)}{Metadata(2)}",
+            Children(0) + Children(1));
+    }
+
+    private static string SSTab(string name, string metadata, string children) => $"""
+        Begin TabDlg.SSTab {name}
+            Left = 120
+            Top = 0
+            Width = 2700
+            Height = 2850
+            TabIndex = 0
+        {metadata}
+        {children}
+        End
+        """ + "\n";
 
     [AvaloniaTheory]
     [InlineData("VB.CommandButton")]

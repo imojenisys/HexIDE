@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using HexIDE.Runtime.BuiltinControls;
@@ -23,6 +24,14 @@ namespace HexIDE.Runtime.AvaloniaInterop;
 /// </summary>
 internal static class TabOrder
 {
+    private sealed class HiddenPageTabStop(bool value)
+    {
+        internal bool Value = value;
+    }
+
+    // These OCXs keep their program-visible TabStop when an SSTab suppresses keyboard focus (#7529, oracle PR #7837).
+    private static readonly ConditionalWeakTable<Control, HiddenPageTabStop> hiddenPageTabStops = new();
+
     /// <summary>Whether the control has a TabIndex: every control VB6 gives one that HexIDE runs.</summary>
     public static bool HasTabIndex(Control c) =>
         UserControlMembers.HasTabIndex(c) || c is VBCheckBox or VBComboBox or VBCommandButton or VBFrame or VBScrollBar or VBLabel or VBListBox or VBOptionButton
@@ -59,13 +68,36 @@ internal static class TabOrder
     }
 
     /// <summary>The TabStop a program reads, which is the control's stop: for an option button, the one its group allows.</summary>
-    public static bool GetTabStop(Control c) => c is VBOptionButton option ? option.GroupTabStop : KeyboardNavigation.GetIsTabStop(c);
+    public static bool GetTabStop(Control c) =>
+        hiddenPageTabStops.TryGetValue(c, out var stop) ? stop.Value : GetKeyboardTabStop(c);
+
+    internal static bool GetKeyboardTabStop(Control c) =>
+        c is VBOptionButton option ? option.GroupTabStop : KeyboardNavigation.GetIsTabStop(c);
 
     public static void SetTabStop(Control c, bool tabStop)
     {
         if (c is VBOptionButton option)
             option.SetTabStopFromCode(tabStop);
+        else if (hiddenPageTabStops.TryGetValue(c, out var stop))
+            stop.Value = tabStop;
         else
             KeyboardNavigation.SetIsTabStop(c, tabStop);
+    }
+
+    internal static void HidePageTabStop(Control c)
+    {
+        if (c is VBUpDown or VBDTPicker or VBAnimation)
+            hiddenPageTabStops.GetValue(c, static child => new(KeyboardNavigation.GetIsTabStop(child)));
+        KeyboardNavigation.SetIsTabStop(c, false);
+    }
+
+    internal static void ShowPageTabStop(Control c, bool tabStop)
+    {
+        if (hiddenPageTabStops.TryGetValue(c, out var stop))
+        {
+            tabStop = stop.Value;
+            hiddenPageTabStops.Remove(c);
+        }
+        KeyboardNavigation.SetIsTabStop(c, tabStop);
     }
 }

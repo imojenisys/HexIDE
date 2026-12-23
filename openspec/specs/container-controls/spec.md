@@ -311,9 +311,21 @@ Initial page membership SHALL be supplied explicitly, rather than inferred from 
 #### Scenario: Leaving and showing a page
 - **WHEN** a page is left
 - **THEN** every current child whose right and bottom edges are at or past zero is recorded for that page,
-  moved left by 75000 twips, and given TabStop False
+  moved left by 75000 twips, and skipped during keyboard tab navigation
+- **AND** moved intrinsic controls that expose TabStop read False until their page is shown again
 - **AND** showing a page moves its recorded children right by exactly 75000 twips at their current positions
-  and restores their recorded TabStop values before notifying the caller with the previous page
+  and restores their recorded keyboard tab stops before notifying the caller with the previous page
+
+#### Scenario: A carried control on a saved page
+- **WHEN** a form loads a carried UpDown, DTPicker or Animation named in an SSTab's saved page list
+- **THEN** the control follows that page at load and as the program switches tabs
+- **AND** its program-visible TabStop starts True and keeps the program's last assignment while the page
+  is hidden and when it returns
+- **AND** keyboard tab navigation skips the control while the page is hidden
+- **AND** reading Visible or Enabled on a shown form gives the same value before and after a page switch
+
+Measured on VB6 SP6 in [#7529](https://github.com/hexide-io/HexIDE/issues/7529)
+and [oracle PR #7837](https://github.com/hexide-io/HexIDE/pull/7837).
 
 #### Scenario: Removing a page with recorded children
 - **WHEN** the requested tab count removes the showing page

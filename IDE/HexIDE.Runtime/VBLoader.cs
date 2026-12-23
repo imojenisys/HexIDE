@@ -131,6 +131,15 @@ public class VBLoader
         // What each block of the form became, for its Controls collection (#1060).
         var placed = new Dictionary<ComponentInstance, Control>();
         var dialogs = new Dictionary<string, Control>(StringComparer.Ordinal);
+        var savedTabs = new List<(ComponentInstance Component, VBSSTab Tab)>();
+
+        void OnTabPlaced(ComponentInstance component, VBSSTab tab)
+        {
+            if (useSavedCarriedContainers)
+                savedTabs.Add((component, tab));
+            else
+                PlaceSSTabPages(component, tab);
+        }
 
         void RegisterSavedOwner(Control control, Control? owner)
         {
@@ -188,7 +197,8 @@ public class VBLoader
         }
 
         foreach (var component in TopLevelComponents(element))
-            PlaceComponentTree(component, canvas, canvas, element, OnPlaced, program?.Interpreter.BuiltIns.Files, program);
+            PlaceComponentTree(component, canvas, canvas, element, OnPlaced, program?.Interpreter.BuiltIns.Files, program,
+                onTabPlaced: OnTabPlaced);
 
         // Toolbar and MonthView are runtime-only until their file slices; designer blocks remain carried verbatim.
         void PlaceRuntimeBlocks(bool holdsControls)
@@ -231,7 +241,7 @@ public class VBLoader
                     }
                     if (part == component)
                         dialogs[block] = control;
-                });
+                }, onTabPlaced: OnTabPlaced);
             }
         }
 
@@ -430,6 +440,10 @@ public class VBLoader
                 VBProps.SetRunTimeId(combo);
                 PlaceCarriedControl(placement, combo, block, comboBlock.Name);
             }
+
+        // Saved page names also address carried children (#7529). Resolve them once all children exist.
+        foreach (var (component, tab) in savedTabs)
+            PlaceSSTabPages(component, tab);
 
         foreach (var list in placed.Values.OfType<VBListView>())
         {
@@ -1137,7 +1151,8 @@ public class VBLoader
                 .SetProperty(VBProperties.HeightProperty, height / VBScaleModeExtensions.PixelToTwips);
 
         Control? made = null;
-        PlaceComponentTree(component, host, formCanvas, form, (_, control, _) => made = control);
+        PlaceComponentTree(component, host, formCanvas, form, (_, control, _) => made = control,
+            onTabPlaced: PlaceSSTabPages);
         VBProps.SetRunTimeId(made!);
         return made!;
     }
@@ -1176,7 +1191,7 @@ public class VBLoader
     /// </param>
     private static void PlaceComponentTree(ComponentInstance component, Canvas host, Canvas formCanvas, FormDefinition form,
         Action<ComponentInstance, Control, Canvas>? onPlaced = null, VbFiles? files = null, VBProgram? program = null,
-        bool forRun = true)
+        bool forRun = true, Action<ComponentInstance, VBSSTab>? onTabPlaced = null)
     {
         var componentClass = (ComponentBaseClass)component.BaseClass;
         var control = componentClass switch
@@ -1256,10 +1271,13 @@ public class VBLoader
         }
 
         foreach (var child in component.ContainedControls)
-            PlaceComponentTree(child, childHost, formCanvas, form, onPlaced, files, program, forRun);
+            PlaceComponentTree(child, childHost, formCanvas, form, onPlaced, files, program, forRun, onTabPlaced);
         if (control is VBSSTab tab)
-            component.GetPropertyOrDefault(Components.InBox.SSTabSavedState.Property)?.PlacePages(tab);
+            onTabPlaced?.Invoke(component, tab);
     }
+
+    private static void PlaceSSTabPages(ComponentInstance component, VBSSTab tab) =>
+        component.GetPropertyOrDefault(Components.InBox.SSTabSavedState.Property)?.PlacePages(tab);
 
     // The ScaleMode a container's .frm block declares, from the line HexIDE preserves for it: `ScaleMode = 3  'Pixel`.
     internal static VBScaleMode? DeclaredScaleMode(ComponentInstance component) =>
@@ -1599,7 +1617,7 @@ public class VBLoader
     {
         var canvas = new Canvas { ClipToBounds = true };
         foreach (var component in TopLevelComponents(formDef))
-            PlaceComponentTree(component, canvas, canvas, formDef, forRun: false);
+            PlaceComponentTree(component, canvas, canvas, formDef, forRun: false, onTabPlaced: PlaceSSTabPages);
         return canvas;
     }
 
