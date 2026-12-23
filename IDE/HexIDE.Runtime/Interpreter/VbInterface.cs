@@ -33,7 +33,7 @@ internal static class VbInterface
     internal static string? ResolveMember(Vb6Value reference, VbObject target, string memberName)
     {
         var view = reference.DeclaredAs;
-        if (view == null
+        if (reference.InterfaceThroughObject || view == null
             || string.Equals(view, target.ClassName, StringComparison.OrdinalIgnoreCase)
             || target.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(view, "Form", StringComparison.OrdinalIgnoreCase)
             || string.Equals(view, "Object", StringComparison.OrdinalIgnoreCase)
@@ -49,6 +49,9 @@ internal static class VbInterface
         var mangled = MangledName(view, memberName);
         return Declares(target.ClassDef, mangled) ? mangled : null;
     }
+
+    internal static string? DefaultView(Vb6Value reference, VbObject target) =>
+        reference.DeclaredAs is { } view && Implements(target.ClassDef, view) ? view : null;
 
     /// <summary>Whether <paramref name="classDef"/> claims <paramref name="interfaceName"/> via <c>Implements</c>.</summary>
     internal static bool Implements(ModuleInfo classDef, string interfaceName)

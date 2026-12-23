@@ -122,19 +122,22 @@ public class PropertyTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("Let", "ByVal i As Long, Optional ByVal j As Long = 7", "o.Item(1, 2) = 5", "Long")]
-    [InlineData("Set", "ByVal i As Long, Optional ByVal j As Long = 7", "Set o.Item(1, 2) = Nothing", "Object")]
-    [InlineData("Let", "ParamArray i() As Variant", "o.Item(2) = 5", "Long")]
-    [InlineData("Set", "ParamArray i() As Variant", "Set o.Item(2) = Nothing", "Object")]
-    public async Task IndexedPropertyStore_OtherOptionalOrParamArrayShapesStillRefuse(
-        string accessor, string indices, string statement, string valueType)
+    [InlineData("Let", "ByVal i As Long, Optional ByVal j As Long = 7", "o.Item(1, 2) = 5", "Long", "1,2=5")]
+    [InlineData("Set", "ByVal i As Long, Optional ByVal j As Long = 7", "Set o.Item(1, 2) = Nothing", "Object", "1,2=Nothing")]
+    [InlineData("Let", "ParamArray i() As Variant", "o.Item(2) = 5", "Long", "2=5")]
+    [InlineData("Set", "ParamArray i() As Variant", "Set o.Item(2) = Nothing", "Object", "2=Nothing")]
+    public async Task IndexedPropertyStore_BindsOptionalOrParamArrayIndexes(
+        string accessor, string indices, string statement, string valueType, string expected)
     {
-        var run = () => RunClasses("Dim o As New CItem\n" + statement, ("CItem", $$"""
+        // See the VB6 SP6 measurements in indexed-property-get-let-and-set-on-a-class.md (#7580, #7723).
+        var values = indices.StartsWith("ParamArray", StringComparison.Ordinal) ? "i(0)" : "i & \",\" & j";
+        var assigned = accessor == "Let" ? "v" : "TypeName(v)";
+        await RunClasses("Dim o As New CItem\n" + statement, ("CItem", $$"""
             Public Property {{accessor}} Item({{indices}}, ByVal v As {{valueType}})
+                Debug.Print {{values}} & "=" & {{assigned}}
             End Property
             """));
-        (await run.Should().ThrowAsync<NotImplementedException>())
-            .WithMessage($"This indexed Property {accessor} assignment is not implemented (#177)");
+        AssertDebugLog([expected]);
     }
 
     // VB6 SP6 /make, late-bound rows in native code and p-code: https://github.com/hexide-io/HexIDE/issues/6633
@@ -221,25 +224,22 @@ public class PropertyTests : BaseVBTestFixture
         AssertDebugLog([]);
     }
 
-    [Fact]
-    public async Task IndexedPropertySet_WithMatchingGetKeepsExistingRefusals()
+    [Theory]
+    [InlineData("Set o.Obj(2) = Nothing", "2Nothing")]
+    [InlineData("Set o.Obj = Nothing", "7Nothing")]
+    public async Task IndexedPropertySet_WithMatchingGetBindsItsOwnIndex(string statement, string expected)
     {
         // #6633 leaves this unmeasured pair on HexIDE's existing paths.
+        // #7580 measures it in indexed-property-get-let-and-set-on-a-class.md.
         const string accessors = """
             Public Property Get Obj(Optional ByVal i As Long = 7) As Object
             End Property
             Public Property Set Obj(Optional ByVal i As Long = 7, ByVal v As Object)
-                Debug.Print i
+                Debug.Print CStr(i) & TypeName(v)
             End Property
             """;
-        var withIndex = () => RunClasses("Dim o As New CItem\nSet o.Obj(2) = Nothing", ("CItem", accessors));
-        (await withIndex.Should().ThrowAsync<NotImplementedException>())
-            .WithMessage("This indexed Property Set assignment is not implemented (#177)");
-
-        var withoutIndex = () => RunClasses("Dim o As New CItem\nSet o.Obj = Nothing", ("CItem", accessors));
-        (await withoutIndex.Should().ThrowAsync<VBCompileErrorException>()).Which.Message.Should()
-            .Contain("Argument not optional: 'v'");
-        AssertDebugLog([]);
+        await RunClasses("Dim o As New CItem\n" + statement, ("CItem", accessors));
+        AssertDebugLog([expected]);
     }
 
     private Task RunItemAccess(string statement, string accessors) => RunClasses($$"""

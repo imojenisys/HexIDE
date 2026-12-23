@@ -1053,7 +1053,9 @@ public class PrePass : VB6BaseVisitor<object?>
         var args = ParseParams(argList);
         if (args.Count != 1 && !(args.Count > 1 && (kind == "Let" ? allowIndexedLet : allowIndexedSet)))
             throw new NotImplementedException(
-                $"Property {kind} '{name}' must take exactly one (value) parameter — parameterized properties are not supported");
+                $"Property {kind} '{name}' must take exactly one (value) parameter — parameterized properties are not supported (#7723)");
+        if (args[^1].ParamArray && kind == "Let")
+            throw new VBCompileErrorException("Argument not optional");
         return CheckedLocals(new ProcedureInfo(name, false, args, Vb6Value.ValueType.EmptyVariant, block, IsPrivate(visibility))
             { Accessor = kind, IsFriend = visibility?.FRIEND() != null });
     }

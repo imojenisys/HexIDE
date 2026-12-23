@@ -281,6 +281,17 @@ The interpreter SHALL refuse Let into a variable declared As Collection, or as a
 - **AND** a variable declared as an interface uses the interface's default member, so one with none raises 438
 - **AND** a parameterless project default member takes the value, through a module property as through a variable
 
+#### Scenario: An interface has its own default property
+- **WHEN** a class instance is read or assigned through an interface with a default Get or Let
+- **THEN** the interpreter SHALL call the class's implementation of that interface accessor
+- **AND** an Object assigned from the interface SHALL retain that default view
+- **AND** an interface with no default SHALL raise 438 when read or assigned as a value
+- **AND** Let through the interface to a Get-only default SHALL raise "Invalid use of property" at execution
+- **AND** a Variant interface default Let SHALL receive a class object with a default property as an object and SHALL raise 438 for a class object with no default
+
+Measured on VB6 SP6 in native code and p-code for
+[#7580](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6).
+
 #### Scenario: A module property has no Let accessor
 - **WHEN** a class or Object getter returns Nothing
 - **THEN** Let raises 91
@@ -1527,6 +1538,17 @@ check visibility as the statement executes. The rules follow the [SP6 native and
 - **WHEN** a call or read from another module uses a reference declared as the class's own type, or the class uses `Me`
 - **THEN** a Private member raises the compile error "Method or data member not found" as the statement executes
 - **AND** a Friend member is accessible within the same project through the class's own type
+
+#### Scenario: Direct assignment to a Private or Friend setter
+- **WHEN** another module assigns to an ordinary class property with a Public Get and a Private Let or Set
+- **THEN** an early-bound assignment SHALL raise "Method or data member not found" at execution
+- **AND** assignment through Object SHALL raise 451 for Let or 450 for Set
+- **WHEN** a caller writes a Friend property within its project
+- **THEN** the class-typed assignment SHALL execute the setter, and assignment through Object SHALL raise 438
+
+Measured on VB6 SP6 in native code and p-code for
+[#7580](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6)
+and [#7723](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#named-indexes-a-set-with-a-paramarray-and-friend-accessors-2026-12-22-7723-sp6).
 
 ### Requirement: Empty parentheses SHALL preserve a declared whole array
 A declared array named with empty parentheses SHALL evaluate as the whole array. Array parameters and
@@ -2871,6 +2893,19 @@ object Get returning Nothing SHALL raise 91, and one returning a live object SHA
 - **WHEN** another module executes PW = 5 or Module2.PW = 6
 - **THEN** the Let receives each value
 
+#### Scenario: Assigning to a standard module's indexed Set
+- **WHEN** another module writes a standard module's indexed property using Set, bare or qualified
+- **THEN** Set SHALL receive the supplied indexes and the assigned reference, including Nothing
+- **AND** an omitted Optional index SHALL receive its default, while an omitted required index SHALL raise "Argument not optional"
+
+#### Scenario: Cross-module assignment to a Private setter
+- **WHEN** a standard-module property has a Public Get and a Private Let or Set and another module writes it
+- **THEN** assignment by bare name SHALL raise "Variable not defined" at execution
+- **AND** a module-qualified Let SHALL raise "Method or data member not found" at execution
+
+Measured on VB6 SP6 in native code and p-code for
+[#7580](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6).
+
 ### Requirement: Indexed class property stores
 The interpreter SHALL dispatch an indexed class property assignment to Let or, for Set, to Set with the
 indexes first and the assigned value last, using the procedure parameter binder. Indexed Get SHALL receive
@@ -2886,12 +2921,11 @@ its indexes through that binder. The measured cases are recorded in [#177](https
 - **WHEN** o is declared As Object and o.Item(3) = "late" executes
 - **THEN** o.Item(3) returns "late"
 
-### Requirement: Property stores with one Optional index
-The interpreter SHALL bind the assigned value to the last parameter of a class Property Let with one
-Optional index and a required value. If a Property Get shares the name, each accessor SHALL use its
-own index declaration. A class Property Set or standard-module Property Let of the same shape SHALL
-bind the same way when it has no matching Get. An omitted Optional index SHALL take its declared default
-or be Missing for a Variant index without a default.
+### Requirement: Property stores with Optional, named or ParamArray indexes
+On a direct class Property Let or Set, the interpreter SHALL bind the indexes separately from the
+assigned value, which goes to the last parameter. Each accessor SHALL use its own index declaration.
+An omitted Optional index SHALL take its declared default or be Missing for a Variant index without
+a default. A standard-module Property Let with one Optional index and no Get SHALL bind the same way.
 
 #### Scenario: Storing with an omitted or supplied index
 - **GIVEN** a class declares Property Let Item(Optional ByVal i As Long = 7, ByVal v As Long)
@@ -2910,6 +2944,25 @@ Measured on VB6 SP6 in native code and p-code. [#6616](https://github.com/hexide
 - **THEN** Get receives i = 3
 
 Measured on VB6 SP6 with `/make` in oracle PR #6645. [#6633](https://github.com/hexide-io/HexIDE/issues/6633)
+
+#### Scenario: Missing or surplus indexes on a class setter
+- **WHEN** a direct assignment omits a required index or supplies too many indexes
+- **THEN** through the class type it SHALL raise "Argument not optional" or "Wrong number of arguments or invalid property assignment" at execution
+- **AND** through an Object it SHALL raise 449 or 450, respectively
+
+#### Scenario: Named indexes on a class setter
+- **WHEN** a direct assignment supplies an index by name through the class type or through an Object
+- **THEN** the index SHALL bind by name, with defaults for omitted Optional indexes
+- **AND** an unknown name SHALL raise "Named argument not found" at execution through the class type, or 448 through an Object
+
+#### Scenario: A ParamArray before the assigned value
+- **WHEN** a direct class property assignment targets a Let or Set whose ParamArray precedes the value parameter
+- **THEN** the ParamArray SHALL receive the indexes and the value parameter SHALL receive the assignment
+- **AND** the declaration of a Let with a ParamArray in the value position SHALL raise "Argument not optional"
+
+Measured on VB6 SP6 in native code and p-code for
+[#7580](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6)
+and [#7723](../../../docs/vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#named-indexes-a-set-with-a-paramarray-and-friend-accessors-2026-12-22-7723-sp6).
 
 ### Requirement: Err help properties
 

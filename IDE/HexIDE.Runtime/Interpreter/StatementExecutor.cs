@@ -1701,21 +1701,23 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         if (held.Value is not VbObject obj)
             return false;
-        var defaults = (view is null ? null : interpreter.ProjectClassFor(view)) ?? obj.ClassDef;
+        var interfaceView = view is not null && VbInterface.Implements(obj.ClassDef, view)
+            ? view : VbInterface.DefaultView(held, obj);
+        var defaults = ((interfaceView ?? view) is { } name ? interpreter.ProjectClassFor(name) : null) ?? obj.ClassDef;
         if (defaults.PrePass.DefaultMember is not { } member)
             return false;
         if (DefaultNeedsArgument(defaults))
             throw earlyBound
                 ? new VBCompileErrorException("Argument not optional")
                 : new VBRunTimeException(context, VBStandardError.ArgumentNotOptionalOrInvalidPropertyAssignment);
-        if (!string.Equals(defaults.Name, obj.ClassDef.Name, StringComparison.OrdinalIgnoreCase))
-            throw new NotImplementedException(
-                $"A Let into a variable declared {view} reaches that interface's default member, which is not measured (#4675). "
-                + "Name the member instead.");
+        if (interfaceView is not null && member.Kind != PrePass.DefaultMemberKind.Property)
+            throw new NotImplementedException("Let through an interface's non-property default member is not measured (#7723)");
         switch (member.Kind)
         {
             case PrePass.DefaultMemberKind.Property:
-                if (obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Let is { } letter)
+                var memberName = interfaceView is null ? member.Name : VbInterface.MangledName(interfaceView, member.Name);
+                if (defaults.PrePass.Properties.GetValueOrDefault(member.Name)?.Let is not null
+                    && obj.ClassDef.PrePass.Properties.GetValueOrDefault(memberName)?.Let is { } letter)
                 {
                     await interpreter.RunProcedure(obj.ClassDef, letter, [new CallArg(value, null)], obj.InstanceEnv, held, stmtFrames);
                     return true;
@@ -1755,7 +1757,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (!IsObjectReference(held))
             return;
         var defaults = held.Value is VbObject obj
-            ? (view is null ? null : interpreter.ProjectClassFor(view)) ?? obj.ClassDef
+            ? ((VbInterface.DefaultView(held, obj) ?? view) is { } name ? interpreter.ProjectClassFor(name) : null) ?? obj.ClassDef
             : null;
         throw held.Value switch
         {
@@ -3110,6 +3112,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (context.PLUS_EQ() != null || context.MINUS_EQ() != null)
             OtherDialectRefusal.Refuse((context.PLUS_EQ() ?? context.MINUS_EQ()).GetText(), context.Start);
 
+        // A Variant default Let through an interface receives the object itself when it has a default (#7580).
+        if (value.Value is VbObject source
+            && ((VbInterface.DefaultView(value, source) is { } view ? interpreter.ProjectClassFor(view) : null)
+                ?? source.ClassDef).PrePass.DefaultMember is { Kind: PrePass.DefaultMemberKind.Property }
+            && TakesObjectThroughInterfaceDefault(context.implicitCallStmt_InStmt()))
+            return value;
+
         if (value.Type == Vb6Value.ValueType.Object && (intoArray || IsBareUdtArrayField(context.implicitCallStmt_InStmt())))
             return value;   // ArrayStore refuses it
 
@@ -3208,6 +3217,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return value;
     }
 
+    private bool TakesObjectThroughInterfaceDefault(VB6Parser.ImplicitCallStmt_InStmtContext target)
+    {
+        if (target.iCS_S_VariableOrProcedureCall() is not { } bare || bare.dictionaryCallStmt() is not null)
+            return false;
+        var name = bare.ambiguousIdentifier().CachedText();
+        return currentEnv.TryGetVariableLocation(name, out var slot)
+            && IsObjectVariable(currentEnv, name, slot)
+            && interpreter.ExecutionContext.TryInspectVariable(currentEnv, name, out var held)
+            && held.Value is VbObject instance && VbInterface.DefaultView(held, instance) is { } view
+            && interpreter.ProjectClassFor(view)?.PrePass is { DefaultMember.Kind: PrePass.DefaultMemberKind.Property } contract
+            && contract.Properties.GetValueOrDefault(contract.DefaultMember.Name)?.Let?.Parameters is
+                [{ ReadsAsVariant: true, DeclaredObject: false }];
+    }
+
     private bool IsMeasuredTemporaryOrApp(VB6Parser.ValueStmtContext rhs, Vb6Value value)
     {
         if (rhs is VB6Parser.VsICSContext ics)
@@ -3280,12 +3303,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     }
 
     private async Task StoreModuleProperty(ModuleInfo owner, PropertyInfo property,
-        VB6Parser.ArgsCallContext? indices, Vb6Value value, bool reference, ParserRuleContext context)
+        VB6Parser.ArgsCallContext? indices, Vb6Value value, bool reference, ParserRuleContext context, bool qualified = false)
     {
         var accessor = reference ? property.Set : property.Let;
         if (accessor is { IsPrivate: true } && !ReferenceEquals(owner, currentModule))
+        {
+            if (owner.Kind == InterpreterModuleKind.Standard && property.Get is { IsPrivate: false })
+                throw qualified
+                    ? new VBMethodOrDataMemberNotFoundException(property.Name, Vb6Value.ValueType.EmptyVariant)
+                    : new VBVariableNotDefinedException(property.Name);
             throw new NotImplementedException($"Assigning to {property.Name} from another module, where its {(reference ? "Set" : "Let")} " +
-                                              "is Private, is not measured (#977)");
+                                              "is Private, is not measured for this property shape (#7723)");
+        }
         if (accessor is null)
         {
             if (reference)
@@ -3320,9 +3349,62 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             throw new NotImplementedException("Let into a module property without Let has no object result (#4675)");
         }
-        var args = await expressionExecutor.ResolveCallArgs(indices);
-        args.Add(new CallArg(value, null));
+        var args = await PropertyStoreArguments(accessor, indices, value, lateBound: false, context);
         await interpreter.RunNamed(owner, accessor, args, currentEnv, stmtFrames);
+    }
+
+    private async Task<List<CallArg>> PropertyStoreArguments(ProcedureInfo setter, VB6Parser.ArgsCallContext? indices,
+        Vb6Value value, bool lateBound, ParserRuleContext context)
+    {
+        var args = await expressionExecutor.ResolveCallArgs(indices);
+        var indexCount = setter.Parameters.Count - 1;
+        var paramArray = indexCount > 0 && setter.Parameters[indexCount - 1].ParamArray;
+        if (NamedArguments.Any(args))
+        {
+            if (paramArray)
+                throw new NotImplementedException("Named indexes with a ParamArray setter are not measured (#7723)");
+            var names = setter.Parameters.Take(indexCount).Select(p => p.Name).ToArray();
+            if (lateBound && args.Any(a => a.Name is { } name && !names.Contains(name, StringComparer.OrdinalIgnoreCase)))
+                throw new VBRunTimeException(context, VBStandardError.NamedArgumentNotFound);
+            args = [.. await NamedArguments.Arrange(args, names, _ => false)];
+        }
+
+        var fixedIndexes = paramArray ? indexCount - 1 : indexCount;
+        if (lateBound)
+        {
+            if (!paramArray && args.Count > indexCount)
+                throw new VBRunTimeException(context, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+            for (var i = 0; i < fixedIndexes; i++)
+                if (!setter.Parameters[i].Optional && (i >= args.Count || args[i].Value.IsMissing))
+                    throw new VBRunTimeException(context, VBStandardError.ArgumentNotOptionalOrInvalidPropertyAssignment);
+        }
+        // Keep the existing early-bound diagnostic for a bare assignment to a single required index.
+        if (indexCount != 1 || setter.Accessor != "Let" || setter.Parameters[0].Optional)
+            while (args.Count < fixedIndexes)
+                args.Add(new CallArg(Vb6Value.Missing, null, Omitted: true));
+        args.Add(new CallArg(value, null) { IsValueAfterParamArray = paramArray });
+        return args;
+    }
+
+    private async Task StoreClassProperty(VbObject instance, Vb6Value receiver, PropertyInfo property,
+        ProcedureInfo setter, VB6Parser.ArgsCallContext? indices, Vb6Value value, ParserRuleContext context)
+    {
+        var ordinaryClass = instance.ClassDef is { Kind: InterpreterModuleKind.Class, HostedControl: false };
+        var lateBound = ordinaryClass && BasicInterpreter.IsLateBound(receiver);
+        if (ordinaryClass)
+        {
+            if (lateBound && setter.IsFriend)
+                throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            if (setter.IsPrivate && property.Get is { IsPrivate: false, IsFriend: false }
+                && !ReferenceEquals(instance.ClassDef, currentModule)
+                && (lateBound || VbInterface.DefaultView(receiver, instance) is null))
+                throw lateBound
+                    ? new VBRunTimeException(context, setter.Accessor == "Set"
+                        ? VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment : VBStandardError.ObjectNotACollection)
+                    : new VBMethodOrDataMemberNotFoundException(property.Name, receiver.Type);
+        }
+        var args = await PropertyStoreArguments(setter, indices, value, lateBound, context);
+        await interpreter.RunProcedure(instance.ClassDef, setter, args, instance.InstanceEnv, receiver, stmtFrames);
     }
 
     private async Task<bool> TryStoreBareModuleProperty(VB6Parser.ImplicitCallStmt_InStmtContext target,
@@ -3448,7 +3530,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             if (member.iCS_S_ProcedureOrArrayCall() is { } indexed && indexed.argsCall().Length > 1)
                 return false;
-            await StoreModuleProperty(module, property, member.iCS_S_ProcedureOrArrayCall()?.argsCall().FirstOrDefault(), value, reference, context);
+            await StoreModuleProperty(module, property, member.iCS_S_ProcedureOrArrayCall()?.argsCall().FirstOrDefault(),
+                value, reference, context, qualified: true);
             return true;
         }
         if (propertiesOnly)
@@ -3823,14 +3906,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             return default;
                         }
                         if (indexedProperty.Let is not { } indexedLetter
-                            || (indexedLetter.Parameters.SkipLast(1).Any(p => p.Optional || p.ParamArray)
-                                && !indexedLetter.SupportsSingleOptionalPropertyIndex(vobj.ClassDef))
                             || members[0].iCS_S_ProcedureOrArrayCall() is not { } propertyCall
                             || propertyCall.argsCall().Length != 1)
-                            throw new NotImplementedException("This indexed Property Let assignment is not implemented (#177)");
-                        var args = await expressionExecutor.ResolveCallArgs(propertyCall.argsCall(0));
-                        args.Add(new CallArg(value, null));
-                        await interpreter.RunProcedure(vobj.ClassDef, indexedLetter, args, vobj.InstanceEnv, variable, stmtFrames);
+                            throw new NotImplementedException("This indexed Property Let assignment is not implemented (#7723)");
+                        await StoreClassProperty(vobj, variable, indexedProperty, indexedLetter, propertyCall.argsCall(0), value, context);
                         return default;
                     }
                     if (string.Equals(variable.DeclaredAs, vobj.ClassName, StringComparison.OrdinalIgnoreCase)
@@ -3864,7 +3943,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         UdtFieldName(members[0]));
                 if (vobj.ClassDef.PrePass.Properties.TryGetValue(fieldName, out var prop) && prop.Let is { } letter)
                 {
-                    await interpreter.RunProcedure(vobj.ClassDef, letter, [new CallArg(value, null)], vobj.InstanceEnv, variable, stmtFrames);
+                    await StoreClassProperty(vobj, variable, prop, letter, null, value, context);
                     return default;
                 }
                 interpreter.NoteMemberAccess(vobj, fieldName, currentModule.Name, context.Start.Line);
@@ -5519,14 +5598,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 if (propertyName is null
                     || !targetObj.ClassDef.PrePass.Properties.TryGetValue(propertyName, out var indexedProperty)
                     || indexedProperty.Set is not { } indexedSetter
-                    || (indexedSetter.Parameters.SkipLast(1).Any(p => p.Optional || p.ParamArray)
-                        && !indexedSetter.SupportsSingleOptionalPropertyIndex(targetObj.ClassDef))
                     || setMember.iCS_S_ProcedureOrArrayCall() is not { } propertyCall
                     || propertyCall.argsCall().Length != 1)
-                    throw new NotImplementedException("This indexed Property Set assignment is not implemented (#177)");
-                var args = await expressionExecutor.ResolveCallArgs(propertyCall.argsCall(0));
-                args.Add(new CallArg(value, null));
-                await interpreter.RunProcedure(targetObj.ClassDef, indexedSetter, args, targetObj.InstanceEnv, target, stmtFrames);
+                    throw new NotImplementedException("This indexed Property Set assignment is not implemented (#7723)");
+                await StoreClassProperty(targetObj, target, indexedProperty, indexedSetter, propertyCall.argsCall(0), value, context);
                 return ControlFlow.Nothing;
             }
             var fieldName = VbInterface.ResolveMember(target, targetObj, UdtFieldName(setMember))
@@ -5536,7 +5611,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 // The reference flows through the setter's ByVal param (counted on bind, released at its scope-exit)
                 // and its inner `Set mField = o` (counted there) — no direct AddRef/Release here would double-count.
-                await interpreter.RunProcedure(targetObj.ClassDef, setter, [new CallArg(value, null)], targetObj.InstanceEnv, target, stmtFrames);
+                await StoreClassProperty(targetObj, target, prop, setter, null, value, context);
                 return ControlFlow.Nothing;
             }
             // Raw object-field write: refcount the field slot (AddRef new before Release old, as for a plain var).

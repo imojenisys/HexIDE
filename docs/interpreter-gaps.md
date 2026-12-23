@@ -398,16 +398,19 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
 
 - **Parameterized `Property Let`/`Set`** dispatch on class instances with indexes before the assigned value
   ([#177 measurements](https://github.com/hexide-io/HexIDE/issues/177), native and p-code; oracle PR #4042).
-  Standard-module indexed Let dispatches through the procedure binder (#977); standard-module indexed Set
-  remains unmeasured and refused. VB6 refuses the measured mismatches in index count, index type or value/return
+  Standard-module indexed Let dispatches through the procedure binder (#977). Indexed Set now works bare or qualified,
+  including Optional indexes and Nothing ([#7580 measurements](vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6)).
+  VB6 refuses the measured mismatches in index count, index type or value/return
   type at compile time. HexIDE runs them because the consistency diagnostic requires binding. One Optional index
   without a matching Get runs on class stores and standard-module Let. An omitted index takes its default or is
   Missing for a Variant without a default ([#6616 measurements](https://github.com/hexide-io/HexIDE/issues/6616)).
   Class Let also runs beside a Get of the same name, with each accessor using its own index declaration, including
   when their defaults or Optional modifiers differ ([#6633 measurements](https://github.com/hexide-io/HexIDE/issues/6633),
-  oracle PR #6645). Omitting a required index on an early-bound read or store raises the existing run-time
-  diagnostic. The corresponding late-bound errors and a class Set with an Optional index beside a Get are unmeasured.
-  Class stores with a ParamArray index or multiple indexes including an Optional one remain refused.
+  oracle PR #6645). Class Let and Set support multiple indexes with Optional slots and a ParamArray before the assigned
+  value. A class Set with an Optional index also works beside a Get. Omitting a required store index or supplying
+  too many raises the compile error on early-bound assignment and 449 or 450 through an Object (#7580).
+  [#7723](vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#named-indexes-a-set-with-a-paramarray-and-friend-accessors-2026-12-22-7723-sp6)
+  measures named indexes and ParamArray Set. Indexed setters on forms and named indexes combined with a ParamArray setter remain refused.
   Parameterized default-member reads and writes run separately (#4606). A class's parameterized `Property Get` now
   passes its index arguments through the ordinary procedure binder (#741), including the surplus-argument
   compile error. A Collection's `Item` is separately implemented as an in-box object's member (#1471).
@@ -482,8 +485,13 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   Friend previously followed Public visibility because a single project has no outside clients. The probe showed
   that calls and reads through Object or Variant raise 438 for Private and Friend members, including inside the class.
   An early-bound call or read from outside the class or through Me to a Private member raises VB6's compile error at execution.
-  Friend members remain accessible through the class's own type within the project. Direct member assignments and
-  early-bound Private access to another instance from inside its class remain unmeasured for this rule.
+  Friend members remain accessible through the class's own type within the project. Direct Let and Set of Friend
+  accessors follow the same rule through the class type and through an Object
+  ([#7723 measurements](vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#named-indexes-a-set-with-a-paramarray-and-friend-accessors-2026-12-22-7723-sp6)).
+  For a Private setter beside a Public Get, an early-bound class assignment from another module gives "Method or
+  data member not found". An Object gives 451 for Let and 450 for Set
+  ([#7580 measurements](vb6-fidelity-oracle/indexed-property-get-let-and-set-on-a-class.md#several-optional-indexes-a-paramarray-an-interfaces-default-and-a-private-setter-2026-12-22-7580-sp6)).
+  Early-bound Private access to another instance from inside its class remains unmeasured for this rule.
   [VB6 measurements](vb6-fidelity-oracle/a-classs-private-and-friend-members-called-from-outside.md).
 
 ### Found while auditing — bugs, not classification

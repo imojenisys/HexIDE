@@ -152,6 +152,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         ReadFromControlSlot = 4,
         SpecificReadView = 8,
         ReadFromObjectArray = 16,
+        InterfaceThroughObject = 32,
     }
 
     /// <summary>This value with a fixed type — a declared variable's value, or a literal.</summary>
@@ -185,9 +186,17 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     /// <summary>This reference as read through <paramref name="declaredClass"/> (null = through a Variant).</summary>
     public Vb6Value ViewedAs(string? declaredClass) => new Vb6Value(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer);
 
-    internal Vb6Value ViewedFromSlot(string? declaredClass, bool hasSpecificReadView = false) =>
-        new(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer,
+    internal bool InterfaceThroughObject => flags.HasFlag(Flags.InterfaceThroughObject);
+
+    internal Vb6Value ViewedFromSlot(string? declaredClass, bool hasSpecificReadView = false)
+    {
+        // Set into As Object preserves the interface for default access (#7580).
+        if (declaredClass == "Object" && DeclaredAs is { } view && Value is VbObject instance
+            && VbInterface.Implements(instance.ClassDef, view))
+            return new(Type, instance, declaredAs: view, interfaceThroughObject: true);
+        return new(Type, Value, HasFixedType, declaredClass, HeldAsVariant, StringBuffer,
             readFromControlSlot: Type == ValueType.Control, hasSpecificReadView: hasSpecificReadView);
+    }
 
     internal Vb6Value WithSpecificReadView() =>
         new(Type, Value, HasFixedType, DeclaredAs, HeldAsVariant, StringBuffer, ReadFromControlSlot, hasSpecificReadView: true);
@@ -202,7 +211,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
 
     private Vb6Value(ValueType type, object? value, bool hasFixedType = false, string? declaredAs = null, bool heldAsVariant = false,
         object? stringBuffer = null, bool readFromControlSlot = false, bool hasSpecificReadView = false,
-        bool readFromObjectArray = false)
+        bool readFromObjectArray = false, bool interfaceThroughObject = false)
     {
         Type = type;
         payload = stringBuffer ?? value;
@@ -210,7 +219,8 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         flags = (hasFixedType ? Flags.FixedType : heldAsVariant ? Flags.HeldAsVariant : Flags.None)
             | (readFromControlSlot ? Flags.ReadFromControlSlot : Flags.None)
             | (hasSpecificReadView ? Flags.SpecificReadView : Flags.None)
-            | (readFromObjectArray ? Flags.ReadFromObjectArray : Flags.None);
+            | (readFromObjectArray ? Flags.ReadFromObjectArray : Flags.None)
+            | (interfaceThroughObject ? Flags.InterfaceThroughObject : Flags.None);
     }
 
     public Vb6Value(int value)

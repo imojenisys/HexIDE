@@ -149,7 +149,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     // Measured uses: docs/vb6-fidelity-oracle/an-object-used-as-a-value.md (#174).
     internal ValueTask<Vb6Value> ResolveDefaultMember(Vb6Value value, string? use = null,
         Stack<List<Vb6Value>>? callerFrames = null) =>
-        value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is null
+        value.Value is not VbObject obj
+            || (obj.ClassDef.PrePass.DefaultMember is null && VbInterface.DefaultView(value, obj) is null)
             ? new(value) : ResolveObjectDefaultMember(value, use, callerFrames);
 
     internal ValueTask<Vb6Value> ReadDefaultMemberOnce(Vb6Value value, Stack<List<Vb6Value>> callerFrames) =>
@@ -158,8 +159,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
         Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
     {
-        if (value.Value is not VbObject obj || obj.ClassDef.PrePass.DefaultMember is not { } member)
+        if (value.Value is not VbObject obj)
             return value;
+        var view = VbInterface.DefaultView(value, obj);
+        var defaults = view is null ? obj.ClassDef : ProjectClassFor(view);
+        if (defaults?.PrePass.DefaultMember is not { } member)
+        {
+            if (view is not null)
+                throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            return value;
+        }
+        if (view is not null && member.Kind != PrePass.DefaultMemberKind.Property)
+            throw new NotImplementedException("Read through an interface's non-property default member is not measured (#7723)");
+        var name = view is null ? member.Name : VbInterface.MangledName(view, member.Name);
         if (member.Kind == PrePass.DefaultMemberKind.Sub)
             throw new NotImplementedException(allowObjectResult
                 ? "Date/Time assignment from an object whose default member is a Sub is not implemented (#7696)"
@@ -187,8 +199,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         else
         {
             var proc = member.Kind == PrePass.DefaultMemberKind.Function
-                ? obj.ClassDef.PrePass.Procedures.GetValueOrDefault(member.Name)
-                : obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Get;
+                ? obj.ClassDef.PrePass.Procedures.GetValueOrDefault(name)
+                : obj.ClassDef.PrePass.Properties.GetValueOrDefault(name)?.Get;
             if (proc is null || proc.Parameters.Any(p => !p.Optional && !p.ParamArray))
                 throw new NotImplementedException(use == "Date/Time assignment"
                     ? "Date/Time assignment from a default member requiring arguments is not implemented (#7696)"
@@ -204,7 +216,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     }
 
     internal static bool IsLateBound(Vb6Value value) =>
-        value.HeldAsVariant || string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
+        value.HeldAsVariant || value.InterfaceThroughObject || string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
 
     // Giving a class instance arguments calls its default member (#4606, #4747).
     internal async Task<Vb6Value> CallDefaultMember(Vb6Value value, List<CallArg> args,
@@ -1589,7 +1601,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         bool hostedControl = false) => ParseStack.Run(() =>
     {
         var pp = new PrePass(env, ExecutionContext.State, allowIndexedLet: kind is InterpreterModuleKind.Standard or InterpreterModuleKind.Class,
-            allowIndexedSet: kind == InterpreterModuleKind.Class)
+            allowIndexedSet: kind is InterpreterModuleKind.Standard or InterpreterModuleKind.Class)
         {
             ObjectModule = kind != InterpreterModuleKind.Standard,
             HostedControl = hostedControl,
@@ -3084,6 +3096,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             args = [new CallArg(Vb6Value.Missing, null), args[0]];
 
         foreach (var arg in args) arg.Value.RefuseOddBytes("Argument to " + proc.Name);
+        var hasValueAfterParamArray = args.Count > 0 && args[^1].IsValueAfterParamArray;
         for (int i = 0; i < proc.Parameters.Count; i++)
         {
             var p = proc.Parameters[i];
@@ -3099,8 +3112,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             // A ParamArray is the last parameter, and takes every argument left (#2462).
             if (p.ParamArray)
             {
-                BindParamArray(p, args, i, callee, ownedSlots, refSlots);
-                return;
+                // A property setter's ParamArray can precede the separately supplied value (#7580, #7723).
+                BindParamArray(p, args, i, hasValueAfterParamArray ? args.Count - 1 : args.Count, callee, ownedSlots, refSlots);
+                if (!hasValueAfterParamArray)
+                    return;
+                continue;
             }
             // An Enum parameter is a Long: converted into one, and typed (measured, #1005: `c * m` with `c As MyEnum`
             // given 5 and `m As Long` 500000000 overflows, and `Select Case c` converts `Case 4.6` into 5). Resolved here,
@@ -3123,9 +3139,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             // A blank slot at this position (`Foo 1, , 3`) occupies it only so the arguments after it bind
             // correctly. It is NOT a value: fall through to the Optional branch so the parameter takes its
             // declared default, exactly as if the caller had stopped short.
-            if (i < args.Count && !args[i].Value.IsMissing)
+            var argumentIndex = hasValueAfterParamArray && i == proc.Parameters.Count - 1 ? args.Count - 1 : i;
+            if (argumentIndex < args.Count && !args[argumentIndex].Value.IsMissing)
             {
-                var arg = args[i];
+                var arg = args[argumentIndex];
                 IByRefTarget? fixedTarget = arg.Location is { } fixedSlot
                     && ExecutionContext.State.FixedStringWidthOf(fixedSlot) is not null
                     ? new SlotRef(ExecutionContext.State, fixedSlot) : arg.Ref;
@@ -3268,10 +3285,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     // A ParamArray (#2462): the arguments from `first` on, as a Variant array from 0, empty when there are none. Measured, native
     // and p-code: `IsMissing` of it is True only when it is empty, Option Base 1 leaves it from 0, and each element is its
     // argument, ByRef, so `a(i) = a(i) + 1` on `Bump i, n` leaves i 2 and n 11.
-    private void BindParamArray(ParamInfo p, IReadOnlyList<CallArg> args, int first, ExecutionEnvironment callee,
+    private void BindParamArray(ParamInfo p, IReadOnlyList<CallArg> args, int first, int end, ExecutionEnvironment callee,
         List<int> ownedSlots, List<int> refSlots)
     {
-        var elements = new IByRefTarget[Math.Max(0, args.Count - first)];
+        var elements = new IByRefTarget[Math.Max(0, end - first)];
         for (int e = 0; e < elements.Length; e++)
             elements[e] = ParamArrayElement(args[first + e], callee, ownedSlots, refSlots);
         var value = new Vb6Value(new Vb6Value.ValueType(Vb6Value.ValueType.EmptyVariant, true), [(0, elements.Length - 1)])

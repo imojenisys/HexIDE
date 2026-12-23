@@ -216,8 +216,7 @@ internal sealed class RuntimeScale
     public static bool IsConversion(string name) => name.Equals("ScaleX", StringComparison.OrdinalIgnoreCase)
         || name.Equals("ScaleY", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsLateBound(Vb6Value reference) => reference.HeldAsVariant
-        || string.Equals(reference.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsLateBound(Vb6Value reference) => BasicInterpreter.IsLateBound(reference);
 
     public static Vb6Value ConvertUnits(object owner, string name, IReadOnlyList<Vb6Value> args, bool lateBound = false)
     {

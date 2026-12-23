@@ -97,7 +97,7 @@ public class OtherDialectRefusalTests : BaseVBTestFixture
             """, "Form1");
 
         load.Should().Throw<NotImplementedException>().WithMessage(
-            $"Property {accessor} 'P' must take exactly one (value) parameter — parameterized properties are not supported");
+            $"Property {accessor} 'P' must take exactly one (value) parameter — parameterized properties are not supported (#7723)");
     }
 
     // Classic shapes that sit next to the list: a Long type suffix against its name before `=`, and a variable named Of.
