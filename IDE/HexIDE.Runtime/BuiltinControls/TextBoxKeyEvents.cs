@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 
@@ -26,14 +29,48 @@ internal static class TextBoxKeyEvents
     {
         if (e.Handled || !AttachedEvents.OwnsThePointerEvent(box, e.Source))
             return;
-        var code = KeyCode(e);
+        var nested = InUserControl(box);
+        var code = nested ? UserControlKeyCode(e) : KeyCode(e);
         if (code == 0)
             return;
         var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
                     | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
                     | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        Deliver(box, ev, code, shift, _ => { });
+        if (!nested)
+            Deliver(box, ev, code, shift, _ => { });
+        else if (ev == ComponentBaseClass.KeyUpEvent)
+            UserControlKeyUp(box, e.Key, code, shift, _ => { });
+        else
+        {
+            var routing = true;
+            e.Handled = true;
+            UserControlKeyDown(box, e, code, shift,
+                (outer, nearest, _) => box.ApplyUserControlKeyDown(e, code, outer, nearest, routing));
+            routing = false;
+        }
     }
+
+    internal static bool InUserControl(Control control) =>
+        control is VBUserControl uc ? uc.Context is not null : UserControlFocus.Path(control) is [VBUserControl, _, ..];
+
+    internal static bool IsArrow(int code) => code is >= 37 and <= 40;
+
+    internal static int UserControlKeyCode(KeyEventArgs e)
+    {
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Control)
+            return 9;
+        if ((e.KeyModifiers & ~(KeyModifiers.Shift | KeyModifiers.Control)) != 0)
+            return KeyCode(e);
+        return e.Key switch
+        {
+            Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40,
+            Key.Home => 36, Key.End => 35,
+            _ => KeyCode(e)
+        };
+    }
+
+    internal static bool TextBoxKeepsKey(int code, int shift) =>
+        ((shift & ~3) == 0 && (IsArrow(code) || code is 35 or 36)) || code == 46 && shift == 0;
 
     internal static int KeyCode(KeyEventArgs e)
     {
@@ -87,7 +124,8 @@ internal static class TextBoxKeyEvents
     }
 
     /// <param name="changed">Called when a handler gives the code back as another, even if a later one changes it back.</param>
-    internal static void Deliver(Control box, EventClass ev, int code, int? shift, Action<int> completed, Action? changed = null)
+    internal static void Deliver(Control box, EventClass ev, int code, int? shift, Action<int> completed, Action? changed = null,
+        Action<int, int>? previewed = null)
     {
         var (root, declares) = ModuleOf(box);
         void Control(int value)
@@ -95,6 +133,11 @@ internal static class TextBoxKeyEvents
             if (value == 0)
             {
                 completed(0);
+                return;
+            }
+            if (box is VBUserControl focused)
+            {
+                RaisePreview(focused, value, _ => completed(value));
                 return;
             }
             var handlers = ControlEvents.Handlers(box, root, ev.Name);
@@ -134,7 +177,41 @@ internal static class TextBoxKeyEvents
             }
             Next(0, value);
         }
-        if (root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing))
+        var path = UserControlFocus.Path(box);
+        if (box is VBUserControl || path is [VBUserControl, _, ..])
+        {
+            // #8195: the declaring UserControl previews last. Outer previews see the original key unless another
+            // outer handler rewrote it. The focused UserControl itself is the target, so its result is unheeded.
+            var nearest = box is VBUserControl ? null : root as VBUserControl;
+            var outer = new List<IModuleExecutionRoot>();
+            if (shift is null || !(box is VBTextBox ? TextBoxKeepsKey(code, shift.Value) : IsArrow(code) && (shift.Value & ~3) == 0))
+            {
+                for (var i = path.Count - 2; i >= 0; i--)
+                    if (path[i] is VBUserControl uc && uc != nearest && AttachedProperties.GetKeyPreview(uc))
+                        outer.Add(uc);
+                if (box.GetLogicalAncestors().OfType<IFormView>().FirstOrDefault() is IModuleExecutionRoot form
+                    && form is AvaloniaObject view && AttachedProperties.GetKeyPreview(view))
+                    outer.Add(form);
+            }
+            void Next(int index, int current)
+            {
+                if (current == 0)
+                    ToControl(0, 0);
+                else if (index < outer.Count)
+                    RaisePreview(outer[index], current, result => Next(index + 1, result));
+                else if (nearest is not null && AttachedProperties.GetKeyPreview(nearest))
+                    RaisePreview(nearest, current, result => ToControl(current, result));
+                else
+                    ToControl(current, current);
+            }
+            void ToControl(int outerCode, int controlCode)
+            {
+                previewed?.Invoke(outerCode, controlCode);
+                Control(controlCode);
+            }
+            Next(0, code);
+        }
+        else if (root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing))
         {
             IReadOnlyList<Vb6Value> args = shift is { } mask
                 ? [new Vb6Value(code), new Vb6Value(mask)] : [new Vb6Value(code)];
@@ -149,7 +226,109 @@ internal static class TextBoxKeyEvents
         }
         else
             Control(code);
+
+        void RaisePreview(IModuleExecutionRoot listener, int value, Action<int> next)
+        {
+            var name = listener is VBUserControl ? $"UserControl_{ev.Name}" : $"Form_{ev.Name}";
+            if (!listener.Handles(name))
+            {
+                next(value);
+                return;
+            }
+            IReadOnlyList<Vb6Value> args = shift is { } mask
+                ? [new Vb6Value(value), new Vb6Value(mask)] : [new Vb6Value(value)];
+            listener.ExecuteKeyboardEvent(name, args, 0, result =>
+            {
+                if (result != value)
+                    changed?.Invoke();
+                next(result);
+            });
+        }
     }
+
+    // KeyDown and TextInput are separate routed events. Carry only the outer preview's change into the next character.
+    private sealed class KeyStroke(KeyEventArgs e, int original, int shift)
+    {
+        internal readonly Key Key = e.Key;
+        internal readonly string? Symbol = e.KeySymbol;
+        internal readonly int Original = original;
+        internal readonly int Shift = shift;
+        internal int Outer = original;
+        internal bool Delivered;
+    }
+
+    private static readonly ConditionalWeakTable<Control, KeyStroke> KeyStrokes = new();
+
+    internal static void UserControlKeyDown(Control control, KeyEventArgs e, int code, int shift, Action<int, int, int> completed)
+    {
+        var stroke = new KeyStroke(e, code, shift);
+        KeyStrokes.AddOrUpdate(control, stroke);
+        var nearest = code;
+        Deliver(control, ComponentBaseClass.KeyDownEvent, code, shift, result =>
+        {
+            stroke.Delivered = true;
+            completed(stroke.Outer, nearest, result);
+        }, previewed: (outer, target) => (stroke.Outer, nearest) = (outer, target));
+    }
+
+    internal static void UserControlKeyUp(Control control, Key key, int code, int shift, Action<int> completed)
+    {
+        if (KeyStrokes.TryGetValue(control, out var stroke) && stroke.Key == key)
+            KeyStrokes.Remove(control);
+        Deliver(control, ComponentBaseClass.KeyUpEvent, code, shift, completed);
+    }
+
+    internal static void UserControlText(Control control, TextInputEventArgs e, Action<string>? type)
+    {
+        KeyStrokes.TryGetValue(control, out var stroke);
+        KeyStrokes.Remove(control);
+        if (stroke?.Original == 9 && e.Text == "\t")
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Text is not [var character] || char.IsSurrogate(character)
+            || stroke?.Symbol is { Length: > 0 } symbol && symbol != e.Text)
+            stroke = null;
+        DeliverText(control, e, (code, changed, completed) =>
+        {
+            void Press()
+            {
+                if (stroke?.Outer == 0)
+                {
+                    changed();
+                    completed(0);
+                    return;
+                }
+                if (stroke is { } key && key.Outer != key.Original)
+                {
+                    var replacement = RemappedAscii(key.Outer, key.Shift, code);
+                    if (replacement != code)
+                        changed();
+                    code = replacement;
+                }
+                Deliver(control, ComponentBaseClass.KeyPressEvent, code, null, completed, changed);
+            }
+            if (stroke is { Delivered: false } && (control as VBUserControl ?? ModuleOf(control).Root as VBUserControl)?.Events is { } events)
+                events.Raise("KeyPress", () =>
+                {
+                    Press();
+                    return Task.CompletedTask;
+                });
+            else
+                Press();
+        }, type);
+    }
+
+    // Letter and control-character mappings from the key-event oracle, used for a replacement virtual key (#8195).
+    internal static int RemappedAscii(int code, int shift, int original) => code switch
+    {
+        >= 65 and <= 90 when shift == 2 => code - 64,
+        >= 65 and <= 90 when shift is 0 or 1 => code + (shift == 0 ? 32 : 0),
+        >= 48 and <= 57 when shift == 0 => code,
+        8 or 13 or 27 or 32 => code,
+        _ => original,
+    };
 
     internal static bool HasNonAscii(string text) => text.Any(character => character > 127);
 

@@ -87,8 +87,11 @@ public class VBTextBox : TextBox
     {
         if (e.Handled || string.IsNullOrEmpty(e.Text))
             return;
-        TextBoxKeyEvents.DeliverText(this, e, (code, changed, completed) =>
-            TextBoxKeyEvents.Deliver(this, ComponentBaseClass.KeyPressEvent, code, null, completed, changed), TypeKeyText);
+        if (TextBoxKeyEvents.InUserControl(this))
+            TextBoxKeyEvents.UserControlText(this, e, TypeKeyText);
+        else
+            TextBoxKeyEvents.DeliverText(this, e, (code, changed, completed) =>
+                TextBoxKeyEvents.Deliver(this, ComponentBaseClass.KeyPressEvent, code, null, completed, changed), TypeKeyText);
         if (!e.Handled)
             base.OnTextInput(e);
     }
@@ -100,6 +103,37 @@ public class VBTextBox : TextBox
             && (Text?.Length ?? 0) - Math.Abs(SelectionEnd - SelectionStart) > MaxLength - text.Length)
             return;
         base.OnTextInput(new TextInputEventArgs { Text = text });
+    }
+
+    internal void ApplyUserControlKeyDown(KeyEventArgs e, int original, int outer, int nearest, bool routing)
+    {
+        if (outer == 0 || e.Key == Key.Tab)
+            return;
+        // #8195: the nearest preview can suppress or redirect an editing key without changing typed text.
+        var editing = TextBoxKeyEvents.IsArrow(original) || original == 46;
+        var code = editing ? nearest : outer;
+        if (code == 0)
+            return;
+        if (original == 46 && code == 46 && e.KeyModifiers == KeyModifiers.Shift && !MultiLine && SelectionStart == SelectionEnd)
+        {
+            // Shift+Delete in the measured TextBox removes the character before the caret, with no KeyPress.
+            base.OnKeyDown(new KeyEventArgs { Key = Key.Back, RoutedEvent = KeyDownEvent });
+            return;
+        }
+        if (code == original && routing)
+        {
+            e.Handled = false;
+            return;
+        }
+        var key = code == original ? e.Key : code switch
+        {
+            >= 65 and <= 90 => Key.A + (code - 65),
+            >= 48 and <= 57 => Key.D0 + (code - 48),
+            8 => Key.Back, 13 => Key.Enter, 27 => Key.Escape, 32 => Key.Space,
+            35 => Key.End, 36 => Key.Home, 37 => Key.Left, 38 => Key.Up, 39 => Key.Right, 40 => Key.Down, 46 => Key.Delete,
+            _ => e.Key,
+        };
+        OnKeyDown(new KeyEventArgs { Key = key, KeyModifiers = e.KeyModifiers, RoutedEvent = KeyDownEvent });
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

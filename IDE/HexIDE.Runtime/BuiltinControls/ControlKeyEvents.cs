@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 
@@ -30,6 +31,8 @@ internal static class ControlKeyEvents
 
     private static bool Eligible(Control control) => control is not VBComboBox { IsSimpleCombo: true };
     private static bool Button(Control control) => control is VBCommandButton or VBCheckBox or VBOptionButton;
+    private static bool OwnsKey(Control control, object? source) => control is not VBUserControl { Context: null }
+        && (control is VBComboBox || AttachedEvents.OwnsThePointerEvent(control, source));
     private static int Shift(KeyModifiers modifiers) =>
         (modifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
         | (modifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
@@ -38,7 +41,7 @@ internal static class ControlKeyEvents
     private static void RaiseKey(Control control, KeyEventArgs e, bool up)
     {
         // A combo's popup is on its routed input path, though it is not a visual child.
-        if (e.Handled || !Eligible(control) || control is not VBComboBox && !AttachedEvents.OwnsThePointerEvent(control, e.Source))
+        if (e.Handled || !Eligible(control) || !OwnsKey(control, e.Source))
             return;
         if (!up && control is VBComboBox { IsEditable: true, IsDropDownOpen: false, SelectedIndex: < 0 } combo
             && !string.IsNullOrEmpty(combo.Text) && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
@@ -49,12 +52,20 @@ internal static class ControlKeyEvents
         if (up && UnmeasuredArrows.TryGetValue(control, out var arrows) && arrows.Remove(e.Key))
             return;
         // Buttons give arrows to focus navigation. A combo that receives their release still raises KeyUp.
-        if (e.Key == Key.Tab
+        var inUserControl = TextBoxKeyEvents.InUserControl(control);
+        if (e.Key == Key.Tab && !(inUserControl && e.KeyModifiers == KeyModifiers.Control)
             || Button(control) && e.Key is Key.Left or Key.Up or Key.Right or Key.Down)
             return;
-        var code = TextBoxKeyEvents.KeyCode(e);
+        if (control is VBUserControl uc && UserControlMembers.Windowless(uc) && e.Key == Key.Down && e.KeyModifiers == KeyModifiers.None)
+            return;
+        var code = inUserControl ? TextBoxKeyEvents.UserControlKeyCode(e) : TextBoxKeyEvents.KeyCode(e);
         if (code == 0)
             return;
+        if (inUserControl)
+        {
+            RaiseUserControlKey(control, e, up, code);
+            return;
+        }
         var movingBar = !up && e.KeyModifiers == KeyModifiers.None && control is VBScrollBar
             && e.Key is Key.Left or Key.Up or Key.Right or Key.Down or Key.PageUp or Key.PageDown or Key.Home or Key.End;
         if (movingBar)
@@ -100,15 +111,93 @@ internal static class ControlKeyEvents
         }
     }
 
+    private static void RaiseUserControlKey(Control control, KeyEventArgs e, bool up, int code)
+    {
+        var shift = Shift(e.KeyModifiers);
+        var command = e.Key == Key.Space ? control as VBCommandButton : null;
+        if (command is not null || e.Key == Key.Tab)
+            e.Handled = true;
+        if (up)
+        {
+            Spaces.TryGetValue(control, out var space);
+            if (e.Key == Key.Space)
+                Spaces.Remove(control);
+            TextBoxKeyEvents.UserControlKeyUp(control, e.Key, code, shift, _ =>
+            {
+                if (command is not null && space is { Suppressed: false })
+                    command.ApplyPreviewedSpace(e.KeyModifiers, up: true);
+            });
+            if (command is null && e.Key == Key.Space && space is { Suppressed: true })
+                e.Handled = true;
+            return;
+        }
+
+        var press = e.Key switch
+        {
+            Key.Enter or Key.Escape or Key.Space when control is VBUserControl && shift == 0 => code,
+            Key.Back when control is VBUserControl && shift == 0 => 8,
+            Key.Enter or Key.Escape when shift == 0 => code,
+            Key.Space when Button(control) => 32,
+            Key.A when shift == 2 => 1,
+            _ => 0,
+        };
+        SpaceKey? spaceDown = null;
+        if (e.Key == Key.Space && Button(control))
+        {
+            spaceDown = new SpaceKey { Suppressed = command is not null };
+            Spaces.AddOrUpdate(control, spaceDown);
+        }
+        var bar = control as VBScrollBar;
+        var movingBar = bar is not null && shift == 0 && (TextBoxKeyEvents.IsArrow(code) || code is 33 or 34 or 35 or 36);
+        if (movingBar || e.Key is Key.Enter or Key.Escape && shift == 0)
+            e.Handled = true;
+        TextBoxKeyEvents.UserControlKeyDown(control, e, code, shift, (outer, nearest, keyResult) =>
+        {
+            if (outer == 0)
+            {
+                if (spaceDown is not null)
+                    spaceDown.Suppressed = true;
+                e.Handled = true;
+                return;
+            }
+            if (movingBar && keyResult != 0)
+                bar!.MoveFromKey(e.Key);
+            if (press == 0)
+                return;
+            var ascii = outer == code ? press : TextBoxKeyEvents.RemappedAscii(outer, shift, press);
+            TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, ascii, null, result =>
+            {
+                if (command is not null)
+                {
+                    // #8195: Space's KeyDown may cancel the click. Its KeyPress can change only the event chain.
+                    spaceDown!.Suppressed = nearest == 0 || outer != code;
+                    if (!spaceDown.Suppressed)
+                        command.ApplyPreviewedSpace(e.KeyModifiers, up: false);
+                }
+                else if (control is not VBUserControl && e.Key is not (Key.Enter or Key.Escape))
+                {
+                    var replacement = result != 0 && result != press;
+                    var suppressed = result == 0 || replacement;
+                    if (spaceDown is not null)
+                        spaceDown.Suppressed = suppressed;
+                    e.Handled |= suppressed;
+                    if (replacement)
+                        throw new NotImplementedException("Changing KeyAscii for a synthesized Space or Ctrl+A is not implemented (#2325)");
+                }
+            });
+            if (control is VBComboBox { IsDropDownOpen: true } combo && e.Key is Key.Enter or Key.Escape)
+                combo.SetCurrentValue(ComboBox.IsDropDownOpenProperty, false);
+        });
+    }
+
     private static void Text(Control control, TextInputEventArgs e)
     {
-        if (e.Handled || Forwarded.Contains(e) || string.IsNullOrEmpty(e.Text)
-            || control is not VBComboBox && !AttachedEvents.OwnsThePointerEvent(control, e.Source))
+        if (e.Handled || Forwarded.Contains(e) || string.IsNullOrEmpty(e.Text) || !OwnsKey(control, e.Source))
             return;
         // #7939 measured non-ASCII input and the Space replacement on a Simple Combo. Keep its other key paths.
         if (!Eligible(control) && (e.Text != " " && !TextBoxKeyEvents.HasNonAscii(e.Text) || !VB6BuiltIns.AnsiText().IsSingleByte))
             return;
-        if (Button(control) && e.Text == " ")
+        if ((Button(control) || control is VBUserControl) && e.Text == " ")
         {
             e.Handled = true; // Space's KeyPress precedes the button's release-time Click.
             return;
@@ -116,8 +205,14 @@ internal static class ControlKeyEvents
         foreach (var character in e.Text)
             if (character is '\r' or '\x1b' or '\t')
                 return;
-        TextBoxKeyEvents.DeliverText(control, e, (code, changed, completed) =>
-            TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, code, null, completed, changed), text =>
+        var inUserControl = TextBoxKeyEvents.InUserControl(control);
+        if (inUserControl)
+            TextBoxKeyEvents.UserControlText(control, e, control is VBUserControl ? null : Forward);
+        else
+            TextBoxKeyEvents.DeliverText(control, e, (code, changed, completed) =>
+                TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, code, null, completed, changed), Forward);
+
+        void Forward(string text)
         {
             var forwarded = new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text };
             Forwarded.Add(forwarded);
@@ -129,7 +224,7 @@ internal static class ControlKeyEvents
             {
                 Forwarded.Remove(forwarded);
             }
-        });
+        }
     }
 
     internal static void AttachFormKeys(Control form, VBWindowContext context)

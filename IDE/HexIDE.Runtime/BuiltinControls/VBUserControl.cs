@@ -34,12 +34,15 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     private bool ambientRightToLeft;
     private bool containerEventsConnected;
 
+    static VBUserControl() => ControlKeyEvents.Attach<VBUserControl>();
+
     internal VBUserControl(Control contents, string accessKeys, FormDefinition definition, IReadOnlyList<Components.ComponentInstance.UnknownRawProperty> savedProperties)
     {
         this.definition = definition;
         SavedProperties = savedProperties;
         Child = new Grid { Children = { contents, ContainerHost } };
         var root = definition.Components.First(c => c.BaseClass is Components.FormComponentClass);
+        AttachedProperties.SetKeyPreview(this, root.GetPropertyOrDefault(VBProperties.KeyPreviewProperty));
         backColor = root.GetPropertyOrDefault(VBProperties.BackColorProperty);
         SetValue(AttachedProperties.BackColorProperty, backColor);
         SetValue(AttachedProperties.ForeColorProperty, root.GetPropertyOrDefault(VBProperties.ForeColorProperty));

@@ -4014,9 +4014,9 @@ changed and a later one changed back SHALL count as changed. Each half of a surr
 pair SHALL deliver a KeyPress of its own, whether the halves arrive together or, as Windows
 sends them, apart, and no KeyPress SHALL run before the second half has arrived. The pair,
 which VB6 can't type, SHALL be inserted intact where it fits unless either KeyPress sets 0.
-A control's handlers, and the KeyPreview that sees its keys first, SHALL be those of the
-module that declares it, wherever it is placed: a form's control in a UserControl hears the
-form. In a UserControl, a control no module declares SHALL keep the character typed whatever
+A control's own handlers and nearest KeyPreview SHALL belong to the module that declares it,
+wherever it is placed. A form's control placed in a UserControl hears the form. In a
+UserControl, a control no module declares SHALL keep the character typed whatever
 its handler sets. On a multibyte code page,
 the runtime SHALL retain the existing typing path for non-ASCII input and the
 refusal for non-ASCII handler results. The measurements and the Unicode
@@ -4031,6 +4031,40 @@ preservation decision are recorded in [#7939](https://github.com/hexide-io/HexID
 #### Scenario: An ANSI best fit leaves the Unicode text intact
 - **WHEN** the user types ł on code page 1252 and KeyPress leaves KeyAscii 108 unchanged
 - **THEN** the control inserts ł
+
+### Requirement: UserControl keyboard events and preview
+
+A UserControl that has focus SHALL raise its own KeyDown, KeyPress and KeyUp for the
+measured keys with either setting of KeyPreview. For a constituent with focus, each preview
+event SHALL run on the outer UserControls with saved KeyPreview enabled, from the inside
+out, followed by the previewing form, the nearest previewing UserControl and the constituent.
+The form is an outer preview when the UserControl itself has focus. A constituent declared
+directly by the form SHALL retain its existing form preview. The event orders and argument
+values are measured in [#8195](https://github.com/hexide-io/HexIDE/issues/8195).
+
+#### Scenario: An outer preview changes the keystroke
+- **WHEN** an outer KeyDown handler replaces the key code
+- **THEN** the remaining KeyDown handlers SHALL receive that code and KeyPress SHALL receive its character
+- **AND** zero SHALL stop KeyDown delivery, KeyPress and the key's action
+
+#### Scenario: The nearest preview changes KeyDown
+- **WHEN** the nearest preview replaces the key code
+- **THEN** the constituent SHALL receive the changed KeyDown and a TextBox SHALL apply the changed arrow or Delete action
+- **AND** zero SHALL omit the constituent's KeyDown and that action
+- **AND** KeyPress SHALL continue with the original character in both nearest-preview cases
+- **AND** KeyUp SHALL start with the physically released key
+
+#### Scenario: A preview changes KeyPress or KeyUp
+- **WHEN** a preview handler changes KeyAscii or the KeyUp code
+- **THEN** remaining handlers SHALL receive the changed value, or SHALL be skipped for zero
+- **AND** the TextBox SHALL type the resulting KeyPress character or omit it for zero
+- **AND** Space on a CommandButton SHALL click after KeyUp unless preview cancelled its KeyDown
+
+#### Scenario: The target keeps a navigation key
+- **WHEN** an arrow reaches a focused UserControl or constituent, Home or End reaches its TextBox, or an unmodified Delete reaches its TextBox
+- **THEN** the outer containers SHALL omit KeyDown and KeyUp for that key
+- **AND** Tab SHALL navigate silently, while Ctrl+Tab SHALL raise KeyDown and KeyUp without KeyPress
+- **AND** Enter on a constituent CommandButton SHALL click without key events
 
 ### Requirement: PictureBox and scroll-bar keyboard delivery
 

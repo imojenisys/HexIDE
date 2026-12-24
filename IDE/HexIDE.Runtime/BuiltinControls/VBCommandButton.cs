@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Media;
 using Classic.Avalonia.Theme;
 using HexIDE.Runtime.AvaloniaInterop;
@@ -40,6 +41,15 @@ public class VBCommandButton : Button
 
     /// <summary>Alt and a letter its caption marks (<see cref="AvaloniaInterop.UserControlKeys"/>).</summary>
     internal void PressAccessKey() => OnAccessKey(new Avalonia.Interactivity.RoutedEventArgs());
+
+    internal void ApplyPreviewedSpace(KeyModifiers modifiers, bool up)
+    {
+        var key = new KeyEventArgs { Key = Key.Space, KeyModifiers = modifiers, RoutedEvent = up ? KeyUpEvent : KeyDownEvent };
+        if (up)
+            base.OnKeyUp(key);
+        else
+            base.OnKeyDown(key);
+    }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
