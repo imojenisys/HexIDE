@@ -1564,7 +1564,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
 
         // Share the ByRef element lock (#1455): every exit, including a propagated jump or error, must release it.
-        array.LockCount++;
+        interpreter.ExecutionContext.State.LockArrayForEach(array);
         return await RunArrayForEach(context, varName, array, array.EnumerateElements().GetEnumerator(), atBody: false);
     }
 
@@ -1581,7 +1581,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         void EndEnumeration()
         {
             iterator.Dispose();
-            array.LockCount--;
+            interpreter.ExecutionContext.State.UnlockArrayForEach(array);
         }
 
         var suspended = false;
@@ -3767,6 +3767,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     throw new VBCompileErrorException("Type mismatch");
                 throw new VBCompileErrorException("Can't assign or coerce array of fixed-length string or user-defined type to Variant");
             }
+            // Check before copying, since the copy takes references to the objects it holds.
+            if (state.MayHaveLockedArrays)
+                ModuleExecutionContext.RefuseLockedArrayStore(oldLet, context);
             var stored = objectArrayDestination is not null ? interpreter.CopyObjectArrayForStore((VBArray)value.Value!, objectArrayDestination)
                 : IntoArray(context) ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value);
             if (objectArrayDestination is null && IntoArray(context) && stored.Value is VBArray storedArray)
@@ -3993,6 +3996,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             return default;
                         RefuseLetIntoObject(oldFieldLet, context.implicitCallStmt_InStmt().GetText(), context, fieldView);
                     }
+                    if (interpreter.ExecutionContext.State.MayHaveLockedArrays)
+                        ModuleExecutionContext.RefuseLockedArrayStore(oldFieldLet, context);
                     interpreter.ExecutionContext.TryUpdateVariable(vobj.InstanceEnv, fieldName, interpreter.CopyForStore(value));
                     // A field that held an object, now overwritten by a scalar via Let, drops that reference.
                     await interpreter.ReleaseRef(oldFieldLet);

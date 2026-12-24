@@ -157,6 +157,24 @@ CommonDialog's existing enumeration restrictions remain unchanged.
 - **WHEN** that index is unloaded and reloaded before its turn
 - **THEN** the replacement control is visited
 
+### Requirement: For Each protects the array variable during enumeration
+
+A `Let` or `Set` that would replace an array being walked by `For Each` SHALL raise run-time error 10 and
+preserve the array, following the VB6 SP6 measurements in [#7998](https://github.com/hexide-io/HexIDE/issues/7998).
+
+#### Scenario: A nested loop and an aliased destination
+- **GIVEN** an outer `For Each` walking a dynamic array after an inner loop over that array has finished
+- **WHEN** a statement assigns another array to the variable directly or through a ByRef array parameter
+- **THEN** error 10 is raised and the array keeps its bounds and elements
+
+#### Scenario: A Variant contains the array
+- **WHEN** a statement assigns an array, a number, Empty or Nothing to the Variant holding the array being walked
+- **THEN** error 10 is raised and the Variant keeps its array
+
+#### Scenario: The loop releases the array
+- **WHEN** `For Each` runs to completion or leaves through `Exit For`, `Exit Sub` or an error leaving the procedure
+- **THEN** a subsequent assignment to the array variable succeeds
+
 ### Requirement: Load and Unload SHALL use the control array of the object they name
 
 Where the operand of `Load` or `Unload` names an array element through an object, `Form2.Cmd(1)`, `Me.Cmd(1)`,
