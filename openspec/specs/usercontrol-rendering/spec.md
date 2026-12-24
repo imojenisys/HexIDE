@@ -222,8 +222,9 @@ SHALL precede the old LostFocus and ExitFocus, before the form's old LostFocus a
 the new control's GotFocus.
 
 Startup SHALL raise Initialize, ReadProperties and Resize in form order with windowless instances
-last. Show SHALL follow Form_Load and precede Form_Activate. Unload SHALL raise Hide then Terminate
-per control. InvisibleAtRuntime instances SHALL raise only Initialize, ReadProperties and Terminate.
+last. Show SHALL follow Form_Load and precede Form_Activate. Unload SHALL raise Terminate per control,
+preceded by Hide where its lifecycle calls for it. InvisibleAtRuntime instances SHALL raise only
+Initialize, ReadProperties and Terminate.
 
 #### Scenario: An invisible instance loads and unloads
 - **WHEN** its form starts and subsequently unloads
@@ -287,16 +288,27 @@ These are HexIDE's limits. VB6's limits across files are unmeasured ([#7570](htt
 
 #### Scenario: The form unloads
 - **WHEN** the form unloads with placed and runtime-loaded inner controls
-- **THEN** each outer element runs Hide and Terminate in index order before its inner controls run Hide and Terminate
+- **THEN** each outer element runs its unload events in index order before its inner controls run theirs
 - **AND** the outer instance no longer receives events raised during its inner controls' Terminate
 
 #### Scenario: Loading an array element that contains project UserControls
 - **WHEN** a program uses Load to create an array element that itself contains placed project UserControls
 - **THEN** the inner controls run Initialize, ReadProperties and Resize between the new outer element's Initialize and ReadProperties
 - **AND** the inner controls read their saved `.ctl` properties and start at their saved positions
-- **AND** the inner controls run Show before the outer element when it first shows
+- **AND** Load queues the inner controls' Show events for the next DoEvents or dispatcher turn, even while the element is hidden
+- **AND** unloading the element before those Shows run cancels them
+- **AND** if the element is made visible, its Show follows the inner Shows
 
 Measured in [#6685](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-read-from-inside-it.md#a-usercontrol-array-element-holding-a-project-usercontrol-6685).
+
+#### Scenario: Hiding or unloading a loaded element that contains project UserControls
+- **WHEN** a program assigns Visible = False to a loaded element whose last Show or Hide was Show
+- **THEN** the outer element's Hide runs inside the assignment
+- **AND** a later Visible = True queues the outer Show alone
+- **AND** at element or form unload, each control runs Hide only if its most recent Show or Hide was Show
+- **AND** the outer element terminates before its inner controls run their unload events
+
+Show and Hide timing measured in [#7761](../../../docs/vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#a-usercontrol-inside-a-loaded-element-its-show-and-hide-2026-12-22-7761-sp6).
 
 ### Requirement: Placed UserControl Ambient reads
 
@@ -422,7 +434,14 @@ Measured in `docs/vb6-fidelity-oracle/what-a-usercontrols-writeproperties-hands-
 
 #### Scenario: Unloading the form with loaded elements
 - **WHEN** a program executes Unload Me
-- **THEN** Form_Unload runs before each element's Hide and Terminate, in index order
+- **THEN** Form_Unload runs before each element's teardown, in index order
+- **AND** each UserControl element leaves its array when its Terminate returns, including elements saved on the form
+- **AND** later Unload and indexed reads of that element raise error 340
+- **AND** an explicit Unload from an element's own Terminate during form teardown removes that element before the statement returns
+- **AND** showing the form again restores its saved elements
+
+Measured in [#7760](../../../docs/vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#an-element-unloaded-from-anothers-show-hide-or-terminate-2026-12-22-7760-sp6).
+An element that unloads itself in Hide still finishes teardown once in HexIDE. The VB6 probe process ended during that Hide.
 
 #### Scenario: Unloading a runtime-loaded element on its own
 - **WHEN** a program executes Unload on a runtime-loaded UserControl array element

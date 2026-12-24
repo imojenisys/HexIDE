@@ -140,7 +140,10 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         Width = template.Width;
         Height = template.Height;
         if (Context is { } initialized)
+        {
             await ResizeAtCreation(initialized);
+            initialized.PostInnerControlShows();
+        }
     }
 
     // #6556: Initialize, ReadProperties and Resize raises are lost during load (oracle PR #6559).
@@ -179,21 +182,27 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
     internal bool LoadedAtRunTime => watchLoadedVisibility;
     internal void WatchLoadedVisibility() => watchLoadedVisibility = true;
 
+    // #7761 measured a loaded outer element and the project UserControls placed inside it.
+    internal bool TracksLoadedShowState => LoadedAtRunTime ? Context?.HasUserControls == true
+        : eventContainer?.UserControlHost is VBUserControl { LoadedAtRunTime: true };
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (!watchLoadedVisibility || change.Property != IsVisibleProperty || Context is not { } context)
+            return;
         bool IsShown() => IsVisible && TopLevel.GetTopLevel(this) is Window { IsVisible: true };
-        if (watchLoadedVisibility && change.Property == IsVisibleProperty && IsShown())
+        if (IsShown())
         {
             // #4337: Show is posted, after the Visible statement returns.
             Dispatcher.UIThread.Post(() =>
             {
-                if (!IsShown() || Context is not { } context)
-                    return;
-                context.ShowControls();
-                context.RaiseUserControlShow(IsShown);
+                if (IsShown())
+                    context.RaiseUserControlShow(IsShown);
             });
         }
+        else if (!IsVisible && TracksLoadedShowState)
+            context.HideShownUserControl();
     }
 
     private void ApplyBackground()

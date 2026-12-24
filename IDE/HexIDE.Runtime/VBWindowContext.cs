@@ -43,7 +43,8 @@ public class VBWindowContext : IModuleExecutionRoot
     private bool started;
     private bool controlsStarted;
     private bool controlsShown;
-    private bool controlShowRaised;
+    private bool controlShowing;
+    private bool terminatingAtFormUnload;
     private bool stoppingControl;
     private bool controlStopped;
 
@@ -331,6 +332,8 @@ public class VBWindowContext : IModuleExecutionRoot
     private IEnumerable<VBUserControl> UserControls => EnsureInstance().Controls?.All.OfType<VBUserControl>()
         .OrderBy(AvaloniaInterop.UserControlMembers.Windowless) ?? Enumerable.Empty<VBUserControl>();
 
+    internal bool HasUserControls => UserControls.Any();
+
     // Keep each array in index order, including elements loaded out of order, without reordering other controls.
     private IEnumerable<VBUserControl> OrderedUserControls => UserControls
         .GroupBy(c => ControlArrayGroup.TryGetArrayOf(c, out var group) ? (object)group : c)
@@ -364,14 +367,34 @@ public class VBWindowContext : IModuleExecutionRoot
             if ((!control.LoadedAtRunTime || control.IsVisible) && !AvaloniaInterop.UserControlMembers.Invisible(control))
             {
                 control.Context?.ShowControls();
-                // An earlier element's Show can unload this one before its own is raised. HexIDE's choice, not measured (#7760).
+                // #7760 measured Terminate alone when an earlier element's Show unloads this one.
                 control.Context?.RaiseUserControlShow(() => FormControls.TryOf(control, out _));
             }
     }
 
+    internal void PostInnerControlShows()
+    {
+        // #7761: an inner control's Show is queued by Load, even while its outer element stays hidden.
+        if (HasUserControls)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!stoppingControl && !controlStopped)
+                    ShowControls();
+            });
+    }
+
     // Track Show at dispatch even if the program has no Show handler.
     internal void RaiseUserControlShow(Func<bool>? when = null) =>
-        Raise("UserControl_Show", () => null, when: when, onDispatch: () => controlShowRaised = true);
+        Raise("UserControl_Show", () => null, when: () => !stoppingControl && !controlStopped && (when?.Invoke() ?? true),
+            onDispatch: () => controlShowing = true);
+
+    internal void HideShownUserControl()
+    {
+        if (!controlShowing || stoppingControl || controlStopped)
+            return;
+        controlShowing = false;
+        ExecuteSub("UserControl_Hide");
+    }
 
     private async Task StopControls(bool nested = false, bool standaloneUnload = false)
     {
@@ -389,8 +412,13 @@ public class VBWindowContext : IModuleExecutionRoot
             return true;
         // An event handler can try to unload this element while its teardown is still running.
         if (context.stoppingControl)
+        {
+            // #7760: an Unload in the element's own Terminate removes its index inside the statement.
+            if (context.terminatingAtFormUnload && ControlArrayGroup.TryGetArrayOf(control, out var terminatingArray))
+                terminatingArray.RemoveTerminatedElement(control);
             return false;
-        // One already torn down, which a later element's Terminate can still unload, only leaves its array.
+        }
+        // The control can still be on the canvas after its lifecycle has finished.
         if (context.controlStopped)
             return true;
         context.stoppingControl = true;
@@ -400,15 +428,24 @@ public class VBWindowContext : IModuleExecutionRoot
             if (nested)
                 control.DisconnectContainerEvents();
             // #7710: Visible can be set in Form_Load while Show is still pending.
-            if ((!standaloneUnload || context.controlShowRaised && control.IsEffectivelyVisible)
-                && !AvaloniaInterop.UserControlMembers.Invisible(control))
+            var hide = control.TracksLoadedShowState ? context.controlShowing
+                : !standaloneUnload || context.controlShowing && control.IsEffectivelyVisible;
+            if (hide && !AvaloniaInterop.UserControlMembers.Invisible(control))
+            {
+                context.controlShowing = false;
                 await control.HideAtUnload(context);
+            }
+            context.terminatingAtFormUnload = !standaloneUnload;
             await context.ControlEvent("UserControl_Terminate");
+            context.terminatingAtFormUnload = false;
+            if (!standaloneUnload && ControlArrayGroup.TryGetArrayOf(control, out var array))
+                array.RemoveTerminatedElement(control);
             await context.StopControls(nested: true, standaloneUnload: standaloneUnload);
             context.controlStopped = true;
         }
         finally
         {
+            context.terminatingAtFormUnload = false;
             context.stoppingControl = false;
         }
         return true;

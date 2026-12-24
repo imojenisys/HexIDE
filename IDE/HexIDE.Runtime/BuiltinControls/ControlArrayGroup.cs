@@ -23,6 +23,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
     private readonly HashSet<int> designTimeIndices = new();
     // The lowest-index design-time component — Load clones it into the same container it came from.
     private ComponentInstance? template;
+    private Control? liveTemplate;
     private int templateIndex = int.MaxValue;
     // The canvas each element actually sits on, by index. Not one canvas for the whole group: a VB6 control
     // array genuinely spans containers — ODBC Log In.frm has a Frame that is itself array element 0, and
@@ -66,6 +67,8 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             templateIndex = index;
             template = component;
         }
+        if (index == templateIndex)
+            liveTemplate = control;
     }
 
     /// <summary>
@@ -85,12 +88,20 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
 
     public bool TryGetElement(int index, out Control control) => elements.TryGetValue(index, out control!);
 
+    // #7760: form teardown removes the index while the window still holds the control.
+    internal void RemoveTerminatedElement(VBUserControl control)
+    {
+        if (VBProps.GetIndex(control) is { } index && elements.TryGetValue(index, out var current) && ReferenceEquals(current, control))
+            elements.Remove(index);
+    }
+
     /// <summary>VB6 <c>Load Command1(i)</c> — create a new element by cloning the lowest-index element's properties,
     /// forced to <c>Visible=False</c> (oracle: a loaded control starts hidden). Err 360 if the index already
     /// exists.</summary>
     public async Task Load(int index)
     {
-        if (elements.ContainsKey(index) || writingTemplate.Contains(index))
+        // An element still on a closing window's canvas reserves its index until that window goes.
+        if (elements.ContainsKey(index) || hosts.ContainsKey(index) || writingTemplate.Contains(index))
             throw new VBRunTimeException(VBStandardError.ObjectAlreadyLoaded);            // 360
         FormControls?.CheckControlAddition("Load control array element");
         if (newMenuLike is not null)
@@ -98,14 +109,13 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             LoadMenu(index);
             return;
         }
-        if (template is not { } tmpl || !hosts.TryGetValue(templateIndex, out var parent))
+        if (template is not { } tmpl || liveTemplate is not { } templateControl || !hosts.TryGetValue(templateIndex, out var parent))
             throw new VBRunTimeException(VBStandardError.CantLoadOrUnloadThisObject);      // 361 (defensive)
 
         if (tmpl.BaseClass is FileSystemListBoxComponentClass)
             throw new NotImplementedException("Load of a filesystem list box array element is not implemented (#164).");
         if (tmpl.BaseClass is Components.InBox.ToolbarComponentClass)
             throw new NotImplementedException("Load of a Toolbar array element is not implemented (#7400).");
-        var templateControl = elements[templateIndex];
         if (templateControl is not (VBUserControl or VBLine))
         {
             var snapshot = new ComponentInstance(tmpl.BaseClass, Name);
@@ -153,7 +163,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         }
         // Its form file's RDCore members, as the template had them when it was placed (#4967).
         AvaloniaInterop.RDCoreMembers.ApplyFormFile(control, tmpl, VBProps.GetRDCoreAdditions(parent));
-        if (control is VBCommonDialog dialog && elements[templateIndex] is VBCommonDialog sourceDialog)
+        if (control is VBCommonDialog dialog && templateControl is VBCommonDialog sourceDialog)
         {
             dialog.host = sourceDialog.host;
             dialog.Files = sourceDialog.Files;

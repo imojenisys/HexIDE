@@ -71,8 +71,8 @@ public partial class UserControlKeyTests
         internal readonly List<VBCompileErrorException> CompileErrors = [];
         internal readonly List<VBRunTimeException> RunTimeErrors = [];
         internal Control Named(string name) => Window.GetLogicalDescendants().OfType<Control>().Single(c => VBProps.GetName(c) == name);
-        internal Run(string settings, string formCode = "", string controlCode = "", string child = "", bool plain = false, string? blocks = null, bool activate = false, string formSettings = "", IReadOnlyDictionary<int, byte[]>? frxBlobs = null, string controlName = "Dial", string? innerCode = null, string formType = "VB.Form", string? outerSettings = null, string outerCode = "")
-            : this(BuildForm(settings, formCode, controlCode, child, plain, blocks, formSettings, frxBlobs, controlName, innerCode, formType, outerSettings, outerCode), activate)
+        internal Run(string settings, string formCode = "", string controlCode = "", string child = "", bool plain = false, string? blocks = null, bool activate = false, string formSettings = "", IReadOnlyDictionary<int, byte[]>? frxBlobs = null, string controlName = "Dial", string? innerCode = null, string formType = "VB.Form", string? outerSettings = null, string outerCode = "", bool allowReopen = false)
+            : this(BuildForm(settings, formCode, controlCode, child, plain, blocks, formSettings, frxBlobs, controlName, innerCode, formType, outerSettings, outerCode), activate, allowReopen: allowReopen)
         {
         }
 
@@ -110,7 +110,7 @@ public partial class UserControlKeyTests
             return form;
         }
 
-        internal Run(FormDefinition form, bool activate = false, double? renderScaling = null)
+        internal Run(FormDefinition form, bool activate = false, double? renderScaling = null, bool allowReopen = false)
         {
             if (renderScaling is { } scaling)
                 Window.SetRenderScaling(scaling);
@@ -120,7 +120,7 @@ public partial class UserControlKeyTests
             AttachedProperties.SetForeColor(Window, root.GetPropertyOrDefault(VBProperties.ForeColorProperty));
             AttachedProperties.SetFont(Window, root.GetPropertyOrDefault(VBProperties.FontProperty));
             Window.Context = Context;
-            VBLoader.PrepareForm(form, Context, content => Window.Content = content, null);
+            VBLoader.PrepareForm(form, Context, content => Window.Content = content, null, allowReopen ? VBLoader.OpenWindow : null);
             VBWindowContext.Faulted += OnFaulted;
             VBWindowContext.CompileError += OnCompileError;
             VBWindowContext.RunTimeError += OnRunTimeError;

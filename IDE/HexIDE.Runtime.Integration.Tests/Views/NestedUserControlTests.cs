@@ -360,7 +360,7 @@ public partial class UserControlKeyTests
     }
 
     // #6685, docs/vb6-fidelity-oracle/a-usercontrols-extender-read-from-inside-it.md.
-    private static Run RunOuterArray() => new(Block("P.Inner", "Inner1", 0, extra: "Value = 42"), controlName: "Outer",
+    private static Run RunOuterArray(string formCode = "") => new(Block("P.Inner", "Inner1", 0, extra: "Value = 42"), controlName: "Outer", formCode: formCode,
         blocks: Block("P.Outer", "OuterA", 0, extra: "Index = 0"), controlCode: """
             Public Sub MoveInner()
                 Inner1.Left = 777
@@ -417,18 +417,29 @@ public partial class UserControlKeyTests
             End Sub
             """);
 
+    // #7761, VB6 SP6 native and p-code, docs/vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md.
     [AvaloniaFact]
     public async Task Loaded_outer_array_element_starts_and_shows_its_own_inner_control()
     {
-        using var run = RunOuterArray();
+        using var run = RunOuterArray("""
+            Private Sub Probe()
+                OuterA(0).MoveInner
+                Load OuterA(1)
+                Debug.Print "loaded"
+                DoEvents
+                OuterA(1).Visible = True
+                Debug.Print "visible returned"
+                DoEvents
+            End Sub
+            """);
         run.Lib.Printed.Clear();
 
-        await run.Code("OuterA(0).MoveInner\nLoad OuterA(1)\nDebug.Print \"loaded\"\nOuterA(1).Visible = True\nDebug.Print \"visible returned\"");
+        run.Context.ExecuteSub("Probe");
 
         Dispatcher.UIThread.RunJobs();
         run.Lib.Printed.Select(v => v.Value).Should().Equal(
             "outer initialize", "inner initialize", "inner read 42", "inner resize", "outer read 42", 120f,
-            "outer resize", "loaded", "visible returned", "inner show", "outer show");
+            "outer resize", "loaded", "inner show", "visible returned", "outer show");
 
         run.Lib.Printed.Clear();
         await run.Code("Unload Form1");
@@ -437,6 +448,43 @@ public partial class UserControlKeyTests
         run.Lib.Printed.Select(v => v.Value).Should().Equal(
             "outer hide 0", "outer terminate 0", "inner hide", "inner terminate", "inner raise returned",
             "outer hide 1", "outer terminate 1", "inner hide", "inner terminate", "inner raise returned");
+    }
+
+    private const string ShowLoadedElement = "OuterA(1).Visible = True\nDoEvents\n";
+    private const string HideLoadedElement = "OuterA(1).Visible = False\nDebug.Print \"hide returned\"\n";
+    private const string UnloadInner = "inner hide,inner terminate,inner raise returned";
+
+    // #7761, VB6 SP6 native and p-code, docs/vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md.
+    [AvaloniaTheory]
+    [InlineData("DoEvents", "inner show")]
+    [InlineData("DoEvents\nUnload OuterA(1)\nDoEvents", "inner show,outer terminate 1," + UnloadInner)]
+    [InlineData("Unload OuterA(1)\nDoEvents", "outer terminate 1,inner terminate,inner raise returned")]
+    [InlineData("OuterA(1).Visible = True\nUnload OuterA(1)\nDoEvents", "outer terminate 1,inner terminate,inner raise returned")]
+    [InlineData("OuterA(1).Visible = True\nDebug.Print \"visible returned\"\nDoEvents", "visible returned,inner show,outer show")]
+    [InlineData(ShowLoadedElement + HideLoadedElement + "DoEvents", "inner show,outer show,outer hide 1,hide returned")]
+    [InlineData(ShowLoadedElement + HideLoadedElement + ShowLoadedElement, "inner show,outer show,outer hide 1,hide returned,outer show")]
+    [InlineData(ShowLoadedElement + HideLoadedElement + ShowLoadedElement + HideLoadedElement + "Unload OuterA(1)\nDoEvents",
+        "inner show,outer show,outer hide 1,hide returned,outer show,outer hide 1,hide returned,outer terminate 1," + UnloadInner)]
+    [InlineData("DoEvents\nUnload Me\nDoEvents", "inner show,outer hide 0,outer terminate 0," + UnloadInner + ",outer terminate 1," + UnloadInner)]
+    public void A_loaded_elements_inner_control_shows_and_hides_as_measured(string steps, string expected)
+    {
+        using var run = RunOuterArray($$"""
+            Private Sub Probe()
+                Load OuterA(1)
+                Debug.Print "loaded"
+                {{steps}}
+                Debug.Print "done"
+            End Sub
+            """);
+        run.Lib.Printed.Clear();
+
+        run.Context.ExecuteSub("Probe");
+        Dispatcher.UIThread.RunJobs();
+
+        object[] load = ["outer initialize", "inner initialize", "inner read 42", "inner resize", "outer read 42", 120f, "outer resize", "loaded"];
+        run.Lib.Printed.Select(v => v.Value).Should().Equal(load.Concat(expected.Split(',')).Append("done"));
+        run.RunTimeErrors.Should().BeEmpty();
+        run.Faults.Should().BeEmpty();
     }
 
     [AvaloniaFact]

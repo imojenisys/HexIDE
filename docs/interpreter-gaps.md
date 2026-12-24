@@ -53,6 +53,12 @@
   runs Terminate alone ([#7710 measurements](vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#an-element-shown-and-unloaded-before-its-form-shows-2026-12-22-7710-sp6)).
   Unload raises no WriteProperties
   ([#7560 measurements](vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#unloading-an-element-on-its-own-2026-12-22-7560-sp6)).
+  During form teardown a UserControl element leaves its array at Terminate. If its own Terminate explicitly
+  unloads it, it leaves inside that statement ([#7760 measurements](vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#an-element-unloaded-from-anothers-show-hide-or-terminate-2026-12-22-7760-sp6)).
+  HexIDE completes teardown when an element unloads itself in Hide. The VB6 probe ended during that Hide.
+  A loaded element queues its inner UserControls' Show even while hidden. Those controls and the loaded element
+  get Hide at unload only while their most recent Show or Hide was Show
+  ([#7761 measurements](vb6-fidelity-oracle/loading-an-element-of-a-usercontrol-array.md#a-usercontrol-inside-a-loaded-element-its-show-and-hide-2026-12-22-7761-sp6)).
   See [MISSING_LANGUAGE.md](MISSING_LANGUAGE.md) for the limits of the Load PropertyBag.
   [#6584](https://github.com/hexide-io/HexIDE/issues/6584) resolves nested project UserControls on project open
   and `.ctl` rereads. They start, show and terminate in the measured order and deliver events to the outer
