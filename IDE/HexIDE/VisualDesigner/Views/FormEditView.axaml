@@ -237,8 +237,8 @@
 
                         </Panel>
                         <DockPanel x:Name="FormClient"
-                                   Width="{CompiledBinding Form.Width}"
-                                   Height="{CompiledBinding Form.Height}"
+                                   Width="{CompiledBinding ClientWidth}"
+                                   Height="{CompiledBinding ClientHeight}"
                                    Background="{CompiledBinding Form.BackColor}">
 
                             <Menu DockPanel.Dock="Top" ItemsSource="{CompiledBinding TopLevelMenu}">
