@@ -624,6 +624,10 @@ The rows are measured in [an omitted argument declared as an object type](../../
 - **WHEN** an omitted parameter is declared `As VbMsgBoxResult`, and another `As VBA.VbMsgBoxResult`
 - **THEN** the first is Nothing, and the second isn't an object
 
+#### Scenario: The procedure makes its own
+- **WHEN** a procedure sets a parameter that was left out to a new object, and returns or raises an error
+- **THEN** the object is released before the caller's next statement runs, unless something else holds it
+
 #### Scenario: A Variant left out
 - **WHEN** an Optional parameter with no type, or declared As Variant, is left out
 - **THEN** `IsMissing` of it is True

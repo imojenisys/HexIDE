@@ -3353,6 +3353,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 if (!p.IsArray)
                     ExecutionContext.SetReceiverReadView(callee, p.Name, DeclaredReceiverView(p.TypeName));
                 MarkParameterSlot(p, callee);
+                // An object the procedure sets it to, as `If p Is Nothing Then Set p = New Thing` does, goes when the procedure
+                // returns, whatever the parameter is declared (measured, #8198).
+                if (DeclaredSlotType(p) is null && callee.TryGetOwnVariableLocation(p.Name, out var omittedSlot))
+                    ownedSlots.Add(omittedSlot);
             }
             else
             {

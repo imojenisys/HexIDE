@@ -174,6 +174,74 @@ public class OmittedObjectArgumentTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(isObject), new Vb6Value(isObject)]);
     }
 
+    // What the procedure sets the parameter to is released as it returns, or as the next Set replaces it.
+    [Theory]
+    [InlineData("Optional p As Object")]
+    [InlineData("Optional ByVal p As Object")]
+    [InlineData("Optional p As Noisy")]
+    [InlineData("Optional ByVal p As Noisy")]
+    [InlineData("Optional p")]
+    [InlineData("Optional p As Variant")]
+    [InlineData("Optional ByVal p As Variant")]
+    [InlineData("Optional p As Variant = 5")]
+    public async Task An_object_set_into_an_omitted_argument_goes_when_the_procedure_ends(string parameter)
+    {
+        await RunClasses($"""
+            Public keep As Object
+            Sub Once({parameter})
+                Set p = New Noisy
+                p.Name = "once"
+                Debug.Print "end of sub"
+            End Sub
+            Sub Twice({parameter})
+                Set p = New Noisy
+                p.Name = "first"
+                Set p = New Noisy
+                p.Name = "second"
+                Set keep = p
+                Debug.Print "end of sub"
+            End Sub
+            Sub Fails({parameter})
+                Set p = New Noisy
+                p.Name = "failed"
+                Err.Raise 5
+            End Sub
+            Function Gives({parameter}) As Object
+                Set p = New Noisy
+                p.Name = "given"
+                Set Gives = p
+            End Function
+            Sub Probe()
+                Dim r As Object
+                Once
+                Debug.Print "after"
+                Twice
+                Debug.Print "kept"
+                Set keep = Nothing
+                On Error Resume Next
+                Fails
+                Debug.Print "error " & Err.Number
+                On Error GoTo 0
+                Set r = Gives()
+                Debug.Print "returned " & r.Name
+                Set r = Nothing
+                Debug.Print "done"
+            End Sub
+            Probe
+
+            """, ("Noisy", """
+            Public Name As String
+            Private Sub Class_Terminate()
+                Debug.Print "terminate " & Name
+            End Sub
+
+            """));
+
+        debug.Select(line => line.Value).Should().Equal("end of sub", "terminate once", "after",
+            "terminate first", "end of sub", "kept", "terminate second",
+            "terminate failed", "error 5", "returned given", "terminate given", "done");
+    }
+
     private Task Omitting(string parameter, string use) => Interpret($"""
         Enum Colours
             Red = 1

@@ -100,6 +100,33 @@ of them.
 **What the rows show:** only a Variant can be missing. An object parameter that's left out is an ordinary object variable holding Nothing, as
 a scalar one is its type's zero. `(discriminating: `IsMissing(p)`; rules out every omitted argument being missing)`
 
+**When does what it's set to go?** `If p Is Nothing Then Set p = New Thing` is the usual next line. Eleven parameters were tried: `As Object`,
+`As` the class, `As Variant` and with no type, ByRef and ByVal, one with a default of 5, and three given `Nothing`. The class logs its
+`Class_Terminate`. All eleven logged the same:
+
+| Step | When the object goes |
+|---|---|
+| `Set p = New Noisy`, then the end of the Sub | as the Sub returns, before the caller's next statement |
+| a second `Set p = New Noisy` | the first one goes at that statement |
+| `Set keep = p`, then the end of the Sub | not until `Set keep = Nothing` |
+| `Err.Raise 5` after the Set, trapped by the caller | as the Sub is left, before the caller's next statement |
+| `Set F = p` in a Function | not until the caller lets the result go |
+
+**Which goes first (2026-12-24)?** A Function with `Optional p` and a local `q`, each set to an object of its own, was called as `Lg "  " & F()`. `As Object`,
+`As` the class and `As Variant` agreed, and so did leaving `p` out and giving it `Nothing`:
+
+| `p` is | Order |
+|---|---|
+| ByVal | `p`'s object, `q`'s, then the line is logged |
+| ByRef | `q`'s object, the line is logged, then `p`'s |
+
+So a ByRef parameter with no variable behind it is a temporary of the calling statement's, and goes when that statement ends. Given `N("arg")`, a new object, the
+`Set` in the procedure lets that one go at once when `p` is ByRef. When it's ByVal, it goes after the line. HexIDE lets a ByRef one go as the procedure
+returns.
+
+Fourteen more things a procedure might do with it, for six ways of declaring `p`, freed every object once and only once: setting it to a global or to `Me`,
+handing it on ByRef or ByVal, putting it in a Collection or an array, `For Each` with it, `Exit Sub`, a trapped error, and recursion among them.
+
 **Every way of leaving it out gives the same.** `Sub Show(Optional a As Long, Optional p As Object, Optional c As Long)`, and the like in a class called
 `Thing`, logged `TypeName(p)`. All of these are "Nothing": `Show`, `Call Show`, `Show 1`, `Show 1, , 3`, `Show c:=3`, the same through a class's
 method, early and late bound, a Property Get with a second, optional index, and `CallByName` of either. `Show` after `Show 1, t` is Nothing too.
