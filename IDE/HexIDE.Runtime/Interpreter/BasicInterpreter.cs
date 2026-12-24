@@ -2713,8 +2713,17 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 var seed = SeedDeclaredReturnValue(proc, returnedDef, returnsEnum, aliasReturn);
                 if (proc.ReturnType.IsArray && seed.Value is VBArray { ElementType: var element } && element == Vb6Value.ValueType.Object)
                     checkedArrayReturn = seed.Type;
-                ExecutionContext.AllocVariable(callee, proc.Name, seed, scalarReturn);
-                if (!proc.ReturnType.IsArray && returnedDef is null)
+                // Project classes and Collection check stores into the result as a Dim does (#7955).
+                string? resultClass = null;
+                if (!proc.ReturnType.IsArray && returnedDef is null && scalarReturn is null)
+                {
+                    if (proc.ReturnsObject && !proc.ReturnsVariant)
+                        resultClass = "Collection";
+                    else if (proc.ReturnUdtTypeName is { } resultName)
+                        resultClass = ProjectClassFor(resultName)?.Name;
+                }
+                ExecutionContext.AllocVariable(callee, proc.Name, seed, scalarReturn, declaredClass: resultClass);
+                if (resultClass is null && !proc.ReturnType.IsArray && returnedDef is null)
                     ExecutionContext.SetReceiverReadView(callee, proc.Name, DeclaredReceiverView(proc.ReturnUdtTypeName));
                 hasReturnSlot = true;
             }
@@ -3387,7 +3396,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     var stored = DeclaredSlotType(p) is { } dt
                         ? VbNumeric.CoerceOnStore(passed, dt, proc.Body as Antlr4.Runtime.ParserRuleContext).CopyString()
                         : CopyForStore(passed);
-                    var parameterView = p.TypeName is { } parameterClassName ? DeclaredReceiverView(parameterClassName) : null;
+                    // A ByVal Collection uses the same declaration for reads and stores as Dim (#7955).
+                    var parameterView = p is { ByRef: false, IsArray: false, DeclaresCollection: true } ? "Collection"
+                        : DeclaredReceiverView(p.TypeName);
                     ExecutionContext.AllocVariable(callee, p.Name, stored, DeclaredSlotType(p),
                         declaredClass: parameterView);
                     MarkParameterSlot(p, callee);
