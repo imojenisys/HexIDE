@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Antlr4.Runtime;
 
 namespace HexIDE.Runtime.Interpreter;
@@ -813,6 +814,10 @@ public class PrePass : VB6BaseVisitor<object?>
     private bool TryFoldToDouble(VB6Parser.ValueStmtContext ctx, string enumName,
         Dictionary<string, long> soFar, out double result)
     {
+        // This walk recurses independently of the parser and can reach the depth of a flat operator chain.
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new VBRunTimeException(ctx, VBStandardError.OutOfStackSpace);
+
         result = 0;
         switch (ctx)
         {
@@ -841,6 +846,9 @@ public class PrePass : VB6BaseVisitor<object?>
                 result = -neg; return true;
             case VB6Parser.VsPlusContext p:
                 return TryFoldToDouble(p.valueStmt(), enumName, soFar, out result);
+            case VB6Parser.VsNotContext bitwiseNot
+                when TryFoldToDouble(bitwiseNot.valueStmt(), enumName, soFar, out var operand) && InLongRange(operand):
+                result = ~ToWhole(operand); return true;
 
             // A NAME: an earlier member, bare or qualified.
             case VB6Parser.VsICSContext ics:
@@ -864,11 +872,16 @@ public class PrePass : VB6BaseVisitor<object?>
             VB6Parser.VsAndContext a => (a.valueStmt(0), a.valueStmt(1), "And"),
             VB6Parser.VsOrContext o => (o.valueStmt(0), o.valueStmt(1), "Or"),
             VB6Parser.VsXorContext x => (x.valueStmt(0), x.valueStmt(1), "Xor"),
+            VB6Parser.VsEqvContext e => (e.valueStmt(0), e.valueStmt(1), "Eqv"),
+            VB6Parser.VsImpContext i => (i.valueStmt(0), i.valueStmt(1), "Imp"),
+            VB6Parser.VsCompareContext c => (c.valueStmt(0), c.valueStmt(1),
+                (c.EQ() ?? c.NEQ() ?? c.LT() ?? c.GT() ?? c.LEQ() ?? c.GEQ())?.GetText()),
             _ => (null, null, null),
         };
         if (op is null) return false;
         if (!TryFoldToDouble(left!, enumName, soFar, out var lv)) return false;
         if (!TryFoldToDouble(right!, enumName, soFar, out var rv)) return false;
+        if (ctx is VB6Parser.VsCompareContext && (!double.IsFinite(lv) || !double.IsFinite(rv))) return false;
 
         switch (op)
         {
@@ -897,9 +910,20 @@ public class PrePass : VB6BaseVisitor<object?>
             case "And": result = ToWhole(lv) & ToWhole(rv); return true;
             case "Or": result = ToWhole(lv) | ToWhole(rv); return true;
             case "Xor": result = ToWhole(lv) ^ ToWhole(rv); return true;
+            // #8011: numeric operands round before bitwise operations, and comparisons contribute -1 or 0.
+            case "Eqv" when InLongRange(lv) && InLongRange(rv): result = ~(ToWhole(lv) ^ ToWhole(rv)); return true;
+            case "Imp" when InLongRange(lv) && InLongRange(rv): result = ~ToWhole(lv) | ToWhole(rv); return true;
+            case "=": result = lv == rv ? -1 : 0; return true;
+            case "<>": result = lv != rv ? -1 : 0; return true;
+            case "<": result = lv < rv ? -1 : 0; return true;
+            case ">": result = lv > rv ? -1 : 0; return true;
+            case "<=": result = lv <= rv ? -1 : 0; return true;
+            case ">=": result = lv >= rv ? -1 : 0; return true;
             default: return false;
         }
     }
+
+    private static bool InLongRange(double value) => value is >= int.MinValue and <= int.MaxValue;
 
     /// <summary>Round to a whole number the way VB6 does — half to EVEN, not away from zero.</summary>
     private static long ToWhole(double d) => (long)Math.Round(d, MidpointRounding.ToEven);

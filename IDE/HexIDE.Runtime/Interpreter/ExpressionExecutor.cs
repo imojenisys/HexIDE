@@ -1590,7 +1590,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// </summary>
     private void RefuseAmbiguousEnumMember(string identifier)
     {
-        if (currentModule?.PrePass.AmbiguousEnumMembers.Contains(identifier) == true)
+        // #8011: a binding owned by this procedure shadows the shared Enum member.
+        if (currentModule?.PrePass.AmbiguousEnumMembers.Contains(identifier) == true
+            && (ReferenceEquals(env, env.ModuleScope) || !env.TryGetOwnVariableLocation(identifier, out _)))
             throw new VBCompileErrorException("Ambiguous name detected: " + identifier);
     }
 
@@ -1655,7 +1657,14 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (!interpreter.TryReadNow(env, identifier, out var found, out var variable, out var foundNeed))
                 (found, variable) = await interpreter.ReadVariableAfter(env, identifier, foundNeed!);
             if (interpreter.EnumIsQualifier(identifier, env, currentModule))
+            {
+                // #8011 measured this module's own parameterless Function or Property Get ahead of the Enum type.
+                if (!found && BasicInterpreter.TryGetModuleProcedure(currentModule, identifier, out var ownProcedure, own: true)
+                    && ownProcedure is { IsFunction: true, DeclareLibrary: null, Parameters.Count: 0 }
+                    && await interpreter.RunNamed(currentModule, ownProcedure, [], env, stmtFrames) is { } result)
+                    return result;
                 throw new VBCompileErrorException("Expected variable or procedure, not enum type");
+            }
             if (!found)
             {
                 // In a form's code, a member of the form: `Caption`, `Width`, `Left` (#995). After the procedure's locals and

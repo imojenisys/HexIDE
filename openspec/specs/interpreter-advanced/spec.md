@@ -176,11 +176,35 @@ registry as execution reaches them, and SHALL NOT depend on any resolution perfo
 
 The field, result and Enum cases are measured in [#8021](https://github.com/hexide-io/HexIDE/issues/8021).
 
+#### Scenario: A bare name is shared with an Enum type
+- **WHEN** code reads a bare name that is also an Enum type
+- **THEN** the interpreter SHALL read the variable in scope or invoke the reading module's own parameterless Function or Property Get in the measured cases
+- **AND** without a variable or procedure of that name, the read reports "Expected variable or procedure, not enum type"
+
+#### Scenario: A procedure has a local with the name of two Enum members
+- **WHEN** two Enums of a module share a member name
+- **THEN** a bare read SHALL use the reading procedure's Dim, Static or ByVal parameter of that name if present
+- **AND** without such a binding the bare read reports "Ambiguous name detected", even if another procedure has that local
+- **AND** an Enum-qualified read selects that Enum's member
+
+These bare name cases are measured in [#8011](https://github.com/hexide-io/HexIDE/issues/8011).
+
 Resolving at execution is what an interpreter does, and it keeps this side of the boundary: a registry
 consulted as a call happens is execution machinery, whereas the same information computed ahead of time in
 order to check a program would be the bound model this engine deliberately does not build. The visible
 consequence is that a name or type error appears when the statement runs, with VB6's error, rather than
 before the program starts.
+
+### Requirement: Numeric Enum member expressions SHALL fold to Long
+
+Enum member initializers SHALL support numeric `Not`, `Eqv`, `Imp` and the six numeric comparisons as measured in
+[#8011](https://github.com/hexide-io/HexIDE/issues/8011).
+
+#### Scenario: A numeric or Boolean Enum member initializer
+- **WHEN** a numeric Enum member initializer uses one of these operators
+- **THEN** the bitwise operations use whole operands, with `Not 2.6` yielding -4 and `5 Imp 1` yielding -5
+- **AND** comparisons contribute -1 for True and 0 for False, including within arithmetic and bitwise expressions
+- **AND** the member's value has type Long
 
 ### Requirement: User-defined types SHALL have value semantics
 A user-defined type SHALL be copied on assignment and when passed by value, so that modifying one copy does
