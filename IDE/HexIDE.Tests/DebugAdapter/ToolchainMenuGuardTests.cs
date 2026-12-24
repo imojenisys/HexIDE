@@ -107,6 +107,73 @@ public class ToolchainMenuGuardTests : IdeCompositionTestBase
         started.Should().Equal("toolchain compiler", "launch a/Make and start with Compiler");
     }
 
+    [AvaloniaFact]
+    public async Task A_toolchains_existing_suffix_keeps_its_path_when_a_launch_takes_a_long_name()
+    {
+        const string path = "Start Once With/Make and start with Compiler (from Acme, a)";
+        using var first = Toolchain("from Acme, a", "Compiler");
+        using var second = Toolchain("second", "Compiler");
+        using var a = Launch("Make and start with Compiler", "a");
+        menu.Refresh();
+
+        await WithRunMenu(async () =>
+        {
+            (await Invoke(path)).Success.Should().BeTrue();
+            started.Should().Equal("toolchain from Acme, a");
+
+            using var b = Launch("Make and start with Compiler", "b");
+            menu.Refresh();
+
+            (await Invoke(path)).Success.Should().BeTrue();
+            started.Should().Equal("toolchain from Acme, a", "toolchain from Acme, a");
+            (await Invoke(path + " 2")).Success.Should().BeTrue();
+            started.Should().Equal("toolchain from Acme, a", "toolchain from Acme, a", "launch a/Make and start with Compiler");
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task A_toolchains_suffix_cannot_take_the_short_path_vacated_by_two_launches()
+    {
+        const string path = "Start Once With/" + Acme;
+        using var first = Toolchain("from Acme", "Compiler");
+        using var second = Toolchain("second", "Compiler");
+        using var a = Launch("Make and start with Compiler", "a");
+        menu.Refresh();
+
+        await WithRunMenu(async () =>
+        {
+            (await Invoke(path)).Success.Should().BeTrue();
+            started.Should().Equal("launch a/Make and start with Compiler");
+            started.Clear();
+
+            using var b = Launch("Make and start with Compiler", "b");
+            menu.Refresh();
+
+            var reply = await Invoke(path);
+            started.Should().BeEmpty();
+            reply.Success.Should().BeFalse();
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("_Compiler", "Compiler")]
+    [InlineData("_Compiler", "_Compiler")]
+    [InlineData("Compiler...", "Compiler...")]
+    [InlineData("Compiler...", "Compiler")]
+    public async Task Toolchain_paths_accept_the_displayed_header_the_written_header_and_omitted_ellipsis(string caption, string segment)
+    {
+        using var toolchain = Toolchain("compiler", caption);
+        menu.Refresh();
+
+        await WithRunMenu(async () =>
+        {
+            var reply = await Invoke("Start Once With/Make and start with " + segment);
+            reply.Success.Should().BeTrue(reply.Error);
+        });
+
+        started.Should().Equal("toolchain compiler");
+    }
+
     // F5's choice isn't installed. The path its checked, disabled entry shows doesn't reach another toolchain and make it F5's.
     [AvaloniaFact]
     public async Task The_unavailable_F5_choices_path_does_not_choose_another_toolchain()
@@ -159,6 +226,41 @@ public class ToolchainMenuGuardTests : IdeCompositionTestBase
         });
 
         started.Should().Equal("launch a/Debug", "launch b/Profile");
+    }
+
+    [AvaloniaFact]
+    public async Task A_path_for_a_launch_that_declines_the_project_cannot_start_a_different_launch()
+    {
+        using var first = Launch("Debug", "a_b", _ => false);
+        using var second = Launch("Debug", "ab");
+        menu.Refresh();
+
+        await WithRunMenu(async () =>
+        {
+            var reply = await Invoke("Start Once With/Debug (from Acme, a_b)");
+            started.Should().BeEmpty();
+            reply.Success.Should().BeFalse();
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("a_b", "a__b", "a_b/Debug")]
+    [InlineData("a__b", "a____b", "a__b/Debug")]
+    [InlineData("a/b", "a/b", "a%2Fb/Debug")]
+    public async Task A_launch_id_with_underscores_or_a_slash_is_literal_in_its_menu_path(string id, string writtenId, string key)
+    {
+        using var first = Launch("Debug", id);
+        using var second = Launch("Debug", "ab");
+        menu.Refresh();
+
+        menu.Starts.Select(item => item.Header).Should().Equal($"Debug (from Acme, {writtenId})", "Debug (from Acme, ab)");
+        await WithRunMenu(async () =>
+        {
+            (await Invoke($"Start Once With/Debug (from Acme, {id})")).Success.Should().BeTrue();
+            (await Invoke("Start Once With/Debug (from Acme, ab)")).Success.Should().BeTrue();
+            (await Invoke($"Start Once With/Debug (from Acme, {writtenId})")).Success.Should().BeTrue();
+        });
+        started.Should().Equal($"launch {key}", "launch ab/Debug", $"launch {key}");
     }
 
     // The short path reached only the first launch on main (https://github.com/hexide-io/HexIDE/issues/7720).

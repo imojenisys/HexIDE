@@ -35,9 +35,10 @@ internal static class NoRunEngine
 
     private static string WithLaunches(NoEngineStartup none, ILocalizationService strings)
     {
-        var names = none.Launches.Select(launch => MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, strings, none.LaunchHeaders))).ToArray();
+        var names = none.Launches.Select(launch => RunnerQuestion.NameOf(launch, strings, none.LaunchHeaders));
         var menu = MenuPathOf(strings, "Str.Menu.Run", "Str.Menu.Run.StartWith");
-        var paths = names.Select(name => $"'{menu}/{name}'");
+        var paths = none.Launches.Select(launch =>
+            $"'{menu}/{MenuPath.StripAccessKey(RunnerQuestion.HeaderOf(launch, strings, none.LaunchHeaders))}'");
         return $"Pass {string.Join(" or ", names.Select(name => $"'{name}'"))} as 'runner' to run_project, or call "
                + $"invoke_menu_item with {string.Join(" or ", paths)}. get_debug_state then follows that session.";
     }

@@ -11,7 +11,6 @@ using Avalonia.Interactivity;
 using Avalonia.Labs.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
-using HexIDE.Automation;
 using HexIDE.Controls;
 using HexIDE.Debugging;
 using HexIDE.Events;
@@ -557,16 +556,16 @@ public partial class ProjectRunnerService : IProjectRunnerService
         var headers = LaunchHeaders(project, registered);
         var runners = new List<(string, ContributedDebugLaunch?)>();
         if (engineRuns)
-            runners.Add((MenuPath.StripAccessKey(RunnerQuestion.NameOf(null, localization)), null));
+            runners.Add((RunnerQuestion.NameOf(null, localization), null));
         foreach (var launch in question ?? launches)
-            runners.Add((MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, localization, headers)), launch));
+            runners.Add((RunnerQuestion.NameOf(launch, localization, headers), launch));
         return (project, runners, runnerQuestion?.IsAsking == true || question is not null);
     }
 
     string IProjectRunnerService.GetRunnerName(ProjectDefinition project, ContributedDebugLaunch launch) =>
-        MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, localization, LaunchHeaders(project, debugLaunches?.Launches ?? [])));
+        RunnerQuestion.NameOf(launch, localization, LaunchHeaders(project, debugLaunches?.Launches ?? []));
 
-    private IReadOnlyDictionary<string, string> LaunchHeaders(ProjectDefinition project, IReadOnlyList<ContributedDebugLaunch> registered) =>
+    private IReadOnlyDictionary<string, LaunchLabel> LaunchHeaders(ProjectDefinition project, IReadOnlyList<ContributedDebugLaunch> registered) =>
         MakeAndStartToolchains.LaunchHeaders(toolchains?.For(project) ?? [], localization, registered);
 
     /// <inheritdoc />

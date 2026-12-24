@@ -289,6 +289,91 @@ public class RunWithTests : IdeCompositionTestBase
         _choices.HasChoice(_project).Should().BeFalse();
     }
 
+    [AvaloniaTheory]
+    [InlineData("Build_Test", "one", "Build__Test", "two")]
+    [InlineData("Build__Test", "two", "Build_Test", "one")]
+    public Task Run_project_uses_titles_with_underscores_as_written(string title, string id, string otherTitle, string otherId) =>
+        CheckNamedLaunch((title, id), (otherTitle, otherId), $"{title} (from Acme)", offered: true);
+
+    [AvaloniaTheory]
+    [InlineData("a_b", "ab", false)]
+    [InlineData("a_b", "ab", true)]
+    [InlineData("ab", "a_b", true)]
+    [InlineData("a__b", "ab", true)]
+    [InlineData("a/b", "ab", true)]
+    public Task Run_project_uses_add_in_ids_as_written(string id, string otherId, bool offered) =>
+        CheckNamedLaunch(("Debug", id), ("Debug", otherId), $"Debug (from Acme, {id})", offered);
+
+    private async Task CheckNamedLaunch((string Title, string Id) requested, (string Title, string Id) other, string name, bool offered)
+    {
+        var debugger = Composition.ExternalDebugger;
+        var launches = new DebugLaunchService(debugger);
+        var started = new List<string>();
+        IDisposable Register((string Title, string Id) entry, bool claims) => launches.Register(new AddinDebugLaunch(entry.Title)
+        {
+            Claims = _ => claims,
+            CreateConfigurationAsync = (_, _) =>
+            {
+                started.Add(entry.Id);
+                return Task.FromResult(ExternalDebugServiceTests.Contributed("start-ended"));
+            },
+        }, entry.Id, "Acme");
+        using var first = Register(requested, offered);
+        using var second = Register(other, true);
+        var runner = AskingRunner(Answering(-1, []), launches, debugger: debugger);
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, runner, _projects);
+
+        try
+        {
+            var reply = await tools.RunProjectAsync(TestContext.Current.CancellationToken, name);
+
+            if (offered)
+            {
+                started.Should().Equal(requested.Id);
+                reply.Success.Should().BeTrue(reply.Error);
+                reply.Note.Should().Contain($"'{name}' ended");
+            }
+            else
+            {
+                started.Should().BeEmpty();
+                reply.Success.Should().BeFalse();
+                reply.Error.Should().Contain($"'{name}' is not an offered runner");
+            }
+        }
+        finally
+        {
+            await debugger.StopAsync();
+            await ExternalDebugServiceTests.WaitFor(debugger, () => !debugger.IsActive);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task The_F5_question_and_no_engine_reply_use_runner_names_with_underscores_as_written()
+    {
+        _project.Offers = ProjectOffers.Nothing;
+        using var first = _launches.Register(new AddinDebugLaunch("Build_Test")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "one", "Acme");
+        using var second = _launches.Register(new AddinDebugLaunch("Build__Test")
+        {
+            CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("nothing should start"),
+        }, "two", "Acme");
+        List<(string[] Runners, string Chosen)> asked = [];
+        var runner = AskingRunner(Answering(-1, asked));
+        var tools = NoRunEngineReplySteps.ToolsOver(Composition, runner, _projects);
+
+        var reply = await tools.RunProjectAsync(TestContext.Current.CancellationToken);
+        runner.StartDefaultProject();
+
+        asked.Should().ContainSingle().Which.Runners.Should().Equal("Build_Test (from Acme)", "Build__Test (from Acme)");
+        reply.Success.Should().BeFalse();
+        reply.Error.Should().Contain("Available runners: Build_Test (from Acme); Build__Test (from Acme)")
+            .And.Contain("Pass 'Build_Test (from Acme)' or 'Build__Test (from Acme)' as 'runner'")
+            .And.Contain("'Run/Start Once With/BuildTest (from Acme)'")
+            .And.Contain("'Run/Start Once With/Build_Test (from Acme)'");
+    }
+
     [AvaloniaFact]
     public async Task Run_project_can_start_in_the_IDE_by_name_without_choosing_for_F5()
     {

@@ -67,11 +67,11 @@ Save Project Group header, and stop following a project or group when it is repl
 ### Requirement: Toolchains with colliding captions have distinct menu headers
 
 File > Make With, File > Make Uses, Run > Start Once With and Run > F5 Runs SHALL distinguish toolchain
-entries whose captions collide with another toolchain or a launch after any bitness labels are applied. The IDE SHALL suffix those entries
-with their toolchain ids for a single owner, or with the owners' Add-In Manager names for different
-owners. A suffixed header SHALL NOT match one already in the menu, a toolchain's or a launch's, or read as
-the entry for a choice that is gone: it SHALL take the next free number instead. Every other header SHALL stay
-as it is. The IDE SHALL preserve literal trailing underscores when adding a suffix.
+entries whose captions collide with another toolchain or a launch's short header after any bitness labels are applied.
+The IDE SHALL suffix those entries with their toolchain ids for a single owner, or with the owners' Add-In Manager
+names for different owners. A suffixed header SHALL NOT match another toolchain's header or a registered launch's
+short header, or read as the entry for a choice that is gone. It SHALL take the next free number in those cases.
+Every other header SHALL stay as it is. The IDE SHALL preserve literal trailing underscores when adding a suffix.
 
 #### Scenario: Two toolchains from one provider share a caption
 
@@ -81,13 +81,13 @@ as it is. The IDE SHALL preserve literal trailing underscores when adding a suff
 
 #### Scenario: An add-in launch shares a Start Once With header
 
-- **WHEN** a toolchain's own header matches the header of a launch
+- **WHEN** a toolchain's own header matches the short header of a launch
 - **THEN** the toolchain's header gets a suffix and the launch keeps its header, so each can be started by its own path
 
 #### Scenario: An add-in launch shares a suffixed toolchain header
 
-- **WHEN** a toolchain's suffixed header would match the header of a launch any add-in registered
-- **THEN** the toolchain's takes the next free number and the launch's stays as it is, so each can be started by its own path
+- **WHEN** a toolchain's suffixed header would match the short header of a registered launch, including one that needs a longer header
+- **THEN** the toolchain's header takes the next free number, keeping the short path clear for the launch
 
 #### Scenario: The chosen toolchain is unavailable
 
@@ -99,8 +99,10 @@ as it is. The IDE SHALL preserve literal trailing underscores when adding a suff
 Run > Start Once With and Run > F5 Runs SHALL name an add-in launch by its title and the add-in's name.
 When two or more registered launches share a name after access keys are stripped and case is ignored, each
 SHALL also show its add-in's id. The IDE SHALL assign those names in registration order, across all registered
-launches. A longer name that matches a launch name, the IDE runner's header, a toolchain's own header, or the
-format of an unavailable choice SHALL take the next free number.
+launches. A longer header that matches a reserved short launch header, another launch's longer header, the IDE
+runner's header, a toolchain's final header, or the format of an unavailable choice SHALL take the next free number.
+Menu headers SHALL escape underscores in the added id for display. The F5 question SHALL show the launch name
+with its title, add-in name and any added id as written.
 
 #### Scenario: Only one of two identically named launches claims the project
 

@@ -161,6 +161,6 @@ public interface IProjectRunnerService : INotifyPropertyChanged
 /// <param name="Launches">The launches add-ins offer for it, in the order the Run menu lists them. Empty when none does.</param>
 public sealed record NoEngineStartup(ProjectDefinition Project, IReadOnlyList<HexIDE.Debugging.ContributedDebugLaunch> Launches)
 {
-    internal IReadOnlyDictionary<string, string>? LaunchHeaders { get; init; }
+    internal IReadOnlyDictionary<string, LaunchLabel>? LaunchHeaders { get; init; }
     internal IReadOnlyList<string> MakeAndStartHeaders { get; init; } = [];
 }

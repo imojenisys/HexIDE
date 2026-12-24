@@ -1406,6 +1406,9 @@ settings intact, and the reply SHALL name `Opening` as the reason. If this build
 `invoke_menu_item` SHALL raise each submenu's SubmenuOpened along its path before reading that submenu's items, as
 opening it does, so a submenu filled then holds its items. It SHALL match an item whose header is a control by its
 automation name, or else its text, and SHALL list that name, never a type name, when a segment is missed.
+For launch and toolchain entries, it SHALL try the segment as displayed, then the header as written, then the
+displayed header and the segment as typed with trailing ellipses omitted. These comparisons SHALL preserve
+underscores in the supplied segment.
 
 #### Scenario: A submenu nothing has opened yet
 - **WHEN** a path runs through a submenu that a SubmenuOpened handler fills, in a session where nothing has opened it
@@ -1886,7 +1889,8 @@ take this from the run engine.
 ### Requirement: run_project SHALL follow F5's runner choice
 `run_project` SHALL follow the startup project's effective F5 choice. If F5 would ask, the tool SHALL refuse without
 opening the chooser. It SHALL list the choices in the same order and by the same names as the chooser. The optional
-`runner` argument SHALL select an offered name case-insensitively for this start only. A blank argument SHALL follow
+`runner` argument SHALL select an offered name for this start only, comparing the name exactly first, then ignoring
+case when that selects just one offered name. A blank argument SHALL follow
 F5's choice, and an unknown name SHALL be refused with the available names.
 
 #### Scenario: F5 has no choice yet
@@ -1896,7 +1900,7 @@ F5's choice, and an unknown name SHALL be refused with the available names.
 #### Scenario: Two offered add-in launches share a short name
 
 - **WHEN** `run_project` receives the shared short name as `runner`
-- **THEN** it refuses and lists both full names as the Run menu displays them
+- **THEN** it refuses and lists both full names as the F5 question shows them
 - **AND** passing either full name selects its own launch for this start
 
 #### Scenario: F5 makes and starts with an installed toolchain

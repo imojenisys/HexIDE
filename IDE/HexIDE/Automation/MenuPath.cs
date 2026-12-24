@@ -51,7 +51,7 @@ public static class MenuPath
 
     /// <summary>One entry of a menu, whatever it is made of.</summary>
     private readonly record struct Entry(
-        string Header, MenuItem? Item, ICommand? Command, object? Parameter, IEnumerable<object?> Children, bool Visible,
+        string Header, string WrittenHeader, MenuItem? Item, ICommand? Command, object? Parameter, IEnumerable<object?> Children, bool Visible,
         bool AllowsLiteralSlash)
     {
         public Result ToResult() => new(Item, null, Header, Command, Parameter);
@@ -80,13 +80,16 @@ public static class MenuPath
             // without a trailing ellipsis, which says "this opens a dialog" and is not part of the command's
             // name: "Tools/Protocol Inspector" missed the item showing "Protocol Inspector..." (#564). Last, so
             // a menu holding both "Save" and "Save..." still gives each caller the one they spelled.
+            // For launches and toolchains, stripping the requested segment can name a different entry (#7720).
             var stripped = StripAccessKey(segment);
             var match = entries.FirstOrDefault(e => Named(e, segment)) is { Header: not null } exact
                 ? exact
-                : entries.FirstOrDefault(e => Named(e, stripped)) is { Header: not null } unmarked
+                : entries.FirstOrDefault(e => e.AllowsLiteralSlash
+                    ? string.Equals(e.WrittenHeader, segment, StringComparison.OrdinalIgnoreCase)
+                    : Named(e, stripped)) is { Header: not null } unmarked
                     ? unmarked
                     : entries.FirstOrDefault(e => string.Equals(
-                        WithoutEllipsis(e.Header), WithoutEllipsis(stripped), StringComparison.OrdinalIgnoreCase));
+                        WithoutEllipsis(e.Header), WithoutEllipsis(e.AllowsLiteralSlash ? segment : stripped), StringComparison.OrdinalIgnoreCase));
 
             // A toolchain header can contain slashes of its own. Keep empty segments in the remainder
             // and use the literal header only if the normal walk cannot resolve the path.
@@ -173,13 +176,22 @@ public static class MenuPath
 
         var allowsLiteralSlash = item is MakeMenuItemViewModel { IsToolchain: true } or RunMenuItemViewModel { AllowsLiteralSlash: true };
         if ((item as MenuItem ?? parent?.ContainerFromItem(item) as MenuItem) is { } menuItem)
-            return new Entry(HeaderOf(menuItem), menuItem,
+        {
+            var displayed = HeaderOf(menuItem);
+            var written = menuItem.Header switch
+            {
+                string text => text,
+                AccessText { Text: { } text } => text,
+                _ => displayed,
+            };
+            return new Entry(displayed, written, menuItem,
                 menuItem.Command, menuItem.CommandParameter, menuItem.Items, menuItem.IsVisible, allowsLiteralSlash);
+        }
 
         var type = item.GetType();
         if (type.GetProperty("Header")?.GetValue(item)?.ToString() is not { } header)
             return null;
-        return new Entry(StripAccessKey(header), null,
+        return new Entry(StripAccessKey(header), header, null,
             type.GetProperty("Command")?.GetValue(item) as ICommand,
             type.GetProperty("CommandParameter")?.GetValue(item),
             type.GetProperty("Items")?.GetValue(item) as IEnumerable<object?> ?? [],

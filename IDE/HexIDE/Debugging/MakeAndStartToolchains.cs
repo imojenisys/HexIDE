@@ -32,18 +32,21 @@ internal static class MakeAndStartToolchains
 
     internal static (IProjectToolchain Toolchain, string Header)[] MenuEntries(
         IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization,
-        IReadOnlyList<ContributedDebugLaunch> launches, out IReadOnlyDictionary<string, string> launchHeaders)
+        IReadOnlyList<ContributedDebugLaunch> launches, out IReadOnlyDictionary<string, LaunchLabel> launchHeaders)
     {
-        var entries = BaseEntries(registered, localization).ToArray();
-        var names = RunnerQuestion.Disambiguate(launches, localization, entries.Select(entry => entry.Header));
-        launchHeaders = names;
-        return ToolchainMenuHeaders.Disambiguate(entries, localization, "Str.Menu.Run.RunWith.Unavailable",
-            launches.Select(launch => RunnerQuestion.NameOf(launch, localization, names)).Append(RunnerQuestion.NameOf(null, localization)));
+        var entries = ToolchainMenuHeaders.Disambiguate(BaseEntries(registered, localization), localization,
+            "Str.Menu.Run.RunWith.Unavailable",
+            launches.Select(launch => RunnerQuestion.NameOf(launch, localization)).Append(RunnerQuestion.NameOf(null, localization)));
+        launchHeaders = RunnerQuestion.Disambiguate(launches, localization, entries.Select(entry => entry.Header));
+        return entries;
     }
 
-    internal static IReadOnlyDictionary<string, string> LaunchHeaders(IReadOnlyList<IProjectToolchain> registered,
-        ILocalizationService localization, IReadOnlyList<ContributedDebugLaunch> launches) =>
-        RunnerQuestion.Disambiguate(launches, localization, BaseEntries(registered, localization).Select(entry => entry.Header));
+    internal static IReadOnlyDictionary<string, LaunchLabel> LaunchHeaders(IReadOnlyList<IProjectToolchain> registered,
+        ILocalizationService localization, IReadOnlyList<ContributedDebugLaunch> launches)
+    {
+        MenuEntries(registered, localization, launches, out var launchHeaders);
+        return launchHeaders;
+    }
 
     private static IEnumerable<(IProjectToolchain Toolchain, string Header)> BaseEntries(
         IReadOnlyList<IProjectToolchain> registered, ILocalizationService localization) =>

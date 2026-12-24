@@ -1393,11 +1393,6 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             if (named.Length == 0)
                 named = runners.Where(candidate => string.Equals(candidate.Name, runner, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (named.Length == 0)
-            {
-                var displayed = MenuPath.StripAccessKey(runner);
-                named = runners.Where(candidate => string.Equals(candidate.Name, displayed, StringComparison.OrdinalIgnoreCase)).ToArray();
-            }
-            if (named.Length == 0)
                 return RefuseRunner($"'{runner}' is not an offered runner for this project.");
             if (named.Length > 1)
                 return RefuseRunner(named.Select(candidate => candidate.Name).Distinct(StringComparer.Ordinal).Count() > 1
@@ -1440,7 +1435,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             ctx.RootViewModel.RuntimeErrors.Clear();
             var name = runners.FirstOrDefault(candidate => ReferenceEquals(candidate.Launch, launch)).Name
                 ?? service.GetRunnerName(project, launch)
-                ?? MenuPath.StripAccessKey(RunnerQuestion.NameOf(launch, ctx.Localization));
+                ?? RunnerQuestion.NameOf(launch, ctx.Localization);
             return await StartAndAwaitLaunchAsync(project, launch, name, unavailable, ct);
         }
 

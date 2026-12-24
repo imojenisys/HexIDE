@@ -41,11 +41,18 @@ internal static class ToolchainMenuHeaders
         return headers;
     }
 
-    internal static string Unique(string header, HashSet<string> used, string[] unavailable)
+    internal static string Unique(string header, HashSet<string> used, string[] unavailable) =>
+        Unique(header, used, unavailable, out _);
+
+    internal static string Unique(string header, HashSet<string> used, string[] unavailable, out int number)
     {
         var candidate = header;
-        for (var number = 2; ReadsAsUnavailable(candidate, unavailable) || !used.Add(MenuPath.StripAccessKey(candidate)); number++)
+        number = 1;
+        while (ReadsAsUnavailable(candidate, unavailable) || !used.Add(MenuPath.StripAccessKey(candidate)))
+        {
+            number++;
             candidate = $"{KeepTrailingUnderscore(header)} {number}";
+        }
         return candidate;
     }
 

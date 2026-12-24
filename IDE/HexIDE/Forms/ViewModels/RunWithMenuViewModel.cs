@@ -90,7 +90,7 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
                         new DelegateCommand(() => choices.Set(project, null)), inIdeChosen));
                 foreach (var launch in offered)
                 {
-                    var header = RunnerQuestion.NameOf(launch, localization, launchHeaders);
+                    var header = RunnerQuestion.HeaderOf(launch, localization, launchHeaders);
                     Choices.Add(new RunMenuItemViewModel(header,
                         new DelegateCommand(() => choices.Set(project, launch.Key)), chosen == launch.Key)
                     { AllowsLiteralSlash = true });
