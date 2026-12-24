@@ -1744,6 +1744,20 @@ procedure puts in it SHALL be released when the call ends, by an error too.
 - **WHEN** `P Text1` calls a Sub that runs `Set a = New D` and ends
 - **THEN** D's Class_Terminate runs before the caller's next statement
 
+### Requirement: Passing a field ByRef SHALL lock the arrays indexed on the way to it
+A ByRef argument that aliases a field of an array's element, or an element of that field's array, SHALL lock
+each array indexed on the way to the argument. A `ReDim`, `ReDim Preserve` or `Erase` that would otherwise change
+a locked array SHALL raise error 10 and preserve its contents. The call SHALL release its locks when it exits,
+including on error.
+
+#### Scenario: A field passed through With
+- **WHEN** a call inside `With ua(1)` passes `.L` ByRef and the procedure attempts to resize `ua`
+- **THEN** the resize raises 10, and writing to the parameter updates `ua(1).L` ([VB6 measurements for #7944](../../../docs/vb6-fidelity-oracle/a-udt-field-passed-byref.md#a-field-of-an-arrays-element-passed-byref-locks-the-array-2026-12-23-7944-make-native-and-p-code-sp6))
+
+#### Scenario: A sibling array field remains free
+- **WHEN** a call passes `ua(1).L` ByRef and the procedure resizes `ua(1).A`
+- **THEN** the resize succeeds and writing to the parameter updates `ua(1).L`
+
 ### Requirement: An object in parentheses SHALL be given as its default member
 An argument that is an object in parentheses SHALL be the value of its default member, whatever the parameter is. A class with none SHALL raise 438 at the call,
 and Nothing 91 (measured, native and p-code, #8106).

@@ -282,6 +282,9 @@ public sealed class VbUdt
 /// </summary>
 public sealed record UdtFieldRef(VbUdt Bag, string Name) : IByRefTarget
 {
+    /// <summary>The arrays indexed on the way to this field, locked for the duration of a ByRef call (#7944).</summary>
+    internal IReadOnlyList<VBArray> Through { get; init; } = [];
+
     /// <summary>The variable whose own record the field is part of, where that's known.</summary>
     internal SlotRef? PointerOwner { get; set; }
 
@@ -300,4 +303,8 @@ public sealed record UdtFieldRef(VbUdt Bag, string Name) : IByRefTarget
     public Vb6Value Read() => Held.TryGet(Name, out var value) ? value : Vb6Value.Variant;
 
     public void Write(Vb6Value value) => Held.TrySet(Name, value);
+
+    void IByRefTarget.Lock() => ByRefArrayLocks.Change(Through, 1);
+
+    void IByRefTarget.Unlock() => ByRefArrayLocks.Change(Through, -1);
 }

@@ -35,6 +35,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // created per procedure call, so a callee starts with an empty With scope (VB6: a `With` does not extend into
     // a called procedure; a leading `.X` in the callee is Error 91) and re-entrancy can't cross-contaminate.
     private readonly Stack<Vb6Value> withTargets = new();
+    // Remember which array supplied a With target for leading-dot ByRef arguments, without locking at With entry (#7944).
+    private readonly Stack<IReadOnlyList<VBArray>> withTargetArrays = new();
 
     // Each For statement's limit and step as this activation last evaluated them: VB6's loop state, kept per call and zero
     // at its start. Only a For whose header raised under Resume Next ever reads them (see RunUninitialisedFor).
@@ -110,7 +112,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// <summary>Whether this runs a Function or Property Get that returns an array, whose own name <c>ReDim</c> then sizes.</summary>
     internal bool ArrayReturn { get; init; }
 
-    private ExpressionExecutor expressionExecutor => new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets, stmtFrames);
+    private ExpressionExecutor expressionExecutor => new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets, stmtFrames)
+    {
+        WithTargetArrays = withTargetArrays,
+    };
 
     public StatementExecutor(BasicInterpreter interpreter,
         ExecutionEnvironment currentEnv,
@@ -7111,6 +7116,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         // Push the target so leading-dot members resolve against it, pop in finally.
         Vb6Value target;
+        IReadOnlyList<VBArray> through = [];
         try
         {
             // The With New lifetime of MDI forms and children is still unmeasured (#7121).
@@ -7119,9 +7125,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 && interpreter.Modules.TryGet(newName, out var newDef) && newDef.Kind == InterpreterModuleKind.Form
                 && (newDef.IsMdiForm || interpreter.Forms?.IsMdiChild(newDef) == true))
                 throw new NotImplementedException($"With New {newName} is not implemented: its MDI lifetime is unmeasured (#7121)");
-            target = context.NEW() != null
-                ? await expressionExecutor.CreateNewObject(context.implicitCallStmt_InStmt(), context)
-                : await expressionExecutor.EvaluateValueFast(context.implicitCallStmt_InStmt());
+            if (context.NEW() != null)
+                target = await expressionExecutor.CreateNewObject(context.implicitCallStmt_InStmt(), context);
+            else
+                (target, through) = await expressionExecutor.EvaluateWithTarget(context.implicitCallStmt_InStmt());
             target.RefuseOddBytes("With");
             if (target.Value is DebugProxy)
                 throw new VBCompileErrorException("Syntax error");
@@ -7131,13 +7138,15 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // Resume Next goes on into the body with no object, so every leading-dot member raises 91 (measured, #839).
             CaptureError(ex);
             target = Vb6Value.Nothing;
+            through = [];
         }
-        return await RunWithBody(context, target);
+        return await RunWithBody(context, target, through);
     }
 
-    private async Task<ControlFlow> RunWithBody(VB6Parser.WithStmtContext context, Vb6Value target)
+    private async Task<ControlFlow> RunWithBody(VB6Parser.WithStmtContext context, Vb6Value target, IReadOnlyList<VBArray> through)
     {
         withTargets.Push(target);
+        withTargetArrays.Push(through);
         try
         {
             if (context.block() is { } block)
@@ -7149,11 +7158,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
         catch (VBRunTimeException ex) when (HasResumeFrames(ex))
         {
-            await SuspendConstruct(ex, () => RunWithBody(context, target), target);
+            await SuspendConstruct(ex, () => RunWithBody(context, target, through), target);
             throw;
         }
         finally
         {
+            withTargetArrays.Pop();
             withTargets.Pop();
         }
         return ControlFlow.Nothing;
