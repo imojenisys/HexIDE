@@ -254,7 +254,8 @@ public class RunWithTests : IdeCompositionTestBase
             CreateConfigurationAsync = (_, _) =>
             {
                 started.Add(id);
-                return Task.FromResult(ExternalDebugServiceTests.Contributed("start-ended"));
+                // Pause so the startup threads request cannot race an immediate termination.
+                return Task.FromResult(ExternalDebugServiceTests.Contributed("session"));
             },
         }, id, "Acme");
         using var first = Register("acme.first");
@@ -276,8 +277,9 @@ public class RunWithTests : IdeCompositionTestBase
                 var reply = await tools.RunProjectAsync(ct, name);
 
                 reply.Success.Should().BeTrue(reply.Error);
-                reply.Note.Should().Contain($"'{name}' ended");
+                reply.Note.Should().StartWith($"'{name}' ");
                 started.Last().Should().Be(id);
+                await ExternalDebugServiceTests.WaitFor(debugger, () => debugger.Stop is not null);
             }
             finally
             {
@@ -315,7 +317,7 @@ public class RunWithTests : IdeCompositionTestBase
             CreateConfigurationAsync = (_, _) =>
             {
                 started.Add(entry.Id);
-                return Task.FromResult(ExternalDebugServiceTests.Contributed("start-ended"));
+                return Task.FromResult(ExternalDebugServiceTests.Contributed("session"));
             },
         }, entry.Id, "Acme");
         using var first = Register(requested, offered);
@@ -331,7 +333,8 @@ public class RunWithTests : IdeCompositionTestBase
             {
                 started.Should().Equal(requested.Id);
                 reply.Success.Should().BeTrue(reply.Error);
-                reply.Note.Should().Contain($"'{name}' ended");
+                reply.Note.Should().StartWith($"'{name}' ");
+                await ExternalDebugServiceTests.WaitFor(debugger, () => debugger.Stop is not null);
             }
             else
             {
