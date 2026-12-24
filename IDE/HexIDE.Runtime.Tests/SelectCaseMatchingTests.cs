@@ -562,7 +562,9 @@ public class SelectCaseMatchingTests : BaseVBTestFixture
         await Run(IntrinsicSetup + "Dim s As Single, d As Double, c As Currency, dt As Date\ns = 5: d = 5: c = 5: dt = 5\n"
             + $"Debug.Print {expression}\n");
 
-        debug.Should().ContainSingle().Which.HasFixedType.Should().Be(fixedType);
+        var printed = debug.Should().ContainSingle().Which;
+        printed.HasFixedType.Should().Be(fixedType);
+        printed.HeldAsVariant.Should().Be(!fixedType);
     }
 
     // #7582, SP6 native and p-code. The typed String selector converts the numeric Case to a String.
@@ -591,6 +593,89 @@ public class SelectCaseMatchingTests : BaseVBTestFixture
         await Run(CaseProgram("", "", expression, "Is < \"10\""));
 
         AssertDebugLog([new Vb6Value(expected)]);
+    }
+
+    // The same page's "A Variant, by the same tests". Each test tells the two forms apart: a Variant number is compared
+    // with a String as text, so 5 is not below "10" and 10 is above "-1"; a Variant String is compared with a number as a
+    // number, so "10" is above 9, where a typed one is compared as text.
+    [Theory]
+    [InlineData("Round(5.2)", "Is < \"10\"", "else | 0")]
+    [InlineData("Round(v5)", "Is < \"10\"", "else | 0")]
+    [InlineData("Round(10.2)", "Is > \"-1\"", "case | 0")]
+    [InlineData("Round(10.2)", "Is > \"9\"", "else | 0")]
+    [InlineData("Int(v5)", "Is < \"10\"", "else | 0")]
+    [InlineData("Int(v5)", "Is > \"-1\"", "case | 0")]
+    [InlineData("Fix(v5)", "Is < \"10\"", "else | 0")]
+    [InlineData("Fix(v5)", "Is > \"-1\"", "case | 0")]
+    [InlineData("CDec(5)", "Is < \"10\"", "else | 0")]
+    [InlineData("CDec(5)", "Is > \"-1\"", "case | 0")]
+    [InlineData("DateDiff(\"d\", #1/1/2000#, #1/6/2000#)", "Is < 5.4", "case | 0")]
+    [InlineData("DateDiff(\"d\", #1/1/2000#, #1/6/2000#)", "Is > \"-1\"", "case | 0")]
+    [InlineData("DatePart(\"d\", #1/5/2000#)", "Is < 5.4", "case | 0")]
+    [InlineData("DatePart(\"d\", #1/5/2000#)", "Is > \"-1\"", "case | 0")]
+    [InlineData("RTrim(\"10 \")", "Is > 9", "case | 0")]
+    [InlineData("StrConv(\"10\", 1)", "Is > 9", "case | 0")]
+    [InlineData("MidB(\"10\", 1)", "Is > 9", "case | 0")]
+    // The typed forms, for comparison.
+    [InlineData("Int(5.7)", "Is < \"10\"", "case | 0")]
+    [InlineData("Fix(5.7)", "Is < \"10\"", "case | 0")]
+    [InlineData("Mid$(\"10\", 1)", "Is > 9", "else | 0")]
+    [InlineData("CLng(5)", "Is < 5.4", "else | 0")]
+    public async Task A_measured_Variant_intrinsic_compares_as_a_Variant_selector(string expression, string test, string expected)
+    {
+        await Run(CaseProgram("Dim v5", "v5 = 5", expression, test));
+
+        AssertDebugLog([new Vb6Value(expected)]);
+    }
+
+    private const string FiveItemCollection = "Set k = New Collection: For i = 1 To 5: k.Add i: Next";
+
+    // #7946, VB6 SP6 native and p-code. DatePart's Integer subtype is measured in
+    // docs/vb6-fidelity-oracle/a-typed-selector-and-a-variant-one.md (#7843 regression guard).
+    [Theory]
+    [InlineData("Dim k As Collection, i As Integer", FiveItemCollection, "k.Count", "Is < 5.4", "Long", "else | 0")]
+    [InlineData("Dim c As Currency", "c = 5", "CVar(c)", "Is < 5.00004", "Currency", "else | 0")]
+    [InlineData("Dim n As Integer", "n = 10", "n / 2", "Is < \"10\"", "Double", "case | 0")]
+    [InlineData("Dim v As Variant", "v = CSng(0.1)", "v", "0.1", "Single", "case | 0")]
+    [InlineData("", "", "Chr(49) + \"0\"", "Is > 9", "String", "case | 0")]
+    [InlineData("", "", "DatePart(\"d\", #1/5/2000#)", "4.6", "Integer", "else | 0")]
+    public async Task A_measured_selector_preserves_its_type_and_takes_the_measured_branch(
+        string declarations, string setup, string selector, string test, string type, string expected)
+    {
+        await Run(CaseProgram(declarations, setup + $"\n    Debug.Print TypeName({selector})", selector, test));
+
+        AssertDebugLog([new Vb6Value(type), new Vb6Value(expected)]);
+    }
+
+    // #7946, VB6 SP6 native and p-code. A typed Count or Boolean keeps the arithmetic ceiling.
+    [Theory]
+    [InlineData("Dim k As Collection, i As Integer, m As Long", FiveItemCollection + ": m = 500000000", "k.Count * m")]
+    [InlineData("Dim n As Integer", "n = 10", "(n = 10) * 20000 * 2")]
+    public async Task A_measured_typed_result_overflows_in_arithmetic(string declarations, string setup, string expression)
+    {
+        var act = async () => await Run($"{declarations}\n{setup}\nDebug.Print {expression}\n");
+
+        (await act.Should().ThrowAsync<VBRunTimeException>()).Which.Error.ErrNo.Should().Be(6);
+    }
+
+    // #7946, operator comparisons already use the measured numeric pair domains.
+    [Theory]
+    [InlineData("Dim c As Currency: c = 5", "CVar(c) < 5.00004", false)]
+    [InlineData("Dim v As Variant: v = CSng(0.1)", "v = 0.1", true)]
+    public async Task A_numeric_comparison_operator_keeps_its_measured_result(string setup, string expression, bool expected)
+    {
+        await Run($"{setup}\nDebug.Print {expression}\n");
+
+        AssertDebugLog([new Vb6Value(expected)]);
+    }
+
+    [Fact]
+    public async Task A_DateAdd_result_can_widen_past_the_Date_range()
+    {
+        // #7946, VB6 SP6 native and p-code. Regression guard for #7843.
+        await Run("Debug.Print DateAdd(\"d\", 1, #1/1/2000#) + 2958465.5\n");
+
+        debug.Should().ContainSingle().Which.Type.Should().Be(Vb6Value.ValueType.Double);
     }
 
     [Theory]

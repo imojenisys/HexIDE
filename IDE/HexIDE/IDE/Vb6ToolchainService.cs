@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using HexIDE.Events;
+using HexIDE.Forms.ViewModels;
 using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Lsp;
@@ -29,6 +30,11 @@ namespace HexIDE.IDE;
 /// starts the program. Make with VB6 asks when the toolchain's build may run the project's code
 /// (<see cref="ProjectToolchains.RunsCode"/>), as VB6's compiler declares it may.
 /// </para>
+/// <para>
+/// <b>A build is of what the IDE shows</b> (#749). With something unsaved, the toolchain is given a copy of the project file
+/// holding it (<see cref="IVb6BuildSources"/>), written only once every question before the build has been answered. Nothing
+/// else here is ever the copy's: the program, the record of the last run and what a Make reports are the project's own.
+/// </para>
 /// </remarks>
 public class Vb6ToolchainService : IVb6ToolchainService
 {
@@ -41,7 +47,12 @@ public class Vb6ToolchainService : IVb6ToolchainService
     private readonly ProjectMakers makers;
     private readonly ProjectToolchains toolchains;
     private readonly NetworkOutputConsent networkOutput;
+    private readonly ProgramPlaces places;
     private readonly BuildGuard builds;
+    private readonly IVb6BuildSources sources;
+
+    // More than anyone could read before answering, so it's refused rather than cut: what was cut could be what matters.
+    private const int MostSwitchText = 4096;
 
     /// <summary>Whether a build of any kind holds the IDE's <see cref="BuildGuard"/>, a packaged Make's included (#7549).</summary>
     public bool IsBuilding => builds.IsHeld;
@@ -54,8 +65,10 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
     public Vb6ToolchainService(ILspClient lspClient, IEventBus eventBus, IWindowManager windowManager, ILocalizationService localization,
         CodeTrust trust, ProjectRunRecords runRecords, ContributedProjects contributed, NetworkOutputConsent networkOutput,
-        BuildGuard builds)
+        BuildGuard builds, IProjectManager projects, IVb6BuildSources sources)
     {
+        places = new ProgramPlaces(networkOutput, windowManager, localization, projects);
+        this.sources = sources;
         this.builds = builds;
         this.trust = trust;
         this.networkOutput = networkOutput;
@@ -155,12 +168,53 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // A build that may run the project's code asks about code from outside this computer first, and a No builds nothing
         // (#6812). Run with VB6 asked before it came here, whatever the toolchain declares, since it starts the program; a Yes
         // there is remembered, so this asks again only about a file that arrived since.
-        if (ProjectToolchains.RunsCode(toolchain)
-            && trust.Unapproved(project) is { Count: > 0 } files
-            && !await trust.AskAsync(project.Name, files, forRun ? CodeUse.Run : CodeUse.Build))
+        if (ProjectToolchains.RunsCode(toolchain) && trust.Unapproved(project) is { Count: > 0 } files)
         {
-            make?.NotMade("permission to build code from outside this computer was declined", false);
+            // The question isn't asked over one already open, so nobody declined this build.
+            if (trust.Asking is not null)
+            {
+                make?.NotMade(CodeTrust.AlreadyAsking, false);
+                return default;
+            }
+            make?.AskingTrust(files);
+            if (!await trust.AskAsync(project.Name, files, forRun ? CodeUse.Run : CodeUse.Build))
+            {
+                make?.NotMade("permission to build code from outside this computer was declined", false);
+                return default;
+            }
+            make?.Reached(MakeOutcomes.Stage.Started);
+        }
+
+        // The project file can also hand the compiler switches of its own, and one can name a file to write, whatever the project
+        // calls its program. So any the toolchain can't vouch for are shown and agreed to, before every build: a Yes isn't kept.
+        IReadOnlyList<string> switches;
+        try
+        {
+            switches = toolchain.SwitchesToAgree(projectFile);
+        }
+        catch (Exception ex)
+        {
+            await ReportThrownAsync(ex, project, make);
             return default;
+        }
+        if (switches.Count > 0)
+        {
+            if (switches.Sum(line => CodeTrust.Whole(line).Length) > MostSwitchText)
+            {
+                make?.NotMade("the project file gives the compiler more switches than the question about them can show", true);
+                await windowManager.MessageBox(
+                    string.Format(_localization.GetString("Str.Dialog.BuildSwitches.TooLong"), CodeTrust.Shown(project.Name),
+                        CodeTrust.Shown(projectFile, most: 1024)),
+                    _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+                return default;
+            }
+            make?.AskingSwitches(switches);
+            if (!await windowManager.ShowDialog(ProgramPlacesViewModel.ForSwitches(project.Name, switches, _localization)))
+            {
+                make?.NotMade("permission to build with the project file's compiler switches was declined", false);
+                return default;
+            }
+            make?.Reached(MakeOutcomes.Stage.Started);
         }
 
         // The program's name comes from the project. VB6 writes it where a path there points when it builds in place, and
@@ -189,19 +243,40 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // A Path32 can name a folder on another computer, and a download can carry the project, so writing there, or
         // starting the program from there, is asked about before anything touches it (#5930). Run asks once, for both.
         if (!await networkOutput.MayUseAsync(windowManager, _localization, project, exePath,
-                forRun ? NetworkOutputUse.Run : NetworkOutputUse.Make))
+                forRun ? NetworkOutputUse.Run : NetworkOutputUse.Make, make))
         {
             make?.NotMade("permission to make the program in the output folder was declined", false);
             return default;
         }
 
-        if (FileExists(exePath) && !(forRun && IsLastRunExe(projectFile, exePath, toolchain)))
+        // No save dialog showed the path, so a program made outside the project's folder and its group's is asked about, with
+        // the replacing of what's there in the same question. The Yes is kept for that folder.
+        var place = places.Judge(projectFile, exePath);
+        var exists = FileExists(exePath);
+        var replaces = exists && !(forRun && IsLastRunExe(projectFile, exePath, toolchain));
+        var landsIn = Path.GetDirectoryName(place.Lands) ?? place.Lands;
+        if (place.Place == ProgramPlace.Outside && !networkOutput.AllowsOutside(projectFile, landsIn))
         {
-            make?.Asking(exePath);
+            if (!await places.AskAsync([place.Lands], replaces ? [place.Lands] : [], security: true, make))
+            {
+                make?.NotMade("permission to make the program outside the project's folder was declined", false);
+                return default;
+            }
+            networkOutput.GrantOutside(projectFile, landsIn);
+        }
+        else if (replaces)
+        {
+            // Away from the project's folder the question gives the whole path, and only a person answers it.
+            var away = place.Place != ProgramPlace.Inside;
+            if (away)
+                make?.AskingPlaces([exePath]);
+            else
+                make?.Asking(exePath);
             if (await windowManager.MessageBox(
-                    string.Format(_localization.GetString("Str.FilePicker.ReplaceExisting"), Path.GetFileName(exePath)),
+                    string.Format(_localization.GetString("Str.FilePicker.ReplaceExisting"),
+                        away ? CodeTrust.Shown(exePath, most: 1024) : Path.GetFileName(exePath)),
                     buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Warning,
-                    layout: MessageBoxLayout.SecondButtonDefault) != MessageBoxResult.Yes)
+                    layout: MessageBoxLayout.SecondButtonDefault | (away ? MessageBoxLayout.SecurityPrompt : 0)) != MessageBoxResult.Yes)
             {
                 make?.NotMade($"replacing {exePath} was declined", false);
                 return default;
@@ -210,21 +285,74 @@ public class Vb6ToolchainService : IVb6ToolchainService
             make?.Reached(MakeOutcomes.Stage.Started);
         }
 
-        // Flush any pending in-memory changes to disk.
+        // Open editors' text goes into the model, so what's unsaved can be told apart from what's saved.
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
         await Task.Delay(150);
 
-        // Read last, just before VB6 starts, so nothing the IDE does first can put a file there unseen.
-        var before = FileExists(exePath) ? new ProgramBefore(true, HashOf(exePath)) : new ProgramBefore(false, null);
+        // The project's own file, or a copy beside it holding what isn't saved (#749). Written only here, after the trust
+        // question, the program's name and folder, and the replace question. Null when something refused the build, which has
+        // said why.
+        Vb6BuildSource? source;
+        try
+        {
+            // Those questions were about the project as it was when each was asked. A copy is rendered from the project as it
+            // is now: VB6 building in place writes where the copy says, and builds the code it lists. So one whose program
+            // would go elsewhere, or that holds code from outside this computer nobody was asked about, isn't built. Run asks
+            // about that code whatever the toolchain declares, so this does too. A copy is written with nothing awaited from
+            // here.
+            if (project.AbsolutePath != projectFile
+                || !HexIDE.IO.HostFilePath.Comparer.Equals(maker.ProgramPath(project), exePath)
+                || (forRun || ProjectToolchains.RunsCode(toolchain)) && trust.Unapproved(project).Count > 0)
+                throw new InvalidOperationException(
+                    $"{project.Name} changed while its build was being prepared, so nothing was built. Build it again.");
+            source = await sources.PrepareVb6BuildAsync(project, exePath, unsaved => BuildSavedFilesAsync(project, unsaved),
+                (whyNot, boxOpen) => make?.NotMade(whyNot, boxOpen));
+        }
+        catch (Exception ex)
+        {
+            await ReportThrownAsync(ex, project, make);
+            return default;
+        }
+        if (source is null)
+            return default;
 
         string? recovery = null;
+        ProgramBefore before;
+        bool changed;
         ToolchainResult? outcome;
         try
         {
-            if (forRun && selected is not null && toolchain.Availability != ToolchainAvailability.Installed)
-                return (null, true);
-            make?.Reached(MakeOutcomes.Stage.Writing);
-            outcome = await toolchain.BuildAsync(new ToolchainBuildRequest(project, projectFile, exePath, null, path => recovery = path));
+            try
+            {
+                if (forRun && selected is not null && toolchain.Availability != ToolchainAvailability.Installed)
+                    return (null, true);
+                // The switches agreed to were read from the project's own file, and a copy holds the project as it's open here. They
+                // differ when that file changed after it was opened. The toolchain refuses such a copy too, but in words that
+                // blame whoever is building.
+                if (source.IsCopy && !toolchain.SwitchesToAgree(source.ProjectFile).SequenceEqual(switches))
+                    throw new InvalidOperationException(
+                        $"{project.Name}'s project file has changed since it was opened, and gives VB6 other compiler or linker switches than "
+                        + "the project does here, so nothing was built. Open the project again, or save it, and build it again.");
+                make?.Reached(MakeOutcomes.Stage.Writing);
+                var request = new ToolchainBuildRequest(project, source.ProjectFile, exePath, null, path => recovery = path)
+                {
+                    AgreedSwitches = switches,
+                    CopiedMembers = source.CopiedMembers,
+                };
+
+                // Read last, after the copy is written and just before VB6 starts, so nothing the IDE does first can put a
+                // file there unseen. Judged again before it's read, too: the folder can have become a link since the
+                // question, or a file come that nobody agreed to replace. Nothing goes between this and the build.
+                var moved = places.Judge(projectFile, exePath) != place;
+                before = !moved && FileExists(exePath) ? new ProgramBefore(true, HashOf(exePath)) : new ProgramBefore(false, null);
+                changed = moved || before.Existed && !exists;
+                outcome = changed ? null : await toolchain.BuildAsync(request);
+            }
+            finally
+            {
+                // Gone once vb6.exe is, and before any box about the build waits: a timeout has killed it by now (#749).
+                source.Dispose();
+            }
         }
         catch (Exception ex)
         {
@@ -233,6 +361,15 @@ public class Vb6ToolchainService : IVb6ToolchainService
             // A build that threw after VB6 began writing in place has kept the program it replaced, so the user is told
             // where, as after a failed build.
             await ReportRecoveryAsync();
+            return default;
+        }
+
+        if (changed)
+        {
+            make?.NotMade($"where {exePath} leads, or what is there, changed after it was asked about, so nothing was written", true);
+            await windowManager.MessageBox(
+                string.Format(_localization.GetString("Str.Dialog.ProgramPlace.Changed"), CodeTrust.Shown(exePath, most: 1024)),
+                _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
             return default;
         }
 
@@ -277,12 +414,13 @@ public class Vb6ToolchainService : IVb6ToolchainService
             make?.NotMade(showBuildOutput
                 ? "the toolchain reported a build failure"
                 : "the toolchain reported a build failure. See the build diagnostics in the editor", showBuildOutput || recovery is not null);
-            // If we couldn't parse any structured errors, surface the raw output.
+            // If we couldn't parse any structured errors, surface the raw output, naming the developer's files, not a copy's.
             if (showBuildOutput)
             {
-                var msg = string.IsNullOrWhiteSpace(outcome.Output)
+                var output = source.MapOutput(outcome.Output);
+                var msg = string.IsNullOrWhiteSpace(output)
                     ? _localization.GetString("Str.Vb6Toolchain.CompilationFailedNoOutput")
-                    : string.Format(_localization.GetString("Str.Vb6Toolchain.CompilationFailed"), outcome.Output);
+                    : string.Format(_localization.GetString("Str.Vb6Toolchain.CompilationFailed"), output);
                 await windowManager.MessageBox(msg, _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Error);
             }
         }
@@ -299,6 +437,13 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
     }
 
+    // An AutoIncrementVer=1 project with something unsaved builds its saved files once the developer says OK (#749): VB6 writes
+    // the new revision back into the project file it builds, and what its own IDE does with unsaved work isn't measured yet.
+    private async Task<bool> BuildSavedFilesAsync(ProjectDefinition project, string unsaved) =>
+        await windowManager.MessageBox(
+            string.Format(_localization.GetString("Str.Vb6Toolchain.AutoIncrementBuildsSaved"), project.Name, unsaved),
+            Distribution.DisplayName, MessageBoxButtons.OkCancel, MessageBoxIcon.Warning) == MessageBoxResult.Ok;
+
     /// <summary>
     /// Says a Make made its program only once it can show it (#7550). A toolchain's success isn't enough: VB6 names the
     /// program by its own rules and can leave the file as it was (#6647, #6654). So the program must be there, and new or
@@ -308,7 +453,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
     private async Task SettleMadeAsync(MakeOutcomes.Make make, ProjectDefinition project, string exePath, string projectFile,
         ProgramBefore before)
     {
-        if (!await networkOutput.MayUseAsync(windowManager, _localization, project, exePath, NetworkOutputUse.Make))
+        if (!await networkOutput.MayUseAsync(windowManager, _localization, project, exePath, NetworkOutputUse.Make, make))
         {
             make.NotMade($"the build finished, but {Path.GetDirectoryName(exePath)} now leads to another computer and reading it "
                 + "there was declined, so what the build wrote wasn't checked", false);

@@ -336,7 +336,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             // a prefix is always restored when code is sent alone.
             if (HexIDE.IDE.DocumentContent.LeftOutLeadingRegion(document, content) is { } omitted)
             {
-                restoredHeader = HexIDE.IDE.ProjectFormats.RulesOf(document.Project)?.DescribeRegions(omitted.Text.Text, omitted.Text.PrefixLength, [omitted.Region])
+                restoredHeader = HexIDE.IDE.ProjectFormats.RulesOf(document.Project, document.Module)?.DescribeRegions(omitted.Text.Text, omitted.Text.PrefixLength, [omitted.Region])
                     ?? "read-only text";
             }
             editNote = ctx.ProjectRunnerService.CodeEditNote(edit: true);
@@ -865,7 +865,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
                 // The class's own words, quoted and attributed, so a reply never passes them off as the IDE's (#5747 review).
                 if (pageRefusal is not null)
                     return (null, null, $"{PropertyText.AddressedName(control)}'s class refuses to switch its page. "
-                        + $"Nothing was changed. It says: \"{pageRefusal}\"");
+                        + $"Nothing was changed. It says: \"{DesignerClassCalls.Quotable(pageRefusal)}\"");
                 if (DesignerClassCalls.PageCount(control) is not { } pageCount)
                     return (null, null, $"{PropertyText.AddressedName(control)}'s class failed giving its page count, so "
                         + "its page isn't switched here. Nothing was changed.");
@@ -1262,6 +1262,10 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             return new MutateResult(true, null,
                 TabStateNote() + (entry.Archive is null
                     ? $" This VBA module is read-only. Language servers know it as {entry.Name}{entry.LanguageServerExtension}, the name VBA's Export File gives it. Office may run compiled p-code that differs from the stored source."
+                    : entry.ReadText()?.Status is ArchiveTextStatus.Linked
+                    ? " This is a linked file: the project holds only its path, not its text, and HexIDE doesn't open linked files yet. Its tab is empty and read-only, and names the path."
+                    : entry.ReadText()?.Status is ArchiveTextStatus.UnknownFlags
+                    ? " The project marks this entry in a way HexIDE doesn't know, so its tab is empty and read-only."
                     : (placedInArchive.IsReadOnlyDocument ? " This archive entry is read-only." : " This .twin source is editable; Save writes its container.") + " A text preview goes to the language servers that claim its extension, and a twinBASIC source only to those that also declare the language twinbasic."),
                 Project: entry.Identity.ContainerPath, Document: ArchiveToolPaths.PathOf(entry),
                 Area: ctx.DocumentDockService.ActiveTab is { } tab ? ctx.DocumentDockService.AreaOf(tab) : null);
@@ -1371,7 +1375,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     }
 
     [McpServerTool(Name = "run_project")]
-    [Description("Follows F5's startup choice. With an installed make-and-start choice and no named runner, it refuses and gives the menu path. Where F5 would ask which runner, it lists them and starts nothing, and 'runner' picks one for this start only. The reply names the runner. Returns an error if no project is loaded, if it is already running, or if no run engine runs it (the error says what can). In the IDE, it also reports a start that never becomes a run: a syntax error in the startup form or in any standard or class module (the error names the module; many inside a procedure's body instead let the run start, each raised at its procedure's first call in the error dialog, whose Debug pauses on the procedure's declaration line, so a run that never calls the procedure never meets its error), no startup form, a Sub Main project with no usable or with two Sub Mains, a startup form that cannot be built, or a declaration that cannot be loaded — in those cases nothing is running, the IDE has opened a runtime-error dialog, and get_last_runtime_error returns the same text. step_into, step_over, step_out and run_to_cursor report a failed start from idle the same way. The reply's 'note' says, after up to 2 s, whether it paused, is running, or ended. For runs in the IDE, a pause names the module and the line, counted from the top of the file as the code window numbers it. The note also names any run-time error it raised, including reaching a construct HexIDE does not implement, which ends the run, and says how much Debug.Print wrote, which 'printed' holds. A failed breakpoint condition still pauses; note names the condition and evaluation error, excluded from printed. For an add-in launch, the note can also say it is still starting (its debugger hasn't answered within the 2 s), and the reply says if no session became active; get_debug_state reports its state afterwards.")]
+    [Description("Follows F5's startup choice. With an installed make-and-start choice and no named runner, it refuses and gives the menu path. Where F5 would ask which runner, it lists them and starts nothing, and 'runner' picks one for this start only. The reply names the runner. Returns an error if no project is loaded, if it is already running, or if no run engine runs it (the error says what can). In the IDE, it also reports a start that never becomes a run: a syntax error in the startup form or in any standard or class module (the error names the module; many inside a procedure's body instead let the run start: the note lists each such procedure, which raises its error when first called, in the error dialog, whose Debug pauses on its declaration line), no startup form, a Sub Main project with no usable or with two Sub Mains, a startup form that cannot be built, or a declaration that cannot be loaded — in those cases nothing is running, the IDE has opened a runtime-error dialog, and get_last_runtime_error returns the same text. step_into, step_over, step_out and run_to_cursor report a failed start from idle the same way. The reply's 'note' says, after up to 2 s, whether it paused, is running, or ended. For runs in the IDE, a pause names the module and the line, counted from the top of the file as the code window numbers it. The note also names any run-time error it raised, including reaching a construct HexIDE does not implement, which ends the run, and says how much Debug.Print wrote, which 'printed' holds. A failed breakpoint condition still pauses; note names the condition and evaluation error, excluded from printed. For an add-in launch, the note can also say it is still starting (its debugger hasn't answered within the 2 s), and the reply says if no session became active; get_debug_state reports its state afterwards.")]
     public Task<MutateResult> RunProjectAsync(CancellationToken ct,
         [Description("Optional name from the reply's available runners, ignoring case unless two names differ only in case. Applies to this start only. Omit it or leave it blank to follow F5's choice.")] string? runner = null) =>
         Dispatcher.UIThread.InvokeAsync(() => RunProjectOnUiAsync(runner, ct));
@@ -1405,7 +1409,11 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
             if (asks)
             {
                 var refusal = RefuseRunner("This project runs more than one way, and F5 would ask which.");
-                return NoEngineNote() is { } none ? refusal with { Error = $"{refusal.Error} {none}" } : refusal;
+                // The refusal has listed the runners, so the guidance follows the same launches and doesn't list them again (#7705).
+                return service.StartupWithNoEngine is { } none
+                    ? refusal with { Error = $"{refusal.Error} {NoRunEngine.ExplainListed(
+                        none with { Launches = [.. runners.Select(candidate => candidate.Launch).OfType<ContributedDebugLaunch>()] }, ctx.Localization)}" }
+                    : refusal;
             }
             if (service.GetDefaultMakeAndStart(project) is { } makeAndStart)
             {
@@ -1457,13 +1465,39 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
         var reply = WithPrinted(new MutateResult(true, null, (outcome.Stop is { } at
             ? PausedAt(at)
             : outcome.Running ? $"Running; no pause within {RunReplyWait.TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} s." : "The program ran and ended.")
-            + RaisedNote(outcome)));
+            + RaisedNote(outcome) + DeferredNote(service.DeferredUntilFirstCall)));
         return reply with { Note = reply.Note + " Ran in the IDE." + unavailable };
 
         MutateResult RefuseRunner(string reason) => new(false, reason + (runners.Count == 0 ? " This project offers no runners."
             : $" Available runners: {string.Join("; ", runners.Select(candidate => candidate.Name))}. Pass one as 'runner'.")
             + " Nothing was started.");
     }
+
+    /// <summary>
+    /// The procedures the program was started without (#7297), so a halt at one's first call isn't a surprise. At most ten,
+    /// then how many more. Nothing when there are none. Any registered engine can send the list, and the program is already
+    /// running, so a null entry is skipped, and each string is put on one line and cut short.
+    /// </summary>
+    internal static string DeferredNote(IReadOnlyList<DeferredProcedure> sent)
+    {
+        var deferred = sent.Where(procedure => procedure is not null).ToArray();
+        if (deferred.Length == 0)
+            return "";
+        var listed = deferred.Take(MostDeferredListed).Select(procedure =>
+            $"{Words(procedure.Location.Module)}.{Words(procedure.Member)}, line {procedure.Location.Line} ({Words(procedure.Text)})");
+        var more = deferred.Length - MostDeferredListed;
+        return (deferred.Length == 1 ? " 1 procedure doesn't compile, and stops the program when it's first called: "
+                : $" {deferred.Length} procedures don't compile, and each stops the program when it's first called: ")
+            + string.Join("; ", listed) + (more > 0 ? $"; and {more} more" : "") + ".";
+
+        static string Words(string? text)
+        {
+            var line = System.Text.RegularExpressions.Regex.Replace(text ?? "", @"\s+", " ").Trim();
+            return line.Length <= 120 ? line : line[..120] + "…";
+        }
+    }
+
+    private const int MostDeferredListed = 10;
 
     private async Task<MutateResult> StartAndAwaitLaunchAsync(ProjectDefinition project, ContributedDebugLaunch launch,
         string unavailable, CancellationToken ct)
@@ -1528,6 +1562,9 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     /// </remarks>
     private MutateResult? StartFailure(Action start)
     {
+        // The question before a debug launch is a modal dialog, so a person couldn't start anything over it (#1209).
+        if (AskingToStartAdapter is { } waiting)
+            return new MutateResult(false, "Not started: " + AskingToStartAdapterReply(waiting));
         string? failure = null;
         void OnFailed(string message) => failure = message;
         ctx.ProjectRunnerService.StartFailed += OnFailed;
@@ -1554,16 +1591,73 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     /// </summary>
     internal static string AskingToRunReply(IReadOnlyList<HexIDE.IDE.UntrustedFile> asking) =>
         "Not started: a security prompt is open, asking the person whether to run code that came from outside this computer ("
-        + string.Join(", ", asking.Select(NamedWithOrigin))
+        + NamedWithOrigins(asking)
         + "). Whether to run it is their security decision. The run starts by itself if they allow it; if they decline, "
         + "nothing runs, and the next start asks again.";
 
+    /// <summary>The most environment variables a reply names; the rest are counted.</summary>
+    private const int MostVariablesNamed = 10;
+
+    /// <summary>The most of a program's path a reply gives. Its name comes last, so a path is cut later than a name is.</summary>
+    private const int MostOfAProgramPath = 260;
+
+    /// <summary>The command Start External Debug Session is asking the person about, or null when it isn't.</summary>
+    private HexIDE.Debugging.AdapterCommand? AskingToStartAdapter => ctx.RootViewModel.ExternalDebugger?.Gate?.Asking;
+
+    /// <summary>
+    /// What a tool says while the person is asked whether a launch file may start the program it names (#1209). Like
+    /// <see cref="AskingToRunReply"/>, it describes the prompt and doesn't say how to answer it. The environment's values can be
+    /// secrets and so can an argument, so it gives the variables' names and the number of arguments. The launch file can come
+    /// from anywhere, so what it wrote is put on one line and cut short, and at most ten variables are named.
+    /// </summary>
+    internal static string AskingToStartAdapterReply(HexIDE.Debugging.AdapterCommand asking)
+    {
+        var names = asking.EnvironmentNames.ToArray();
+        var more = names.Length - MostVariablesNamed;
+        return "a security prompt is open, asking the person whether the launch file "
+            + CodeTrust.Shown(System.IO.Path.GetFileName(asking.LaunchFile), CodeTrust.MostOfAName)
+            + " may start " + CodeTrust.Shown(asking.Executable, MostOfAProgramPath)
+            + $" (arguments: {asking.Arguments.Count}; environment variables: {names.Length}"
+            + (names.Length == 0 ? "" : ", " + string.Join(", ", names.Take(MostVariablesNamed).Select(name => CodeTrust.Shown(name, CodeTrust.MostOfAName))))
+            + (more > 0 ? $" and {more} more" : "") + "). Whether to start it is their security decision. The session starts by itself if they allow it; if they decline, "
+            + "nothing starts, and the next start asks again.";
+    }
+
+    /// <summary>
+    /// What Start External Debug Session came to, for the reply of the call that chose it: its question comes after the file
+    /// is picked and read, so it opens once the command has returned (#1209).
+    /// </summary>
+    private async Task<string> ExternalStartNoteAsync(CancellationToken ct)
+    {
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < StepReplyWait; await Task.Delay(50, ct))
+            if (await Dispatcher.UIThread.InvokeAsync(() =>
+                    AskingToStartAdapter is { } asking ? " Not started yet: " + AskingToStartAdapterReply(asking)
+                    : ctx.RootViewModel.ExternalDebugger is { IsActive: true } ? " The external debug session has started; get_debug_state reports it."
+                    : null) is { } note)
+                return note;
+        return "";
+    }
+
+    /// <summary>The most files a reply names from a security prompt, which lists them all (#8048).</summary>
+    internal const int MostNamedFiles = 5;
+
+    /// <summary>
+    /// The files a security prompt names, for a reply that says it's open: how many when there are more than
+    /// <see cref="MostNamedFiles"/>, and the first of them. A project of a thousand downloaded files gave all of them in every reply.
+    /// </summary>
+    internal static string NamedWithOrigins(IReadOnlyList<HexIDE.IDE.UntrustedFile> files) =>
+        files.Count <= MostNamedFiles
+            ? string.Join(", ", files.Select(NamedWithOrigin))
+            : $"{files.Count} files, all listed in the prompt; the first {MostNamedFiles} are "
+              + string.Join(", ", files.Take(MostNamedFiles).Select(NamedWithOrigin));
+
     /// <summary>A file a security prompt names, with where it came from, as the prompt says it.</summary>
-    private static string NamedWithOrigin(HexIDE.IDE.UntrustedFile file) =>
+    internal static string NamedWithOrigin(HexIDE.IDE.UntrustedFile file) =>
         System.IO.Path.GetFileName(file.Path) + ", " + file.Origin switch
         {
             HexIDE.IDE.CodeOrigin.OfficeDocument => "from an Office document",
             HexIDE.IDE.CodeOrigin.OffThisComputer => "not checked because it leads outside this computer",
+            HexIDE.IDE.CodeOrigin.Refused => "not opened because it names another computer, a device or a file stream",
             _ => "marked as downloaded",
         };
 
@@ -1574,7 +1668,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     /// </summary>
     internal static string AskingToResumeReply(IReadOnlyList<HexIDE.IDE.UntrustedFile> asking) =>
         "Not resumed: a security prompt is open, asking the person whether to run code that came from outside this computer ("
-        + string.Join(", ", asking.Select(NamedWithOrigin))
+        + NamedWithOrigins(asking)
         + "), which this resume would save for the debug adapter to apply. Whether to run it is their security decision. If "
         + "they allow it, the edited modules are saved and the program resumes by itself; if they decline, nothing is saved, "
         + "the program stays paused, and Immediate says why.";
@@ -2181,7 +2275,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
                 var known = string.Join(", ", tools.Select(c => c.VBTypeName!.Replace("VB.", "")));
                 // An in-box control is in the toolbox only while the project references its library, as in VB6.
                 var offering = designer.ToolsBoxToolViewModel.LibrariesOffering(type);
-                var files = offering.Select(c => c.Library.File).ToList();
+                var files = offering.Select(c => c.Library.Pinned().File).ToList();
                 var why = offering.Count == 0
                     ? ""
                     : $" {offering[0].ControlName} comes from {string.Join(" or ", files)}, and {document.Project.Name} "
@@ -2955,6 +3049,9 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
     {
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (AskingToStartAdapter is { } asking)
+                return new DebugStateResult(false, nameof(DebugState.Stopped), null, null, null,
+                    Note: "Start External Debug Session hasn't started anything yet: " + AskingToStartAdapterReply(asking));
             if (ctx.RootViewModel.ExternalDebugger is { HasSessionResult: true } external)
             {
                 var paused = external.State == HexIDE.Dap.DapSessionState.Stopped;
@@ -4705,6 +4802,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
         if (ScriptedFileDialogs.NativePickerNote is { } blocking)
             return new MutateResult(false, blocking);
         var makes = HexIDE.Projects.MakeOutcomes.Started;
+        var startsExternal = false;
         var invoked = await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (ScriptedFileDialogs.NativePickerNote is { } blockingNow)
@@ -4751,6 +4849,7 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
                 return new MutateResult(false,
                     MenuCommandRefusal.Describe(found, path, () => FocusedElementName(window)));
 
+            startsExternal = window.DataContext is MainViewViewModel root && ReferenceEquals(command, root.StartExternalDebugCommand);
             var note = UiSaveFeedback.Execute(command, found.CommandParameter, $"Invoked '{found.Header ?? path}'.");
             return new MutateResult(true, null, note);
         });
@@ -4758,6 +4857,9 @@ internal sealed class HexIdeTools(IdeContext ctx, IHttpContextAccessor? httpCont
         // Make runs on after its command returns, and said how it ended only in its own message box (#2671).
         if (invoked.Success && HexIDE.Projects.MakeOutcomes.Latest is { } make && make.Number > makes)
             invoked = invoked with { Note = invoked.Note + " " + await MakeReply.AwaitAsync(make, ct) };
+        // The question before the launch opens after the command returns too (#1209).
+        if (invoked.Success && startsExternal && ScriptedFileDialogs.NativePickerNote is null)
+            invoked = invoked with { Note = invoked.Note + await ExternalStartNoteAsync(ct) };
         invoked = invoked with { Note = WithFileDialogRefusal(invoked.Note, refusalsBefore) };
         return invoked with { Note = ScriptedFileDialogs.WithNativePickerNote(invoked.Note) };
     }

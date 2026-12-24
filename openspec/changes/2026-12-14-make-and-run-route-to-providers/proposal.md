@@ -62,11 +62,10 @@ Shape A, by default, as spec deltas for the supervisor's security review:
 - **`contributed-projects`:** a contributed project is made only with a toolchain offered for its type.
 - **`hexide-mcp-server`:** a Make's reply names the toolchain, and a make and start's program is readable as a
   `Shell` program's is.
-- **`keymap-packs`:** Alt+F5 opens Start Once With, and a binding to either retired command moves for one release.
+- **`keymap-packs`:** Alt+F5 opens Start Once With, and a binding to either retired command is dropped and named once.
 
-**Not yet specified:** section 5 (a library's start program) waits for the VB6 probe of the `.vbp`'s start program,
-and section 8 (prepare-on-open) for its delta under #6448, which takes #7605's trust rule for language servers
-(#6907). Both stay in design.md and in tasks.md. `profiles` isn't touched: "the user's profile" in these deltas is the
+**Not yet specified:** section 8 (prepare-on-open) waits for its delta under #6448, which takes #7605's trust rule for
+language servers (#6907). It stays in design.md and in tasks.md. `profiles` isn't touched: "the user's profile" in these deltas is the
 user's settings, not a profile bundle.
 
 ## Impact

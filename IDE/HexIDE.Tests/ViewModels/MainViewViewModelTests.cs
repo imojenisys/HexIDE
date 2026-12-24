@@ -672,7 +672,6 @@ public class MainViewViewModelTests : IDisposable
             dockFactory,
             runner,
             placementEvents ?? _eventBus,
-            _vb6Toolchain,
             _recentProjects,
             _findReplace,
             _settingsService,
@@ -848,7 +847,7 @@ public class MainViewViewModelTests : IDisposable
             executable, arguments = new[] { typeof(HexIDE.Dap.TestAdapter.Program).Assembly.Location, mode },
             adapterId = "fixture", launch = new { },
         }));
-        var run = external.StartAsync(file);
+        var run = external.StartUnaskedAsync(file);
         async Task Until(Func<bool> done)
         {
             var deadline = DateTime.UtcNow.AddSeconds(20);
@@ -1175,19 +1174,37 @@ public class MainViewViewModelTests : IDisposable
     // --- Start External Debug Session: asked about as F5 is (#6987) ---
 
     [AvaloniaFact]
-    public void Start_External_Debug_Session_asks_about_the_launch_file_and_the_loaded_code_and_a_No_starts_nothing()
+    public async Task Start_External_Debug_Session_asks_about_the_launch_file_and_the_loaded_code_and_a_No_starts_nothing()
     {
-        var external = new HexIDE.Debugging.ExternalDebugService(new ConversationLog());
-        var launch = Path.Combine(Path.GetTempPath(), "hexide-6987-" + Guid.NewGuid().ToString("N"), "launch.json");
-        _windowManager.OpenFilePickerAsync(Arg.Any<Avalonia.Platform.Storage.FilePickerOpenOptions>())
-            .Returns(Task.FromResult<IReadOnlyList<string>?>([launch]));
-        _runnerService.MayStartExternalSessionAsync(launch).Returns(false);
-        var sut = Build(_runnerService, external: external);
+        var gate = new RefusingGate();
+        var external = new HexIDE.Debugging.ExternalDebugService(new ConversationLog()) { Gate = gate };
+        var directory = Directory.CreateTempSubdirectory("hexide-6987-");
+        try
+        {
+            var launch = await DebugAdapter.ExternalDebugServiceTests.Configuration(directory.FullName, "frames");
+            _windowManager.OpenFilePickerAsync(Arg.Any<Avalonia.Platform.Storage.FilePickerOpenOptions>())
+                .Returns(Task.FromResult<IReadOnlyList<string>?>([launch]));
+            var sut = Build(_runnerService, external: external);
 
-        sut.StartExternalDebugCommand.Execute(null);
+            sut.StartExternalDebugCommand.Execute(null);
 
-        _runnerService.Received(1).MayStartExternalSessionAsync(launch);
-        external.IsActive.Should().BeFalse();
+            (await gate.Asked.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)).Should().Be(launch);
+            external.IsActive.Should().BeFalse();
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    // The gate is internal, so nothing can be substituted for it.
+    private sealed class RefusingGate : HexIDE.Debugging.IDebugLaunchGate
+    {
+        public TaskCompletionSource<string> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public HexIDE.Debugging.AdapterCommand? Asking => null;
+
+        public Task<bool> MayStartAsync(string launchFile, HexIDE.Dap.DapLaunchConfiguration configuration)
+        {
+            Asked.TrySetResult(launchFile);
+            return Task.FromResult(false);
+        }
     }
 
     // --- Add File: a file that joined read byte for byte ---
@@ -1328,7 +1345,7 @@ public class MainViewViewModelTests : IDisposable
         _statusBarService.When(x => x.SetImmediateMessage(Arg.Any<string>())).Do(c => status = c.Arg<string>());
         var changed = new List<string?>();
         sut.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        var run = external.StartAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, "evaluate-running"));
+        var run = external.StartUnaskedAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, "evaluate-running"));
         try
         {
             await DebugAdapter.ExternalDebugServiceTests.WaitFor(external, () => external.CanEvaluate);
@@ -1381,7 +1398,7 @@ public class MainViewViewModelTests : IDisposable
         sut.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         var disconnectPending = false;
         external.Output += text => disconnectPending |= text.Contains("disconnect-pending", StringComparison.Ordinal);
-        var run = external.StartAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, "disconnect-held"));
+        var run = external.StartUnaskedAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, "disconnect-held"));
         try
         {
             await DebugAdapter.ExternalDebugServiceTests.WaitFor(external, () => external.CanEvaluate);
@@ -1427,7 +1444,7 @@ public class MainViewViewModelTests : IDisposable
         _localization.GetString("Str.Debug.External.EndTimeout").Returns("localized End: {0}; waited {1} seconds.");
         var external = new HexIDE.Debugging.ExternalDebugService(log, _localization);
         var sut = Build(_runnerService, external: external);
-        var run = external.StartAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, mode));
+        var run = external.StartUnaskedAsync(await DebugAdapter.ExternalDebugServiceTests.Configuration(directory, mode));
         try
         {
             // Inspection can finish before StartAsync's threads request. Hold that reply until End cancels it.
@@ -1713,7 +1730,6 @@ public class MainViewViewModelTests : IDisposable
         toolchain.Id.Returns("example.builder");
         toolchain.CaptionKey.Returns("Str.Example.Builder");
         using var registration = types.Toolchains.Register(toolchain, type, owner, owner.Id);
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(true);
         _focusedProjectUtil.FocusedOrStartupProject.Returns(new ProjectDefinition(VBProjectType.EXE, "Ledger")
         {
             ContributedBy = offersEverything ? type : null,
@@ -1732,7 +1748,6 @@ public class MainViewViewModelTests : IDisposable
     [InlineData(nameof(ProjectOffers.SetsComponents))]
     public void A_project_short_of_one_thing_loses_only_what_needs_it(string denied)
     {
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(true);
         _focusedProjectUtil.FocusedOrStartupProject.Returns(new ProjectDefinition(VBProjectType.EXE, "Ledger")
         {
             Offers = HexIDE.Tests.Projects.ProjectOffersTests.Without(denied),
@@ -1750,8 +1765,6 @@ public class MainViewViewModelTests : IDisposable
         (shell.AddUserControlCommand, nameof(ProjectOffers.ChangesMembership)),
         (shell.AddPropertyPageCommand, nameof(ProjectOffers.ChangesMembership)),
         (shell.AddFileCommand, nameof(ProjectOffers.ChangesMembership)),
-        (shell.RunWithVb6Command, nameof(ProjectOffers.Makes)),
-        (shell.MakeWithVb6Command, nameof(ProjectOffers.Makes)),
         (shell.MakeProjectCommand, nameof(ProjectOffers.Makes)),
         (shell.ProjectPropertiesCommand, nameof(ProjectOffers.SetsProperties)),
         (shell.ProjectReferencesCommand, nameof(ProjectOffers.SetsReferences)),
@@ -2086,6 +2099,7 @@ public class MainViewViewModelTests : IDisposable
 
     // Decision 2 on #3411 (11-22): File > Make, Make Project Group, Make with VB6 and Start with VB6 come from the project
     // type's maker, which its provider registers (#5621). With none, all four are greyed, as F5 is with no run engine.
+    // #7635 retires the two dedicated toolchain commands.
     [AvaloniaFact]
     public void Nothing_that_makes_a_program_is_offered_for_a_project_whose_type_has_no_maker()
     {
@@ -2093,12 +2107,9 @@ public class MainViewViewModelTests : IDisposable
         _focusedProjectUtil.FocusedOrStartupProject.Returns(project);
         _projectManager.LoadedProjects.Returns([project, TestHelpers.CreateProject()]);
         _projectService.CanMake(Arg.Any<ProjectDefinition?>()).Returns(false);
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(false);
 
         _sut.MakeProjectCommand.CanExecute(null).Should().BeFalse();
         _sut.MakeProjectGroupCommand.CanExecute(null).Should().BeFalse();
-        _sut.MakeWithVb6Command.CanExecute(null).Should().BeFalse();
-        _sut.RunWithVb6Command.CanExecute(null).Should().BeFalse();
     }
 
     [AvaloniaFact]
@@ -2107,12 +2118,10 @@ public class MainViewViewModelTests : IDisposable
         var asked = new List<string>();
         _sut.MakeProjectCommand.CanExecuteChanged += (_, _) => asked.Add("Make");
         _sut.MakeProjectGroupCommand.CanExecuteChanged += (_, _) => asked.Add("Make Project Group");
-        _sut.MakeWithVb6Command.CanExecuteChanged += (_, _) => asked.Add("Make with VB6");
-        _sut.RunWithVb6Command.CanExecuteChanged += (_, _) => asked.Add("Start with VB6");
 
         _projectService.MakersChanged += Raise.Event<System.Action>();
 
-        asked.Should().BeEquivalentTo(["Make", "Make Project Group", "Make with VB6", "Start with VB6"]);
+        asked.Should().BeEquivalentTo(["Make", "Make Project Group"]);
     }
 
     // --- RemoveProjectCommand ---
@@ -2131,55 +2140,6 @@ public class MainViewViewModelTests : IDisposable
         _focusedProjectUtil.FocusedOrStartupProject.Returns((ProjectDefinition?)null);
 
         _sut.RemoveProjectCommand.CanExecute(null).Should().BeFalse();
-    }
-
-    // --- RunWithVb6Command ---
-
-    [AvaloniaFact]
-    public void RunWithVb6Command_CanExecute_WhenProjectAndToolchainAvailable()
-    {
-        _focusedProjectUtil.FocusedOrStartupProject.Returns(TestHelpers.CreateProject());
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(true);
-
-        _sut.RunWithVb6Command.CanExecute(null).Should().BeTrue();
-    }
-
-    [AvaloniaFact]
-    public void RunWithVb6Command_CannotExecute_WhenToolchainUnavailable()
-    {
-        _focusedProjectUtil.FocusedOrStartupProject.Returns(TestHelpers.CreateProject());
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(false);
-
-        _sut.RunWithVb6Command.CanExecute(null).Should().BeFalse();
-    }
-
-    [AvaloniaFact]
-    public void RunWithVb6Command_CannotExecute_WhenNoProject()
-    {
-        _focusedProjectUtil.FocusedOrStartupProject.Returns((ProjectDefinition?)null);
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(true);
-
-        _sut.RunWithVb6Command.CanExecute(null).Should().BeFalse();
-    }
-
-    // --- MakeWithVb6Command ---
-
-    [AvaloniaFact]
-    public void MakeWithVb6Command_CanExecute_WhenProjectAndToolchainAvailable()
-    {
-        _focusedProjectUtil.FocusedOrStartupProject.Returns(TestHelpers.CreateProject());
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(true);
-
-        _sut.MakeWithVb6Command.CanExecute(null).Should().BeTrue();
-    }
-
-    [AvaloniaFact]
-    public void MakeWithVb6Command_CannotExecute_WhenToolchainUnavailable()
-    {
-        _focusedProjectUtil.FocusedOrStartupProject.Returns(TestHelpers.CreateProject());
-        _vb6Toolchain.IsAvailableFor(Arg.Any<ProjectDefinition?>()).Returns(false);
-
-        _sut.MakeWithVb6Command.CanExecute(null).Should().BeFalse();
     }
 
     [AvaloniaTheory]

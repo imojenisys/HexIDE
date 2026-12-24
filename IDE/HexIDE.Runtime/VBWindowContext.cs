@@ -241,13 +241,32 @@ public class VBWindowContext : IModuleExecutionRoot
         form.FormUnloaded = false;
         ExecutionContext.State.ClearPendingControls(form);
         Program?.Loaded(this);
+        FormLoadChanged();
         // A UserControl's Initialize, ReadProperties and Resize are reported as any event's fault is (#4266).
         if (await Report(StartControls) == Outcome.Over)
             return;
         await Report(() => RaiseLoad(form));
     }
 
+    private void FormLoadChanged()
+    {
+        if (Window is { } window)
+            VBTimer.FormLoadChanged(window);
+    }
+
     internal bool Loading { get; private set; }
+
+    internal void CheckMdiChildVisibility(string member, bool showing)
+    {
+        // Visible = True already worked in Load and while the child was shown. Guard the newly reachable re-show.
+        if (showing && (!shownSinceLoad || Window is not MdiChildFrame { IsShown: false }))
+            return;
+        if (Loading)
+            throw Running.MDIFormRunRefusal.For($"Form.{member} during Form_Load (MDI child)", 7744);
+        for (var walk = Events.Current; walk is not null; walk = walk.ReturnsTo)
+            if (ReferenceEquals(walk.EventInstance, instance) && walk.Name is "Form_Activate" or "Form_Deactivate" or "Form_Resize")
+                throw Running.MDIFormRunRefusal.For($"Form.{member} during {walk.Name} (MDI child)", 7744);
+    }
 
     private async Task RaiseLoad(VbObject form)
     {
@@ -272,7 +291,7 @@ public class VBWindowContext : IModuleExecutionRoot
         // A child has just been shown inside the MDI window. Its content presenter must attach the controls before Focus.
         if (Window is MdiChildFrame { Workspace.ParentForm: { } parent })
             parent.UpdateLayout();
-        // The first eligible tab stop takes the focus after Activate, including a Show inside Load (#2436).
+        // The first eligible tab stop takes the focus after Activate (#2436).
         FirstFocusableControl()?.Focus();
     }
 
@@ -284,14 +303,15 @@ public class VBWindowContext : IModuleExecutionRoot
 
     private bool formFocused;
 
-    internal void FocusFormWithoutControl()
+    internal void FocusFormWithoutControl(bool raiseEvent = true)
     {
         if (IsMdiForm || Window is null || Window.GetLogicalDescendants().OfType<Control>().Any(c =>
                 c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true }
                 && FormControls.TryOf(c, out _)))
             return;
         formFocused = true;
-        ExecuteSub("Form_GotFocus");
+        if (raiseEvent)
+            ExecuteSub("Form_GotFocus");
     }
 
     internal void BlurForm()
@@ -397,6 +417,9 @@ public class VBWindowContext : IModuleExecutionRoot
     // Whether the window has been shown since the form loaded, and its extent when Resize was last raised (#994).
     private bool shownSinceLoad;
     private bool startupShowPending;
+
+    /// <summary>Whether code last hid the form rather than showing it. The startup form then stays hidden when its Load ends (measured, #8066).</summary>
+    internal bool HiddenByCode { get; set; }
     private (Avalonia.Size Size, Avalonia.Controls.WindowState State) resizedAt;
 
     /// <summary>
@@ -411,7 +434,15 @@ public class VBWindowContext : IModuleExecutionRoot
             return;
         RuntimePaint.PostForm(this, includePictures: true);
         if (shownSinceLoad)
+        {
+            // MDI children raise Resize on re-show even at the same extent (qi and #7256).
+            if (Window is MdiChildFrame)
+            {
+                resizedAt = view.Extent;
+                ExecuteFormEvent("Resize");
+            }
             return;
+        }
         ShowControls();
         shownSinceLoad = true;
         resizedAt = view.Extent;
@@ -427,7 +458,7 @@ public class VBWindowContext : IModuleExecutionRoot
                     mdi.BeginFirstFormResize();
                     // #7725 rf2 and rf2t: the first Resize can pump Activate before the first box Resizes.
                     if (mdi.HasRightPictureBox && Window is VBFormRuntime { ShowActivated: true, WindowState: not WindowState.Minimized })
-                        Program?.Activated(this, posted: true);
+                        Program?.Activated(this);
                 }, after: mdi.EndFirstFormResize);
         }
         else
@@ -467,7 +498,7 @@ public class VBWindowContext : IModuleExecutionRoot
             {
                 mdi.AwaitingRestoreActivation = false;
                 window.ShowActivated = true;
-                Program?.Activated(this, posted: true);
+                Program?.Activated(this);
             }
         }
         else if (alignedResized is not null)
@@ -489,11 +520,28 @@ public class VBWindowContext : IModuleExecutionRoot
         if (windowClosed)
             return;
         windowClosed = true;
+        FormLoadChanged();
         CloseWindow?.Invoke();
     }
 
+    /// <summary>The window has closed, however it was asked to, so its Timers stop.</summary>
+    internal void WindowClosed()
+    {
+        if (windowClosed)
+            return;
+        windowClosed = true;
+        FormLoadChanged();
+    }
+
+    // This window's own: a form loaded again has a new window and context, and its object's flags are that one's.
+    internal bool Unloaded { get; private set; }
+
+    /// <summary>Whether the window's Timers run: from its form's Load to its Unload, shown or not (measured, #8066), and not once the
+    /// program's end has closed it.</summary>
+    internal bool RunsTimers => !Unloaded && !windowClosed && instance is { FormLoaded: true };
+
     /// <summary>Whether the form unloaded itself during its start, as <c>Unload Me</c> in Form_Load does.</summary>
-    internal bool UnloadedDuringStart => instance is { FormUnloaded: true };
+    internal bool UnloadedDuringStart => Unloaded || instance is { FormUnloaded: true };
 
     /// <summary>
     /// Hold the form's controls until it loads. VB6 loads a form at the first use of one of its controls, even inside
@@ -541,6 +589,11 @@ public class VBWindowContext : IModuleExecutionRoot
         // No event, no error, and its instance stays (measured, #822).
         if (!form.FormLoaded)
             return true;
+        // Unload Me in the Validate of a control being left (measured, #7947).
+        if (validating > 0)
+            throw new VBRunTimeException(VBStandardError.UnableToUnloadWithinThisContext);
+        if (Window is MdiChildFrame { Workspace: { } childWorkspace })
+            childWorkspace.CheckChildUnload();
         unloading = true;
         try
         {
@@ -561,6 +614,7 @@ public class VBWindowContext : IModuleExecutionRoot
 
     private async Task UnloadMdiChildren(MdiWorkspace workspace, VBProgram program)
     {
+        workspace.CheckChildUnload();
         var children = program.LoadedMdiChildren(workspace);
         workspace.Unloading = true;
         try
@@ -588,8 +642,11 @@ public class VBWindowContext : IModuleExecutionRoot
     private async Task CompleteUnload(VbObject form)
     {
         form.FormLoaded = false;
+        Unloaded = true;
+        FormLoadChanged();
         await StopControls();
         form.FormUnloaded = true;
+        form.FormUnloads++;
         HoldControls(form);
         // A form's own hide clears ownership first: Avalonia hides a window's owned windows with it, and an unloaded owner
         // must not take the modal form it owns off the screen (#4618 review).
@@ -664,10 +721,11 @@ public class VBWindowContext : IModuleExecutionRoot
         if (!instance.FormLoaded)
             return false;
         var form = instance;
+        var unloads = form.FormUnloads;
         Events.Raise(FormEventName("QueryUnload"), async () =>
         {
-            // A second press, queued behind the first, finds the form gone or going, and asks nothing.
-            if (form.FormUnloaded || unloading)
+            // A second press, queued behind the first, finds the form gone or going, or loaded again since, and asks nothing.
+            if (form.FormUnloads != unloads || form.FormUnloaded || unloading)
                 return;
             await Dispatch(async () => await UnloadAsync(0));
         });
@@ -722,15 +780,17 @@ public class VBWindowContext : IModuleExecutionRoot
                         form.FormLoaded = true;
                         ExecutionContext.State.ClearPendingControls(form);
                         Program?.Loaded(this);
+                        FormLoadChanged();
                         // Unreported, a refusal in a UserControl's ReadProperties ended the run with nothing said (#4266).
                         if (await Report(StartControls) == Outcome.Over || RunIsOver())
                             return false;
                         if (await Report(() => RaiseLoad(form)) == Outcome.Over)
                             return false;
                     }
-                    // A form that unloaded itself in Load, as `Unload Me` there does, is not shown (measured, #1046 review).
-                    var show = !RunIsOver() && !form.FormUnloaded;
-                    startupShowPending = show && !shownSinceLoad;
+                    // A form that unloaded itself in Load, as `Unload Me` there does, is not shown (measured, #1046 review). Loaded again
+                    // since, it has another window.
+                    var show = !RunIsOver() && !form.FormUnloaded && !Unloaded;
+                    startupShowPending = show && !shownSinceLoad && !HiddenByCode;
                     return show;
                 }
                 finally
@@ -795,7 +855,7 @@ public class VBWindowContext : IModuleExecutionRoot
                 var line = procedure.Declaration?.Start.Line ?? 1;
                 var error = new VBCompileErrorException(
                     "Procedure declaration does not match description of event or procedure having the same name") { Line = line };
-                HexIDE.IDE.ErrorLocation.Note(error, module.Name, line);
+                ErrorPlace.Note(error, module.Name, line, procedure.ContextName);
                 Log.Error("Event procedure {Procedure} in {Module}, line {Line}: {Message}", procedure.Name, module.Name, line, error.Message);
                 throw error;
             }
@@ -846,9 +906,13 @@ public class VBWindowContext : IModuleExecutionRoot
             completed(Convert.ToInt32(args[writable].Value));
             return;
         }
+        if (interpreter is null)
+            return;
+        var unloads = EnsureInstance().FormUnloads;
         Events.Raise(name, async () =>
         {
-            if (interpreter is null || RunIsOver() || EnsureInstance().FormUnloaded)
+            // A key left from before an unload isn't the reloaded form's.
+            if (RunIsOver() || EnsureInstance() is var form && (form.FormUnloads != unloads || form.FormUnloaded))
                 return;
             await Dispatch(async () =>
             {
@@ -863,6 +927,61 @@ public class VBWindowContext : IModuleExecutionRoot
                 completed(Convert.ToInt32(state[slot].Value));
             });
         });
+    }
+
+    // Validates running now, inside which the form can't be unloaded.
+    private int validating;
+
+    /// <summary>
+    /// Runs a Validate handler, whose last argument is Cancel, for a move of the focus (#7947). <paramref name="completed"/> has
+    /// whether it cancelled, or null when the handler never finished, as after an error it doesn't handle.
+    /// </summary>
+    internal void ExecuteValidate(string name, IReadOnlyList<Vb6Value> args, Action<bool?> completed)
+    {
+        var unloads = instance?.FormUnloads;
+        Events.Raise(name, async () =>
+        {
+            bool? cancelled = null;
+            try
+            {
+                if (instance?.FormUnloads == unloads)
+                    cancelled = await RunValidate(name, args);
+            }
+            finally
+            {
+                completed(cancelled);
+            }
+        });
+    }
+
+    /// <summary>Runs a Validate handler for the statement that asked for it, ValidateControls, and says whether it cancelled.</summary>
+    internal async Task<bool> ExecuteValidateAsync(string name, IReadOnlyList<Vb6Value> args) =>
+        interpreter is not null && await Events.Run(name, () => RunValidate(name, args)) == true;
+
+    private async Task<bool?> RunValidate(string name, IReadOnlyList<Vb6Value> args)
+    {
+        bool? cancelled = null;
+        if (interpreter is null || RunIsOver() || EnsureInstance().FormUnloaded)
+            return null;
+        await Dispatch(async () =>
+        {
+            if (!started)
+                await EnsureDeclarations();
+            // Cancel is a Boolean, so 0.25 or 5 assigned to it is True.
+            var values = args.ToList();
+            var callArgs = args.Select((arg, i) => new CallArg(arg, null, i == args.Count - 1 ? new EditArgument(values, i) : null)).ToList();
+            validating++;
+            try
+            {
+                await interpreter.RaiseFormEvent(EnsureInstance(), name, callArgs);
+            }
+            finally
+            {
+                validating--;
+            }
+            cancelled = Convert.ToDouble(values[^1].Value, System.Globalization.CultureInfo.InvariantCulture) != 0;
+        });
+        return cancelled;
     }
 
     public async Task ExecuteEditEventAsync(string name, IList<Vb6Value> args)
@@ -950,12 +1069,12 @@ public class VBWindowContext : IModuleExecutionRoot
     public bool Handles(string name) => interpreter is not null && EnsureInstance().FindEventHandler(name) is not null;
 
     /// <inheritdoc/>
-    public void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args = null)
+    public void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args = null, Func<bool>? when = null)
     {
         var argList = args is null ? null : new List<Vb6Value>(args);
         // Each form instance and each Timer array element has its own ticks (#4785).
         var key = argList is { Count: > 0 } ? $"{name}({argList[0].Value})" : name;
-        Raise(name, () => argList, EventCoalescing.Timer, key);
+        Raise(name, () => argList, EventCoalescing.Timer, key, when);
     }
 
     // Input the control cannot implement must use the run's fault boundary, even without an event handler (#1099).
@@ -966,10 +1085,11 @@ public class VBWindowContext : IModuleExecutionRoot
     {
         if (interpreter is null)
             return;
+        var unloads = instance?.FormUnloads ?? 0;
         Events.Raise(name, async () =>
         {
             var form = EnsureInstance();
-            if (RunIsOver() || form.FormUnloaded || Program is not null && !form.FormLoaded)
+            if (RunIsOver() || form.FormUnloads != unloads || form.FormUnloaded || Program is not null && !form.FormLoaded)
                 return;
             await Dispatch(async () =>
             {
@@ -996,6 +1116,7 @@ public class VBWindowContext : IModuleExecutionRoot
             after?.Invoke();
             return;
         }
+        var unloads = form.FormUnloads;
         // The event is the form's: its own procedure of that name, run on its instance (#822). A context that was never
         // started, as a test's is, runs the declarations first; a started one ran them in StartAsync. The arguments are
         // worked out inside the dispatch, so one HexIDE can't work out is refused as the run's error (#974).
@@ -1003,7 +1124,8 @@ public class VBWindowContext : IModuleExecutionRoot
         {
             // An event that waited while the run ended runs nothing, and neither does one for a form that has unloaded,
             // whose window and controls VB6 has destroyed, or, in a program, one not loaded yet, which has none (#822).
-            if (RunIsOver() || form.FormUnloaded || Program is not null && !form.FormLoaded)
+            // The reload case was measured in VB6 for Form_LostFocus and Form_Deactivate only (#7748).
+            if (RunIsOver() || form.FormUnloads != unloads || form.FormUnloaded || Program is not null && !form.FormLoaded)
                 return;
             // Asked at its turn, not when it was raised (#1344).
             if (when is not null && !when())
@@ -1047,11 +1169,26 @@ public class VBWindowContext : IModuleExecutionRoot
             Work().ListenErrors();
             return;
         }
+        // A tick left from before an unload doesn't stand for the reloaded form's own (#7748).
+        if (coalescing == EventCoalescing.Timer && unloads > 0)
+            key = $"{key ?? name} #{unloads}";
         // One handler at a time: at once if nothing runs or the running handler's own code raised it, else in turn (#766).
         Events.Raise(key ?? name, Work, coalescing, coalescing == EventCoalescing.Timer ? form : null);
     }
 
     internal Task DispatchInput(Func<Task> work) => Dispatch(work);
+
+    internal Action<NotImplementedException>? PreviewDrawingRefusal { get; set; }
+
+    internal void ReportDrawingRefusal(NotImplementedException refusal)
+    {
+        if (Events.IsClosed)
+            return;
+        if (PreviewDrawingRefusal is { } report)
+            report(refusal);
+        else
+            Report(() => Task.FromException(refusal)).ListenErrors();
+    }
 
     // How a piece of a dispatch ended: it finished; it stopped on a run-time or compile error, which was reported and
     // leaves the run going (D22, D23); or the run is over, after a fault, a cancellation, or the debugger's Stop.

@@ -17,6 +17,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Styling;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using HexIDE.Imaging;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Serialization;
 using HexIDE.Runtime.BuiltinControls;
@@ -46,7 +47,16 @@ public class VBLoader
         IBasicStandardLibrary? standardLibrary = null,
         VbObject? form = null,
         VBProgram? program = null,
-        VBWindowContext? windowContext = null)
+        VBWindowContext? windowContext = null) =>
+        SpawnComponents(element, executionContext, environment, standardLibrary, form, program, windowContext, PictureLimits.Run);
+
+    internal static Control SpawnComponentsForPreview(FormDefinition element, ModuleExecutionContext executionContext,
+        ExecutionEnvironment environment, IBasicStandardLibrary standardLibrary) =>
+        SpawnComponents(element, executionContext, environment, standardLibrary, null, null, null, PictureLimits.Preview);
+
+    private static Control SpawnComponents(FormDefinition element, ModuleExecutionContext executionContext,
+        ExecutionEnvironment environment, IBasicStandardLibrary? standardLibrary, VbObject? form, VBProgram? program,
+        VBWindowContext? windowContext, long pictureLimit)
     {
         if (windowContext is not null)
         {
@@ -68,7 +78,7 @@ public class VBLoader
         var mdi = MDIFormRootClass.IsRoot(element.RootVBTypeName);
         var ordinaryForm = element.RootVBTypeName == "VB.Form" && !AvaloniaInterop.MenuMembers.IsMdiChild(element);
         var useSavedCarriedContainers = element.RootVBTypeName == "VB.Form" || mdi;
-        RefuseUnsupportedControls(element, runtimeBlocks.Keys, runtimeComponents, useSavedCarriedContainers);
+        RefuseUnsupportedControls(element, runtimeBlocks, runtimeComponents, useSavedCarriedContainers);
         if (ordinaryForm)
             FormToolbarArrayLayout.CheckControls(runtimeComponents);
         var mdiWindow = mdi ? windowContext?.Window as Window : null;
@@ -82,7 +92,8 @@ public class VBLoader
         if (rdcoreAdditions)
             VBProps.SetRDCoreAdditions(canvas, true);
         // And the run's picture limit, looser than the designer's, since the person chose to run this code (#5461).
-        VBProps.SetPictureLimit(canvas, HexIDE.Imaging.PictureLimits.Run);
+        // Preview Form uses the designer's limit.
+        VBProps.SetPictureLimit(canvas, pictureLimit);
         // The form's ScaleMode is the unit its controls' positions are read and written in (#933). The .frm holds them
         // in twips whatever it is.
         VBProps.SetScaleMode(canvas, (VBScaleMode)(element.Scale?.Mode ?? (int)VBScaleMode.Twip));
@@ -143,11 +154,15 @@ public class VBLoader
         void OnPlaced(ComponentInstance component, Control control, Canvas host)
         {
             if (control is VBCommonDialog dialog)
+            {
                 dialog.host = standardLibrary ?? throw new NotImplementedException("A CommonDialog needs a dialog host (#4148)");
+                dialog.Files = program?.Interpreter.BuiltIns.Files;
+            }
             placed[component] = control;
             if (control is IVBContainerControl { ChildHost: { } childHost })
                 AvaloniaInterop.ContainerMembers.Register(childHost, new Vb6Value(control));
-            RegisterSavedOwner(control, component.Container is { } owner ? placed.GetValueOrDefault(owner) : null);
+            var savedOwner = component.Container is { } owner ? placed.GetValueOrDefault(owner) : null;
+            RegisterSavedOwner(control, savedOwner);
             if (AvaloniaInterop.UserControlMembers.IsUserControl(control))
             {
                 // The extender's file properties are carried raw until the designer models them (group 2).
@@ -158,11 +173,17 @@ public class VBLoader
                 AvaloniaInterop.UserControlMembers.Configure(control);
             }
             if (control is VBUserControl userControl && program is not null)
+            {
+                var formHost = element.RootVBTypeName == "VB.Form";
+                var mdiToolbar = mdi && savedOwner is VBToolbar toolbar && toolbar.Parent == canvas;
+                if (formHost && savedOwner is VBUserControl holder && AvaloniaInterop.UserControlMembers.IsContainer(holder))
+                    userControl.SavedAmbientContainer = holder;
                 userControl.Attach(program, component.BaseClass.ClassName,
-                    element.RootVBTypeName == "VB.Form" ? form : null,
+                    formHost || mdiToolbar ? form : null,
                     element.RootVBTypeName is "VB.Form" or "VB.UserControl" ? form : null,
                     component.GetPropertyOrDefault(VBProperties.NameProperty) ?? "",
                     RawDouble(FormComponentOf(element), "RightToLeft") is { } rtl && rtl != 0);
+            }
             AvaloniaInterop.RDCoreMembers.ApplyFormFile(control, component, rdcoreAdditions);
             if (component.GetPropertyOrDefault(VBProperties.NameProperty) is not { } name)
                 return;
@@ -274,23 +295,19 @@ public class VBLoader
                     new ComponentInstance(Components.InBox.UpDownComponentClass.Instance, upDownBlock.Name));
                 foreach (var (property, value) in upDownBlock.Properties)
                 {
-                    if (property is "Left" or "Top" or "Width" or "Height")
+                    double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
+                    switch (property.ToLowerInvariant())
                     {
-                        var pixels = Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture) / 15;
-                        switch (property)
-                        {
-                            case "Left": Canvas.SetLeft(upDown, pixels); break;
-                            case "Top": Canvas.SetTop(upDown, pixels); break;
-                            case "Width": upDown.Width = pixels; break;
-                            case "Height": upDown.Height = pixels; break;
-                        }
+                        case "left": Canvas.SetLeft(upDown, Pixels()); break;
+                        case "top": Canvas.SetTop(upDown, Pixels()); break;
+                        case "width": upDown.Width = Pixels(); break;
+                        case "height": upDown.Height = Pixels(); break;
+                        case "tabindex": Avalonia.Input.KeyboardNavigation.SetTabIndex(upDown, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture)); break;
+                        case "orientation" when Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) is (0 or 1) and var orientation:
+                            upDown.Horizontal = orientation == 1;
+                            break;
+                        case "visible": upDown.IsVisible = Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) != 0; break;
                     }
-                    else if (property == "TabIndex")
-                        Avalonia.Input.KeyboardNavigation.SetTabIndex(upDown, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture));
-                    else if (property == "Orientation" && Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) is (0 or 1) and var orientation)
-                        upDown.Horizontal = orientation == 1;
-                    else if (property == "Visible")
-                        upDown.IsVisible = Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) != 0;
                 }
                 upDown.LoadProperties(upDownBlock.Properties);
                 VBProps.SetName(upDown, upDownBlock.Name);
@@ -359,16 +376,16 @@ public class VBLoader
                     new ComponentInstance(Components.InBox.DTPickerComponentClass.Instance, pickerBlock.Name));
                 foreach (var (property, value) in pickerBlock.Properties)
                 {
-                    double Pixels() => Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture) / 15;
+                    double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
                     try
                     {
-                        switch (property)
+                        switch (property.ToLowerInvariant())
                         {
-                            case "Left": Canvas.SetLeft(picker, Pixels()); break;
-                            case "Top": Canvas.SetTop(picker, Pixels()); break;
-                            case "Width": picker.Width = Pixels(); break;
-                            case "Height": picker.Height = Pixels(); break;
-                            case "TabIndex": Avalonia.Input.KeyboardNavigation.SetTabIndex(picker, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture)); break;
+                            case "left": Canvas.SetLeft(picker, Pixels()); break;
+                            case "top": Canvas.SetTop(picker, Pixels()); break;
+                            case "width": picker.Width = Pixels(); break;
+                            case "height": picker.Height = Pixels(); break;
+                            case "tabindex": Avalonia.Input.KeyboardNavigation.SetTabIndex(picker, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture)); break;
                             default: throw new NotImplementedException($"Loading {pickerBlock.Name}'s {property} is not implemented until #1094 part C (DTPicker).");
                         }
                     }
@@ -403,15 +420,34 @@ public class VBLoader
                 continue;
             if (VBProps.GetIndex(toolbar) is not null)
                 throw ToolbarItems.Unmeasured();
-            toolbar.CheckLoadedGeometry();
+            toolbar.CheckLoadedGeometry(ordinaryForm && toolbar.Parent == canvas, out var realignOnResize);
             if (!toolbar.KeepsLoadedSideGeometry)
                 continue;
-            if (runtimeComponents.Any(other => other != component && HasAlignment(other))
-                || carried.Any(block => !runtimeBlocks.ContainsKey(block.Text)
-                    && block.Text.Split('\n').Any(FormPictureBoxLayout.HasSavedAlignment)))
+            if (carried.Any(block => !runtimeBlocks.ContainsKey(block.Text)
+                && block.Text.Split('\n').Any(FormPictureBoxLayout.HasSavedAlignment)))
                 throw ToolbarItems.Unmeasured(7432);
-            TrackSideToolbar(toolbar, windowContext?.Window as Window, menu, canvas, FormComponentOf(element));
+            var neighbours = runtimeComponents.Where(other => other != component && HasAlignment(other)).Take(2).ToArray();
+            VBToolbar? topBar = null;
+            if (neighbours.Length != 0)
+            {
+                if (neighbours.Length != 1 || !placed.TryGetValue(neighbours[0], out var neighbour)
+                    || neighbour is not VBToolbar { LoadedAlign: 1, IsVisible: true, ChildHost: null } top
+                    || top.Buttons.Items.Count != 0 || VBProps.GetIndex(top) is not null || top.Parent != canvas)
+                    throw ToolbarItems.Unmeasured(7432);
+                topBar = top;
+            }
+            var sideWindow = windowContext?.Window as Window;
+            var owningForm = FormComponentOf(element);
+            toolbar.CheckSideToolbarPlacement(sideWindow is null ? owningForm.GetPropertyOrDefault(VBProperties.WidthProperty)
+                : ControlPositions.ClientPixels(sideWindow, vertical: false, menu), realignOnResize, topBar);
+            // A StatusBar or an alignable UserControl at Align 0 can still take an edge while the program runs, which
+            // wasn't measured beside these bars (#7432).
+            if ((realignOnResize || topBar is not null) && placed.Values.Any(CanTakeAnEdge))
+                throw ToolbarItems.Unmeasured(7432);
+            TrackSideToolbar(toolbar, sideWindow, menu, canvas, owningForm, realignOnResize, topBar);
         }
+
+        static bool CanTakeAnEdge(Control control) => control is VBStatusBar || UserControlMembers.IsAlignable(control);
 
         static bool HasAlignment(ComponentInstance component) => component.BaseClass is Components.InBox.ToolbarComponentClass
             ? (RawNumber(component, "Align") ?? 1) != 0
@@ -479,7 +515,7 @@ public class VBLoader
         {
             var fallbackControls = new HashSet<Control>();
             foreach (var (block, placement) in carried)
-                // A saved owner with no child host can leave its carried control on the form's canvas (#7594).
+                // RefuseUnsupportedControls refuses a saved owner with no child host, inside a Toolbar too (#7594).
                 if (placement.Host == canvas && placement.Owner is not null && dialogs.TryGetValue(block, out var control))
                     fallbackControls.Add(control);
 
@@ -636,6 +672,10 @@ public class VBLoader
 
         AvaloniaInterop.UserControlKeys.Attach(root, controls);
         AvaloniaInterop.UserControlFocus.Attach(root);
+        // Avalonia runs one element's handlers for the way down in reverse, so the later of these two has a press first: the events
+        // a Validate causes are held too.
+        AvaloniaInterop.FocusMoves.Attach(root);
+        AvaloniaInterop.PressOrder.Attach(root);
         root.SizeChanged += (_, _) =>
         {
             foreach (var control in controls.All)
@@ -662,32 +702,68 @@ public class VBLoader
         };
     }
 
-    private static void TrackSideToolbar(VBToolbar toolbar, Window? window, Menu menu, Canvas canvas, ComponentInstance form)
+    private static void TrackSideToolbar(VBToolbar toolbar, Window? window, Menu menu, Canvas canvas,
+        ComponentInstance form, bool realignOnResize, VBToolbar? topBar)
     {
         // #7378 measured a lone side bar spanning the client height at its saved width.
         var savedWidth = toolbar.Width;
+        var savedRight = Canvas.GetLeft(toolbar) + savedWidth;
+        var roundWidth = realignOnResize || topBar is not null;
+        var alignToClient = !realignOnResize || topBar is not null;
+        Size client = default;
+        Size? initialClient = null;
         // A height change during arrange can leave the old desired height in the Canvas until the next measure.
         toolbar.VerticalAlignment = VerticalAlignment.Top;
         void Place(double clientWidth, double clientHeight)
         {
-            Canvas.SetLeft(toolbar, toolbar.LoadedAlign == 3 ? 0 : clientWidth - savedWidth);
-            Canvas.SetTop(toolbar, 0);
-            toolbar.Height = clientHeight;
+            // #7432: nar at Align 3 and cap/flat/now kept their saved bounds on Show. nar at Align 4 met the right edge.
+            // The first resize and the empty top neighbour used the side bar's width rounded to whole pixels.
+            client = new Size(clientWidth, clientHeight);
+            initialClient ??= client;
+            alignToClient |= client != initialClient.Value || toolbar.LoadedAlign == 4 && Math.Round(savedRight) != clientWidth;
+            if (!alignToClient)
+                return;
+
+            var width = roundWidth ? Math.Round(savedWidth) : savedWidth;
+            var top = topBar is { IsVisible: true } ? topBar.Height : 0;
+            if (roundWidth) toolbar.Width = width;
+            Canvas.SetLeft(toolbar, toolbar.LoadedAlign == 3 ? 0 : clientWidth - width);
+            Canvas.SetTop(toolbar, top);
+            toolbar.Height = Math.Max(0, clientHeight - top);
+        }
+        void PlaceInForm()
+        {
+            if (window is not null)
+                Place(ControlPositions.ClientPixels(window, vertical: false, menu),
+                    ControlPositions.ClientPixels(window, vertical: true, menu));
+            else
+                Place(form.GetPropertyOrDefault(VBProperties.WidthProperty), form.GetPropertyOrDefault(VBProperties.HeightProperty));
+        }
+        PlaceInForm();
+        if (topBar is not null)
+        {
+            Canvas.SetLeft(topBar, 0);
+            Canvas.SetTop(topBar, 0);
+            topBar.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == Visual.IsVisibleProperty || e.Property == Layoutable.HeightProperty)
+                    Place(client.Width, client.Height);
+            };
         }
         if (window is null)
         {
-            Place(form.GetPropertyOrDefault(VBProperties.WidthProperty), form.GetPropertyOrDefault(VBProperties.HeightProperty));
-            canvas.SizeChanged += (_, e) => Place(e.NewSize.Width, e.NewSize.Height);
+            canvas.SizeChanged += (_, e) =>
+            {
+                if (topBar is not null) topBar.SetFormWidth(e.NewSize.Width, canvas.IsVisible);
+                Place(e.NewSize.Width, e.NewSize.Height);
+            };
             return;
         }
-        void PlaceInWindow() => Place(ControlPositions.ClientPixels(window, vertical: false, menu),
-            ControlPositions.ClientPixels(window, vertical: true, menu));
-        PlaceInWindow();
         window.PropertyChanged += (_, e) =>
         {
             if (e.Property == Layoutable.WidthProperty || e.Property == Layoutable.HeightProperty
                 || e.Property == TopLevel.ClientSizeProperty)
-                PlaceInWindow();
+                PlaceInForm();
         };
     }
 
@@ -756,11 +832,11 @@ public class VBLoader
         if (AvaloniaInterop.MenuMembers.IsMdiChild(root))
             throw MDIFormRunRefusal.Child();
         // A caller can run a form even if it discarded the load diagnostic. Keep the refusal in that path too.
-        var position = root.GetPropertyOrDefault(FormDeserializer.RefusedStartUpPositionProperty)
-            ?? (int)root.GetPropertyOrDefault(VBProperties.StartUpPositionProperty);
-        if (position is < (int)VBStartupPosition.StartUpManual or > (int)VBStartupPosition.StartUpWindowsDefault)
-            throw new NotImplementedException(FormattableString.Invariant(
-                $"{definition.Name}.StartUpPosition = {position} isn't a value VB6 saves (0 to 3)."));
+        var position = root.GetPropertyOrDefault(VBProperties.StartUpPositionProperty);
+        var refused = root.GetPropertyOrDefault(FormDeserializer.RefusedStartUpPositionProperty)
+            ?? (Enum.IsDefined(position) ? null : ((int)position).ToString(CultureInfo.InvariantCulture));
+        if (refused is not null)
+            throw new NotImplementedException($"{definition.Name}.StartUpPosition = {refused} isn't a value VB6 saves (0 to 3).");
         if (!MDIFormRootClass.IsRoot(definition.RootVBTypeName))
             return;
         MdiFormLayout.CheckControls(definition, root);
@@ -1263,7 +1339,7 @@ public class VBLoader
 
     // The ScaleMode a container's .frm block declares, from the line HexIDE preserves for it: `ScaleMode = 3  'Pixel`.
     internal static VBScaleMode? DeclaredScaleMode(ComponentInstance component) =>
-        RawNumber(component, "ScaleMode") is { } mode && Enum.IsDefined(typeof(VBScaleMode), mode) ? (VBScaleMode)mode : null;
+        SavedScaleMode(component) is { } mode && Enum.IsDefined(typeof(VBScaleMode), mode) ? (VBScaleMode)mode : null;
 
     /// <summary>
     /// The designer caption's image, generic-window stand-in and visibility (#2716), and the title bar BorderStyle gives
@@ -1338,6 +1414,23 @@ public class VBLoader
         return null;
     }
 
+    // A container's ScaleMode. VB6 goes by the last of several lines (#7773, oracle PR #7779); where one of them isn't a
+    // number it sets, which wasn't measured beside others, the first number stands as it did.
+    internal static int? SavedScaleMode(ComponentInstance component)
+    {
+        int? last = null;
+        foreach (var property in component.UnknownRawProperties)
+        {
+            if (!property.Name.Equals("ScaleMode", StringComparison.OrdinalIgnoreCase) || property.Lines.Count == 0)
+                continue;
+            if (property.EditedValue is null && ParseRawDouble(property.Lines[0]) is { } mode and >= 0 and <= 100 && mode == Math.Truncate(mode))
+                last = (int)mode;
+            else
+                return RawNumber(component, "ScaleMode");
+        }
+        return last;
+    }
+
     internal static int? RawNumberFromLine(string line)
     {
         var value = line[(line.IndexOf('=') + 1)..].TrimStart();
@@ -1356,7 +1449,7 @@ public class VBLoader
     /// with Err.Number 0, and a form whose code never names it ran as if it had never held it. This is an engine limit,
     /// so no On Error in the program can trap it. A form the designer opens is not refused: it shows what it holds.
     /// </summary>
-    private static void RefuseUnsupportedControls(FormDefinition element, ICollection<string> runtimeBlocks,
+    private static void RefuseUnsupportedControls(FormDefinition element, Dictionary<string, ComponentInstance> runtimeBlocks,
         IReadOnlyList<ComponentInstance> runtimeComponents, bool useSavedCarriedContainers)
     {
         var lines = new List<(string Text, UserControlExpansion.Refusal? Expansion)>();
@@ -1370,7 +1463,6 @@ public class VBLoader
             return component.PreservedChildSubtrees.Select(block => (Owner: component, Block: block,
                 Limit: blocked is not null && blocked.TryGetValue(block.DocumentOrder, out var reason) ? (UserControlExpansion.Limit?)reason : null));
         }).OrderBy(item => item.Block.DocumentOrder);
-        HashSet<ComponentInstance>? savedComponents = null;
         HashSet<ComponentInstance>? placeable = null;
         foreach (var (owner, block, limit) in carried)
         {
@@ -1380,13 +1472,13 @@ public class VBLoader
                     owner.GetPropertyOrDefault(VBProperties.NameProperty) ?? "")
                 : null;
             // An over-limit project control is refused even when its type name matches an in-box runtime reader.
-            if (limit is not null || !runtimeBlocks.Contains(block.Text) && RuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is null
+            if (limit is not null || !runtimeBlocks.ContainsKey(block.Text) && RuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is null
                 && RuntimeControlBlock(block.Text, "MSComCtl2.FlatScrollBar") is null
                 && RuntimeControlBlock(block.Text, "MSComCtl2.Animation") is null
                 && RuntimeControlBlock(block.Text, "MSComCtl2.DTPicker") is null)
                 DescribeUncreatable(block.Text, lines, limit, excluded, savedOwner);
-            else if (savedOwner is not null && (savedComponents ??= element.Components.ToHashSet()).Contains(owner)
-                && (!owner.BaseClass.IsContainer || !(placeable ??= CanvasComponents(element)).Contains(owner)))
+            else if (savedOwner is not null && (!owner.BaseClass.IsContainer
+                || !(placeable ??= CanvasComponents(element, runtimeBlocks.Values)).Contains(owner)))
             {
                 var (control, _) = new VbFrmFormatDeserializer().Deserialize(block.Text);
                 lines.Add((UncreatableControl(control.Type, control.Name, null, savedOwner), null));
@@ -1441,11 +1533,12 @@ public class VBLoader
         }
     }
 
-    // The same tree PlaceComponentTree walks. A component in the flat list can have an unavailable owner.
-    private static HashSet<ComponentInstance> CanvasComponents(FormDefinition element)
+    // The same trees PlaceComponentTree walks, a carried Toolbar's included (#7594). A component in the flat list can
+    // have an unavailable owner.
+    private static HashSet<ComponentInstance> CanvasComponents(FormDefinition element, IEnumerable<ComponentInstance> runtimeBlocks)
     {
         var components = new HashSet<ComponentInstance>();
-        var pending = new Stack<ComponentInstance>(TopLevelComponents(element));
+        var pending = new Stack<ComponentInstance>(TopLevelComponents(element).Concat(runtimeBlocks));
         while (pending.TryPop(out var component))
             if (components.Add(component))
                 foreach (var child in component.ContainedControls)
@@ -1692,7 +1785,9 @@ public class VBLoader
         // another form running (measured, #822).
         return StartAndShow(shown.Context, token, close: shown.Close, closeUnshown: shown.Close, showUntilClosed: () =>
         {
-            shown.ShowForm();
+            // One that Load showed is left as it is: another form shown there keeps the activation (measured, #8066).
+            if (!shown.IsShown)
+                shown.ShowForm();
             return new TaskCompletionSource().Task;
         });
     }
@@ -1857,7 +1952,7 @@ public class VBLoader
 
     /// <summary>
     /// Start a prepared form, then show its window, as VB6 shows its startup form: Initialize and Load run before the
-    /// window appears (measured, #822), so a Resize comes after Load. The task completes when the window closes, or when
+    /// window appears (measured, #822), so a Resize comes after Load. One they hid stays hidden (#8066). The task completes when the window closes, or when
     /// the start does not end in a form to show: a fault in Initialize or Load, End, the debugger's Stop, or the run
     /// cancelled first. Shown or not, a cancellation closes the form.
     /// </summary>
@@ -1908,14 +2003,20 @@ public class VBLoader
                 if (started)
                 {
                     context.CloseWindow = close;
-                    closed = showUntilClosed();
+                    // One that Load or Initialize hid isn't shown, and the program runs on without it (#8066).
+                    if (program is null || !context.HiddenByCode)
+                        closed = showUntilClosed();
                 }
                 // A form that unloaded itself in Load is never shown, and its unload completes here (#1046 review). A form
                 // whose start was a fault, or that the program ended, is never shown either, and nothing more runs (#1010).
                 else if (context.UnloadedDuringStart)
                     await context.FinishUnloadAsync(closeUnshown);
                 else
+                {
+                    // Its windows go with it, and their Timers, whoever hears of End.
+                    program?.CloseAll();
                     return;
+                }
                 // The run lasts until the program ends: until no form is loaded (measured, #822). A host whose window can
                 // close without an unload ends it there too.
                 if (program is null)

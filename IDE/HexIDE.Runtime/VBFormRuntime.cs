@@ -30,7 +30,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     Control? IRuntimeFormView.ActiveControl => ActiveControl;
     void IRuntimeFormView.ControlFocused(Control control) => ControlFocused(control);
-    void IRuntimeFormView.BlurControl() => BlurControl();
+    void IRuntimeFormView.BlurControl(Control? next) => BlurControl(next);
     void IRuntimeFormView.RestoreControlFocus() => RestoreControlFocus();
     IDisposable IRuntimeFormView.ResizeOnce() => ResizeOnce();
     Window IRuntimeFormView.NativeWindow => this;
@@ -51,14 +51,17 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         windowContext.MdiWorkspace?.ActiveChild?.BlurControl();
         BlurControl();
         focusedControl = control;
-        control.ExecuteSub(ComponentBaseClass.GotFocusEvent);
+        PressOrder.Raise(() => control.ExecuteSub(ComponentBaseClass.GotFocusEvent));
     }
 
-    internal void BlurControl()
+    internal void BlurControl(Control? next = null)
     {
+        if (next is not null)
+            ActiveControl = next;
         var previous = focusedControl;
         focusedControl = null;
-        previous?.ExecuteSub(ComponentBaseClass.LostFocusEvent);
+        if (previous is not null)
+            PressOrder.Raise(() => previous.ExecuteSub(ComponentBaseClass.LostFocusEvent));
     }
 
     internal void RestoreControlFocus()
@@ -100,7 +103,9 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             // #7387 (oracle PR #7396, kmt and kmn): menu navigation leaves the remembered control alone by inference.
             if (e is FocusChangedEventArgs moved
-                && FindControl(this, moved.NewFocusedElement as ILogical) is { } control and not VBMenu)
+                && FindControl(this, moved.NewFocusedElement as ILogical) is { } control and not VBMenu
+                // The control's own GotFocus has run by now, and may have moved the focus on.
+                && (FindControl(this, FocusManager?.GetFocusedElement() as ILogical) is not { } now || ReferenceEquals(now, control)))
                 ActiveControl = control;
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         windowContext = new VBWindowContext(new StandaloneStandardLib(this, "")) { Window = this };
@@ -116,14 +121,13 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
             if (heldBy is not null)
                 heldBy.ActivateForm();
             else if (!showingMdiWindow && !MdiFormLayout.ReadsMinimized(this))
-                windowContext.Program?.Activated(windowContext, posted: postingActivation);
+                windowContext.Program?.Activated(windowContext);
         };
     }
 
     private IFormView? heldBy;
 
-    // While ShowForMdiChild shows the window: Windows activates it inside Show, and that Activate waits too.
-    private bool postingActivation;
+    // While ShowForm shows an MDI form whose side boxes resize: its activation and first Resize are raised once it's shown.
     private bool showingMdiWindow;
 
     public IFormView? HeldBy
@@ -312,7 +316,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
     public void ExecuteEvent(string name, Func<IReadOnlyList<Vb6Value>> args, EventCoalescing coalescing = EventCoalescing.None, Func<bool>? when = null) =>
         windowContext.ExecuteEvent(name, args, coalescing, when);
 
-    public void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args = null) => windowContext.ExecuteTimer(name, args);
+    public void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args = null, Func<bool>? when = null) => windowContext.ExecuteTimer(name, args, when);
 
     public Task<bool> UnloadAsync(int mode) => windowContext.UnloadAsync(mode);
 
@@ -327,7 +331,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     // A child brings its hidden parent back without another parent Activate after the first Show. The first Activate
     // waits for the running handler even inside the parent's own Load, as the child's does (oracle PR #7187, qj and qk).
-    internal void ShowForMdiChild() => ShowForm(null, activate: !positioned, postActivation: true);
+    internal void ShowForMdiChild() => ShowForm(null, activate: !positioned);
 
     internal void ShowModalForm(Window? owner)
     {
@@ -345,7 +349,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     internal void ClearModalOwner() => Owner = null;
 
-    private void ShowForm(Window? owner, bool activate = true, bool postActivation = false)
+    private void ShowForm(Window? owner, bool activate = true)
     {
         var deferMdiShow = !IsVisible && windowContext.MdiLayout?.HasSidePictureResize == true;
         if (deferMdiShow && WindowState == WindowState.Minimized)
@@ -358,7 +362,6 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         positioned = true;
         ShowActivated = activate && IsEnabled;
         var wasShown = IsVisible;
-        postingActivation = postActivation;
         showingMdiWindow = deferMdiShow;
         try
         {
@@ -374,7 +377,6 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         finally
         {
             showingMdiWindow = false;
-            postingActivation = false;
         }
         // A saved maximized state acquires its client size as the platform shows it (#7725 rw2).
         if (deferMdiShow)
@@ -387,9 +389,9 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         if (activate && ReferenceEquals(windowContext.Program?.ActiveForm, windowContext.FormInstance))
             ActiveControl?.Focus();
         // Own a new window's activation before the next statement, even when the platform callback waits (#4744,
-        // Sub Main). Activated posts the events (#994), except Me.Show inside Load's measured exception (#2436).
+        // Sub Main). Activated posts the events (#994).
         if (activate && (windowContext.Loading || !wasShown) && IsEnabled && heldBy is null)
-            windowContext.Program?.Activated(windowContext, posted: postActivation);
+            windowContext.Program?.Activated(windowContext);
         MessageBoxFormHold.RefreshNative(this);
     }
 
@@ -416,6 +418,12 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         // The program chooses the previously active form (#994), not necessarily this modal form's owner (#4618).
         ClearLeavingOwnership();
         Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        windowContext.WindowClosed();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

@@ -58,6 +58,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
     private readonly IStatusBarService? statusBar;
     private readonly CodeTrust? trust;
     private readonly RunnerQuestion? runnerQuestion;
+    private static readonly TimeSpan RunNoticeDuration = TimeSpan.FromSeconds(10);
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ProjectDefinition, object> defaultNotices = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ProjectDefinition, object> profileRunnerNotices = new();
 
@@ -103,6 +104,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     /// <inheritdoc />
     public ErrorLocation? FailureLocation => reportedFailure?.Failure.Location;
+
+    private IReadOnlyList<DeferredProcedure> deferredUntilFirstCall = [];
+    IReadOnlyList<DeferredProcedure> IProjectRunnerService.DeferredUntilFirstCall => runHandle is null ? [] : deferredUntilFirstCall;
 
     private (ProjectDefinition Project, RunFailure Failure)? reportedFailure;
     (ProjectDefinition Project, RunFailure Failure)? IProjectRunnerService.ReportedFailure => reportedFailure;
@@ -374,7 +378,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
         }
         // Code from outside this computer runs only once the developer says so, asked before anything is claimed or
         // built (#1121). The start resumes from here on a Yes.
-        if (AskFirst(projectDefinition, () => RunProject(projectDefinition, stepInto, fullCompile)))
+        // The one engine registered today is the interpreter, which runs what HexIDE loaded and never reads the project's file. An
+        // engine that does read it mustn't pass hexIdeRuns: the question has to name what the file's kept lines name too (#7964).
+        if (AskFirst(projectDefinition, () => RunProject(projectDefinition, stepInto, fullCompile), hexIdeRuns: true))
             return;
         externalDebugger?.ClearSessionResult();
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
@@ -438,6 +444,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
                 return;
             }
 
+            deferredUntilFirstCall = start.DeferredUntilFirstCall;
             var run = start.Run!;
             RunHandle = new ActionDisposable(run.End);
             failure = await run.RunToEndAsync();
@@ -457,21 +464,6 @@ public partial class ProjectRunnerService : IProjectRunnerService
             Report(RunFailed, failure, project);
     }
 
-    /// <inheritdoc />
-    public async Task<bool> MayStartExternalSessionAsync(string launchFile)
-    {
-        if (trust is null)
-            return true;
-        var files = new List<UntrustedFile>();
-        if (trust.Unapproved(launchFile) is { } launch)
-            files.Add(launch);
-        foreach (var project in projectManager.LoadedProjects)
-            foreach (var file in trust.Unapproved(project))
-                if (!files.Any(listed => HexIDE.IO.HostFilePath.Comparer.Equals(listed.Path, file.Path)))
-                    files.Add(file);
-        return files.Count == 0 || await trust.AskAsync(System.IO.Path.GetFileName(launchFile), files);
-    }
-
     /// <summary>The files HexIDE is asking whether to run, while it asks; null otherwise. For automation to report.</summary>
     public IReadOnlyList<UntrustedFile>? AskingToRun => trust?.Asking;
 
@@ -480,9 +472,9 @@ public partial class ProjectRunnerService : IProjectRunnerService
     /// came from outside this computer and hasn't been allowed. <paramref name="start"/> runs again on a Yes. A No, or a
     /// start while the question is already up, starts nothing, and leaves no idle Run To Cursor armed.
     /// </summary>
-    private bool AskFirst(ProjectDefinition project, Action start)
+    private bool AskFirst(ProjectDefinition project, Action start, bool hexIdeRuns = false)
     {
-        if (trust?.Unapproved(project) is not { Count: > 0 } files)
+        if (trust?.Unapproved(project, hexIdeRuns) is not { Count: > 0 } files)
             return false;
         if (trust.Asking is null)
             Ask().ListenErrors();
@@ -514,7 +506,10 @@ public partial class ProjectRunnerService : IProjectRunnerService
     {
         if (archives?.IsActive == true) return;
         if (projectManager.StartupProject is not { } startupProject) return;
-        if (AsksForRunner(startupProject)) return;
+        var engineRuns = runEngine.Runs(startupProject);
+        // One set of answers for this F5: whether to ask, and which launch is the default, both go by it.
+        var claims = debugLaunches?.AskOnce(startupProject);
+        if (AsksForRunner(startupProject, engineRuns, claims)) return;
         if (runChoices?.GetMakeAndStart(startupProject) is { } choice)
         {
             var wasBuilding = toolchainBuilder?.IsBuilding == true;
@@ -526,7 +521,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
                 StartChosenToolchainAsync(toolchain, startupProject).ListenErrors();
             return;
         }
-        if (LaunchChosenFor(startupProject, out var unavailableProfileRunner) is { } launch)
+        if (LaunchChosenFor(startupProject, engineRuns, claims, out var unavailableProfileRunner, out _) is { } launch)
             StartContributedLaunch(launch, startupProject, noticeDefault: true, unavailableProfileRunner);
         else
         {
@@ -556,7 +551,8 @@ public partial class ProjectRunnerService : IProjectRunnerService
     /// <inheritdoc />
     public (ContributedDebugLaunch? Launch, string? UnavailableKey) GetDefaultRunner(ProjectDefinition project)
     {
-        var launch = LaunchChosenFor(project, out var unavailableProfileRunner, out var unavailableChoice);
+        var launch = LaunchChosenFor(project, runEngine.Runs(project), debugLaunches?.AskOnce(project),
+            out var unavailableProfileRunner, out var unavailableChoice);
         if (launch is not null) NoticeDefault(project, launch);
         return (launch, unavailableProfileRunner ?? unavailableChoice);
     }
@@ -585,12 +581,15 @@ public partial class ProjectRunnerService : IProjectRunnerService
     // The first F5 in a project two runners can run asks which to use, and keeps the answer as Run > F5 Runs does
     // (#5917, #6238). Cancel keeps nothing, so the next F5 asks again. The start that follows is F5's with a
     // stored choice, so the project, the launch's answer and the code's trust are checked again then.
-    private bool AsksForRunner(ProjectDefinition project)
+    private bool AsksForRunner(ProjectDefinition project, bool engineRuns, Predicate<ContributedDebugLaunch>? claims)
     {
-        if (runnerQuestion is null || debugLaunches is null || runChoices is null) return false;
+        if (runnerQuestion is null || debugLaunches is null || claims is null || runChoices is null) return false;
         if (runnerQuestion.IsAsking) return true;
-        var engineRuns = runEngine.Runs(project);
-        if (debugLaunches.RunnersToAsk(project, runChoices, engineRuns, out var unavailableProfileRunner) is not { } launches) return false;
+        // Before any launch is asked: a project with a stored choice asks nothing here.
+        if (runChoices.HasChoice(project)) return false;
+        var offered = debugLaunches.Launches.Where(launch => claims(launch)).ToArray();
+        if (debugLaunches.RunnersToAsk(project, runChoices, engineRuns, out var unavailableProfileRunner, offered) is not { } launches)
+            return false;
         Ask().ListenErrors();
         return true;
 
@@ -607,7 +606,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
     private void NoticeProfileRunnerUnavailable(ProjectDefinition project, string? key)
     {
         if (TakeProfileRunnerNotice(project, key) is { } message)
-            statusBar?.SetTemporaryMessage(message, TimeSpan.FromSeconds(10));
+            statusBar?.SetTemporaryMessage(message, RunNoticeDuration);
     }
 
     private string? TakeProfileRunnerNotice(ProjectDefinition project, string? key) =>
@@ -685,15 +684,13 @@ public partial class ProjectRunnerService : IProjectRunnerService
     // The effective F5 launch, from the user's choice or the project's add-in default. A choice whose launch is gone,
     // or no longer runs this project, falls back to the interpreter and says so; it stays chosen, for when the add-in
     // is back. The launch is asked now, whatever F5's state kept of its last answer.
-    private ContributedDebugLaunch? LaunchChosenFor(ProjectDefinition project, out string? unavailableProfileRunner)
-        => LaunchChosenFor(project, out unavailableProfileRunner, out _);
-
-    private ContributedDebugLaunch? LaunchChosenFor(ProjectDefinition project, out string? unavailableProfileRunner, out string? unavailableChoice)
+    private ContributedDebugLaunch? LaunchChosenFor(ProjectDefinition project, bool engineRuns,
+        Predicate<ContributedDebugLaunch>? claims, out string? unavailableProfileRunner, out string? unavailableChoice)
     {
         unavailableProfileRunner = null;
         unavailableChoice = null;
-        if (chosenLaunch is null) return null;
-        if (chosenLaunch.Ask(project, out var key, out unavailableProfileRunner) is { } launch)
+        if (chosenLaunch is null || claims is null) return null;
+        if (chosenLaunch.Ask(project, engineRuns, claims, out var key, out unavailableProfileRunner) is { } launch)
             return launch;
         if (key is not null)
         {
@@ -840,15 +837,26 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     private void NoticeDefault(ProjectDefinition project, ContributedDebugLaunch launch, string? unavailableProfileRunner = null)
     {
-        if (runChoices?.HasChoice(project) != false || !defaultNotices.TryAdd(project, new object()))
+        if (statusBar is null) return;
+        if (runChoices?.HasChoice(project) != false || defaultNotices.TryGetValue(project, out _))
         {
             NoticeProfileRunnerUnavailable(project, unavailableProfileRunner);
             return;
         }
-        var message = string.Format(localization.GetString("Str.Debug.RunWith.Default"), launch.Title);
+
         if (TakeProfileRunnerNotice(project, unavailableProfileRunner) is { } profileNotice)
-            message += " " + profileNotice;
-        statusBar?.SetTemporaryMessage(message, TimeSpan.FromSeconds(10));
+            statusBar.SetTemporaryMessage(profileNotice, RunNoticeDuration, () =>
+                ReferenceEquals(projectManager.StartupProject, project) &&
+                projectManager.LoadedProjects.Contains(project) && !runChoices.HasChoice(project) &&
+                // Its add-in can have taken it out meanwhile, and F5 runs something else then.
+                ReferenceEquals(debugLaunches?.Find(launch.Key), launch)
+                    ? TakeDefaultNotice() : null);
+        else if (TakeDefaultNotice() is { } message)
+            statusBar.SetTemporaryMessage(message, RunNoticeDuration);
+
+        string? TakeDefaultNotice() => defaultNotices.TryAdd(project, new object())
+            ? string.Format(localization.GetString("Str.Debug.RunWith.Default"), launch.Title)
+            : null;
     }
 
     // A launch's kept answer avoids calling add-in code at every edit; a start asks again.

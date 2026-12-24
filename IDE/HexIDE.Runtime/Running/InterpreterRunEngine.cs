@@ -107,7 +107,19 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
         try
         {
             preview = FormComponentClass.Instance.InstantiateWindow(root, VBLoader.HasMenuBar(form));
-            preview.Content = VBLoader.SpawnComponents(form, preview.Context.ExecutionContext,
+            var shownPreview = preview;
+            var refusals = new System.Collections.Generic.HashSet<NotImplementedException>();
+            preview.Context.PreviewDrawingRefusal = refusal =>
+            {
+                if (!refusals.Add(refusal))
+                    return;
+                // A single paint can find several pictures. Let each dialog close before showing the next.
+                var events = shownPreview.Context.Events;
+                using var posted = events.Posting();
+                events.Raise(nameof(IProgramHost.PreviewDrawingRefused), () => shownPreview.IsVisible
+                    ? programHost.PreviewDrawingRefused(refusal.Message) : Task.CompletedTask);
+            };
+            preview.Content = VBLoader.SpawnComponentsForPreview(form, preview.Context.ExecutionContext,
                 preview.Context.RootEnv, new StandaloneStandardLib(preview, UntitledBoxTitle(form)));
             if (services.Dialogs.Owner is Window owner)
                 preview.Show(owner);
@@ -126,7 +138,11 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
         }
         var shown = preview;
         previews.Add(shown);
-        shown.Closed += (_, _) => previews.Remove(shown);
+        shown.Closed += (_, _) =>
+        {
+            shown.Context.Events.Close();
+            previews.Remove(shown);
+        };
         return null;
     }
 
@@ -247,7 +263,8 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
             return RunStart.Failed(FailureOf(DescribeFailedStart(e, form.Name), e));
         }
 
-        return RunStart.Started(new Run(ToEnd, () => watch.Stop(context.Program)));
+        return RunStart.Started(new Run(ToEnd, () => watch.Stop(context.Program)),
+            context.Program?.Interpreter.DeferredProcedures ?? []);
 
         async Task<RunFailure?> ToEnd()
         {
@@ -315,7 +332,7 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
             return RunStart.Failed(FailureOf(DescribeFailedStart(e, child?.Name), e));
         }
 
-        return RunStart.Started(new Run(ToEnd, () => watch.Stop(program)));
+        return RunStart.Started(new Run(ToEnd, () => watch.Stop(program)), program.Interpreter.DeferredProcedures);
 
         async Task<RunFailure?> ToEnd()
         {

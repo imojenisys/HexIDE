@@ -17,14 +17,6 @@ public interface IProjectRunnerService : INotifyPropertyChanged
     void RunProject(ProjectDefinition projectDefinition, bool stepInto = false, bool fullCompile = false);
 
     /// <summary>
-    /// Whether an external debug session may start from <paramref name="launchFile"/>. Asks first, in one question, when
-    /// the launch file or any loaded project's code came from outside this computer and hasn't been allowed, as F5 and an
-    /// add-in's launch ask about a project's code (#1121). A launch file names the program it starts, and that program is
-    /// usually a backend running the loaded project's code, so both are asked about (#6987).
-    /// </summary>
-    Task<bool> MayStartExternalSessionAsync(string launchFile);
-
-    /// <summary>
     /// The files HexIDE is asking whether to run, while the question is up (#1121). A start that asked starts nothing
     /// until it is answered Yes, and then starts by itself.
     /// </summary>
@@ -143,6 +135,12 @@ public interface IProjectRunnerService : INotifyPropertyChanged
 
     // The runner has already released the project when it reports a failed start or an ended run.
     internal (ProjectDefinition Project, RunFailure Failure)? ReportedFailure => null;
+
+    /// <summary>
+    /// The procedures the program now running was started without, since they don't compile (#7297). Each raises its error
+    /// when it's first called. Empty when nothing runs in the IDE. For automation: the IDE itself says nothing, as VB6 doesn't.
+    /// </summary>
+    internal IReadOnlyList<DeferredProcedure> DeferredUntilFirstCall => [];
 
     /// <summary>The project currently running, or null when nothing is.</summary>
     ProjectDefinition? RunningProject { get; }

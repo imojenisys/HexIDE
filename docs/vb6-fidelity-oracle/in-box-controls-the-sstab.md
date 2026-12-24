@@ -1872,3 +1872,79 @@ payload length of 0: an empty picture. A form's or a PictureBox's picture record
 - **A form reopened from a file that has `TabPicture` lines for unshown tabs:** whether the save keeps them.
 - **A Tabs value other than 3,** and an SSTab drawn by dragging rather than by a double-click.
 - **What `Tab(n).Control(i).Enabled` holds** for a disabled control.
+
+## A tab's picture saved in the form's `.frx` (2026-12-22, #7566, IDE and `/make`, native and p-code, SP6)
+
+**The question.** Pictures assigned to `TabPicture(n)` at run time are measured above, and so are the empty records VB6
+saves. What does a tab whose picture is **saved** show, at run time and in the designer? And does the record come back
+unchanged?
+
+**The probe.** VB6.EXE 6.00.9782 (SP6) in the Win10 oracle guest, at 96 dpi, culture en-GB. SSTab1 has three tabs. Its `TabPicture(1)` cites a 16 × 16 bitmap and its `TabPicture(2)` a 24 × 24
+one, each 24-bit, magenta with a one-pixel blue edge and one green pixel at its top left. SSTab2 is the same with no
+picture lines, and the program assigned it the same two bitmaps with `LoadPicture`. Each strip was copied with
+`PrintWindow` and read pixel by pixel, with the focus on a CommandButton so that no focus rectangle was drawn.
+
+**The record** is the shape VB6 writes for an empty one, with the bitmap after it: a Long of the length that follows,
+CLSID_StdPicture (16 bytes), `lt` 0 0, a Long of the file's size, then the `.bmp` file's bytes. The probe wrote it by hand.
+
+| What | `Handle` | `Type` | `Width` × `Height` |
+|---|---|---|---|
+| SSTab1's `TabPicture(0)`, no line | 0 | 0 | 0 × 0 |
+| SSTab1's `TabPicture(1)`, saved | not 0 | 1 | 423 × 423 |
+| SSTab1's `TabPicture(2)`, saved | not 0 | 1 | 635 × 635 |
+
+- **A saved picture draws exactly as an assigned one.** The two strips' 300 × 30 pixels gave the same checksum, with tab 0
+  showing and with tab 1 showing, in both builds.
+- **The 24 × 24 picture is cropped to the strip,** as an assigned one is: 18 of its rows show at `TabHeight = 520`, from the
+  middle, with neither its top nor its bottom edge.
+- **`Set TabPicture(1) = Nothing`** cleared the saved one, and the 24 × 24 one stayed.
+- **The designer draws the same strip.** In the IDE, each colour had the same count and the same rectangle as at run time:
+  592 magenta pixels at x 130 to 246, 95 blue at 129 to 247, 1 green at 129, and y 2 to 19.
+- **The record round-trips.** Ctrl+S from the designer wrote `Form1.frx` back byte for byte, all 2660 bytes, with the same
+  two `TabPicture` lines.
+
+**Not measured:** a saved icon, metafile or GIF; `Style = 1`; a picture chosen in the Properties window, though the save
+above shows that VB6 writes the same record it read.
+
+## Five OCX controls on an SSTab's pages (2026-12-22, #7529, `/make`, native and p-code, and IDE, SP6)
+
+**The question.** The sections above moved VB6's own controls between tabs. Do an UpDown, a FlatScrollBar, a DTPicker,
+an Animation and a ListView move with their page too?
+
+**The probe.** Three SSTabs of two tabs, each tab holding one of each and a TextBox, run on the Win10 guest's console on
+2026-12-22 (hexide-docs), as native code, as p-code and in the VB6 IDE. SSTab1 was saved on tab 0 and SSTab2 on tab 1.
+SSTab3 had no `Tab(n).Control(i)` lines at all. The program read every control's `Left`, `Visible`, `Enabled` and
+`TabStop` and its window's place in `Form_Load` and after Show, then set `Tab` to 1, 0, 1 and 0.
+
+**All five move exactly as the TextBox does:**
+
+| SSTab1 and SSTab2, a control on | `Left` | `Visible`, `Enabled` | Its window |
+|---|---|---|---|
+| the tab showing | its place, such as 330 | True, True | in view |
+| the other tab | 75000 less, such as -74670 | True, True | out of view, and still visible to Windows |
+
+- **`Visible` stays True on a hidden page.** Only the place changes.
+- **`TabStop` differs.** The TextBox's goes False on a hidden page, as measured above. An UpDown's, a DTPicker's, an
+  Animation's and a ListView's **stays True**. A FlatScrollBar has no `TabStop`: reading it is 438.
+- **In `Form_Load` every control's `Visible` is False,** and the places are already the page's.
+
+**SSTab3, with no `Control` lines:** its first page's controls moved with `Tab`, and the second page's never came into
+view.
+
+**The same form with no `ControlEnabled` or `Control(i).Enabled` lines** is where native code and p-code part from the
+IDE. The TextBox's `Left`, and the other five were with it in every row:
+
+| | SSTab1, page 0 | page 1 | SSTab2, page 0 | page 1 |
+|---|---|---|---|---|
+| saved showing | tab 0 | | | tab 1 |
+| EXE, shown | 1650 | -73350 | -73350 | **-73350** |
+| EXE, `Tab = 1` | -73350 | **-73350** | -73350 | **-73350** |
+| EXE, `Tab = 0` | 1650 | -73350 | **-73350** | **1650** |
+| IDE, shown | 1650 | -148350 | -148350 | 1650 |
+| IDE, `Tab = 1` | -73350 | **-73350** | -148350 | 1650 |
+| IDE, `Tab = 0` | 1650 | -73350 | **-73350** | -73350 |
+
+So without those lines a page can stay out of view on its own tab, in both. VB6 always writes them.
+
+**In the IDE, a TextBox on the page that wasn't showing at load** kept `TabStop` False once its page came into view. The
+EXE's went back to True.

@@ -135,6 +135,15 @@ Invalid configuration and launch failures SHALL be reported to the caller.
 - **WHEN** the configured executable does not exist
 - **THEN** startup reports the failure without returning a live adapter owner
 
+### Requirement: An adapter that is a batch file SHALL be started safely
+An adapter that is a `.cmd` or `.bat` SHALL receive each argument as it was written, or SHALL NOT be started, with a reason that
+names the adapter and not the argument. On Windows it SHALL be started with `NoDefaultCurrentDirectoryInExePath` set, unless its
+environment removes it. An adapter that is a program SHALL NOT be given that variable, since the program it debugs would inherit it.
+
+#### Scenario: An argument with an ampersand
+- **WHEN** a `.cmd` adapter's argument is a path holding `R&D`
+- **THEN** it receives the whole path as one argument
+
 ### Requirement: Bounded adapter diagnostics
 
 The process owner SHALL continuously drain standard error independently of protocol output. It SHALL retain
@@ -321,18 +330,68 @@ directory; command arguments and adapter launch fields SHALL pass unchanged with
 - **THEN** the IDE owns one external session and prevents concurrent interpreter runs
 - **AND** F5, Break, End and stepping route to that session according to its state
 
+### Requirement: A launch file SHALL start only a command the person has agreed to
+Before a launch file starts its adapter, the IDE SHALL ask the person, unless they have agreed to exactly that command for
+that launch file. The command is the resolved executable, the arguments in order, the working directory, and the name and
+value of each environment variable the file sets or removes, with where the executable and the working directory lead once
+links are followed. The question SHALL show all of it with nothing cut, and SHALL write a character that would start a
+line, reorder the text or not show as its code. Each of its lists SHALL say how many it holds, since a long one scrolls. No
+theme or look SHALL change how it is drawn. It SHALL be a security prompt that no automation tool can answer, with
+declining as its default. The IDE SHALL start the configuration it asked about, never the file read again.
+
+An add-in's launch SHALL NOT be asked about here: the person's consent to the add-in covers what its launches start.
+
+#### Scenario: A command that is new or has changed
+- **WHEN** the person picks a launch file whose command they haven't agreed to, or that differs in any part from the one
+  they last agreed to for that file
+- **THEN** the IDE asks, and says which of the two it is
+- **AND** the adapter starts only on a Yes, and a No leaves no session behind
+
+#### Scenario: A command agreed to before
+- **WHEN** the person picks a launch file whose command is the one they last agreed to for it
+- **THEN** the adapter starts without that question, in a later session too
+
+#### Scenario: Code from outside this computer as well
+- **WHEN** the launch file, or a loaded project's code, came from outside this computer and hasn't been allowed
+- **AND** the command isn't agreed to either
+- **THEN** one question covers both, and one Yes answers both
+
+#### Scenario: A path that leads to another computer
+- **WHEN** the executable or the working directory names another computer, or a link on the way does
+- **THEN** the question says so
+- **AND** nothing contacts that computer before the person has answered
+
+#### Scenario: What is kept, and what is told
+- **WHEN** the person agrees
+- **THEN** the agreement is kept in the user's profile, with a hash in place of the command, and never beside the launch file
+  or the project
+- **AND** neither a log nor an automation reply gives an environment variable's value or an argument
+- **AND** a reply that says the question is open puts each name the launch file wrote on one line, cut short, and names at most
+  ten variables
+
 ### Requirement: A launch an add-in contributes SHALL run only when the user asks for it
 An add-in MAY contribute a debug launch: a title, which projects it runs, and what makes the launch
 configuration for a run. The IDE SHALL ask it for a configuration only when a run of it starts, never when a
 project opens, under the session's cancellation, and SHALL check the configuration as a launch file is
 checked, with its executable and working directory fully qualified. The session SHALL be given the saved
-gutter marks of the project, as a launch file's is.
+gutter marks of the project, as a launch file's is. When the launch is taken out, as it is when its add-in is
+disabled or loses its consent, a session it started SHALL end as End ends it, even while it is still starting,
+and the user SHALL be told why.
+The person's consent to the add-in covers the command it makes, so the IDE SHALL NOT ask about that command.
 
 #### Scenario: The user chooses the launch for F5
 - **WHEN** the user chooses the launch under F5 Runs, and presses F5
 - **THEN** the add-in is asked for the configuration then, and an external session starts with the project's
   saved gutter marks
 - **AND** the choice is there the next time the project opens
+
+#### Scenario: The add-in is turned off while its session is starting
+- **WHEN** an add-in is disabled after its launch started an adapter that hasn't answered `initialize`
+- **THEN** the session ends, no adapter process is left running, and Immediate names the add-in
+
+#### Scenario: The add-in is turned off during someone else's session
+- **WHEN** an add-in is disabled while a session from a launch file, or from another add-in's launch, is running
+- **THEN** that session goes on
 
 ### Requirement: F5 launch choice and profile default
 F5 SHALL honor an explicit choice first, including the interpreter. Otherwise it SHALL use the profile's
@@ -356,24 +415,49 @@ report the unavailable runner once per project in a session when F5 starts a run
 - **WHEN** its profile names a launch that is missing or does not claim it and the user presses F5
 - **THEN** the interpreter runs and the status bar names the unavailable profile runner once per project in the session
 
+#### Scenario: A stored choice names one add-in's launch
+- **GIVEN** two add-ins whose id and launch title, joined by a slash, read alike
+- **WHEN** the user chooses one's launch under F5 Runs and presses F5, in that session or a later one
+- **THEN** that launch starts, and never the other add-in's
+- **AND** a choice an earlier version kept as one text that could name either counts as no choice
+- **AND** a choice made since in an earlier version, which leaves this version's launch in the record, stands over that launch
+
 ### Requirement: Usual F5 default launch
-The usual default SHALL be the interpreter for projects it runs or, for a project whose type came from an add-in,
-that same add-in's first registered launch when it runs the project.
+F5 SHALL default to the IDE's run engine when it can run the project and no usual add-in default applies.
+For a project whose type came from an add-in, the usual default SHALL be that add-in's first registered launch
+that claims the project if the project type does not offer IDE runs or the run engine declines it (#4111, #7702).
+The add-in SHALL be matched by its whole id. One F5 SHALL ask each launch at most once whether it runs the project before
+it either starts one or shows the runner prompt.
 
 #### Scenario: An add-in project has its own launch
-- **GIVEN** the startup project's type came from an add-in and it has no stored F5 choice
-- **WHEN** that add-in's first registered launch is the only one that runs the project and the user presses F5
-- **THEN** F5 runs the first launch that add-in registered, and F5 Runs checks it
+- **GIVEN** the startup project's type came from an add-in, the IDE's run engine declines it, and neither a stored F5 choice
+  nor an applicable profile runner exists
+- **WHEN** the user presses F5 and the only launch that claims the project comes from that add-in
+- **THEN** F5 starts that launch and F5 Runs checks it
 - **AND** the status bar names it and points to F5 Runs once per project in the session
 
 ### Requirement: Default F5 launch notice
 When F5 starts a default launch, the status bar SHALL name it and direct the user to Run > F5 Runs once per project
-in a session. A start that asks which runner to use SHALL show no default launch notice.
+in a session. A start that asks which runner to use SHALL show no default launch notice. If both notices are due,
+the status bar SHALL show the unavailable profile runner first for 10 seconds and then the default launch for 10
+seconds. If only one notice is due, it SHALL appear immediately for 10 seconds. Both notices SHALL survive ordinary
+adapter startup updates.
 
 #### Scenario: F5 uses a default launch
 - **WHEN** F5 uses the default launch
 - **THEN** the status bar names the default launch and directs the user to Run > F5 Runs once per project in a session
-- **AND** the notice stays visible through ordinary adapter startup updates and includes the unavailable profile runner if one is reported for that start
+
+#### Scenario: The profile runner is unavailable and F5 uses a default launch
+- **GIVEN** both notices are due for the project
+- **WHEN** F5 starts the default launch
+- **THEN** the status bar shows the unavailable profile runner for 10 seconds, followed by the default launch for 10 seconds
+
+#### Scenario: A pending default launch notice is interrupted
+- **GIVEN** the status bar is showing the unavailable profile runner and a default launch notice is pending
+- **WHEN** a newer message replaces the first notice, the project closes, or the default notice comes due for
+  a project that is no longer the startup project or now has a stored F5 choice, or names a launch its add-in has
+  since withdrawn
+- **THEN** the status bar skips the pending default launch notice and keeps it due for the next eligible F5
 
 ### Requirement: First F5 runner prompt
 When two or more runners can run the project and no stored choice or applicable profile runner exists, the first
