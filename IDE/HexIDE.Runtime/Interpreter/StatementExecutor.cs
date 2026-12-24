@@ -5588,24 +5588,30 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // class-only). Precomputed so the unadvise can run before the release.
             Vb6Value evtMe = default;
             VbObject? evtListener = null;
+            IModuleExecutionRoot? evtRoot = null;
             if (currentModule.PrePass.WithEventsNames.Contains(id)
                 && interpreter.ExecutionContext.TryGetVariable(currentEnv, "Me", out evtMe)
                 && evtMe.Value is VbObject lst
                 && currentEnv.TryGetVariableLocation(id, out var curLoc)
                 && lst.InstanceEnv.TryGetVariableLocation(id, out var fieldLoc)
                 && curLoc == fieldLoc)
-                evtListener = lst;
-            // A control held in a form's WithEvents variable hears its events too (#1556), but a control array element can't
-            // be held (459, measured), and a class module's variable holding one is not implemented.
-            IModuleExecutionRoot? evtRoot = null;
-            if (evtListener != null && value.Value is Control heldControl)
             {
-                if (heldControl is VBTabStrip)
-                    throw TabStripMembers.Refused("WithEvents");
-                if (VBProps.GetIndex(heldControl) is not null)
-                    throw new VBRunTimeException(context, VBStandardError.ThisComponentDoesntSupportTheSetOfEvents);
-                evtRoot = FormRoot.Execution(evtListener.FormWindow)
-                    ?? throw new NotImplementedException($"A class's WithEvents {id} holding a control is not implemented (#1556)");
+                evtListener = lst;
+                // A control held in a form's or class's WithEvents variable hears its events (#1556, #8338), but a control
+                // array element can't be held (459, measured).
+                if (value.Value is Control heldControl)
+                {
+                    if (heldControl is VBTabStrip)
+                        throw TabStripMembers.Refused("WithEvents");
+                    if (VBProps.GetIndex(heldControl) is not null)
+                        throw new VBRunTimeException(context, VBStandardError.ThisComponentDoesntSupportTheSetOfEvents);
+                    // Check the declared control kind before disconnecting the old source (#8338).
+                    if (interpreter.ExecutionContext.State.ReceiverReadViewOf(fieldLoc) is { } view && ControlObjectType.IsControlClass(view))
+                        ModuleExecutionContext.CheckObjectStore(value, view, context);
+                    if (evtListener.ClassDef is not { Kind: InterpreterModuleKind.Class, HostedControl: false })
+                        evtRoot = FormRoot.Execution(evtListener.FormWindow)
+                            ?? throw new NotImplementedException($"WithEvents {id} holding a control in this module is not implemented");
+                }
             }
 
             // Refcount (Phase 4.2): AddRef the new referent BEFORE releasing the slot's old one — this ordering
@@ -5636,7 +5642,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // Advise the new source (RaiseEvent on it now reaches this listener).
             if (evtListener != null && value.Value is VbObject newSrc)
                 newSrc.AddSink(new EventSink(evtMe, id));
-            if (evtListener != null && evtRoot != null && value.Value is Control newControl)
+            if (evtListener != null && value.Value is Control newControl)
                 ControlEvents.Advise(newControl, evtListener, evtRoot, id);
             await interpreter.ReleaseRef(oldVal);
             return ControlFlow.Nothing;

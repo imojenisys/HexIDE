@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using HexIDE.Runtime.Interpreter;
@@ -20,8 +19,8 @@ namespace HexIDE.Runtime.BuiltinControls;
 /// </summary>
 internal static class ControlEvents
 {
-    /// <summary>A <c>WithEvents</c> variable holding the control: the form instance it belongs to, and that form's root.</summary>
-    private sealed record Sink(VbObject Listener, IModuleExecutionRoot Root, string VarName);
+    /// <summary>A <c>WithEvents</c> variable holding the control. A listening form supplies its own root.</summary>
+    private sealed record Sink(VbObject Listener, IModuleExecutionRoot? Root, string VarName);
 
     private static readonly ConditionalWeakTable<Control, List<Sink>> sinks = new();
     private static readonly ConditionalWeakTable<Control, IModuleExecutionRoot> declaringRoots = new();
@@ -39,8 +38,8 @@ internal static class ControlEvents
     /// <summary>One handler an event reaches: the root that runs it, its name, and whether it is the control's own.</summary>
     internal readonly record struct Handler(IModuleExecutionRoot Root, string Name, bool Own);
 
-    /// <summary><c>Set b = control</c>, where <c>b</c> is a <c>WithEvents</c> variable of the form <paramref name="listener"/>.</summary>
-    internal static void Advise(Control control, VbObject listener, IModuleExecutionRoot root, string varName) =>
+    /// <summary><c>Set b = control</c>, where <c>b</c> is a <c>WithEvents</c> variable of <paramref name="listener"/>.</summary>
+    internal static void Advise(Control control, VbObject listener, IModuleExecutionRoot? root, string varName) =>
         sinks.GetOrCreateValue(control).Insert(0, new Sink(listener, root, varName));
 
     /// <summary>The variable lets go of the control: it is set to something else, or to Nothing.</summary>
@@ -62,8 +61,25 @@ internal static class ControlEvents
         if (own is not null && !VBProps.GetAddedAtRunTime(control) && VBProps.GetName(control) is { } name)
             handlers.Add(new Handler(own, $"{name}_{eventName}", true));
         if (sinks.TryGetValue(control, out var list))
-            handlers.AddRange(list.Where(sink => !sink.Listener.Terminated)
-                .Select(sink => new Handler(sink.Root, $"{sink.VarName}_{eventName}", false)));
+        {
+            var context = own switch
+            {
+                VBWindowContext window => window,
+                IFormView form => form.Context,
+                VBUserControl host => host.Context,
+                _ => null,
+            };
+            foreach (var sink in list)
+            {
+                if (sink.Listener.Terminated)
+                    continue;
+                var root = sink.Root;
+                if (root is null && context is not null)
+                    root = new ControlEventListenerRoot(context, sink.Listener);
+                if (root is not null)
+                    handlers.Add(new Handler(root, $"{sink.VarName}_{eventName}", false));
+            }
+        }
         return handlers;
     }
 }

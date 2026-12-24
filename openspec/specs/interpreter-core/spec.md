@@ -6038,3 +6038,29 @@ list. The menu SHALL show a separator before the list if its own items include a
 - **WHEN** a saved MDI form has a nested or a second WindowList menu
 - **THEN** the runtime SHALL refuse before Initialize and name the unsupported configuration and #5313
 - **AND** reading or assigning WindowList on an MDI menu SHALL still refuse at the statement
+
+### Requirement: A class can listen to a control through WithEvents
+
+The runtime SHALL connect a class's `WithEvents` variable to a supported control assigned with `Set`.
+The class handler SHALL run on the control's form's event queue with `Me` bound to the class instance.
+[VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/issues/8338).
+
+#### Scenario: A control raises an event with class listeners
+
+- **WHEN** a placed control raises an event with class listeners attached
+- **THEN** the control's own handler SHALL run first, followed by the listeners in reverse attachment order
+- **AND** each handler SHALL receive the preceding handler's updates to writable arguments
+- **AND** a control made with `Controls.Add` SHALL reach its listeners through the same path
+
+#### Scenario: The variable or its listener is released
+
+- **WHEN** a variable is set to Nothing or reassigned
+- **THEN** subsequent events SHALL omit the old connection
+- **AND** a terminated class instance SHALL hear no events, including ones already queued
+- **AND** a live listener SHALL allow the control's form to unload
+
+#### Scenario: A control cannot be assigned to the variable
+
+- **WHEN** a control of the wrong kind is assigned to a typed control listener
+- **THEN** `Set` SHALL raise run-time error 13
+- **AND** assigning a control array element of the declared kind SHALL raise error 459

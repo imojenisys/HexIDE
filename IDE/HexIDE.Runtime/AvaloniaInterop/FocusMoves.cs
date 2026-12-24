@@ -260,7 +260,8 @@ internal static class FocusMoves
     internal static async Task<bool> Refuses(VBWindowContext form)
     {
         foreach (var (control, handler) in AskedIn(form))
-            if (ContextOf(handler.Root) is { } context && await context.ExecuteValidateAsync(handler.Name, Arguments(control, handler)))
+            if (ContextOf(handler.Root) is { } context && await context.ExecuteValidateAsync(handler.Name,
+                    Arguments(control, handler), (handler.Root as ControlEventListenerRoot)?.Listener))
             {
                 // As SetFocus's, the events of the focus going back come after the handler that called this (measured).
                 using var posting = form.Events.Posting();
@@ -304,7 +305,7 @@ internal static class FocusMoves
                 // Once the handler has gone, as the move follows it rather than running inside it.
                 if (returned)
                     Dispatcher.UIThread.Post(() => Answered(at, cancelled), DispatcherPriority.Send);
-            });
+            }, (handler.Root as ControlEventListenerRoot)?.Listener);
             returned = true;
             if (answer.Given)
                 Answered(at, answer.Cancel);
@@ -360,6 +361,7 @@ internal static class FocusMoves
     private static VBWindowContext? ContextOf(IModuleExecutionRoot root) => root switch
     {
         VBWindowContext context => context,
+        ControlEventListenerRoot listener => listener.Context,
         VBUserControl control => control.Context,
         IFormView form => form.Context,
         _ => throw new InvalidOperationException($"{root.GetType().Name} has no window context to run Validate in."),
