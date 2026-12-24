@@ -5589,7 +5589,7 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 
 #### Scenario: Refuse an unmeasured MDI configuration
 
-- **WHEN** the saved MDI form uses an unsupported top-level control shape or alignment, a project UserControl or modelled control with nonzero Align inside a PictureBox, a Toolbar holding a Label, Image, Line or Shape, a bottom Toolbar holding controls, a Toolbar array element holding controls, an empty Toolbar with a Style other than 0 or 1, a shared left or right edge, a right PictureBox with a saved Index or an aligned control on the left edge, a StatusBar sharing the top edge, a Toolbar sharing the bottom edge with a control outside its array, multiple StatusBars on the bottom, tied saved positions on a shared edge, or a bar hidden at load
+- **WHEN** the saved MDI form uses an unsupported top-level control shape or alignment, a project UserControl or modelled control with nonzero Align inside a PictureBox, a Toolbar holding a Label, Image, Line or Shape, a bottom Toolbar holding controls, a Toolbar array element holding controls, an empty Toolbar with a Style other than 0 or 1, shared side edges or a right PictureBox beside a left-aligned control outside the measured two-box layouts, a right PictureBox with a saved Index, a StatusBar sharing the top edge, a Toolbar sharing the bottom edge with a control outside its array, multiple StatusBars on the bottom, tied saved positions on a shared edge outside the measured left-edge PictureBox pair, or a bar hidden at load
 - **THEN** the runtime SHALL refuse before Initialize and name the unsupported configuration and #5313
 
 #### Scenario: Refuse an unmeasured empty flat Toolbar on an MDI form
@@ -5657,6 +5657,17 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 - **AND** assigning side-box Width SHALL raise only that box's Resize, with a width of zero taking one pixel
 - **AND** changing the side-box visibility SHALL resize the workspace without raising Resize
 - **AND** hiding or showing the menu's only item SHALL raise the form's and side box's Resize at the next DoEvents
+- **AND** a Timer, CommonDialog or ImageList on a form with one right PictureBox SHALL leave its measured Resize sequence and layout unchanged
+
+#### Scenario: Apply the confirmed size of an MDI window state
+
+- **WHEN** a program assigns WindowState to maximize an MDI form with a supported side PictureBox or restore it from maximized, or shows a form saved maximized with one right PictureBox
+- **THEN** the form SHALL raise Resize once with the new client size, followed by the boxes whose dimensions changed
+- **AND** the events run during the statement if the new client size is already available, or after it returns if the platform reports the size later
+- **AND** if the platform never reports a different client size, the state change SHALL raise no Resize
+
+VB6 raises these Resize events during the statement. The delayed platform report changes their timing in HexIDE.
+VB6's behavior when maximizing at the same size is unmeasured. [#7725](https://github.com/hexide-io/HexIDE/issues/7725).
 
 #### Scenario: Resize before the first aligned PictureBoxes have raised Resize
 
@@ -5668,7 +5679,7 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 
 #### Scenario: Stack two MDI side PictureBoxes
 
-- **WHEN** the MDI form loads exactly two supported side PictureBoxes without a menu or horizontal boxes
+- **WHEN** the MDI form loads exactly two supported side PictureBoxes with no other controls or menu
 - **THEN** they SHALL follow their edges, ordering each edge by saved Left from outside in, with reverse saved file order breaking left-edge ties
 - **AND** a tied saved Left on the right edge SHALL refuse
 - **AND** Resize SHALL run from outside in and the left edge SHALL precede the right edge
@@ -5685,6 +5696,11 @@ This extends project ra's [intrinsic-control containment measurements](../../../
 - **AND** setting Visible to True on an already visible control SHALL leave the layout alone, by inference
 
 [VB6 SP6 re-show measurements](../../../docs/vb6-fidelity-oracle/an-mdi-form-with-a-menu-and-aligned-pictureboxes.md#toolbars-and-statusbars-on-every-edge-their-geometry-at-run-time-and-a-re-show-that-no-reading-fits-2026-12-17-5313-7210-7168-make-native-and-p-code-sp6).
+
+#### Scenario: Refuse Move on a lone left PictureBox
+
+- **WHEN** the program calls Move on a lone left-aligned PictureBox on an MDI form
+- **THEN** the runtime SHALL refuse with `MDIForm (PictureBox.Move)` and #5313 before changing its coordinates or size
 
 #### Scenario: Lay out aligned Toolbars and StatusBars
 

@@ -120,7 +120,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             if (heldBy is not null)
                 heldBy.ActivateForm();
-            else if (!showingMdiWindow && !MdiFormLayout.ReadsMinimized(this))
+            else if (!showingMdiWindow && !waitingForMdiShowSize && !MdiFormLayout.ReadsMinimized(this))
                 windowContext.Program?.Activated(windowContext);
         };
     }
@@ -129,6 +129,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     // While ShowForm shows an MDI form whose side boxes resize: its activation and first Resize are raised once it's shown.
     private bool showingMdiWindow;
+    private bool waitingForMdiShowSize;
 
     public IFormView? HeldBy
     {
@@ -183,6 +184,8 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
     private Size? dpiExtent;
     private Size? mdiReportedExtent;
     private double mdiReportScaling;
+    private (WindowState State, Size PreviousSize)? mdiStateResize;
+    private WindowState mdiStateBeforeMinimized;
 
     internal Size ClientExtent
     {
@@ -207,11 +210,60 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             if (WindowState == WindowState.Minimized)
                 return (default, WindowState.Minimized);
-            var size = ClientExtent;
             if (windowContext.MdiLayout?.HasSidePictureResize == true)
-                return (new Size(Math.Round(size.Width), Math.Round(size.Height)), WindowState);
+                return (MdiClientSize, WindowState);
+            var size = ClientExtent;
             return (new Size(Math.Round(size.Width * RenderScaling), Math.Round(size.Height * RenderScaling)), WindowState);
         }
+    }
+
+    private Size MdiClientSize
+    {
+        get
+        {
+            var size = ClientExtent;
+            return new Size(Math.Round(size.Width), Math.Round(size.Height));
+        }
+    }
+
+    internal void SetMdiWindowState(WindowState state)
+    {
+        var previous = WindowState;
+        var previousClientState = previous == WindowState.Minimized ? mdiStateBeforeMinimized : previous;
+        mdiStateResize = state == WindowState.Minimized || state == previousClientState ? null : (state, MdiClientSize);
+        WindowState = state;
+        if (WindowState == previous)
+            return;
+        UpdateLayout();
+        DispatchWindowResize();
+    }
+
+    private bool MdiStateSizeReady()
+    {
+        // #7725: state can arrive before geometry. A resize needs the new client size, even if events are pumped
+        // before the platform reports it. Minimizing and restoring the same client use the measured state-only Resize.
+        if (mdiStateResize is { } pending && WindowState == pending.State && MdiClientSize == pending.PreviousSize)
+            return false;
+        mdiStateResize = null;
+        return true;
+    }
+
+    private void DispatchWindowResize()
+    {
+        if (!MdiStateSizeReady())
+            return;
+        if (waitingForMdiShowSize)
+        {
+            waitingForMdiShowSize = false;
+            if (IsVisible)
+            {
+                windowContext.Shown();
+                if (ShowActivated && IsEnabled && heldBy is null)
+                    windowContext.Program?.Activated(windowContext);
+            }
+        }
+        else
+            windowContext.WindowResized(paintGrowth: true);
     }
 
     private bool windowResizePending;
@@ -228,7 +280,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
             windowResizePending = false;
             try
             {
-                windowContext.WindowResized(paintGrowth: true);
+                DispatchWindowResize();
             }
             catch (MDIFormRunRefusal refusal)
             {
@@ -281,6 +333,8 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         else if (change.Property == WindowStateProperty)
         {
             dpiExtent = null;
+            if (WindowState == WindowState.Minimized)
+                mdiStateBeforeMinimized = change.GetOldValue<WindowState>();
             if (WindowState == WindowState.Minimized && windowContext.MdiLayout?.HasSidePictureResize != true)
                 windowContext.WindowResized();
             else
@@ -351,9 +405,12 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
 
     private void ShowForm(Window? owner, bool activate = true)
     {
-        var deferMdiShow = !IsVisible && windowContext.MdiLayout?.HasSidePictureResize == true;
+        var mdiLayout = windowContext.MdiLayout;
+        var deferMdiShow = !IsVisible && mdiLayout?.HasSidePictureResize == true;
         if (deferMdiShow && WindowState == WindowState.Minimized)
             activate = false;
+        if (deferMdiShow && !positioned && WindowState == WindowState.Maximized && mdiLayout?.HasRightPictureBox == true)
+            mdiStateResize = (WindowState, MdiClientSize);
         if (!positioned && CenterOnShow)
         {
             AvaloniaInterop.FormPosition.Center(this);
@@ -383,14 +440,16 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         {
             UpdateLayout();
             mdiReportScaling = RenderScaling;
-            windowContext.Shown();
+            waitingForMdiShowSize = !MdiStateSizeReady();
+            if (!waitingForMdiShowSize)
+                windowContext.Shown();
         }
         // The last visible form hidden and re-shown keeps its VB focus, without another GotFocus (#3936).
         if (activate && ReferenceEquals(windowContext.Program?.ActiveForm, windowContext.FormInstance))
             ActiveControl?.Focus();
         // Own a new window's activation before the next statement, even when the platform callback waits (#4744,
         // Sub Main). Activated posts the events (#994).
-        if (activate && (windowContext.Loading || !wasShown) && IsEnabled && heldBy is null)
+        if (activate && !waitingForMdiShowSize && (windowContext.Loading || !wasShown) && IsEnabled && heldBy is null)
             windowContext.Program?.Activated(windowContext);
         MessageBoxFormHold.RefreshNative(this);
     }

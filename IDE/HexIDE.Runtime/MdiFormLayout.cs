@@ -208,9 +208,9 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
         {
             if (sidePictures != 2 || pictures.Count != 2 || SidePictureCount(definition) != 2
                 || definition.Components.Count != 3)
-                throw MDIFormRunRefusal.For("MDIForm (layout with two side PictureBoxes)");
+                throw MDIFormRunRefusal.For("MDIForm (PictureBox.Align)");
             if ((VBLoader.RawNumber(root, "WindowState") ?? 0) != 0)
-                throw MDIFormRunRefusal.For("MDIForm (saved WindowState with two side PictureBoxes)");
+                throw MDIFormRunRefusal.For("MDIForm (WindowState)");
         }
         else if (hasRightPicture)
         {
@@ -445,6 +445,8 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
         if (!HasSidePictureResize || !form && edge == VBAlign.vbNone)
             return false;
         var legacyLeft = sidePictures == 1 && !HasRightPictureBox;
+        if (legacyLeft && control is VBPictureBox && Side(edge) && member == "Move")
+            throw MDIFormRunRefusal.For("MDIForm (PictureBox.Move)");
         // Preserve the existing paths for a lone left PictureBox's other members and its horizontal neighbours.
         if (legacyLeft && !form && (!Side(edge) || member is not ("Width" or "Visible")))
             return false;
@@ -494,9 +496,10 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
                 return false;
         }
 
-        var feature = form ? member : $"PictureBox {member}";
-        throw HasRightPictureBox ? RightBoxRefusal(feature)
-            : MDIFormRunRefusal.For($"MDIForm ({feature} with side PictureBoxes)");
+        if (HasRightPictureBox)
+            throw RightBoxRefusal(form ? member : $"PictureBox {member}");
+        var feature = form ? member == "Form resize" ? "Width, Height" : member : $"PictureBox.{member}";
+        throw MDIFormRunRefusal.For($"MDIForm ({feature})");
     }
 
     private static MDIFormRunRefusal RightBoxRefusal(string type, string member) =>

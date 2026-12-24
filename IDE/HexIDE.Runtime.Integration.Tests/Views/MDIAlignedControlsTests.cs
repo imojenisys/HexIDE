@@ -31,6 +31,25 @@ public class MDIAlignedControlsTests
            End
         """;
 
+    private const string Timer = """
+           Begin VB.Timer Timer1
+              Enabled = 0
+              Interval = 100
+           End
+        """;
+
+    private const string CommonDialog = """
+           Begin MSComDlg.CommonDialog CommonDialog1
+              Tag = ""
+           End
+        """;
+
+    private const string ImageList = """
+           Begin MSComctlLib.ImageList ImageList1
+              Tag = ""
+           End
+        """;
+
     private static string Picture(string name, int align, int tabIndex, string extra = "") => $"""
            Begin VB.PictureBox {name}
               Align = {align}
@@ -303,18 +322,7 @@ public class MDIAlignedControlsTests
         var run = Run("""
             Load MDIForm1
             Debug.Print MDIForm1.Controls.Count & "|" & MDIForm1.Timer1.Interval
-            """, mdiBlocks: """
-               Begin VB.Timer Timer1
-                  Enabled = 0
-                  Interval = 100
-               End
-               Begin MSComDlg.CommonDialog CommonDialog1
-                  Tag = ""
-               End
-               Begin MSComctlLib.ImageList ImageList1
-                  Tag = ""
-               End
-            """);
+            """, mdiBlocks: Blocks(Timer, CommonDialog, ImageList));
         run.Errors.Should().BeEmpty();
         run.Log.Should().Contain("3|100");
     }
@@ -475,7 +483,7 @@ public class MDIAlignedControlsTests
             "menu" => Menu,
             _ => throw new ArgumentOutOfRangeException(nameof(extra)),
         };
-        Refuses(Blocks(Pair(3, 0, 3, 900), block), "MDIForm (layout with two side PictureBoxes)", scaling: scaling);
+        Refuses(Blocks(Pair(3, 0, 3, 900), block), "MDIForm (PictureBox.Align)", scaling: scaling);
     }
 
     // #7495 round 2 leaves right-edge control arrays, positioning and Width before Show unmeasured.
@@ -618,9 +626,34 @@ public class MDIAlignedControlsTests
     {
         var secondMenu = Menu.Replace("mnuFile", "mnuOther").Replace("mnuExit", "mnuClose")
             .Replace("&File", new string('W', 18));
-        Refuses(Blocks(Picture("Picture3", 4, 0), Menu, secondMenu),
-            "MDIForm (Width with a box on the right edge)",
-            "MDIForm1.Show\r\nMDIForm1.Width = 1500", scaling: scaling);
+        var run = Run("""
+            MDIForm1.Show
+            MDIForm1.Width = MDIForm1.Width + 600
+            Debug.Print "width:" & MDIForm1.Width
+            MDIForm1.Width = 1500
+            """, mdiBlocks: Blocks(Picture("Picture3", 4, 0), Menu, secondMenu), scaling: scaling);
+        run.Log.Should().Contain("width:5400");
+        AssertRefusal(run, "MDIForm (Width with a box on the right edge)");
+    }
+
+    // #7725 round 2: PictureBox.Move on a lone left box is outside the measured changes.
+    [AvaloniaFact]
+    public void Moving_a_left_box_refuses_before_changing_its_coordinates()
+    {
+        VBPictureBox? picture = null;
+        var run = Run("""
+            MDIForm1.Show
+            Debug.Print "before Move"
+            MDIForm1.Picture3.Move 300, 300, 1200
+            """, mdiBlocks: ResizeProject("rz2"), onOutput: (window, line) =>
+            {
+                if (line == "before Move")
+                    picture = window.GetVisualDescendants().OfType<VBPictureBox>().Single();
+            });
+        AssertRefusal(run, "MDIForm (PictureBox.Move)");
+        Canvas.GetLeft(picture!).Should().Be(0);
+        Canvas.GetTop(picture!).Should().Be(0);
+        picture!.Width.Should().Be(60);
     }
 
     // #7495 round 4: ta, tb and tc (oracle PR #7659) use empty boxes and only two saved orders for the three edges.
@@ -649,7 +682,7 @@ public class MDIAlignedControlsTests
     [InlineData(1.5)]
     public void Two_side_boxes_with_a_saved_WindowState_refuse(double scaling) =>
         Refuses(Blocks("   WindowState = 1", Pair(3, 0, 4, 8400)),
-            "MDIForm (saved WindowState with two side PictureBoxes)", scaling: scaling);
+            "MDIForm (WindowState)", scaling: scaling);
 
     [AvaloniaTheory]
     [InlineData("Width = Width + 1500", "Width", 1)]
@@ -688,7 +721,7 @@ public class MDIAlignedControlsTests
     public void Assigning_form_width_while_minimized_or_maximized_refuses(int state, double scaling) =>
         Refuses(Blocks(ResizeProject("rz1"), $"WindowState = {state}"),
             "MDIForm (Width with a box on the right edge)", "MDIForm1.Show\r\nMDIForm1.Width = 6000",
-            onOutput: ReportMeasuredMaximizedWindow, scaling: scaling);
+            onOutput: (window, line) => ReportMeasuredMaximizedWindow(window, line), scaling: scaling);
 
     // #7495 ta, tb and tc (oracle PR #7659) and #7725 measure other assignments. These remain outside those rows.
     [AvaloniaTheory]
@@ -1133,12 +1166,51 @@ public class MDIAlignedControlsTests
     [InlineData("r2b", 1.5)]
     [InlineData("lr", 1)]
     [InlineData("lr", 1.5)]
-    public void Side_picture_boxes_match_the_measured_resize_sequence(string probe, double scaling)
+    public void Side_picture_boxes_match_the_measured_resize_sequence(string probe, double scaling) =>
+        AssertResizeSequence(probe, scaling);
+
+    [AvaloniaTheory]
+    [InlineData("rz1", 1)]
+    [InlineData("rz1", 1.5)]
+    [InlineData("rz2", 1)]
+    [InlineData("rz2", 1.5)]
+    [InlineData("rz3", 1)]
+    [InlineData("rz3", 1.5)]
+    public void Side_picture_boxes_match_the_measured_sizes_with_late_window_state_reports(string probe, double scaling) =>
+        AssertResizeSequence(probe, scaling, late: true);
+
+    // #7725 round 2: the three nonvisual controls, together or alone, give the same rows as rz1.
+    [AvaloniaTheory]
+    [InlineData("all", 1)]
+    [InlineData("all", 1.5)]
+    [InlineData("Timer", 1)]
+    [InlineData("CommonDialog", 1)]
+    [InlineData("ImageList", 1)]
+    public void Nonvisual_controls_leave_the_measured_right_box_layout_alone(string controls, double scaling)
+    {
+        var (blocks, lastStep) = controls switch
+        {
+            "all" => (Blocks(Timer, CommonDialog, ImageList), OneSideBoxStatements.Length),
+            "Timer" => (Timer, 3),
+            "CommonDialog" => (CommonDialog, 11),
+            "ImageList" => (ImageList, 8),
+            _ => throw new ArgumentOutOfRangeException(nameof(controls)),
+        };
+        AssertResizeSequence("rz1", scaling, extraBlocks: blocks, lastStep: lastStep);
+    }
+
+    [AvaloniaFact]
+    public void Two_side_boxes_with_a_Timer_refuse_before_Initialize() =>
+        Refuses(Blocks(Pair(3, 0, 4, 8400), Timer), "MDIForm (PictureBox.Align)");
+
+    private static void AssertResizeSequence(string probe, double scaling, bool late = false, string extraBlocks = "", int? lastStep = null)
     {
         var twoBoxes = probe is not ("rz1" or "rz2" or "rz3");
         var names = twoBoxes ? new[] { "PictureA", "PictureB" }
             : probe == "rz3" ? new[] { "Picture1", "Picture2", "Picture3" } : ["Picture3"];
         var statements = twoBoxes ? TwoSideBoxStatements : OneSideBoxStatements;
+        if (lastStep is { } endStep)
+            statements = statements[..endStep];
         var expected = ResizeLog(probe).ReplaceLineEndings("\n").Split('\n');
         var main = statements.Select((statement, index) => $"""
             Debug.Print "step {index + 1}"
@@ -1150,10 +1222,12 @@ public class MDIAlignedControlsTests
             {string.Join("\n", names.Select(BoxSnapshot))}
             """);
         var run = Run(Blocks(main.ToArray()), scaling: scaling,
-            mdiBlocks: ResizeProject(probe), mdiEvents: Blocks(names.Select(LogBoxResize).ToArray()),
+            mdiBlocks: Blocks(ResizeProject(probe), extraBlocks), mdiEvents: Blocks(names.Select(LogBoxResize).ToArray()),
+            mdiResize: LogResizeExtent,
             mdiClientWidth: twoBoxes ? 9000 : 4560, mdiClientHeight: twoBoxes ? 6000 : 3015,
             clientWidth: probe == "rz3" ? 2970 : 2580,
-            clientHeight: probe == "rz3" ? 780 : 1290, onOutput: ReportMeasuredMaximizedWindow,
+            clientHeight: probe == "rz3" ? 780 : 1290,
+            onOutput: (window, line) => ReportMeasuredMaximizedWindow(window, line, late),
             form1Events: """
                 Private Sub Form_GotFocus()
                     Debug.Print "Form1 GotFocus"
@@ -1170,12 +1244,23 @@ public class MDIAlignedControlsTests
             var lines = run.Log.Skip(begin + 1).Take(end - begin - 1)
                 .Where(line => line is not ("MDIForm1 Initialize" or "Form1 Initialize" or "MDIForm1 Deactivate"))
                 .Select(line => line == "MDIForm1 Load|False" ? "MDIForm1 Load" : line).ToList();
+            var expectedStep = expected[index];
+            if (statements[index].StartsWith("MDIForm1.WindowState", StringComparison.Ordinal))
+            {
+                var parts = expectedStep.Split(" / ", 3);
+                var geometry = parts[2].Split(',');
+                lines.Where(line => line.StartsWith("extent:", StringComparison.Ordinal)).Should()
+                    .Equal($"extent:{geometry[0]},{geometry[3]},{geometry[4]}");
+                if (late && (geometry[0] == "2" || expected[index - 1].Contains(" / 2,", StringComparison.Ordinal)))
+                    expectedStep = $" / {parts[0]} / {parts[2]}";
+            }
+            lines.RemoveAll(line => line.StartsWith("extent:", StringComparison.Ordinal));
             var returned = lines.IndexOf("returned");
             returned.Should().BeGreaterThanOrEqualTo(0, statements[index]);
             var during = string.Join(",", lines.Take(returned));
             var after = string.Join(",", lines.Skip(returned + 1).Take(lines.Count - returned - names.Length - 2));
             var reads = string.Join(" / ", lines.TakeLast(names.Length + 1));
-            $"{during} / {after} / {reads}".Should().Be(expected[index], "{0}, step {1}: {2}", probe, index + 1, statements[index]);
+            $"{during} / {after} / {reads}".Should().Be(expectedStep, "{0}, step {1}: {2}", probe, index + 1, statements[index]);
         }
     }
 
@@ -1215,13 +1300,24 @@ public class MDIAlignedControlsTests
         End Sub
         """;
 
-    private static void ReportMeasuredMaximizedWindow(VBFormRuntime window, string line)
+    private const string LogResizeExtent = """
+        Debug.Print "extent:" & Me.WindowState & "," & Me.Width & "," & Me.Height
+        """;
+
+    private static void ReportMeasuredMaximizedWindow(VBFormRuntime window, string line, bool late = false)
     {
         if (line != "MDIForm1 Initialize")
             return;
         var normalSize = default(Size);
         var normalPosition = default(PixelPoint);
         var maximized = false;
+        void Deliver(Action report)
+        {
+            if (late)
+                Dispatcher.UIThread.Post(report, DispatcherPriority.Background);
+            else
+                report();
+        }
         void ReportMaximized()
         {
             if (!maximized)
@@ -1237,21 +1333,49 @@ public class MDIAlignedControlsTests
         window.Opened += (_, _) =>
         {
             if (window.WindowState == WindowState.Maximized)
-                ReportMaximized();
+                Deliver(ReportMaximized);
         };
         window.PropertyChanged += (_, change) =>
         {
             if (change.Property != Window.WindowStateProperty)
                 return;
             if (window.WindowState == WindowState.Maximized)
-                ReportMaximized();
+                Deliver(ReportMaximized);
             else if (window.WindowState == WindowState.Normal && maximized)
             {
-                window.Position = normalPosition;
-                ReportStateSize(window, normalSize);
-                maximized = false;
+                Deliver(() =>
+                {
+                    window.Position = normalPosition;
+                    ReportStateSize(window, normalSize);
+                    maximized = false;
+                });
+            }
+            else if (window.WindowState is WindowState.Minimized or WindowState.Normal)
+            {
+                // The measured minimize/restore keeps the client size. A duplicate platform report adds no event.
+                var size = window.ClientSize;
+                Deliver(() => ReportStateSize(window, size));
             }
         };
+    }
+
+    // #7725 round 2: VB6 has not been measured when maximizing returns no new client size.
+    [AvaloniaFact]
+    public void Maximizing_without_a_platform_size_report_raises_no_Resize()
+    {
+        var run = Run("""
+            MDIForm1.Show
+            DoEvents
+            Debug.Print "maximizing"
+            MDIForm1.WindowState = 2
+            Debug.Print "returned"
+            DoEvents
+            DoEvents
+            Debug.Print "state:" & MDIForm1.WindowState
+            """, mdiBlocks: ResizeProject("rz1"), mdiEvents: LogBoxResize("Picture3"),
+            mdiClientWidth: 15360, mdiClientHeight: 10575);
+        run.Errors.Should().BeEmpty();
+        run.Log.SkipWhile(line => line != "maximizing").Should().Equal("maximizing", "returned", "state:2");
     }
 
     private static void ReportStateSize(VBFormRuntime window, Size size)
@@ -1497,6 +1621,14 @@ public class MDIAlignedControlsTests
             """;
         var three = layout == "three";
         var names = three ? new[] { "Picture1", "Picture2", "Picture3" } : ["Picture3"];
+        var followUp = !three && handler == "Resize" ? $"""
+            MDIForm1.Picture3.Width = 1500
+            Debug.Print "assigned"
+            DoEvents
+            DoEvents
+            {OuterGeometry}
+            {BoxSnapshot("Picture3")}
+            """ : "";
         var run = Run($"""
             MDIForm1.Show
             Debug.Print "shown"
@@ -1504,6 +1636,7 @@ public class MDIAlignedControlsTests
             DoEvents
             {OuterGeometry}
             {string.Join("\n", names.Select(BoxSnapshot))}
+            {followUp}
             """, scaling: scaling, mdiBlocks: ResizeProject(three ? "rz3" : "rz1"),
             mdiLoad: handler == "Load" ? code : "", mdiResize: handler == "Resize" ? code : "",
             mdiEvents: Blocks(names.Select(LogBoxResize).ToArray()));
@@ -1547,16 +1680,30 @@ public class MDIAlignedControlsTests
         if (three)
             expected.AddRange(horizontal);
         expected.Add(position);
+        if (followUp.Length != 0)
+        {
+            var (box, workspace) = change switch
+            {
+                "wider" => ("3660,0,1500,2715", "3600,2655"),
+                "taller" => ("3060,0,1500,3315", "3000,3255"),
+                _ => ("3060,0,1500,2715", "3000,2655"),
+            };
+            expected.AddRange([$"3:{box}", "assigned", $"0,-60,-120,{outer},{workspace}", box]);
+        }
         run.Log.Should().Equal(expected);
     }
 
     // #7725 rw1 and rw2. A saved minimized window first activates when it is restored.
     [AvaloniaTheory]
-    [InlineData(1, 1)]
-    [InlineData(2, 1)]
-    [InlineData(1, 1.5)]
-    [InlineData(2, 1.5)]
-    public void A_saved_window_state_raises_the_measured_show_and_restore_events(int state, double scaling)
+    [InlineData(1, 1, false)]
+    [InlineData(2, 1, false)]
+    [InlineData(1, 1.5, false)]
+    [InlineData(2, 1.5, false)]
+    [InlineData(1, 1, true)]
+    [InlineData(2, 1, true)]
+    [InlineData(1, 1.5, true)]
+    [InlineData(2, 1.5, true)]
+    public void A_saved_window_state_raises_the_measured_show_and_restore_events(int state, double scaling, bool late)
     {
         var run = Run($"""
             MDIForm1.Show
@@ -1572,15 +1719,21 @@ public class MDIAlignedControlsTests
             {OuterGeometry}
             {BoxSnapshot("Picture3")}
             """, scaling: scaling, mdiBlocks: Blocks(ResizeProject("rz1"), $"WindowState = {state}"),
-            mdiEvents: LogBoxResize("Picture3"), onOutput: ReportMeasuredMaximizedWindow);
+            mdiEvents: LogBoxResize("Picture3"), mdiResize: LogResizeExtent,
+            onOutput: (window, line) => ReportMeasuredMaximizedWindow(window, line, late));
 
         run.Errors.Should().BeEmpty();
-        var shown = state == 1
-            ? new[] { "shown", "1,-480000,-480000,2400,420,0,0", "3660,0,900,2730" }
-            : ["3:14460,0,900,10275", "shown", "MDIForm1 Activate", "2,-120,-120,15600,11160,14400,10215", "14460,0,900,10275"];
+        string[] showResize = state == 1 ? ["MDIForm1 Resize", "extent:1,2400,420"]
+            : ["MDIForm1 Resize", "extent:2,15600,11160", "3:14460,0,900,10275"];
+        string[] restoreResize = ["MDIForm1 Resize", "extent:0,4800,3600", "3:3660,0,900,2715"];
+        var lateSize = late && state == 2;
+        var shown = state == 1 ? new[] { "1,-480000,-480000,2400,420,0,0", "3660,0,900,2730" }
+            : ["MDIForm1 Activate", "2,-120,-120,15600,11160,14400,10215", "14460,0,900,10275"];
         var activation = state == 1 ? new[] { "MDIForm1 Activate" } : [];
-        string[] expected = ["MDIForm1 Initialize", "MDIForm1 Load|False", "MDIForm1 Resize",
-            .. shown, "MDIForm1 Resize", "3:3660,0,900,2715", "restored", .. activation,
+        string[] showEvents = lateSize ? ["shown", .. showResize] : [.. showResize, "shown"];
+        string[] restoreEvents = lateSize ? ["restored", .. restoreResize] : [.. restoreResize, "restored"];
+        string[] expected = ["MDIForm1 Initialize", "MDIForm1 Load|False",
+            .. showEvents, .. shown, .. restoreEvents, .. activation,
             "0,-60,-120,4800,3600,3600,2655", "3660,0,900,2715"];
         run.Log.Should().Equal(expected);
     }
