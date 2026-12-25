@@ -140,7 +140,7 @@ internal sealed record Step(string Op, int A, int B)
     public static readonly (string Op, int Weight)[] DebugKinds =
     [
         ("go", 9), ("stepin", 10), ("stepover", 7), ("stepout", 3), ("end", 2), ("pause", 1), ("click", 3), ("mark", 9), ("cursor", 2), ("nextst", 1),
-        ("imm", 8), ("watch", 4), ("unwatch", 1), ("expand", 3),
+        ("imm", 12), ("watch", 9), ("unwatch", 1), ("expand", 3),
         ("code", 5), ("caret", 3), ("type", 2), ("enter", 1), ("undo", 3), ("redo", 1), ("save", 2), ("saveall", 1), ("close", 1), ("tab", 2), ("reopen", 1), ("designer", 1),
     ];
 
@@ -563,28 +563,25 @@ internal sealed class Session : IAsyncDisposable
                 {
                     await LearnTheWay(project);
                     Start(project, step.B % 4 == 0);
-                    if (step.B % 4 == 0) Expect((_, _) => true); else Expect((_, _) => false);
+                    if (step.B % 4 == 0) Expect((_, _) => true, true); else Expect((_, _) => false, true);
                 }
                 else at = Lost;
                 await Flow();
                 return;
             case "stepin":
-                if (Ide.ProjectRunnerService.RunningProject is null) { await LearnTheWay(project); Start(project, true); Expect((_, _) => true); }
-                else if (Ide.ProjectRunnerService.CanStepIntoProject)
-                {
-                    if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused) Expect((_, _) => true); else at = Lost;
-                    Ide.ProjectRunnerService.StepIntoProject();
-                }
+                await StepFrom(project, (_, _) => true);
+                if (Ide.ProjectRunnerService.CanStepIntoProject) Ide.ProjectRunnerService.StepIntoProject();
                 await Flow();
                 return;
             case "stepover":
-                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) at = Lost;
-                if (Ide.ProjectRunnerService.CanStepOverProject) { Expect((next, now) => next.Depth <= now.Depth); Ide.ProjectRunnerService.StepOverProject(); }
+                await StepFrom(project, (next, now) => next.Depth <= now.Depth);
+                if (Ide.ProjectRunnerService.CanStepOverProject) Ide.ProjectRunnerService.StepOverProject();
                 await Flow();
                 return;
             case "stepout":
-                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) at = Lost;
-                if (Ide.ProjectRunnerService.CanStepOutProject) { Expect((next, now) => next.Depth < now.Depth); Ide.ProjectRunnerService.StepOutProject(); }
+                if (!Ide.ProjectRunnerService.CanStepOutProject) return;
+                await StepFrom(project, (next, now) => next.Depth < now.Depth);
+                Ide.ProjectRunnerService.StepOutProject();
                 await Flow();
                 return;
             case "pause":
@@ -764,7 +761,8 @@ internal sealed class Session : IAsyncDisposable
                 catch (OperationCanceledException) { return; }
                 await Settle();
                 var questions = boxes.Skip(asked).ToList();
-                var changed = Directory.GetFiles(folder).Where(f => !before.TryGetValue(f, out var old) || old != File.ReadAllText(f, Ansi)).Select(Path.GetFileName).ToList();
+                var changed = Directory.GetFiles(folder).Where(f => !before.TryGetValue(f, out var old) || old != File.ReadAllText(f, Ansi)).Select(Path.GetFileName)
+                    .Where(f => !f!.Contains(".user.hexproj")).ToList(); // The IDE's own file, for breakpoints and the like.
                 if (questions.Count == 0 && pages.Count > 0) wrong = ("closing asked nothing with a carried file unsaved", Path.GetFileName(pages[0].Path));
                 else if (questions.Contains("save changes? yes") && pages.FirstOrDefault(p => File.ReadAllText(p.Path) != p.Text) is { Path: { } lost }) wrong = ("closing with Yes didn't save a carried file", Path.GetFileName(lost));
                 else if (questions.Count == 0 && unsaved.Count > 0) wrong = ("closing asked nothing with work unsaved", string.Join(", ", unsaved.Select(u => u.Document.Name)));
@@ -834,6 +832,7 @@ internal sealed class Session : IAsyncDisposable
             case "cursor":
                 if (!Ide.ProjectRunnerService.CanRunToCursor) break;
                 area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
+                if (Ide.ProjectRunnerService.RunningProject is null) Begin(project);
                 at = Lost;
                 Ide.ProjectRunnerService.RunToCursorProject(vm.Identity, area.Caret.Line);
                 await Flow();
@@ -1050,12 +1049,17 @@ internal sealed class Session : IAsyncDisposable
 
     private void Start(ProjectDefinition project, bool stepInto)
     {
+        Begin(project);
+        Ide.ProjectRunnerService.RunProject(project, stepInto);
+    }
+
+    private void Begin(ProjectDefinition project)
+    {
         undisturbed = File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
             && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal));
         (clicks, assigned) = (0, false);
         codeAtStart = AllCode();
         printedFrom = Ide.Root.Immediate.Document.TextLength;
-        Ide.ProjectRunnerService.RunProject(project, stepInto);
     }
 
     // Until the program stops, ends, or waits for something to happen.
@@ -1094,12 +1098,33 @@ internal sealed class Session : IAsyncDisposable
         File.AppendAllText(RandomStepsTests.LogPath, $"The way: {learned.Count} lines, {string.Join(" ", learned.Take(60).Select(l => $"{l.Item1[..1]}{l.Item2}/{l.Item3}"))}\n");
     }
 
-    // The next place on the way that the command stops at, or an earlier line with a breakpoint.
-    private void Expect(Func<(string Module, int Line, int Depth), (string Module, int Line, int Depth), bool> stops)
+    // A step from where the program stopped. With no program running each of the three starts one and stops at its first line.
+    private async Task StepFrom(ProjectDefinition project, Func<(string Module, int Line, int Depth), (string Module, int Line, int Depth), bool> stops)
     {
-        var from = Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused ? at : -1;
-        if (way is null || !undisturbed || from <= Lost && from != -1 || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
+        if (Ide.ProjectRunnerService.RunningProject is null)
+        {
+            await LearnTheWay(project);
+            Begin(project);
+            Expect((_, _) => true, true);
+        }
+        else if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused && Debugger.CurrentStop is { HasStatement: true }) Expect(stops);
+        else at = Lost;
+    }
+
+    private string? LineOf(string module, int line)
+    {
+        var path = Projects.SelectMany(p => p.Forms.Where(f => f.Name == module).Select(f => f.AbsolutePath).Concat(p.Modules.Where(m => m.Name == module).Select(m => m.AbsolutePath))).FirstOrDefault();
+        return path is null ? null : File.ReadLines(path, Ansi).ElementAtOrDefault(line - 1);
+    }
+
+    // The next place on the way that the command stops at, or an earlier line with a breakpoint.
+    private void Expect(Func<(string Module, int Line, int Depth), (string Module, int Line, int Depth), bool> stops, bool start = false)
+    {
+        var from = start ? -1 : at;
+        if (way is null || !undisturbed || from <= Lost || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
         var marked = Ide.BreakpointService.All().SelectMany(b => b.Value.Select(line => (b.Key.Name, line))).ToHashSet();
+        // Step Into passes over the declaration of a Function and of a class's Sub, where a breakpoint does stop.
+        if (marked.Any(m => LineOf(m.Name, m.line) is { } text && (text.Contains("Sub ") || text.Contains("Function ") || text.Contains("Property ")) && !way.Any(w => w.Module == m.Name && w.Line == m.line))) { at = Lost; return; }
         var now = from < 0 ? default : way[from];
         for (at = from + 1; at < way.Count; at++)
             if (stops(way[at], now) || marked.Contains((way[at].Module, way[at].Line))) return;
