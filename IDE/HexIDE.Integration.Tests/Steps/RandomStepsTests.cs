@@ -151,6 +151,9 @@ internal sealed record Step(string Op, int A, int B)
         ("code", 5), ("caret", 3), ("type", 2), ("enter", 1), ("undo", 3), ("redo", 1), ("save", 2), ("saveall", 1), ("close", 1), ("tab", 2), ("reopen", 1), ("designer", 1),
     ];
 
+    /// <summary>What a person can do while a program runs. The mix ends the program before anything else, as HexIDE's menus would have it.</summary>
+    public static readonly HashSet<string> WhileRunning = [.. DebugKinds.Select(k => k.Op).Except(["reopen", "designer", "saveall"]), .. ScreenKinds.Select(k => k.Op)];
+
     public static readonly string[] Texts =
     [
         "x = 1", "Dim a As Long", "Private Sub Foo()", "End Sub", "' note", "\"text\"", "If a Then", "End If", "Command1.Caption = \"OK\"",
@@ -165,6 +168,8 @@ internal sealed record Step(string Op, int A, int B)
         var all = Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" ? [.. Kinds, ("outside", 3)] : Kinds;
         if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
+        // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -275,6 +280,8 @@ internal sealed class Session : IAsyncDisposable
     private static readonly bool Shared = Environment.GetEnvironmentVariable("STEPS_SHARED") == "1";
     // Somebody answered No to bringing the other copy up to date, or chose which copy to keep, after which the copies may differ.
     private bool copiesMayDiffer;
+    // Files whose change from outside was declined, as they were then.
+    private readonly Dictionary<string, string> declined = [];
 
     private IReadOnlyList<ProjectDefinition> Projects => Ide.ProjectManager.LoadedProjects;
     private ProjectDefinition? Project => Ide.ProjectManager.LoadedProjects.FirstOrDefault();
@@ -495,6 +502,7 @@ internal sealed class Session : IAsyncDisposable
         foreach (var form in Projects.SelectMany(p => p.Forms)) codeBefore[form] = form.Code;
         foreach (var module in Projects.SelectMany(p => p.Modules)) codeBefore[module] = module.Code;
         var project = Projects[step.B / 7 % Projects.Count];
+        if (Debug && Ide.ProjectRunnerService.RunningProject is not null && !Step.WhileRunning.Contains(step.Op)) { Ide.ProjectRunnerService.EndProject(); await Flow(); }
         switch (step.Op)
         {
             case "code":
@@ -695,6 +703,8 @@ internal sealed class Session : IAsyncDisposable
                 while (since.ElapsedMilliseconds < 1200 || watcher.HasPendingChanges && since.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
                 // A reload lets the undo history go, so what the window holds now is its new start.
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == touched && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
+                // Declined for a form with no unsaved work, which HexIDE asks about after a designer edit (#8548): window and file differ until the next save.
+                if (boxes.Contains("changed outside: keep")) declined[touched] = File.ReadAllText(touched, Ansi);
                 ownWrites = true;
                 return;
             case "saveover":
@@ -1279,7 +1289,7 @@ internal sealed class Session : IAsyncDisposable
             if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
             var same = vm.Document.Text == file;
-            if (!vm.IsModified && !same)
+            if (!vm.IsModified && !same && declined.GetValueOrDefault(path) != file)
             {
                 // What decides whether closing the project asks. With no answer here either, the work would go without a question.
                 Ide.ProjectService.CaptureUnsavedWork();
@@ -1290,7 +1300,7 @@ internal sealed class Session : IAsyncDisposable
             }
             // The backup's tick, every five seconds, is what takes a mark off again once the text is back.
             if (vm.IsModified && same) Ide.ProjectService.CaptureUnsavedWork();
-            if (vm.IsModified == same)
+            if (vm.IsModified == same && (same || declined.GetValueOrDefault(path) != file))
                 return (same ? "marked but the same as its file" : "not marked but different from its file",
                     $"{vm.Title}: {Difference(vm.Document.Text, file)}");
         }
