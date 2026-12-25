@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 2), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -205,6 +205,8 @@ internal sealed class Session : IAsyncDisposable
     // A rename, a designer change or a save has written into the code windows itself, after which redo is known to be cut short.
     private bool ownWrites;
     private int waited;
+    // What a step itself found wrong.
+    private (string Kind, string Detail)? wrong;
 
     /// <summary>Faults already reported, which a run steps around: STEPS_KNOWN, a comma list.</summary>
     private static readonly string[] Known = (Environment.GetEnvironmentVariable("STEPS_KNOWN") ?? "").Split(',');
@@ -289,6 +291,7 @@ internal sealed class Session : IAsyncDisposable
             ownWrites = copiesMayDiffer = false;
             crashed = null;
             waited = 0;
+            wrong = null;
             ScriptedFileDialogs.Clear();
             Delete(folder);
             folder = Directory.CreateTempSubdirectory("hexide-steps-").FullName;
@@ -316,7 +319,7 @@ internal sealed class Session : IAsyncDisposable
                 await Timed(steps[at].Op, async () => { await session.Do(steps[at]); await session.Settle(); });
                 ScriptedFileDialogs.Clear();
                 trace?.Invoke("     " + session.State());
-                if (session.Check() is { } wrong) return new Failure(wrong.Kind, wrong.Detail, at);
+                if (session.Check() is { } found) return new Failure(found.Kind, found.Detail, at);
             }
             at = steps.Count - 1;
             (string Kind, string Detail)? ended = null;
@@ -453,10 +456,24 @@ internal sealed class Session : IAsyncDisposable
             case "reopen":
                 var file = Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!;
                 AnswerNewFiles();
+                var unsaved = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents.Select(d => (Project: p.Name, Document: d))).Where(d => d.Document.Content is not null).ToList();
+                var before = Directory.GetFiles(folder).ToDictionary(f => f, f => File.ReadAllText(f, Ansi));
+                var asked = boxes.Count;
                 try { await Finish(Ide.ProjectService.UnloadAllProjects()); }
                 catch (OperationCanceledException) { return; }
                 await Settle();
+                var questions = boxes.Skip(asked).ToList();
+                var changed = Directory.GetFiles(folder).Where(f => !before.TryGetValue(f, out var old) || old != File.ReadAllText(f, Ansi)).Select(Path.GetFileName).ToList();
+                if (questions.Count == 0 && unsaved.Count > 0) wrong = ("closing asked nothing with work unsaved", string.Join(", ", unsaved.Select(u => u.Document.Name)));
+                else if (questions.LastOrDefault() == "save changes? no" && changed.Count > 0) wrong = ("answering No still wrote files", string.Join(", ", changed));
                 await Finish(Ide.ProjectService.OpenProject(file));
+                if (!Shared && questions.Contains("save changes? yes"))
+                    foreach (var (_, document) in unsaved)
+                    {
+                        var path = Project!.Forms.FirstOrDefault(f => f.Name == document.Name)?.AbsolutePath ?? Project!.Modules.FirstOrDefault(m => m.Name == document.Name)?.AbsolutePath;
+                        if (path is null) wrong = ("closing with Yes lost a file", $"{document.Name}; asked: {string.Join(" | ", questions)}");
+                        else if (File.ReadAllText(path, Ansi) != document.Content!.Text) wrong = ("closing with Yes didn't save everything", $"{document.Name}: {Difference(File.ReadAllText(path, Ansi), document.Content.Text)}");
+                    }
                 return;
             case "property" or "tag" when Ide.DocumentDockService.ActiveDocument is FormEditViewModel designer:
                 designer.SelectedComponent = designer.AllComponents[step.A % designer.AllComponents.Count];
@@ -486,6 +503,32 @@ internal sealed class Session : IAsyncDisposable
         var vm = (CodeEditorViewModel)view.DataContext!;
         switch (step.Op)
         {
+            case "procname":
+                // A letter added to a procedure's name where it's declared, whose attribute lines a save then follows.
+                var names = System.Text.RegularExpressions.Regex.Matches(vm.Document.Text, @"^(Public |Private )?(Sub|Function|Property Get) \w+", System.Text.RegularExpressions.RegexOptions.Multiline);
+                if (names.Count == 0) break;
+                area.ClearSelection();
+                area.Caret.Offset = names[step.A % names.Count].Index + names[step.A % names.Count].Length;
+                input.TextInput("Z");
+                break;
+            case "pane":
+                // The other half of a split window, as a click in it does.
+                var panes = main.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().Where(t => t.IsEffectivelyVisible && ReferenceEquals(t.Document, vm.Document)).ToArray();
+                panes[step.A % panes.Length].Focus();
+                break;
+            case "replace":
+                Ide.Root.ReplaceInCodeCommand.Execute(null);
+                await Settle();
+                if (open.Select(w => w.DataContext as FindReplaceViewModel ?? w.Content as FindReplaceViewModel).FirstOrDefault(f => f is not null) is not { } find) break;
+                find.SearchText = new[] { "n", "End Sub", "Total", "Name", "a", "1", " " }[step.A % 7];
+                find.ReplaceText = new[] { "", "zz", "Total2", "n", "'x" }[step.B % 5];
+                find.SelectedScopeIndex = step.A % find.ScopeItems.Length;
+                await Settle();
+                if (step.B % 3 == 0) find.ReplaceAllCommand.Execute(null);
+                else { find.FindNextCommand.Execute(null); await Settle(); find.ReplaceOneCommand.Execute(null); }
+                await Settle();
+                find.CancelCommand.Execute(null);
+                break;
             case "caret":
                 // Anywhere in the code, as a click puts it.
                 var first = vm.BufferPrefixLength;
@@ -612,8 +655,9 @@ internal sealed class Session : IAsyncDisposable
     private (string Kind, string Detail)? Check()
     {
         if (log.Take() is { } logged) return ("logged", logged);
-        if (crashed is { } wrong && !Known.Contains(wrong.Kind.StartsWith("restoring left") ? "oldcopy" : wrong.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return wrong;
+        if (crashed is { } bad && !Known.Contains(bad.Kind.StartsWith("restoring left") ? "oldcopy" : bad.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return bad;
         crashed = null;
+        if (wrong is { } close) return close;
         foreach (var vm in Codes)
         {
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = vm.BufferBody;
@@ -641,11 +685,11 @@ internal sealed class Session : IAsyncDisposable
     private async Task<(string Kind, string Detail)?> AtTheEnd()
     {
         // The crash backup holds what isn't saved.
-        var backup = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents).ToList();
+        var backup = Ide.ProjectService.CaptureUnsavedWork();
         foreach (var vm in Codes.Where(v => v.IsModified))
         {
             var name = vm.ModuleDefinition?.Name ?? vm.FormDefinition!.Name;
-            var kept = backup.FirstOrDefault(d => d.Name == name)?.Content?.Text;
+            var kept = backup.FirstOrDefault(p => p.Name == vm.Identity.Project.Name)?.Documents.FirstOrDefault(d => d.Name == name)?.Content?.Text;
             if (kept != vm.Document.Text) return ("the backup differs from the window", $"{vm.Title}: {Difference(kept ?? "(nothing)", vm.Document.Text)}");
         }
 
@@ -664,7 +708,7 @@ internal sealed class Session : IAsyncDisposable
             Repeat(vm, RawInputModifiers.Control | RawInputModifiers.Shift);
             await Settle();
             if (redone && !ownWrites && vm.BufferBody != body) return ("redoing everything differs from the end", $"{vm.Title}: {Difference(vm.BufferBody, body)}");
-            if (redone && Check() is { } wrong) return (wrong.Kind + ", after undoing and redoing everything", wrong.Detail);
+            if (redone && Check() is { } undone) return (undone.Kind + ", after undoing and redoing everything", undone.Detail);
             if (redone && !vm.Document.Text.StartsWith(before[..Math.Min(vm.BufferPrefixLength, before.Length)], StringComparison.Ordinal))
                 return ("the header changed after undo and redo", vm.Title);
         }
@@ -773,8 +817,9 @@ internal sealed class Session : IAsyncDisposable
                         copiesMayDiffer = true;
                         while (save.SelectedFiles.Count > 1) save.SelectedFiles.RemoveAt((answer + save.SelectedFiles.Count) % save.SelectedFiles.Count);
                     }
-                    boxes.Add("save changes?");
-                    if (answer % 3 == 0) save.No(); else save.Yes();
+                    var no = answer % 3 == 0;
+                    boxes.Add("save changes? " + (no ? "no" : "yes"));
+                    if (no) save.No(); else save.Yes();
                 }
                 else if (box.Content is HexIDE.Dialogs.MessageBox message)
                 {
@@ -795,6 +840,7 @@ internal sealed class Session : IAsyncDisposable
                     boxes.Add("restore?");
                     recovery.RestoreCommand.Execute(null);
                 }
+                else if ((box.DataContext ?? box.Content) is FindReplaceViewModel) { i = 3; break; }
                 else if (box is not DialogWindow) break;
                 else if ((box.DataContext ?? box.Content) is RuntimeErrorViewModel error)
                 {
