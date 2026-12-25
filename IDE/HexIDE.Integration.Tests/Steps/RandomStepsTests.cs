@@ -134,7 +134,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_SCREEN=1: what changes which lines are on the screen, and the mouse in the code.</summary>
@@ -169,7 +169,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -490,7 +490,7 @@ internal sealed class Session : IAsyncDisposable
             var before = vm.Document.Text;
             input.KeyPress(Avalonia.Input.Key.Z, modifiers);
             still = vm.Document.Text == before ? still + 1 : 0;
-            if (i % 10 == 9) RunJobs();
+            RunJobs(); // As with real keys, the window is laid out between two of them (#8684).
         }
         input.KeyRelease(Avalonia.Input.Key.Z, modifiers);
         RunJobs();
@@ -709,13 +709,60 @@ internal sealed class Session : IAsyncDisposable
                 if (files.Length == 0) return;
                 var touched = files[step.A % files.Length];
                 var watcher = (FileWatcherService)Ide.FileWatcherService;
-                File.WriteAllText(touched, File.ReadAllText(touched, Ansi) + "' outside " + step.B % 10 + "\r\n", Ansi);
+                var changedText = File.ReadAllText(touched, Ansi) + "' outside " + step.B % 10 + "\r\n";
+                switch (step.B / 10 % 4)
+                {
+                    case 1:
+                        // As many editors save: a new file, renamed over the old one.
+                        File.WriteAllText(touched + ".tmp", changedText, Ansi);
+                        File.Move(touched + ".tmp", touched, true);
+                        break;
+                    case 2:
+                        // Gone and back, as a change of branch does.
+                        File.Delete(touched);
+                        for (var i = 0; i < 1 + step.A % 3 * 12; i++) { await Task.Delay(40); await Settle(); }
+                        File.WriteAllText(touched, changedText, Ansi);
+                        Looked("a file gone and back", true);
+                        break;
+                    case 3:
+                        // The old one renamed away first, then the new one written under its name.
+                        File.Move(touched, touched + ".old", true);
+                        File.WriteAllText(touched, changedText, Ansi);
+                        File.Delete(touched + ".old");
+                        break;
+                    default: File.WriteAllText(touched, changedText, Ansi); break;
+                }
                 var since = Stopwatch.StartNew();
                 while (since.ElapsedMilliseconds < 1200 || watcher.HasPendingChanges && since.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
                 // A reload lets the undo history go, so what the window holds now is its new start.
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == touched && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
                 // Declined for a form with no unsaved work, which HexIDE asks about after a designer edit (#8548): window and file differ until the next save.
                 if (boxes.Contains("changed outside: keep")) declined[touched] = File.ReadAllText(touched, Ansi);
+                ownWrites = true;
+                return;
+            case "race":
+                // Another program writes a file that has unsaved work here, and it's saved before the watcher has said so.
+                if (View?.DataContext is not CodeEditorViewModel raced || PathOf(raced) is not { } mine || IsShared(mine) || !File.Exists(mine)) return;
+                View.ActiveTextArea.ClearSelection();
+                View.ActiveTextArea.Focus();
+                input.TextInput("'");
+                RunJobs();
+                var theirs = "' race " + step.A + "\r\n";
+                var stood = boxes.Count;
+                File.WriteAllText(mine, File.ReadAllText(mine, Ansi) + theirs, Ansi);
+                AnswerNewFiles();
+                if (step.B % 3 == 0) { Key(Avalonia.Input.Key.S, RawInputModifiers.Control); for (var i = 0; i < 10; i++) await Settle(); }
+                else
+                {
+                    try { await Finish(step.B % 3 == 1 ? Ide.ProjectService.SaveAllProjects(false) : raced.ModuleDefinition is { } racedModule ? Ide.ProjectService.SaveModule(racedModule, false) : Ide.ProjectService.SaveForm(raced.FormDefinition!, false)); }
+                    catch (OperationCanceledException) { } // The answer was to leave it.
+                }
+                var clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 1200) { await Task.Delay(50); await Settle(); }
+                if (!File.ReadAllText(mine, Ansi).Contains(theirs) && boxes.Count == stood) wrong = ("SAVED OVER ANOTHER PROGRAM'S CHANGE WITHOUT ASKING", $"{raced.Title}, {(step.B % 3 == 0 ? "Ctrl+S" : step.B % 3 == 1 ? "Save All" : "Save")}");
+                Looked("a save before the watcher", true);
+                if (boxes.Count > stood) declined[mine] = File.ReadAllText(mine, Ansi);
+                if (!raced.Document.UndoStack.CanUndo) atOpen[raced] = raced.BufferBody;
                 ownWrites = true;
                 return;
             case "saveover":
