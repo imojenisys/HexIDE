@@ -63,6 +63,13 @@ public class RandomStepsTests
             return;
         }
 
+        // STEPS_SEEDOF names a step, as "property 640 464": which seed from here on has it.
+        if (Environment.GetEnvironmentVariable("STEPS_SEEDOF") is { Length: > 0 } wanted)
+        {
+            Note("seeds with it: " + string.Join(", ", Enumerable.Range(seed, 3000).Where(n => Step.Generate(n, length).Any(x => $"{x.Op} {x.A} {x.B}" == wanted))));
+            return;
+        }
+
         int runs = 0, total = 0;
         for (; clock.Elapsed.TotalSeconds < seconds; seed++, runs++)
         {
@@ -73,6 +80,7 @@ public class RandomStepsTests
             if (failure is null) continue;
             found[failure.Kind] = found.GetValueOrDefault(failure.Kind) + 1;
             if (found[failure.Kind] > 2) continue;
+            Note($"FOUND, not cut yet, SEED {seed}: {failure}");
             var shortest = await Shorten(steps, failure, clock, seconds + 30);
             Note($"SEED {seed}: {shortest.Failure}\n  {string.Join("\n  ", shortest.Steps)}\n");
         }
@@ -81,6 +89,7 @@ public class RandomStepsTests
              (found.Count == 0 ? "Nothing failed." : string.Join("; ", found.Select(f => $"{f.Key}: {f.Value}"))));
         Note("Times: " + string.Join(", ", Session.Times.OrderByDescending(t => t.Value.Ms).Take(14)
             .Select(t => $"{t.Key} {t.Value.Ms / t.Value.Count:0} ms x{t.Value.Count}")));
+        Note("Checks that had something to look at: " + string.Join(", ", Session.Seen.Select(c => $"{c.Key} {c.Value}")));
         found.Should().BeEmpty();
     }
 
@@ -124,7 +133,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -355,12 +364,13 @@ internal sealed class Session : IAsyncDisposable
             }
             at = steps.Count - 1;
             (string Kind, string Detail)? ended = null;
+            if (Environment.GetEnvironmentVariable("STEPS_NOEND") == "1") return null; // Only the steps, for comparing two builds.
             await Timed("(at the end)", async () => ended = await session.AtTheEnd());
             return ended is { } last ? new Failure(last.Kind, last.Detail, at) : null;
         }
         catch (Exception e)
         {
-            return new Failure("threw " + e.GetType().Name, e.ToString()[..Math.Min(1500, e.ToString().Length)], Math.Max(0, at));
+            return new Failure("threw " + e.GetType().Name, e.ToString()[..Math.Min(9000, e.ToString().Length)], Math.Max(0, at));
         }
     }
 
@@ -701,6 +711,20 @@ internal sealed class Session : IAsyncDisposable
                 RunJobs();
                 if (open.Any(w => (w.DataContext ?? w.Content) is ProcedureAttributesViewModel)) described.Cancel();
                 break;
+            case "at":
+                // For a replay: the caret on a line and column, and a box exactly so many lines down and columns right.
+                area.ClearSelection();
+                var on = vm.Document.GetLineByNumber(Math.Clamp(step.A, 1, vm.Document.LineCount));
+                area.Caret.Offset = on.Offset + Math.Min(step.B, on.Length);
+                break;
+            case "bulk":
+                // For a replay: a comment of so many characters, in one go, as a paste puts it.
+                input.TextInput("'" + new string('x', step.A));
+                break;
+            case "box":
+                for (var i = 0; i < step.A; i++) Key(Avalonia.Input.Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift);
+                for (var i = 0; i < step.B; i++) Key(Avalonia.Input.Key.Right, RawInputModifiers.Alt | RawInputModifiers.Shift);
+                break;
             case "boxselect":
                 // A box selection, by the keys that make one, then sometimes a letter over it.
                 for (var i = 0; i <= step.A % 4; i++) Key(Avalonia.Input.Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift);
@@ -909,12 +933,14 @@ internal sealed class Session : IAsyncDisposable
             if (inText != onScreen) return ("the designer and the code window hold different controls", $"{designer.Title}: designer [{onScreen}], code window [{inText}]");
             var menusInText = string.Join(" ", written.Where(m => m.Groups[1].Value == "VB.Menu").Select(m => m.Groups[2].Value));
             var menusOnScreen = string.Join(" ", designer.TopLevelMenu.SelectMany(m => MenuNames(m.Instance)));
+            Looked("menus of a form in both windows", menusOnScreen.Length > 0);
             if (menusInText != menusOnScreen) return ("the designer and the code window hold different menus", $"{designer.Title}: designer [{menusOnScreen}], code window [{menusInText}]");
         }
         foreach (var page in Ide.DocumentDockService.OpenDocuments.OfType<RelatedDocumentEditorViewModel>())
         {
             if (page.RelatedDocument?.AbsolutePath is not { } where) continue;
             var same = File.ReadAllText(where) == page.Document.Text;
+            Looked("carried file with unsaved text", !same);
             if (page.IsDirty == same || page.IsModified != page.IsDirty)
                 return ("a carried file's mark is wrong", $"{page.Title}: marked {page.IsModified}, dirty {page.IsDirty}, same as its file {same}");
         }
@@ -924,6 +950,11 @@ internal sealed class Session : IAsyncDisposable
     private static IEnumerable<string> MenuNames(HexIDE.Runtime.Components.ComponentInstance menu) =>
         new[] { menu.GetPropertyOrDefault(HexIDE.Runtime.Components.VBProperties.NameProperty) ?? "" }
             .Concat((menu.GetPropertyOrDefault(HexIDE.VisualDesigner.MenuPropertyNames.SubItemsProperty) ?? []).SelectMany(MenuNames));
+
+    /// <summary>How often a check met what it is there for, since a check that never does passes everything.</summary>
+    public static readonly Dictionary<string, int> Seen = [];
+
+    private static void Looked(string at, bool met) => Seen[at] = Seen.GetValueOrDefault(at) + (met ? 1 : 0);
 
     private int menuSeed, menuShown;
 
