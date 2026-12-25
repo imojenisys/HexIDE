@@ -256,7 +256,7 @@ internal sealed class Session : IAsyncDisposable
         closing = Window.WindowClosedEvent.AddClassHandler<Window>((w, _) => open.Remove(w));
         var root = layout.Root(owned);
         // Small, because every frame it paints costs time and nothing here reads one.
-        window = ToolbarAutomationNameTests.ShowMainView(new Window { Width = 900, Height = 420 });
+        window = ToolbarAutomationNameTests.ShowMainView(new Window { Width = 900, Height = int.TryParse(Environment.GetEnvironmentVariable("STEPS_HEIGHT"), out var height) ? height : 420 });
         input = new Input(window);
         main = (MainView)window.Content!;
         main.DataTemplates.Add(new ViewLocator());
