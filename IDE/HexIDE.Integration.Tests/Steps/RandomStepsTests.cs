@@ -1141,7 +1141,9 @@ internal sealed class Session : IAsyncDisposable
     private void Begin(ProjectDefinition project)
     {
         undisturbed = File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
-            && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal));
+            && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal))
+            // Nor anything else changed: unfinished code in another module keeps the program from starting.
+            && project.Modules.Count == 3 && project.Modules.All(m => m.Name == "Module1" || m.Name == "Class1" && (Cls + Longer(true)).EndsWith(m.Code, StringComparison.Ordinal) || m.Name == "UserControl1" && Ctl.EndsWith(m.Code, StringComparison.Ordinal));
         (clicks, assigned) = (0, false);
         codeAtStart = AllCode();
         printedFrom = Ide.Root.Immediate.Document.TextLength;
@@ -1177,7 +1179,7 @@ internal sealed class Session : IAsyncDisposable
             Ide.ProjectRunnerService.StepIntoProject();
             await Flow();
         }
-        way = learned;
+        if (learned.Count > 1) way = learned;
         Ide.ProjectRunnerService.EndProject();
         await Flow();
         File.AppendAllText(RandomStepsTests.LogPath, $"The way: {learned.Count} lines, {string.Join(" ", learned.Take(60).Select(l => $"{l.Item1[..1]}{l.Item2}/{l.Item3}"))}\n");
