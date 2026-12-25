@@ -136,7 +136,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("together", 0), ("endings", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("together", 0), ("endings", 0), ("make", 0), ("runmade", 0), ("print", 0), ("hard", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
@@ -178,7 +178,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1") all = [.. all, .. RoomKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("shrink", 3), ("together", 3), ("endings", 2), ("strip", 2), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("shrink", 3), ("together", 3), ("endings", 2), ("make", 4), ("print", 3), ("strip", 2), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -281,7 +281,13 @@ internal sealed class Session : IAsyncDisposable
 
     private static RealComposition Compose()
     {
-        return new RealComposition();
+        var made = new RealComposition();
+        // What makes a program of a project, as the provider registers it.
+        var host = new HexIDE.Addins.AddinOwnedHost(made.Composition.HexIdeHost, null!, HexIDE.Desktop.BasicProviderComposition.Origin);
+        var maker = new HexIDE.Runtime.Making.Vb6ProjectMaker();
+        made.Composition.ContributedProjects.Makers.Register(maker, HexIDE.Runtime.Making.Vb6ProjectMaker.Vb6ProjectTypeId, HexIDE.Desktop.BasicProviderComposition.Origin);
+        host.RegisterToolchain(HexIDE.Runtime.Making.Vb6ProjectMaker.Vb6ProjectTypeId, new HexIDE.Runtime.Making.RunnerToolchain(maker));
+        return made;
     }
 
     private DISetup Ide => owned.Composition;
@@ -913,6 +919,15 @@ internal sealed class Session : IAsyncDisposable
                 Looked("a file made shorter outside", true);
                 ownWrites = true;
                 return;
+            case "make":
+                await MakeIt(step);
+                return;
+            case "print":
+                await PrintIt(step);
+                return;
+            case "runmade":
+                await RunMade();
+                return;
             case "together" when !Shared:
                 await SaveTogether(step);
                 return;
@@ -1126,6 +1141,13 @@ internal sealed class Session : IAsyncDisposable
                 // One, two or three clicks in the code, or one with Shift.
                 for (var i = 0; i <= step.A % 3; i++) Press(InCode(area, step.A, step.B), null, step.B % 4 == 0 ? RawInputModifiers.Shift : RawInputModifiers.None);
                 break;
+            case "hard":
+                // Text that's awkward to lay out, put in at the caret: A picks which, B how many times.
+                var awkward = new[] { "' " + new string('x', 400), "' a\tb\t\tc\td", "' \u00dc\u00f1\u00ef \u20ac \u2013 \u201cq\u201d", "' \u65e5\u672c\u8a9e \u4e2d\u6587 \ud55c\uae00", "' \ud83d\ude00 \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67", "' \u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627", "' " + string.Concat(Enumerable.Repeat("word ", 90)), "' e\u0301 \u200b| \u00a0| \ufffd", "'" }[step.A % 9];
+                area.ClearSelection();
+                area.Caret.Offset = vm.Document.TextLength;
+                area.PerformTextInput(string.Concat(Enumerable.Repeat(awkward + "\r\n", 1 + step.B % 400)));
+                break;
             case "drag" or "boxdrag":
                 // Up to a little beyond the window's edge, where it scrolls by itself.
                 Press(InCode(area, step.A, step.B), InCode(area, (step.A * 7 + step.B) % 1100 - 50, (step.B * 3 + step.A) % 1300 - 150), step.Op == "drag" ? RawInputModifiers.None : RawInputModifiers.Alt);
@@ -1224,7 +1246,9 @@ internal sealed class Session : IAsyncDisposable
 
     // A file another program wrote with bare LF shows with whole line ends, and counts as changed only once somebody types in it.
     private static bool Alike(string window, string file) => window == file
-        || System.Text.RegularExpressions.Regex.IsMatch(file, "(?<!\r)\n") && window.Replace("\r\n", "\n") == file.Replace("\r\n", "\n");
+        || (BareEnds(file) || BareEnds(window)) && window.Replace("\r\n", "\n") == file.Replace("\r\n", "\n");
+
+    private static bool BareEnds(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, "(?<!\r)\n");
 
     private static string Tail(string text) => text.Replace("\r\n", "|") is { Length: > 60 } flat ? flat[^60..] : text.Replace("\r\n", "|");
 
@@ -1327,11 +1351,167 @@ internal sealed class Session : IAsyncDisposable
         for (var i = 0; i < 3; i++) await Settle();
         var expected = how switch { 1 or 2 => 2, 3 => 4, _ => 1 };
         if (askings != expected) wrong = ("A SAVE ASKED " + (askings > expected ? "TOO OFTEN" : "TOO SELDOM"), $"{askings} times, where {expected} was expected, B {how}: {string.Join(" | ", boxes)}");
-        else if (how != 4 && paths.Zip(texts).FirstOrDefault(f => File.ReadAllText(f.First, Ansi) != f.Second) is { First: { } unwritten }) wrong = ("a save with Keep didn't write what the window shows", Path.GetFileName(unwritten));
+        else if (how != 4 && paths.Zip(texts, mine).FirstOrDefault(f => !Alike(f.Third.Document.Text, File.ReadAllText(f.First, Ansi)) || Unnamed(f.Third.Document.Text) != Unnamed(f.Second)) is { First: { } unwritten }) wrong = ("a save with Keep didn't write what the window shows", Path.GetFileName(unwritten));
         else if (how == 4 && mine.FirstOrDefault(c => !c.Document.Text.Contains("' theirs")) is { } old) wrong = ("a reload didn't bring the other program's text", old.Title);
         Looked("two changed files saved together", true);
         ownWrites = true;
         foreach (var vm in mine.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[vm] = vm.BufferBody;
+    }
+
+    // File > Print into a PDF. A picks the range; B: 0 to 4 as it is, 5 over the last one, 6 with that one open elsewhere, 7 with a
+    // name that isn't a PDF's, 8 with the dialog cancelled, 9 into a folder that isn't there, which is made.
+    private async Task PrintIt(Step step)
+    {
+        if (!Ide.Root.PrintCommand.CanExecute(null)) return;
+        var how = step.B % 10;
+        var target = Path.Combine(folder, how switch { 5 or 6 => "print.pdf", 7 => "print.txt", 9 => "nowhere/print.pdf", _ => $"print{step.A % 7}.pdf" });
+        var windows = Codes.ToDictionary(c => c, c => (c.Document.Text, c.IsModified, c.SelectionStart, c.SelectionLength));
+        var before = File.Exists(target) ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(target))) : "none";
+        ScriptedFileDialogs.Clear();
+        ScriptedFileDialogs.AnswerNextWith(how == 8 ? null : target);
+        var (stood, given) = (boxes.Count, answer);
+        answer = 900;
+        printRange = step.A % 3;
+        printed = "";
+        using (var held = how == 6 && File.Exists(target) ? new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read) : null)
+        {
+            Ide.Root.PrintCommand.Execute(null);
+            if (Ide.Root.PrintCommand.ExecutionTask is { } printing) await Finish(printing);
+        }
+        answer = given;
+        ScriptedFileDialogs.Clear();
+        await Settle();
+        var bytes = File.Exists(target) ? File.ReadAllBytes(target) : [];
+        var now = bytes.Length > 0 ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) : "none";
+        var asked = string.Join(" | ", boxes.Skip(stood));
+        File.AppendAllText(RandomStepsTests.LogPath, $"PRINT {Path.GetFileName(target)} {how} {printed}: {bytes.Length} bytes; asked {asked}{(char)10}");
+        if (windows.FirstOrDefault(w => (w.Key.Document.Text, w.Key.IsModified, w.Key.SelectionStart, w.Key.SelectionLength) != w.Value) is { Key: not null } touched) wrong = ("PRINTING CHANGED A WINDOW", touched.Key.Title);
+        else if (how is 6 or 7 or 8 && now != before && (how != 6 || before != "none")) wrong = ("not printed, yet the file changed", $"{Path.GetFileName(target)} {how}; asked {asked}");
+        else if (how < 6 && printed.Length > 0 && (bytes.Length < 200 || Encoding.Latin1.GetString(bytes, 0, 5) != "%PDF-" || !Encoding.Latin1.GetString(bytes).TrimEnd().EndsWith("%%EOF"))) wrong = ("a printed file isn't a whole PDF", $"{bytes.Length} bytes; asked {asked}");
+        else if (how is 6 or 7 && printed.Length > 0 && boxes.Count == stood + 1 && (how != 6 || before != "none")) wrong = ("NOT PRINTED, AND NOT A WORD ABOUT IT", $"{Path.GetFileName(target)} {how}");
+        else if (Directory.GetFiles(folder, "*.tmp").FirstOrDefault() is { } leftover) wrong = ("printing left a temporary file", Path.GetFileName(leftover));
+        if (Environment.GetEnvironmentVariable("STEPS_PRINTS") is { Length: > 0 } keep && how < 6 && bytes.Length > 0)
+        {
+            var name = Path.Combine(keep, $"p{Directory.GetFiles(keep, "*.pdf").Length:000}-{printed}");
+            File.Copy(target, name + ".pdf", true);
+            File.WriteAllText(name + ".txt", printed == "project" ? string.Concat(Projects[0].Forms.Select(f => f.Code).Concat(Projects[0].Modules.Select(m => m.Code)))
+                : View?.DataContext is CodeEditorViewModel shown ? printed == "selection" ? shown.Document.Text.Substring(shown.SelectionStart, shown.SelectionLength) : shown.BufferBody : "");
+        }
+        Looked("something printed", bytes.Length > 0 && how < 6);
+        ownWrites = true;
+    }
+
+    private int printRange;
+    private string printed = "";
+
+    private static readonly string[] MadeNames = ["Project1.exe", "Project1.exe", "Second.exe", "K\u00e4sebuch 100%.exe", "sub\\Project1.exe", "Module1.exe", "Project1.v2.exe", "Project1.exe"];
+    private string? lastMade;
+    private bool marksUnsure;
+
+    // File > Make, with the save dialog answered. A picks the name; B: 0 to 5 as it is, 6 with the program open elsewhere, 7 with it
+    // read-only, 8 with the dialog cancelled, 9 into a folder that has gone. Afterwards the project must be as it was, and what was
+    // made must hold what the windows show.
+    private async Task MakeIt(Step step)
+    {
+        if (Ide.ProjectRunnerService.RunningProject is not null || Project is not { } made) return;
+        var runner = Path.Combine(AppContext.BaseDirectory, "standalone", "HexIDE.Standalone.exe");
+        if (!File.Exists(runner)) throw new InvalidOperationException("no runner to make programs of: " + runner);
+        var how = step.B % 10;
+        var program = Path.Combine(folder, how == 9 ? "gone\\Project1.exe" : MadeNames[step.A % MadeNames.Length]);
+        if (how != 9) Directory.CreateDirectory(Path.GetDirectoryName(program)!);
+        var archive = Path.ChangeExtension(program, ".dll");
+        var paths = MemberPaths(made);
+        var windows = Codes.ToDictionary(c => c, c => (c.Document.Text, c.IsModified, Undo: c.Document.UndoStack.CanUndo));
+        var files = Directory.GetFiles(folder).Where(f => Path.GetExtension(f) is ".bas" or ".cls" or ".frm" or ".ctl" or ".vbp" or ".vbg").ToDictionary(f => f, f => File.ReadAllText(f, Ansi));
+        var dirty = Unsaved();
+        var before = (Program: Stamp(program), Archive: Stamp(archive));
+        ScriptedFileDialogs.Clear();
+        ScriptedFileDialogs.AnswerNextWith(how == 8 ? null : program);
+        var stood = boxes.Count;
+        var threw = "";
+        // Yes to every question, but for 5.
+        var given = answer;
+        if (how != 5) answer = 900;
+        using (var held = how == 6 && File.Exists(program) ? new FileStream(program, FileMode.Open, FileAccess.Read, FileShare.Read) : null)
+        {
+            if (how == 7 && File.Exists(program)) File.SetAttributes(program, FileAttributes.ReadOnly);
+            try { await Finish(Ide.ProjectService.MakeProject(made)); }
+            catch (OperationCanceledException) { threw = "declined"; }
+        }
+        answer = given;
+        if (File.Exists(program)) File.SetAttributes(program, FileAttributes.Normal);
+        ScriptedFileDialogs.Clear();
+        for (var i = 0; i < 3; i++) await Settle();
+        var asked = string.Join(" | ", boxes.Skip(stood));
+        var outcome = HexIDE.Projects.MakeOutcomes.Latest is { Ended.IsCompletedSuccessfully: true } latest ? latest.Ended.Result : null;
+        var after = (Program: Stamp(program), Archive: Stamp(archive));
+        var success = outcome?.ProgramPath is not null;
+        File.AppendAllText(RandomStepsTests.LogPath, $"MAKE {Path.GetFileName(program)} {how}: {(success ? "made" : "not made: " + outcome)} {threw}; asked {asked}{(char)10}");
+
+        // The project, its files and its windows, as they were.
+        if (MemberPaths(made) != paths) wrong = ("MAKE LEFT A FILE POINTING ELSEWHERE", $"{MemberPaths(made)} where {paths} was");
+        else if (files.FirstOrDefault(f => !File.Exists(f.Key) || File.ReadAllText(f.Key, Ansi) != f.Value) is { Key: not null } touched) wrong = ("MAKE CHANGED A FILE OF THE PROJECT", Path.GetFileName(touched.Key));
+        else if (windows.FirstOrDefault(w => w.Key.Document.Text != w.Value.Text) is { Key: not null } shown) wrong = ("MAKE CHANGED A WINDOW'S TEXT", $"{shown.Key.Title}: {Difference(shown.Key.Document.Text, shown.Value.Text)}");
+        else if (windows.FirstOrDefault(w => w.Key.IsModified != w.Value.IsModified && w.Value.IsModified) is { Key: not null } mark && !Known.Contains("makemark")) wrong = ("MAKE TOOK THE MARK OFF UNSAVED WORK", mark.Key.Title);
+        else if (windows.FirstOrDefault(w => w.Value.Undo && !w.Key.Document.UndoStack.CanUndo) is { Key: not null } undo) wrong = ("MAKE LET THE UNDO LIST GO", undo.Key.Title);
+        else if (Unsaved() is var still && string.Join(",", still.Order()) != string.Join(",", dirty.Order())) wrong = ("MAKE CHANGED WHAT COUNTS AS UNSAVED", $"[{string.Join(",", still.Order())}] where [{string.Join(",", dirty.Order())}] was");
+        // All of it made, or none of it.
+        else if (!success && (before.Program != after.Program || before.Archive != after.Archive) && !Known.Contains("halfmade"))
+            wrong = ("NOT MADE, YET SOMETHING WAS WRITTEN", $"{Path.GetFileName(program)} {(before.Program != after.Program ? "changed" : "same")}, archive {(before.Archive != after.Archive ? "changed" : "same")}; asked {asked}");
+        else if (success && how == 8) wrong = ("made with the dialog cancelled", program);
+        else if (success && (!File.Exists(program) || !File.Exists(archive))) wrong = ("SAID TO BE MADE, BUT ISN'T THERE", Path.GetFileName(program));
+        else if (success && new FileInfo(program).Length != new FileInfo(runner).Length) wrong = ("a made program isn't whole", $"{new FileInfo(program).Length} of {new FileInfo(runner).Length} bytes");
+        else if (success && InArchive(made, archive) is { } different) wrong = ("THE MADE PROGRAM HOLDS OTHER CODE THAN THE WINDOWS SHOW", different);
+        else if (Directory.GetFiles(folder, "*.tmp", SearchOption.AllDirectories).FirstOrDefault() is { } leftover) wrong = ("a make left a temporary file", Path.GetFileName(leftover));
+        else if (windows.FirstOrDefault(w => w.Key.IsModified && !w.Value.IsModified) is { Key: not null } added && !Known.Contains("makemark")) wrong = ("make marked a file nobody changed", added.Key.Title);
+        // Until #8799 is mended, a tab's mark says nothing after this.
+        if (success && Known.Contains("makemark")) marksUnsure = true;
+        if (success) lastMade = program;
+        Looked(success ? "a program made" : "a program not made", true);
+
+        static string Stamp(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks + "/" + new FileInfo(path).Length + "/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))) : "none";
+        string[] Unsaved() => [.. Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents).Where(d => d.Content is not null).Select(d => d.Name)];
+    }
+
+    private static string MemberPaths(ProjectDefinition project) => project.AbsolutePath + "; " + string.Join(", ", project.Forms.Select(f => f.Name + "=" + f.AbsolutePath)
+        .Concat(project.Modules.Select(m => m.Name + "=" + m.AbsolutePath + (m.FormPart is { } part ? "/" + part.AbsolutePath : ""))));
+
+    // Null when each member's code in the archive is what HexIDE holds, and its project file names just what is there.
+    private string? InArchive(ProjectDefinition project, string archive)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(archive);
+        string Read(System.IO.Compression.ZipArchiveEntry entry) { using var reader = new StreamReader(entry.Open(), Encoding.UTF8, true); return reader.ReadToEnd(); }
+        static string Flat(string text) => Unnamed(text).Replace("\r\n", "\n").TrimEnd();
+        var listed = zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".vbp", StringComparison.OrdinalIgnoreCase)) is { } projectFile ? Read(projectFile) : null;
+        if (listed is null) return "no project file in it";
+        foreach (var (name, code) in project.Forms.Select(f => (f.Name + ".frm", CodeOf(f, null))).Concat(project.Modules.Select(m => (m.Name + Extension(m), CodeOf(null, m)))))
+        {
+            if (zip.Entries.FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } entry) return name + " isn't in it: " + string.Join(", ", zip.Entries.Select(e => e.Name));
+            if (!listed.Contains(name, StringComparison.OrdinalIgnoreCase)) return name + " isn't in its project file";
+            if (!Flat(Read(entry)).EndsWith(Flat(code), StringComparison.Ordinal)) return $"{name}: {Difference(Flat(Read(entry)), Flat(code))}";
+        }
+        return zip.Entries.Count(e => Path.GetExtension(e.Name).ToLowerInvariant() is ".frm" or ".bas" or ".cls" or ".ctl" or ".pag") != project.Forms.Count + project.Modules.Count ? "it holds more files than the project: " + string.Join(", ", zip.Entries.Select(e => e.Name)) : null;
+
+        string CodeOf(FormDefinition? form, ModuleDefinition? module) => Codes.FirstOrDefault(c => form is not null ? c.FormDefinition == form : c.ModuleDefinition == module)?.BufferBody ?? form?.Code ?? module!.Code;
+    }
+
+    // The sources in the last made program, run without a window by the runner itself.
+    private async Task RunMade()
+    {
+        if (lastMade is null || !File.Exists(Path.ChangeExtension(lastMade, ".dll"))) return;
+        var apart = Directory.CreateTempSubdirectory("hexide-made-").FullName;
+        System.IO.Compression.ZipFile.ExtractToDirectory(Path.ChangeExtension(lastMade, ".dll"), apart);
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "standalone", "HexIDE.Standalone.exe")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("--headless");
+        start.ArgumentList.Add(Directory.GetFiles(apart, "*.vbp").Single());
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        using (var limit = new CancellationTokenSource(20000))
+            try { await process.WaitForExitAsync(limit.Token); } catch (OperationCanceledException) { process.Kill(); }
+        File.AppendAllText(RandomStepsTests.LogPath, $"RAN {Path.GetFileName(lastMade)}: exit {(process.HasExited ? process.ExitCode : -1)}: {(await output).ReplaceLineEndings("|")} {(await errors).ReplaceLineEndings("|")}{(char)10}");
+        Directory.Delete(apart, true);
+        Looked("a made program run", true);
     }
 
     private bool reloadsWait;
@@ -1723,7 +1903,7 @@ internal sealed class Session : IAsyncDisposable
             if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
             var same = Alike(vm.Document.Text, file);
-            if (!vm.IsModified && !same && declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null)
+            if (!marksUnsure && !vm.IsModified && !same && declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null)
             {
                 // What decides whether closing the project asks. With no answer here either, the work would go without a question.
                 Ide.ProjectService.CaptureUnsavedWork();
@@ -1734,7 +1914,7 @@ internal sealed class Session : IAsyncDisposable
             }
             // The backup's tick, every five seconds, is what takes a mark off again once the text is back.
             if (vm.IsModified && same) Ide.ProjectService.CaptureUnsavedWork();
-            if (vm.IsModified == same && (same || declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null))
+            if (!marksUnsure && vm.IsModified == same && (same || declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null))
                 return (same ? "marked but the same as its file" : "not marked but different from its file",
                     $"{vm.Title}: {Difference(vm.Document.Text, file)}");
         }
@@ -1828,7 +2008,7 @@ internal sealed class Session : IAsyncDisposable
         {
             var name = vm.ModuleDefinition?.Name ?? vm.FormDefinition!.Name;
             var kept = backup.FirstOrDefault(p => p.Name == vm.Identity.Project.Name)?.Documents.FirstOrDefault(d => d.Name == name)?.Content?.Text;
-            if (kept != vm.Document.Text) return ("the backup differs from the window", $"{vm.Title}: {Difference(kept ?? "(nothing)", vm.Document.Text)}");
+            if (kept is null || !Alike(vm.Document.Text, kept)) return ("the backup differs from the window", $"{vm.Title}: {Difference(kept ?? "(nothing)", vm.Document.Text)}");
         }
 
         // Undoing everything gives the code from when the window opened, and redoing it all gives the end back.
@@ -2036,6 +2216,16 @@ internal sealed class Session : IAsyncDisposable
                     boxes.Add("changed outside: " + (reload ? "reload" : "keep"));
                     whenAsked?.Invoke(++askings);
                     if (reload) conflict.ReloadAll(); else conflict.KeepAll();
+                }
+                else if ((box.DataContext ?? box.Content) is HexIDE.Printing.PrintScopeViewModel scope)
+                {
+                    // The range asked for where it's offered, else what the dialog proposes.
+                    if (printRange == 0 && scope.CanSelect) scope.UseSelection = true;
+                    else if (printRange == 1 && scope.CanPrintModule) scope.UseModule = true;
+                    else if (printRange == 2 && scope.CanPrintProject) scope.UseProject = true;
+                    printed = scope.UseSelection ? "selection" : scope.UseModule ? "module" : "project";
+                    boxes.Add("print " + printed);
+                    scope.AcceptCommand.Execute(null);
                 }
                 else if ((box.DataContext ?? box.Content) is FindReplaceViewModel) { i = 3; break; }
                 // The running program's own form stays until the program ends.
