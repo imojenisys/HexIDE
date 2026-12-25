@@ -67,6 +67,8 @@ public class RandomStepsTests
         // STEPS_SEEDOF names a step, as "property 640 464": which seed from here on has it.
         if (Environment.GetEnvironmentVariable("STEPS_SEEDOF") is { Length: > 0 } wanted)
         {
+            // Or, as "all", the steps of the seed itself, ready for a replay.
+            if (wanted == "all") { Note(string.Join(Environment.NewLine, Step.Generate(seed, length).Select(x => $"{x.Op} {x.A} {x.B}"))); return; }
             Note("seeds with it: " + string.Join(", ", Enumerable.Range(seed, 3000).Where(n => Step.Generate(n, length).Any(x => $"{x.Op} {x.A} {x.B}" == wanted))));
             return;
         }
@@ -616,6 +618,15 @@ internal sealed class Session : IAsyncDisposable
                 ownWrites = true;
                 await Finish(Ide.ProjectService.SaveAllProjects(false));
                 return;
+            case "headers":
+                // For a replay: which lines of a form's file its window doesn't show, and its breakpoints.
+                foreach (var f1 in project.Forms.Where(f => f.AbsolutePath is not null))
+                {
+                    var disk = File.ReadAllText(f1.AbsolutePath!, Ansi).Split((char)10).Select(l => l.TrimEnd()).ToArray();
+                    var seen1 = (Codes.FirstOrDefault(c => c.FormDefinition == f1)?.Document.Text ?? "").Split((char)10).Select(l => l.TrimEnd()).ToArray();
+                    File.AppendAllText(RandomStepsTests.LogPath, $"HEADER {f1.Name}: on disk only [{string.Join(" | ", disk.Except(seen1))}], in the window only [{string.Join(" | ", seen1.Except(disk))}], lines {disk.Length}/{seen1.Length}, breakpoints {string.Join(" ", Ide.BreakpointService.All().Select(b => b.Key.Name + ":" + string.Join(",", b.Value.Select(l => l + "=" + (b.Key.Name == f1.Name ? seen1.ElementAtOrDefault(l - 1)?.Trim() : "?")))))}" + (char)10);
+                }
+                return;
             case "cat":
                 // For a replay: the end of every member's file, and of its text in HexIDE.
                 foreach (var shown1 in Codes) File.AppendAllText(RandomStepsTests.LogPath, $"WINDOW {shown1.Title}: ...{Tail(shown1.Document.Text)}\n");
@@ -727,6 +738,26 @@ internal sealed class Session : IAsyncDisposable
                 return;
             case "crash" when !Shared:
                 await Crash(step);
+                return;
+            case "misname" when !Shared && project.AbsolutePath is { } misnamed:
+                // A form whose two names disagree, which HexIDE changes as it opens it (#1407).
+                Ide.ProjectManager.UnloadAllProjects();
+                await Settle();
+                var twoNames = Path.Combine(folder, "Form1.frm");
+                File.WriteAllText(twoNames, File.ReadAllText(twoNames, Ansi).Replace("Attribute VB_Name = \"Form1\"", "Attribute VB_Name = \"OtherName\""), Ansi);
+                await Finish(Ide.ProjectService.OpenProject(misnamed));
+                await Settle();
+                return;
+            case "group" when !Shared && project.AbsolutePath is not null:
+                // A project group whose second project shares nothing with the first.
+                Ide.ProjectManager.UnloadAllProjects();
+                await Settle();
+                File.WriteAllText(Path.Combine(folder, "Second.bas"), "Attribute VB_Name = \"Second\"\r\nOption Explicit\r\n\r\nSub Main()\r\nEnd Sub\r\n", Ansi);
+                File.WriteAllText(Path.Combine(folder, "Project3.vbp"), "Type=Exe\r\nModule=Second; Second.bas\r\nStartup=\"Sub Main\"\r\nName=\"Project3\"\r\n", Ansi);
+                groupFile = Path.Combine(folder, "Group3.vbg");
+                File.WriteAllText(groupFile, "VBGROUP 5.0\r\nStartupProject=Project1.vbp\r\nProject=Project3.vbp\r\n", Ansi);
+                await Finish(Ide.ProjectService.OpenProject(groupFile));
+                await Settle();
                 return;
             case "late" when !Shared && project.AbsolutePath is not null:
                 await DecideLater(step);
@@ -907,7 +938,7 @@ internal sealed class Session : IAsyncDisposable
                     AnswerNewFiles();
                     await Finish(Ide.ProjectService.SaveAllProjects(false));
                 }
-                var file = Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!;
+                var file = groupFile ?? (Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!);
                 AnswerNewFiles();
                 var unsaved = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents.Select(d => (Project: p.Name, Document: d))).Where(d => d.Document.Content is not null).ToList();
                 var before = Directory.GetFiles(folder).ToDictionary(f => f, f => File.ReadAllText(f, Ansi));
@@ -1191,6 +1222,7 @@ internal sealed class Session : IAsyncDisposable
 
     // The IDE dies with its last backup written, and the project is opened again and its work restored. The backup is written by
     // the recovery service's own writer, under another process's number, as a dead run leaves it.
+    private string? groupFile;
     private bool later;
     // The entries of the recovery question already restored once; null where a crash's own question is answered.
     private HashSet<RecoveryItemViewModel>? tried;
@@ -1198,16 +1230,17 @@ internal sealed class Session : IAsyncDisposable
     // The IDE dies with unsaved work, the person chooses Decide Later, works on, and restores the old work after that. Nothing
     // unsaved may be replaced, and no backup may go whose text isn't back (#8722). B: 0 types in the same file again, 1 changes a
     // form in its designer, 2 changes another file, 3 has two backups of the project, 4 changes nothing at all, 5 is 1 with the designer closed again,
-    // 6 has two files in the backup and changes one, 7 saves the new work before the restore.
+    // 6 has two files in the backup and changes one, 7 saves the new work before the restore,
+    // 8 only opens the form's designer.
     private async Task DecideLater(Step step)
     {
         if (Ide.Recovery.RunFolder is null) ((RecoveryService)Ide.Recovery).Begin().Should().BeTrue();
         var root = Path.GetDirectoryName(Ide.Recovery.RunFolder!)!;
-        var file = Project!.AbsolutePath!;
-        var names = Project.Forms.Where(f => f.AbsolutePath is not null).Select(f => f.Name).Concat(Project.Modules.Where(m => m.AbsolutePath is not null).Select(m => m.Name)).ToArray();
+        var file = groupFile ?? Project!.AbsolutePath!;
+        var names = Projects.SelectMany(p => p.Forms).Where(f => f.AbsolutePath is not null).Select(f => f.Name).Concat(Projects.SelectMany(p => p.Modules).Where(m => m.AbsolutePath is not null).Select(m => m.Name)).ToArray();
         if (names.Length < 2) return;
-        var (one, other, how) = (names[step.A % names.Length], names[(step.A + 1) % names.Length], step.B % 8);
-        if (how is 1 or 5) one = Project.Forms.FirstOrDefault(f => f.AbsolutePath is not null)?.Name ?? one;
+        var (one, other, how) = (names[step.A % names.Length], names[(step.A + 1) % names.Length], step.B % 9);
+        if (how is 1 or 5 or 8) one = Project!.Forms.FirstOrDefault(f => f.AbsolutePath is not null)?.Name ?? one;
         var offers = (RecoveryOffers)Ide.RecoveryOffers;
         var waiting = (System.Collections.IList)typeof(RecoveryOffers).GetField("waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(offers)!;
         if (waiting.Count > 0) return;
@@ -1233,7 +1266,10 @@ internal sealed class Session : IAsyncDisposable
             for (var i = 0; i < 5; i++) await Settle();
             if (Project is null) { crashed = ("the project did not open after the crash", string.Join(" | ", boxes)); return; }
             var offered = waiting.Count;
+            // What the opening itself changed isn't anybody's work.
+            var opened = Unsaved();
 
+            if (how == 8 && Project.Forms.FirstOrDefault(f => f.Name == one) is { } looked) { Ide.EditorService.EditForm(looked); for (var i = 0; i < 3; i++) await Settle(); }
             if (how is 0 or 6 or 7) await TypeInto(one, "'NEW ");
             if (how == 7) { AnswerNewFiles(); await Finish(Ide.ProjectService.SaveAllProjects(false)); await Settle(); }
             else if (how is 1 or 5 && Project.Forms.FirstOrDefault(f => f.Name == one) is { } drawn)
@@ -1251,7 +1287,7 @@ internal sealed class Session : IAsyncDisposable
                 }
             }
             else if (how == 2) await TypeInto(other, "'NEW ");
-            var mine = Unsaved();
+            var mine = Unsaved().Where(d => opened.GetValueOrDefault(d.Key) != d.Value).ToDictionary(d => d.Key, d => d.Value);
 
             later = false;
             await Finish(Ide.RecoveryOffers.ShowPendingAsync());
@@ -1262,7 +1298,7 @@ internal sealed class Session : IAsyncDisposable
             foreach (var restored in Codes.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[restored] = restored.BufferBody;
 
             var now = Unsaved();
-            string Now(string name) => now.GetValueOrDefault(name) ?? (Project!.Forms.Select(f => (f.Name, f.AbsolutePath)).Concat(Project.Modules.Select(m => (m.Name, m.AbsolutePath))).FirstOrDefault(m => m.Name == name).AbsolutePath is { } at ? File.ReadAllText(at, Ansi) : "");
+            string Now(string name) => now.GetValueOrDefault(name) ?? (Projects.SelectMany(p => p.Forms).Select(f => (f.Name, f.AbsolutePath)).Concat(Projects.SelectMany(p => p.Modules).Select(m => (m.Name, m.AbsolutePath))).FirstOrDefault(m => m.Name == name).AbsolutePath is { } at ? File.ReadAllText(at, Ansi) : "");
             if (mine.FirstOrDefault(m => Now(m.Key) != m.Value) is { Key: not null } replaced)
                 crashed = ("RESTORING REPLACED UNSAVED WORK", $"{replaced.Key}: {Difference(Now(replaced.Key), replaced.Value)}; asked: {string.Join(" | ", boxes)}");
             // What isn't back must still be waiting.
@@ -1271,7 +1307,9 @@ internal sealed class Session : IAsyncDisposable
                 crashed ??= ("A BACKUP IS GONE AND ITS TEXT ISN'T BACK", $"{missing} of {backups.Count} not back, {waiting.Count} waiting; asked: {string.Join(" | ", boxes)}");
             if (how == 7 && !Directory.EnumerateFiles(Path.GetDirectoryName(file)!, "*", SearchOption.AllDirectories).Any(f => File.ReadAllText(f, Ansi).Contains("'NEW ")))
                 crashed ??= ("SAVED WORK IS NOT IN ITS FILE AFTER A RESTORE", $"{one}; asked: {string.Join(" | ", boxes)}");
-            if (how is 2 or 4 or 7 && missing > 0) crashed ??= ("a restore over nothing unsaved didn't bring the work back", $"{one}; asked: {string.Join(" | ", boxes)}");
+            // Where nothing unsaved is in the way, the work comes back, also beside a file that has some.
+            if (backups.Count == 1 && backups[0].FirstOrDefault(d => !mine.ContainsKey(d.Key) && Now(d.Key) != d.Value) is { Key: not null } kept)
+                crashed ??= ("a restore over nothing unsaved didn't bring the work back", $"{kept.Key}: {Difference(Now(kept.Key), kept.Value)}; asked: {string.Join(" | ", boxes)}");
         }
         finally
         {
@@ -1284,8 +1322,8 @@ internal sealed class Session : IAsyncDisposable
 
     private async Task TypeInto(string member, string typed)
     {
-        if (Project!.Forms.FirstOrDefault(f => f.Name == member) is { } form) Ide.EditorService.EditCode(form);
-        else if (Project.Modules.FirstOrDefault(m => m.Name == member) is { } module) Ide.EditorService.EditCode(module);
+        if (Projects.SelectMany(p => p.Forms).FirstOrDefault(f => f.Name == member) is { } form) Ide.EditorService.EditCode(form);
+        else if (Projects.SelectMany(p => p.Modules).FirstOrDefault(m => m.Name == member) is { } module) Ide.EditorService.EditCode(module);
         await Settle();
         if (View is not { } view) return;
         foreach (var opened in Codes.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[opened] = opened.BufferBody;
@@ -1402,7 +1440,7 @@ internal sealed class Session : IAsyncDisposable
     private void Begin(ProjectDefinition project)
     {
         undisturbed = File.Exists(Path.Combine(folder, "Module1.bas")) && File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
-            && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal))
+            && project.Forms[0].Code.StartsWith("Option Explicit", StringComparison.Ordinal) && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal))
             // Nor anything else changed: unfinished code in another module keeps the program from starting.
             && project.Modules.Count == 3 && project.Modules.All(m => m.Name == "Module1" || m.Name == "Class1" && (Cls + Longer(true)).EndsWith(m.Code, StringComparison.Ordinal) || m.Name == "UserControl1" && Ctl.EndsWith(m.Code, StringComparison.Ordinal));
         (clicks, assigned) = (0, false);
@@ -1424,12 +1462,24 @@ internal sealed class Session : IAsyncDisposable
     // The way of the undisturbed program through its lines, learned once by stepping into everything.
     private static List<(string Module, int Line, int Depth)>? way;
     private const int Lost = -2, Ends = -3;
+    // A form's lines count from the top of its file, so they move when its header grows or shrinks.
+    private static int wayHeader;
+
+    private int HeaderLines(ProjectDefinition project)
+    {
+        if (project.Forms.FirstOrDefault() is not { AbsolutePath: { } path } form) return -1;
+        var text = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents).FirstOrDefault(d => d.Name == form.Name)?.Content?.Text ?? (File.Exists(path) ? File.ReadAllText(path, Ansi) : "");
+        return text.Count(c => c == '\n') - form.Code.Count(c => c == '\n');
+    }
+
     // Where on that way the program is, or must stop next.
     private int at = Lost;
 
     private async Task LearnTheWay(ProjectDefinition project)
     {
-        if (way is not null || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) return;
+        // A breakpoint on a declaration would put that line on the way, for every run after this one.
+        if (way is not null && wayHeader == HeaderLines(project)) return;
+        if (Ide.BreakpointService.All().Any(b => b.Value.Count > 0) || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) return;
         Start(project, true);
         if (!undisturbed) { Ide.ProjectRunnerService.EndProject(); await Flow(); return; }
         await Flow();
@@ -1440,9 +1490,12 @@ internal sealed class Session : IAsyncDisposable
             Ide.ProjectRunnerService.StepIntoProject();
             await Flow();
         }
-        if (learned.Count > 1) way = learned;
+        if (learned.Count > 1) (way, wayHeader) = (learned, HeaderLines(project));
         Ide.ProjectRunnerService.EndProject();
         await Flow();
+        string Lined(string text, int line) => text.Split((char)10).ElementAtOrDefault(line - 1)?.Trim() ?? "none";
+        if (learned.FirstOrDefault(l => l.Item1 == "Form1") is { Item1: not null } first && project.Forms.FirstOrDefault(f => f.Name == "Form1") is { AbsolutePath: { } formFile } shownForm)
+            File.AppendAllText(RandomStepsTests.LogPath, $"First stop: Form1:{first.Item2}; header {HeaderLines(project)}; on disk '{Lined(File.ReadAllText(formFile, Ansi), first.Item2)}'; in the window '{Lined(Codes.FirstOrDefault(c => c.FormDefinition == shownForm)?.Document.Text ?? "not open", first.Item2)}'" + (char)10);
         File.AppendAllText(RandomStepsTests.LogPath, $"The way: {learned.Count} lines, {string.Join(" ", learned.Take(60).Select(l => $"{l.Item1[..1]}{l.Item2}/{l.Item3}"))}\n");
     }
 
@@ -1469,7 +1522,7 @@ internal sealed class Session : IAsyncDisposable
     private void Expect(Func<(string Module, int Line, int Depth), (string Module, int Line, int Depth), bool> stops, bool start = false)
     {
         var from = start ? -1 : at;
-        if (way is null || !undisturbed || from <= Lost || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
+        if (way is null || !undisturbed || from <= Lost || wayHeader != HeaderLines(Project!) || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
         var marked = Ide.BreakpointService.All().SelectMany(b => b.Value.Select(line => (b.Key.Name, line))).ToHashSet();
         // A breakpoint also stops at a declaration, of a procedure or a variable, which Step Into passes over.
         if (marked.Any(m => LineOf(m.Name, m.line) is { Length: > 0 } && !way.Any(w => w.Module == m.Name && w.Line == m.line))) { at = Lost; return; }
@@ -1693,9 +1746,9 @@ internal sealed class Session : IAsyncDisposable
         Func<string> Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
             .Concat(Projects.SelectMany(p => p.Modules).Select(m => $"{m.Owner.Name}.{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
         // A shared file's name can differ between the projects until they're opened again, so only the files are compared.
-        if (Shared) Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => f.AbsolutePath).Concat(p.Modules.Select(m => m.AbsolutePath)).Select(f => p.Name + "." + Path.GetFileName(f))).Order());
+        if (Shared || groupFile is not null) Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => f.AbsolutePath).Concat(p.Modules.Select(m => m.AbsolutePath)).Select(f => p.Name + "." + Path.GetFileName(f))).Order());
         var members = Members();
-        var projectFile = Shared ? Path.Combine(folder, "Group1.vbg") : Project!.AbsolutePath!;
+        var projectFile = groupFile ?? (Shared ? Path.Combine(folder, "Group1.vbg") : Project!.AbsolutePath!);
         await Finish(Ide.ProjectService.UnloadAllProjects());
         await Settle();
         await Finish(Ide.ProjectService.OpenProject(projectFile));
