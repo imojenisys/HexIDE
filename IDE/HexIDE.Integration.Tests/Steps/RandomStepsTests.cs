@@ -124,13 +124,13 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
     [
         "x = 1", "Dim a As Long", "Private Sub Foo()", "End Sub", "' note", "\"text\"", "If a Then", "End If", "Command1.Caption = \"OK\"",
-        "a", " ", ".", "(", "Function F(ByVal b As String) As Long", "End Function", "#If Win64 Then", "#End If", "Attribute x", "_", "For i = 1 To 3",
+        "a", " ", ".", "(", "Function F(ByVal b As String) As Long", "End Function", "#If Win64 Then", "#End If", "Attribute x", "_", "For i = 1 To 3", "' café £5 – “quoted”",
     ];
 
     public static List<Step> Generate(int seed, int length)
@@ -154,7 +154,7 @@ internal sealed record Step(string Op, int A, int B)
         return new Step(parts[0], int.Parse(parts[1]), int.Parse(parts[2]));
     }
 
-    public override string ToString() => $"{Op} {A} {B}" + (Op == "type" ? $"   ({Texts[A % Texts.Length]})" : "");
+    public override string ToString() => $"{Op} {A} {B}" + (Op == "type" && A >= 0 ? $"   ({Texts[A % Texts.Length]})" : "");
 }
 
 /// <summary>The real composition over a project in a folder of its own, driven through the main window's keyboard and commands.</summary>
@@ -545,6 +545,33 @@ internal sealed class Session : IAsyncDisposable
         var vm = (CodeEditorViewModel)view.DataContext!;
         switch (step.Op)
         {
+            case "stub":
+                // The two drop-downs above the code: an object, then one of its events, which writes the handler where there is none.
+                if (vm.ObjectNames.Count == 0) break;
+                vm.SelectedObject = vm.ObjectNames[step.A % vm.ObjectNames.Count];
+                await Settle();
+                if (vm.ProcedureNames.Count > 0) vm.SelectedProcedure = vm.ProcedureNames[step.B % vm.ProcedureNames.Count];
+                break;
+            case "describe":
+                // Tools, Procedure Attributes: a description for one member.
+                vm.ProcedureAttributesDialogCommand.Execute(null);
+                RunJobs();
+                if (open.Select(w => (w.DataContext ?? w.Content) as ProcedureAttributesViewModel).FirstOrDefault(d => d is not null) is not { } described) break;
+                if (described.Members.Count > 0) described.SelectedName = described.Members[step.A % described.Members.Count];
+                described.Description = step.B % 4 == 0 ? "" : "Text " + step.B % 9;
+                if (step.B % 5 == 0) described.HelpContextId = step.B;
+                described.OkCommand.Execute(null);
+                RunJobs();
+                if (open.Any(w => (w.DataContext ?? w.Content) is ProcedureAttributesViewModel)) described.Cancel();
+                break;
+            case "boxselect":
+                // A box selection, by the keys that make one, then sometimes a letter over it.
+                for (var i = 0; i <= step.A % 4; i++) Key(Avalonia.Input.Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift);
+                for (var i = 0; i <= step.B % 5; i++) Key(Avalonia.Input.Key.Right, RawInputModifiers.Alt | RawInputModifiers.Shift);
+                if (step.B % 2 == 0) input.TextInput("k");
+                break;
+            case "pastecomment": view.PasteAsComment.Execute(null); break;
+            case "fold": Key(Avalonia.Input.Key.M, RawInputModifiers.Control); break;
             case "procname":
                 // A letter added to a procedure's name where it's declared, whose attribute lines a save then follows.
                 var names = System.Text.RegularExpressions.Regex.Matches(vm.Document.Text, @"^(Public |Private )?(Sub|Function|Property Get) \w+", System.Text.RegularExpressions.RegexOptions.Multiline);
@@ -876,7 +903,7 @@ internal sealed class Session : IAsyncDisposable
                     // Any of its buttons, by the step's own number, so a replay answers alike.
                     var buttons = message.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
                     if (buttons.Length == 0) { box.UpdateLayout(); if (boxes.Count > 200) throw new InvalidOperationException("a box with no buttons: " + message.Text); boxes.Add("(waiting for buttons)"); continue; }
-                    var chosen = buttons[(answer + boxes.Count) % buttons.Length];
+                    var chosen = answer >= 900 ? buttons[0] : buttons[(answer + boxes.Count) % buttons.Length];
                     boxes.Add($"{message.Text} -> {chosen.Content}");
                     if (message.Text.Contains("share") || message.Text.Contains("discard") || message.Text.Contains("changed on disk")) copiesMayDiffer |= chosen != buttons[0];
                     chosen.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
