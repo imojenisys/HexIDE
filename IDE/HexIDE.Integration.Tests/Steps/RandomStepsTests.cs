@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
@@ -136,6 +137,12 @@ internal sealed record Step(string Op, int A, int B)
         ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
+    /// <summary>Added to the mix with STEPS_SCREEN=1: what changes which lines are on the screen, and the mouse in the code.</summary>
+    public static readonly (string Op, int Weight)[] ScreenKinds =
+    [
+        ("wheel", 9), ("scrollto", 7), ("size", 5), ("font", 3), ("page", 6), ("codeclick", 6), ("drag", 6), ("boxdrag", 5), ("foldclick", 6), ("split", 4), ("pane", 4), ("boxselect", 6), ("fold", 3),
+    ];
+
     /// <summary>The mix with STEPS_DEBUG=1: a program stopped, stepped and looked into, with a little editing and saving between.</summary>
     public static readonly (string Op, int Weight)[] DebugKinds =
     [
@@ -157,6 +164,7 @@ internal sealed record Step(string Op, int A, int B)
         // Changes from outside only with the watcher running, which is what hears of them.
         var all = Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" ? [.. Kinds, ("outside", 3)] : Kinds;
         if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
+        if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -203,6 +211,10 @@ internal sealed class Session : IAsyncDisposable
 
     private const string Ctl =
         "VERSION 5.00\r\nBegin VB.UserControl UserControl1 \r\n   ClientHeight    =   3600\r\n   ClientLeft      =   0\r\n   ClientTop       =   0\r\n   ClientWidth     =   4800\r\n   ScaleHeight     =   3600\r\n   ScaleWidth      =   4800\r\n   Begin VB.CommandButton Command1 \r\n      Caption         =   \"Command1\"\r\n      Height          =   495\r\n      Left            =   1200\r\n      TabIndex        =   0\r\n      Top             =   960\r\n      Width           =   1215\r\n   End\r\nEnd\r\nAttribute VB_Name = \"UserControl1\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = True\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n\r\nPrivate Sub Command1_Click()\r\n    Command1.Caption = \"x\"\r\nEnd Sub\r\n";
+
+    /// <summary>With STEPS_LONG=1, more members than a window shows, every other one of a class with attribute lines.</summary>
+    private static string Longer(bool attributes) => Environment.GetEnvironmentVariable("STEPS_LONG") != "1" ? "" : string.Concat(Enumerable.Range(1, 30).Select(i =>
+        $"\r\nPublic Sub Member{i}(ByVal n As Long)\r\n" + (attributes && i % 2 == 0 ? $"Attribute Member{i}.VB_Description = \"Number {i}\"\r\n" : "") + $"    If n > {i} Then\r\n        n = n - 1\r\n    End If\r\nEnd Sub\r\n"));
 
     /// <summary>STEPS_DEBUG=1 uses a program worth stopping: loops, calls, recursion, and a variable of most kinds.</summary>
     private static readonly bool Debug = Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1";
@@ -430,9 +442,9 @@ internal sealed class Session : IAsyncDisposable
             File.AppendAllText(RandomStepsTests.LogPath, "opened again; asked: " + string.Join(" | ", boxes) + "\n");
             return;
         }
-        File.WriteAllText(Path.Combine(folder, "Form1.frm"), Debug ? DebugFrm : Frm, Ansi);
+        File.WriteAllText(Path.Combine(folder, "Form1.frm"), Debug ? DebugFrm : Frm + Longer(false), Ansi);
         File.WriteAllText(Path.Combine(folder, "Module1.bas"), Debug ? DebugBas : Bas, Ansi);
-        File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls, Ansi);
+        File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls + Longer(true), Ansi);
         File.WriteAllText(Path.Combine(folder, "UserControl1.ctl"), Ctl, Ansi);
         File.WriteAllText(Path.Combine(folder, "Project1.vbp"), Vbp, Ansi);
         if (Shared)
@@ -849,6 +861,40 @@ internal sealed class Session : IAsyncDisposable
                 var on = vm.Document.GetLineByNumber(Math.Clamp(step.A, 1, vm.Document.LineCount));
                 area.Caret.Offset = on.Offset + Math.Min(step.B, on.Length);
                 break;
+            case "wheel":
+                input.MouseWheel(InCode(area, 500, 500), new Vector(0, (step.A % 2 == 0 ? 1 : -1) * (1 + step.B % 12)), step.A % 7 == 0 ? RawInputModifiers.Control : RawInputModifiers.None);
+                break;
+            case "scrollto":
+                // The scroll bar dragged, to one of its ends in two of five.
+                var scrolled = (Avalonia.Controls.Primitives.IScrollable)area.TextView;
+                var most = Math.Max(0, scrolled.Extent.Height - scrolled.Viewport.Height);
+                scrolled.Offset = new Vector(scrolled.Offset.X, (step.B % 5) switch { 0 => 0, 1 => most, _ => most * (step.A % 1000) / 999 });
+                break;
+            case "size":
+                window.Width = (new[] { 420, 700, 900, 1400 })[step.A % 4];
+                window.Height = (new[] { 180, 300, 420, 700, 1200 })[step.B % 5];
+                break;
+            case "font": vm.Settings.EditorFontSize = (new[] { 7, 10, 13, 22, 40 })[step.A % 5]; break;
+            case "page":
+                Key(step.A % 2 == 0 ? Avalonia.Input.Key.PageDown : Avalonia.Input.Key.PageUp, step.B % 3 == 0 ? RawInputModifiers.Shift : RawInputModifiers.None);
+                break;
+            case "codeclick":
+                // One, two or three clicks in the code, or one with Shift.
+                for (var i = 0; i <= step.A % 3; i++) Press(InCode(area, step.A, step.B), null, step.B % 4 == 0 ? RawInputModifiers.Shift : RawInputModifiers.None);
+                break;
+            case "drag" or "boxdrag":
+                // Up to a little beyond the window's edge, where it scrolls by itself.
+                Press(InCode(area, step.A, step.B), InCode(area, (step.A * 7 + step.B) % 1100 - 50, (step.B * 3 + step.A) % 1300 - 150), step.Op == "drag" ? RawInputModifiers.None : RawInputModifiers.Alt);
+                if (step.A % 4 == 0) input.TextInput("k");
+                break;
+            case "foldclick":
+                // On the marker of one of the folds that show.
+                var markers = area.GetVisualDescendants().Where(m => m.GetType().Name == "FoldingMarginMarker" && m.IsEffectivelyVisible && m.Bounds.Width > 0).ToArray();
+                if (markers.Length == 0) break;
+                var marker = markers[step.A % markers.Length];
+                if (marker.TranslatePoint(new Point(marker.Bounds.Width / 2, marker.Bounds.Height / 2), window) is { } middle) Press(middle, null, RawInputModifiers.None);
+                Looked("a fold's marker to click", true);
+                break;
             case "bulk":
                 // For a replay: a comment of so many characters, in one go, as a paste puts it.
                 input.TextInput("'" + new string('x', step.A));
@@ -930,6 +976,35 @@ internal sealed class Session : IAsyncDisposable
             case "redo": for (var i = 0; i <= step.A % 3; i++) Key(Avalonia.Input.Key.Z, RawInputModifiers.Control | RawInputModifiers.Shift); break;
             case "split": view.ToggleSplit(); break;
         }
+    }
+
+    private string Screen()
+    {
+        if (main.GetVisualDescendants().OfType<CodeEditorView>().FirstOrDefault(v => v.IsEffectivelyVisible)?.ActiveTextArea is not { } area) return "no code";
+        var seen = (Avalonia.Controls.Primitives.IScrollable)area.TextView;
+        return $"window {window.Bounds.Width:0}x{window.Bounds.Height:0}, scrolled {seen.Offset.Y:0} of {seen.Extent.Height - seen.Viewport.Height:0}, line {area.TextView.DefaultLineHeight:0.0} high, {area.Selection.GetType().Name} {area.Selection.Length}, caret {area.Caret.Line}:{area.Caret.Column}, {area.GetVisualDescendants().Count(m => m.GetType().Name == "FoldingMarginMarker")} markers, {main.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().Count(t => t.IsEffectivelyVisible && ReferenceEquals(t.Document, area.Document))} halves";
+    }
+
+    // A place in the code window that has the focus, in thousandths of its size, as the window sees it.
+    private Point InCode(AvaloniaEdit.Editing.TextArea area, int across, int down)
+    {
+        var seen = area.TextView;
+        return seen.TranslatePoint(new Point(seen.Bounds.Width * across / 1000, seen.Bounds.Height * down / 1000), window) ?? default;
+    }
+
+    private void Press(Point from, Point? to, RawInputModifiers modifiers)
+    {
+        input.MouseMove(from, modifiers);
+        input.MouseDown(from, MouseButton.Left, modifiers);
+        RunJobs();
+        if (to is { } end)
+            for (var i = 1; i <= 4; i++)
+            {
+                input.MouseMove(from + (end - from) * (i / 4.0), modifiers | RawInputModifiers.LeftMouseButton);
+                RunJobs();
+            }
+        input.MouseUp(to ?? from, MouseButton.Left, modifiers);
+        RunJobs();
     }
 
     private static bool IsOnDisk(FormDefinition? form, ModuleDefinition? module) => (module?.AbsolutePath ?? form?.AbsolutePath) is not null;
@@ -1364,7 +1439,7 @@ internal sealed class Session : IAsyncDisposable
     // For a replay: the tab in front, each tab's mark, and what has been asked so far.
     private string State() => (Debug ? $"{Debugger.State} at {(Debugger.CurrentStop is { } s ? s.Module + ":" + s.Line + " " + s.Reason : "-")}, breakpoints {string.Join(" ", Ide.BreakpointService.All().Select(b => b.Key.Name + ":" + string.Join(",", b.Value)))}, locals {Ide.Root.Locals.Roots.Count}, watches [{string.Join(", ", Ide.Root.Watches.Rows.Select(w => w.Expression + "=" + w.Value))}], undisturbed {undisturbed}, said [{said.Replace("\r\n", "/")}], printed [{string.Join("|", Ide.Root.Immediate.Document.Text.Split('\n').Where(l => l.StartsWith("P:")).Select(l => l.TrimEnd('\r')))}]\n     " : "") + $"server {(Ide.LspClient.IsRunning ? "up" : "down")} {string.Join(",", ((HexIDE.Lsp.LspClientRegistry)Ide.LspClient).Connections.Select(c => c.Id + ":" + c.State))}; front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
-        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
+        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; {Screen()}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
         + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
 
     // A save makes a member's attribute lines follow the member's name, so what they're called by isn't compared.
@@ -1404,6 +1479,10 @@ internal sealed class Session : IAsyncDisposable
         private readonly Action<Key, RawInputModifiers, PhysicalKey, string?> press = Of<Action<Key, RawInputModifiers, PhysicalKey, string?>>(window, "KeyPress");
         private readonly Action<Key, RawInputModifiers, PhysicalKey, string?> release = Of<Action<Key, RawInputModifiers, PhysicalKey, string?>>(window, "KeyRelease");
         private readonly Action<string> text = Of<Action<string>>(window, "TextInput");
+        private readonly Action<Point, RawInputModifiers> move = Of<Action<Point, RawInputModifiers>>(window, "MouseMove");
+        private readonly Action<Point, MouseButton, RawInputModifiers> down = Of<Action<Point, MouseButton, RawInputModifiers>>(window, "MouseDown");
+        private readonly Action<Point, MouseButton, RawInputModifiers> up = Of<Action<Point, MouseButton, RawInputModifiers>>(window, "MouseUp");
+        private readonly Action<Point, Vector, RawInputModifiers> wheel = Of<Action<Point, Vector, RawInputModifiers>>(window, "MouseWheel");
 
         private static T Of<T>(Window window, string name) where T : Delegate
         {
@@ -1414,6 +1493,10 @@ internal sealed class Session : IAsyncDisposable
         public void KeyPress(Key key, RawInputModifiers modifiers) => press(key, modifiers, PhysicalKey.None, null);
         public void KeyRelease(Key key, RawInputModifiers modifiers) => release(key, modifiers, PhysicalKey.None, null);
         public void TextInput(string typed) => text(typed);
+        public void MouseMove(Point at, RawInputModifiers modifiers) => move(at, modifiers);
+        public void MouseDown(Point at, MouseButton button, RawInputModifiers modifiers) => down(at, button, modifiers);
+        public void MouseUp(Point at, MouseButton button, RawInputModifiers modifiers) => up(at, button, modifiers);
+        public void MouseWheel(Point at, Vector delta, RawInputModifiers modifiers) => wheel(at, delta, modifiers);
     }
 
     private static void RunJobs()
