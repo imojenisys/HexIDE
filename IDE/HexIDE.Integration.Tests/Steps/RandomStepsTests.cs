@@ -546,8 +546,12 @@ internal sealed class Session : IAsyncDisposable
                 var member = all[step.A % all.Length];
                 ScriptedFileDialogs.Clear();
                 ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Copy" + step.B % 5 + (member is ModuleDefinition asModule ? Extension(asModule) : ".frm")));
-                if (member is FormDefinition formAs) await Finish(Ide.ProjectService.SaveForm(formAs, true));
-                else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)member, true));
+                try
+                {
+                    if (member is FormDefinition formAs) await Finish(Ide.ProjectService.SaveForm(formAs, true));
+                    else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)member, true));
+                }
+                catch (OperationCanceledException) { } // No to replacing the file opens the picker again, and that one is cancelled.
                 return;
             case "outside":
                 // Another program adds a line to a file, and the watcher hears of it.
