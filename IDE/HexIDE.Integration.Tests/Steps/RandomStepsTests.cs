@@ -33,7 +33,7 @@ namespace HexIDE.Integration.Tests.Steps;
 /// </summary>
 public class RandomStepsTests
 {
-    private static readonly string LogPath = Environment.GetEnvironmentVariable("STEPS_LOG") is { Length: > 0 } path
+    internal static readonly string LogPath = Environment.GetEnvironmentVariable("STEPS_LOG") is { Length: > 0 } path
         ? path : Path.Combine(Path.GetTempPath(), "random-steps.txt");
 
     [AvaloniaFact]
@@ -205,6 +205,8 @@ internal sealed class Session : IAsyncDisposable
     // A rename, a designer change or a save has written into the code windows itself, after which redo is known to be cut short.
     private bool ownWrites;
     private int waited;
+    // Each file's code as the step began: one step can open a file and change it, as Replace All does.
+    private readonly Dictionary<object, string> codeBefore = [];
     // What a step itself found wrong.
     private (string Kind, string Detail)? wrong;
 
@@ -316,6 +318,7 @@ internal sealed class Session : IAsyncDisposable
             {
                 trace?.Invoke($"{at}: {steps[at]}");
                 session.answer = steps[at].B;
+                File.WriteAllText(RandomStepsTests.LogPath + ".now", $"step {at} of: {string.Join("; ", steps)}");
                 await Timed(steps[at].Op, async () => { await session.Do(steps[at]); await session.Settle(); });
                 ScriptedFileDialogs.Clear();
                 trace?.Invoke("     " + session.State());
@@ -383,12 +386,15 @@ internal sealed class Session : IAsyncDisposable
 
     private async Task Do(Step step)
     {
+        codeBefore.Clear();
+        foreach (var form in Projects.SelectMany(p => p.Forms)) codeBefore[form] = form.Code;
+        foreach (var module in Projects.SelectMany(p => p.Modules)) codeBefore[module] = module.Code;
         var project = Projects[step.B / 7 % Projects.Count];
         switch (step.Op)
         {
             case "code":
                 object[] members = [.. project.Forms, .. project.Modules];
-                if (members[step.A % members.Length] is FormDefinition form) Ide.EditorService.EditCode(form);
+                if (members[step.A % members.Length] is FormDefinition shownForm) Ide.EditorService.EditCode(shownForm);
                 else Ide.EditorService.EditCode((ModuleDefinition)members[step.A % members.Length]);
                 await Settle();
                 View?.ActiveTextArea.Focus();
@@ -517,6 +523,8 @@ internal sealed class Session : IAsyncDisposable
                 panes[step.A % panes.Length].Focus();
                 break;
             case "replace":
+                // Finding with a long selection throws while the old length still stands.
+                if (Known.Contains("findselected")) { area.ClearSelection(); await Settle(); }
                 Ide.Root.ReplaceInCodeCommand.Execute(null);
                 await Settle();
                 if (open.Select(w => w.DataContext as FindReplaceViewModel ?? w.Content as FindReplaceViewModel).FirstOrDefault(f => f is not null) is not { } find) break;
@@ -654,13 +662,13 @@ internal sealed class Session : IAsyncDisposable
 
     private (string Kind, string Detail)? Check()
     {
-        if (log.Take() is { } logged) return ("logged", logged);
+        if (log.Take() is { } logged && !Known.Contains("logged")) return ("logged", logged);
         if (crashed is { } bad && !Known.Contains(bad.Kind.StartsWith("restoring left") ? "oldcopy" : bad.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return bad;
         crashed = null;
         if (wrong is { } close) return close;
         foreach (var vm in Codes)
         {
-            if (!atOpen.ContainsKey(vm)) atOpen[vm] = vm.BufferBody;
+            if (!atOpen.ContainsKey(vm)) atOpen[vm] = codeBefore.GetValueOrDefault((object?)vm.ModuleDefinition ?? vm.FormDefinition!, vm.BufferBody);
             if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
             var same = vm.Document.Text == file;
@@ -700,14 +708,15 @@ internal sealed class Session : IAsyncDisposable
             await Settle();
             if (View is not { } view) continue;
             view.ActiveTextArea.Focus();
-            var (before, body) = (vm.Document.Text, vm.BufferBody);
+            // With something still to redo, redoing everything goes further than where the steps ended.
+            var (before, body, ended) = (vm.Document.Text, vm.BufferBody, !vm.Document.UndoStack.CanRedo);
             Repeat(vm, RawInputModifiers.Control);
             await Settle();
             if (Unnamed(vm.BufferBody) != Unnamed(atOpen[vm])) return ("undoing everything differs from the start", $"{vm.Title}: {Difference(vm.BufferBody, atOpen[vm])}");
             var redone = vm.Document.UndoStack.CanRedo;
             Repeat(vm, RawInputModifiers.Control | RawInputModifiers.Shift);
             await Settle();
-            if (redone && !ownWrites && vm.BufferBody != body) return ("redoing everything differs from the end", $"{vm.Title}: {Difference(vm.BufferBody, body)}");
+            if (redone && ended && !ownWrites && vm.BufferBody != body) return ("redoing everything differs from the end", $"{vm.Title}: {Difference(vm.BufferBody, body)}");
             if (redone && Check() is { } undone) return (undone.Kind + ", after undoing and redoing everything", undone.Detail);
             if (redone && !vm.Document.Text.StartsWith(before[..Math.Min(vm.BufferPrefixLength, before.Length)], StringComparison.Ordinal))
                 return ("the header changed after undo and redo", vm.Title);
@@ -743,7 +752,7 @@ internal sealed class Session : IAsyncDisposable
     // For a replay: the tab in front, each tab's mark, and what has been asked so far.
     private string State() => $"front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
-        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
+        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
         + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
 
     // A rename stands whatever is undone in the code window, and a form's or UserControl's name line is in its code.
@@ -801,8 +810,10 @@ internal sealed class Session : IAsyncDisposable
 
     private async Task Settle()
     {
+        var clock = Stopwatch.StartNew();
         for (var i = 0; i < 3; i++)
         {
+            if (clock.Elapsed.TotalSeconds > 20) throw new TimeoutException("the windows never settled: " + Windows() + "; asked: " + string.Join(" | ", boxes));
             RunJobs();
             await Task.Yield();
             // The one on top, as a person must.
@@ -841,7 +852,8 @@ internal sealed class Session : IAsyncDisposable
                     recovery.RestoreCommand.Execute(null);
                 }
                 else if ((box.DataContext ?? box.Content) is FindReplaceViewModel) { i = 3; break; }
-                else if (box is not DialogWindow) break;
+                // The running program's own form stays until the program ends.
+                else if (box is not DialogWindow) { i = 3; break; }
                 else if ((box.DataContext ?? box.Content) is RuntimeErrorViewModel error)
                 {
                     boxes.Add("run-time error");
