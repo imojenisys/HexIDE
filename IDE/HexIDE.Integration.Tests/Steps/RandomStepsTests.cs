@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -583,6 +583,45 @@ internal sealed class Session : IAsyncDisposable
                 catch (OperationCanceledException) { }
                 ownWrites = true;
                 return;
+            case "menu":
+                // The Menu Editor on a form or UserControl, with a few edits by the step's numbers, then OK or Cancel.
+                var menued = project.Forms.Concat(project.Modules.Select(m => m.FormPart).OfType<FormDefinition>()).ToArray();
+                if (menued.Length == 0) return;
+                Ide.EditorService.EditForm(menued[step.A % menued.Length]);
+                await Settle();
+                if (Ide.DocumentDockService.ActiveDocument is not FormEditViewModel withMenu) return;
+                (menuSeed, menuShown) = (step.A * 1000 + step.B, 0);
+                await Finish(withMenu.EditMenu());
+                await Settle();
+                ownWrites = true;
+                return;
+            case "carried":
+                // A text file the project carries: opened, typed in, undone, saved, or a character taken out of it.
+                if (project.AbsolutePath is null) return;
+                var carried = project.RelatedDocuments.FirstOrDefault();
+                if (carried is null)
+                {
+                    var notes = Path.Combine(folder, project.Name + "-notes.txt");
+                    File.WriteAllText(notes, "first line\r\nsecond \u00e9\r\nx = 1\r\n");
+                    await Finish(Ide.ProjectService.AddExistingRelatedDocument(project, notes));
+                    carried = project.RelatedDocuments.First();
+                }
+                Ide.EditorService.EditRelatedDocument(carried);
+                await Settle();
+                if (Ide.DocumentDockService.ActiveDocument is not RelatedDocumentEditorViewModel) return;
+                var page = main.GetVisualDescendants().OfType<RelatedDocumentEditorView>()
+                    .FirstOrDefault(v => ReferenceEquals(v.DataContext, Ide.DocumentDockService.ActiveDocument) && v.IsEffectivelyVisible);
+                if (page?.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().FirstOrDefault() is not { } sheet) return;
+                sheet.Focus();
+                sheet.Caret.Offset = step.A % (sheet.Document.TextLength + 1);
+                switch (step.B % 6)
+                {
+                    case 3: Key(Avalonia.Input.Key.Z, RawInputModifiers.Control); break;
+                    case 4: Key(Avalonia.Input.Key.S, RawInputModifiers.Control); break;
+                    case 5: Key(Avalonia.Input.Key.Back); break;
+                    default: input.TextInput(Step.Texts[step.A % Step.Texts.Length]); break;
+                }
+                return;
             case "reopen":
                 if (project.AbsolutePath is null)
                 {
@@ -595,12 +634,16 @@ internal sealed class Session : IAsyncDisposable
                 var unsaved = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents.Select(d => (Project: p.Name, Document: d))).Where(d => d.Document.Content is not null).ToList();
                 var before = Directory.GetFiles(folder).ToDictionary(f => f, f => File.ReadAllText(f, Ansi));
                 var asked = boxes.Count;
+                var pages = Ide.DocumentDockService.OpenDocuments.OfType<RelatedDocumentEditorViewModel>().Where(v => v.IsDirty)
+                    .Select(v => (Path: v.RelatedDocument!.AbsolutePath!, v.Document.Text)).ToList();
                 try { await Finish(Ide.ProjectService.UnloadAllProjects()); }
                 catch (OperationCanceledException) { return; }
                 await Settle();
                 var questions = boxes.Skip(asked).ToList();
                 var changed = Directory.GetFiles(folder).Where(f => !before.TryGetValue(f, out var old) || old != File.ReadAllText(f, Ansi)).Select(Path.GetFileName).ToList();
-                if (questions.Count == 0 && unsaved.Count > 0) wrong = ("closing asked nothing with work unsaved", string.Join(", ", unsaved.Select(u => u.Document.Name)));
+                if (questions.Count == 0 && pages.Count > 0) wrong = ("closing asked nothing with a carried file unsaved", Path.GetFileName(pages[0].Path));
+                else if (questions.Contains("save changes? yes") && pages.FirstOrDefault(p => File.ReadAllText(p.Path) != p.Text) is { Path: { } lost }) wrong = ("closing with Yes didn't save a carried file", Path.GetFileName(lost));
+                else if (questions.Count == 0 && unsaved.Count > 0) wrong = ("closing asked nothing with work unsaved", string.Join(", ", unsaved.Select(u => u.Document.Name)));
                 else if (questions.LastOrDefault() == "save changes? no" && changed.Count > 0) wrong = ("answering No still wrote files", string.Join(", ", changed));
                 await Finish(Ide.ProjectService.OpenProject(file));
                 if (!Shared && questions.Contains("save changes? yes"))
@@ -855,7 +898,70 @@ internal sealed class Session : IAsyncDisposable
                 return (same ? "marked but the same as its file" : "not marked but different from its file",
                     $"{vm.Title}: {Difference(vm.Document.Text, file)}");
         }
+        foreach (var designer in Ide.DocumentDockService.OpenDocuments.OfType<FormEditViewModel>())
+        {
+            // The designer and the code window show one form: the same controls, and the menus in the same order.
+            var twin = Codes.FirstOrDefault(v => designer.FormDefinition is { } f && (ReferenceEquals(v.FormDefinition, f) || ReferenceEquals(v.ModuleDefinition?.FormPart, f)));
+            if (twin is null) continue;
+            var written = System.Text.RegularExpressions.Regex.Matches(twin.Document.Text[..twin.BufferPrefixLength], @"^\s*Begin (\w+\.\w+) (\w+)", System.Text.RegularExpressions.RegexOptions.Multiline);
+            var inText = string.Join(" ", written.Select(m => m.Groups[2].Value).Order());
+            var onScreen = string.Join(" ", designer.AllComponents.Select(c => c.Instance.GetPropertyOrDefault(HexIDE.Runtime.Components.VBProperties.NameProperty)).Order());
+            if (inText != onScreen) return ("the designer and the code window hold different controls", $"{designer.Title}: designer [{onScreen}], code window [{inText}]");
+            var menusInText = string.Join(" ", written.Where(m => m.Groups[1].Value == "VB.Menu").Select(m => m.Groups[2].Value));
+            var menusOnScreen = string.Join(" ", designer.TopLevelMenu.SelectMany(m => MenuNames(m.Instance)));
+            if (menusInText != menusOnScreen) return ("the designer and the code window hold different menus", $"{designer.Title}: designer [{menusOnScreen}], code window [{menusInText}]");
+        }
+        foreach (var page in Ide.DocumentDockService.OpenDocuments.OfType<RelatedDocumentEditorViewModel>())
+        {
+            if (page.RelatedDocument?.AbsolutePath is not { } where) continue;
+            var same = File.ReadAllText(where) == page.Document.Text;
+            if (page.IsDirty == same || page.IsModified != page.IsDirty)
+                return ("a carried file's mark is wrong", $"{page.Title}: marked {page.IsModified}, dirty {page.IsDirty}, same as its file {same}");
+        }
         return null;
+    }
+
+    private static IEnumerable<string> MenuNames(HexIDE.Runtime.Components.ComponentInstance menu) =>
+        new[] { menu.GetPropertyOrDefault(HexIDE.Runtime.Components.VBProperties.NameProperty) ?? "" }
+            .Concat((menu.GetPropertyOrDefault(HexIDE.VisualDesigner.MenuPropertyNames.SubItemsProperty) ?? []).SelectMany(MenuNames));
+
+    private int menuSeed, menuShown;
+
+    private static readonly string[] MenuCaptions = ["&File", "-", "Say \"hi\"", "Caf\u00e9", "E&xit", "A && B", " lead", "\u2013 dash"];
+
+    private void EditMenus(MenuEditorViewModel menus)
+    {
+        var random = new Random(menuSeed);
+        var did = new List<string>();
+        for (var n = 1 + random.Next(5); n > 0; n--)
+        {
+            menus.SelectedMenu = menus.FlatMenu[random.Next(menus.FlatMenu.Count)];
+            var what = random.Next(10);
+            did.Add(new[] { "add", "add", "add", "insert", "delete", "right", "left", "up", "down", "change" }[what]);
+            switch (what)
+            {
+                case < 3:
+                    menus.SelectedMenu = menus.FlatMenu[^1];
+                    (menus.SelectedMenu.Caption, menus.SelectedMenu.Name) = (MenuCaptions[random.Next(MenuCaptions.Length)], "mnu" + random.Next(30));
+                    if (random.Next(2) == 0) menus.MoveRight();
+                    break;
+                case 3:
+                    menus.Insert();
+                    (menus.SelectedMenu!.Caption, menus.SelectedMenu.Name) = (MenuCaptions[random.Next(MenuCaptions.Length)], "mnu" + random.Next(30));
+                    break;
+                case 4: menus.Delete(); break;
+                case 5: menus.MoveRight(); break;
+                case 6: menus.MoveLeft(); break;
+                case 7: menus.MoveUp(); break;
+                case 8: menus.MoveDown(); break;
+                default:
+                    if (menus.SelectedMenu == menus.FlatMenu[^1]) break;
+                    menus.SelectedMenu.Caption = MenuCaptions[random.Next(MenuCaptions.Length)];
+                    menus.SelectedMenu.IsEnable = random.Next(2) == 0;
+                    break;
+            }
+        }
+        boxes.Add("menus: " + string.Join("+", did));
     }
 
     private async Task<(string Kind, string Detail)?> AtTheEnd()
@@ -1023,6 +1129,17 @@ internal sealed class Session : IAsyncDisposable
                     if (boxes.Count(b => b == "restore?") > 1) throw new InvalidOperationException("the restore was refused twice; asked: " + string.Join(" | ", boxes));
                     boxes.Add("restore?");
                     recovery.RestoreCommand.Execute(null);
+                }
+                else if ((box.DataContext ?? box.Content) is MenuEditorViewModel menus)
+                {
+                    // Refused once, for a name or a level VB6 wouldn't take, it's cancelled.
+                    if (menuShown++ > 0) { boxes.Add("menus: cancel"); menus.Cancel(); }
+                    else
+                    {
+                        EditMenus(menus);
+                        if (answer % 6 == 0) { boxes.Add("menus: cancel"); menus.Cancel(); }
+                        else menus.Accept();
+                    }
                 }
                 else if ((box.DataContext ?? box.Content) is FileConflictViewModel conflict)
                 {
