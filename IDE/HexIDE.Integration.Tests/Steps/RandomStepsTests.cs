@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("outside", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -492,6 +492,27 @@ internal sealed class Session : IAsyncDisposable
             case "crash" when !Shared:
                 if (project.AbsolutePath is not null) await Crash();
                 return;
+            case "runedit":
+                // Typing while the program runs asks about resetting it. Cancel puts the code back, and OK lets it stand.
+                Ide.ProjectRunnerService.RunProject(project);
+                for (var i = 0; i < 5; i++) await Settle();
+                if (Ide.ProjectRunnerService.RunningProject is not null && View is { } running)
+                {
+                    var code = (CodeEditorViewModel)running.DataContext!;
+                    window.Activate();
+                    running.ActiveTextArea.ClearSelection();
+                    running.ActiveTextArea.Focus();
+                    var (was, questions) = (code.Document.Text, boxes.Count);
+                    foreach (var typed in step.A % 2 == 0 ? "q" : "qrs") { input.TextInput(typed.ToString()); RunJobs(); }
+                    for (var i = 0; i < 5; i++) await Settle();
+                    var kept = !boxes.Skip(questions).Any(b => b.EndsWith("Cancel"));
+                    if (boxes.Count == questions && code.Document.Text != was) wrong = ("typing while running asked nothing", Difference(code.Document.Text, was));
+                    else if (boxes.Count > questions && !kept && code.Document.Text != was) wrong = ("Cancel didn't put the code back", Difference(code.Document.Text, was));
+                    else if (boxes.Count > questions && kept && code.Document.Text == was) wrong = ("OK didn't let the edit stand", boxes.Last());
+                }
+                if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
+                for (var i = 0; i < 5; i++) await Settle();
+                return;
             case "rename":
                 await Rename(step);
                 return;
@@ -558,7 +579,7 @@ internal sealed class Session : IAsyncDisposable
                     {
                         var path = Project!.Forms.FirstOrDefault(f => f.Name == document.Name)?.AbsolutePath ?? Project!.Modules.FirstOrDefault(m => m.Name == document.Name)?.AbsolutePath;
                         if (path is null) wrong = ("closing with Yes lost a file", $"{document.Name}; asked: {string.Join(" | ", questions)}");
-                        else if (File.ReadAllText(path, Ansi) != document.Content!.Text) wrong = ("closing with Yes didn't save everything", $"{document.Name}: {Difference(File.ReadAllText(path, Ansi), document.Content.Text)}");
+                        else if (Unqualified(File.ReadAllText(path, Ansi)) != Unqualified(document.Content!.Text)) wrong = ("closing with Yes didn't save everything", $"{document.Name}: {Difference(File.ReadAllText(path, Ansi), document.Content.Text)}");
                     }
                 return;
             case "property" or "tag" when Ide.DocumentDockService.ActiveDocument is FormEditViewModel designer:
@@ -873,6 +894,9 @@ internal sealed class Session : IAsyncDisposable
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
         + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
         + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
+
+    // A save makes a member's attribute lines follow the member's name, so what they're called by isn't compared.
+    private static string Unqualified(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"^Attribute \w+\.", "Attribute .", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     // A rename stands whatever is undone in the code window, and a form's or UserControl's name line is in its code.
     private static string Unnamed(string code) => System.Text.RegularExpressions.Regex.Replace(code, "^Attribute VB_Name = .*$", "", System.Text.RegularExpressions.RegexOptions.Multiline);
