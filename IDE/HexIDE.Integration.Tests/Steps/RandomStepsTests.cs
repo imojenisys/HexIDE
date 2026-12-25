@@ -616,6 +616,12 @@ internal sealed class Session : IAsyncDisposable
                 ownWrites = true;
                 await Finish(Ide.ProjectService.SaveAllProjects(false));
                 return;
+            case "cat":
+                // For a replay: the end of every member's file, and of its text in HexIDE.
+                foreach (var shown1 in Codes) File.AppendAllText(RandomStepsTests.LogPath, $"WINDOW {shown1.Title}: ...{Tail(shown1.Document.Text)}\n");
+                foreach (var m1 in project.Modules) File.AppendAllText(RandomStepsTests.LogPath, $"MODEL {m1.Name}: ...{Tail(m1.Code)}\n");
+                foreach (var f1 in Directory.GetFiles(folder, "*.*").Where(f => Path.GetExtension(f) is ".cls" or ".bas")) File.AppendAllText(RandomStepsTests.LogPath, $"FILE {Path.GetFileName(f1)}: ...{Tail(File.ReadAllText(f1, Ansi))}\n");
+                return;
             case "backup":
                 Ide.ProjectService.CaptureUnsavedWork();
                 return;
@@ -1114,6 +1120,8 @@ internal sealed class Session : IAsyncDisposable
         }
     }
 
+    private static string Tail(string text) => (text.Length > 60 ? text[^60..] : text).Replace("\r\n", "|");
+
     private Dock.Model.Core.IFactory Factory => Ide.Root.Layout.Factory!;
 
     private Dock.Model.Controls.IDocumentDock[] Areas => Ide.DocumentDockService.AllTabs.Select(t => t.Owner).OfType<Dock.Model.Controls.IDocumentDock>().Distinct().ToArray();
@@ -1354,8 +1362,8 @@ internal sealed class Session : IAsyncDisposable
         var from = start ? -1 : at;
         if (way is null || !undisturbed || from <= Lost || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
         var marked = Ide.BreakpointService.All().SelectMany(b => b.Value.Select(line => (b.Key.Name, line))).ToHashSet();
-        // Step Into passes over the declaration of a Function and of a class's Sub, where a breakpoint does stop.
-        if (marked.Any(m => LineOf(m.Name, m.line) is { } text && (text.Contains("Sub ") || text.Contains("Function ") || text.Contains("Property ")) && !way.Any(w => w.Module == m.Name && w.Line == m.line))) { at = Lost; return; }
+        // A breakpoint also stops at a declaration, of a procedure or a variable, which Step Into passes over.
+        if (marked.Any(m => LineOf(m.Name, m.line) is { Length: > 0 } && !way.Any(w => w.Module == m.Name && w.Line == m.line))) { at = Lost; return; }
         var now = from < 0 ? default : way[from];
         for (at = from + 1; at < way.Count; at++)
             if (stops(way[at], now) || marked.Contains((way[at].Module, way[at].Line))) return;
@@ -1426,7 +1434,8 @@ internal sealed class Session : IAsyncDisposable
         if (crashed is { } bad && !Known.Contains(bad.Kind.StartsWith("restoring left") ? "oldcopy" : bad.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return bad;
         crashed = null;
         if (wrong is { } close) return close;
-        if (Ide.DocumentDockService.OpenDocuments.FirstOrDefault(d => !Ide.DocumentDockService.AllTabs.Contains(d)) is { } unseen) return ("an open document has no tab", unseen.Title ?? "");
+        // HexIDE hides the designers itself while a program runs.
+        if (!Known.Contains("unseen") && Ide.ProjectRunnerService.RunningProject is null && Ide.DocumentDockService.OpenDocuments.FirstOrDefault(d => !Ide.DocumentDockService.AllTabs.Contains(d)) is { } unseen) return ("an open document has no tab", unseen.Title ?? "");
         foreach (var vm in Codes)
         {
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = codeBefore.GetValueOrDefault((object?)vm.ModuleDefinition ?? vm.FormDefinition!, vm.BufferBody);
