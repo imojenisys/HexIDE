@@ -136,7 +136,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("together", 0), ("endings", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
@@ -178,7 +178,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1") all = [.. all, .. RoomKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("shrink", 3), ("strip", 2), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("shrink", 3), ("together", 3), ("endings", 2), ("strip", 2), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -286,6 +286,8 @@ internal sealed class Session : IAsyncDisposable
 
     private DISetup Ide => owned.Composition;
     /// <summary>STEPS_SHARED=1 opens a group of two projects that both hold Module1.bas, so two windows can show one file.</summary>
+    /// <summary>STEPS_CASE=1, where the file system tells upper case from lower: a second module in module1.bas beside Module1.bas.</summary>
+    private static readonly bool TwoCases = Environment.GetEnvironmentVariable("STEPS_CASE") == "1" && !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS();
     private static readonly bool Shared = Environment.GetEnvironmentVariable("STEPS_SHARED") == "1";
     // Somebody answered No to bringing the other copy up to date, or chose which copy to keep, after which the copies may differ.
     private bool copiesMayDiffer;
@@ -470,6 +472,11 @@ internal sealed class Session : IAsyncDisposable
         File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls + Longer(true), Ansi);
         File.WriteAllText(Path.Combine(folder, "UserControl1.ctl"), Ctl, Ansi);
         File.WriteAllText(Path.Combine(folder, "Project1.vbp"), Vbp, Ansi);
+        if (TwoCases)
+        {
+            File.WriteAllText(Path.Combine(folder, "module1.bas"), "Attribute VB_Name = \"Twin\"\r\nOption Explicit\r\n\r\nPublic Sub TwinSub()\r\n    ' the lower-case one\r\nEnd Sub\r\n", Ansi);
+            File.WriteAllText(Path.Combine(folder, "Project1.vbp"), Vbp.Replace("Class=Class1", "Module=Twin; module1.bas\r\nClass=Class1"), Ansi);
+        }
         if (Shared)
         {
             File.WriteAllText(Path.Combine(folder, "Project2.vbp"), "Type=Exe\r\nModule=Module1; Module1.bas\r\nStartup=\"Sub Main\"\r\nName=\"Project2\"\r\n", Ansi);
@@ -846,7 +853,7 @@ internal sealed class Session : IAsyncDisposable
                 // A reload lets the undo history go, so what the window holds now is its new start.
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == touched && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
                 // Declined for a form with no unsaved work, which HexIDE asks about after a designer edit (#8548): window and file differ until the next save.
-                if (boxes.Contains("changed outside: keep")) declined[touched] = File.ReadAllText(touched, Ansi);
+                if (boxes.Contains("changed outside: keep") || boxes.Any(b => b.StartsWith("This action will reset your project") && b.EndsWith("Cancel"))) declined[touched] = File.ReadAllText(touched, Ansi);
                 ownWrites = true;
                 return;
             case "strip":
@@ -861,9 +868,34 @@ internal sealed class Session : IAsyncDisposable
                 var stripSince = Stopwatch.StartNew();
                 while (stripSince.ElapsedMilliseconds < 1200 || stripWatcher.HasPendingChanges && stripSince.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == stripped && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
-                if (boxes.Contains("changed outside: keep")) declined[stripped] = File.ReadAllText(stripped, Ansi);
+                if (boxes.Contains("changed outside: keep") || boxes.Any(b => b.StartsWith("This action will reset your project") && b.EndsWith("Cancel"))) declined[stripped] = File.ReadAllText(stripped, Ansi);
                 Looked("a control taken out of a form outside", true);
                 ownWrites = true;
+                return;
+            case "endings":
+                // Another program writes a file with bare LF line ends, as git does without autocrlf; B 1 leaves the header as it was.
+                var endingsWatcher = (FileWatcherService)Ide.FileWatcherService;
+                var all2 = project.Forms.Select(f => f.AbsolutePath).Concat(project.Modules.Select(m => m.AbsolutePath)).OfType<string>().ToArray();
+                if (all2.Length == 0) return;
+                var bare = all2[step.A % all2.Length];
+                if (!File.Exists(bare)) return;
+                var before1 = File.ReadAllText(bare, Ansi);
+                var from1 = step.B % 2 == 1 ? Math.Max(0, before1.IndexOf("Option Explicit", StringComparison.Ordinal)) : 0;
+                File.WriteAllText(bare, before1[..from1] + before1[from1..].Replace("\r\n", "\n"), Ansi);
+                var endingsSince = Stopwatch.StartNew();
+                while (endingsSince.ElapsedMilliseconds < 1200 || endingsWatcher.HasPendingChanges && endingsSince.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
+                foreach (var reloaded in Codes.Where(v => PathOf(v) == bare && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
+                if (boxes.Contains("changed outside: keep") || boxes.Any(b => b.StartsWith("This action will reset your project") && b.EndsWith("Cancel"))) declined[bare] = File.ReadAllText(bare, Ansi);
+                Looked("a file with bare LF", true);
+                ownWrites = true;
+                return;
+            case "countends":
+                foreach (var counted in Directory.GetFiles(folder).Where(f => Path.GetExtension(f) is ".bas" or ".cls" or ".frm" or ".ctl"))
+                {
+                    var bytes = File.ReadAllText(counted, Ansi);
+                    var window1 = Codes.FirstOrDefault(c => PathOf(c) == counted);
+                    File.AppendAllText(RandomStepsTests.LogPath, $"ENDS {Path.GetFileName(counted)}: {System.Text.RegularExpressions.Regex.Matches(bytes, "\r\n").Count} CRLF, {System.Text.RegularExpressions.Regex.Matches(bytes, "(?<!\r)\n").Count} bare LF; window {(window1 is null ? "none" : System.Text.RegularExpressions.Regex.Matches(window1.Document.Text, "\r\n").Count + " CRLF, " + System.Text.RegularExpressions.Regex.Matches(window1.Document.Text, "(?<!\r)\n").Count + " bare LF, modified " + window1.IsModified)}" + (char)10);
+                }
                 return;
             case "shrink":
                 // Another program makes a file shorter, as a checkout of an older state does: B tenths of its code stay.
@@ -873,13 +905,16 @@ internal sealed class Session : IAsyncDisposable
                 var cutFile = all1[step.A % all1.Length];
                 var lines1 = File.ReadAllLines(cutFile, Ansi);
                 var top = Array.FindLastIndex(lines1, l => l.StartsWith("Attribute VB_", StringComparison.Ordinal)) + 1;
-                File.WriteAllLines(cutFile, lines1.Take(top + (lines1.Length - top) * (step.B % 10) / 10), Ansi);
+                File.WriteAllText(cutFile, string.Concat(lines1.Take(top + (lines1.Length - top) * (step.B % 10) / 10).Select(l => l + "\r\n")), Ansi);
                 var cutSince = Stopwatch.StartNew();
                 while (cutSince.ElapsedMilliseconds < 1200 || cutWatcher.HasPendingChanges && cutSince.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == cutFile && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
-                if (boxes.Contains("changed outside: keep")) declined[cutFile] = File.ReadAllText(cutFile, Ansi);
+                if (boxes.Contains("changed outside: keep") || boxes.Any(b => b.StartsWith("This action will reset your project") && b.EndsWith("Cancel"))) declined[cutFile] = File.ReadAllText(cutFile, Ansi);
                 Looked("a file made shorter outside", true);
                 ownWrites = true;
+                return;
+            case "together" when !Shared:
+                await SaveTogether(step);
                 return;
             case "race":
                 // Another program writes a file that has unsaved work here, and it's saved before the watcher has said so.
@@ -1187,7 +1222,11 @@ internal sealed class Session : IAsyncDisposable
         }
     }
 
-    private static string Tail(string text) => (text.Length > 60 ? text[^60..] : text).Replace("\r\n", "|");
+    // A file another program wrote with bare LF shows with whole line ends, and counts as changed only once somebody types in it.
+    private static bool Alike(string window, string file) => window == file
+        || System.Text.RegularExpressions.Regex.IsMatch(file, "(?<!\r)\n") && window.Replace("\r\n", "\n") == file.Replace("\r\n", "\n");
+
+    private static string Tail(string text) => text.Replace("\r\n", "|") is { Length: > 60 } flat ? flat[^60..] : text.Replace("\r\n", "|");
 
     private Dock.Model.Core.IFactory Factory => Ide.Root.Layout.Factory!;
 
@@ -1255,6 +1294,47 @@ internal sealed class Session : IAsyncDisposable
 
     // The IDE dies with its last backup written, and the project is opened again and its work restored. The backup is written by
     // the recovery service's own writer, under another process's number, as a dead run leaves it.
+    // What another program does while HexIDE asks about a changed file, given how many times it has asked.
+    private Action<int>? whenAsked;
+    private int askings;
+    private bool reloads;
+
+    // Two files with unsaved work are changed by another program and saved together. B: 0 keeps both, 1 and 2 change the first or
+    // the second again while the question is open, 3 changes the first at each of three questions, 4 reloads, 5 lets the other
+    // program write just what HexIDE is about to write.
+    private async Task SaveTogether(Step step)
+    {
+        var mine = Codes.Where(c => c.IsModified && PathOf(c) is { } p && File.Exists(p)).Take(2).ToArray();
+        if (mine.Length < 2) return;
+        var how = step.B % 6;
+        var paths = mine.Select(c => PathOf(c)!).ToArray();
+        var texts = mine.Select(c => c.Document.Text).ToArray();
+        void Other(int file, string line) => File.WriteAllText(paths[file], File.ReadAllText(paths[file], Ansi) + line + "\r\n", Ansi);
+        (askings, reloads) = (0, how == 4);
+        whenAsked = n =>
+        {
+            if (how == 1 && n == 1) Other(0, "' again");
+            if (how == 2 && n == 1) Other(1, "' again");
+            if (how == 3 && n <= 3) Other(0, "' again " + n);
+            if (how == 5 && n == 1) File.WriteAllText(paths[0], texts[0], Ansi);
+        };
+        AnswerNewFiles();
+        Other(0, "' theirs");
+        Other(1, "' theirs");
+        try { await Finish(Ide.ProjectService.SaveAllProjects(false)); }
+        catch (OperationCanceledException) { } // The answer was Reload.
+        finally { whenAsked = null; }
+        for (var i = 0; i < 3; i++) await Settle();
+        var expected = how switch { 1 or 2 => 2, 3 => 4, _ => 1 };
+        if (askings != expected) wrong = ("A SAVE ASKED " + (askings > expected ? "TOO OFTEN" : "TOO SELDOM"), $"{askings} times, where {expected} was expected, B {how}: {string.Join(" | ", boxes)}");
+        else if (how != 4 && paths.Zip(texts).FirstOrDefault(f => File.ReadAllText(f.First, Ansi) != f.Second) is { First: { } unwritten }) wrong = ("a save with Keep didn't write what the window shows", Path.GetFileName(unwritten));
+        else if (how == 4 && mine.FirstOrDefault(c => !c.Document.Text.Contains("' theirs")) is { } old) wrong = ("a reload didn't bring the other program's text", old.Title);
+        Looked("two changed files saved together", true);
+        ownWrites = true;
+        foreach (var vm in mine.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[vm] = vm.BufferBody;
+    }
+
+    private bool reloadsWait;
     private string? groupFile;
     private bool later;
     // The entries of the recovery question already restored once; null where a crash's own question is answered.
@@ -1369,7 +1449,7 @@ internal sealed class Session : IAsyncDisposable
     }
 
     // One file, however its path is written.
-    private static bool Same(string? a, string? b) => a is null || b is null ? a == b : string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string? a, string? b) => a is null || b is null ? a == b : string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private async Task Crash(Step step)
     {
@@ -1631,16 +1711,19 @@ internal sealed class Session : IAsyncDisposable
         if (wrong is { } close) return close;
         // HexIDE hides the designers itself while a program runs.
         if (!Known.Contains("unseen") && Ide.ProjectRunnerService.RunningProject is null && Ide.DocumentDockService.OpenDocuments.FirstOrDefault(d => !Ide.DocumentDockService.AllTabs.Contains(d)) is { } unseen) return ("an open document has no tab", unseen.Title ?? "");
+        // A reload waits until the program has ended, and lets the undo history go when it comes.
+        if (Ide.ProjectRunnerService.RunningProject is not null) reloadsWait = true;
         foreach (var vm in Codes)
         {
+            if (reloadsWait && !vm.Document.UndoStack.CanUndo && !vm.IsModified) atOpen[vm] = vm.BufferBody;
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = codeBefore.GetValueOrDefault((object?)vm.ModuleDefinition ?? vm.FormDefinition!, vm.BufferBody);
             // A member's attribute lines are folded away and only the IDE writes them, so nobody would see one damaged.
             if (!Known.Contains("hidden") && vm.Document.Text.Split('\n').FirstOrDefault(l => l.Contains(".VB_") && !System.Text.RegularExpressions.Regex.IsMatch(l, @"^Attribute \w+\.VB_\w+ = ")) is { } hurt)
                 return ("A HIDDEN ATTRIBUTE LINE IS DAMAGED", $"{vm.Title}: {hurt.TrimEnd()}");
             if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
-            var same = vm.Document.Text == file;
-            if (!vm.IsModified && !same && declined.GetValueOrDefault(path) != file)
+            var same = Alike(vm.Document.Text, file);
+            if (!vm.IsModified && !same && declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null)
             {
                 // What decides whether closing the project asks. With no answer here either, the work would go without a question.
                 Ide.ProjectService.CaptureUnsavedWork();
@@ -1651,7 +1734,7 @@ internal sealed class Session : IAsyncDisposable
             }
             // The backup's tick, every five seconds, is what takes a mark off again once the text is back.
             if (vm.IsModified && same) Ide.ProjectService.CaptureUnsavedWork();
-            if (vm.IsModified == same && (same || declined.GetValueOrDefault(path) != file))
+            if (vm.IsModified == same && (same || declined.GetValueOrDefault(path) != file && Ide.ProjectRunnerService.RunningProject is null))
                 return (same ? "marked but the same as its file" : "not marked but different from its file",
                     $"{vm.Title}: {Difference(vm.Document.Text, file)}");
         }
@@ -1777,7 +1860,7 @@ internal sealed class Session : IAsyncDisposable
         var shown = Codes.Where(v => !IsShared(PathOf(v)!)).ToDictionary(v => PathOf(v)!, v => v.Document.Text);
         foreach (var (path, text) in shown)
             if (!Known.Contains("hidden") && Misplaced(File.ReadAllText(path, Ansi)) is { } misplaced) return ("AN ATTRIBUTE LINE NAMES ANOTHER MEMBER", Path.GetFileName(path) + ": " + misplaced);
-            else if (File.ReadAllText(path, Ansi) != text) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
+            else if (!Alike(text, File.ReadAllText(path, Ansi))) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
         Func<string> Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
             .Concat(Projects.SelectMany(p => p.Modules).Select(m => $"{m.Owner.Name}.{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
         // A shared file's name can differ between the projects until they're opened again, so only the files are compared.
@@ -1949,8 +2032,10 @@ internal sealed class Session : IAsyncDisposable
                 }
                 else if ((box.DataContext ?? box.Content) is FileConflictViewModel conflict)
                 {
-                    boxes.Add("changed outside: " + (answer % 2 == 0 ? "reload" : "keep"));
-                    if (answer % 2 == 0) conflict.ReloadAll(); else conflict.KeepAll();
+                    var reload = whenAsked is null ? answer % 2 == 0 : reloads;
+                    boxes.Add("changed outside: " + (reload ? "reload" : "keep"));
+                    whenAsked?.Invoke(++askings);
+                    if (reload) conflict.ReloadAll(); else conflict.KeepAll();
                 }
                 else if ((box.DataContext ?? box.Content) is FindReplaceViewModel) { i = 3; break; }
                 // The running program's own form stays until the program ends.
