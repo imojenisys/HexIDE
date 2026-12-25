@@ -17,6 +17,7 @@ using HexIDE.Forms.ViewModels;
 using HexIDE.Forms.Views;
 using HexIDE.IDE;
 using HexIDE.Integration.Tests.Automation;
+using HexIDE.Recovery;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.VisualDesigner;
 using Serilog;
@@ -47,10 +48,18 @@ public class RandomStepsTests
 
         if (Environment.GetEnvironmentVariable("STEPS_REPLAY") is { Length: > 0 } replay)
         {
-            var steps = File.ReadAllLines(replay).Where(l => l.Trim().Length > 0).Select(Step.Parse).ToList();
-            var failure = await Session.Run(steps, Note);
-            Note($"REPLAY {(failure is null ? "passed" : failure.ToString())}");
-            failure.Should().BeNull();
+            // Cases are parted by a line of dashes, and each is told step by step.
+            var failures = new List<string>();
+            foreach (var part in File.ReadAllText(replay).Replace("\r", "").Split("---\n"))
+            {
+                var steps = part.Split('\n').Where(l => l.Trim().Length > 0).Select(Step.Parse).ToList();
+                Note("CASE " + string.Join("; ", steps));
+                var failure = await Session.Run(steps, Note);
+                Note($"  => {(failure is null ? "passed" : failure.ToString())}\n");
+                if (failure is not null) failures.Add(failure.Kind);
+            }
+            await Session.Done();
+            failures.Should().BeEmpty();
             return;
         }
 
@@ -60,6 +69,7 @@ public class RandomStepsTests
             var steps = Step.Generate(seed, length);
             total += steps.Count;
             var failure = await Session.Run(steps);
+            if (runs % 5 == 4) File.WriteAllText(LogPath + ".progress", $"{runs + 1} runs, {total} steps, {clock.Elapsed.TotalSeconds:0} s");
             if (failure is null) continue;
             found[failure.Kind] = found.GetValueOrDefault(failure.Kind) + 1;
             if (found[failure.Kind] > 2) continue;
@@ -114,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 2), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -170,8 +180,11 @@ internal sealed class Session : IAsyncDisposable
         "Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = True\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\n" +
         "Option Explicit\r\n\r\nPrivate mName As String\r\n\r\nPublic Property Get Name() As String\r\nAttribute Name.VB_Description = \"The name\"\r\nAttribute Name.VB_UserMemId = 0\r\n    Name = mName\r\nEnd Property\r\n\r\nPublic Sub Clear()\r\nAttribute Clear.VB_Description = \"Empties it\"\r\n    mName = \"\"\r\nEnd Sub\r\n";
 
+    private const string Ctl =
+        "VERSION 5.00\r\nBegin VB.UserControl UserControl1 \r\n   ClientHeight    =   3600\r\n   ClientLeft      =   0\r\n   ClientTop       =   0\r\n   ClientWidth     =   4800\r\n   ScaleHeight     =   3600\r\n   ScaleWidth      =   4800\r\n   Begin VB.CommandButton Command1 \r\n      Caption         =   \"Command1\"\r\n      Height          =   495\r\n      Left            =   1200\r\n      TabIndex        =   0\r\n      Top             =   960\r\n      Width           =   1215\r\n   End\r\nEnd\r\nAttribute VB_Name = \"UserControl1\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = True\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n\r\nPrivate Sub Command1_Click()\r\n    Command1.Caption = \"x\"\r\nEnd Sub\r\n";
+
     private const string Vbp =
-        "Type=Exe\r\nForm=Form1.frm\r\nModule=Module1; Module1.bas\r\nClass=Class1; Class1.cls\r\nStartup=\"Form1\"\r\nName=\"Project1\"\r\n";
+        "Type=Exe\r\nForm=Form1.frm\r\nModule=Module1; Module1.bas\r\nClass=Class1; Class1.cls\r\nUserControl=UserControl1.ctl\r\nStartup=\"Form1\"\r\nName=\"Project1\"\r\n";
 
     private readonly RealComposition owned = new();
     private string folder = Directory.CreateTempSubdirectory("hexide-steps-").FullName;
@@ -191,11 +204,18 @@ internal sealed class Session : IAsyncDisposable
     private int answer;
     // A rename, a designer change or a save has written into the code windows itself, after which redo is known to be cut short.
     private bool ownWrites;
+    private int waited;
 
     /// <summary>Faults already reported, which a run steps around: STEPS_KNOWN, a comma list.</summary>
     private static readonly string[] Known = (Environment.GetEnvironmentVariable("STEPS_KNOWN") ?? "").Split(',');
 
     private DISetup Ide => owned.Composition;
+    /// <summary>STEPS_SHARED=1 opens a group of two projects that both hold Module1.bas, so two windows can show one file.</summary>
+    private static readonly bool Shared = Environment.GetEnvironmentVariable("STEPS_SHARED") == "1";
+    // Somebody answered No to bringing the other copy up to date, or chose which copy to keep, after which the copies may differ.
+    private bool copiesMayDiffer;
+
+    private IReadOnlyList<ProjectDefinition> Projects => Ide.ProjectManager.LoadedProjects;
     private ProjectDefinition? Project => Ide.ProjectManager.LoadedProjects.FirstOrDefault();
 
     private Session()
@@ -266,7 +286,9 @@ internal sealed class Session : IAsyncDisposable
             log.Take();
             boxes.Clear();
             atOpen.Clear();
-            ownWrites = false;
+            ownWrites = copiesMayDiffer = false;
+            crashed = null;
+            waited = 0;
             ScriptedFileDialogs.Clear();
             Delete(folder);
             folder = Directory.CreateTempSubdirectory("hexide-steps-").FullName;
@@ -312,8 +334,14 @@ internal sealed class Session : IAsyncDisposable
         File.WriteAllText(Path.Combine(folder, "Form1.frm"), Frm, Ansi);
         File.WriteAllText(Path.Combine(folder, "Module1.bas"), Bas, Ansi);
         File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls, Ansi);
+        File.WriteAllText(Path.Combine(folder, "UserControl1.ctl"), Ctl, Ansi);
         File.WriteAllText(Path.Combine(folder, "Project1.vbp"), Vbp, Ansi);
-        await Finish(Ide.ProjectService.OpenProject(Path.Combine(folder, "Project1.vbp")));
+        if (Shared)
+        {
+            File.WriteAllText(Path.Combine(folder, "Project2.vbp"), "Type=Exe\r\nModule=Module1; Module1.bas\r\nStartup=\"Sub Main\"\r\nName=\"Project2\"\r\n", Ansi);
+            File.WriteAllText(Path.Combine(folder, "Group1.vbg"), "VBGROUP 5.0\r\nStartupProject=Project1.vbp\r\nProject=Project2.vbp\r\n", Ansi);
+        }
+        await Finish(Ide.ProjectService.OpenProject(Path.Combine(folder, Shared ? "Group1.vbg" : "Project1.vbp")));
         await Settle();
         if (Project is null) throw new InvalidOperationException("the project did not open: " + string.Join(" | ", boxes) + log.Text);
         foreach (var document in Ide.DocumentDockService.OpenDocuments.ToArray()) Ide.DocumentDockService.CloseDocument(document);
@@ -352,7 +380,7 @@ internal sealed class Session : IAsyncDisposable
 
     private async Task Do(Step step)
     {
-        var project = Project!;
+        var project = Projects[step.B / 7 % Projects.Count];
         switch (step.Op)
         {
             case "code":
@@ -363,7 +391,8 @@ internal sealed class Session : IAsyncDisposable
                 View?.ActiveTextArea.Focus();
                 return;
             case "designer":
-                Ide.EditorService.EditForm(project.Forms[step.A % project.Forms.Count]);
+                var designed = project.Forms.Concat(project.Modules.Select(m => m.FormPart).OfType<FormDefinition>()).ToArray();
+                if (designed.Length > 0) Ide.EditorService.EditForm(designed[step.A % designed.Length]);
                 return;
             case "tab" when Ide.DocumentDockService.AllTabs is { Count: > 0 } tabs:
                 var tab = tabs[step.A % tabs.Count];
@@ -383,8 +412,9 @@ internal sealed class Session : IAsyncDisposable
             case "backup":
                 Ide.ProjectService.CaptureUnsavedWork();
                 return;
-            case "add":
-                if (step.A % 3 == 0) await Finish(Ide.ProjectService.AddNewForm(project, Ide.ProjectService.NextFreeFormName(project)));
+            case "add" when !Shared:
+                if (step.A % 7 == 6) await Finish(Ide.ProjectService.AddNewUserControl(project, Ide.ProjectService.NextFreeModuleName(project, ModuleKind.UserControl)));
+                else if (step.A % 3 == 0) await Finish(Ide.ProjectService.AddNewForm(project, Ide.ProjectService.NextFreeFormName(project)));
                 else
                 {
                     var kind = step.A % 3 == 1 ? ModuleKind.StandardModule : ModuleKind.ClassModule;
@@ -399,6 +429,16 @@ internal sealed class Session : IAsyncDisposable
                 try { await Finish(Ide.ProjectService.RemoveDocument(gone is FormDefinition f ? DocumentIdentity.For(f) : DocumentIdentity.For((ModuleDefinition)gone))); }
                 catch (OperationCanceledException) { }
                 return;
+            case "run":
+                // Started and stopped again with nothing done in between: a code window must be as it was.
+                Ide.ProjectRunnerService.RunProject(project);
+                for (var i = 0; i < 5; i++) await Settle();
+                if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
+                for (var i = 0; i < 5; i++) await Settle();
+                return;
+            case "crash" when !Shared:
+                await Crash();
+                return;
             case "rename":
                 await Rename(step);
                 return;
@@ -406,12 +446,12 @@ internal sealed class Session : IAsyncDisposable
                 object[] all = [.. project.Forms, .. project.Modules];
                 var member = all[step.A % all.Length];
                 ScriptedFileDialogs.Clear();
-                ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Copy" + step.B % 5 + Path.GetExtension(member is FormDefinition ? "a.frm" : ((ModuleDefinition)member).Kind == ModuleKind.ClassModule ? "a.cls" : "a.bas")));
+                ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Copy" + step.B % 5 + (member is ModuleDefinition asModule ? Extension(asModule) : ".frm")));
                 if (member is FormDefinition formAs) await Finish(Ide.ProjectService.SaveForm(formAs, true));
                 else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)member, true));
                 return;
             case "reopen":
-                var file = project.AbsolutePath!;
+                var file = Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!;
                 AnswerNewFiles();
                 try { await Finish(Ide.ProjectService.UnloadAllProjects()); }
                 catch (OperationCanceledException) { return; }
@@ -478,15 +518,75 @@ internal sealed class Session : IAsyncDisposable
 
     private static bool IsOnDisk(FormDefinition? form, ModuleDefinition? module) => (module?.AbsolutePath ?? form?.AbsolutePath) is not null;
 
-    private string NewPath(FormDefinition? form, ModuleDefinition? module) => Path.Combine(folder,
-        (module?.Name ?? form!.Name) + (module is null ? ".frm" : module.Kind == ModuleKind.ClassModule ? ".cls" : ".bas"));
+    // The name it offers, or the next one that's free: a file of that name can be left from one removed earlier.
+    private string NewPath(FormDefinition? form, ModuleDefinition? module)
+    {
+        var (name, extension) = (module?.Name ?? form!.Name, module is null ? ".frm" : Extension(module));
+        for (var n = 0; ; n++)
+            if (Path.Combine(folder, name + (n == 0 ? "" : "_" + n) + extension) is var path && !File.Exists(path)) return path;
+    }
+
+    private static string Extension(ModuleDefinition module) => module.Kind switch
+    {
+        ModuleKind.ClassModule => ".cls",
+        ModuleKind.UserControl => ".ctl",
+        ModuleKind.PropertyPage => ".pag",
+        _ => ".bas",
+    };
 
     // A file never saved asks for its place: the name it offers, in the project's folder, forms first as a save asks.
     private void AnswerNewFiles()
     {
         ScriptedFileDialogs.Clear();
-        foreach (var form in Project!.Forms.Where(f => f.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(form, null));
-        foreach (var module in Project!.Modules.Where(m => m.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(null, module));
+        foreach (var form in Projects.SelectMany(p => p.Forms).Where(f => f.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(form, null));
+        foreach (var module in Projects.SelectMany(p => p.Modules).Where(m => m.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(null, module));
+    }
+
+    private (string Kind, string Detail)? crashed;
+
+    // The IDE dies with its last backup written, and the project is opened again and its work restored. The backup is written by
+    // the recovery service's own writer, under another process's number, as a dead run leaves it.
+    private async Task Crash()
+    {
+        if (Ide.Recovery.RunFolder is null) ((RecoveryService)Ide.Recovery).Begin().Should().BeTrue();
+        var root = Path.GetDirectoryName(Ide.Recovery.RunFolder!)!;
+        var captured = Ide.ProjectService.CaptureUnsavedWork();
+        var file = Project!.AbsolutePath!;
+        var expected = Project!.Forms.Select(f => (f.Name, Path: f.AbsolutePath)).Concat(Project!.Modules.Select(m => (m.Name, Path: m.AbsolutePath)))
+            .ToDictionary(m => m.Name, m => (m.Path, Text: captured.SelectMany(p => p.Documents).FirstOrDefault(d => d.Name == m.Name)?.Content?.Text
+                ?? File.ReadAllText(m.Path!, Ansi)));
+        boxes.RemoveAll(b => b == "restore?");
+        RecoveryRun.Begin(root, 4242, DateTime.UtcNow.AddMinutes(-5)).Write(captured, DateTime.UtcNow);
+
+        foreach (var closed in Codes.ToArray()) atOpen.Remove(closed);
+        Ide.ProjectManager.UnloadAllProjects();
+        await Settle();
+        // A fresh start looks for dead runs once; this window has looked already.
+        typeof(RecoveryOffers).GetField("detected", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Ide.RecoveryOffers, false);
+        var asked = boxes.Count;
+        await Finish(Ide.ProjectService.OpenProject(file));
+        for (var i = 0; i < 5; i++) await Settle();
+        ownWrites = true;
+        if (Project is null) { crashed = ("the project did not open after the crash", string.Join(" | ", boxes.Skip(asked))); return; }
+
+        var now = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents).ToList();
+        var members = Project.Forms.Select(f => (f.Name, Path: f.AbsolutePath)).Concat(Project.Modules.Select(m => (m.Name, Path: m.AbsolutePath))).ToList();
+        foreach (var (name, was) in expected)
+        {
+            if (members.All(m => m.Name != name)) { crashed = ("restoring lost a file", $"{name}; there now: {string.Join(", ", members)}; asked: {string.Join(" | ", boxes.Skip(asked))}"); return; }
+            var text = now.FirstOrDefault(d => d.Name == name)?.Content?.Text ?? File.ReadAllText(members.First(m => m.Name == name).Path!, Ansi);
+            if (text != was.Text) { crashed = ("restoring lost what was typed", $"{name}: {Difference(text, was.Text)}; asked: {string.Join(" | ", boxes.Skip(asked))}"); return; }
+        }
+        // Unsaved work must come back to its own file, or the next save writes it over another.
+        if (members.FirstOrDefault(m => m.Path is not null && now.Any(d => d.Name == m.Name && d.Content is not null)
+                && expected.TryGetValue(m.Name, out var e) && e.Path != m.Path) is { Name: not null } moved)
+        {
+            crashed = ("RESTORED INTO ANOTHER FILE", $"{moved.Name} was {expected[moved.Name].Path ?? "never saved"} and is now {moved.Path}, which holds {File.ReadAllText(moved.Path!, Ansi).Length} characters of other code");
+            return;
+        }
+        // One removed since the last save comes back, since only documents are restored. A second copy of one that's there must not.
+        if (members.FirstOrDefault(m => !expected.ContainsKey(m.Name) && expected.Values.Any(e => e.Path is not null && e.Path == m.Path)) is { Name: not null } second)
+            crashed = ("restoring left the old copy beside the new one", $"{second}; there now: {string.Join(", ", members)}");
     }
 
     // In the Properties window, as a person does: the (Name) row of what the active tab shows.
@@ -495,7 +595,7 @@ internal sealed class Session : IAsyncDisposable
         ownWrites = true;
         if (Ide.DocumentDockService.ActiveDocument is FormEditViewModel designer) designer.SelectedComponent = designer.AllComponents[0];
         await Settle();
-        if (Row(HexIDE.Runtime.Components.VBProperties.NameProperty) is { } row) row.Value = "Name" + step.B % 6;
+        if (Row(HexIDE.Runtime.Components.VBProperties.NameProperty) is { } row) row.Value = step.B % 8 is var n && n < 6 ? "Name" + n : n == 6 ? "Module1" : "Class1";
     }
 
     private PropertyViewModel? Row(object property) => Ide.Root.Properties.Properties.OfType<PropertyViewModel>()
@@ -505,21 +605,28 @@ internal sealed class Session : IAsyncDisposable
 
     private IEnumerable<CodeEditorViewModel> Codes => Ide.DocumentDockService.OpenDocuments.OfType<CodeEditorViewModel>();
 
+    private bool IsShared(string path) => Projects.SelectMany(p => p.Modules).Count(m => m.AbsolutePath == path) > 1;
+
     private static string? PathOf(CodeEditorViewModel vm) => vm.ModuleDefinition?.AbsolutePath ?? vm.FormDefinition?.AbsolutePath;
 
     private (string Kind, string Detail)? Check()
     {
         if (log.Take() is { } logged) return ("logged", logged);
+        if (crashed is { } wrong && !Known.Contains(wrong.Kind.StartsWith("restoring left") ? "oldcopy" : wrong.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return wrong;
+        crashed = null;
         foreach (var vm in Codes)
         {
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = vm.BufferBody;
-            if (PathOf(vm) is not { } path) continue;
+            if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
             var same = vm.Document.Text == file;
-            // Only the lines above the code: a rename or a designer change, which the window shows but nobody typed there.
-            if (!vm.IsModified && !same && file.EndsWith(vm.BufferBody, StringComparison.Ordinal))
+            if (!vm.IsModified && !same)
             {
-                if (!Known.Contains("header")) return ("not marked, and only the header differs from its file", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
+                // What decides whether closing the project asks. With no answer here either, the work would go without a question.
+                Ide.ProjectService.CaptureUnsavedWork();
+                var asks = vm.ModuleDefinition is { } m ? Ide.ProjectService.HasUnsavedChanges(m) : Ide.ProjectService.HasUnsavedChanges(vm.FormDefinition!);
+                if (!asks) return ("UNSAVED AND NOBODY KNOWS", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
+                if (!Known.Contains("mark")) return ("only the mark is missing", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
                 continue;
             }
             // The backup's tick, every five seconds, is what takes a mark off again once the text is back.
@@ -552,7 +659,7 @@ internal sealed class Session : IAsyncDisposable
             var (before, body) = (vm.Document.Text, vm.BufferBody);
             Repeat(vm, RawInputModifiers.Control);
             await Settle();
-            if (vm.BufferBody != atOpen[vm]) return ("undoing everything differs from the start", $"{vm.Title}: {Difference(vm.BufferBody, atOpen[vm])}");
+            if (Unnamed(vm.BufferBody) != Unnamed(atOpen[vm])) return ("undoing everything differs from the start", $"{vm.Title}: {Difference(vm.BufferBody, atOpen[vm])}");
             var redone = vm.Document.UndoStack.CanRedo;
             Repeat(vm, RawInputModifiers.Control | RawInputModifiers.Shift);
             await Settle();
@@ -567,21 +674,21 @@ internal sealed class Session : IAsyncDisposable
         await Finish(Ide.ProjectService.SaveAllProjects(false));
         await Settle();
         if (Check() is { } unsaved) return (unsaved.Kind + ", after saving everything", unsaved.Detail);
-        var shown = Codes.ToDictionary(v => PathOf(v)!, v => v.Document.Text);
+        var shown = Codes.Where(v => !IsShared(PathOf(v)!)).ToDictionary(v => PathOf(v)!, v => v.Document.Text);
         foreach (var (path, text) in shown)
             if (File.ReadAllText(path, Ansi) != text) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
-        string Members() => string.Join(", ", Project!.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath)}")
-            .Concat(Project!.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
+        string Members() => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
+            .Concat(Projects.SelectMany(p => p.Modules).Select(m => $"{m.Owner.Name}.{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
         var members = Members();
-        var projectFile = Project!.AbsolutePath!;
+        var projectFile = Shared ? Path.Combine(folder, "Group1.vbg") : Project!.AbsolutePath!;
         await Finish(Ide.ProjectService.UnloadAllProjects());
         await Settle();
         await Finish(Ide.ProjectService.OpenProject(projectFile));
         await Settle();
         if (Project is null) return ("the project did not open again", string.Join(" | ", boxes));
         if (Members() != members) return ("opened again its files differ", $"[{Members()}] where [{members}] was expected; boxes: {string.Join(" | ", boxes)}");
-        foreach (var form in Project!.Forms) Ide.EditorService.EditCode(form);
-        foreach (var module in Project!.Modules) Ide.EditorService.EditCode(module);
+        foreach (var form in Projects.SelectMany(p => p.Forms)) Ide.EditorService.EditCode(form);
+        foreach (var module in Projects.SelectMany(p => p.Modules)) Ide.EditorService.EditCode(module);
         await Settle();
         foreach (var vm in Codes)
             if (shown.TryGetValue(PathOf(vm)!, out var text) && vm.Document.Text != text)
@@ -592,7 +699,11 @@ internal sealed class Session : IAsyncDisposable
     // For a replay: the tab in front, each tab's mark, and what has been asked so far.
     private string State() => $"front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
-        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {boxes.Count} {boxes.LastOrDefault()}";
+        + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
+        + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
+
+    // A rename stands whatever is undone in the code window, and a form's or UserControl's name line is in its code.
+    private static string Unnamed(string code) => System.Text.RegularExpressions.Regex.Replace(code, "^Attribute VB_Name = .*$", "", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     private static string Difference(string now, string expected)
     {
@@ -650,22 +761,46 @@ internal sealed class Session : IAsyncDisposable
         {
             RunJobs();
             await Task.Yield();
-            foreach (var box in open.Where(w => !ReferenceEquals(w, window) && w.IsVisible).ToArray())
+            // The one on top, as a person must.
+            foreach (var box in open.Where(w => !ReferenceEquals(w, window) && w.IsVisible).Reverse().Take(1).ToArray())
             {
                 i = 0;
                 if ((box.DataContext ?? box.Content) is SaveChangesViewModel save)
                 {
+                    // Which of a shared file's changed copies to keep: one of them, or the question comes back.
+                    if (boxes.LastOrDefault()?.StartsWith("Multiple copies") == true)
+                    {
+                        copiesMayDiffer = true;
+                        while (save.SelectedFiles.Count > 1) save.SelectedFiles.RemoveAt((answer + save.SelectedFiles.Count) % save.SelectedFiles.Count);
+                    }
                     boxes.Add("save changes?");
                     if (answer % 3 == 0) save.No(); else save.Yes();
                 }
                 else if (box.Content is HexIDE.Dialogs.MessageBox message)
                 {
-                    boxes.Add(message.Text);
-                    box.KeyPress(Avalonia.Input.Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-                    box.KeyRelease(Avalonia.Input.Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    // Any of its buttons, by the step's own number, so a replay answers alike.
+                    var buttons = message.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
+                    if (buttons.Length == 0) { box.UpdateLayout(); if (boxes.Count > 200) throw new InvalidOperationException("a box with no buttons: " + message.Text); boxes.Add("(waiting for buttons)"); continue; }
+                    var chosen = buttons[(answer + boxes.Count) % buttons.Length];
+                    boxes.Add($"{message.Text} -> {chosen.Content}");
+                    if (message.Text.Contains("share") || message.Text.Contains("discard") || message.Text.Contains("changed on disk")) copiesMayDiffer |= chosen != buttons[0];
+                    chosen.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     if (boxes.Count > 200) throw new InvalidOperationException("a box keeps coming back: " + message.Text);
                 }
+                else if ((box.DataContext ?? box.Content) is RecoveryDialogViewModel recovery)
+                {
+                    // Still restoring, or asking something that hasn't opened yet: wait, as a person does.
+                    if (!recovery.RestoreCommand.CanExecute(null)) { await Task.Delay(10); if (++waited > 1000) throw new TimeoutException("the restore never ended; asked: " + string.Join(" | ", boxes)); continue; }
+                    if (boxes.Count(b => b == "restore?") > 1) throw new InvalidOperationException("the restore was refused twice; asked: " + string.Join(" | ", boxes));
+                    boxes.Add("restore?");
+                    recovery.RestoreCommand.Execute(null);
+                }
                 else if (box is not DialogWindow) break;
+                else if ((box.DataContext ?? box.Content) is RuntimeErrorViewModel error)
+                {
+                    boxes.Add("run-time error");
+                    box.Close();
+                }
                 else throw new InvalidOperationException("unexpected window: " + Windows());
             }
         }
