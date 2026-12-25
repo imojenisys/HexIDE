@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("outside", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -136,7 +136,10 @@ internal sealed record Step(string Op, int A, int B)
     public static List<Step> Generate(int seed, int length)
     {
         var only = Environment.GetEnvironmentVariable("STEPS_ONLY")?.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        var kinds = Kinds.Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
+        var skip = Environment.GetEnvironmentVariable("STEPS_SKIP")?.Split(',') ?? [];
+        // Changes from outside only with the watcher running, which is what hears of them.
+        var all = Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" ? [.. Kinds, ("outside", 3)] : Kinds;
+        var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
         while (steps.Count < length)
@@ -499,6 +502,19 @@ internal sealed class Session : IAsyncDisposable
                 ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Copy" + step.B % 5 + (member is ModuleDefinition asModule ? Extension(asModule) : ".frm")));
                 if (member is FormDefinition formAs) await Finish(Ide.ProjectService.SaveForm(formAs, true));
                 else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)member, true));
+                return;
+            case "outside":
+                // Another program adds a line to a file, and the watcher hears of it.
+                var files = project.Forms.Select(f => f.AbsolutePath).Concat(project.Modules.Select(m => m.AbsolutePath)).OfType<string>().ToArray();
+                if (files.Length == 0) return;
+                var touched = files[step.A % files.Length];
+                var watcher = (FileWatcherService)Ide.FileWatcherService;
+                File.WriteAllText(touched, File.ReadAllText(touched, Ansi) + "' outside " + step.B % 10 + "\r\n", Ansi);
+                var since = Stopwatch.StartNew();
+                while (since.ElapsedMilliseconds < 1200 || watcher.HasPendingChanges && since.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
+                // A reload lets the undo history go, so what the window holds now is its new start.
+                foreach (var reloaded in Codes.Where(v => PathOf(v) == touched && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
+                ownWrites = true;
                 return;
             case "saveover":
                 // Save As, onto the file of another member of the project, and yes to replacing it.
@@ -954,6 +970,11 @@ internal sealed class Session : IAsyncDisposable
                     boxes.Add("restore?");
                     recovery.RestoreCommand.Execute(null);
                 }
+                else if ((box.DataContext ?? box.Content) is FileConflictViewModel conflict)
+                {
+                    boxes.Add("changed outside: " + (answer % 2 == 0 ? "reload" : "keep"));
+                    if (answer % 2 == 0) conflict.ReloadAll(); else conflict.KeepAll();
+                }
                 else if ((box.DataContext ?? box.Content) is FindReplaceViewModel) { i = 3; break; }
                 // The running program's own form stays until the program ends.
                 else if (box is not DialogWindow) { i = 3; break; }
@@ -1006,6 +1027,8 @@ internal sealed class Session : IAsyncDisposable
         {
             if (Verbose) lock (caught) File.AppendAllText(RandomStepsTests.LogPath + ".log", $"{logEvent.Timestamp:HH:mm:ss.fff} [{logEvent.Level}] {logEvent.RenderMessage()}{Environment.NewLine}");
             if (logEvent.Level < LogEventLevel.Warning) return;
+            // The window before this one was closed while its server was still starting.
+            if (logEvent.Exception?.ToString() is { } from && from.Contains("SemaphoreSlim") && from.Contains("EnsureStartedAsync")) return;
             var text = $"[{logEvent.Level}] {logEvent.RenderMessage()} {logEvent.Exception}";
             lock (caught) caught.Add(text[..Math.Min(1500, text.Length)]);
         }
