@@ -558,24 +558,37 @@ internal sealed class Session : IAsyncDisposable
                 for (var i = 0; i < 5; i++) await Settle();
                 return;
             case "go":
-                if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused) Ide.ProjectRunnerService.ContinueProject();
-                else if (Ide.ProjectRunnerService.RunningProject is null) Start(project, step.B % 4 == 0);
+                if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused) { Expect((_, _) => false); Ide.ProjectRunnerService.ContinueProject(); }
+                else if (Ide.ProjectRunnerService.RunningProject is null)
+                {
+                    await LearnTheWay(project);
+                    Start(project, step.B % 4 == 0);
+                    if (step.B % 4 == 0) Expect((_, _) => true); else Expect((_, _) => false);
+                }
+                else at = Lost;
                 await Flow();
                 return;
             case "stepin":
-                if (Ide.ProjectRunnerService.RunningProject is null) Start(project, true);
-                else if (Ide.ProjectRunnerService.CanStepIntoProject) Ide.ProjectRunnerService.StepIntoProject();
+                if (Ide.ProjectRunnerService.RunningProject is null) { await LearnTheWay(project); Start(project, true); Expect((_, _) => true); }
+                else if (Ide.ProjectRunnerService.CanStepIntoProject)
+                {
+                    if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused) Expect((_, _) => true); else at = Lost;
+                    Ide.ProjectRunnerService.StepIntoProject();
+                }
                 await Flow();
                 return;
             case "stepover":
-                if (Ide.ProjectRunnerService.CanStepOverProject) Ide.ProjectRunnerService.StepOverProject();
+                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) at = Lost;
+                if (Ide.ProjectRunnerService.CanStepOverProject) { Expect((next, now) => next.Depth <= now.Depth); Ide.ProjectRunnerService.StepOverProject(); }
                 await Flow();
                 return;
             case "stepout":
-                if (Ide.ProjectRunnerService.CanStepOutProject) Ide.ProjectRunnerService.StepOutProject();
+                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) at = Lost;
+                if (Ide.ProjectRunnerService.CanStepOutProject) { Expect((next, now) => next.Depth < now.Depth); Ide.ProjectRunnerService.StepOutProject(); }
                 await Flow();
                 return;
             case "pause":
+                at = Lost;
                 if (Ide.ProjectRunnerService.CanBreakProject) Ide.ProjectRunnerService.BreakCurrentProject();
                 await Flow();
                 return;
@@ -588,6 +601,7 @@ internal sealed class Session : IAsyncDisposable
                 if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Running || open.LastOrDefault(w => w is not DialogWindow && !ReferenceEquals(w, window)) is not { } shownForm2) return;
                 shownForm2.GetVisualDescendants().OfType<Button>().FirstOrDefault()?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 if (undisturbed) clicks++;
+                at = Lost;
                 await Flow();
                 return;
             case "imm":
@@ -596,6 +610,12 @@ internal sealed class Session : IAsyncDisposable
                 await Finish(reply);
                 if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused && asks.Contains(" = ") && !asks.StartsWith('?')) (assigned, undisturbed) = (true, false);
                 said = asks + " -> " + await reply;
+                if (asks.IndexOf(" = ", StringComparison.Ordinal) is > 0 and var equals && !asks.StartsWith('?') && string.IsNullOrEmpty(await reply)
+                    && Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused && await Debugger.EvaluateWatchAsync(asks[..equals]) is { Ok: true } held)
+                {
+                    if (held.Node.Value != asks[(equals + 3)..]) wrong = ("what the Immediate window assigned isn't there", $"{asks}, and then {asks[..equals]} is {held.Node.Value}");
+                    Looked("a value assigned in the Immediate window", true);
+                }
                 return;
             case "watch":
                 var watched = Watched[step.A % Watched.Length];
@@ -814,6 +834,7 @@ internal sealed class Session : IAsyncDisposable
             case "cursor":
                 if (!Ide.ProjectRunnerService.CanRunToCursor) break;
                 area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
+                at = Lost;
                 Ide.ProjectRunnerService.RunToCursorProject(vm.Identity, area.Caret.Line);
                 await Flow();
                 break;
@@ -821,7 +842,7 @@ internal sealed class Session : IAsyncDisposable
                 if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) break;
                 area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
                 if (Ide.ProjectRunnerService.SetNextStatementProject(vm.Identity, area.Caret.Line).Moved) undisturbed = false;
-                await Flow();
+                await Settle();
                 break;
             case "at":
                 // For a replay: the caret on a line and column, and a box exactly so many lines down and columns right.
@@ -1048,6 +1069,43 @@ internal sealed class Session : IAsyncDisposable
         }
     }
 
+    // The way of the undisturbed program through its lines, learned once by stepping into everything.
+    private static List<(string Module, int Line, int Depth)>? way;
+    private const int Lost = -2, Ends = -3;
+    // Where on that way the program is, or must stop next.
+    private int at = Lost;
+
+    private async Task LearnTheWay(ProjectDefinition project)
+    {
+        if (way is not null || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) return;
+        Start(project, true);
+        if (!undisturbed) { Ide.ProjectRunnerService.EndProject(); await Flow(); return; }
+        await Flow();
+        var learned = new List<(string, int, int)>();
+        while (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused && learned.Count < 600)
+        {
+            learned.Add((Debugger.CurrentStop!.Value.Module, Debugger.CurrentStop.Value.Line, Debugger.GetCallStack().Count));
+            Ide.ProjectRunnerService.StepIntoProject();
+            await Flow();
+        }
+        way = learned;
+        Ide.ProjectRunnerService.EndProject();
+        await Flow();
+        File.AppendAllText(RandomStepsTests.LogPath, $"The way: {learned.Count} lines, {string.Join(" ", learned.Take(60).Select(l => $"{l.Item1[..1]}{l.Item2}/{l.Item3}"))}\n");
+    }
+
+    // The next place on the way that the command stops at, or an earlier line with a breakpoint.
+    private void Expect(Func<(string Module, int Line, int Depth), (string Module, int Line, int Depth), bool> stops)
+    {
+        var from = Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused ? at : -1;
+        if (way is null || !undisturbed || from <= Lost && from != -1 || Ide.Root.Watches.Service.Watches.Any(w => w.Type != HexIDE.Debugging.WatchType.Expression)) { at = Lost; return; }
+        var marked = Ide.BreakpointService.All().SelectMany(b => b.Value.Select(line => (b.Key.Name, line))).ToHashSet();
+        var now = from < 0 ? default : way[from];
+        for (at = from + 1; at < way.Count; at++)
+            if (stops(way[at], now) || marked.Contains((way[at].Module, way[at].Line))) return;
+        at = Ends;
+    }
+
     private const string Prints = "P: 1  4.33333333333333 |P: 2  11 |P: 3  19.5 |P:done 6  1 ";
 
     private async Task<(string Kind, string Detail)?> DebugCheck()
@@ -1065,11 +1123,19 @@ internal sealed class Session : IAsyncDisposable
         }
         if (!paused)
         {
+            if (undisturbed && running && at >= 0) return ("ran past a place where it must stop", $"{way![at].Module}:{way[at].Line} at depth {way[at].Depth}; breakpoints {string.Join(" ", Ide.BreakpointService.All().Select(b => b.Key.Name + ":" + string.Join(",", b.Value)))}");
+            Looked("ran to its end as foretold", undisturbed && running && at == Ends);
             if (Ide.Root.Locals.Roots.Count > 0) return ("Locals shows values while nothing is stopped", where);
             if (!running && open.Any(w => w is not DialogWindow && !ReferenceEquals(w, window) && w.IsVisible)) return ("a form of the program is still open after it ended", Windows());
             return null;
         }
         pausesSeen++;
+        if (undisturbed && at != Lost && Debugger.CurrentStop is { } here)
+        {
+            var must = at == Ends ? "it should have run to its end" : $"{way![at].Module}:{way[at].Line} at depth {way[at].Depth}";
+            if (at == Ends || (here.Module, here.Line, Debugger.GetCallStack().Count) != way![at]) return ("stopped in another place than it must", $"at {where}, depth {Debugger.GetCallStack().Count}, where {must}");
+            Looked("a stop where it was foretold", true);
+        }
         Looked("a program stopped", true);
         if (!running) return ("stopped, but no project is running", where);
         if (Debugger.GetLocals() is { } scope && !assigned)
@@ -1091,9 +1157,9 @@ internal sealed class Session : IAsyncDisposable
                 if (now is { Ok: true } && row.Value != now.Display) return ("a watch shows an old value", $"at {where}: {row.Expression} shows [{row.Value}] where [{now.Display}]");
                 Looked("a watch at a stop", now is { Ok: true });
             }
-        if (Debugger.CurrentStop is { HasStatement: true } at)
+        if (Debugger.CurrentStop is { HasStatement: true } top)
         {
-            if (Debugger.GetCallStack() is { Count: > 0 } calls && (calls[0].Module != at.Module || calls[0].Line != at.Line)) return ("the call stack's top is not where the program stopped", $"{calls[0].Module}:{calls[0].Line} where {where}");
+            if (Debugger.GetCallStack() is { Count: > 0 } calls && (calls[0].Module != top.Module || calls[0].Line != top.Line)) return ("the call stack's top is not where the program stopped", $"{calls[0].Module}:{calls[0].Line} where {where}");
         }
         return null;
     }
