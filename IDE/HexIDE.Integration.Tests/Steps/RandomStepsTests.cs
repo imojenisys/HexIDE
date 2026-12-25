@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -224,6 +224,15 @@ internal sealed class Session : IAsyncDisposable
 
     private Session()
     {
+        // The watcher runs in the IDE from the start, so the IDE's own saves pass it here too.
+        if (Environment.GetEnvironmentVariable("STEPS_WATCH") == "1") _ = Ide.FileWatcherService;
+        // The language server as App starts it: with it come completion lists, formatting and its edits.
+        if (Server)
+        {
+            _ = Ide.LanguageServerMessages;
+            _ = Ide.LspWorkspace;
+            _ = Ide.LspClient.StartAsync();
+        }
         opening = Window.WindowOpenedEvent.AddClassHandler<Window>((w, _) => open.Add(w));
         closing = Window.WindowClosedEvent.AddClassHandler<Window>((w, _) => open.Remove(w));
         var root = layout.Root(owned);
@@ -335,8 +344,21 @@ internal sealed class Session : IAsyncDisposable
         }
     }
 
+    private static readonly bool Server = Environment.GetEnvironmentVariable("STEPS_SERVER") == "1";
+
+    /// <summary>STEPS_NEW=1 starts from a new project that has never been saved.</summary>
+    private static readonly bool New = Environment.GetEnvironmentVariable("STEPS_NEW") == "1";
+
     private async Task OpenProject()
     {
+        if (New)
+        {
+            await Finish(Ide.ProjectService.CreateNewProject(Vb6ProjectType.StandardExe));
+            await Settle();
+            foreach (var shown in Ide.DocumentDockService.OpenDocuments.ToArray()) Ide.DocumentDockService.CloseDocument(shown);
+            await Settle();
+            return;
+        }
         File.WriteAllText(Path.Combine(folder, "Form1.frm"), Frm, Ansi);
         File.WriteAllText(Path.Combine(folder, "Module1.bas"), Bas, Ansi);
         File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls, Ansi);
@@ -465,7 +487,7 @@ internal sealed class Session : IAsyncDisposable
                 for (var i = 0; i < 5; i++) await Settle();
                 return;
             case "crash" when !Shared:
-                await Crash();
+                if (project.AbsolutePath is not null) await Crash();
                 return;
             case "rename":
                 await Rename(step);
@@ -496,6 +518,12 @@ internal sealed class Session : IAsyncDisposable
                 ownWrites = true;
                 return;
             case "reopen":
+                if (project.AbsolutePath is null)
+                {
+                    // Closed without a file, it's gone if the answer is No, so it's saved first.
+                    AnswerNewFiles();
+                    await Finish(Ide.ProjectService.SaveAllProjects(false));
+                }
                 var file = Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!;
                 AnswerNewFiles();
                 var unsaved = Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents.Select(d => (Project: p.Name, Document: d))).Where(d => d.Document.Content is not null).ToList();
@@ -569,6 +597,13 @@ internal sealed class Session : IAsyncDisposable
                 for (var i = 0; i <= step.A % 4; i++) Key(Avalonia.Input.Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift);
                 for (var i = 0; i <= step.B % 5; i++) Key(Avalonia.Input.Key.Right, RawInputModifiers.Alt | RawInputModifiers.Shift);
                 if (step.B % 2 == 0) input.TextInput("k");
+                break;
+            case "wait": await Task.Delay(step.A); break;
+            case "format":
+                // Format Document, answered by the bundled server in its own process, so the answer is waited for.
+                var unformatted = vm.Document.Text;
+                Key(Avalonia.Input.Key.F, RawInputModifiers.Shift | RawInputModifiers.Alt);
+                for (var i = 0; i < 40 && vm.Document.Text == unformatted; i++) { await Task.Delay(10); RunJobs(); }
                 break;
             case "pastecomment": view.PasteAsComment.Execute(null); break;
             case "fold": Key(Avalonia.Input.Key.M, RawInputModifiers.Control); break;
@@ -655,6 +690,8 @@ internal sealed class Session : IAsyncDisposable
         ScriptedFileDialogs.Clear();
         foreach (var form in Projects.SelectMany(p => p.Forms).Where(f => f.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(form, null));
         foreach (var module in Projects.SelectMany(p => p.Modules).Where(m => m.AbsolutePath is null)) ScriptedFileDialogs.AnswerNextWith(NewPath(null, module));
+        // Then the project's own file, last, as a save asks.
+        if (Project!.AbsolutePath is null) ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Project1.vbp"));
     }
 
     private (string Kind, string Detail)? crashed;
@@ -816,7 +853,7 @@ internal sealed class Session : IAsyncDisposable
     }
 
     // For a replay: the tab in front, each tab's mark, and what has been asked so far.
-    private string State() => $"front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
+    private string State() => $"server {(Ide.LspClient.IsRunning ? "up" : "down")} {string.Join(",", ((HexIDE.Lsp.LspClientRegistry)Ide.LspClient).Connections.Select(c => c.Id + ":" + c.State))}; front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
         + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
         + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
@@ -960,10 +997,15 @@ internal sealed class Session : IAsyncDisposable
         private readonly ILogger before = Log.Logger;
         private readonly List<string> caught = [];
 
-        public LogCatcher() => Log.Logger = new LoggerConfiguration().MinimumLevel.Warning().WriteTo.Sink(this).CreateLogger();
+        public LogCatcher() => Log.Logger = (Verbose ? new LoggerConfiguration().MinimumLevel.Debug() : new LoggerConfiguration().MinimumLevel.Warning()).WriteTo.Sink(this).CreateLogger();
+
+        // STEPS_VERBOSE=1 keeps the whole log beside the report.
+        private static readonly bool Verbose = Environment.GetEnvironmentVariable("STEPS_VERBOSE") == "1";
 
         public void Emit(LogEvent logEvent)
         {
+            if (Verbose) lock (caught) File.AppendAllText(RandomStepsTests.LogPath + ".log", $"{logEvent.Timestamp:HH:mm:ss.fff} [{logEvent.Level}] {logEvent.RenderMessage()}{Environment.NewLine}");
+            if (logEvent.Level < LogEventLevel.Warning) return;
             var text = $"[{logEvent.Level}] {logEvent.RenderMessage()} {logEvent.Exception}";
             lock (caught) caught.Add(text[..Math.Min(1500, text.Length)]);
         }
