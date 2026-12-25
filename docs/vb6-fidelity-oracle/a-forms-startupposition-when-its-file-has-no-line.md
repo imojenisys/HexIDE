@@ -206,3 +206,39 @@ the size to them.
 
 **Not measured:** a UserControl in the IDE, where `/runexit` waited on something and never ran the project; a
 PropertyPage on screen; exactly half a pixel, 7.5 twips.
+
+## What VB6's IDE writes for a form with no pixels (2026-12-25, #8533, design-time, IDE, SP6)
+
+**The question.** The sections above say how a form whose saved client size is under one pixel opens and runs. What does
+the IDE write when such a form is saved? HexIDE has written the default size since #7675, and #8533 asked whether VB6
+keeps the 0 instead.
+
+**The probe** (hexide-docs). Six forms with `BorderStyle` left out, each opened in a fresh `vb6.exe` on the Win10 guest's
+console and saved with Ctrl+S in three ways: with nothing changed; after a comment was typed in its code; and after `Tag`
+was set in the Properties window. The first three were saved with `ClientLeft = 60` and `ClientTop = 345`, the two with a
+menu with 720 and 1050.
+
+| Saved client size | What all three saves wrote |
+|---|---|
+| height 0, width 1560 | `ClientHeight = 3015`, `ClientLeft = 120`, `ClientTop = 465`, `ClientWidth = 4560`, `ScaleHeight = 3015`, `ScaleWidth = 4560` |
+| height 1200, width 0 | the same |
+| both 0 | the same |
+| height 0, width 1560, with one top-level menu | the same |
+| height 1200, width 0, with one top-level menu | the same |
+| height 1200, width 1560 (the control) | its own place and height, with `ClientWidth = 1800` and `ScaleWidth = 1800` |
+
+F5 on the first save of each: `Form_Load` read 4800 by 3600 at 0, 0, with a scale of 4560 by 3015. `Form_Activate` read
+the same, or 4800 by 3900 at 0, -300 with the menu.
+
+**What it shows.**
+- **VB6 writes the default size and place over a client size that has no pixels, on any save,** though nobody changed the
+  form. (discriminating: the save with nothing changed; rules out that VB6 keeps the 0 until the form is edited)
+- **A menu makes no difference to what is written.** The 300 twips it adds to the running form aren't in the file.
+- **The control's width went from 1560 to 1800.** Reasoned: Windows' minimum width for a window with a caption, which the
+  designer's form is held to.
+
+**In HexIDE** (main 1dad63d10): the height-0 form, saved after a comment was typed in its code, had the same six lines as
+VB6's own save. The other forms weren't tried. With a menu, HexIDE still opens the form at its saved 0: #8534.
+
+**Not measured:** the other border styles, whose default client size in the IDE differs, as the table of frames above
+shows.

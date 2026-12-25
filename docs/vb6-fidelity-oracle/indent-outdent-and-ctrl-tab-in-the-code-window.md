@@ -55,3 +55,30 @@ line the selection only reaches into is indented with the rest.
 - the Tab Width option's value, which the four spaces suggest is 4.
 
 **In HexIDE.** #709 tracks the keys.
+
+## What one Undo takes back in the code window (2026-12-25, #8549, design-time, IDE, SP6)
+
+**The question.** How much typing does one Ctrl+Z take back? HexIDE's code window takes back one letter.
+
+**The probe** (hexide-docs). A module holding `Sub Main()`, `Debug.Print 1` and `End Sub`, opened in a fresh `vb6.exe` on
+the Win10 guest's console. The caret went to the end with Ctrl+End, onto an empty line. The text was typed with real keys,
+then Ctrl+Z, and the whole window was copied after each.
+
+| Typed | After one Ctrl+Z | After a second | After a third |
+|---|---|---|---|
+| `' note` | all of it gone | no change | |
+| `' one two three` | all of it gone | no change | |
+| `' one`, 2.5 seconds' wait, ` two` | all of it gone, both parts | no change | |
+| `' one`, Enter, `' two` | `' two` gone; `' one` and an empty line left | `' one` and its line break gone | no change |
+
+**What it shows.**
+- **A run of typing on one line is one step.** Spaces don't end it, and nor does a pause. (discriminating: the 2.5
+  seconds' wait; rules out steps by time)
+- **Enter ends the step,** so each line typed goes by itself. The line break went together with the line before it.
+
+**What it overturned.** The obvious guess was a step a letter, or a step a word as in later editors.
+
+**In HexIDE** (main 1dad63d10): typing `' note` and pressing Undo leaves `' not`.
+
+**Not measured:** typing in the middle of a line, typing after the caret has moved, Backspace and Delete, a paste, and what
+Redo brings back in one press.
