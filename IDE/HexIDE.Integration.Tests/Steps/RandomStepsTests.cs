@@ -137,6 +137,12 @@ internal sealed record Step(string Op, int A, int B)
         ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
+    /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
+    public static readonly (string Op, int Weight)[] RoomKinds =
+    [
+        ("area", 8), ("moveto", 8), ("reorder", 3), ("layout", 3), ("tool", 8), ("theme", 4), ("language", 4), ("switch", 7), ("tab", 6), ("split", 3), ("pane", 3), ("code", 4), ("designer", 3),
+    ];
+
     /// <summary>Added to the mix with STEPS_SCREEN=1: what changes which lines are on the screen, and the mouse in the code.</summary>
     public static readonly (string Op, int Weight)[] ScreenKinds =
     [
@@ -152,7 +158,7 @@ internal sealed record Step(string Op, int A, int B)
     ];
 
     /// <summary>What a person can do while a program runs. The mix ends the program before anything else, as HexIDE's menus would have it.</summary>
-    public static readonly HashSet<string> WhileRunning = [.. DebugKinds.Select(k => k.Op).Except(["reopen", "designer", "saveall"]), .. ScreenKinds.Select(k => k.Op)];
+    public static readonly HashSet<string> WhileRunning = [.. DebugKinds.Select(k => k.Op).Except(["reopen", "designer", "saveall"]), .. ScreenKinds.Select(k => k.Op), .. RoomKinds.Select(k => k.Op)];
 
     public static readonly string[] Texts =
     [
@@ -168,6 +174,7 @@ internal sealed record Step(string Op, int A, int B)
         var all = Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" ? [.. Kinds, ("outside", 3)] : Kinds;
         if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
+        if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1") all = [.. all, .. RoomKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
         if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
@@ -373,6 +380,13 @@ internal sealed class Session : IAsyncDisposable
             Ide.DocumentDockService.CloseAll();
             Ide.ProjectManager.UnloadAllProjects();
             await Settle();
+            if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1")
+            {
+                Ide.ThemeService.Apply("Classic");
+                Ide.LocalizationService.Apply("en");
+                Ide.Root.ResetWindowLayout();
+                await Settle();
+            }
             if (window.Clipboard is { } clipboard) await clipboard.ClearAsync();
             foreach (var old in open.Where(w => !ReferenceEquals(w, window)).ToArray()) old.Close();
             log.Take();
@@ -545,6 +559,58 @@ internal sealed class Session : IAsyncDisposable
                 if (document is CodeEditorViewModel closed) atOpen.Remove(closed);
                 Ide.DocumentDockService.CloseDocument(document);
                 return;
+            case "area":
+                // A tab dropped on an edge: a new area with that tab in it.
+                if (Ide.DocumentDockService.AllTabs is not { Count: > 1 } inTabs || Areas.Length > 3) return;
+                var mover = inTabs[step.A % inTabs.Count];
+                if (mover.Owner is not Dock.Model.Controls.IDocumentDock from || from.VisibleDockables is not { Count: > 1 }) return;
+                var made = Factory.CreateDocumentDock();
+                made.VisibleDockables = Factory.CreateList<Dock.Model.Core.IDockable>();
+                Factory.MoveDockable(from, made, mover, null);
+                Factory.SplitToDock(from, made, (new[] { Dock.Model.Core.DockOperation.Left, Dock.Model.Core.DockOperation.Right, Dock.Model.Core.DockOperation.Top, Dock.Model.Core.DockOperation.Bottom })[step.B % 4]);
+                Factory.SetActiveDockable(mover);
+                Factory.SetFocusedDockable(made, mover);
+                Looked("a tab in an area of its own", true);
+                return;
+            case "moveto":
+                // A tab dropped among those of another area.
+                if (Areas is not { Length: > 1 } areas || Ide.DocumentDockService.AllTabs is not { Count: > 0 } movable) return;
+                var goer = movable[step.A % movable.Count];
+                if (goer.Owner is not Dock.Model.Core.IDock leaves) return;
+                var into = areas.Where(a => !ReferenceEquals(a, leaves)).ElementAt(step.B % (areas.Length - 1));
+                Factory.MoveDockable(leaves, into, goer, step.B % 2 == 0 ? into.VisibleDockables?.LastOrDefault() : null);
+                Factory.SetActiveDockable(goer);
+                Factory.SetFocusedDockable(into, goer);
+                Looked("a tab moved to another area", true);
+                return;
+            case "reorder":
+                if (Areas.FirstOrDefault(a => a.VisibleDockables is { Count: > 1 }) is not { VisibleDockables: { } strip }) return;
+                if (strip[step.A % strip.Count] is var one1 && strip[step.B % strip.Count] is var two && !ReferenceEquals(one1, two)) Factory.MoveDockable((Dock.Model.Core.IDock)one1.Owner!, one1, two);
+                return;
+            case "layout":
+                // With more than one area the other areas' tabs vanish (#8704).
+                if (!Known.Contains("areas") || Areas.Length < 2) Ide.Root.ResetWindowLayout();
+                return;
+            case "tool":
+                Ide.Root.SetToolWindowVisible((new[] { "Toolbox", "Properties", "ProjectGroup", "FormLayout", "Immediate", "Locals", "Watches", "CallStack" })[step.A % 8], step.B % 2 == 0);
+                return;
+            case "theme": Ide.ThemeService.Apply((new[] { "Classic", "Dark", "Abyss", "HighContrastDark", "Classic 95" })[step.A % 5]); return;
+            case "language": Ide.LocalizationService.Apply((new[] { "en", "ar", "en-GB", "ja", "de" })[step.A % 5]); return;
+            case "switch":
+                var settings = Ide.SettingsService;
+                switch (step.A % 9)
+                {
+                    case 0: settings.IsMinimapVisible = !settings.IsMinimapVisible; break;
+                    case 1: settings.ShowInlayHints = !settings.ShowInlayHints; break;
+                    case 2: settings.ShowInlineValues = !settings.ShowInlineValues; break;
+                    case 3: settings.ShowCodeLenses = !settings.ShowCodeLenses; break;
+                    case 4: settings.ColorBracketsByDepth = !settings.ColorBracketsByDepth; break;
+                    case 5: settings.ShowIndentGuides = !settings.ShowIndentGuides; break;
+                    case 6: settings.IsStickyScrollEnabled = !settings.IsStickyScrollEnabled; break;
+                    case 7: settings.TabWidth = 2 + step.B % 7; break;
+                    default: settings.AutoIndent = !settings.AutoIndent; break;
+                }
+                return;
             case "saveall":
                 AnswerNewFiles();
                 ownWrites = true;
@@ -668,6 +734,8 @@ internal sealed class Session : IAsyncDisposable
                 ownWrites = true;
                 return;
             case "runedit":
+                // Its question is known by its English words.
+                if (Ide.LocalizationService.ActiveLanguage is not ("en" or "en-GB" or "system")) Ide.LocalizationService.Apply("en");
                 // Typing while the program runs asks about resetting it. Cancel puts the code back, and OK lets it stand.
                 Ide.ProjectRunnerService.RunProject(project);
                 for (var i = 0; i < 5; i++) await Settle();
@@ -1046,11 +1114,15 @@ internal sealed class Session : IAsyncDisposable
         }
     }
 
+    private Dock.Model.Core.IFactory Factory => Ide.Root.Layout.Factory!;
+
+    private Dock.Model.Controls.IDocumentDock[] Areas => Ide.DocumentDockService.AllTabs.Select(t => t.Owner).OfType<Dock.Model.Controls.IDocumentDock>().Distinct().ToArray();
+
     private string Screen()
     {
         if (main.GetVisualDescendants().OfType<CodeEditorView>().FirstOrDefault(v => v.IsEffectivelyVisible)?.ActiveTextArea is not { } area) return "no code";
         var seen = (Avalonia.Controls.Primitives.IScrollable)area.TextView;
-        return $"window {window.Bounds.Width:0}x{window.Bounds.Height:0}, scrolled {seen.Offset.Y:0} of {seen.Extent.Height - seen.Viewport.Height:0}, line {area.TextView.DefaultLineHeight:0.0} high, {area.Selection.GetType().Name} {area.Selection.Length}, caret {area.Caret.Line}:{area.Caret.Column}, {area.GetVisualDescendants().Count(m => m.GetType().Name == "FoldingMarginMarker")} markers, {main.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().Count(t => t.IsEffectivelyVisible && ReferenceEquals(t.Document, area.Document))} halves";
+        return $"{Areas.Length} areas {string.Join("/", Areas.Select(d => d.VisibleDockables!.Count))}, {Ide.ThemeService.ActiveTheme}, {Ide.LocalizationService.ActiveLanguage}, window {window.Bounds.Width:0}x{window.Bounds.Height:0}, scrolled {seen.Offset.Y:0} of {seen.Extent.Height - seen.Viewport.Height:0}, line {area.TextView.DefaultLineHeight:0.0} high, {area.Selection.GetType().Name} {area.Selection.Length}, caret {area.Caret.Line}:{area.Caret.Column}, {area.GetVisualDescendants().Count(m => m.GetType().Name == "FoldingMarginMarker")} markers, {main.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().Count(t => t.IsEffectivelyVisible && ReferenceEquals(t.Document, area.Document))} halves";
     }
 
     // A place in the code window that has the focus, in thousandths of its size, as the window sees it.
@@ -1354,6 +1426,7 @@ internal sealed class Session : IAsyncDisposable
         if (crashed is { } bad && !Known.Contains(bad.Kind.StartsWith("restoring left") ? "oldcopy" : bad.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return bad;
         crashed = null;
         if (wrong is { } close) return close;
+        if (Ide.DocumentDockService.OpenDocuments.FirstOrDefault(d => !Ide.DocumentDockService.AllTabs.Contains(d)) is { } unseen) return ("an open document has no tab", unseen.Title ?? "");
         foreach (var vm in Codes)
         {
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = codeBefore.GetValueOrDefault((object?)vm.ModuleDefinition ?? vm.FormDefinition!, vm.BufferBody);
