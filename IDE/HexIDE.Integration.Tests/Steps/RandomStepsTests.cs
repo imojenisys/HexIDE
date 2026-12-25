@@ -1734,7 +1734,8 @@ internal sealed class Session : IAsyncDisposable
         {
             if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
             await Flow();
-            if (Ide.ProjectRunnerService.RunningProject is not null || Debugger.State != HexIDE.Runtime.Debugging.DebugState.Stopped)
+            // Before the first program runs, the debugger's state says nothing.
+            if (Ide.ProjectRunnerService.RunningProject is not null || codeAtStart.Length > 0 && Debugger.State != HexIDE.Runtime.Debugging.DebugState.Stopped)
                 return ("the program did not end", $"{Debugger.State}; {Windows()}");
             if (await DebugCheck() is { } left) return (left.Kind + ", after ending it", left.Detail);
         }
@@ -1775,7 +1776,8 @@ internal sealed class Session : IAsyncDisposable
         if (Check() is { } unsaved) return (unsaved.Kind + ", after saving everything", unsaved.Detail);
         var shown = Codes.Where(v => !IsShared(PathOf(v)!)).ToDictionary(v => PathOf(v)!, v => v.Document.Text);
         foreach (var (path, text) in shown)
-            if (File.ReadAllText(path, Ansi) != text) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
+            if (!Known.Contains("hidden") && Misplaced(File.ReadAllText(path, Ansi)) is { } misplaced) return ("AN ATTRIBUTE LINE NAMES ANOTHER MEMBER", Path.GetFileName(path) + ": " + misplaced);
+            else if (File.ReadAllText(path, Ansi) != text) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
         Func<string> Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
             .Concat(Projects.SelectMany(p => p.Modules).Select(m => $"{m.Owner.Name}.{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
         // A shared file's name can differ between the projects until they're opened again, so only the files are compared.
@@ -1809,7 +1811,20 @@ internal sealed class Session : IAsyncDisposable
     private static string Unqualified(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"^Attribute \w+\.", "Attribute .", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     // A rename stands whatever is undone in the code window, and a form's or UserControl's name line is in its code.
-    private static string Unnamed(string code) => System.Text.RegularExpressions.Regex.Replace(code, "^Attribute VB_Name = .*$", "", System.Text.RegularExpressions.RegexOptions.Multiline);
+    // Nor does undo take back the member's name in its attribute lines when a save changed it and nothing else could be undone.
+    private static string Unnamed(string code) => System.Text.RegularExpressions.Regex.Replace(code, @"^Attribute (VB_Name = .*$|\w+(?=\.VB_))", "", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    // After a save each attribute line names the member it stands under.
+    private static string? Misplaced(string code)
+    {
+        string? member = null;
+        foreach (var line in code.Split((char)10))
+        {
+            if (System.Text.RegularExpressions.Regex.Match(line, @"^(?:(?:Public|Private|Friend|Static) )*(?:Sub|Function|Property (?:Get|Let|Set)) (\w+)") is { Success: true } declared) member = declared.Groups[1].Value;
+            else if (System.Text.RegularExpressions.Regex.Match(line, @"^Attribute (\w+)\.VB_") is { Success: true } named && member is not null && !named.Groups[1].Value.Equals(member, StringComparison.OrdinalIgnoreCase)) return $"{line.Trim()} under {member}";
+        }
+        return null;
+    }
 
     private static string Difference(string now, string expected)
     {
