@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -189,7 +189,7 @@ internal sealed class Session : IAsyncDisposable
     private const string Vbp =
         "Type=Exe\r\nForm=Form1.frm\r\nModule=Module1; Module1.bas\r\nClass=Class1; Class1.cls\r\nUserControl=UserControl1.ctl\r\nStartup=\"Form1\"\r\nName=\"Project1\"\r\n";
 
-    private readonly RealComposition owned = new();
+    private readonly RealComposition owned = Compose();
     private string folder = Directory.CreateTempSubdirectory("hexide-steps-").FullName;
     private readonly LogCatcher log = new();
     private readonly LayoutSaveRedirect layout = new();
@@ -216,6 +216,11 @@ internal sealed class Session : IAsyncDisposable
     /// <summary>Faults already reported, which a run steps around: STEPS_KNOWN, a comma list.</summary>
     private static readonly string[] Known = (Environment.GetEnvironmentVariable("STEPS_KNOWN") ?? "").Split(',');
 
+    private static RealComposition Compose()
+    {
+        return new RealComposition();
+    }
+
     private DISetup Ide => owned.Composition;
     /// <summary>STEPS_SHARED=1 opens a group of two projects that both hold Module1.bas, so two windows can show one file.</summary>
     private static readonly bool Shared = Environment.GetEnvironmentVariable("STEPS_SHARED") == "1";
@@ -225,8 +230,19 @@ internal sealed class Session : IAsyncDisposable
     private IReadOnlyList<ProjectDefinition> Projects => Ide.ProjectManager.LoadedProjects;
     private ProjectDefinition? Project => Ide.ProjectManager.LoadedProjects.FirstOrDefault();
 
+    /// <summary>
+    /// STEPS_KEEP names a folder that outlives the process: the project in it, and the profile with its crash backups, taken by the
+    /// real timer. A process killed over it can be followed by another that opens the project and restores.
+    /// </summary>
+    private static readonly string? Keep = Environment.GetEnvironmentVariable("STEPS_KEEP") is { Length: > 0 } keep ? keep : null;
+
     private Session()
     {
+        if (Keep is not null)
+        {
+            folder = Directory.CreateDirectory(Path.Combine(Keep, "project")).FullName;
+            Ide.Recovery.Start();
+        }
         // The watcher runs in the IDE from the start, so the IDE's own saves pass it here too.
         if (Environment.GetEnvironmentVariable("STEPS_WATCH") == "1") _ = Ide.FileWatcherService;
         // The language server as App starts it: with it come completion lists, formatting and its edits.
@@ -316,6 +332,7 @@ internal sealed class Session : IAsyncDisposable
 
     private static void Delete(string folder)
     {
+        if (Keep is not null) return;
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 
@@ -360,6 +377,14 @@ internal sealed class Session : IAsyncDisposable
             await Settle();
             foreach (var shown in Ide.DocumentDockService.OpenDocuments.ToArray()) Ide.DocumentDockService.CloseDocument(shown);
             await Settle();
+            return;
+        }
+        if (Keep is not null && File.Exists(Path.Combine(folder, "Project1.vbp")))
+        {
+            _ = Ide.RecoveryOffers;
+            await Finish(Ide.ProjectService.OpenProject(Path.Combine(folder, "Project1.vbp")));
+            for (var i = 0; i < 5; i++) await Settle();
+            File.AppendAllText(RandomStepsTests.LogPath, "opened again; asked: " + string.Join(" | ", boxes) + "\n");
             return;
         }
         File.WriteAllText(Path.Combine(folder, "Form1.frm"), Frm, Ansi);
@@ -502,13 +527,13 @@ internal sealed class Session : IAsyncDisposable
                     window.Activate();
                     running.ActiveTextArea.ClearSelection();
                     running.ActiveTextArea.Focus();
-                    var (was, questions) = (code.Document.Text, boxes.Count);
+                    var (was, sofar) = (code.Document.Text, boxes.Count);
                     foreach (var typed in step.A % 2 == 0 ? "q" : "qrs") { input.TextInput(typed.ToString()); RunJobs(); }
                     for (var i = 0; i < 5; i++) await Settle();
-                    var kept = !boxes.Skip(questions).Any(b => b.EndsWith("Cancel"));
-                    if (boxes.Count == questions && code.Document.Text != was) wrong = ("typing while running asked nothing", Difference(code.Document.Text, was));
-                    else if (boxes.Count > questions && !kept && code.Document.Text != was) wrong = ("Cancel didn't put the code back", Difference(code.Document.Text, was));
-                    else if (boxes.Count > questions && kept && code.Document.Text == was) wrong = ("OK didn't let the edit stand", boxes.Last());
+                    var kept = !boxes.Skip(sofar).Any(b => b.EndsWith("Cancel"));
+                    if (boxes.Count == sofar && code.Document.Text != was) wrong = ("typing while running asked nothing", Difference(code.Document.Text, was));
+                    else if (boxes.Count > sofar && !kept && code.Document.Text != was) wrong = ("Cancel didn't put the code back", Difference(code.Document.Text, was));
+                    else if (boxes.Count > sofar && kept && code.Document.Text == was) wrong = ("OK didn't let the edit stand", boxes.Last());
                 }
                 if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
                 for (var i = 0; i < 5; i++) await Settle();
@@ -636,6 +661,7 @@ internal sealed class Session : IAsyncDisposable
                 if (step.B % 2 == 0) input.TextInput("k");
                 break;
             case "wait": await Task.Delay(step.A); break;
+            case "show": File.AppendAllText(RandomStepsTests.LogPath, $"{DateTime.Now:HH:mm:ss.f} {vm.Title}:\n{vm.BufferBody}\n----\n"); break;
             case "format":
                 // Format Document, answered by the bundled server in its own process, so the answer is waited for.
                 var unformatted = vm.Document.Text;
@@ -905,7 +931,7 @@ internal sealed class Session : IAsyncDisposable
     {
         var at = 0;
         while (at < now.Length && at < expected.Length && now[at] == expected[at]) at++;
-        string Around(string s) => (at > 20 ? "..." : "") + s[Math.Max(0, Math.Min(s.Length, at) - 20)..Math.Min(s.Length, at + 60)].Replace("\r", "\\r").Replace("\n", "\\n");
+        string Around(string s) => (at > 20 ? "..." : "") + s[Math.Max(0, Math.Min(s.Length, at) - 20)..Math.Min(s.Length, at + 60)].Replace("\r", "\\r").Replace("\n", "\n");
         return $"at {at} (lengths {now.Length} and {expected.Length}): [{Around(now)}] where [{Around(expected)}] was expected";
     }
 
