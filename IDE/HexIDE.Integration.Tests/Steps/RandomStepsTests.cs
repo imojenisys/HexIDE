@@ -136,7 +136,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("together", 0), ("endings", 0), ("make", 0), ("runmade", 0), ("print", 0), ("hard", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("together", 0), ("endings", 0), ("make", 0), ("runmade", 0), ("outname", 0), ("names", 0), ("print", 0), ("hard", 0), ("strip", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
@@ -862,6 +862,26 @@ internal sealed class Session : IAsyncDisposable
                 if (boxes.Contains("changed outside: keep") || boxes.Any(b => b.StartsWith("This action will reset your project") && b.EndsWith("Cancel"))) declined[touched] = File.ReadAllText(touched, Ansi);
                 ownWrites = true;
                 return;
+            case "outname":
+                // Another program renames a module or a form in its file, and with an odd B in the project file too, as VB6 or a checkout does.
+                var nameWatcher = (FileWatcherService)Ide.FileWatcherService;
+                var namedFiles = project.Forms.Select(f => f.AbsolutePath).Concat(project.Modules.Select(m => m.AbsolutePath)).OfType<string>().Where(File.Exists).ToArray();
+                if (namedFiles.Length == 0) return;
+                var renamedFile = namedFiles[step.A % namedFiles.Length];
+                var asWas = File.ReadAllText(renamedFile, Ansi);
+                var wasNamed = System.Text.RegularExpressions.Regex.Match(asWas, "Attribute VB_Name = \"(\\w+)\"").Groups[1].Value;
+                File.WriteAllText(renamedFile, asWas.Replace("Attribute VB_Name = \"" + wasNamed + "\"", "Attribute VB_Name = \"Outside" + step.B % 7 + "\"").Replace("UserControl " + wasNamed + " ", "UserControl Outside" + step.B % 7 + " ").Replace("VB.Form " + wasNamed + " ", "VB.Form Outside" + step.B % 7 + " "), Ansi);
+                if (step.B % 2 == 1 && project.AbsolutePath is { } listed)
+                    File.WriteAllText(listed, File.ReadAllText(listed, Ansi).Replace("=" + wasNamed + "; ", "=Outside" + step.B % 7 + "; "), Ansi);
+                var nameSince = Stopwatch.StartNew();
+                while (nameSince.ElapsedMilliseconds < 1500 || nameWatcher.HasPendingChanges && nameSince.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
+                foreach (var reloaded in Codes.Where(v => PathOf(v) == renamedFile && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
+                ownWrites = true;
+                return;
+            case "names":
+                foreach (var f in Directory.GetFiles(folder).Where(f => Path.GetExtension(f) is ".bas" or ".cls" or ".frm" or ".ctl"))
+                    File.AppendAllText(RandomStepsTests.LogPath, $"NAMES {Path.GetFileName(f)}: file {System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f, Ansi), "VB_Name = \"(\\w+)\"").Groups[1].Value}, project {project.Forms.Where(x => x.AbsolutePath == f).Select(x => x.Name).Concat(project.Modules.Where(x => x.AbsolutePath == f).Select(x => x.Name)).FirstOrDefault()}, listed {File.ReadAllLines(Path.Combine(folder, "Project1.vbp"), Ansi).FirstOrDefault(l => l.EndsWith(Path.GetFileName(f)))}{(char)10}");
+                return;
             case "strip":
                 // Another program takes the button out of a form's file, as a checkout of an older state does.
                 var stripWatcher = (FileWatcherService)Ide.FileWatcherService;
@@ -1385,7 +1405,9 @@ internal sealed class Session : IAsyncDisposable
         var now = bytes.Length > 0 ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) : "none";
         var asked = string.Join(" | ", boxes.Skip(stood));
         File.AppendAllText(RandomStepsTests.LogPath, $"PRINT {Path.GetFileName(target)} {how} {printed}: {bytes.Length} bytes; asked {asked}{(char)10}");
-        if (windows.FirstOrDefault(w => (w.Key.Document.Text, w.Key.IsModified, w.Key.SelectionStart, w.Key.SelectionLength) != w.Value) is { Key: not null } touched) wrong = ("PRINTING CHANGED A WINDOW", touched.Key.Title);
+        if (windows.FirstOrDefault(w => (w.Key.Document.Text, w.Key.IsModified, w.Key.SelectionLength) != (w.Value.Text, w.Value.IsModified, w.Value.SelectionLength)
+            || w.Key.SelectionLength > 0 && w.Key.SelectionStart != w.Value.SelectionStart) is { Key: not null } touched)
+            wrong = ("PRINTING CHANGED A WINDOW", $"{touched.Key.Title}: {(touched.Key.Document.Text != touched.Value.Text ? "text" : "")} marked {touched.Value.IsModified} to {touched.Key.IsModified}, selection {touched.Value.SelectionStart}+{touched.Value.SelectionLength} to {touched.Key.SelectionStart}+{touched.Key.SelectionLength}, length {touched.Key.Document.TextLength}");
         else if (how is 6 or 7 or 8 && now != before && (how != 6 || before != "none")) wrong = ("not printed, yet the file changed", $"{Path.GetFileName(target)} {how}; asked {asked}");
         else if (how < 6 && printed.Length > 0 && (bytes.Length < 200 || Encoding.Latin1.GetString(bytes, 0, 5) != "%PDF-" || !Encoding.Latin1.GetString(bytes).TrimEnd().EndsWith("%%EOF"))) wrong = ("a printed file isn't a whole PDF", $"{bytes.Length} bytes; asked {asked}");
         else if (how is 6 or 7 && printed.Length > 0 && boxes.Count == stood + 1 && (how != 6 || before != "none")) wrong = ("NOT PRINTED, AND NOT A WORD ABOUT IT", $"{Path.GetFileName(target)} {how}");
@@ -1423,6 +1445,7 @@ internal sealed class Session : IAsyncDisposable
         var paths = MemberPaths(made);
         var windows = Codes.ToDictionary(c => c, c => (c.Document.Text, c.IsModified, Undo: c.Document.UndoStack.CanUndo));
         var files = Directory.GetFiles(folder).Where(f => Path.GetExtension(f) is ".bas" or ".cls" or ".frm" or ".ctl" or ".vbp" or ".vbg").ToDictionary(f => f, f => File.ReadAllText(f, Ansi));
+        var designers = Ide.DocumentDockService.OpenDocuments.OfType<FormEditViewModel>().ToDictionary(d => d, d => d.IsModified);
         var dirty = Unsaved();
         var before = (Program: Stamp(program), Archive: Stamp(archive));
         ScriptedFileDialogs.Clear();
@@ -1437,6 +1460,8 @@ internal sealed class Session : IAsyncDisposable
             if (how == 7 && File.Exists(program)) File.SetAttributes(program, FileAttributes.ReadOnly);
             try { await Finish(Ide.ProjectService.MakeProject(made)); }
             catch (OperationCanceledException) { threw = "declined"; }
+            // It has shown its box by now, and passes the error on for the log.
+            catch (Exception e) when (how is 6 or 7 && e is IOException or UnauthorizedAccessException) { threw = "failed"; }
         }
         answer = given;
         if (File.Exists(program)) File.SetAttributes(program, FileAttributes.Normal);
@@ -1455,18 +1480,23 @@ internal sealed class Session : IAsyncDisposable
         else if (windows.FirstOrDefault(w => w.Key.IsModified != w.Value.IsModified && w.Value.IsModified) is { Key: not null } mark && !Known.Contains("makemark")) wrong = ("MAKE TOOK THE MARK OFF UNSAVED WORK", mark.Key.Title);
         else if (windows.FirstOrDefault(w => w.Value.Undo && !w.Key.Document.UndoStack.CanUndo) is { Key: not null } undo) wrong = ("MAKE LET THE UNDO LIST GO", undo.Key.Title);
         else if (Unsaved() is var still && string.Join(",", still.Order()) != string.Join(",", dirty.Order())) wrong = ("MAKE CHANGED WHAT COUNTS AS UNSAVED", $"[{string.Join(",", still.Order())}] where [{string.Join(",", dirty.Order())}] was");
+        else if (designers.FirstOrDefault(d => d.Key.IsModified != d.Value) is { Key: not null } drawn && !Known.Contains("makemark")) wrong = ("make changed the mark of a designer", $"{drawn.Key.Title} was {drawn.Value}");
         // All of it made, or none of it.
         else if (!success && (before.Program != after.Program || before.Archive != after.Archive) && !Known.Contains("halfmade"))
             wrong = ("NOT MADE, YET SOMETHING WAS WRITTEN", $"{Path.GetFileName(program)} {(before.Program != after.Program ? "changed" : "same")}, archive {(before.Archive != after.Archive ? "changed" : "same")}; asked {asked}");
         else if (success && how == 8) wrong = ("made with the dialog cancelled", program);
+        else if (threw == "failed" && !boxes.Skip(stood).Any(b => !b.Contains("replace", StringComparison.OrdinalIgnoreCase))) wrong = ("NOT MADE, AND NOT A WORD ABOUT IT", asked);
         else if (success && (!File.Exists(program) || !File.Exists(archive))) wrong = ("SAID TO BE MADE, BUT ISN'T THERE", Path.GetFileName(program));
         else if (success && new FileInfo(program).Length != new FileInfo(runner).Length) wrong = ("a made program isn't whole", $"{new FileInfo(program).Length} of {new FileInfo(runner).Length} bytes");
         else if (success && InArchive(made, archive) is { } different) wrong = ("THE MADE PROGRAM HOLDS OTHER CODE THAN THE WINDOWS SHOW", different);
         else if (Directory.GetFiles(folder, "*.tmp", SearchOption.AllDirectories).FirstOrDefault() is { } leftover) wrong = ("a make left a temporary file", Path.GetFileName(leftover));
-        else if (windows.FirstOrDefault(w => w.Key.IsModified && !w.Value.IsModified) is { Key: not null } added && !Known.Contains("makemark")) wrong = ("make marked a file nobody changed", added.Key.Title);
+        // A new or restored file has no mark until its window looks (#8610), so one that isn't as its window shows it may well get one.
+        else if (windows.FirstOrDefault(w => w.Key.IsModified && !w.Value.IsModified && (w.Key.ModuleDefinition?.AbsolutePath ?? w.Key.FormDefinition?.AbsolutePath) is { } own
+            && File.Exists(own) && Alike(w.Key.Document.Text, File.ReadAllText(own, Ansi))) is { Key: not null } added && !Known.Contains("makemark")) wrong = ("make marked a file nobody changed", added.Key.Title);
         // Until #8799 is mended, a tab's mark says nothing after this.
         if (success && Known.Contains("makemark")) marksUnsure = true;
         if (success) lastMade = program;
+        Looked("a make beside a designer with unsaved work", designers.ContainsValue(true));
         Looked(success ? "a program made" : "a program not made", true);
 
         static string Stamp(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks + "/" + new FileInfo(path).Length + "/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))) : "none";
@@ -1527,6 +1557,8 @@ internal sealed class Session : IAsyncDisposable
     // 8 only opens the form's designer.
     private async Task DecideLater(Step step)
     {
+        // While a program runs, HexIDE asks before each edit, and a Cancel leaves nothing typed to look for.
+        if (Ide.ProjectRunnerService.RunningProject is not null) { Ide.ProjectRunnerService.EndProject(); await Flow(); }
         if (Ide.Recovery.RunFolder is null) ((RecoveryService)Ide.Recovery).Begin().Should().BeTrue();
         var root = Path.GetDirectoryName(Ide.Recovery.RunFolder!)!;
         var file = groupFile ?? Project!.AbsolutePath!;
