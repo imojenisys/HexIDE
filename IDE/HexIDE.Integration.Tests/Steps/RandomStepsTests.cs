@@ -134,7 +134,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
@@ -176,7 +176,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1") all = [.. all, .. RoomKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -728,6 +728,9 @@ internal sealed class Session : IAsyncDisposable
             case "crash" when !Shared:
                 await Crash(step);
                 return;
+            case "late" when !Shared && project.AbsolutePath is not null:
+                await DecideLater(step);
+                return;
             case "addfile" when !Shared:
                 // A module, class or form from another folder.
                 var other1 = Directory.CreateDirectory(Path.Combine(folder, "extra")).FullName;
@@ -1188,6 +1191,112 @@ internal sealed class Session : IAsyncDisposable
 
     // The IDE dies with its last backup written, and the project is opened again and its work restored. The backup is written by
     // the recovery service's own writer, under another process's number, as a dead run leaves it.
+    private bool later;
+    // The entries of the recovery question already restored once; null where a crash's own question is answered.
+    private HashSet<RecoveryItemViewModel>? tried;
+
+    // The IDE dies with unsaved work, the person chooses Decide Later, works on, and restores the old work after that. Nothing
+    // unsaved may be replaced, and no backup may go whose text isn't back (#8722). B: 0 types in the same file again, 1 changes a
+    // form in its designer, 2 changes another file, 3 has two backups of the project, 4 changes nothing at all, 5 is 1 with the designer closed again,
+    // 6 has two files in the backup and changes one, 7 saves the new work before the restore.
+    private async Task DecideLater(Step step)
+    {
+        if (Ide.Recovery.RunFolder is null) ((RecoveryService)Ide.Recovery).Begin().Should().BeTrue();
+        var root = Path.GetDirectoryName(Ide.Recovery.RunFolder!)!;
+        var file = Project!.AbsolutePath!;
+        var names = Project.Forms.Where(f => f.AbsolutePath is not null).Select(f => f.Name).Concat(Project.Modules.Where(m => m.AbsolutePath is not null).Select(m => m.Name)).ToArray();
+        if (names.Length < 2) return;
+        var (one, other, how) = (names[step.A % names.Length], names[(step.A + 1) % names.Length], step.B % 8);
+        if (how is 1 or 5) one = Project.Forms.FirstOrDefault(f => f.AbsolutePath is not null)?.Name ?? one;
+        var offers = (RecoveryOffers)Ide.RecoveryOffers;
+        var waiting = (System.Collections.IList)typeof(RecoveryOffers).GetField("waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(offers)!;
+        if (waiting.Count > 0) return;
+
+        await TypeInto(one, "'old ");
+        if (how == 6) await TypeInto(other, "'also ");
+        var backups = new List<Dictionary<string, string>> { Unsaved() };
+        RecoveryRun.Begin(root, 4243, DateTime.UtcNow.AddMinutes(-9)).Write(Ide.ProjectService.CaptureUnsavedWork(), DateTime.UtcNow.AddMinutes(-2));
+        if (how == 3)
+        {
+            await TypeInto(one, "'second ");
+            backups.Add(Unsaved());
+            RecoveryRun.Begin(root, 4244, DateTime.UtcNow.AddMinutes(-8)).Write(Ide.ProjectService.CaptureUnsavedWork(), DateTime.UtcNow.AddMinutes(-1));
+        }
+        foreach (var closed in Codes.ToArray()) atOpen.Remove(closed);
+        Ide.ProjectManager.UnloadAllProjects();
+        await Settle();
+        typeof(RecoveryOffers).GetField("detected", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(offers, false);
+        try
+        {
+            (later, tried) = (true, []);
+            await Finish(Ide.ProjectService.OpenProject(file));
+            for (var i = 0; i < 5; i++) await Settle();
+            if (Project is null) { crashed = ("the project did not open after the crash", string.Join(" | ", boxes)); return; }
+            var offered = waiting.Count;
+
+            if (how is 0 or 6 or 7) await TypeInto(one, "'NEW ");
+            if (how == 7) { AnswerNewFiles(); await Finish(Ide.ProjectService.SaveAllProjects(false)); await Settle(); }
+            else if (how is 1 or 5 && Project.Forms.FirstOrDefault(f => f.Name == one) is { } drawn)
+            {
+                Ide.EditorService.EditForm(drawn);
+                await Settle();
+                if (Ide.DocumentDockService.ActiveDocument is FormEditViewModel design) design.SelectedComponent = design.AllComponents[0];
+                await Settle();
+                if (Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty) is { } caption) caption.Value = "NEW " + step.A;
+                await Settle();
+                if (how == 5)
+                {
+                    foreach (var open in Ide.DocumentDockService.OpenDocuments.ToArray()) { if (open is CodeEditorViewModel shut) atOpen.Remove(shut); Ide.DocumentDockService.CloseDocument(open); }
+                    await Settle();
+                }
+            }
+            else if (how == 2) await TypeInto(other, "'NEW ");
+            var mine = Unsaved();
+
+            later = false;
+            await Finish(Ide.RecoveryOffers.ShowPendingAsync());
+            for (var i = 0; i < 5; i++) await Settle();
+            ownWrites = true;
+            Looked("work restored after Decide Later", offered > 0);
+            // A text the restore put in place starts an undo list of its own.
+            foreach (var restored in Codes.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[restored] = restored.BufferBody;
+
+            var now = Unsaved();
+            string Now(string name) => now.GetValueOrDefault(name) ?? (Project!.Forms.Select(f => (f.Name, f.AbsolutePath)).Concat(Project.Modules.Select(m => (m.Name, m.AbsolutePath))).FirstOrDefault(m => m.Name == name).AbsolutePath is { } at ? File.ReadAllText(at, Ansi) : "");
+            if (mine.FirstOrDefault(m => Now(m.Key) != m.Value) is { Key: not null } replaced)
+                crashed = ("RESTORING REPLACED UNSAVED WORK", $"{replaced.Key}: {Difference(Now(replaced.Key), replaced.Value)}; asked: {string.Join(" | ", boxes)}");
+            // What isn't back must still be waiting.
+            var missing = backups.Count(b => b.Any(d => Now(d.Key) != d.Value));
+            if (missing > waiting.Count)
+                crashed ??= ("A BACKUP IS GONE AND ITS TEXT ISN'T BACK", $"{missing} of {backups.Count} not back, {waiting.Count} waiting; asked: {string.Join(" | ", boxes)}");
+            if (how == 7 && !Directory.EnumerateFiles(Path.GetDirectoryName(file)!, "*", SearchOption.AllDirectories).Any(f => File.ReadAllText(f, Ansi).Contains("'NEW ")))
+                crashed ??= ("SAVED WORK IS NOT IN ITS FILE AFTER A RESTORE", $"{one}; asked: {string.Join(" | ", boxes)}");
+            if (how is 2 or 4 or 7 && missing > 0) crashed ??= ("a restore over nothing unsaved didn't bring the work back", $"{one}; asked: {string.Join(" | ", boxes)}");
+        }
+        finally
+        {
+            (later, tried) = (false, null);
+            foreach (var left in waiting.Cast<object>().ToArray()) typeof(RecoveryOffers).GetMethod("Resolve", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(offers, [left]);
+        }
+
+        Dictionary<string, string> Unsaved() => Ide.ProjectService.CaptureUnsavedWork().SelectMany(p => p.Documents).Where(d => d.Content is not null).ToDictionary(d => d.Name, d => d.Content!.Text);
+    }
+
+    private async Task TypeInto(string member, string typed)
+    {
+        if (Project!.Forms.FirstOrDefault(f => f.Name == member) is { } form) Ide.EditorService.EditCode(form);
+        else if (Project.Modules.FirstOrDefault(m => m.Name == member) is { } module) Ide.EditorService.EditCode(module);
+        await Settle();
+        if (View is not { } view) return;
+        foreach (var opened in Codes.Where(v => !v.Document.UndoStack.CanUndo)) atOpen[opened] = opened.BufferBody;
+        var area = view.ActiveTextArea;
+        area.Focus();
+        area.ClearSelection();
+        area.Caret.Offset = area.Document.TextLength;
+        foreach (var letter in typed) { input.TextInput(letter.ToString()); RunJobs(); }
+        await Settle();
+    }
+
     // One file, however its path is written.
     private static bool Same(string? a, string? b) => a is null || b is null ? a == b : string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
@@ -1711,6 +1820,15 @@ internal sealed class Session : IAsyncDisposable
                 {
                     // Still restoring, or asking something that hasn't opened yet: wait, as a person does.
                     if (!recovery.RestoreCommand.CanExecute(null)) { await Task.Delay(10); if (++waited > 1000) throw new TimeoutException("the restore never ended; asked: " + string.Join(" | ", boxes)); continue; }
+                    if (tried is not null)
+                    {
+                        if (later || recovery.Items.FirstOrDefault(i => !tried.Contains(i)) is not { } entry) { boxes.Add("later"); recovery.LaterCommand.Execute(null); continue; }
+                        tried.Add(entry);
+                        recovery.SelectedItem = entry;
+                        boxes.Add("restore " + tried.Count);
+                        recovery.RestoreCommand.Execute(null);
+                        continue;
+                    }
                     if (boxes.Count(b => b == "restore?") > 1) throw new InvalidOperationException("the restore was refused twice; asked: " + string.Join(" | ", boxes));
                     boxes.Add("restore?");
                     recovery.RestoreCommand.Execute(null);
