@@ -136,7 +136,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("race", 0), ("late", 0), ("shrink", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_ROOMS=1: what rebuilds the windows around the work, as areas, layout, theme and language do.</summary>
@@ -178,7 +178,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         if (Environment.GetEnvironmentVariable("STEPS_ROOMS") == "1") all = [.. all, .. RoomKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("race", 3), ("late", 4), ("shrink", 3), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -309,7 +309,7 @@ internal sealed class Session : IAsyncDisposable
             Ide.Recovery.Start();
         }
         // The watcher runs in the IDE from the start, so the IDE's own saves pass it here too.
-        if (Environment.GetEnvironmentVariable("STEPS_WATCH") == "1") _ = Ide.FileWatcherService;
+        if (Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" || Environment.GetEnvironmentVariable("STEPS_MIX") == "1") _ = Ide.FileWatcherService;
         // The language server as App starts it: with it come completion lists, formatting and its edits.
         if (Server)
         {
@@ -616,7 +616,8 @@ internal sealed class Session : IAsyncDisposable
             case "saveall":
                 AnswerNewFiles();
                 ownWrites = true;
-                await Finish(Ide.ProjectService.SaveAllProjects(false));
+                try { await Finish(Ide.ProjectService.SaveAllProjects(false)); }
+                catch (OperationCanceledException) { } // The answer was to leave it.
                 return;
             case "headers":
                 // For a replay: which lines of a form's file its window doesn't show, and its breakpoints.
@@ -846,6 +847,22 @@ internal sealed class Session : IAsyncDisposable
                 foreach (var reloaded in Codes.Where(v => PathOf(v) == touched && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
                 // Declined for a form with no unsaved work, which HexIDE asks about after a designer edit (#8548): window and file differ until the next save.
                 if (boxes.Contains("changed outside: keep")) declined[touched] = File.ReadAllText(touched, Ansi);
+                ownWrites = true;
+                return;
+            case "shrink":
+                // Another program makes a file shorter, as a checkout of an older state does: B tenths of its code stay.
+                var cutWatcher = (FileWatcherService)Ide.FileWatcherService;
+                var all1 = project.Forms.Select(f => f.AbsolutePath).Concat(project.Modules.Select(m => m.AbsolutePath)).OfType<string>().Where(File.Exists).ToArray();
+                if (all1.Length == 0) return;
+                var cutFile = all1[step.A % all1.Length];
+                var lines1 = File.ReadAllLines(cutFile, Ansi);
+                var top = Array.FindLastIndex(lines1, l => l.StartsWith("Attribute VB_", StringComparison.Ordinal)) + 1;
+                File.WriteAllLines(cutFile, lines1.Take(top + (lines1.Length - top) * (step.B % 10) / 10), Ansi);
+                var cutSince = Stopwatch.StartNew();
+                while (cutSince.ElapsedMilliseconds < 1200 || cutWatcher.HasPendingChanges && cutSince.ElapsedMilliseconds < 8000) { await Task.Delay(50); await Settle(); }
+                foreach (var reloaded in Codes.Where(v => PathOf(v) == cutFile && !v.Document.UndoStack.CanUndo)) atOpen[reloaded] = reloaded.BufferBody;
+                if (boxes.Contains("changed outside: keep")) declined[cutFile] = File.ReadAllText(cutFile, Ansi);
+                Looked("a file made shorter outside", true);
                 ownWrites = true;
                 return;
             case "race":
@@ -1612,7 +1629,7 @@ internal sealed class Session : IAsyncDisposable
                 // What decides whether closing the project asks. With no answer here either, the work would go without a question.
                 Ide.ProjectService.CaptureUnsavedWork();
                 var asks = vm.ModuleDefinition is { } m ? Ide.ProjectService.HasUnsavedChanges(m) : Ide.ProjectService.HasUnsavedChanges(vm.FormDefinition!);
-                if (!asks) return ("UNSAVED AND NOBODY KNOWS", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
+                if (!asks && !Known.Contains("stale")) return ("UNSAVED AND NOBODY KNOWS", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
                 if (!Known.Contains("mark")) return ("only the mark is missing", $"{vm.Title}: {Difference(vm.Document.Text, file)}");
                 continue;
             }
@@ -1749,7 +1766,9 @@ internal sealed class Session : IAsyncDisposable
         if (Shared || groupFile is not null) Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => f.AbsolutePath).Concat(p.Modules.Select(m => m.AbsolutePath)).Select(f => p.Name + "." + Path.GetFileName(f))).Order());
         var members = Members();
         var projectFile = groupFile ?? (Shared ? Path.Combine(folder, "Group1.vbg") : Project!.AbsolutePath!);
-        await Finish(Ide.ProjectService.UnloadAllProjects());
+        // Declined, as with two changed copies of a shared file: everything stays open, so nothing is lost and nothing can be compared.
+        try { await Finish(Ide.ProjectService.UnloadAllProjects()); }
+        catch (OperationCanceledException) { return null; }
         await Settle();
         await Finish(Ide.ProjectService.OpenProject(projectFile));
         await Settle();
