@@ -124,7 +124,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("tag", 0),
     ];
 
     public static readonly string[] Texts =
@@ -403,6 +403,25 @@ internal sealed class Session : IAsyncDisposable
                 var designed = project.Forms.Concat(project.Modules.Select(m => m.FormPart).OfType<FormDefinition>()).ToArray();
                 if (designed.Length > 0) Ide.EditorService.EditForm(designed[step.A % designed.Length]);
                 return;
+            case "both":
+                var halves = project.Forms.Concat(project.Modules.Select(m => m.FormPart).OfType<FormDefinition>()).ToArray();
+                if (halves.Length == 0) return;
+                var half = halves[step.A % halves.Length];
+                if (project.Modules.FirstOrDefault(m => m.FormPart == half) is { } owner) Ide.EditorService.EditCode(owner); else Ide.EditorService.EditCode(half);
+                await Settle();
+                View?.ActiveTextArea.Focus();
+                input.TextInput("'");
+                await Settle();
+                Ide.EditorService.EditForm(half);
+                await Settle();
+                if (Ide.DocumentDockService.ActiveDocument is FormEditViewModel design)
+                {
+                    design.SelectedComponent = design.AllComponents[step.B % design.AllComponents.Count];
+                    await Settle();
+                    if (Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty) is { } caption) caption.Value = "Both " + step.B % 7;
+                }
+                ownWrites = true;
+                return;
             case "tab" when Ide.DocumentDockService.AllTabs is { Count: > 0 } tabs:
                 var tab = tabs[step.A % tabs.Count];
                 Ide.DocumentDockService.TryActivateAny(t => ReferenceEquals(t, tab));
@@ -458,6 +477,23 @@ internal sealed class Session : IAsyncDisposable
                 ScriptedFileDialogs.AnswerNextWith(Path.Combine(folder, "Copy" + step.B % 5 + (member is ModuleDefinition asModule ? Extension(asModule) : ".frm")));
                 if (member is FormDefinition formAs) await Finish(Ide.ProjectService.SaveForm(formAs, true));
                 else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)member, true));
+                return;
+            case "saveover":
+                // Save As, onto the file of another member of the project, and yes to replacing it.
+                object[] every = [.. project.Forms, .. project.Modules];
+                var one = every[step.A % every.Length];
+                string? PathOfMember(object m) => (m as FormDefinition)?.AbsolutePath ?? (m as ModuleDefinition)?.AbsolutePath;
+                var other = every.Where(m => !ReferenceEquals(m, one) && PathOfMember(m) is { } o && Path.GetExtension(o) == (one is ModuleDefinition mod ? Extension(mod) : ".frm")).ToArray();
+                if (other.Length == 0) return;
+                ScriptedFileDialogs.Clear();
+                ScriptedFileDialogs.AnswerNextWith(PathOfMember(other[step.B % other.Length]));
+                try
+                {
+                    if (one is FormDefinition over) await Finish(Ide.ProjectService.SaveForm(over, true));
+                    else await Finish(Ide.ProjectService.SaveModule((ModuleDefinition)one, true));
+                }
+                catch (OperationCanceledException) { }
+                ownWrites = true;
                 return;
             case "reopen":
                 var file = Shared ? Path.Combine(folder, "Group1.vbg") : project.AbsolutePath!;
@@ -522,7 +558,7 @@ internal sealed class Session : IAsyncDisposable
                 var panes = main.GetVisualDescendants().OfType<AvaloniaEdit.Editing.TextArea>().Where(t => t.IsEffectivelyVisible && ReferenceEquals(t.Document, vm.Document)).ToArray();
                 panes[step.A % panes.Length].Focus();
                 break;
-            case "replace":
+            case "replace" or "replaceall":
                 // Finding with a long selection throws while the old length still stands.
                 if (Known.Contains("findselected")) { area.ClearSelection(); await Settle(); }
                 Ide.Root.ReplaceInCodeCommand.Execute(null);
@@ -530,9 +566,10 @@ internal sealed class Session : IAsyncDisposable
                 if (open.Select(w => w.DataContext as FindReplaceViewModel ?? w.Content as FindReplaceViewModel).FirstOrDefault(f => f is not null) is not { } find) break;
                 find.SearchText = new[] { "n", "End Sub", "Total", "Name", "a", "1", " " }[step.A % 7];
                 find.ReplaceText = new[] { "", "zz", "Total2", "n", "'x" }[step.B % 5];
-                find.SelectedScopeIndex = step.A % find.ScopeItems.Length;
+                if (step.Op == "replaceall") find.Scope = Shared && step.A % 2 == 0 ? FindScope.AllProjects : FindScope.CurrentProject;
+                else find.SelectedScopeIndex = step.A % find.ScopeItems.Length;
                 await Settle();
-                if (step.B % 3 == 0) find.ReplaceAllCommand.Execute(null);
+                if (step.Op == "replaceall" || step.B % 3 == 0) find.ReplaceAllCommand.Execute(null);
                 else { find.FindNextCommand.Execute(null); await Settle(); find.ReplaceOneCommand.Execute(null); }
                 await Settle();
                 find.CancelCommand.Execute(null);
@@ -730,8 +767,10 @@ internal sealed class Session : IAsyncDisposable
         var shown = Codes.Where(v => !IsShared(PathOf(v)!)).ToDictionary(v => PathOf(v)!, v => v.Document.Text);
         foreach (var (path, text) in shown)
             if (File.ReadAllText(path, Ansi) != text) return ("the saved file differs from the window", Path.GetFileName(path) + ": " + Difference(File.ReadAllText(path, Ansi), text));
-        string Members() => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
+        Func<string> Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms).Select(f => $"{f.Owner.Name}.{f.Name}={Path.GetFileName(f.AbsolutePath)}")
             .Concat(Projects.SelectMany(p => p.Modules).Select(m => $"{m.Owner.Name}.{m.Name}={Path.GetFileName(m.AbsolutePath)}")).Order());
+        // A shared file's name can differ between the projects until they're opened again, so only the files are compared.
+        if (Shared) Members = () => string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => f.AbsolutePath).Concat(p.Modules.Select(m => m.AbsolutePath)).Select(f => p.Name + "." + Path.GetFileName(f))).Order());
         var members = Members();
         var projectFile = Shared ? Path.Combine(folder, "Group1.vbg") : Project!.AbsolutePath!;
         await Finish(Ide.ProjectService.UnloadAllProjects());
