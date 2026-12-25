@@ -136,6 +136,14 @@ internal sealed record Step(string Op, int A, int B)
         ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
+    /// <summary>The mix with STEPS_DEBUG=1: a program stopped, stepped and looked into, with a little editing and saving between.</summary>
+    public static readonly (string Op, int Weight)[] DebugKinds =
+    [
+        ("go", 9), ("stepin", 10), ("stepover", 7), ("stepout", 3), ("end", 2), ("pause", 1), ("click", 3), ("mark", 9), ("cursor", 2), ("nextst", 1),
+        ("imm", 8), ("watch", 4), ("unwatch", 1), ("expand", 3),
+        ("code", 5), ("caret", 3), ("type", 2), ("enter", 1), ("undo", 3), ("redo", 1), ("save", 2), ("saveall", 1), ("close", 1), ("tab", 2), ("reopen", 1), ("designer", 1),
+    ];
+
     public static readonly string[] Texts =
     [
         "x = 1", "Dim a As Long", "Private Sub Foo()", "End Sub", "' note", "\"text\"", "If a Then", "End If", "Command1.Caption = \"OK\"",
@@ -148,6 +156,7 @@ internal sealed record Step(string Op, int A, int B)
         var skip = Environment.GetEnvironmentVariable("STEPS_SKIP")?.Split(',') ?? [];
         // Changes from outside only with the watcher running, which is what hears of them.
         var all = Environment.GetEnvironmentVariable("STEPS_WATCH") == "1" ? [.. Kinds, ("outside", 3)] : Kinds;
+        if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -194,6 +203,25 @@ internal sealed class Session : IAsyncDisposable
 
     private const string Ctl =
         "VERSION 5.00\r\nBegin VB.UserControl UserControl1 \r\n   ClientHeight    =   3600\r\n   ClientLeft      =   0\r\n   ClientTop       =   0\r\n   ClientWidth     =   4800\r\n   ScaleHeight     =   3600\r\n   ScaleWidth      =   4800\r\n   Begin VB.CommandButton Command1 \r\n      Caption         =   \"Command1\"\r\n      Height          =   495\r\n      Left            =   1200\r\n      TabIndex        =   0\r\n      Top             =   960\r\n      Width           =   1215\r\n   End\r\nEnd\r\nAttribute VB_Name = \"UserControl1\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = True\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n\r\nPrivate Sub Command1_Click()\r\n    Command1.Caption = \"x\"\r\nEnd Sub\r\n";
+
+    /// <summary>STEPS_DEBUG=1 uses a program worth stopping: loops, calls, recursion, and a variable of most kinds.</summary>
+    private static readonly bool Debug = Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1";
+
+    private static readonly string DebugFrm = Frm[..Frm.IndexOf("Option Explicit", StringComparison.Ordinal)] +
+        "Option Explicit\r\n\r\nPrivate mCount As Integer\r\n\r\nPrivate Sub Form_Load()\r\n    Dim i As Long, sum As Double\r\n    For i = 1 To 3\r\n" +
+        "        sum = sum + Work(i, \"n\" & i)\r\n        Debug.Print \"P:\"; i; sum\r\n    Next i\r\n    mCount = mCount + 1\r\n    Debug.Print \"P:done\"; Total; mCount\r\nEnd Sub\r\n\r\n" +
+        "Private Sub Command1_Click()\r\n    Dim n As Long\r\n    n = Work(2, \"click\")\r\n    mCount = mCount + 1\r\n    Debug.Print \"P:click\"; n; mCount\r\nEnd Sub\r\n";
+
+    private const string DebugBas =
+        "Attribute VB_Name = \"Module1\"\r\nOption Explicit\r\n\r\nPublic Total As Long\r\n\r\nPublic Type Pair\r\n    A As Integer\r\n    B As String\r\nEnd Type\r\n\r\n" +
+        "Public Function Work(ByVal n As Long, ByVal s As String) As Double\r\n    Dim small As Integer, big As Double, flag As Boolean, d As Date, v As Variant, c As Currency\r\n" +
+        "    Dim arr(1 To 3) As Long, p As Pair, col As New Collection, obj As Class1, sng As Single, by As Byte, e As Variant\r\n" +
+        "    small = n * 2\r\n    big = n / 3\r\n    flag = (n > 1)\r\n    d = #1/2/2020#\r\n    v = s\r\n    c = 12.5\r\n    sng = 0.1\r\n    by = 200\r\n    arr(2) = n\r\n" +
+        "    p.A = small\r\n    p.B = s & \"-b\"\r\n    col.Add s, \"k\" & n\r\n    Set obj = New Class1\r\n    obj.Clear\r\n    Total = Total + n\r\n    If n = 2 Then small = small + 1\r\n" +
+        "    Select Case n\r\n        Case 1: v = 1.5\r\n        Case 2: v = Empty\r\n        Case Else: v = Null\r\n    End Select\r\n" +
+        "    On Error Resume Next\r\n    big = big / (n - 1)\r\n    If Err.Number <> 0 Then e = Err.Number: Err.Clear\r\n    On Error GoTo 0\r\n" +
+        "    Do While small > 3\r\n        small = small - 1\r\n    Loop\r\n    Work = big + Len(s) + Deep(n) + arr(2)\r\nEnd Function\r\n\r\n" +
+        "Private Function Deep(ByVal n As Long) As Long\r\n    If n <= 0 Then Exit Function\r\n    Deep = 1 + Deep(n - 1)\r\nEnd Function\r\n";
 
     private const string Vbp =
         "Type=Exe\r\nForm=Form1.frm\r\nModule=Module1; Module1.bas\r\nClass=Class1; Class1.cls\r\nUserControl=UserControl1.ctl\r\nStartup=\"Form1\"\r\nName=\"Project1\"\r\n";
@@ -319,6 +347,10 @@ internal sealed class Session : IAsyncDisposable
     {
         try
         {
+            if (Ide.ProjectRunnerService.RunningProject is not null) { Ide.ProjectRunnerService.EndProject(); await Flow(); }
+            Ide.Root.Watches.Service.Clear();
+            Ide.BreakpointService.ClearAll();
+            Ide.Root.Immediate.Document.Text = "";
             Ide.DocumentDockService.CloseAll();
             Ide.ProjectManager.UnloadAllProjects();
             await Settle();
@@ -361,6 +393,7 @@ internal sealed class Session : IAsyncDisposable
                 ScriptedFileDialogs.Clear();
                 trace?.Invoke("     " + session.State());
                 if (session.Check() is { } found) return new Failure(found.Kind, found.Detail, at);
+                if (Debug && await session.DebugCheck() is { } stopped) return new Failure(stopped.Kind, stopped.Detail, at);
             }
             at = steps.Count - 1;
             (string Kind, string Detail)? ended = null;
@@ -397,8 +430,8 @@ internal sealed class Session : IAsyncDisposable
             File.AppendAllText(RandomStepsTests.LogPath, "opened again; asked: " + string.Join(" | ", boxes) + "\n");
             return;
         }
-        File.WriteAllText(Path.Combine(folder, "Form1.frm"), Frm, Ansi);
-        File.WriteAllText(Path.Combine(folder, "Module1.bas"), Bas, Ansi);
+        File.WriteAllText(Path.Combine(folder, "Form1.frm"), Debug ? DebugFrm : Frm, Ansi);
+        File.WriteAllText(Path.Combine(folder, "Module1.bas"), Debug ? DebugBas : Bas, Ansi);
         File.WriteAllText(Path.Combine(folder, "Class1.cls"), Cls, Ansi);
         File.WriteAllText(Path.Combine(folder, "UserControl1.ctl"), Ctl, Ansi);
         File.WriteAllText(Path.Combine(folder, "Project1.vbp"), Vbp, Ansi);
@@ -524,6 +557,65 @@ internal sealed class Session : IAsyncDisposable
                 if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
                 for (var i = 0; i < 5; i++) await Settle();
                 return;
+            case "go":
+                if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused) Ide.ProjectRunnerService.ContinueProject();
+                else if (Ide.ProjectRunnerService.RunningProject is null) Start(project, step.B % 4 == 0);
+                await Flow();
+                return;
+            case "stepin":
+                if (Ide.ProjectRunnerService.RunningProject is null) Start(project, true);
+                else if (Ide.ProjectRunnerService.CanStepIntoProject) Ide.ProjectRunnerService.StepIntoProject();
+                await Flow();
+                return;
+            case "stepover":
+                if (Ide.ProjectRunnerService.CanStepOverProject) Ide.ProjectRunnerService.StepOverProject();
+                await Flow();
+                return;
+            case "stepout":
+                if (Ide.ProjectRunnerService.CanStepOutProject) Ide.ProjectRunnerService.StepOutProject();
+                await Flow();
+                return;
+            case "pause":
+                if (Ide.ProjectRunnerService.CanBreakProject) Ide.ProjectRunnerService.BreakCurrentProject();
+                await Flow();
+                return;
+            case "end":
+                if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
+                await Flow();
+                return;
+            case "click":
+                // The running form's own button, while the program waits for one.
+                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Running || open.LastOrDefault(w => w is not DialogWindow && !ReferenceEquals(w, window)) is not { } shownForm2) return;
+                shownForm2.GetVisualDescendants().OfType<Button>().FirstOrDefault()?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if (undisturbed) clicks++;
+                await Flow();
+                return;
+            case "imm":
+                var asks = Immediates[step.A % Immediates.Length];
+                var reply = Ide.Root.Immediate.EvaluateAsync(asks);
+                await Finish(reply);
+                if (Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused && asks.Contains(" = ") && !asks.StartsWith('?')) (assigned, undisturbed) = (true, false);
+                said = asks + " -> " + await reply;
+                return;
+            case "watch":
+                var watched = Watched[step.A % Watched.Length];
+                Ide.Root.Watches.Service.Add(new HexIDE.Debugging.WatchExpression(watched, (HexIDE.Debugging.WatchType)(step.B % 5 is 3 ? 1 : step.B % 5 is 4 ? 2 : 0),
+                    HexIDE.Debugging.WatchExpression.AllProceduresContext));
+                await Settle();
+                return;
+            case "unwatch":
+                if (Ide.Root.Watches.Service.Watches is { Count: > 0 } watches) Ide.Root.Watches.Service.Remove(watches[step.A % watches.Count]);
+                await Settle();
+                return;
+            case "expand":
+                if (Ide.Root.Locals.Roots.Where(n => n.HasChildren).ToArray() is { Length: > 0 } branches)
+                {
+                    var branch = branches[step.A % branches.Length];
+                    branch.IsExpanded = !branch.IsExpanded;
+                    foreach (var twig in branch.Children.Where(n => n.HasChildren).Take(2)) twig.IsExpanded = step.B % 2 == 0;
+                }
+                await Settle();
+                return;
             case "crash" when !Shared:
                 if (project.AbsolutePath is not null) await Crash();
                 return;
@@ -633,6 +725,8 @@ internal sealed class Session : IAsyncDisposable
                 }
                 return;
             case "reopen":
+                // The commands that close a project end its run first.
+                if (Debug && Ide.ProjectRunnerService.RunningProject is not null) { Ide.ProjectRunnerService.EndProject(); await Flow(); }
                 if (project.AbsolutePath is null)
                 {
                     // Closed without a file, it's gone if the answer is No, so it's saved first.
@@ -710,6 +804,24 @@ internal sealed class Session : IAsyncDisposable
                 described.OkCommand.Execute(null);
                 RunJobs();
                 if (open.Any(w => (w.DataContext ?? w.Content) is ProcedureAttributesViewModel)) described.Cancel();
+                break;
+            case "mark":
+                // F9 on a line of code somewhere in the window.
+                area.ClearSelection();
+                area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
+                Key(Avalonia.Input.Key.F9);
+                break;
+            case "cursor":
+                if (!Ide.ProjectRunnerService.CanRunToCursor) break;
+                area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
+                Ide.ProjectRunnerService.RunToCursorProject(vm.Identity, area.Caret.Line);
+                await Flow();
+                break;
+            case "nextst":
+                if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Paused) break;
+                area.Caret.Offset = vm.BufferPrefixLength + (vm.Document.TextLength - vm.BufferPrefixLength) * (step.A % 1000) / 999;
+                if (Ide.ProjectRunnerService.SetNextStatementProject(vm.Identity, area.Caret.Line).Moved) undisturbed = false;
+                await Flow();
                 break;
             case "at":
                 // For a replay: the caret on a line and column, and a box exactly so many lines down and columns right.
@@ -895,6 +1007,97 @@ internal sealed class Session : IAsyncDisposable
 
     private static string? PathOf(CodeEditorViewModel vm) => vm.ModuleDefinition?.AbsolutePath ?? vm.FormDefinition?.AbsolutePath;
 
+    private HexIDE.Runtime.Debugging.IDebugController Debugger => Ide.DebugController;
+
+    private static readonly string[] Immediates =
+    [
+        "?n", "?s & \"x\"", "?small + 1", "?big", "?v", "?arr(2)", "?p.B", "?col.Count", "?obj Is Nothing", "?Total", "?1/0", "?nosuch", "?)", "", "   ", "'a comment",
+        "small = 7", "big = 2.5", "s = \"new\"", "Total = 100", "p.A = 3", "arr(1) = 9", "v = Null", "Print n; s", "Debug.Print n", "?n = 1", "?i", "?mCount", "?Now", "x = 1", "End", "?Work(1, \"a\")",
+    ];
+
+    private static readonly string[] Watched = ["n", "s", "small", "big", "flag", "v", "arr(2)", "p.B", "Total", "i", "sum", "mCount", "n > 1", "Len(s)", "nosuch", "small * 2 +", "obj", "col.Count", "d", "c"];
+
+    // Since the last stop a value was assigned, after which Locals and Watches keep the old one until the next (#8440).
+    private bool assigned;
+    // Nothing has changed what the program does: no assignment, no statement skipped to, no edit.
+    private bool undisturbed;
+    private int clicks, printedFrom;
+    private string codeAtStart = "";
+    private string AllCode() => string.Concat(Codes.OrderBy(v => v.Title, StringComparer.Ordinal).Select(v => v.BufferBody)).Length + "|" + string.Concat(Projects.SelectMany(p => p.Forms.Select(f => f.Code).Concat(p.Modules.Select(m => m.Code))));
+    private string said = "";
+    private int pausesSeen;
+
+    private void Start(ProjectDefinition project, bool stepInto)
+    {
+        undisturbed = File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
+            && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal));
+        (clicks, assigned) = (0, false);
+        codeAtStart = AllCode();
+        printedFrom = Ide.Root.Immediate.Document.TextLength;
+        Ide.ProjectRunnerService.RunProject(project, stepInto);
+    }
+
+    // Until the program stops, ends, or waits for something to happen.
+    private async Task Flow()
+    {
+        assigned = false;
+        for (var i = 0; i < 25; i++)
+        {
+            await Settle();
+            if (Debugger.State != HexIDE.Runtime.Debugging.DebugState.Running) return;
+        }
+    }
+
+    private const string Prints = "P: 1  4.33333333333333 |P: 2  11 |P: 3  19.5 |P:done 6  1 ";
+
+    private async Task<(string Kind, string Detail)?> DebugCheck()
+    {
+        var paused = Debugger.State == HexIDE.Runtime.Debugging.DebugState.Paused;
+        var where = Debugger.CurrentStop is { } stop ? $"{stop.Module}:{stop.Line} ({stop.Reason})" : "no stop";
+        var running = Ide.ProjectRunnerService.RunningProject is not null;
+        // An edit the run takes changes what it does from here on.
+        if (undisturbed && running && Codes.Any(v => v.IsModified)) undisturbed = false;
+        if (undisturbed && running)
+        {
+            var printed = string.Join("|", Ide.Root.Immediate.Document.Text[Math.Min(printedFrom, Ide.Root.Immediate.Document.TextLength)..].Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("P:")));
+            var whole = Prints + string.Concat(Enumerable.Range(0, clicks).Select(c => $"|P:click 10  {c + 2} "));
+            if (!whole.StartsWith(printed, StringComparison.Ordinal)) return ("stopping changed what the program prints", $"[{printed}] where [{whole}] was expected, at {where}");
+        }
+        if (!paused)
+        {
+            if (Ide.Root.Locals.Roots.Count > 0) return ("Locals shows values while nothing is stopped", where);
+            if (!running && open.Any(w => w is not DialogWindow && !ReferenceEquals(w, window) && w.IsVisible)) return ("a form of the program is still open after it ended", Windows());
+            return null;
+        }
+        pausesSeen++;
+        Looked("a program stopped", true);
+        if (!running) return ("stopped, but no project is running", where);
+        if (Debugger.GetLocals() is { } scope && !assigned)
+        {
+            var shown = Ide.Root.Locals.Roots.Select(n => (Name: n.Expression, n.Value, Type: n.TypeName)).ToList();
+            var fresh = scope.Locals.Where(n => n.TruncatedRemaining == 0).Select(n => (n.Name, n.Value, Type: n.TypeName)).ToList();
+            if (!shown.Take(fresh.Count).SequenceEqual(fresh)) return ("Locals shows something else than the program holds", $"at {where}: [{string.Join(", ", shown.Except(fresh))}] where [{string.Join(", ", fresh.Except(shown))}]");
+            foreach (var node in scope.Locals.Where(n => !n.HasChildren && n.TruncatedRemaining == 0 && n.Name.All(ch => char.IsLetterOrDigit(ch) || ch == '_')))
+            {
+                var value = await Debugger.EvaluateWatchAsync(node.Name);
+                if (node.Value != "Nothing" && (value is not { Ok: true } || value.Node.Value != node.Value)) return ("Locals and a watch differ", $"at {where}: {node.Name} is [{node.Value}] ({node.TypeName}) in Locals and [{value?.Node.Value}] ({value?.TypeName}, shown as [{value?.Display}]) as a watch");
+                Looked("a local compared with a watch", true);
+            }
+        }
+        if (!assigned)
+            foreach (var row in Ide.Root.Watches.Rows)
+            {
+                var now = await Debugger.EvaluateScopedWatchAsync(row.Watch.Expression, row.Watch.Context);
+                if (now is { Ok: true } && row.Value != now.Display) return ("a watch shows an old value", $"at {where}: {row.Expression} shows [{row.Value}] where [{now.Display}]");
+                Looked("a watch at a stop", now is { Ok: true });
+            }
+        if (Debugger.CurrentStop is { HasStatement: true } at)
+        {
+            if (Debugger.GetCallStack() is { Count: > 0 } calls && (calls[0].Module != at.Module || calls[0].Line != at.Line)) return ("the call stack's top is not where the program stopped", $"{calls[0].Module}:{calls[0].Line} where {where}");
+        }
+        return null;
+    }
+
     private (string Kind, string Detail)? Check()
     {
         if (log.Take() is { } logged && !Known.Contains("logged")) return ("logged", logged);
@@ -997,6 +1200,14 @@ internal sealed class Session : IAsyncDisposable
 
     private async Task<(string Kind, string Detail)?> AtTheEnd()
     {
+        if (Debug)
+        {
+            if (Ide.ProjectRunnerService.RunningProject is not null) Ide.ProjectRunnerService.EndProject();
+            await Flow();
+            if (Ide.ProjectRunnerService.RunningProject is not null || Debugger.State != HexIDE.Runtime.Debugging.DebugState.Stopped)
+                return ("the program did not end", $"{Debugger.State}; {Windows()}");
+            if (await DebugCheck() is { } left) return (left.Kind + ", after ending it", left.Detail);
+        }
         // The crash backup holds what isn't saved.
         var backup = Ide.ProjectService.CaptureUnsavedWork();
         foreach (var vm in Codes.Where(v => v.IsModified))
@@ -1057,7 +1268,7 @@ internal sealed class Session : IAsyncDisposable
     }
 
     // For a replay: the tab in front, each tab's mark, and what has been asked so far.
-    private string State() => $"server {(Ide.LspClient.IsRunning ? "up" : "down")} {string.Join(",", ((HexIDE.Lsp.LspClientRegistry)Ide.LspClient).Connections.Select(c => c.Id + ":" + c.State))}; front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
+    private string State() => (Debug ? $"{Debugger.State} at {(Debugger.CurrentStop is { } s ? s.Module + ":" + s.Line + " " + s.Reason : "-")}, breakpoints {string.Join(" ", Ide.BreakpointService.All().Select(b => b.Key.Name + ":" + string.Join(",", b.Value)))}, locals {Ide.Root.Locals.Roots.Count}, watches [{string.Join(", ", Ide.Root.Watches.Rows.Select(w => w.Expression + "=" + w.Value))}], undisturbed {undisturbed}, said [{said.Replace("\r\n", "/")}], printed [{string.Join("|", Ide.Root.Immediate.Document.Text.Split('\n').Where(l => l.StartsWith("P:")).Select(l => l.TrimEnd('\r')))}]\n     " : "") + $"server {(Ide.LspClient.IsRunning ? "up" : "down")} {string.Join(",", ((HexIDE.Lsp.LspClientRegistry)Ide.LspClient).Connections.Select(c => c.Id + ":" + c.State))}; front {Ide.DocumentDockService.ActiveDocument?.Title}; tabs " + string.Join(", ", Ide.DocumentDockService.OpenDocuments
         .Select(d => d.Title + (d.IsModified ? "*" : ""))) + $"; Caption/Tag rows {Row(HexIDE.Runtime.Components.VBProperties.CaptionProperty)?.Value}/"
         + $"{Row(HexIDE.Runtime.Components.VBProperties.TagProperty)?.Value}; selected {View?.ActiveTextArea.Selection.Length} of {View?.ActiveTextArea.Document.TextLength}; focus {window.FocusManager?.GetFocusedElement()?.GetType().Name}; asked {string.Join(" | ", boxes)}\n     files " + string.Join(", ", Directory.GetFiles(folder).Select(f => $"{Path.GetFileName(f)}={File.ReadAllText(f, Ansi).GetHashCode() & 0xffff:x4}"))
         + "\n     project " + string.Join(", ", Projects.SelectMany(p => p.Forms.Select(f => $"{f.Name}={Path.GetFileName(f.AbsolutePath) ?? "unsaved"}").Concat(p.Modules.Select(m => $"{m.Name}={Path.GetFileName(m.AbsolutePath) ?? "unsaved"}"))));
