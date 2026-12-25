@@ -134,7 +134,7 @@ internal sealed record Step(string Op, int A, int B)
         ("caret", 10), ("type", 16), ("enter", 8), ("backspace", 6), ("delete", 4), ("tabkey", 2), ("outdent", 1),
         ("select", 6), ("selectall", 1), ("copy", 3), ("cut", 3), ("paste", 5), ("deleteline", 2),
         ("undo", 12), ("redo", 6), ("split", 1), ("save", 4), ("saveall", 1), ("backup", 2), ("property", 2),
-        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
+        ("add", 2), ("remove", 1), ("rename", 3), ("saveas", 1), ("reopen", 1), ("run", 1), ("runedit", 2), ("menu", 3), ("carried", 3), ("crash", 0), ("addfile", 0), ("pane", 3), ("replace", 3), ("procname", 4), ("replaceall", 2), ("both", 2), ("saveover", 0), ("stub", 3), ("describe", 3), ("boxselect", 3), ("pastecomment", 2), ("fold", 2), ("format", 1), ("wait", 0), ("at", 0), ("bulk", 0), ("box", 0), ("show", 0), ("outside", 0), ("tag", 0),
     ];
 
     /// <summary>Added to the mix with STEPS_SCREEN=1: what changes which lines are on the screen, and the mouse in the code.</summary>
@@ -169,7 +169,7 @@ internal sealed record Step(string Op, int A, int B)
         if (Environment.GetEnvironmentVariable("STEPS_DEBUG") == "1") all = DebugKinds;
         if (Environment.GetEnvironmentVariable("STEPS_SCREEN") == "1") all = [.. all, .. ScreenKinds];
         // Everything at once, with STEPS_DEBUG=1 for its program: each area in turn, and a crash with a restore now and then.
-        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("reopen", 2), ("saveall", 3)];
+        if (Environment.GetEnvironmentVariable("STEPS_MIX") == "1") all = [.. Kinds, .. DebugKinds, .. ScreenKinds, ("designer", 6), ("property", 6), ("both", 4), ("outside", 4), ("crash", 4), ("addfile", 3), ("reopen", 2), ("saveall", 3)];
         var kinds = all.Where(k => !skip.Contains(k.Op)).Where(k => only is null ? k.Weight > 0 : only.Contains(k.Op)).Select(k => (k.Op, Weight: Math.Max(1, k.Weight))).ToArray();
         var random = new Random(seed);
         var steps = new List<Step> { new("code", random.Next(1000), 0) };
@@ -654,7 +654,18 @@ internal sealed class Session : IAsyncDisposable
                 await Settle();
                 return;
             case "crash" when !Shared:
-                if (project.AbsolutePath is not null) await Crash();
+                await Crash(step);
+                return;
+            case "addfile" when !Shared:
+                // A module, class or form from another folder.
+                var other1 = Directory.CreateDirectory(Path.Combine(folder, "extra")).FullName;
+                var (own, text1) = (step.A % 3) switch { 0 => ("Extra" + step.B % 4 + ".bas", Bas), 1 => ("Extra" + step.B % 4 + ".cls", Cls), _ => ("Extra" + step.B % 4 + ".frm", Frm) };
+                var added = Path.Combine(other1, own);
+                var called = Path.GetFileNameWithoutExtension(own);
+                if (!File.Exists(added)) File.WriteAllText(added, text1.Replace("Module1", called).Replace("Class1", called).Replace("Form1", called), Ansi);
+                if (step.A % 3 == 2) await Finish(Ide.ProjectService.AddExistingForm(project, added));
+                else await Finish(Ide.ProjectService.AddExistingModule(project, added, step.A % 3 == 0 ? ModuleKind.StandardModule : ModuleKind.ClassModule));
+                ownWrites = true;
                 return;
             case "runedit":
                 // Typing while the program runs asks about resetting it. Cancel puts the code back, and OK lets it stand.
@@ -1046,20 +1057,32 @@ internal sealed class Session : IAsyncDisposable
     }
 
     private (string Kind, string Detail)? crashed;
+    private bool fileGone;
 
     // The IDE dies with its last backup written, and the project is opened again and its work restored. The backup is written by
     // the recovery service's own writer, under another process's number, as a dead run leaves it.
-    private async Task Crash()
+    // One file, however its path is written.
+    private static bool Same(string? a, string? b) => a is null || b is null ? a == b : string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private async Task Crash(Step step)
     {
         if (Ide.Recovery.RunFolder is null) ((RecoveryService)Ide.Recovery).Begin().Should().BeTrue();
         var root = Path.GetDirectoryName(Ide.Recovery.RunFolder!)!;
         var captured = Ide.ProjectService.CaptureUnsavedWork();
-        var file = Project!.AbsolutePath!;
+        var file = Project!.AbsolutePath;
         var expected = Project!.Forms.Select(f => (f.Name, Path: f.AbsolutePath)).Concat(Project!.Modules.Select(m => (m.Name, Path: m.AbsolutePath)))
             .ToDictionary(m => m.Name, m => (m.Path, Text: captured.SelectMany(p => p.Documents).FirstOrDefault(d => d.Name == m.Name)?.Content?.Text
                 ?? File.ReadAllText(m.Path!, Ansi)));
         boxes.RemoveAll(b => b == "restore?");
         RecoveryRun.Begin(root, 4242, DateTime.UtcNow.AddMinutes(-5)).Write(captured, DateTime.UtcNow);
+        // Now and then a file with unsaved work is gone by then. Its work comes back as a new file.
+        if (file is null && step.B % 4 == 0 && captured.SelectMany(p => p.Documents).FirstOrDefault(d => d.Content is not null && expected.GetValueOrDefault(d.Name).Path is not null) is { } without)
+        {
+            File.Delete(expected[without.Name].Path!);
+            expected[without.Name] = (null, expected[without.Name].Text);
+            Looked("a file gone before the restore", true);
+            fileGone = true;
+        }
 
         foreach (var closed in Codes.ToArray()) atOpen.Remove(closed);
         Ide.ProjectManager.UnloadAllProjects();
@@ -1067,7 +1090,9 @@ internal sealed class Session : IAsyncDisposable
         // A fresh start looks for dead runs once; this window has looked already.
         typeof(RecoveryOffers).GetField("detected", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Ide.RecoveryOffers, false);
         var asked = boxes.Count;
-        await Finish(Ide.ProjectService.OpenProject(file));
+        if (file is not null) await Finish(Ide.ProjectService.OpenProject(file));
+        // One that was never saved is offered at the start.
+        else { await Finish(Ide.RecoveryOffers.OfferAtStartAsync()); Looked("a never-saved project after a crash", true); }
         for (var i = 0; i < 5; i++) await Settle();
         ownWrites = true;
         if (Project is null) { crashed = ("the project did not open after the crash", string.Join(" | ", boxes.Skip(asked))); return; }
@@ -1082,13 +1107,13 @@ internal sealed class Session : IAsyncDisposable
         }
         // Unsaved work must come back to its own file, or the next save writes it over another.
         if (members.FirstOrDefault(m => m.Path is not null && now.Any(d => d.Name == m.Name && d.Content is not null)
-                && expected.TryGetValue(m.Name, out var e) && e.Path != m.Path) is { Name: not null } moved)
+                && expected.TryGetValue(m.Name, out var e) && !Same(e.Path, m.Path)) is { Name: not null } moved)
         {
             crashed = ("RESTORED INTO ANOTHER FILE", $"{moved.Name} was {expected[moved.Name].Path ?? "never saved"} and is now {moved.Path}, which holds {File.ReadAllText(moved.Path!, Ansi).Length} characters of other code");
             return;
         }
         // One removed since the last save comes back, since only documents are restored. A second copy of one that's there must not.
-        if (members.FirstOrDefault(m => !expected.ContainsKey(m.Name) && expected.Values.Any(e => e.Path is not null && e.Path == m.Path)) is { Name: not null } second)
+        if (members.FirstOrDefault(m => !expected.ContainsKey(m.Name) && expected.Values.Any(e => e.Path is not null && Same(e.Path, m.Path))) is { Name: not null } second)
             crashed = ("restoring left the old copy beside the new one", $"{second}; there now: {string.Join(", ", members)}");
     }
 
@@ -1140,7 +1165,7 @@ internal sealed class Session : IAsyncDisposable
 
     private void Begin(ProjectDefinition project)
     {
-        undisturbed = File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
+        undisturbed = File.Exists(Path.Combine(folder, "Module1.bas")) && File.ReadAllText(Path.Combine(folder, "Module1.bas"), Ansi) == DebugBas && project.Forms.Count == 1 && project.Forms[0].Code.Contains("P:click\"; n; mCount", StringComparison.Ordinal)
             && DebugFrm.EndsWith(project.Forms[0].Code, StringComparison.Ordinal) && project.Modules.Any(m => m.Name == "Module1" && DebugBas.EndsWith(m.Code, StringComparison.Ordinal))
             // Nor anything else changed: unfinished code in another module keeps the program from starting.
             && project.Modules.Count == 3 && project.Modules.All(m => m.Name == "Module1" || m.Name == "Class1" && (Cls + Longer(true)).EndsWith(m.Code, StringComparison.Ordinal) || m.Name == "UserControl1" && Ctl.EndsWith(m.Code, StringComparison.Ordinal));
@@ -1278,7 +1303,7 @@ internal sealed class Session : IAsyncDisposable
 
     private (string Kind, string Detail)? Check()
     {
-        if (log.Take() is { } logged && !Known.Contains("logged")) return ("logged", logged);
+        if (log.Take() is { } logged && !Known.Contains("logged") && !(fileGone && logged.Contains("MemberNotFound"))) return ("logged", logged);
         if (crashed is { } bad && !Known.Contains(bad.Kind.StartsWith("restoring left") ? "oldcopy" : bad.Kind.StartsWith("RESTORED INTO") ? "wrongfile" : "none")) return bad;
         crashed = null;
         if (wrong is { } close) return close;
