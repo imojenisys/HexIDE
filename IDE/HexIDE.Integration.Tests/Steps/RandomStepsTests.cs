@@ -1107,6 +1107,9 @@ internal sealed class Session : IAsyncDisposable
         foreach (var vm in Codes)
         {
             if (!atOpen.ContainsKey(vm)) atOpen[vm] = codeBefore.GetValueOrDefault((object?)vm.ModuleDefinition ?? vm.FormDefinition!, vm.BufferBody);
+            // A member's attribute lines are folded away and only the IDE writes them, so nobody would see one damaged.
+            if (!Known.Contains("hidden") && vm.Document.Text.Split('\n').FirstOrDefault(l => l.Contains(".VB_") && !System.Text.RegularExpressions.Regex.IsMatch(l, @"^Attribute \w+\.VB_\w+ = ")) is { } hurt)
+                return ("A HIDDEN ATTRIBUTE LINE IS DAMAGED", $"{vm.Title}: {hurt.TrimEnd()}");
             if (PathOf(vm) is not { } path || copiesMayDiffer && IsShared(path)) continue;
             var file = File.ReadAllText(path, Ansi);
             var same = vm.Document.Text == file;
