@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -120,6 +122,89 @@ public class CaptionAccessKeyRunTests
             Log(run).Should().Equal("Cmd_Click", "Start_LostFocus", "Cmd_GotFocus");
         }
     }
+
+    private const string OneMenu = "Begin VB.Menu mnuFile\nCaption = \"&File\"\nBegin VB.Menu mnuGo\nCaption = \"&Go\"\nEnd\nEnd\n";
+
+    // Three on the bar: one with a submenu, one with nothing under it, one hidden.
+    private const string Menus = OneMenu + "Begin VB.Menu mnuEdit\nCaption = \"&Edit\"\nBegin VB.Menu mnuMore\nCaption = \"&More\"\nBegin VB.Menu mnuLast\nCaption = \"&Last\"\nEnd\nEnd\nEnd\n"
+        + "Begin VB.Menu mnuHelp\nCaption = \"&Help\"\nEnd\nBegin VB.Menu mnuGone\nCaption = \"&Zero\"\nVisible = 0\nEnd\n";
+
+    // The bar in the window, on a Mac as well.
+    private static void InTheWindow(Action test)
+    {
+        var before = FormNativeMenu.UseSystemMenuBar;
+        FormNativeMenu.UseSystemMenuBar = false;
+        try { test(); }
+        finally { FormNativeMenu.UseSystemMenuBar = before; }
+    }
+
+    // A form's first Label has TabIndex 0, and a menu's items read 0 as well, behind it in the file or before it. VB6 gave the focus to the next control
+    // on each of 36 forms with a menu (real keys, 2026-12-26).
+    [AvaloniaTheory]
+    [InlineData("VB.Label", "", false)]
+    [InlineData("VB.Label", OneMenu, false)]
+    [InlineData("VB.Label", OneMenu, true)]
+    [InlineData("VB.Label", Menus, false)]
+    [InlineData("VB.Label", Menus, true)]
+    [InlineData("VB.Frame", OneMenu, false)]
+    [InlineData("VB.Frame", Menus, true)]
+    public void The_menu_never_gets_the_focus_from_any_label_of_a_form(string type, string menu, bool menuFirst) => InTheWindow(() =>
+    {
+        // The last one has no control behind it, and goes round to the first.
+        var blocks = Block(type, "L0", 0, extra: "Caption = \"&Name\"") + Text("T1", 1) + Block(type, "L2", 2, extra: "Caption = \"&Street\"")
+            + Text(Start, 3) + Block(type, "L4", 4, extra: "Caption = \"T&own\"") + Text("T2", 5) + Block(type, "L6", 6, extra: "Caption = \"&Round\"");
+        using var run = Form(menuFirst ? menu + blocks : blocks + menu);
+        foreach (var from in new[] { Start, "T1", "T2" })
+            foreach (var (key, to) in new[] { (AvaloniaKey.N, "T1"), (AvaloniaKey.S, Start), (AvaloniaKey.O, "T2"), (AvaloniaKey.R, "T1") })
+            {
+                run.Named(from).Focus();
+                run.Key(key, KeyModifiers.Alt);
+                Focused(run).Should().Be(to, "Alt+{0} from {1}", key, from);
+            }
+    });
+
+    // A Label before a button clicks the button, and a button's own letter goes to the button, with a menu too.
+    [AvaloniaFact]
+    public void With_a_menu_a_button_is_clicked_by_its_label_s_letter_and_by_its_own() => InTheWindow(() =>
+    {
+        using var run = Form(Label(0) + Button(1, "&Wide") + Text(Start, 2) + Menus);
+        foreach (var key in new[] { AvaloniaKey.N, AvaloniaKey.W })
+        {
+            run.Named(Start).Focus();
+            run.Lib.Printed.Clear();
+            run.Key(key, KeyModifiers.Alt);
+            Focused(run).Should().Be("Cmd");
+            Log(run).Should().Equal("Cmd_Click", "Start_LostFocus", "Cmd_GotFocus");
+        }
+    });
+
+    // A UserControl brings its own Tab order, and passes its letter on by it.
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("AccessKeys = \"q\"")]
+    [InlineData("ForwardFocus = -1\nAccessKeys = \"q\"")]
+    [InlineData("CanGetFocus = 0\nAccessKeys = \"q\"")]
+    public void With_a_UserControl_neither_Tab_nor_its_letter_goes_into_the_menu(string settings) => InTheWindow(() =>
+    {
+        var blocks = Text(Start, 0) + Block("P.Dial", "uc1", 1) + Text("T1", 2);
+        string[] Walk(string menu)
+        {
+            using var run = new Run(settings, blocks: blocks + menu);
+            var walked = new List<string?>();
+            foreach (var from in new[] { Start, "T1" })
+                foreach (var (key, modifiers) in new[] { (AvaloniaKey.Tab, KeyModifiers.None), (AvaloniaKey.Tab, KeyModifiers.Shift), (AvaloniaKey.Q, KeyModifiers.Alt) })
+                {
+                    run.Named(from).Focus();
+                    run.Key(key, modifiers);
+                    walked.Add(Focused(run));
+                }
+            return walked.Select(name => name ?? "nothing").ToArray();
+        }
+
+        var plain = Walk("");
+        plain.Should().OnlyContain(name => name == Start || name == "uc1" || name == "T1");
+        Walk(Menus).Should().Equal(plain);
+    });
 
     public static TheoryData<string, string, string[]> Shared() => new()
     {

@@ -3843,7 +3843,7 @@ Label whose UseMnemonic is False, SHALL have none.
 
 #### Scenario: A Label or a Frame
 - **WHEN** the letter belongs to one Label or Frame
-- **THEN** the focus SHALL move to the next control in tab order that the Tab key would stop at, wrapping to the first
+- **THEN** the focus SHALL move to the next control in tab order that the Tab key would stop at, wrapping to the first, and never into the menu
 - **AND** a CommandButton or a CheckBox there SHALL be clicked, its Click before its GotFocus
 
 #### Scenario: A letter that two controls share
