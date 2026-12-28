@@ -9,8 +9,8 @@ namespace HexIDE.Runtime.Interpreter;
 /// <list type="bullet">
 /// <item><b>Comparing</b> two strings (<see cref="Compare"/>) goes a level at a time. First the letters' primary weights,
 /// case ignored, an expansion such as ß counting as its two letters, and the word-sort and ignorable characters skipped;
-/// then their accents, left to right; then the word-sort characters (the hyphen, the apostrophe, the two dashes and the
-/// control characters), where one that comes later in the string sorts first. Chr(0) and the soft hyphen are ignored
+/// then their accents, left to right except in French (#9151); then the word-sort characters (the hyphen, the apostrophe,
+/// the two dashes and the control characters), where one that comes later in the string sorts first. Chr(0) and the soft hyphen are ignored
 /// altogether, and an empty string is below any other, those two included.</item>
 /// <item><b>Searching</b> (<see cref="IndexOf"/>, <see cref="LastIndexOf"/>) matches a character at a time, case ignored
 /// and the seven expansions read as their letters, and nothing else merges: a hyphen, Chr(0) or ¹ matches only itself,
@@ -18,12 +18,13 @@ namespace HexIDE.Runtime.Interpreter;
 /// expansion, so "s" is in "ß"; Replace and Split take only whole characters.</item>
 /// </list>
 /// <para>
-/// The rows (VbTextCompare.Table.cs) are vb6.exe's, for the characters Chr(0) to Chr(255) give. Any other character sorts
-/// after all of them, by its invariant lower case, except the measured full-width digits and letters, and kana.
+/// The rows (VbTextCompare.Table.cs) are vb6.exe's, for the characters Chr(0) to Chr(255) give. The order in
+/// Data/text-order.txt adds the letters and regional rules measured in #9151. The measured full-width digits and
+/// letters, and kana, have their own rules.
 /// Comparison folds those widths and hiragana/katakana, with small/plain/voiced/semi-voiced secondary weights;
 /// the prolonged and iteration marks sort last (#5253, oracle PR #5252:
 /// docs/vb6-fidelity-oracle/text-compare-beyond-latin-1-width-kana-and-the-double-byte-locales.md).
-/// Other Unicode order and locale tailoring remain unmeasured here (interpreter-gaps.md).
+/// Other characters follow the measured rows by invariant lower case (interpreter-gaps.md).
 /// </para>
 /// </summary>
 internal static partial class VbTextCompare
@@ -38,24 +39,43 @@ internal static partial class VbTextCompare
         Expansions.ToFrozenDictionary(e => e.Character, e => e.Letters);
 
     // A character the rows do not hold sorts after every one they do, by its invariant lower case. Unmeasured.
-    private const int Unmeasured = 0x10000;
+    private const int Unmeasured = int.MaxValue - 0x10000;
 
     /// <summary>A comparer for keys compared as text, as a Collection's are: equal where <see cref="Compare"/> is 0, and
     /// hashed on what that compares, so "straße" and "STRASSE" are one key.</summary>
-    public static StringComparer Comparer { get; } = new TextComparer();
+    public static StringComparer Comparer => Orders.Current;
+
+    internal static StringComparer CommonComparer => Orders.Common.Value;
 
     /// <summary>-1, 0 or 1, as <c>StrComp(a, b, vbTextCompare)</c> answers.</summary>
-    public static int Compare(string a, string b)
+    public static int Compare(string a, string b) => Orders.Current.Compare(a, b);
+
+    private static int CompareInOrder(string a, string b, TextOrder table)
     {
         // An empty string is below any other, even one of only ignorable characters, which compares equal to nothing else.
         if (a.Length == 0 || b.Length == 0)
             return (a.Length > 0 ? 1 : 0) - (b.Length > 0 ? 1 : 0);
-        var order = CompareLetters(a, b, accents: false);
-        if (order == 0)
-            order = CompareLetters(a, b, accents: true);
-        if (order == 0)
-            order = CompareWordSort(a, b);
-        return order;
+        var x = new Letters(a, table);
+        var y = new Letters(b, table);
+        var accents = 0;
+        while (true)
+        {
+            bool hasX = x.Next(out var left), hasY = y.Next(out var right);
+            if (!hasX || !hasY)
+            {
+                if (hasX != hasY) return hasX ? 1 : -1;
+                if (accents != 0) return accents;
+                return x.HasWordSort || y.HasWordSort ? CompareWordSort(a, b, table) : 0;
+            }
+            if (left.Primary != right.Primary)
+                return left.Primary.CompareTo(right.Primary);
+            // Save the first accent difference (the last in French) until all the primaries agree.
+            if (accents == 0 || table.Reverse)
+            {
+                var difference = left.CompareAccent(right);
+                if (difference != 0) accents = difference;
+            }
+        }
     }
 
     /// <summary>Whether every character has an oracle weight or measured expansion, without the Unicode fallback.</summary>
@@ -65,25 +85,10 @@ internal static partial class VbTextCompare
     /// <summary>Whether the two compare equal as text.</summary>
     public static bool AreEqual(string a, string b) => Compare(a, b) == 0;
 
-    private static int CompareLetters(string a, string b, bool accents)
+    private static int CompareWordSort(string a, string b, TextOrder table)
     {
-        var x = new Letters(a);
-        var y = new Letters(b);
-        while (true)
-        {
-            bool hasX = x.Next(out var weightX, out var accentX), hasY = y.Next(out var weightY, out var accentY);
-            if (!hasX || !hasY)
-                return (hasX ? 1 : 0) - (hasY ? 1 : 0);
-            var order = accents ? accentX.CompareTo(accentY) : weightX.CompareTo(weightY);
-            if (order != 0)
-                return Math.Sign(order);
-        }
-    }
-
-    private static int CompareWordSort(string a, string b)
-    {
-        var x = new WordSortMarks(a);
-        var y = new WordSortMarks(b);
+        var x = new WordSortMarks(a, table);
+        var y = new WordSortMarks(b, table);
         while (true)
         {
             bool hasX = x.Next(out var positionX, out var rankX), hasY = y.Next(out var positionY, out var rankY);
@@ -96,57 +101,147 @@ internal static partial class VbTextCompare
         }
     }
 
-    private static int Hash(string s)
+    // Positive primaries are letters, zero is a mark with no letter, negative values encode word-sort ranks.
+    private const int Ignorable = int.MinValue;
+    private readonly record struct Weight(int Primary, int Form = 0, long Accent = 0, char FirstTone = default)
     {
-        var hash = new HashCode();
-        var letters = new Letters(s);
-        while (letters.Next(out var weight, out var accent))
+        internal int CompareAccent(Weight other)
         {
-            hash.Add(weight);
-            hash.Add(accent);
+            if (Form != other.Form) return Form.CompareTo(other.Form);
+            if (Accent != other.Accent) return Accent.CompareTo(other.Accent);
+            return Math.Sign(FirstTone - other.FirstTone);
         }
-        var marks = new WordSortMarks(s);
-        while (marks.Next(out var position, out var rank))
-        {
-            hash.Add(position);
-            hash.Add(rank);
-        }
-        return hash.ToHashCode();
     }
 
     // The letters a string compares by, in order: an expansion gives its two, and a word-sort or ignorable character none.
-    private struct Letters(string s)
+    private struct Letters(string s, TextOrder table)
     {
         private int index;
-        private string? expansion;
-        private int expansionIndex;
+        private string? parts;
+        private int part;
+        private char second;
+        internal bool HasWordSort;
 
-        public bool Next(out int weight, out int accent)
+        public bool Next(out Weight weight)
         {
-            if (expansion != null)
+            while (Read(out weight))
             {
-                Weigh(expansion[expansionIndex++], out weight, out accent);
-                if (expansionIndex == expansion.Length)
-                    expansion = null;
-                return true;
+                if (weight.Primary >= 0) return true;
+                HasWordSort = true;
             }
-            while (index < s.Length)
+            return false;
+        }
+
+        // Read the same stream for all three levels and for hashing. A contraction counts as one position,
+        // and the two spellings of a letter with a mark count alike even before a word-sort character.
+        internal bool Read(out Weight weight)
+        {
+            while (second != 0 || parts != null || index < s.Length)
             {
-                var c = FoldComparisonCharacter(s[index++]);
-                if (LettersOf.TryGetValue(c, out var letters))
+                var before = index;
+                if (second == 0 && parts == null)
                 {
-                    expansion = letters;
-                    expansionIndex = 1;
-                    Weigh(letters[0], out weight, out accent);
+                    // Plain letters that cannot start a unit need no lookup unless a mark follows.
+                    var plain = s[index];
+                    if (plain < table.Plain.Length && table.Plain[plain].Primary != 0 &&
+                        (index + 1 == s.Length || !IsMark(s[index + 1])))
+                    {
+                        weight = table.Plain[plain];
+                        index++;
+                        return true;
+                    }
+                    while (index < s.Length && IsMark(s[index])) index++;
+                }
+                if (index == s.Length && parts == null && second == 0)
+                {
+                    weight = default;
+                    foreach (var mark in s.AsSpan(before))
+                        weight = weight with { Accent = weight.Accent + Orders.Marks[mark] };
                     return true;
                 }
-                if (ByCharacter.TryGetValue(c, out var row) && row.Kind != Kind.Weighted)
-                    continue;
-                Weigh(c, out weight, out accent);
+
+                var start = index;
+                var c = ReadLetter(out weight);
+                if (weight.Primary == Ignorable) continue;
+                if (weight.Primary < 0) return true;
+                for (var i = before; i < start; i++)
+                    AddMark(ref weight, c, s[i]);
+                while (second == 0 && parts != null && IsMark(parts[part]))
+                    AddMark(ref weight, c, TakePart());
+                while (second == 0 && parts == null && index < s.Length && IsMark(s[index]))
+                    AddMark(ref weight, c, s[index++]);
                 return true;
             }
-            weight = accent = 0;
+            weight = default;
             return false;
+        }
+
+        private char ReadLetter(out Weight weight)
+        {
+            char c;
+            if (second != 0)
+            {
+                c = second;
+                second = default;
+            }
+            else if (parts != null)
+                c = TakePart();
+            else
+            {
+                c = FoldComparisonCharacter(s[index]);
+                if (table.Units.TryGetValue(c, out var units))
+                    foreach (var unit in units)
+                        if (s.AsSpan(index).StartsWith(unit.Text, StringComparison.Ordinal))
+                        {
+                            index += unit.Consumed;
+                            weight = unit.Weight;
+                            return default;
+                        }
+                index++;
+                if (c >= 0xc0 && Orders.Parts.TryGetValue(c, out parts))
+                    c = TakePart();
+            }
+            if (table.Singles.TryGetValue(c, out weight)) return c;
+            if (LettersOf.TryGetValue(c, out var letters))
+            {
+                second = letters[1];
+                weight = table.Singles[letters[0]];
+                return letters[0];
+            }
+            weight = Fallback(c);
+            return c;
+        }
+
+        private char TakePart()
+        {
+            var c = parts![part++];
+            if (part == parts.Length)
+            {
+                parts = null;
+                part = 0;
+            }
+            return c;
+        }
+
+        private static bool IsMark(char c) => c is >= '\u0300' and <= '\u036f' && Orders.Marks.ContainsKey(c);
+
+        private void AddMark(ref Weight weight, char c, char mark)
+        {
+            var letter = char.ToLowerInvariant(c);
+            if (table.Marked.TryGetValue((letter, mark), out var regional))
+            {
+                weight = weight with { Primary = regional.Primary, Form = regional.Form };
+                return;
+            }
+            var value = Orders.Marks[mark];
+            if ((c == default || letter is >= 'a' and <= 'z') && table.LatinMarks.TryGetValue(mark, out var local))
+            {
+                value = local;
+                // #9151 distinguishes Vietnamese tones in opposite orders. Keep the original ordinal
+                // distinction when their sums tie, without reordering the combining characters.
+                if (table.Tones && weight.FirstTone == 0) weight = weight with { FirstTone = mark };
+            }
+            weight = weight with { Accent = weight.Accent + value };
         }
     }
 
@@ -161,21 +256,11 @@ internal static partial class VbTextCompare
         return c is >= 'ぁ' and <= 'ゖ' ? (char)(c + 0x60) : c;
     }
 
-    private static void Weigh(char c, out int weight, out int accent)
+    private static Weight Fallback(char c)
     {
-        if (ByCharacter.TryGetValue(c, out var row))
-        {
-            weight = row.Weight;
-            accent = row.Accent;
-            return;
-        }
         if (c is >= 'ー' and <= 'ヾ')
-        {
-            weight = int.MaxValue;
-            accent = 0;
-            return;
-        }
-        accent = 0;
+            return new Weight(int.MaxValue);
+        var accent = 0;
         if (c is >= 'ァ' and <= 'ヺ')
         {
             const string small = "ァィゥェォッャュョヮヵヶ";
@@ -196,36 +281,25 @@ internal static partial class VbTextCompare
                 }
             }
         }
-        weight = Unmeasured + char.ToLowerInvariant(c);
+        return new Weight(Unmeasured + char.ToLowerInvariant(c), Accent: accent);
     }
 
     // The word-sort characters of a string, each with its position: how many letters come before it, an expansion counting
     // as two and an ignorable character as none (measured: "ß-" is below "s-s", and Chr(0) moves nothing).
-    private struct WordSortMarks(string s)
+    private struct WordSortMarks(string s, TextOrder table)
     {
-        private int index;
+        private Letters stream = new(s, table);
         private int letters;
 
         public bool Next(out int position, out int rank)
         {
-            while (index < s.Length)
+            while (stream.Read(out var weight))
             {
-                var c = FoldComparisonCharacter(s[index++]);
-                if (LettersOf.TryGetValue(c, out var expansion))
+                if (weight.Primary < 0)
                 {
-                    letters += expansion.Length;
-                    continue;
-                }
-                if (ByCharacter.TryGetValue(c, out var row))
-                {
-                    if (row.Kind == Kind.Ignorable)
-                        continue;
-                    if (row.Kind == Kind.WordSort)
-                    {
-                        position = letters;
-                        rank = row.Weight;
-                        return true;
-                    }
+                    position = letters;
+                    rank = -1 - weight.Primary;
+                    return true;
                 }
                 letters++;
             }
@@ -234,15 +308,21 @@ internal static partial class VbTextCompare
         }
     }
 
-    private sealed class TextComparer : StringComparer
+    private sealed class TextComparer(TextOrder table) : StringComparer
     {
         public override int Compare(string? x, string? y) =>
-            x is null || y is null ? (x is null ? 0 : 1) - (y is null ? 0 : 1) : VbTextCompare.Compare(x, y);
+            x is null || y is null ? (x is null ? 0 : 1) - (y is null ? 0 : 1) : CompareInOrder(x, y, table);
 
-        public override bool Equals(string? x, string? y) =>
-            x is null || y is null ? x is null && y is null : VbTextCompare.Compare(x, y) == 0;
+        public override bool Equals(string? x, string? y) => Compare(x, y) == 0;
 
-        public override int GetHashCode(string obj) => Hash(obj);
+        public override int GetHashCode(string obj)
+        {
+            var hash = new HashCode();
+            var letters = new Letters(obj, table);
+            while (letters.Read(out var weight))
+                hash.Add(weight);
+            return hash.ToHashCode();
+        }
     }
 
     /// <summary>

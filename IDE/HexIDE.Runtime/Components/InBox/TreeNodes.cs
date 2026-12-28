@@ -53,7 +53,7 @@ internal sealed partial class TreeNodes(Action? sortPending = null) : IIndexedCo
     internal static void Sort(List<TreeNode> siblings)
     {
         foreach (var node in siblings) RequireMeasuredSortText(node.Text);
-        var ordered = siblings.OrderBy(n => n.Text, VbTextCompare.Comparer).ToArray();
+        var ordered = siblings.OrderBy(n => n.Text, VbTextCompare.CommonComparer).ToArray();
         siblings.Clear();
         siblings.AddRange(ordered);
     }
@@ -109,7 +109,7 @@ internal sealed partial class TreeNodes(Action? sortPending = null) : IIndexedCo
         {
             RequireMeasuredSortText(text);
             foreach (var sibling in siblings) RequireMeasuredSortText(sibling.Text);
-            at = siblings.FindIndex(n => VbTextCompare.Compare(n.Text, text) > 0);
+            at = siblings.FindIndex(n => VbTextCompare.CommonComparer.Compare(n.Text, text) > 0);
             if (at < 0) at = siblings.Count;
         }
         siblings.Insert(at, added);

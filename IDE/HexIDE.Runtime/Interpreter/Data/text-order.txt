@@ -1,0 +1,35 @@
+# VB6 SP6, #9151. The common order extends the Chr(0)..Chr(255) rows of #1567.
+# Marks add to the preceding letter. Each indivisible form gives its base and accent.
+marks: 0301=12 0300=13 0307=14 0302=16 0308=17 030C=18 0306=19 0304=21 0303=23 030A=24 0328=25 0327=26 030B=27 0309=55 031B=70 0323=78 0326=81
+forms: ª=a,1 º=o,1 ı=i,1 ғ=г,24 đ=d,28 ħ=h,28 ł=l,29 ø=o,31 ƒ=f,56 ə=e,90 ð=d,94 ς=σ,0
+common: ¨<΅ ¿<ˇ<˘<˙<˛ ˜<˝<΄ €<₫ n<№<ŋ t<ŧ z<α<β<γ<δ<ε<ζ<η<θ<ι<κ<λ<μ<ν<ξ<ο<π<ρ<σ<τ<υ<φ<χ<ψ<ω<а<б<в<г<ґ<д<ђ<е<ә<є<ж<з<ѕ<и<і<ј<к<қ<л<љ<м<н<ң<һ<њ<о<ө<п<р<с<т<ћ<у<ү<ұ<ф<х<ц<ч<џ<ш<щ<ъ<ы<ь<э<ю<я<ѣ<ѳ<ѵ
+
+# < starts a new letter, = a later form of the same letter, ~ an equal form.
+# The stored orders put regional letters after n behind №. A unit matches lower, title
+# and upper case. An explicit title case gives it and upper case their own weight.
+# After | come Latin mark overrides, Hungarian doubles, ordered tones or reverse accents.
+pl: a<ą c<ć e<ę l<ł №<ń o<ó s<ś z<ź<ż
+cs: c<č h<ch r<ř s<š z<ž | 0307=4 0308=6
+sk: a<ä c<č h<ch o<ô r<ř s<š z<ž | 0307=4 0308=6
+hu: c<cs d<dz<dzs g<gy l<ly №<ny o<ö=ő s<sz t<ty u<ü=ű z<zs | doubles
+ro: a<ă<â i<î s<ş~ș t<ţ~ț
+hr bs sr: c<č<ć d<dž<đ l<lj №<nj s<š z<ž | 0306=4 030C=6
+sl: c<č<ć d<đ s<š<ś z<ž<ź
+sq: c<ç d<dh e<ë g<gj l<ll №<nj r<rr s<sh t<th x<ý=ỳ=ŷ=ÿ=xh=Xh z<zh
+et: s<š<z<ž v=w<õ<ä<ö<ü
+lv: a<ā c<č e<ē g<ģ i<y<ī k<ķ l<ļ №<ņ o<ō r<ŗ s<š u<ū x<ý=ỳ=ŷ=ÿ z<ž
+lt: c<č e=ė i=y s<š x<ý=ỳ=ŷ=ÿ z<ž
+tr: c<ç g<ğ o<ö s<ş u<ü
+az: c<ç e<ə g<ğ h<x k<q o<ö s<ş u<ü
+sv fi: y=ű=ü z<å<ä<ö=ő=ø
+da nb nn: y=ű=ü z<æ=ä<ø=ö=ő<å=aa
+is: a<á d<ð e<é i<í o<ó u<ú y<ý z<þ<æ<ö=ø
+es: №<ñ
+cy: c<ch d<dd f<ff g<ng l<ll p<ph r<rh t<th
+mt: b<ċ f<ġ g<għ h<ħ y<ż
+mk: ђ<ѓ ћ<ќ
+ru bg: і<й
+uk: і<ї<й щ<ь
+vi: a<ă<â c<ch d<đ e<ê g<gi i<î k<kh №<ng<nh o<ô<ơ p<ph q<qu t<th<tr u<ư<û | 0300=3 0309=4 0303=5 0301=6 0323=7 tones
+br: c<ch
+fr: | reverse

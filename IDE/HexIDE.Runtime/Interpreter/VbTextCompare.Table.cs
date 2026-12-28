@@ -1,6 +1,10 @@
 // Generated from vb6.exe's measured Text order: see "Option Compare Text" in docs/vb6-fidelity-oracle/option-compare-text-and-vb6s-text-compare.md (#1567). The
 // rows come from a measurement, not from a rule, so a change belongs in a new measurement; TextCompareTests replays
 // every measured pair against them.
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Text;
+
 namespace HexIDE.Runtime.Interpreter;
 
 internal static partial class VbTextCompare
@@ -274,4 +278,176 @@ internal static partial class VbTextCompare
         ('\u00FE', "th"),                           // latin small letter thorn
         ('\u00DE', "th"),                           // latin capital letter thorn
     ];
+
+    // #9151 extends the measured rows above for comparison only. Searches and HasMeasuredWeights still use
+    // the original rows and expansions. Regions sharing a line share one immutable comparer.
+    private static class Orders
+    {
+        private static readonly Dictionary<string, string> Data = Load();
+        internal static readonly FrozenDictionary<char, int> Marks = Data["marks"].Split(' ')
+            .ToFrozenDictionary(s => Code(s[..4]), s => int.Parse(s[5..], CultureInfo.InvariantCulture));
+        internal static readonly FrozenDictionary<char, string> Parts = Decompositions();
+        internal static readonly Lazy<TextComparer> Common = new(() => new TextComparer(new TextOrder("")));
+        private static readonly FrozenDictionary<string, Lazy<TextComparer>> ByLanguage = Languages();
+
+        internal static TextComparer Current
+        {
+            get
+            {
+                var culture = VbLocale.Current;
+                // Alternate sorts such as es-ES_tradnl keep the common order pending #5105.
+                var name = culture.CompareInfo.Name;
+                return ByLanguage.GetValueOrDefault(name.Contains('_') ? name : culture.TwoLetterISOLanguageName, Common).Value;
+            }
+        }
+
+        private static Dictionary<string, string> Load()
+        {
+            using var stream = typeof(VbTextCompare).Assembly.GetManifestResourceStream(
+                "HexIDE.Runtime.Interpreter.Data.text-order.txt")
+                ?? throw new InvalidOperationException("Missing VB6 text order.");
+            using var reader = new StreamReader(stream);
+            var data = new Dictionary<string, string>();
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                var colon = line.IndexOf(':');
+                data.Add(line[..colon], line[(colon + 1)..].Trim());
+            }
+            return data;
+        }
+
+        private static FrozenDictionary<string, Lazy<TextComparer>> Languages()
+        {
+            var languages = new Dictionary<string, Lazy<TextComparer>>();
+            foreach (var (names, rules) in Data)
+            {
+                if (names is "marks" or "forms" or "common") continue;
+                var comparer = new Lazy<TextComparer>(() => new TextComparer(new TextOrder(rules)));
+                foreach (var name in names.Split(' '))
+                    languages.Add(name, comparer);
+            }
+            return languages.ToFrozenDictionary();
+        }
+
+        // Take apart only the measured ranges, once. Normalising a whole string would also split kana
+        // and would turn Vietnamese gì into the single letter gi followed by a grave.
+        private static FrozenDictionary<char, string> Decompositions()
+        {
+            var parts = new Dictionary<char, string>();
+            foreach (var (first, last) in new[] { (0xc0, 0x24f), (0x370, 0x52f), (0x1e00, 0x1fff) })
+                for (var code = first; code <= last; code++)
+                {
+                    var text = ((char)code).ToString();
+                    var decomposed = text.Normalize(NormalizationForm.FormD);
+                    if (decomposed != text) parts.Add((char)code, decomposed);
+                }
+            return parts.ToFrozenDictionary();
+        }
+
+        internal static char Code(string hex) => (char)int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        internal static string CommonOrder => Data["common"];
+        internal static string Forms => Data["forms"];
+    }
+
+    private sealed class TextOrder
+    {
+        internal readonly Dictionary<char, Weight> Singles = [];
+        internal readonly Dictionary<(char, char), Weight> Marked = [];
+        internal readonly Dictionary<char, int> LatinMarks = [];
+        internal readonly Dictionary<char, Unit[]> Units;
+        internal readonly Weight[] Plain = new Weight[128];
+        internal readonly bool Reverse;
+        internal readonly bool Tones;
+
+        internal TextOrder(string rules)
+        {
+            foreach (var row in ByCharacter.Values)
+                Singles.Add(row.Character, row.Kind switch
+                {
+                    Kind.Ignorable => new Weight(Ignorable),
+                    Kind.WordSort => new Weight(-1 - row.Weight),
+                    _ => new Weight(row.Weight + 1, Accent: row.Accent)
+                });
+
+            var fields = rules.Split('|', StringSplitOptions.TrimEntries);
+            var options = fields.Length > 1 ? fields[1].Split(' ') : [];
+            Reverse = options.Contains("reverse");
+            Tones = options.Contains("tones");
+            foreach (var option in options)
+                if (option.Contains('='))
+                    LatinMarks.Add(Orders.Code(option[..4]), int.Parse(option[5..], CultureInfo.InvariantCulture));
+
+            var units = new Dictionary<string, Weight>();
+            Apply(Orders.CommonOrder, units);
+            foreach (var form in Orders.Forms.Split(' '))
+                Set(form[0], Singles[form[2]] with { Accent = int.Parse(form[4..], CultureInfo.InvariantCulture) });
+            Apply(fields[0], units);
+            foreach (var (c, letters) in LettersOf)
+                if (units.TryGetValue(letters, out var weight))
+                    Singles.TryAdd(c, weight);
+
+            // A double consumes just the first character, leaving the full unit for the next step.
+            // Try dzs before dz. No intervening mark or punctuation can disappear before this match.
+            var spellings = new List<Unit>();
+            foreach (var (text, weight) in units)
+            {
+                spellings.Add(new Unit(text, weight, text.Length));
+                if (options.Contains("doubles"))
+                    spellings.Add(new Unit(text[0] + text, weight, 1));
+            }
+            Units = spellings.GroupBy(u => u.Text[0]).ToDictionary(g => g.Key,
+                g => g.OrderByDescending(u => u.Text.Length).ToArray());
+            for (char c = 'A'; c <= 'z'; c++)
+                if (char.IsAsciiLetter(c) && !Units.ContainsKey(c))
+                    Plain[c] = Singles[c];
+        }
+
+        // Make room between consecutive primaries for the longest insertion on this line. '=' keeps the
+        // primary and follows all accents of the previous form. '~' keeps even the secondary weight.
+        private void Apply(string rules, Dictionary<string, Weight> units)
+        {
+            if (rules.Length == 0) return;
+            var chains = rules.Split(' ').Select(chain => chain.Split('<')).ToArray();
+            var stride = chains.Max(chain => chain.Length);
+            foreach (var (c, weight) in Singles)
+                if (weight.Primary > 0) Singles[c] = weight with { Primary = weight.Primary * stride };
+            foreach (var (key, weight) in Marked)
+                Marked[key] = weight with { Primary = weight.Primary * stride };
+
+            foreach (var chain in chains)
+            {
+                var start = Singles[chain[0][0]].Primary;
+                for (var i = 0; i < chain.Length; i++)
+                {
+                    var forms = chain[i].Split('=');
+                    for (var form = i == 0 ? 1 : 0; form < forms.Length; form++)
+                        foreach (var text in forms[form].Split('~'))
+                            SetForm(text, new Weight(start + i, form), units);
+                }
+            }
+        }
+
+        private void SetForm(string text, Weight weight, Dictionary<string, Weight> units)
+        {
+            if (text.Length > 1)
+            {
+                units[text] = weight;
+                units[char.ToUpperInvariant(text[0]) + text[1..]] = weight;
+                units[text.ToUpperInvariant()] = weight;
+            }
+            else if (Orders.Parts.TryGetValue(text[0], out var parts))
+                Marked[(parts[0], parts[1])] = weight;
+            else
+                Set(text[0], weight);
+        }
+
+        private void Set(char c, Weight weight)
+        {
+            Singles[c] = weight;
+            Singles[char.ToUpperInvariant(c)] = weight;
+        }
+    }
+
+    private readonly record struct Unit(string Text, Weight Weight, int Consumed);
 }

@@ -22,7 +22,7 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
 {
     // A key is equal to another as VB6's text compare finds it (measured, #1479): "strasse" and "straße" are one key, and
     // so are "a" and "a" & Chr(0), while "e" and "é" are two. VbTextCompare compares and hashes them as vb6.exe does.
-    internal static readonly StringComparer KeyComparer = VbTextCompare.Comparer;
+    internal static StringComparer KeyComparer => VbTextCompare.Comparer;
 
     private sealed record Entry(Vb6Value Value, string? Key);
 

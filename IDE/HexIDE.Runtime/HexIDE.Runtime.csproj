@@ -69,6 +69,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <EmbeddedResource Include="Interpreter\Data\text-order.txt" />
+    </ItemGroup>
+
+    <ItemGroup>
         <None Remove="form.ico" />
         <AvaloniaResource Include="form.ico" />
         <None Remove="Localization\Packs\*.json" />

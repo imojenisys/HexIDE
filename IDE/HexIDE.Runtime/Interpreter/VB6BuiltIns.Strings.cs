@@ -69,7 +69,9 @@ public partial class VB6BuiltIns
         return new Vb6Value(text ? VbTextCompare.Compare(first, second) : Math.Sign(string.CompareOrdinal(first, second)));
     }
 
+    // A String needs no formatting. In a text sort only the comparison needs to read the program's locale (#9151).
     private static string? StrCompOperand(Vb6Value v) =>
+        v.Type == Vb6Value.ValueType.String && v.Value is string text ? text :
         v.Value is VBArray ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : v.IsNull ? null : AsStr(v);
 
     /// <summary>
