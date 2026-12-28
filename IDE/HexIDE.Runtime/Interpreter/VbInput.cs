@@ -28,8 +28,8 @@ internal static class VbInput
     /// <list type="bullet">
     /// <item>A quoted field or text is a String, and nothing is Empty.</item>
     /// <item><c>#TRUE#</c>, <c>#FALSE#</c> and <c>#NULL#</c> are themselves, and a date between <c>#</c>s is a Date, read
-    /// month first as a date literal is (<c>#1/2/2003#</c> is 2 January). Any other <c>#</c> form is the String as
-    /// written.</item>
+    /// month first as a date literal is (<c>#1/2/2003#</c> is 2 January). <c>#ERROR 5#</c> is Error 5 (#9140).
+    /// Any other <c>#</c> form is the String as written.</item>
     /// <item>A number is typed by what it needs, as <see cref="ParseNumber"/> says. One with no digits, or too large for
     /// a Double, is the String as written: <c>-abc</c>, <c>.</c>, <c>1E+400</c>.</item>
     /// </list>
@@ -37,8 +37,8 @@ internal static class VbInput
     public static Vb6Value ToVariant(InputField field) => field.Kind switch
     {
         InputFieldKind.Empty => Vb6Value.Variant,
-        InputFieldKind.Hash => HashForm(field.Text),
-        InputFieldKind.Number => ParseNumber(field.Text, out var overflow) is { } n ? n : new Vb6Value(field.Text),
+        InputFieldKind.Hash => HashForm(field.Text, variant: true),
+        InputFieldKind.Number => ParseNumber(field.Text, null, out _, out _) ?? new Vb6Value(field.Text),
         _ => new Vb6Value(field.Text),
     };
 
@@ -49,41 +49,44 @@ internal static class VbInput
     /// <item>A number takes the number at the start of the field, rounded and range-checked as a Let would, so 2.5 is an
     /// Integer 2 and 70000 is 6. A field with no number at its start is 0, without an error: <c>abc</c>, <c>"5"</c>,
     /// <c>#TRUE#</c>, an empty field.</item>
-    /// <item>A Boolean and a Date take the field as a Variant would, then: a String or Empty is False, or the zero date; a
-    /// number is 6; <c>#TRUE#</c> and <c>#FALSE#</c> are a Boolean's, a date a Date's, and either in the other, or
-    /// <c>#NULL#</c> in either, is 13.</item>
+    /// <item>A Boolean and a Date take a number with a type character or a radix prefix, and a plain number is 6.
+    /// <c>#TRUE#</c> and <c>#FALSE#</c> are a Boolean's, a date a Date's, and any other field starting with a
+    /// <c>#</c> is 13 (#9140). Other text or Empty is False or the zero date.</item>
     /// </list>
     /// </summary>
     public static Vb6Value ToTyped(InputField field, VT target, ParserRuleContext context)
     {
         if (target == VT.String)
             return new Vb6Value(field.Text);
-        if (IsNumeric(target))
+        var booleanOrDate = target == VT.Boolean || target == VT.Date;
+        if (IsNumeric(target) || (booleanOrDate && field.Kind == InputFieldKind.Number))
         {
-            if (field.Kind == InputFieldKind.Empty)
-                return VbNumeric.CoerceOnStore(new Vb6Value(0), target, context);
-            var n = ParseNumber(field.Text, out var overflow);
-            if (overflow)
-                throw new VBRunTimeException(context, VBStandardError.Overflow);
+            var n = ParseNumber(field.Text, target, out var plain, out var error);
+            if (plain && booleanOrDate)
+            {
+                if (error is not null)
+                    throw new NotImplementedException($"Input # of {field.Text}, too large for a Double, into a {target} is not implemented (#1521)");
+                if (n is not null)
+                    throw new VBRunTimeException(context, VBStandardError.Overflow);
+            }
+            if (error is { } failure)
+                throw new VBRunTimeException(context, failure);
+            // Keep the Single's actual value for Currency: 16777217! reads as 16777216, not its seven display digits (#9140).
+            if (target == VT.Currency && n is { } number && number.Type == VT.Single)
+                n = VbNumeric.Narrow(number, VT.Double, context);
             return VbNumeric.CoerceOnStore(n ?? new Vb6Value(0), target, context);
         }
-        if (target == VT.Boolean || target == VT.Date)
+        if (booleanOrDate)
         {
-            if (field.Kind == InputFieldKind.Number && ParseNumber(field.Text, out var overflow) is null && overflow)
-                throw new NotImplementedException($"Input # of {field.Text}, too large for a Double, into a {target} is not implemented (#1521)");
-            var value = ToVariant(field);
-            if (value.Type == VT.String || value.Type == VT.EmptyVariant)
+            if (field.Kind != InputFieldKind.Hash)
                 return target == VT.Boolean ? new Vb6Value(false) : new Vb6Value(new VbDate(0));
-            if (value.Type == target)
-                return value;
-            if (IsOneOf(value.Type, VT.Boolean, VT.Date, VT.Null))
-                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
-            throw new VBRunTimeException(context, VBStandardError.Overflow);
+            var value = HashForm(field.Text, variant: false);
+            return value.Type == target ? value : throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
         }
         throw new NotImplementedException($"Input # into a {target} is not implemented (#1521)");
     }
 
-    private static Vb6Value HashForm(string text)
+    private static Vb6Value HashForm(string text, bool variant)
     {
         if (text.Length < 2 || !text.EndsWith('#'))
             return new Vb6Value(text);
@@ -97,25 +100,27 @@ internal static class VbInput
             case "NULL":
                 return Vb6Value.Null;
         }
-        // HexIDE has no Error values, which CVErr makes; and how VB6 reads `#true#` in another case is unmeasured.
-        if (inner.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase)
-            || inner.ToUpperInvariant() is "TRUE" or "FALSE" or "NULL")
-            throw new NotImplementedException($"Input # of {text} into a Variant is not implemented (#1521)");
-        if (DateTime.TryParseExact(inner, MeasuredDateShapes, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var date))
-            return new Vb6Value(VbDate.FromDateTime(VB6BuiltIns.OnZeroDateIfTimeOnly(date)));
-        // Only the shapes above were measured, and `#abc#` reads as written. .NET would take `#1/2#` as this year's 2 January,
-        // and `#5 PM#` and `#Jan 5#` too, which nothing measured says VB6 does.
-        if (DateTime.TryParse(inner, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out _))
-            throw new NotImplementedException($"Input # of {text} into a Variant is not implemented: only #yyyy-mm-dd#, #yyyy-mm-dd hh:mm:ss#, #hh:mm:ss# and #m/d/yyyy# were measured (#1521)");
-        return new Vb6Value(text);
+        if (variant && inner.StartsWith("ERROR ", StringComparison.Ordinal)
+            && int.TryParse(inner.AsSpan(6), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
+        {
+            if (number is < 0 or > ushort.MaxValue)
+                throw new NotImplementedException($"Input # of {text} into a Variant is not implemented (#1521)");
+            return Vb6Value.NewError((ushort)number);
+        }
+        try
+        {
+            return new Vb6Value(VbDate.FromDateTime(DateLiteralReader.Read(inner, DateTime.Today)));
+        }
+        catch (VBInvalidDateLiteralException)
+        {
+            return new Vb6Value(text);
+        }
     }
-
-    // The dates measured between #s: what Write # writes, and a date literal's month-first form.
-    private static readonly string[] MeasuredDateShapes = ["yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "HH:mm:ss", "M/d/yyyy"];
 
     /// <summary>
     /// The number at the start of <paramref name="text"/>, typed as <c>Input #</c> types it for a Variant, or null when it
-    /// starts with none. What follows the number is ignored: <c>12abc</c> is 12, and <c>5%</c> is 5.
+    /// starts with none. A type character immediately after the number sets its type (#9140). A Variant keeps the text
+    /// on error, where a typed variable raises 6 or 13. What follows is ignored: <c>12abc</c> is 12, and <c>5%</c> is 5.
     /// <list type="bullet">
     /// <item>A whole number is an Integer, a Long, a Double up to 15 digits, a Decimal up to its 29, and a Double
     /// beyond.</item>
@@ -124,18 +129,18 @@ internal static class VbInput
     /// would still need more than 28 places.</item>
     /// <item>Zero written with places is a Currency up to 4 of them and a Decimal beyond: <c>0.0000</c>, then
     /// <c>-0.00000</c>.</item>
-    /// <item>An exponent, written with E or D, makes a Double; <paramref name="overflow"/> is set where it is too large
-    /// for one.</item>
+    /// <item>An exponent, written with E or D, makes a Double unless a type character follows.</item>
     /// <item><c>&amp;H</c> and <c>&amp;O</c> read as 32 bits, higher ones dropped, and as 16 bits where the value fits in
     /// them: <c>&amp;HFFFF</c> is an Integer -1, <c>&amp;H10000</c> a Long, and <c>&amp;HFFFFFFFF</c> an Integer -1
     /// again. A sign before the <c>&amp;</c> makes no number.</item>
     /// </list>
     /// </summary>
-    public static Vb6Value? ParseNumber(string text, out bool overflow)
+    private static Vb6Value? ParseNumber(string text, VT? target, out bool plain, out VBStandardError? error)
     {
-        overflow = false;
+        plain = false;
+        error = null;
         if (text.Length > 1 && text[0] == '&')
-            return Radix(text);
+            return Radix(text, target, out error);
         var i = 0;
         var negative = false;
         if (i < text.Length && text[i] is '+' or '-')
@@ -157,6 +162,7 @@ internal static class VbInput
         }
         if (whole.Length == 0 && fraction.Length == 0)
             return null;
+        string? exponent = null;
         if (i < text.Length && text[i] is 'E' or 'e' or 'D' or 'd')
         {
             var j = i + 1;
@@ -167,15 +173,22 @@ internal static class VbInput
                 j++;
             if (j > exponentStart)
             {
-                var mantissa = (whole.Length == 0 ? "0" : whole) + (fraction.Length > 0 ? "." + fraction : "");
-                var d = double.Parse(mantissa + "E" + text[(i + 1)..j], CultureInfo.InvariantCulture);
-                if (double.IsInfinity(d))
-                {
-                    overflow = true;
-                    return null;
-                }
-                return new Vb6Value(negative ? -d : d);
+                exponent = text[(i + 1)..j];
+                i = j;
             }
+        }
+        var suffix = TypeCharacter(text, i, target);
+        plain = suffix == '\0';
+        if (!plain || exponent is not null)
+        {
+            // Check the places before rounding or testing the range. 922337203685477.58071@ is 13, not 6 (#9140).
+            if (suffix is '%' or '&' or '@' && DecimalPlaces(whole, fraction, exponent) > (suffix == '@' ? 4 : 0))
+            {
+                error = VBStandardError.TypeMismatch;
+                return null;
+            }
+            var digits = text[..i].Replace('D', 'E').Replace('d', 'E');
+            return NumberOfType(digits, plain ? '#' : suffix, out error);
         }
         var places = fraction.TrimEnd('0');
         whole = whole.TrimStart('0');
@@ -213,12 +226,59 @@ internal static class VbInput
         throw new NotImplementedException($"Input # of {text} is not implemented: a Decimal cannot hold it (#1521)");
     }
 
-    private static Vb6Value? Radix(string text)
+    // Only a Double reads past the !, even where the Single would overflow or underflow (#9140).
+    private static char TypeCharacter(string text, int i, VT? target) => i == text.Length ? '\0' : text[i] switch
     {
-        var radix = char.ToUpperInvariant(text[1]) switch { 'H' => 16, 'O' => 8, _ => 0 };
-        if (radix == 0)
-            return null;
-        var i = 2;
+        '!' when target == VT.Double => '#',
+        '%' or '&' or '!' or '#' or '@' => text[i],
+        _ => '\0'
+    };
+
+    private static long DecimalPlaces(string whole, string fraction, string? exponent)
+    {
+        // Zero alone keeps its written places: 1.0% is 1 but 0.0% is 13 (#9140).
+        var trimmed = (whole + fraction).AsSpan().TrimEnd('0');
+        var places = trimmed.IsEmpty ? fraction.Length : trimmed.Length - whole.Length;
+        if (exponent is null)
+            return places;
+        if (!int.TryParse(exponent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var power))
+            return exponent.StartsWith('-') ? long.MaxValue : long.MinValue;
+        return (long)places - power;
+    }
+
+    private static Vb6Value? NumberOfType(string digits, char suffix, out VBStandardError? error)
+    {
+        error = null;
+        if (suffix == '#')
+        {
+            var d = double.Parse(digits, CultureInfo.InvariantCulture);
+            if (double.IsFinite(d))
+                return new Vb6Value(d);
+        }
+        else if (suffix == '!')
+        {
+            var f = float.Parse(digits, CultureInfo.InvariantCulture);
+            if (float.IsFinite(f))
+                return new Vb6Value(f);
+        }
+        else if (decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var m))
+        {
+            if (suffix == '%' && m is >= short.MinValue and <= short.MaxValue)
+                return new Vb6Value((int)m);
+            if (suffix == '&' && m is >= int.MinValue and <= int.MaxValue)
+                return new Vb6Value((long)m);
+            if (suffix == '@' && m is >= -922337203685477.5808m and <= 922337203685477.5807m)
+                return Vb6Value.NewCurrency(m);
+        }
+        error = VBStandardError.Overflow;
+        return null;
+    }
+
+    private static Vb6Value? Radix(string text, VT? target, out VBStandardError? error)
+    {
+        error = null;
+        var radix = text[1] is 'H' or 'h' ? 16 : 8;
+        var i = text[1] is 'H' or 'h' or 'O' or 'o' ? 2 : 1;
         ulong value = 0;
         var any = false;
         while (i < text.Length && Uri.IsHexDigit(text[i]) && Convert.ToInt32(text[i].ToString(), 16) < radix)
@@ -229,9 +289,21 @@ internal static class VbInput
         }
         if (!any)
             return null;
-        if (value <= 0xFFFF)
-            return new Vb6Value((int)(short)(ushort)value);
-        var n = (int)(uint)value;
-        return new Vb6Value(n);
+        var suffix = TypeCharacter(text, i, target);
+        if (suffix == '&')
+            return new Vb6Value((long)(int)(uint)value);
+        if (suffix == '%' && value > ushort.MaxValue)
+        {
+            error = VBStandardError.Overflow;
+            return null;
+        }
+        var n = value <= ushort.MaxValue ? (short)(ushort)value : (int)(uint)value;
+        return suffix switch
+        {
+            '!' => new Vb6Value((float)n),
+            '#' => new Vb6Value((double)n),
+            '@' => Vb6Value.NewCurrency(n),
+            _ => new Vb6Value(n)
+        };
     }
 }

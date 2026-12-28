@@ -411,19 +411,326 @@ public class WriteInputTests : BaseVBTestFixture, IDisposable
         AssertDebugLog(["in c: Currency 2,5|String 1,5|Decimal 2,12345", "in d into Double: 2,5"]);
     }
 
-    // Only the date shapes measured between #s are read as dates. .NET's lenient parser would take #1/2# as this year's
-    // 2 January, which nothing measured says VB6 does, so it is refused rather than guessed.
-    [Fact]
-    public async Task An_unmeasured_date_shape_is_refused_by_name()
+    // SP6, native and p-code, hexide-io/HexIDE#9140. A date reads as a literal in either region.
+    public static IEnumerable<TheoryDataRow<string, string, DateTime?>> InputDates()
     {
-        File.WriteAllBytes(PathOf("in.txt"), Encoding.Latin1.GetBytes("#1/2#\r\n"));
-        var run = () => Run($$"""
-            Dim f As Integer, r1
+        (DateTime? Date, string[] Fields)[] rows =
+        [
+            (new(1998, 1, 2), ["#1/2/98#", "#1998-1-2#", "#1-2-1998#", "#1998/01/02#", "#1 2 1998#", "#2-Jan-1998#",
+                "#1998-Jan-02#", "# 1998-01-02 #"]),
+            (new(1998, 1, 5), ["#Jan 5 1998#", "#5 Jan 1998#", "#5 January 1998#"]),
+            (new(1998, 1, 13), ["#13/1/1998#", "#1/13/1998#"]),
+            (new(2029, 1, 2), ["#1/2/29#"]),
+            (new(2049, 1, 2), ["#1/2/49#"]),
+            (new(1950, 1, 2), ["#1/2/50#"]),
+            (new(1999, 1, 1), ["#0099-01-01#"]),
+            (new(DateTime.Today.Year, 1, 2), ["#1/2#"]),
+            (new(DateTime.Today.Year, 1, 5), ["#Jan 5#"]),
+            (new(1998, 1, 1), ["#1998-01#", "#1/1998#"]),
+            (new(1899, 12, 30, 5, 30, 0), ["#5:30#"]),
+            (new(1899, 12, 30, 17, 30, 0), ["#5:30 PM#"]),
+            (new(1899, 12, 30, 17, 0, 0), ["#5 PM#", "#5PM#"]),
+            (new(1899, 12, 30), ["#12 AM#"]),
+            (new(1899, 12, 30, 13, 30, 0), ["#13:30 PM#"]),
+            (new(1899, 12, 30, 1, 5, 0), ["#1.5#"]),
+            (new(1998, 1, 2, 17, 30, 0), ["#1/2/1998 5:30 PM#", "#5:30 PM 1/2/1998#", "#17:30 1/2/1998#"]),
+            (new(1998, 1, 2, 1, 2, 3), ["#1998-01-02 1:2:3#"]),
+            (null, ["#13:14:15.5#", "#24:00:00#", "#1.2.1998#", "#1998-01-02T13:14:15#", "#1998#", "#19980102#",
+                "#1#", "#0#", "#-1#", "#2/30/1998#", "#13/13/1998#", "#Jan#", "#Monday 5 January 1998#", "##", "#", "#1998-01-02"])
+        ];
+        foreach (var (date, fields) in rows)
+        foreach (var field in fields)
+        foreach (var region in new[] { "en-GB", "de-DE" })
+            yield return new(region, field, date);
+    }
+
+    [Theory]
+    [MemberData(nameof(InputDates))]
+    public async Task A_date_between_hashes_reads_as_a_literal_or_stays_text(string region, string field, DateTime? date)
+    {
+        File.WriteAllBytes(PathOf("in.txt"), Encoding.Latin1.GetBytes($"{field},{field}\r\n"));
+        using var locale = VbLocale.Use(CultureInfo.GetCultureInfo(region));
+        await Run($$"""
+            Dim f As Integer, v As Variant, d As Date
             f = FreeFile
             Open "{{PathOf("in.txt")}}" For Input As #f
-            Input #f, r1
+            On Error Resume Next
+            d = #1/1/1999#
+            Input #f, v, d
+            Debug.Print v, d, Err.Number
+            Close #f
             """);
 
-        (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*#1/2#*#1521*");
+        if (date is { } instant)
+        {
+            var expected = new Vb6Value(VbDate.FromDateTime(instant));
+            AssertDebugLog([expected, expected, new Vb6Value(0L)]);
+        }
+        else
+            AssertDebugLog([field, new Vb6Value(VbDate.FromDateTime(new DateTime(1999, 1, 1))), new Vb6Value(13L)]);
+    }
+
+    // These are whole fields in #9140's conversion table. ReadField stops at the first closing hash.
+    [Theory]
+    [InlineData("###")]
+    [InlineData("#1998-01-02#x")]
+    [InlineData("#TRUE#x")]
+    public void Extra_characters_are_part_of_the_text_given_to_the_converter(string field)
+    {
+        VbInput.ToVariant(new InputField(InputFieldKind.Hash, field)).Should().Be(new Vb6Value(field));
+    }
+
+    [Theory]
+    [InlineData("#abc#")]
+    [InlineData("#true#")]
+    [InlineData("#Null#")]
+    [InlineData("#TRUE #")]
+    [InlineData("#error 5#")]
+    [InlineData("#ERROR#")]
+    [InlineData("#ERROR 5.5#")]
+    [InlineData("#ERROR  5#")]
+    [InlineData("#ERROR 5x#")]
+    [InlineData("#ERROR 3000000000#")]
+    public async Task Only_the_exact_hash_words_count(string field)
+    {
+        (await ReadVariants(field + "\r\n", "r1", "D(r1)")).Should().Be($"String {field} err 0");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(13)] // docs/vb6-fidelity-oracle/write--and-input.md
+    [InlineData(65535)]
+    public async Task An_Error_reads_back_as_an_Error(int number)
+    {
+        (await ReadVariants($"#ERROR {number}#\r\n", "r1", "TypeName(r1) & \" \" & CLng(r1)")).Should().Be($"Error {number} err 0");
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("65536")]
+    [InlineData("2147483647")]
+    public async Task An_Error_outside_CVErrs_range_is_still_refused(string number)
+    {
+        var run = () => ReadVariants($"#ERROR {number}#\r\n", "r1", "D(r1)");
+        (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage($"*#ERROR {number}#*#1521*");
+    }
+
+    [Theory]
+    [InlineData("#abc#")]
+    [InlineData("#TRUE")]
+    [InlineData("##")]
+    [InlineData("#ERROR 5#")]
+    public async Task An_unmatched_hash_field_is_13_for_Boolean_and_Date_and_zero_for_a_number(string field)
+    {
+        File.WriteAllBytes(PathOf("in.txt"), Encoding.Latin1.GetBytes($"{field},{field},{field}\r\n"));
+        await Run($$"""
+            Dim f As Integer, b As Boolean, d As Date, n As Long
+            f = FreeFile
+            Open "{{PathOf("in.txt")}}" For Input As #f
+            On Error Resume Next
+            b = True: d = #1/1/1999#: n = 9
+            Input #f, b
+            Debug.Print b, Err.Number
+            Err.Clear
+            Input #f, d
+            Debug.Print d, Err.Number
+            Err.Clear
+            Input #f, n
+            Debug.Print n, Err.Number
+            Close #f
+            """);
+
+        AssertDebugLog([true, new Vb6Value(13L), new Vb6Value(VbDate.FromDateTime(new DateTime(1999, 1, 1))),
+            new Vb6Value(13L), new Vb6Value(0L), new Vb6Value(0L)]);
+    }
+
+    // #9140: the suffix immediately after the number counts, even before other text.
+    [Theory]
+    [InlineData("3#", "Double 3")]
+    [InlineData("1e3#", "Double 1000")]
+    [InlineData("5.#", "Double 5")]
+    [InlineData("5#5", "Double 5")]
+    [InlineData("1.5#x", "Double 1.5")]
+    [InlineData("1#INF", "Double 1")]
+    [InlineData("5$", "Integer 5")]
+    [InlineData("5.5.5#", "Currency 5.5")]
+    [InlineData("1e3.5#", "Double 1000")]
+    [InlineData("3!", "Single 3")]
+    [InlineData("1.5!", "Single 1.5")]
+    [InlineData("1e3!", "Single 1000")]
+    [InlineData("7&", "Long 7")]
+    [InlineData("5.0&", "Long 5")]
+    [InlineData("1e3&", "Long 1000")]
+    [InlineData("-2147483648&", "Long -2147483648")]
+    [InlineData("4%", "Integer 4")]
+    [InlineData("1.0%", "Integer 1")]
+    [InlineData("10e-1%", "Integer 1")]
+    [InlineData("-32768%", "Integer -32768")]
+    [InlineData("1.5@", "Currency 1.5")]
+    [InlineData("1.10000@", "Currency 1.1")]
+    [InlineData("1e3@", "Currency 1000")]
+    [InlineData("16777217!", "Single 1.677722E+07")]
+    [InlineData("1e-46!", "Single 0")]
+    [InlineData("&H1F", "Integer 31")]
+    [InlineData("&H1F&", "Long 31")]
+    [InlineData("&HFFFF&", "Long 65535")]
+    [InlineData("&H8000&", "Long 32768")]
+    [InlineData("&HFFFFFFFF&", "Long -1")]
+    [InlineData("&H1F!", "Single 31")]
+    [InlineData("&H1F#", "Double 31")]
+    [InlineData("&H1F@", "Currency 31")]
+    [InlineData("&H8000%", "Integer -32768")]
+    [InlineData("&HFFFF%", "Integer -1")]
+    [InlineData("&17", "Integer 15")]
+    [InlineData("&7", "Integer 7")]
+    [InlineData("&177777", "Integer -1")]
+    [InlineData("&200000", "Long 65536")]
+    [InlineData("&1F", "Integer 1")]
+    [InlineData("1.5", "Currency 1.5")]
+    [InlineData("99999999999", "Double 99999999999")]
+    [InlineData("0.0000", "Currency 0")]
+    public async Task A_Variant_takes_the_type_of_the_number(string field, string expected)
+    {
+        (await ReadVariants(field + "\r\n", "r1", "D(r1)")).Should().Be(expected + " err 0");
+    }
+
+    public static IEnumerable<TheoryDataRow<string, string, string>> TypedNumbers()
+    {
+        (string Field, string Long, string Single, string Double, string Currency)[] rows =
+        [
+            ("3#", "3", "3", "3", "3"), ("1e3#", "1000", "1000", "1000", "1000"), ("5.#", "5", "5", "5", "5"),
+            ("3!", "3", "3", "3", "3"), ("1e3!", "1000", "1000", "1000", "1000"),
+            ("7&", "7", "7", "7", "7"), ("5.0&", "5", "5", "5", "5"), ("1e3&", "1000", "1000", "1000", "1000"),
+            ("-2147483648&", "-2147483648", "-2.147484E+09", "-2147483648", "-2147483648"),
+            ("4%", "4", "4", "4", "4"), ("1.0%", "1", "1", "1", "1"), ("10e-1%", "1", "1", "1", "1"),
+            ("-32768%", "-32768", "-32768", "-32768", "-32768"), ("1.5@", "2", "1.5", "1.5", "1.5"),
+            ("1.10000@", "1", "1.1", "1.1", "1.1"), ("1e3@", "1000", "1000", "1000", "1000"),
+            ("16777217!", "16777216", "1.677722E+07", "16777217", "16777216"),
+            ("1e-46!", "0", "0", "1E-46", "0"),
+        ];
+        foreach (var row in rows)
+        {
+            yield return new(row.Field, "Long", row.Long);
+            yield return new(row.Field, "Single", row.Single);
+            yield return new(row.Field, "Double", row.Double);
+            yield return new(row.Field, "Currency", row.Currency);
+        }
+        yield return new("1e39!", "Double", "1E+39");
+        yield return new("3.5e38!", "Double", "3.5E+38");
+    }
+
+    [Theory]
+    [MemberData(nameof(TypedNumbers))]
+    public async Task The_type_character_applies_before_the_numeric_store_except_for_Single_into_Double(string field, string type, string expected)
+    {
+        (await ReadTyped(type, "9", field + "\r\n")).Should().Be($"[{expected}] err 0");
+    }
+
+    public static IEnumerable<TheoryDataRow<string, string, int>> BadNumbers()
+    {
+        (int Error, string[] Fields)[] rows =
+        [
+            (13, ["3.7%", "15e-1&", ".5%", "0.0%", "0.0&", "1.23456@", "0.99999@", "922337203685477.58071@"]),
+            (6, ["40000%", "-32769%", "99999999999&", "922337203685477.5808@", "1e400#", "1e39!", "3.5e38!",
+                "&H12345%", "&HFFFFF%"]),
+            (0, ["&8", "&O8", "&H", "&HG"])
+        ];
+        foreach (var (error, fields) in rows)
+        foreach (var field in fields)
+        {
+            foreach (var type in new[] { "Variant", "Long", "Single", "Double", "Currency" })
+            {
+                if (type == "Double" && field is "1e39!" or "3.5e38!")
+                    continue;
+                yield return new(field, type, error);
+            }
+            if (field.StartsWith('&'))
+            {
+                yield return new(field, "Byte", error);
+                yield return new(field, "Integer", error);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(BadNumbers))]
+    public async Task A_bad_number_stays_text_in_a_Variant_or_fails_before_the_store(string field, string type, int error)
+    {
+        if (type == "Variant")
+            (await ReadVariants(field + "\r\n", "r1", "D(r1)")).Should().Be($"String {field} err 0");
+        else
+            (await ReadTyped(type, "9", field + "\r\n")).Should().Be(error == 0 ? "[0] err 0" : $"[9] err {error}");
+    }
+
+    [Theory]
+    [InlineData("3#", 3)]
+    [InlineData("3!", 3)]
+    [InlineData("4%", 4)]
+    [InlineData("7&", 7)]
+    [InlineData("0#", 0)]
+    [InlineData("0%", 0)]
+    [InlineData("1e-50!", 0)]
+    [InlineData("1.5@", 1.5)]
+    [InlineData("&H1F", 31)]
+    [InlineData("&HFFFF", -1)]
+    [InlineData("&HFFFF&", 65535)]
+    public async Task Boolean_and_Date_take_a_suffixed_or_radix_number(string field, double serial)
+    {
+        File.WriteAllBytes(PathOf("in.txt"), Encoding.Latin1.GetBytes($"{field},{field}\r\n"));
+        await Run($$"""
+            Dim f As Integer, b As Boolean, d As Date
+            f = FreeFile
+            Open "{{PathOf("in.txt")}}" For Input As #f
+            Input #f, b, d
+            Debug.Print b, d
+            Close #f
+            """);
+
+        AssertDebugLog([serial != 0, new Vb6Value(new VbDate(serial))]);
+    }
+
+    [Theory]
+    [InlineData("3.7%", 13, 13)]
+    [InlineData("1.23456@", 13, 13)]
+    [InlineData("40000%", 6, 6)]
+    [InlineData("1e39!", 6, 6)]
+    [InlineData("&H12345%", 6, 6)]
+    [InlineData("&HFFFFF%", 6, 6)]
+    [InlineData("1234567890123456#", 0, 6)]
+    [InlineData("922337203685477.5807@", 0, 6)]
+    [InlineData("&H80000000", 0, 6)]
+    [InlineData("3", 6, 6)]
+    [InlineData("1.5", 6, 6)]
+    [InlineData("1e3", 6, 6)]
+    [InlineData("1e3.5#", 6, 6)]
+    [InlineData("5$", 6, 6)]
+    public async Task Boolean_and_Date_check_the_number_then_their_own_range(string field, int booleanError, int dateError)
+    {
+        File.WriteAllBytes(PathOf("in.txt"), Encoding.Latin1.GetBytes($"{field},{field}\r\n"));
+        await Run($$"""
+            Dim f As Integer, b As Boolean, d As Date
+            f = FreeFile
+            Open "{{PathOf("in.txt")}}" For Input As #f
+            On Error Resume Next
+            d = #1/1/1999#
+            Input #f, b
+            Debug.Print b, Err.Number
+            Err.Clear
+            Input #f, d
+            Debug.Print d, Err.Number
+            Close #f
+            """);
+
+        AssertDebugLog([booleanError == 0, new Vb6Value((long)booleanError), new Vb6Value(VbDate.FromDateTime(new DateTime(1999, 1, 1))),
+            new Vb6Value((long)dateError)]);
+    }
+
+    [Theory]
+    [InlineData("Byte", "300%", "[9] err 6")]
+    [InlineData("String", "3#", "[3#] err 0")]
+    public async Task The_target_still_has_its_own_rules(string type, string field, string expected)
+    {
+        (await ReadTyped(type, "9", field + "\r\n")).Should().Be(expected);
     }
 }
