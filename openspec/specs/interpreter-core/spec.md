@@ -3012,6 +3012,12 @@ its Drive SHALL read an empty string, and setting Drive SHALL raise 68. The meas
 - **WHEN** FileName assigns a valid absolute folder and a different wildcard pattern
 - **THEN** PathChange runs before PatternChange, and the list holds filenames matching the new pattern
 
+#### Scenario: Assign a file in the current folder
+
+- **WHEN** code sets FileName to an existing file by name or full path
+- **THEN** PatternChange SHALL run before DblClick, with no Click
+- **AND** a wildcard SHALL raise only PatternChange, and an empty name or the current folder SHALL raise no event ([#9119](https://github.com/hexide-io/HexIDE/issues/9119))
+
 #### Scenario: The lists order their names
 
 - **WHEN** a DirListBox or FileListBox lists names holding symbols, digits and letters
@@ -5347,9 +5353,9 @@ The effect of Cls or Picture assignment on the retained extent of a shrunken Pic
 - **THEN** form Paint and visible PictureBox Paint SHALL be posted, after Resize on restore
 - **WHEN** a form's client area grows by a native resize or code size assignment
 - **THEN** its Paint SHALL be posted after Resize; a pure shrink or position-only Move SHALL raise no Paint
-- **WHEN** a control is hidden, or a PictureBox is shown or grows
+- **WHEN** a control is hidden, or a PictureBox is shown or grows on a shown form
 - **THEN** form Paint, or that PictureBox's Paint respectively, SHALL be posted
-- **AND** a PictureBox size change while shown SHALL raise Resize synchronously
+- **AND** a PictureBox size change SHALL raise Resize synchronously even before Show ([#9117](https://github.com/hexide-io/HexIDE/issues/9117))
 - **AND** AutoRedraw True SHALL suppress that object's Paint on all these paths
 - **AND** drawing, Cls, Caption and BackColor SHALL raise no Paint
 - **AND** these posted Paints SHALL retain window drawing; exposure by another application SHALL neither raise Paint nor discard drawing
@@ -5357,6 +5363,15 @@ The effect of Cls or Picture assignment on the retained extent of a shrunken Pic
 These #991 scenarios use the [drawing oracle's console measurements](../../../docs/vb6-fidelity-oracle/the-drawing-methods-line-pset-circle-cls-and-point.md).
 Retaining drawing for posted Paint, and ignoring other applications' exposure, are the issue's explicit fidelity decisions.
 The conflicting AutoRedraw-toggle Paint sequences and Cls's effect on each layer remain unpinned.
+
+#### Scenario: Code changes a PictureBox or Label during Load or after Show
+- **WHEN** code changes a PictureBox's Width and Height separately
+- **THEN** each change SHALL raise Resize, while a single Move changing both SHALL raise it once
+- **WHEN** code assigns Picture, even the same picture again or Nothing on an empty box
+- **THEN** Change SHALL run after any AutoSize Resize ([#9119](https://github.com/hexide-io/HexIDE/issues/9119))
+- **WHEN** code assigns a Label's Caption, including through its default property
+- **THEN** Change SHALL run before the next statement only if the text differs ([#9118](https://github.com/hexide-io/HexIDE/issues/9118))
+- **AND** loading the saved caption or picture SHALL raise no Change
 
 #### Scenario: Drawing and readback use distinct rounding paths
 - **WHEN** a form draws PSet (7.5, 7.5) in twips

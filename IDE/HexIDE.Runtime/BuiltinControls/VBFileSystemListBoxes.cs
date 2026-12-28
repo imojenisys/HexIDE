@@ -78,6 +78,8 @@ internal abstract class VBFileSystemListBox(VbFiles files) : VBListBox
     internal string DirectoryPath => path ?? throw new NotImplementedException(
         "The filesystem list has no current folder until the project is saved or the program sets an absolute folder (#164).");
 
+    protected bool IsCurrentDirectory(string value) => string.Equals(path, value, StringComparison.Ordinal);
+
     protected void StartInCurrentFolder()
     {
         if (Files.CurrentDirectory.Length != 0)
@@ -95,7 +97,7 @@ internal abstract class VBFileSystemListBox(VbFiles files) : VBListBox
             resolved = Files.FullPath(value, path);
         }
         resolved = Path.TrimEndingDirectorySeparator(resolved);
-        if (string.Equals(path, resolved, StringComparison.Ordinal))
+        if (IsCurrentDirectory(resolved))
             return;
         if (!Directory.Exists(resolved))
             throw new VBRunTimeException(VBStandardError.PathNotFound);
@@ -237,7 +239,7 @@ internal sealed class VBFileListBox : VBFileSystemListBox
     protected override void ReadDirectory(string directory, bool mayBeGone = false) =>
         ReplaceNames(ReadNames(directory, Pattern, Hidden, SystemFiles, mayBeGone));
 
-    internal void SetPattern(string value, string? selectName = null)
+    internal void SetPattern(string value, string? selectName = null, bool notify = true)
     {
         var changed = !string.Equals(value, Pattern, StringComparison.Ordinal);
         if (changed)
@@ -253,19 +255,26 @@ internal sealed class VBFileListBox : VBFileSystemListBox
             var names = (string[])ItemsSource!;
             SelectFromCode(Array.FindIndex(names, name => name.Equals(selectName, StringComparison.OrdinalIgnoreCase)));
         }
-        if (changed)
+        if (changed && notify)
+        {
+            var matched = selectName is not null && SelectedIndex >= 0;
             this.ExecuteSub(FileListBoxComponentClass.PatternChangeEvent);
+            if (matched)
+                this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+        }
     }
 
     internal void SetFileName(string value)
     {
+        // #9119 changes only the events for these assignments. Keep the existing path and pattern handling.
+        var notify = value.Length != 0 && !IsCurrentDirectory(value);
         var colon = OperatingSystem.IsWindows() && value.Length > 1 && value[1] == ':' ? 1 : -1;
         var separator = value.LastIndexOfAny(['\\', '/']);
         var split = Math.Max(colon, separator);
         if (split >= 0)
-            SetDirectory(value[..(split + 1)]);
+            SetDirectory(value[..(split + 1)], notify);
         var name = value[(split + 1)..];
-        SetPattern(name, name.IndexOfAny(['*', '?', ';']) < 0 ? name : null);
+        SetPattern(name, name.IndexOfAny(['*', '?', ';']) < 0 ? name : null, notify);
     }
 
     internal void RequireFileName(string name)

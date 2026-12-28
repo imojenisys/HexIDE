@@ -281,6 +281,8 @@ public static class AvaloniaMethodsInteroperability
         var thickness = c is VBPictureBox picture
             ? FormPictureBoxLayout.Of(picture)?.MoveThicknessProperty(picture, includesTop: args.Count >= 2)
             : null;
+        using var resize = c is VBPictureBox moving && args.Count == 4 && thickness is null && layout is null
+            ? moving.ResizeOnce() : null;
         for (var i = 0; i < args.Count; i++)
         {
             var property = MoveOrder[i];
