@@ -471,7 +471,8 @@ public class FormSerializer
             }
 
             // An in-box control's own properties go in the run after its extender's (#1082).
-            if (inBox is not null && inBox.OwnProperties.Contains(prop))
+            if (inBox is not null && inBox.OwnProperties.Contains(prop)
+                || inBox is SSTabComponentClass && prop == VBProperties.EnabledProperty)
                 continue;
 
             // Invisible controls (e.g. Timer) have no Width/Height/Visible in VB6 — emitting them makes
@@ -689,7 +690,7 @@ public class FormSerializer
 
     private static readonly string[] SSTabOwnOrder =
         ["TabOrientation", "Style", "MousePointer", "Tabs", "Tab", "TabsPerRow", "TabHeight", "TabMaxWidth",
-         "WordWrap", "ShowFocusRect", "BackColor", "ForeColor", "OLEDropMode", "Font"];
+         "WordWrap", "ShowFocusRect", "Enabled", "BackColor", "ForeColor", "OLEDropMode", "MouseIcon", "Font"];
 
     private static bool IsSSTabOwnLine(string name) =>
         SSTabOwnOrder.Contains(name, StringComparer.OrdinalIgnoreCase)
@@ -705,10 +706,20 @@ public class FormSerializer
             vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList(), reindent: true);
         foreach (var name in SSTabOwnOrder)
         {
+            // Enabled is editable. Move the same explicit value the extender used to write (#9168).
+            if (name == "Enabled" && instance.TryGetBoxedProperty(VBProperties.EnabledProperty, out var enabled))
+            {
+                if (enabled is not null)
+                    vb.WriteProperty(name, typeof(bool), enabled, LoadedComment(instance, name, enabled));
+                continue;
+            }
             var found = false;
             foreach (var raw in instance.UnknownRawProperties.Where(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
-                Write(raw);
+                if (name is "Enabled" or "MouseIcon")
+                    WriteCarriedProperty(vb, raw, citations);
+                else
+                    Write(raw);
                 found = true;
             }
             if (!found && name == "TabHeight")
@@ -786,6 +797,12 @@ public class FormSerializer
                 { Name: not null } raw ? raw : null;
         void WriteCarried(ComponentInstance.UnknownRawProperty raw) =>
             vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
+        void WriteAllCarried(string name)
+        {
+            foreach (var raw in instance.UnknownRawProperties.Where(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                WriteCarried(raw);
+        }
+
         static int? ValueOf(ComponentInstance.UnknownRawProperty? raw)
         {
             if (raw is not { Lines.Count: 1 } line)
@@ -814,14 +831,12 @@ public class FormSerializer
             if (!unchangedSize && Carried("_Version") is null)
                 vb.WriteProperty("_Version", typeof(int), inBox.LibraryOf(instance).PersistedVersion);
             foreach (var raw in instance.UnknownRawProperties)
-            {
-                if (raw.Name.Equals("Text", StringComparison.OrdinalIgnoreCase) || !IsOwnRunLine(inBox, raw.Name))
-                    continue;
-                if (!unchangedSize && (raw.Name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
-                    || raw.Name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                WriteCarried(raw);
-            }
+                if (raw.Name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
+                    || unchangedSize && (raw.Name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
+                        || raw.Name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)))
+                    WriteCarried(raw);
+            foreach (var name in SliderComponentClass.FileProperties)
+                WriteAllCarried(name);
             return;
         }
 
@@ -871,8 +886,17 @@ public class FormSerializer
             return;
         }
         foreach (var name in inBox.CarriedPropertyOrder)
-            if (Carried(name) is { } raw && inBox.WriteCarriedProperty(raw))
+        {
+            // The extender carried every occurrence, including each picture record (#9168).
+            if (inBox is FlexGridComponentClass && name is "Enabled" or "MouseIcon")
+                WriteAllCarried(name);
+            else if (Carried(name) is { } raw && inBox.WriteCarriedProperty(raw))
                 WriteCarried(raw);
+        }
+
+        // Only the 6.0 ProgressBar has the Orientation and Scrolling lines in #9168. Keep 5.0's previous placement.
+        var carriedOwn = inBox is ProgressBarComponentClass && inBox.LibraryOf(instance) == ControlLibraries.ComctlLib
+            ? [("MouseIcon", VBProperties.MousePointerProperty)] : inBox.CarriedOwnProperties;
 
         void WriteOwnProperty(PropertyClass property)
         {
@@ -884,7 +908,7 @@ public class FormSerializer
             else if (instance.GetBoxedPropertyOrDefault(property) is { } value
                 && (inBox.IsAlwaysWritten(property) || !Equals(value, property.BoxedDefaultValue(inBox))))
                 vb.WriteProperty(property.Name, property.PropertyType, value, LoadedComment(instance, property.Name, value));
-            foreach (var (name, after) in inBox.CarriedOwnProperties)
+            foreach (var (name, after) in carriedOwn)
                 if (ReferenceEquals(after, property) && Carried(name) is { } carried)
                     WriteCarried(carried);
         }

@@ -66,7 +66,7 @@ until their designer edits can be saved faithfully. A form whose Slider lines ar
 
 - **WHEN** a form contains a Slider whose own properties have not been edited
 - **THEN** the form can be saved with either LF or CRLF input line endings
-- **AND** saving retains its Slider own property file values, spelling and order
+- **AND** saving retains its Slider own property file values and spelling in VB6's order
 - **AND** a code edit is saved without changing the carried Slider lines
 - **AND** those own properties remain view-only
 
@@ -114,8 +114,14 @@ ignore Text and ignore selection when SelectRange is False. File Orientation SHA
 ### Requirement: Measured file writing
 
 The writer SHALL round-trip the saved Slider corpus byte for byte, omit Text and preserve whether SelStart was explicitly read.
-It SHALL carry own property lines without replacing them with the runtime interpretation. Missing extents SHALL remain absent
+It SHALL carry own property lines in the [measured order](https://github.com/hexide-io/HexIDE/issues/9168)
+without replacing them with the runtime interpretation. Missing extents SHALL remain absent
 while the size is unchanged; resizing SHALL write extents for the new size.
+
+#### Scenario: Slider settings read out of order
+
+- **WHEN** a file records `Min`, `Value`, `TickStyle` and `Orientation` in that order
+- **THEN** the save writes `Orientation`, `Min`, `TickStyle` and `Value` with their original values
 
 #### Scenario: Explicit SelStart
 

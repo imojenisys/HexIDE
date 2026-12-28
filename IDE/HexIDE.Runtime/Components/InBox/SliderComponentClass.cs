@@ -33,9 +33,10 @@ public sealed class SliderComponentClass : InBoxComponentClass
     private static IEnumerable<InBoxMember> OwnMembers(params string[] names) =>
         names.Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, n is not ("Text" or "GetNumTicks"), true));
 
+    // VB6 SP6's save order (#9168). MouseIcon is carried but isn't a numeric runtime setting.
     internal static readonly string[] FileProperties =
-        ["BorderStyle", "MousePointer", "Enabled", "OLEDropMode", "LargeChange", "SmallChange", "Min", "Max",
-         "SelectRange", "SelStart", "SelLength", "TickStyle", "TickFrequency", "Orientation", "Value", "TextPosition"];
+        ["BorderStyle", "MousePointer", "Enabled", "MouseIcon", "OLEDropMode", "Orientation", "LargeChange", "SmallChange",
+         "Min", "Max", "SelectRange", "SelStart", "SelLength", "TickStyle", "TickFrequency", "Value", "TextPosition"];
 
     private static long FileDefault(string name) => name switch
     {
@@ -46,7 +47,7 @@ public sealed class SliderComponentClass : InBoxComponentClass
     {
         if (LibraryOf(instance) != ControlLibraries.MSComctlLib)
             throw new NotImplementedException("ComctlLib Slider behaviour is not implemented (#1091): unmeasured.");
-        var values = FileProperties.ToDictionary(n => n, FileDefault, StringComparer.OrdinalIgnoreCase);
+        var values = FileProperties.Where(n => n != "MouseIcon").ToDictionary(n => n, FileDefault, StringComparer.OrdinalIgnoreCase);
         foreach (var raw in instance.UnknownRawProperties)
         {
             if (raw.Name.Equals("Text", StringComparison.OrdinalIgnoreCase) || raw.Name is "_ExtentX" or "_ExtentY" or "_Version")
