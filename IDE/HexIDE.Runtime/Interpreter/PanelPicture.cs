@@ -493,6 +493,8 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     internal Avalonia.PixelSize? PixelSize => bitmap.Value?.PixelSize ?? DeclaredSize;
 
+    internal static PanelPicture Empty() => new([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true };
+
     /// <param name="png">Whether PNG is read too, which RDCore's <c>LoadPicture</c> does (#4967); see <see cref="FromFile"/>.</param>
     internal static Vb6Value Load(IReadOnlyList<Vb6Value> args, VbFiles files, bool png = false)
     {
@@ -501,7 +503,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         // follows it (measured, #7942).
         var path = args.Count == 0 || args[0].IsMissing || args[0].Type == Vb6Value.ValueType.EmptyVariant ? "" : args[0].Value as string;
         if (path is "" or "\0")
-            return new Vb6Value(new PanelPicture([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true });
+            return new Vb6Value(Empty());
         if (args.Count == 1 && path is null && (args[0].IsNull || args[0].Type == Vb6Value.ValueType.Object && args[0].Value is null))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (args.Count != 1 || path is null)

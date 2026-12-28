@@ -536,7 +536,7 @@ public class LoadPictureFileTests : WindowTestFixture
 
     internal static byte[] Cursor(string description) => Icon(description, cursor: true);
 
-    private static byte[] Icon(string description, bool cursor = false)
+    internal static byte[] Icon(string description, bool cursor = false)
     {
         var entries = description.Split(',').Select((entry, index) =>
         {
@@ -804,7 +804,7 @@ public class LoadPictureFileTests : WindowTestFixture
         values.Select(v => v.Value).Should().Equal(330F, 330F);
     }
 
-    private static byte[] SizedBitmap(int width, int height)
+    internal static byte[] SizedBitmap(int width, int height)
     {
         var stride = (width * 3 + 3) / 4 * 4;
         using var stream = new MemoryStream();

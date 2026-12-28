@@ -110,6 +110,8 @@ internal sealed class VBUserControl : Decorator, IModuleExecutionRoot
         }
     }
 
+    internal UserControlPropertyBag SavedPropertyBag() => new(SavedProperties, definition.Owner.TextEncoding);
+
     internal async Task<UserControlPropertyBag> WritePropertiesForLoad()
     {
         var bag = new UserControlPropertyBag();

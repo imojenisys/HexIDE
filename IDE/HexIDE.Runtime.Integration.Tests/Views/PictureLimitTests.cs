@@ -283,7 +283,7 @@ public class PictureLimitTests
     internal static byte[] Record(byte[] image) =>
         [.. Le32(image.Length + 8), .. Le32(0x746c), .. Le32(image.Length), .. image];
 
-    private static byte[] ImageListRecord(byte[] image) =>
+    internal static byte[] ImageListRecord(byte[] image) =>
         [.. Le32(image.Length + 24), .. new Guid("0BE35204-8F91-11CE-9DE3-00AA004BB851").ToByteArray(),
             .. Le32(0x746c), .. Le32(image.Length), .. image];
 
@@ -302,7 +302,7 @@ public class PictureLimitTests
         return image.Encode(format, 50).ToArray();
     }
 
-    private static byte[] Png(int width, int height)
+    internal static byte[] Png(int width, int height)
     {
         var png = Encoded(SKEncodedImageFormat.Png);
         Be32((uint)width).CopyTo(png, 16);

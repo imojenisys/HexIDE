@@ -31,11 +31,10 @@ public class VbErr(Func<string>? projectName = null) : ICSharpProxy, ICSharpProp
     /// </summary>
     public string Description
     {
-        get => unmeasuredDescription
-            ? throw new NotImplementedException("This ListView error description is unmeasured (#1085)") : description;
+        get => unmeasuredDescription is { } refusal ? throw new NotImplementedException(refusal) : description;
         set
         {
-            unmeasuredDescription = false;
+            unmeasuredDescription = null;
             description = value;
             descriptionSet = true;
         }
@@ -47,12 +46,12 @@ public class VbErr(Func<string>? projectName = null) : ICSharpProxy, ICSharpProp
 
     private string description = "";
     private bool descriptionSet;
-    private bool unmeasuredDescription;
+    private string? unmeasuredDescription;
 
     public void Clear()
     {
         Number = 0;
-        unmeasuredDescription = false;
+        unmeasuredDescription = null;
         description = "";
         descriptionSet = false;
         Source = "";
@@ -68,7 +67,12 @@ public class VbErr(Func<string>? projectName = null) : ICSharpProxy, ICSharpProp
         HelpFile = ex.VbHelpFile ?? "";
         HelpContext = ex.VbHelpContext ?? DefaultHelpContext(Number);
         Description = ex.Error.Description ?? "";
-        unmeasuredDescription = ex is ListViewItems.ListViewError { HasDescription: false };
+        unmeasuredDescription = ex switch
+        {
+            ListViewItems.ListViewError { HasDescription: false } => "This ListView error description is unmeasured (#1085)",
+            UserControlPropertyBag.ZeroFontSize => "The saved UserControl font error description is unmeasured (#9147)",
+            _ => null,
+        };
     }
 
     // Err.Raise Number, [Source], [Description], [HelpFile], [HelpContext] — sets the fields then throws. With no

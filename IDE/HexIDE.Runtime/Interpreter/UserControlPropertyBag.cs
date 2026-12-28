@@ -2,21 +2,25 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
+using HexIDE.IDE;
+using HexIDE.Imaging;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Serialization;
 using VT = HexIDE.Runtime.Interpreter.Vb6Value.ValueType;
 
 namespace HexIDE.Runtime.Interpreter;
 
 // F5 reads the placed instance's saved text, not a standalone bag's binary stream (#4741, 2026-11-23).
-internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.UnknownRawProperty> properties)
+internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.UnknownRawProperty> properties,
+    Vb6TextEncoding? encoding)
     : ICSharpAsyncProxy, ICSharpPropertyBag
 {
     private readonly Dictionary<string, Vb6Value>? writtenProperties;
     private bool writing;
 
-    internal UserControlPropertyBag() : this([])
+    internal UserControlPropertyBag() : this([], null)
     {
         writtenProperties = new(StringComparer.OrdinalIgnoreCase);
         writing = true;
@@ -105,53 +109,92 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
         throw new VBCompileErrorException("Method or data member not found");
     }
 
-    private static Vb6Value? Read(ComponentInstance.UnknownRawProperty property)
+    private Vb6Value? Read(ComponentInstance.UnknownRawProperty property)
     {
         if (property.Lines.Count == 0) return null;
         if (property.Lines[0].TrimStart().StartsWith("BeginProperty", StringComparison.OrdinalIgnoreCase))
             return ReadFont(property);
         var line = property.Lines[0];
         var equals = line.IndexOf('=');
-        return equals < 0 ? null : Scalar(property.EditedValue ?? line[(equals + 1)..]);
+        if (equals < 0) return null;
+        var text = property.EditedValue ?? line[(equals + 1)..];
+        if (property.Records is null || FormDeserializer.WholeCompanionCitation(text.Trim()) is not { } citation)
+            return Scalar(text);
+        if (!property.Records.TryGetValue(citation.Offset, out var record)) throw Unmeasured();
+        // #9147: the $ distinguishes a four-byte-length String from a persisted object, whatever the name.
+        if (citation.Start == 1)
+            return new Vb6Value(TextBoxTextPersistence.Decode(record, dollarPrefixed: true, encoding, out _,
+                stopAtNull: true) ?? throw Unmeasured());
+        return new Vb6Value(ReadPicture(record));
     }
+
+    private static PanelPicture ReadPicture(byte[] record)
+    {
+        if (!PanelPicture.IsPictureRecord(record)) throw Unmeasured();
+        var file = record.AsSpan(PanelPicture.PersistenceHeaderLength);
+        if (file.IsEmpty) return PanelPicture.Empty();
+        // Neither JPEG nor PNG was measured in a saved UserControl bag (#9147).
+        if (file is [0xff, 0xd8, 0xff, ..] or [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, ..])
+            throw Unmeasured();
+        // Select before decoding: the decoder may otherwise take a larger image (#9147).
+        if (file is [0, 0, 1, 0, ..])
+        {
+            var icon = PanelPicture.SelectedIcon(file.ToArray()) ?? throw Unmeasured();
+            return PanelPicture.FromFile(icon, limit: PictureLimits.Run);
+        }
+        try
+        {
+            return PanelPicture.FromRecord(record, PictureLimits.Run);
+        }
+        catch (VBRunTimeException error) when (error.Error.ErrNo == VBStandardError.InvalidPicture.ErrNo)
+        {
+            throw new VBRunTimeException(VBStandardError.UnexpectedError);
+        }
+    }
+
+    internal sealed class ZeroFontSize() : VBRunTimeException(new VBStandardError(-2147467259, ""));
 
     private static Vb6Value ReadFont(ComponentInstance.UnknownRawProperty property)
     {
-        if (!property.Name.Equals("Font", StringComparison.OrdinalIgnoreCase) || property.Lines.Count != 9
-            || !property.Lines[0].Trim().Equals("BeginProperty Font {0BE35203-8F91-11CE-9DE3-00AA004BB851}", StringComparison.OrdinalIgnoreCase)
+        if (property.Lines[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not [_, _, var clsid]
+            || !clsid.Equals("{0BE35203-8F91-11CE-9DE3-00AA004BB851}", StringComparison.OrdinalIgnoreCase)
             || !property.Lines[^1].Trim().Equals("EndProperty", StringComparison.OrdinalIgnoreCase))
             throw Unmeasured();
         var fields = new Dictionary<string, Vb6Value>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in property.Lines.Skip(1).Take(7))
+        foreach (var line in property.Lines.Skip(1).SkipLast(1))
         {
             var equals = line.IndexOf('=');
-            if (equals < 0 || Scalar(line[(equals + 1)..]) is not { } value
-                || !fields.TryAdd(line[..equals].Trim(), value)) throw Unmeasured();
+            if (equals < 0) throw Unmeasured();
+            var key = line[..equals].Trim();
+            if (key.ToLowerInvariant() is not ("name" or "size" or "charset" or "weight"
+                or "underline" or "italic" or "strikethrough"))
+                continue;
+            if (Scalar(line[(equals + 1)..]) is not { } value || !fields.TryAdd(key, value)) throw Unmeasured();
         }
-        if (fields.Count != 7 || !fields.TryGetValue("Name", out var name) || name.Type != Vb6Value.ValueType.String
-            || !fields.ContainsKey("Size") || !fields.ContainsKey("Charset") || !fields.ContainsKey("Weight")
-            || !fields.ContainsKey("Underline") || !fields.ContainsKey("Italic") || !fields.ContainsKey("Strikethrough"))
+        if (!fields.TryGetValue("Name", out var name) || name.Type != VT.String || name.Value is not string { Length: > 0 } face)
             throw Unmeasured();
         try
         {
-            var size = Number("Size");
+            // #9147 measured Name alone, Name and Size, and the error number for Size = 0.
+            var size = Number("Size", 8.25m);
+            if (size == 0) throw new ZeroFontSize();
             var scaledSize = size * 10000;
-            var weight = Number("Weight");
+            var weight = Number("Weight", VBFont.NormalWeight);
             var charset = Number("Charset");
             if (scaledSize is < int.MinValue or > int.MaxValue || decimal.Truncate(scaledSize) != scaledSize
                 || decimal.Truncate(weight) != weight || decimal.Truncate(charset) != charset)
                 throw Unmeasured();
             // The saved block gives the font's attributes directly, as for an intrinsic control's Font (#5533).
-            var font = new VBFont((string)name.Value!, (double)size, italic: Number("Italic") != 0,
+            var font = new VBFont(face, (double)size, italic: Number("Italic") != 0,
                 charset: checked((ushort)charset), underline: Number("Underline") != 0,
                 strikethrough: Number("Strikethrough") != 0, weight: checked((ushort)weight));
             return new Vb6Value(ControlFont.FromSavedBlock(font));
         }
         catch (Exception e) when (e is OverflowException or InvalidCastException) { throw Unmeasured(); }
 
-        decimal Number(string key)
+        decimal Number(string key, decimal fallback = 0)
         {
-            var value = fields[key];
+            if (!fields.TryGetValue(key, out var value)) return fallback;
             if (value.Type != Vb6Value.ValueType.Integer && value.Type != Vb6Value.ValueType.Long
                 && value.Type != Vb6Value.ValueType.Currency && value.Type != Vb6Value.ValueType.Decimal
                 && value.Type != Vb6Value.ValueType.Double && value.Type != Vb6Value.ValueType.Single) throw Unmeasured();

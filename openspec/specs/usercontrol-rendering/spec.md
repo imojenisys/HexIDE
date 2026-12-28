@@ -230,6 +230,21 @@ per control. InvisibleAtRuntime instances SHALL raise only Initialize, ReadPrope
 - **THEN** Initialize and ReadProperties run before Form_Load and Terminate runs on unload
 - **AND** Resize, Show and Hide do not run
 
+### Requirement: A placed UserControl reads its saved pictures, text and fonts
+
+During `ReadProperties`, the interpreter SHALL use the records cited by the placement in its form
+or containing UserControl. A `$` citation SHALL read a String in the program's code page up to the
+first NUL. Each read of a saved bitmap, GIF, icon, empty Picture or named font block SHALL return
+a fresh object, with or without a default ([VB6 SP6 measurements, #9147](https://github.com/hexide-io/HexIDE/issues/9147)).
+
+#### Scenario: The control reads an icon with several images
+- **WHEN** the saved icon contains images of 16, 32 and 48 pixels square
+- **THEN** the Picture has Type 3 and Width and Height 847
+
+#### Scenario: The control changes the font it read
+- **WHEN** the control sets the Size of a font read from `HeaderFont` to 20
+- **THEN** a second read of `HeaderFont` still gives the saved Size of 14.25
+
 ### Requirement: Placed UserControls SHALL deliver their own events to the form
 
 A placed project UserControl SHALL deliver its own events synchronously to its form's

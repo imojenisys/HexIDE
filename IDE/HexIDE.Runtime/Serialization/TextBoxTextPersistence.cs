@@ -16,7 +16,8 @@ internal static class TextBoxTextPersistence
     internal static string? Decode(ReadOnlySpan<byte> record, bool dollarPrefixed) =>
         Decode(record, dollarPrefixed, null, out _);
 
-    internal static string? Decode(ReadOnlySpan<byte> record, bool dollarPrefixed, Vb6TextEncoding? encoding, out string? refusal)
+    internal static string? Decode(ReadOnlySpan<byte> record, bool dollarPrefixed, Vb6TextEncoding? encoding, out string? refusal,
+        bool stopAtNull = false)
     {
         const string malformed = "the record is malformed (#6731)";
         if (record.IsEmpty)
@@ -44,6 +45,9 @@ internal static class TextBoxTextPersistence
             : null;
         if (refusal is not null)
             return null;
+        // A UserControl's ReadProperty stops at the first NUL inside the counted bytes (#9147).
+        if (stopAtNull && payload.IndexOf((byte)0) is >= 0 and var end)
+            payload = payload[..end];
         if (Ascii.IsValid(payload))
             return Encoding.ASCII.GetString(payload);
 
