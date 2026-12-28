@@ -343,6 +343,7 @@ public class ToolTipTextTests
     [InlineData("MSComctlLib.Slider")]
     [InlineData("MSComctlLib.ListView")]
     [InlineData("MSComctlLib.TreeView")]
+    [InlineData("MSComctlLib.TabStrip")] // #9167
     [InlineData("MSComctlLib.Toolbar")]
     [InlineData("P.Dial")]
     public async Task A_saved_tip_reads_back_and_opens_on_hover(string type)

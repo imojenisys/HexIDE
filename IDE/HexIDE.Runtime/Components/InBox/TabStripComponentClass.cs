@@ -6,7 +6,10 @@ namespace HexIDE.Runtime.Components.InBox;
 
 public sealed class TabStripComponentClass : InBoxComponentClass
 {
-    private TabStripComponentClass() : base([VBProperties.TabIndexProperty, VBProperties.TabStopProperty], [],
+    private TabStripComponentClass() : base(
+        [VBProperties.TabIndexProperty, VBProperties.TabStopProperty, VBProperties.ToolTipTextProperty,
+         VBProperties.CausesValidationProperty, VBProperties.HelpContextIDProperty, VBProperties.WhatsThisHelpIdProperty,
+         VBProperties.DragIconProperty], [VBProperties.EnabledProperty],
         [ClickEvent, BeforeClickEvent, MouseDownEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass BeforeClickEvent = new("BeforeClick", new EventClassArgument("Cancel", "Integer"));
@@ -74,7 +77,7 @@ public sealed class TabStripComponentClass : InBoxComponentClass
     {
         // Saved fields outside the measured property bag must not be silently ignored.
         foreach (var property in instance.UnknownRawProperties)
-            if (!designer && property.Name is not ("_ExtentX" or "_ExtentY" or "_Version") && !TabStripPersistence.OwnLine(property.Name))
+            if (!designer && property.Name is not ("_ExtentX" or "_ExtentY" or "_Version" or "DragMode") && !TabStripPersistence.OwnLine(property.Name))
                 throw new NotImplementedException($"Loading TabStrip {property.Name} is not implemented (#1089)");
         var strip = new VBTabStrip { DesignerPreview = designer };
         if (instance.GetPropertyOrDefault(TabStripPersistence.SavedProperty) is { } saved)
@@ -83,7 +86,7 @@ public sealed class TabStripComponentClass : InBoxComponentClass
                 if (!designer && saved.Properties.ContainsKey(name))
                     throw new NotImplementedException($"Loading TabStrip {name} is not implemented (#1089)");
             if (!designer || TabStripPersistence.CanWrite(saved))
-                TabStripPersistence.Load(strip, saved, designer);
+                TabStripPersistence.Load(strip, instance, saved, designer);
         }
         return strip;
     }

@@ -175,6 +175,7 @@ public static class AvaloniaInteroperability
         RegisterCausesValidation<VBComboBox>();
         RegisterCausesValidation<VBScrollBar>();
         RegisterCausesValidation<VBPictureBox>();
+        RegisterCausesValidation<VBTabStrip>();
         // ToolTipText, on the twenty controls registered here (#1403, #8034), and on no other: an intrinsic scroll bar, Shape, Line,
         // Timer, menu or form has none (measured, #1403). The tip shown is the value, and "" where none was given.
         RegisterToolTipText<VBCommandButton>();
@@ -210,6 +211,7 @@ public static class AvaloniaInteroperability
         RegisterTabOrder<VBLabel>(tabStop: false);
         RegisterTabOrder<VBProgressBar>(tabStop: false);
         RegisterTabOrder<VBSlider>(tabStop: true);
+        RegisterTabStop<VBTabStrip>();
         RegisterTabOrder<VBUpDown>(tabStop: true);
         RegisterTabOrder<VBAnimation>(tabStop: true);
         RegisterTabOrder<VBDTPicker>(tabStop: true);
@@ -319,8 +321,11 @@ public static class AvaloniaInteroperability
     {
         Register<TControl, int>(VBProperties.TabIndexProperty, c => TabOrder.Get(c), (c, place) => TabOrder.Set(c, place));
         if (tabStop)
-            Register<TControl, bool>(VBProperties.TabStopProperty, c => TabOrder.GetTabStop(c), (c, stop) => TabOrder.SetTabStop(c, stop));
+            RegisterTabStop<TControl>();
     }
+
+    private static void RegisterTabStop<TControl>() where TControl : Control =>
+        Register<TControl, bool>(VBProperties.TabStopProperty, TabOrder.GetTabStop, TabOrder.SetTabStop);
 
     // Kept on every control, and a property of those VB6 gives it to.
     private static void RegisterCausesValidation<TControl>() where TControl : Control =>

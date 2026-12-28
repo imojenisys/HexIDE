@@ -41,6 +41,55 @@ public class MaskedEdBoxSerializationTests
         Save(form).Should().Be(source.ReplaceLineEndings("\n"));
     }
 
+    // VB6 SP6 puts MouseIcon after the first OLEDropMode and before Format (#9167).
+    [Fact]
+    public void MouseIcon_keeps_its_picture_and_its_place_on_Save_As()
+    {
+        const string icon = "      MouseIcon       =   \"Form1.frx\":0000\n";
+        var fixture = Corpus("saved").ReplaceLineEndings("\n");
+        // #9167 didn't measure the relative order of a Font and a MouseIcon.
+        fixture = fixture[..fixture.IndexOf("      BeginProperty Font", StringComparison.Ordinal)]
+            + fixture[fixture.IndexOf("      Format", StringComparison.Ordinal)..];
+        var source = fixture.Replace("      BorderStyle", icon + "      BorderStyle");
+        var expected = fixture.Replace("      Format", icon.Replace("Form1.frx", "Other.frx") + "      Format");
+        var record = RichTextBoxPersistenceTests.MouseIconRecord();
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"), source, new Sink(),
+            FrxDeserializer.Read(record, source))!;
+        form.CanSaveFaithfully.Should().BeTrue();
+        var (text, companion) = new FormSerializer().Serialize(form, "Other.frm");
+        text.ReplaceLineEndings("\n").Should().Be(expected);
+        companion.Should().Equal(record);
+    }
+
+    [Fact]
+    public void A_box_with_a_MouseIcon_still_runs_after_saving_the_default_PromptChar()
+    {
+        const string source = "VERSION 5.00\nBegin VB.Form Form1\n   Begin MSMask.MaskEdBox m\n"
+            + "      TabIndex        =   0\n      MouseIcon       =   \"Form1.frx\":0000\n   End\nEnd\n";
+        var record = RichTextBoxPersistenceTests.MouseIconRecord();
+        FormDefinition Load(string text, byte[] companion) => new FormDeserializer().Deserialize(
+            new ProjectDefinition(VBProjectType.EXE, "P"), text, new Sink(), FrxDeserializer.Read(companion, text))!;
+        var form = Load(source, record);
+        form.CanSaveFaithfully.Should().BeTrue();
+        var (saved, frx) = new FormSerializer().Serialize(form, "Form1.frm");
+        frx.Should().Equal(record);
+        var box = Load(saved, frx!).Components.Single(c => c.BaseClass is MaskedEdBoxComponentClass);
+        MaskedEdBoxComponentClass.Instance.Instantiate(box).Should().BeOfType<BuiltinControls.VBMaskEdBox>();
+    }
+
+    [Theory]
+    [InlineData("MouseIcon = \"not a picture\"")]
+    [InlineData("MouseIcon = $\"Form1.frx\":0000")]
+    public void A_non_picture_MouseIcon_is_still_refused(string line)
+    {
+        var source = $"VERSION 5.00\nBegin VB.Form Form1\n   Begin MSMask.MaskEdBox m\n      {line}\n   End\nEnd\n";
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"), source, new Sink(),
+            FrxDeserializer.Read(RichTextBoxPersistenceTests.MouseIconRecord(), source))!;
+        form.CanSaveFaithfully.Should().BeFalse();
+        Action save = () => new FormSerializer().Serialize(form, "Form1.frm");
+        save.Should().Throw<NotImplementedException>();
+    }
+
     [Fact]
     public void The_reversed_input_normalizes_to_VB6s_save_including_duplicate_OLE_lines_and_no_Text()
     {

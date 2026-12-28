@@ -24,7 +24,8 @@ internal static class TabStripMembers
         throw Refused(name);
     }
 
-    internal static bool IsOwn(string name) => TabStripComponentClass.Instance.Member(name) is not null;
+    internal static bool IsOwn(string name) => TabStripComponentClass.Instance.Member(name) is not null
+        || name.ToLowerInvariant() is "helpcontextid" or "whatsthishelpid" or "dragmode" or "dragicon";
     internal static NotImplementedException Refused(string name) => new($"TabStrip {name} is not implemented (#1089)");
 
     internal static async Task<bool> Set(object? target, string name, Vb6Value value,
@@ -43,7 +44,8 @@ internal static class TabStripMembers
         if (target is not VBTabStrip strip || !IsOwn(name))
             return false;
         strip.InvalidateVisual();
-        name = TabStripComponentClass.Instance.Member(name)!.Name;
+        // #9167 measures the saved extender settings, not assignments to them.
+        name = TabStripComponentClass.Instance.Member(name)?.Name ?? throw Refused(name);
         if (name.StartsWith("Client", StringComparison.Ordinal))
             throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
         if (name == "SelectedItem")

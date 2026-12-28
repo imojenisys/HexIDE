@@ -14,6 +14,28 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 
 public class MaskedEdBoxBindingTests
 {
+    // #9167 and the default PromptChar in the-maskededbox-mask-text-and-keystrokes.md.
+    [AvaloniaFact]
+    public async Task A_saved_MouseIcon_does_not_stop_the_program()
+    {
+        const string source = """
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin MSMask.MaskEdBox Mask1
+                  TabIndex        =   0
+                  MouseIcon       =   "Form1.frx":0000
+                  PromptChar      =   "_"
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """;
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source, FrxDeserializer.Read([1, 2, 3, 4], source));
+        var values = await ContainerRuntimeHarness.Run(ctx, env, "Debug.Print Mask1.PromptChar");
+        values.Single().Value.Should().Be("_");
+        Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print Mask1.MouseIcon");
+        await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*MouseIcon*");
+    }
+
     private static TextBox Create()
     {
         FormDeserializer.TryGetComponentClass("MSMask.MaskEdBox", out var component).Should().BeTrue();

@@ -19,10 +19,12 @@ internal static class MaskedEdBoxPersistence
     ];
 
     internal static bool OwnLine(string name) => Scalars.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-        || new[] { "Font", "Format", "Mask", "PromptChar", "Text" }.Contains(name, StringComparer.OrdinalIgnoreCase);
+        || new[] { "Font", "MouseIcon", "Format", "Mask", "PromptChar", "Text" }.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     internal static bool CanWrite(VBSerializedComponent saved) => saved.Properties.Keys.All(name =>
-        MaskedEdBoxComponentClass.Instance.Member(name) is not { IsFrmProperty: true } || OwnLine(name));
+        name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase)
+            ? saved.HasPictureCitation(name)
+            : MaskedEdBoxComponentClass.Instance.Member(name) is not { IsFrmProperty: true } || OwnLine(name));
 
     internal static void Loaded(ComponentInstance instance, VBSerializedComponent saved)
     {
@@ -31,7 +33,22 @@ internal static class MaskedEdBoxPersistence
         if (!saved.Properties.ContainsKey("Height")) instance.SetProperty(VBProperties.HeightProperty, 75);
     }
 
-    internal static void Write(VbFrmFormatSerializer vb, ComponentInstance instance)
+    internal static void Load(ComponentInstance instance)
+    {
+        var saved = instance.GetPropertyOrDefault(SavedProperty);
+        // Saved properties are a later slice; none may disappear silently at F5.
+        foreach (var property in instance.UnknownRawProperties)
+        {
+            if (property.Name is "_ExtentX" or "_ExtentY" or "_Version") continue;
+            var value = saved?.Properties.GetValueOrDefault(property.Name);
+            if (property.Name == "TabIndex" && value is int || property.Name == "PromptChar" && value is "_") continue;
+            if (property.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase) && saved?.HasPictureCitation(property.Name) == true)
+                continue;
+            throw new NotImplementedException("Loading MaskEdBox saved properties is not implemented (#1098)");
+        }
+    }
+
+    internal static void Write(VbFrmFormatSerializer vb, ComponentInstance instance, CompanionCitations citations)
     {
         var saved = instance.GetPropertyOrDefault(SavedProperty);
         if (saved is not null && !CanWrite(saved))
@@ -44,8 +61,10 @@ internal static class MaskedEdBoxPersistence
                 vb.WriteProperty(name, fallback.GetType(), value, fallback is bool ? saved?.GetPropertyComment(name) : null);
         }
         foreach (var (name, fallback) in Scalars) Scalar(name, fallback);
-        if (instance.UnknownRawProperties.FirstOrDefault(p => p.Name.Equals("Font", StringComparison.OrdinalIgnoreCase)) is { Lines: not null } font)
-            vb.WriteVerbatimProperty("Font", font.Lines);
+        // VB6 SP6 puts MouseIcon between the first OLEDropMode and Format (#9167).
+        foreach (var raw in instance.UnknownRawProperties)
+            if (raw.Name.Equals("Font", StringComparison.OrdinalIgnoreCase) || raw.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase))
+                FormSerializer.WriteCarriedProperty(vb, raw, citations);
         Scalar("Format", "");
         Scalar("Mask", "");
         vb.WriteProperty("PromptChar", typeof(string), saved?.Properties.GetValueOrDefault("PromptChar") ?? "_");

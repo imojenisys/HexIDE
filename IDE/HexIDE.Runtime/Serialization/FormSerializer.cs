@@ -415,7 +415,7 @@ public class FormSerializer
         instance.GetPropertyOrDefault(FormDeserializer.LoadedPropertyCommentsProperty) is { } comments
         && comments.TryGetValue(name, out var loaded) && Equals(value, loaded.Value) ? loaded : null;
 
-    private static string? LoadedComment(ComponentInstance instance, string name, object? value) =>
+    internal static string? LoadedComment(ComponentInstance instance, string name, object? value) =>
         LoadedPropertyText(instance, name, value)?.Text;
 
     private static bool IsUnchangedInheritedFont(ComponentInstance instance, VBFont controlFont, VBFont? formFont) =>
@@ -655,7 +655,7 @@ public class FormSerializer
             .ToList();
     }
 
-    private static void WriteCarriedProperty(VbFrmFormatSerializer vb, ComponentInstance.UnknownRawProperty raw,
+    internal static void WriteCarriedProperty(VbFrmFormatSerializer vb, ComponentInstance.UnknownRawProperty raw,
         CompanionCitations citations) =>
         vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
 
@@ -862,7 +862,7 @@ public class FormSerializer
         }
         if (inBox is MaskedEdBoxComponentClass)
         {
-            MaskedEdBoxPersistence.Write(vb, instance);
+            MaskedEdBoxPersistence.Write(vb, instance, citations);
             return;
         }
         if (inBox is SSTabComponentClass)

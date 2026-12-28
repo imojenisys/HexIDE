@@ -15,12 +15,16 @@ public class VBSerializedComponent
     // Scalar text before ParseValue, aligned with PropertyAssignments; null for property blocks (#4317).
     internal List<(string? Value, string? Line)> PropertyValueTexts { get; } = new();
 
-    internal string? GetPropertyComment(string name)
+    internal (string? Value, string? Line) GetPropertyText(string name)
     {
         var index = PropertyAssignments.FindLastIndex(assignment => assignment.Key == name);
-        return index >= 0 && index < PropertyValueTexts.Count
-            ? VbFrmFormatDeserializer.ReadPropertyComment(PropertyValueTexts[index].Line) : null;
+        return index >= 0 && index < PropertyValueTexts.Count ? PropertyValueTexts[index] : default;
     }
+
+    internal string? GetPropertyComment(string name) => VbFrmFormatDeserializer.ReadPropertyComment(GetPropertyText(name).Line);
+
+    internal bool HasPictureCitation(string name) =>
+        FormDeserializer.WholeCompanionCitation(GetPropertyText(name).Value) is { Start: 0 };
 
     public List<VBSerializedComponent> SubComponents { get; } = new List<VBSerializedComponent>();
 
