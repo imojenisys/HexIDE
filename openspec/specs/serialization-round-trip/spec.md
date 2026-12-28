@@ -513,10 +513,13 @@ page's bytes with the line break, measured at 1252 and 932 in [oracle PR #7018](
 ### Requirement: Captions, tags, tooltips and ComboBox text in a form companion
 
 Whole dollar-prefixed citations for `Caption` on forms, Labels, CommandButtons, Frames, CheckBoxes and
-OptionButtons and menus, modelled `ToolTipText`, modelled non-menu `Tag` and editable ComboBox `Text` SHALL load up to
-65,535 bytes of supported text when the record is well-formed and the text can be saved without quoting a NUL.
+OptionButtons and menus, modelled `ToolTipText`, modelled non-menu `Tag`, editable ComboBox `Text` and
+FileListBox `Pattern` SHALL load up to 65,535 bytes of supported text when the record is well-formed and the text
+can be saved without quoting a NUL.
 Menu captions from such records SHALL keep the longest prefix within 235 code-page bytes.
-Saves SHALL use the single-line TextBox encoding for these strings.
+Saves SHALL use the single-line TextBox encoding for these strings, except for an unchanged inline FileListBox
+`Pattern` of 260 or more characters. VB6 refuses to set such a pattern, so HexIDE SHALL keep the original line
+([#9170](https://github.com/hexide-io/HexIDE/issues/9170)).
 
 #### Scenario: Loading text stored in a companion
 - **WHEN** a supported property cites a whole dollar-prefixed record with a four-byte little-endian length and exactly that many supported bytes
@@ -528,10 +531,15 @@ Saves SHALL use the single-line TextBox encoding for these strings.
 - **AND** the save writes a dollar-prefixed citation and a four-byte length followed by the original text bytes
 
 #### Scenario: Saving a single-line value at the threshold
-- **WHEN** a supported string value has 131 or more bytes and fits the supported range
+- **WHEN** a supported string value has 131 or more bytes and fits the supported range, except for a preserved inline `Pattern`
 - **THEN** the save writes a dollar-prefixed citation and a four-byte length followed by the text bytes
 - **WHEN** the value has 130 bytes with neither CR nor LF
 - **THEN** the save quotes it in the form
+
+#### Scenario: A FileListBox pattern in a companion
+- **WHEN** a FileListBox loads a long `Pattern` or one with a line break from a dollar-prefixed record
+- **THEN** the designer can edit the pattern and the running control filters files by the whole value
+- **AND** a short single-line replacement saves quoted, with embedded quotes doubled and the record removed
 
 #### Scenario: A menu caption exceeds 235 bytes
 - **WHEN** a menu's dollar-prefixed `Caption` record decodes to text whose byte count in the form's code page exceeds 235
@@ -547,8 +555,8 @@ Saves SHALL use the single-line TextBox encoding for these strings.
 - **THEN** the reader loads the text
 - **WHEN** the record cannot be decoded or when quoting the decoded text would write a NUL
 - **THEN** a dollar-prefixed `Caption` or `Tag` stays unset and its line and record are carried through save
-- **AND** an unreadable `ToolTipText` or ComboBox `Text` stays unset and keeps the form unsaveable
-- **AND** a run refuses an unreadable `Caption` or editable ComboBox `Text` during form load and names the cause ([#6731](https://github.com/hexide-io/HexIDE/issues/6731))
+- **AND** an unreadable `ToolTipText`, ComboBox `Text` or FileListBox `Pattern` stays unset and keeps the form unsaveable
+- **AND** a run refuses an unreadable `Caption`, editable ComboBox `Text` or FileListBox `Pattern` during form load and names the cause ([#6731](https://github.com/hexide-io/HexIDE/issues/6731))
 
 #### Scenario: Reading a Tag from an unreadable citation
 - **WHEN** a run loads a form whose `Tag` cites a record HexIDE cannot decode, including a carried dollar-prefixed record

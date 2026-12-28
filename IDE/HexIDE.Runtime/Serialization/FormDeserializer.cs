@@ -909,6 +909,10 @@ public class FormDeserializer
                     }
                     instance.SetUntypedProperty(propertyClass, propertyClass == MenuComponentClass.ShortcutProperty
                         ? VBMenuShortcut.Canonicalize((string)val) : val);
+                    // VB6 SP6 refuses a Pattern this long. Keep an existing quoted line verbatim while unchanged (#9170).
+                    if (propertyClass == FileListBoxProperties.PatternProperty && val is string { Length: >= 260 } pattern
+                        && rawText is ['"', .., '"'] && sourceLine is not null && !pattern.Contains('\0'))
+                        (loadedComments ??= [])[propertyName] = new(val, null, sourceLine);
                 }
                 else if (propertyClass.PropertyType == typeof(bool))
                 {
@@ -1687,6 +1691,7 @@ public class FormDeserializer
         component is MenuComponentClass ? property == VBProperties.CaptionProperty
         : property == VBProperties.TagProperty || property == VBProperties.ToolTipTextProperty
             || property == VBProperties.TextProperty && component is ComboBoxComponentClass
+            || property == FileListBoxProperties.PatternProperty && component is FileListBoxComponentClass // VB6 SP6, #9170
             || property == VBProperties.CaptionProperty
                 && component is (FormComponentClass { VBTypeName: "VB.Form" } or LabelComponentClass
                     or CommandButtonComponentClass or FrameComponentClass or CheckBoxComponentClass or OptionButtonComponentClass);

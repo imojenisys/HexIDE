@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
@@ -127,6 +128,17 @@ public sealed class FileSystemListBoxTests : IDisposable
     [InlineData("", "File1.Path = \"{volume}\"", "File1.Path", "path {volume}\n{volume}")]
     public async Task FileListBox_path_pattern_and_selection(string setup, string statement, string read, string expected) =>
         (await Assignment(setup, statement, read)).Should().Equal(Expand(expected).Split('\n'));
+
+    // #9170's 131-byte record, with the filters measured in the-filesystem-controls-at-run-time.md (#164) at the end.
+    [AvaloniaFact]
+    public async Task Form_Load_reads_and_filters_by_the_whole_saved_Pattern()
+    {
+        var pattern = new string('x', 119) + ";*.txt;*.frm";
+        var printed = await Run("Debug.Print File1.Pattern\nDebug.Print FileNames",
+            savedFileProperties: "Pattern = $\"Form1.frx\":0000", companion: [131, 0, 0, 0, .. Encoding.ASCII.GetBytes(pattern)]);
+
+        printed.Should().Equal(pattern, "A.TXT|b.txt|c.frm|Long Name File.txt|r.txt");
+    }
 
     [AvaloniaTheory]
     [InlineData("Dir", "dir {caseOther}|-1")]
@@ -636,7 +648,7 @@ public sealed class FileSystemListBoxTests : IDisposable
     private async Task<List<string>> Run(string load, string afterShow = "", string extraCode = "",
         string savedFileProperties = "", bool recordLoad = true, Action<VBFormRuntime>? interact = null,
         bool replaceDirChange = false, string driveChange = "", IReadOnlyList<FileSystemDrive>? drives = null,
-        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "")
+        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "", byte[]? companion = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         var fileEventArgs = fileArray ? "Index As Integer" : "";
@@ -702,7 +714,8 @@ public sealed class FileSystemListBoxTests : IDisposable
             End Function
             {{extraCode}}
             """;
-        project.AddForm(new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"), new ErrorSink())!);
+        project.AddForm(new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"), new ErrorSink(),
+            companion is null ? null : FrxDeserializer.Read(companion, source))!);
         var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
         module.UpdateCode($"""
             Sub Main()

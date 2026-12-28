@@ -3,6 +3,7 @@ using HexIDE.Localization;
 using HexIDE.Recovery;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Serialization;
+using HexIDE.VisualDesigner;
 using static HexIDE.Tests.Projects.HeldOuterLineFormSaveTests;
 
 namespace HexIDE.Tests.Projects;
@@ -54,6 +55,86 @@ public sealed class CompanionTextReadTests : IDisposable
 
     internal static ComponentInstance Label(FormDefinition form) =>
         form.Components.Single(component => component.GetPropertyOrDefault(VBProperties.NameProperty) == "Label1");
+
+    // #9170 uses the same byte threshold as Caption for a double-byte code page. Reuse #6794's 131-byte text.
+    private async Task<(ProjectService Service, FormDefinition Form)> OpenFileListBox(byte[] companion, bool withCaption = false)
+    {
+        var source = "VERSION 5.00\r\nBegin VB.Form Form1 \r\n"
+            + (withCaption ? "   Caption         =   $\"Form1.frx\":0000\r\n" : "")
+            + "   ClientHeight    =   3300\r\n   ClientWidth     =   4000\r\n"
+            + "   ScaleHeight     =   3300\r\n   ScaleWidth      =   4000\r\n"
+            + "   Begin VB.FileListBox File1 \r\n      Height          =   480\r\n"
+            + $"      Pattern         =   $\"Form1.frx\":{(withCaption ? "0087" : "0000")}\r\n"
+            + "      TabIndex        =   0\r\n      Width           =   1215\r\n   End\r\n"
+            + "End\r\nAttribute VB_Name = \"Form1\"\r\n";
+        File.WriteAllBytes(Path.Join(directory.FullName, FormFile), Vb6TextFile.Encode(source, Japanese));
+        File.WriteAllBytes(Path.Join(directory.FullName, FormCompanion), companion);
+        var (service, project) = await Open("Form=Form1.frm\r\n");
+        return (service, project.Forms.Single());
+    }
+
+    [Fact]
+    public async Task A_form_caption_and_a_FileListBox_pattern_keep_their_own_records_byte_for_byte()
+    {
+        var title = new string('C', 131);
+        byte[] records = [131, 0, 0, 0, .. System.Text.Encoding.ASCII.GetBytes(title), .. Record];
+        var (service, form) = await OpenFileListBox(records, withCaption: true);
+        var source = File.ReadAllBytes(form.AbsolutePath!);
+
+        form.CanSaveFaithfully.Should().BeTrue(form.UnfaithfulSaveReason);
+        form.Components[0].GetPropertyOrDefault(VBProperties.CaptionProperty).Should().Be(title);
+        form.Components[1].GetPropertyOrDefault(FileListBoxProperties.PatternProperty).Should().Be(Caption);
+        (await service.SaveForm(form, saveAs: false, interactive: false)).Should().BeTrue();
+        File.ReadAllBytes(form.AbsolutePath!).Should().Equal(source);
+        File.ReadAllBytes(Path.Join(directory.FullName, FormCompanion)).Should().Equal(records);
+    }
+
+    [AvaloniaFact]
+    public async Task Editing_Pattern_in_the_designer_removes_and_restores_the_last_record()
+    {
+        var (service, form) = await OpenFileListBox(Record);
+        var companion = Path.Join(directory.FullName, FormCompanion);
+        var events = new EventBus();
+        var windows = Substitute.For<IWindowManager>();
+        var localization = Substitute.For<ILocalizationService>();
+        using var designer = new FormEditViewModel(null!, events, service, null!, windows, Substitute.For<ISettingsService>(), localization)
+            .Initialize(form);
+        designer.IsReadOnly.Should().BeFalse(form.UnfaithfulSaveReason);
+        var dock = Substitute.For<IDocumentDockService>();
+        dock.ActiveDocument.Returns(designer);
+        var grid = new PropertiesToolViewModel(dock, events, windows, localization);
+        designer.SelectedComponent = designer.AllComponents.Single(c => c.Name == "File1");
+        var row = grid.Properties.OfType<PropertyViewModel>().Single(p => p.Name == "Pattern");
+        row.Value.Should().Be(Caption);
+
+        row.Value = "a\"b";
+        designer.CommitLayout();
+        (await service.SaveForm(form, saveAs: false, interactive: false)).Should().BeTrue();
+        File.ReadAllText(form.AbsolutePath!).Should().Contain("      Pattern         =   \"a\"\"b\"").And.NotContain(".frx");
+        File.Exists(companion).Should().BeFalse();
+
+        row.Value = Caption;
+        designer.CommitLayout();
+        (await service.SaveForm(form, saveAs: false, interactive: false)).Should().BeTrue();
+        File.ReadAllText(form.AbsolutePath!).Should().Contain("      Pattern         =   $\"Form1.frx\":0000");
+        File.ReadAllBytes(companion).Should().Equal(Record);
+    }
+
+    [Theory]
+    [InlineData("080000")]
+    [InlineData("080000002A2E610D0A2A2E")]
+    [InlineData("070000002A2E610D0A2A2E62")]
+    public async Task A_bad_Pattern_length_keeps_both_files_untouched(string hex)
+    {
+        var (service, form) = await OpenFileListBox(Convert.FromHexString(hex));
+        var files = new[] { Snapshot(form.AbsolutePath!), Snapshot(Path.Join(directory.FullName, FormCompanion)) };
+
+        form.CanSaveFaithfully.Should().BeFalse();
+        (await service.SaveForm(form, saveAs: false, interactive: false)).Should().BeFalse();
+        CheckUnwritten(files);
+        FormDeserializer.UnreadableCompanionProperties(form.Components[1]).Should().ContainSingle().Which
+            .Should().Be(new KeyValuePair<string, string>("Pattern", "the record is malformed (#6731)"));
+    }
 
     [Fact]
     public async Task Add_file_decodes_a_932_forms_companion_caption()

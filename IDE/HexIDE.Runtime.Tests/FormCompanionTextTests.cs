@@ -78,6 +78,7 @@ public class FormCompanionTextTests
     [InlineData("CommandButton", "ToolTipText", "ab\rcd", "0500000061620D6364")]
     [InlineData("Label", "Tag", "ab\r\ncd", LineBreakRecord)]
     [InlineData("Label", "Tag", "ab\ncd", "0500000061620A6364")]
+    [InlineData("FileListBox", "Pattern", "*.a\r\n*.b", "080000002A2E610D0A2A2E62")] // VB6 SP6, #9170
     [InlineData("CommandButton", "Caption", "abcd", "0400000061626364")]
     [InlineData("CommandButton", "ToolTipText", "abcd", "0400000061626364")]
     [InlineData("ComboBox", "Text", "abcd", "0400000061626364")]
@@ -115,6 +116,8 @@ public class FormCompanionTextTests
     [InlineData("CommandButton", "ToolTipText", 130)]
     [InlineData("ComboBox", "Text", 130)]
     [InlineData("Label", "Tag", 130)]
+    [InlineData("FileListBox", "Pattern", 130)] // VB6 SP6, #9170
+    [InlineData("FileListBox", "Pattern", 131)]
     public void Quoted_text_uses_the_measured_length_threshold(string type, string property, int length)
     {
         var value = new string('A', length);
@@ -128,6 +131,43 @@ public class FormCompanionTextTests
         else
             CheckSave(form, PropertyLine(type, property, "$" + Citation),
                 [.. Convert.FromHexString("83000000"), .. Encoding.ASCII.GetBytes(value)]);
+    }
+
+    [Fact]
+    public void A_short_FileListBox_pattern_doubles_embedded_quotes()
+    {
+        const string quoted = "\"a\"\"b\""; // VB6 SP6, #9170
+        var form = Load(Source("FileListBox", "Pattern = " + quoted), new Sink());
+
+        Component(form, "FileListBox").GetPropertyOrDefault(FileListBoxProperties.PatternProperty).Should().Be("a\"b");
+        CheckSave(form, PropertyLine("FileListBox", "Pattern", quoted), null);
+    }
+
+    // VB6 SP6 refuses 260 characters. #9170 asks HexIDE to preserve them in an existing file.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_overlong_FileListBox_pattern_stays_where_it_was_saved(bool cited)
+    {
+        var value = new string('A', 260);
+        var line = PropertyLine("FileListBox", "Pattern", cited ? "$" + Citation : $"\"{value}\"");
+        var record = cited ? DollarRecord(value) : null;
+        var form = Load(Source("FileListBox", line.TrimStart()), new Sink(), record);
+
+        Component(form, "FileListBox").GetPropertyOrDefault(FileListBoxProperties.PatternProperty).Should().Be(value);
+        CheckSave(form, line, record);
+    }
+
+    [Fact]
+    public void An_overlong_inline_Pattern_keeps_its_line_only_until_edited()
+    {
+        var line = $"      Pattern = \"{new string('x', 300)}\"";
+        var form = Load(Source("FileListBox", line.TrimStart()), new Sink());
+        CheckSave(form, line, null);
+
+        var pattern = new string('y', 131);
+        Component(form, "FileListBox").SetProperty(FileListBoxProperties.PatternProperty, pattern);
+        CheckSave(form, PropertyLine("FileListBox", "Pattern", "$" + Citation), DollarRecord(pattern));
     }
 
     // VB6 SP6 at 1252 and 932, #6771 and oracle PR #6794. The field lengths and payloads are byte fixtures.
