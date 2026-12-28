@@ -898,6 +898,7 @@ HexIDE.Runtime.ProjectElements.FormDefinition.OuterSizeUnmeasuredReason.get -> s
 HexIDE.Runtime.ProjectElements.FormDefinition.OuterSizeUnmeasuredReason.set -> void
 HexIDE.Runtime.ProjectElements.FormDefinition.ReadByteForByte.get -> bool?
 HexIDE.Runtime.ProjectElements.FormDefinition.ReadByteForByte.set -> void
+HexIDE.Runtime.ProjectElements.FormDefinition.RecordCodeName(string! spelling) -> void
 HexIDE.Runtime.ProjectElements.ModuleDefinition.ReadByteForByte.get -> bool?
 HexIDE.Runtime.ProjectElements.ModuleDefinition.ReadByteForByte.set -> void
 HexIDE.Runtime.ProjectElements.ProjectDefinition.RecordRefusedMember(string! written, string! where) -> void

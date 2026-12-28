@@ -984,17 +984,19 @@ public partial class ProjectService : IProjectService
     /// names disagree"). The rewrite is to the model, which no code window shows yet, so the document comes up edited,
     /// and the next save writes it. A UserControl's or PropertyPage's attribute run is in its module's code, which is
     /// what its save writes.
+    /// <para>For case alone the earlier measurement was a build warning. Where the format keeps the code's own
+    /// spelling on save (#9173), there is no repair to announce.</para>
     /// </remarks>
     private List<string> ReconcileDesignerNames(ProjectDefinition project)
     {
         var notices = new List<string>();
         var writer = RegionWriterOf(project);
         foreach (var form in project.Forms)
-            if (Reconcile(form.Name, form.Code, form.UpdateCode, form.AbsolutePath))
+            if (Reconcile(form.NameInCode, form.Code, form.UpdateCode, form.AbsolutePath))
                 RememberAsOpened(form, form.AbsolutePath, path => RenderForm(form, path));
         foreach (var module in project.Modules)
             if (module.Kind is ModuleKind.UserControl or ModuleKind.PropertyPage && module.FormPart is not null)
-                if (Reconcile(module.Name, module.Code, module.UpdateCode, module.AbsolutePath))
+                if (Reconcile(module.FormPart.NameInCode, module.Code, module.UpdateCode, module.AbsolutePath))
                     RememberAsOpened(module, module.AbsolutePath, path => RenderModule(module, path));
         return notices;
 

@@ -1026,7 +1026,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     private void ReassertOwnedText(bool qualifiers = false)
     {
         RefreshPrefix(ModelHeader);
-        if (identity is { Name: { Length: > 0 } name })
+        if (identity is { NameInCode: { Length: > 0 } name })
             RetargetVbName(name);
         if (qualifiers && RegionWriter?.SaveRewrites(Document.Text, bufferPrefix.Length) is { Count: > 0 } rewrites)
             WriteQualifiers(rewrites);

@@ -600,6 +600,41 @@ public class HeaderRefresherTests
     }
 
     [Vb6Format]
+    [Fact]
+    public void RenamingBackToTheOriginalDesignerNameWritesThatSpellingToo()
+    {
+        var form = Deserialize(FiveAttributes.Replace("VB_Name = \"Form1\"", "VB_Name = \"form1\""));
+        using var sut = CreateSut();
+        Rename(form, "FORM1");
+        sut.LayoutChanged(form);
+        Rename(form, "Form1");
+        sut.LayoutChanged(form);
+
+        form.Code.Should().StartWith("Attribute VB_Name = \"Form1\"\r\n");
+    }
+
+    [Vb6Format]
+    [AvaloniaFact]
+    public void ACaptionChangeAndCodeUndoKeepTheAttributeSpelling()
+    {
+        // SP6 keeps Begin Form1 and VB_Name "form1" after a caption change (#9173).
+        var form = Deserialize(FiveAttributes.Replace("VB_Name = \"Form1\"", "VB_Name = \"form1\""));
+        var original = form.Code;
+        using var editor = NewCodeEditor().Initialize(form);
+        dock.OpenDocuments.Returns(new List<BaseEditorWindowViewModel> { editor });
+        using var sut = new HeaderRefresher(bus, dock, breakpoints, bookmarks);
+        editor.Document.Insert(editor.Document.TextLength, "\r\nDim x As Long");
+        form.Components[0].SetProperty(VBProperties.CaptionProperty, "Invoices");
+
+        sut.LayoutChanged(form);
+        editor.BufferBody.Should().Be(original + "\r\nDim x As Long");
+        editor.UndoRequested(() => editor.Document.UndoStack.Undo());
+
+        editor.BufferBody.Should().Be(original);
+        form.Code.Should().Be(original);
+    }
+
+    [Vb6Format]
     [AvaloniaFact]
     public void AStandardModulesOpenWindowIsReHeadedOnARename()
     {

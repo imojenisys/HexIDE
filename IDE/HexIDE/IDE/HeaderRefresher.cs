@@ -224,7 +224,7 @@ public sealed class HeaderRefresher : IHeaderRefresher, IDisposable
     /// </remarks>
     public void NameChanged(DocumentIdentity document)
     {
-        var name = document.Name;
+        var name = document.NameInCode;
         if (name.Length == 0)
             return;
 

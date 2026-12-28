@@ -101,6 +101,8 @@ public sealed class DocumentIdentity : IEquatable<DocumentIdentity>
     /// </remarks>
     public string Name => module?.Name ?? form!.Name;
 
+    internal string NameInCode => (form ?? module?.FormPart)?.NameInCode ?? Name;
+
     /// <summary>The module, or null for a form.</summary>
     public ModuleDefinition? Module => module;
 

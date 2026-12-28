@@ -297,11 +297,31 @@ public partial class FormDefinition : INotifyPropertyChanged
     /// </remarks>
     public string? DesignerText { get; private set; }
 
+    private (string Designer, string Code)? namesAsRead;
+
+    /// <summary>Records a spelling the file format accepts in the code until the designer is renamed.</summary>
+    public void RecordCodeName(string spelling) => namesAsRead = (Name, spelling);
+
+    internal string NameInCode
+    {
+        get
+        {
+            var name = OwningModule?.Name ?? Name;
+            return namesAsRead is { } names && names.Designer == name ? names.Code : name;
+        }
+    }
+
     /// <summary>
     /// Mirrors <c>ModuleDefinition.RecordOriginalHeader</c>: set by the reader, by a save (the write that creates a
     /// new document's file among them), and by a committed designer change (<c>HeaderRefresher</c>).
     /// </summary>
-    public void RecordDesignerText(string? text) => DesignerText = text;
+    public void RecordDesignerText(string? text)
+    {
+        DesignerText = text;
+        // Once renamed, even a rename back writes the spelling the developer chose (#9173).
+        if (namesAsRead is { } names && names.Designer != Name)
+            namesAsRead = null;
+    }
 
     /// <summary>
     /// Why saving this form would not reproduce it, or null when a save is faithful.
@@ -452,6 +472,7 @@ public partial class FormDefinition : INotifyPropertyChanged
         // The designer half as the new file says it, for the same reason (#273 task 3.1). Keeping the old
         // text would put the previous file's header in the code window and write it back on the next save.
         DesignerText = fresh.DesignerText;
+        namesAsRead = fresh.namesAsRead;
 
         // ── Two more that were read from the file and were NOT being adopted ─────────────────────
         //
