@@ -3779,6 +3779,21 @@ Measured on vb6.exe, native and p-code (`docs/vb6-fidelity-oracle/the-forms-coll
 - **WHEN** a For Each over `Forms` unloads the last form on its first pass, and loads Form4
 - **THEN** it SHALL still hand out the unloaded form when it reaches it, and SHALL NOT reach Form4
 
+### Requirement: Forms.Add loads a separate form by name
+`Forms.Add` SHALL look up the form name without regard to case and run the same creation and load steps as
+`New` followed by `Load`, including through an Object. Measured on VB6 SP6, native and p-code
+([#9120](https://github.com/hexide-io/HexIDE/issues/9120)). Pending measurement, HexIDE SHALL refuse calls
+with zero or multiple arguments and attempts to add an MDI form while one is loaded.
+
+#### Scenario: Two calls name the same form
+- **WHEN** a program calls `Forms.Add("Form2")` and then `Forms.Add("FORM2")`
+- **THEN** each call returns a separate instance, hidden at the end of `Forms`, leaving the default instance alone
+- **AND** a subsequent `Load` of either instance does not run `Form_Load` again
+
+#### Scenario: The argument does not name a form
+- **WHEN** the argument is a missing name, an empty String, a number, a class name or a project-qualified form name
+- **THEN** `Forms.Add` raises error 424
+
 ### Requirement: A made program SHALL ask its forms before the system ends it
 When Windows shuts down or signs out, or on Quit on a Mac, a made program SHALL raise QueryUnload with UnloadMode 2 on every
 loaded form in `Forms` order, before any unloads. If one refuses, the program SHALL go on. Otherwise it SHALL raise Unload on each

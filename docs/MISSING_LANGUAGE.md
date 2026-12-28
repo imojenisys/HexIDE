@@ -2,7 +2,7 @@
 
 > **Scope.** Every built-in of the VB6 *language*: statements, functions, operators, keywords and
 > modifiers, literals and type names, compiler directives, intrinsic constants, and the in-box objects a
-> program can touch without adding a reference, plus the measured 64-bit VBA7 additions. **1196 names**, each with HexIDE's current support level.
+> program can touch without adding a reference, plus the measured 64-bit VBA7 additions. **1197 names**, each with HexIDE's current support level.
 >
 > **Sibling docs.** This is the *positive* inventory — what runs. The *gap catalogue*, which classifies
 > why something is missing (Deferred / Walled / Platform / Partial), is
@@ -133,9 +133,9 @@ on the *read* path — seven rows describe the single-dot restriction it removed
 | Keywords and modifiers | 0 | 0 | 0 | 25 | 0 | 26 | 51 |
 | Literals, types and suffixes | 0 | 0 | 0 | 21 | 0 | 32 | 53 |
 | Compiler directives and options | 0 | 0 | 0 | 16 | 16 | 15 | 47 |
-| In-box objects | 0 | 0 | 26 | 62 | 0 | 40 | 128 |
+| In-box objects | 0 | 0 | 26 | 63 | 0 | 40 | 129 |
 | Intrinsic constants | 0 | 0 | 0 | 256 | 0 | 365 | 621 |
-| **Total** | **0** | **0** | **30** | **536** | **16** | **614** | **1196** |
+| **Total** | **0** | **0** | **30** | **537** | **16** | **614** | **1197** |
 
 The *Silently wrong* column counts only what a verifier proved by running it. It is a floor, not a
 census — see the caveat above.
@@ -171,7 +171,7 @@ visitor, not changing how the language is understood.
 **Operators are nearly complete** — 1 absent of 32 — so expressions and arithmetic generally work. The
 damage is concentrated in **statements** and the **in-box object model**: 2% of VB6's statements (2
 of 109) and 20% of the
-in-box surface (including data binding and selected controls; 26 of 128) are unavailable. Both
+in-box surface (including data binding and selected controls; 26 of 129) are unavailable. Both
 figures are rounded to the nearest whole percent.
 
 That is the honest answer to "will my code run?" — the arithmetic will; the plumbing around it often will
@@ -859,7 +859,7 @@ missing.
 | `Option Base` | Supported | Collected by PrePass ('ArrayBase = int.Parse(context.INTEGERLITERAL().GetText());', PrePass.cs) and applied on both declaration paths: module-level Dim arrays (PrePass.cs) and… | PrePass.cs |
 | `Version` | Supported | Handled on three independent paths. Form/control files: the deserializer skips the line ('if (line.StartsWith("VERSION")) { continue; }', VbFrmFormatDeserializer.cs) and the serializer… | VbFrmFormatDeserializer.cs |
 
-### In-box objects — 128 names (26 absent, 62 partial, 40 supported)
+### In-box objects — 129 names (26 absent, 63 partial, 40 supported)
 
 | Name | Status | Detail | Source |
 |---|---|---|---|
@@ -927,7 +927,8 @@ missing.
 | `EventInfo` | **Dies** | `Dim e As EventInfo` declares an object variable that holds Nothing, from the VBRUN type table (`vb6-inbox-types.json`, since #822; checked 2026-11-08). Its members are not modelled. | StatementExecutor.cs |
 | `EventParameter` | **Dies** | `Dim e As EventParameter` declares an object variable that holds Nothing, from the VBRUN type table (`vb6-inbox-types.json`, since #822; checked 2026-11-08). Its members are not modelled. | StatementExecutor.cs |
 | `EventParameters` | **Dies** | `Dim e As EventParameters` declares an object variable that holds Nothing, from the VBRUN type table (`vb6-inbox-types.json`, since #822; checked 2026-11-08). Its members are not modelled. | StatementExecutor.cs |
-| `Forms` | Supported | **[#2496](https://github.com/hexide-io/HexIDE/issues/2496):** reached wherever nothing the program declares is named Forms, as `Screen` is: the program's loaded forms in the order they loaded, a form held from its own Load to the end of its own Unload. `TypeName` is "Object", `v = Forms` is 450, and `Forms!Name` is 13, as it has no keys. For Each walks the forms held when it began, handing out one unloaded ahead of it, so `For Each f In Forms: Unload f` unloads every form, the form running it included (measured, oracle "The Forms collection"). A separate `New Form2` instance joins only when loaded and stays held until Unload ([#4598](https://github.com/hexide-io/HexIDE/issues/4598), measured). | VbForms.cs, VBProgram.cs |
+| `Forms` | Supported | **[#2496](https://github.com/hexide-io/HexIDE/issues/2496):** reached wherever nothing the program declares is named Forms, as `Screen` is: the program's loaded forms in the order they loaded, a form held from its own Load to the end of its own Unload. `TypeName` is "Object", `v = Forms` is 450, and `Forms!Name` is 13, as it has no keys. For Each walks the forms held when it began, handing out one unloaded ahead of it, so `For Each f In Forms: Unload f` unloads every form, the form running it included (measured, oracle "The Forms collection"). A separate `New Form2` instance joins only when loaded and stays held until Unload ([#4598](https://github.com/hexide-io/HexIDE/issues/4598), measured). `Forms.Add` loads the new instance straight away ([#9120](https://github.com/hexide-io/HexIDE/issues/9120)). | VbForms.cs, VBProgram.cs |
+| `Forms.Add` | Partial | Looks up a form name without regard to case, creates a separate instance and runs `Form_Load` without showing it. A missing or empty name, a number, a class name and a project-qualified name raise 424, including through an Object (VB6 SP6, native and p-code, [#9120](https://github.com/hexide-io/HexIDE/issues/9120)). HexIDE refuses to add an MDI form while one is loaded or to take zero or multiple arguments. Both cases await measurement. | VbForms.cs, BasicInterpreter.cs, VBProgram.cs |
 | `Forms.Count` | Supported | **[#2496](https://github.com/hexide-io/HexIDE/issues/2496):** an Integer, the forms loaded; 0 in a program with no form (measured). | VbForms.cs |
 | `Forms.Item` | Supported | **[#2496](https://github.com/hexide-io/HexIDE/issues/2496):** `Forms(i)` and `Forms.Item(i)`, the form at position i from 0, the index converted as CInt converts: 2.5 is 2, `"1"` is 1 and 70000 is 6. Any other String, and Null, is 13, and a position out of range 9 (measured). `Unload Forms(i)` unloads it, so the reverse loop unloads every form, and the forward one raises 9 halfway, as VB6's does. | VbForms.cs, ExpressionExecutor.cs, StatementExecutor.cs |
 | `Hyperlink` | **Dies** | `Dim h As Hyperlink` declares an object variable that holds Nothing, from the VBRUN type table (`vb6-inbox-types.json`, since #822; checked 2026-11-08). Its members are not modelled. | StatementExecutor.cs |

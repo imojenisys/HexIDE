@@ -499,6 +499,161 @@ public class FormInstanceTests
             "initialize 2 True 2", "Form2", "made 2");
     }
 
+    // Forms.Add, VB6 SP6 native and p-code: https://github.com/hexide-io/HexIDE/issues/9120.
+    public static TheoryData<bool, string> FormsAddCallers =>
+        new() { { false, "Forms" }, { true, "Forms" }, { false, "fs" }, { true, "fs" } };
+
+    private static Run RunFormsAdd(bool fromModule, string body, string load = "Debug.Print \"load\"")
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "Project1");
+        var form2 = FormHeader.Replace("Form1", "Form2") + $"""
+            Public Hits As Integer
+            Private Sub Form_Load()
+                {load}
+            End Sub
+            Private Sub Form_Unload(Cancel As Integer)
+                Debug.Print "unload"
+            End Sub
+            """;
+        project.AddForm(new FormDeserializer().Deserialize(project, form2.ReplaceLineEndings("\r\n"), new NullSink())!);
+        // Adding the startup form runs its Load again, on a second instance.
+        const string start = "Private Sub Form_Load()\nIf Forms.Count = 1 Then Probe\nEnd Sub\n";
+        var probe = $"Public Sub Probe()\nDim fs As Object\nSet fs = Forms\n{body}\nEnd Sub\n";
+        return RunFormIn(project, fromModule ? start : start + probe,
+            ("Module1", ModuleKind.StandardModule, fromModule ? probe : ""),
+            ("Class1", ModuleKind.ClassModule, ""));
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddCallers))]
+    public void Forms_Add_loads_each_instance_hidden_at_the_end_of_Forms(bool fromModule, string receiver)
+    {
+        var run = RunFormsAdd(fromModule, $"""
+            Dim f As Form, g As Form, item As Form
+            Set f = {receiver}.Add("Form2")
+            Debug.Print Forms.Count & "|" & f.Visible & "|" & (f Is Form2)
+            Load f
+            Set g = {receiver}.Add("Form2")
+            Debug.Print Forms.Count & "|" & (g Is f)
+            For Each item In Forms
+                Debug.Print TypeName(item) & "|" & (item Is g)
+            Next
+            Unload g
+            f.Show
+            Debug.Print CStr(f.Visible)
+            Unload f
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("load", "2|False|False", "load", "3|False",
+            "Form1|False", "Form2|False", "Form2|True", "unload", "True", "unload");
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddCallers))]
+    public void Forms_Add_returns_a_typed_instance_with_its_own_fields(bool fromModule, string receiver)
+    {
+        var run = RunFormsAdd(fromModule, $"""
+            Dim o As Form2
+            Set o = {receiver}.Add("Form2")
+            o.Hits = 3
+            Debug.Print o.Hits & "|" & Form2.Hits
+            Load o
+            Debug.Print "loaded " & Forms.Count
+            Unload o
+            Debug.Print "left " & Forms.Count
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("load", "3|0", "loaded 2", "unload", "left 1");
+    }
+
+    public static IEnumerable<object[]> FormsAddExpressions()
+    {
+        foreach (var fromModule in new[] { false, true })
+        foreach (var receiver in new[] { "Forms", "fs" })
+        {
+            yield return [fromModule, $"{receiver}.Add \"Form2\"", "load|held 2|unload"];
+            yield return [fromModule, $"With {receiver}.Add(\"Form2\")\nDebug.Print .Visible\nEnd With", "load|False|held 2|unload"];
+            yield return [fromModule, $"Debug.Print TypeName({receiver}.Add(\"Form2\"))", "load|Form2|held 2|unload"];
+            yield return [fromModule, $"Debug.Print TypeName({receiver}.Add(\"FORM2\"))", "load|Form2|held 2|unload"];
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddExpressions))]
+    public void Forms_Add_keeps_the_form_loaded_without_Set(bool fromModule, string statement, string expected)
+    {
+        var run = RunFormsAdd(fromModule, $"{statement}\nDebug.Print \"held \" & Forms.Count\nUnload Forms(1)");
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal(expected.Split('|'));
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddCallers))]
+    public void Forms_Add_can_make_another_instance_of_the_startup_form(bool fromModule, string receiver)
+    {
+        var run = RunFormsAdd(fromModule, $"""
+            Dim f As Form
+            Set f = {receiver}.Add("Form1")
+            Debug.Print TypeName(f) & "|" & (f Is Form1) & "|" & Forms.Count
+            Unload f
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Form1|False|2");
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddCallers))]
+    public void Forms_Add_needs_a_form_name_and_Remove_is_still_438(bool fromModule, string receiver)
+    {
+        var run = RunFormsAdd(fromModule, $"""
+            Dim f As Form
+            On Error Resume Next
+            Err.Clear: Set f = {receiver}.Add("Nope"): Debug.Print CStr(Err.Number)
+            Err.Clear: Set f = {receiver}.Add(""): Debug.Print CStr(Err.Number)
+            Err.Clear: Set f = {receiver}.Add(5): Debug.Print CStr(Err.Number)
+            Err.Clear: Set f = {receiver}.Add("Class1"): Debug.Print CStr(Err.Number)
+            Err.Clear: Set f = {receiver}.Add("Project1.Form2"): Debug.Print CStr(Err.Number)
+            Err.Clear: {receiver}.Remove 0: Debug.Print CStr(Err.Number)
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("424", "424", "424", "424", "424", "438");
+    }
+
+    // Like Load in several-forms-load-show-hide-modal-and-when-the-run-ends.md, section 8 (#9120).
+    [AvaloniaTheory]
+    [MemberData(nameof(FormsAddCallers))]
+    public void Forms_Add_reports_a_Load_error_at_the_event(bool fromModule, string receiver)
+    {
+        var run = RunFormsAdd(fromModule, $"""
+            On Error GoTo caught
+            {receiver}.Add "Form2"
+            Unload Forms(1)
+            Exit Sub
+            caught:
+            Debug.Print "caught"
+            """, "Dim d As Integer\nDebug.Print 1 / d");
+
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<VBRunTimeException>().Which.Error.ErrNo.Should().Be(11);
+        run.Printed.Should().Equal("unload");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, "Forms.Add")]
+    [InlineData(true, "fs.Add")]
+    [InlineData(false, "fs.Add \"Form2\", 1")]
+    [InlineData(true, "Forms.Add \"Form2\", 1")]
+    public void Forms_Add_refuses_unmeasured_argument_counts(bool fromModule, string statement)
+    {
+        var run = RunFormsAdd(fromModule, $"On Error Resume Next\n{statement}\nDebug.Print \"after\"");
+        run.Errors.Should().ContainSingle().Which.Should().BeAssignableTo<NotImplementedException>()
+            .Which.Message.Should().Contain("Forms.Add").And.Contain("#9120");
+        run.Printed.Should().BeEmpty();
+    }
+
     // Measured VB6 SP6, native and p-code: #4598, oracle PR #4613.
     private static ProjectDefinition NewFormProject(string declarations = "", string members = "")
     {

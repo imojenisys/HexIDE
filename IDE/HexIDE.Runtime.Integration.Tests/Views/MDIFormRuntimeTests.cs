@@ -19,6 +19,35 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 // VB6 SP6, native and p-code: https://github.com/hexide-io/HexIDE/pull/6569.
 public class MDIFormRuntimeTests
 {
+    // A second MDI form is unmeasured (#9120). Refuse before its Initialize can run.
+    [AvaloniaTheory]
+    [InlineData(true, "Forms")]
+    [InlineData(true, "fs")]
+    [InlineData(false, "Forms")]
+    [InlineData(false, "fs")]
+    public void Forms_Add_refuses_an_MDI_form_while_one_is_loaded(bool fromMain, string receiver)
+    {
+        var probe = $"""
+            Dim fs As Object
+            Set fs = Forms
+            On Error Resume Next
+            {receiver}.Add "MDIForm1"
+            Debug.Print "after"
+            """;
+        var run = Run(fromMain ? "Load MDIForm1\n" + probe : "Load MDIForm1", $"""
+            Private Sub MDIForm_Initialize()
+                Debug.Print "initialize"
+            End Sub
+            Private Sub MDIForm_Load()
+                If Forms.Count > 1 Then Exit Sub
+                {(fromMain ? "" : probe)}
+            End Sub
+            """);
+        run.Errors.Should().ContainSingle().Which.Should().BeAssignableTo<NotImplementedException>()
+            .Which.Message.Should().Contain("Forms.Add").And.Contain("#9120");
+        run.Printed.Should().Equal("initialize");
+    }
+
     [AvaloniaFact]
     public void Load_initializes_then_loads_the_form_hidden()
     {
