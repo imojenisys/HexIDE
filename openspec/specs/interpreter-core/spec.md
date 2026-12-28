@@ -942,7 +942,7 @@ since saved in another folder, the one it was opened from (#8564). Its resource 
 ordinal and case-insensitive string type/name identifiers, DWORD-aligned headers and payloads,
 raw resource bytes and sixteen-slot counted UTF-16 string blocks. Missing, unreadable or malformed
 files SHALL supply no lookup results. Language selection SHALL follow the resource intrinsic
-lookup rules below; ambiguous unmatched languages SHALL refuse as not implemented (#2626).
+lookup rules below.
 
 #### Scenario: A run reads the project's resource file
 
@@ -1120,8 +1120,10 @@ An MDIForm's saved `MouseIcon`, and an assignment to an MDIForm's `MouseIcon` of
 ### Requirement: Resource intrinsics read the project snapshot
 
 `LoadResString` SHALL return counted UTF-16 strings and `LoadResData` SHALL return zero-based Byte arrays
-from the resource snapshot, following the [#2626 measurements](../../../docs/vb6-fidelity-oracle/loadresstring-loadresdata-and-loadrespicture.md).
-Empty strings, absent resources and string tables requested as raw data SHALL raise 326.
+for raw resources, following the [#2626 measurements](../../../docs/vb6-fidelity-oracle/loadresstring-loadresdata-and-loadrespicture.md).
+With numeric type 6, `LoadResData` SHALL return the individual String and reject a text ID with error 5
+([#9136 measurements](https://github.com/hexide-io/HexIDE/issues/9136)). Empty strings and absent resources
+SHALL raise 326 naming the identifier, including when no resource has the requested type.
 `LoadResPicture` SHALL load the measured 24-bit bitmap layout into the shared Picture object, report
 326 for absent/wrong-kind resources and 485 for invalid kinds. Per [the later #2626 measurements](https://github.com/hexide-io/HexIDE/issues/2626),
 icon/cursor groups SHALL return 32×32 Pictures, Type Integer 3 and Width/Height Long 847 HiMetric;
@@ -1132,14 +1134,25 @@ LoadPicture SHALL preserve a 16-only icon at 423 HiMetric and select the 32-pixe
 16/32 file at 847 HiMetric. Selection without a 32-pixel image but with a larger one remains unmeasured.
 Native/default handles and other bitmap layouts SHALL refuse.
 The intrinsics SHALL accept required named parameters id, id/type and id/restype respectively.
-Resource lookup SHALL prefer the program locale's exact language, then primary language, then a
-sole other language; ambiguous unmatched languages SHALL refuse as not implemented. An empty
-string slot in the selected block SHALL raise 326 without trying another language.
+Numeric IDs and data types SHALL round as Long, accept -32768 through 65535, and add 65536 to
+negative values. Other values within Long range SHALL raise 5. `LoadResString` SHALL convert text
+as Long. For raw data and pictures, an ID or data type given as text SHALL be a name, with a leading
+`#` taking the decimal digits after any spaces as an ordinal. A missing or out-of-range ordinal
+SHALL raise 326. Resource lookup SHALL prefer the program locale's exact language and country,
+then its language without a country, neutral (0), US English, then the lowest language number
+available, regardless of file order (#9136). An empty string slot in the selected block SHALL
+raise 326 without trying another language.
 
 #### Scenario: Resource text and data
 
 - **WHEN** a project requests string 102 or raw resource 201 from the measured fixture
 - **THEN** the string is `café€` and the raw data is Byte() with bounds 0 to 3 and bytes 1, 2, 3, 250
+
+#### Scenario: LoadResData reads an individual string
+
+- **WHEN** a program calls `LoadResData(101, 6)` on the measured fixture
+- **THEN** it receives the String `Hello`, VarType 8
+- **AND** assigning the result to a Byte array gives the UTF-16 bytes of `Hello`
 
 #### Scenario: Bitmap object
 
@@ -1153,6 +1166,11 @@ string slot in the selected block SHALL raise 326 without trying another languag
 - **THEN** it receives the en-US value, regardless of resource order
 - **AND** an empty en-US slot raises 326 even if de-DE fills it
 - **AND** a block available only in de-DE is read
+
+#### Scenario: Another country with the same language has no priority
+
+- **WHEN** an en-GB program requests a resource available in en-CA and de-DE
+- **THEN** it receives the de-DE version, which has the lower language number
 
 ### Requirement: ObjPtr SHALL preserve object identity
 `ObjPtr` SHALL return Long identities satisfying the relations measured in

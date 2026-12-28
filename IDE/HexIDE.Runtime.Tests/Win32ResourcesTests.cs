@@ -87,13 +87,13 @@ public class Win32ResourcesTests : BaseVBTestFixture
     }
 
     [Fact]
-    public void MultipleLanguagesAreRefusedOnlyForMatchingLookup()
+    public void MultipleLanguagesAreChosenPerResource()
     {
         using var locale = VbLocale.Use(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
         var resources = Win32Resources.Read(FileBytes(Entry((ushort)10, (ushort)201, [1]),
             Entry((ushort)10, (ushort)201, [2], 0x407), Entry((ushort)10, (ushort)202, [3])));
-        var lookup = () => resources.Find((ushort)10, (ushort)201);
-        lookup.Should().Throw<NotImplementedException>();
+        // #9136: with US English and German available, a French user gets US English.
+        resources.Find((ushort)10, (ushort)201).Should().Equal(1);
         resources.Find((ushort)10, (ushort)202).Should().Equal(3);
     }
 

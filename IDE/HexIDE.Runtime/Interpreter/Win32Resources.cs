@@ -77,15 +77,12 @@ internal sealed class Win32Resources
     {
         var candidates = entries.Where(e => Same(e.Type, type) && Same(e.Name, name)).ToArray();
         var language = VbLocale.Current.LCID & 0xffff;
-        var found = candidates.FirstOrDefault(e => e.Language == language);
-        if (found is null)
-        {
-            var primary = candidates.Where(e => (e.Language & 0x3ff) == (language & 0x3ff)).ToArray();
-            var remaining = primary.Length != 0 ? primary : candidates;
-            if (remaining.Select(e => e.Language).Distinct().Count() > 1)
-                throw new NotImplementedException("Ambiguous resource language selection is unmeasured (#2626)");
-            found = remaining.FirstOrDefault();
-        }
+        // #9136: only the countryless language gets second choice. The guest's Windows was US English.
+        var found = candidates.FirstOrDefault(e => e.Language == language)
+            ?? candidates.FirstOrDefault(e => e.Language == (language & 0x3ff))
+            ?? candidates.FirstOrDefault(e => e.Language == 0)
+            ?? candidates.FirstOrDefault(e => e.Language == 0x0409)
+            ?? candidates.MinBy(e => e.Language);
         return found is null ? null : (byte[])found.Data.Clone();
     }
 
