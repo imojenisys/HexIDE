@@ -4415,6 +4415,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             var throughObject = variable.HeldAsVariant || string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
             if (throughObject && variable.Value is VBUserControl.RootObject && FormMembers.IsCoordinateMember(memberIdentifier))
                 throw new NotImplementedException($"UserControl.{memberIdentifier} through an Object variable is not implemented (#4693)");
+            if (throughObject && variable.Value is VbApp app && app.TrySetStandardExeProperty(memberIdentifier, value, lateBound: true))
+                return default;
 
             // Non-control property bags keep their own path; control bags share ControlMembers.
             if (variable.Value is not Control && variable.Value is ICSharpPropertyBag propertyBag
@@ -5731,6 +5733,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 }
             }
             var ownMember = setLead && chainMembers.Length == 1 && !MemberHasArgs(chainMembers[0]);
+            if (ownMember && target.Value is VbApp)
+                VbApp.RefuseWindowsMember(UdtFieldName(chainMembers[0]));
             // Every member of a removed control is 735, whatever it's given (measured, #1060).
             if (ownMember && target.Value is Control removable and not VBUserControl)
                 VBProps.RefuseIfRemoved(removable);

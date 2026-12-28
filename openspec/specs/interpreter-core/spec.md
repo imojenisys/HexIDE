@@ -4047,6 +4047,23 @@ HelpFile/TaskVisible conversions as not implemented.
 - **AND** IMEStatus returns Long 0 in the no-IME host
 - **AND** assigning App.StartMode raises the read-only compile diagnostic as the statement executes
 
+### Requirement: App flags, OLE settings and Windows identifiers
+
+The seven OLE settings and three read-only flags on `App` SHALL use the Standard EXE values and
+conversions measured in [#8842](https://github.com/hexide-io/HexIDE/issues/8842). A failed assignment
+SHALL preserve the previous value. The interpreter SHALL refuse reads and writes of `App.hInstance`
+and `App.ThreadID` as not implemented (#6383) only when executed, including through Object or CallByName.
+
+#### Scenario: A program restores the default OLE message title
+- **GIVEN** either OLE message title has a custom value and App.Title is "Zed"
+- **WHEN** the program assigns "" or "Zed" to that message title and changes App.Title to "Two"
+- **THEN** the message title reads "Two"
+
+#### Scenario: Assigning a read-only App flag
+- **WHEN** the program assigns NonModalAllowed, RetainedProject or UnattendedApp directly
+- **THEN** the statement raises "Can't assign to read-only property"
+- **AND** through Object or CallByName the errors are 383, 382 and 382 respectively
+
 ### Requirement: Width controls sequential Print item wrapping
 
 The interpreter SHALL implement the `Width #` cases measured in
