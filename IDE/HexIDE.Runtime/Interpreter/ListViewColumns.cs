@@ -20,7 +20,7 @@ internal abstract class ListViewTextObject : ICSharpAsyncProxy, ICSharpPropertyB
     object? ITagged.TagOwner => Control;
     protected abstract object? Control { get; }
     internal int? RemovedAt { get; set; }
-    protected bool Removed => RemovedAt.HasValue;
+    protected virtual bool Removed => RemovedAt.HasValue;
     /// <summary>Raises what VB6 does for one that was removed.</summary>
     protected void Alive()
     {
@@ -93,7 +93,7 @@ internal abstract class ListViewTextCollection<T> : ICSharpAsyncProxy, ICSharpPr
     public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
         var member = method.ToLowerInvariant();
-        if (member is not ("item" or "count"))
+        if (member is not ("item" or "count" or "add"))
             Alive(method);
         var arity = member switch { "add" => AddParameters.Count, "item" or "remove" => 1, _ => 0 };
         if (args.Count > arity || arity == 1 && args.Count != 1)
@@ -221,6 +221,7 @@ internal sealed class ListViewColumn(ListViewColumns columns) : ListViewTextObje
             "subitemindex" => new Vb6Value(RemovedAt ?? Index()),
             "left" => new Vb6Value(columns.Entries.Take(Index()).Sum(c => c.Width)),
             "icon" => Icon,
+            "forecolor" => throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
             _ => throw new NotImplementedException($"ColumnHeader.{name} is not implemented (#1085)"),
         };
         return true;
@@ -276,7 +277,8 @@ internal sealed class ListViewColumn(ListViewColumns columns) : ListViewTextObje
                 columns.DisplayOrder.Insert(position - 1, this);
                 break;
             case "icon": Icon = columns.ValidateIcon(value); break;
-            case "index" or "left": throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
+            case "index" or "left": throw ListViewItems.Error(383);
+            case "forecolor": throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
             case "subitemindex": throw ListViewItems.Error(382);
             default: throw new NotImplementedException($"ColumnHeader.{name} is not implemented (#1085)");
         }

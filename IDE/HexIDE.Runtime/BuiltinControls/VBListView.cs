@@ -394,6 +394,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     public bool TrySetProperty(string name, Vb6Value value)
     {
         CheckSort();
+        if (value.Value is ListViewItem { Removed: true } && name.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))
+            throw ListViewItems.Error(35610);
         InvalidateVisual();
         if (IsImageListMember(name))
         {

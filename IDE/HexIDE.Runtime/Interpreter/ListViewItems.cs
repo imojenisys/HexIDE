@@ -23,6 +23,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
         35610 => "Invalid object",
         35604 => "The first column in a ListView control must be left aligned",
         382 => "Property cannot be set at runtime",
+        383 => "Property is read-only",
         35605 => "This item's control has been deleted",
         380 => "Invalid property value",
         // Only the numbers of the others have been measured; do not pin their descriptions.
@@ -153,10 +154,10 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     InBoxTag ITagged.Tag => tag;
     object? ITagged.TagOwner => owner;
     internal IEnumerable<InBoxTag> Tags => (subItems?.Entries.Select(s => s.OwnTag) ?? []).Prepend(tag);
-    private bool removed;
+    internal bool Removed { get; private set; }
     internal void LeaveWithTags()
     {
-        removed = true;
+        Removed = true;
         foreach (var held in Tags)
             held.Leave();
     }
@@ -182,7 +183,7 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     private bool check = isChecked;
     internal bool HasCheckbox { get; private set; } = !isChecked;
     private ListViewSubItems? subItems;
-    internal ListViewSubItems SubItems => subItems ??= new(() => removed, owner.InvalidateVisual,
+    internal ListViewSubItems SubItems => subItems ??= new(() => Removed, owner.InvalidateVisual,
         value => owner.ValidateImage("SmallIcons", value), () => owner.ForeColor) { Control = owner };
     internal Vb6Value Icon = Vb6Value.Variant;
     internal Vb6Value SmallIcon = Vb6Value.Variant;
@@ -198,7 +199,9 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         get => check;
         set { check = value; HasCheckbox = true; owner.InvalidateVisual(); }
     }
-    internal long ForeColor => foreColor ?? owner.ForeColor;
+    // After removal, items and subitems without a colour of their own give button text (#9132).
+    internal const long RemovedForeColor = unchecked((int)0x80000012);
+    internal long ForeColor => foreColor ?? (Removed ? RemovedForeColor : owner.ForeColor);
     internal string Caption => caption;
     internal string SortText(int key) => key == 0 ? caption : SubItems.Entries.ElementAtOrDefault(key - 1)?.Text ?? "";
     /// <summary>
@@ -240,7 +243,7 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     // A removed item keeps some members of its own (#9132). None belongs to the list's sort any more.
     private void Alive(bool kept = false)
     {
-        if (!removed)
+        if (!Removed)
             owner.CheckSort();
         else if (!kept)
             throw ListViewItems.Error(35605);
@@ -257,7 +260,7 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         if (InBoxTag.IsTag(name))
             return true;
         var member = name.ToLowerInvariant();
-        Alive(kept: member is "text" or "key" or "bold" or "tooltiptext" or "icon" or "smallicon" or "listsubitems");
+        Alive(kept: member is "text" or "key" or "bold" or "forecolor" or "tooltiptext" or "icon" or "smallicon" or "listsubitems");
         value = member switch
         {
             "listsubitems" => new Vb6Value(SubItems),
@@ -279,9 +282,9 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     public bool TrySetProperty(string name, Vb6Value value)
     {
         var member = name.ToLowerInvariant();
-        if (removed && member is "width" or "height" or "index")
-            throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
-        Alive(kept: member is "bold" or "tooltiptext");
+        if (Removed && member is "width" or "height" or "index")
+            throw ListViewItems.Error(383);
+        Alive(kept: member is "bold" or "forecolor" or "tooltiptext");
         switch (member)
         {
             case "text": caption = InBoxValues.Shown(InBoxValues.Text(value)); break;
@@ -303,11 +306,11 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
             case "tooltiptext": toolTipText = InBoxValues.Text(value); break;
             case "icon": Icon = owner.ValidateImage("Icons", value); break;
             case "smallicon": SmallIcon = owner.ValidateImage("SmallIcons", value); break;
-            case "index" or "width": throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
+            case "index" or "width": throw ListViewItems.Error(383);
             case "left": break;
             default: throw new NotImplementedException($"ListItem.{name} is not implemented (#1085)");
         }
-        if (!removed)
+        if (!Removed)
             owner.InvalidateVisual();
         return true;
     }
@@ -325,8 +328,8 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         }
         if (method.Equals("EnsureVisible", StringComparison.OrdinalIgnoreCase))
         {
-            Alive();
-            return Task.FromResult<Vb6Value?>(new Vb6Value(true));
+            Alive(kept: true);
+            return Task.FromResult<Vb6Value?>(new Vb6Value(!Removed));
         }
         if (args.Count != 0)
         {
