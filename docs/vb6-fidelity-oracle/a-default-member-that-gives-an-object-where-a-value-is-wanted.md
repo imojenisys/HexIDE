@@ -81,22 +81,36 @@
 
 **The question.** `Trim$((b))`, `CStr((b))`, `Trim$(CVar(b))`: do the brackets read the object, does `CVar`, and what do they hand on?
 
-**The probe.** 71 places where a value is wanted, each with `b`, `(b)`, `CVar(b)` and `(CVar(b))`, with `b As Object` and as a Variant. `b`'s default member gives 5, or an object that gives 5, up to four in a row, or Nothing at the first or the second read, or an object without a default member. The class writes a word each time it's read. 3,976 rows, native and p-code the same in each.
+**The probe.** 165 places where a value is wanted, each with `b` and `(b)`, 71 of them with `CVar(b)` and `(CVar(b))` too, with `b As Object` and as a Variant. `b`'s default member gives 5, or an object that gives 5, up to four in a row, or Nothing at the first or the second read, or an object without a default member. The class writes a word each time it's read. 6,608 rows, native and p-code the same in each.
 
 | Written | What happens |
 |---|---|
-| `(b)`, with `b As Object` | read **once,** in all 71 places. What that gives goes on in a Variant |
-| `(v)`, with the object in a Variant, as an argument that VBA's function takes as a Variant: `Trim`, `UCase`, the text of `Left`, the length in `Mid$(t, 1, (v))`, `IIf`'s condition, `Year`, `Format$`, `Round`, `Str`, `Str$` | read **once** too |
+| `(b)`, with `b As Object` | read **once,** in all 165 places. What that gives goes on in a Variant |
+| `(v)`, with the object in a Variant, in the places listed below | read **once** too |
 | `(v)` in any other place | **not read:** the same as `v` without brackets |
 | `CVar(b)`, `CVar(v)` | **not read.** The object goes on in a Variant, also where `b` is declared `As Object` |
 | `(CVar(b))` | the same as `CVar(b)`, also in `Trim((CVar(b)))` |
 
-*The other places,* 56 of them: `Trim$`, `UCase$`, `LCase$`, `LTrim$`, `RTrim$` and the text of `Left$`, `Right$` and `Mid$`; `Len`, `Val`, `Asc`, `StrReverse`, `Replace`, `InStrRev`, `InStr`; `Space`, `Chr`, with `$` or without, the numbers in `Left`, `Left$` and `Mid$`, the count in `String$`, `RGB`, `QBColor`, `Sqr`, `Sgn`, `Exp`; **`CStr`, `CLng`, `CDbl`, `CBool`, `CByte`, `CDate`;** the operators, `Abs`, `Int`; `If`, `Case`, `For`, `ReDim`, `Mid$(t, (v)) =`; ByVal arguments; storing, with or without a type; the subscript in `Array(...)((v))`. In `Hex$`, `Oct`, `Select Case (v)` and comparisons, which read without a limit, it can't be told.
+**Where `(v)` is read:** an argument that VBA's function takes as a Variant.
+
+- *Text:* `Trim`, `LTrim`, `RTrim`, `UCase`, `LCase` and the text of `Left`, `Right` and `Mid`, all without `$`; the length of `Mid` and `Mid$`; `Str`, `Str$`; `Format`, `Format$` and its second argument, `FormatNumber`, `FormatPercent`, `FormatCurrency`, `FormatDateTime`; the text of `StrConv`; the delimiter of `Split`; the second argument of `String$`; `Error`, `Error$`, `Environ$`.
+- *Numbers and dates:* `Round`, `Rnd`, `Partition`, `CDec`, `CVDate`, `Year`, `Month`, `Day`, `Hour`, `Weekday`, the date in `DateAdd`, `DateDiff` and `DatePart`.
+- *The rest:* `IIf`'s condition, `Switch`, `IsNull`, `IsNumeric`, `VarType`, `TypeName`.
+
+**Where it isn't,** 108 places:
+
+- `Trim$`, `LTrim$`, `RTrim$`, `UCase$`, `LCase$` and the text of `Left$`, `Right$` and `Mid$`; `Len`, `LenB`, `Val`, `Asc`, `AscW`, `StrReverse`, `Replace`, `Split`'s text, `InStr`, `InStrRev`, `StrComp`.
+- Numbers for `Space`, `Chr`, `ChrW`, `String`, `Left`, `Right` and `Mid`; `RGB`, `QBColor`, `Sqr`, `Sgn`, `Exp`, `Log`, `Sin`, `Atn`; `DateSerial`, `TimeSerial`, `MonthName`, `WeekdayName`, `DateValue`, the number in `DateAdd`; `Choose`.
+- **`CStr`, `CLng`, `CInt`, `CDbl`, `CSng`, `CCur`, `CBool`, `CByte`, `CDate`, `CVErr`, `Abs`, `Int`, `Fix`.**
+- The operators; `If`, `ElseIf`, `While`, `Case`, `For`, `ReDim`, `LSet`, `Mid$(t, (v)) =`; any array's subscript; ByVal arguments; storing, with or without a type, also into a control's property; `List1.AddItem (v)`, `TextWidth((v))`.
+
+In `Hex`, `Hex$`, `Oct`, `Oct$`, `Select Case (v)` and comparisons, which read without a limit, it can't be told.
 
 - **So one read can be the difference between a value and 13.** Where `o` gives an object that gives an object that gives 5, with `o As Object`: `Trim$(o)` and `Trim$((o))` are "5", `Trim$(CVar(o))` is 13. In a Variant `v`: `Trim$(v)`, `Trim$((v))` and `Trim(v)` are 13, `Trim((v))` is "5". (discriminating: `Trim((v))` beside `Trim$((v))`; rules out "brackets always read".)
-- **`CStr((v))` isn't read by the brackets,** though `Str$((v))` is. The rows don't say why. (Reasoned: VB6 compiles `CStr` and its relatives itself, without a call.) `VBA.CStr((v))` wasn't asked.
-- **`InStr(t, b)` asks the first object twice:** two reads where `b` gives 5, three where it gives an object that gives 5. `Trim(b)` needs one and two.
-- **Checked:** the table was written as a program and compared with 2,901 of the 2,982 rows that have brackets or `CVar`, and it's right in each. The other 81 are those where the brackets' read gives Nothing: 91, but 13 in `Round`, `Abs`, `Int`, and with `+`, `*`, `&`, `And`, `Not` and a minus sign.
+- **`VBA.CStr` isn't `CStr`.** With `VBA.` in front, `CStr`, `CLng`, `Abs`, `Int` and `Len` read as functions that take a Variant: the brackets in `VBA.CStr((v))` are read, those in `CStr((v))` aren't. Without brackets there's a difference too. Where `v` gives an object that gives 5, `VBA.Abs(v)` is 5 and `Abs(v)` is 13; with one object more in the row and `b As Object`, `VBA.Len(b)` is 13 and `Len(b)` is 1. (Reasoned: without `VBA.`, VB6 compiles these itself, and so it does with `InStr`, `StrComp` and `CDate`, whose Variants aren't read in brackets either.)
+- **`TypeName((v))` names what the first read gives,** so "Integer" for an object that gives 5, and `TypeName(v)` the class.
+- **How often a function asks:** `InStr`'s first object is asked twice, so two reads where `b` gives 5, and `Trim(b)` needs one. `DatePart` needs two, `DateAdd` and `DateDiff` three for their date.
+- **Checked:** each of the 165 places is wholly on one side in all seven chains, but for the seven that read without a limit. Where the brackets' read gives Nothing it's 91; but 13 in `Round`, `FormatNumber`, `FormatPercent`, `FormatCurrency` and `FormatDateTime`, and with `b As Object` also in `Abs`, `Int`, `Fix` and with an arithmetic or logical operator or `&`; and `IsNull`, `IsNumeric`, `VarType` and `TypeName` answer without an error, and a ByVal argument `As Variant` gets the Nothing.
 
 ### Two such objects compared
 
