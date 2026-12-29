@@ -4693,7 +4693,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 return default;
             }
             if (variable.Value is VBTabStrip)
+            {
+                VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);
                 ControlMembers.RefuseErrorValue(variable, memberIdentifier, value);
+            }
             if (await TabStripMembers.Set(variable.Value, memberIdentifier, value, interpreter, currentModule, currentEnv))
                 return default;
             if (members[0].iCS_S_ProcedureOrArrayCall() is { } toolbarCall && toolbarCall.argsCall().Length == 1)
@@ -4740,6 +4743,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
             if (control is VBMSFlexGrid grid && !ExtenderMembers.HasProperty(grid, memberIdentifier) && !memberIdentifier.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
             {
+                VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);
                 if (!MemberHasArgs(members[0]))
                     ControlMembers.RefuseErrorValue(variable, memberIdentifier, value);
                 var gridMember = members[0].iCS_S_ProcedureOrArrayCall();

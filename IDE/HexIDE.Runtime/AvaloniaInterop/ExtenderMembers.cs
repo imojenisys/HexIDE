@@ -75,6 +75,20 @@ internal static class ExtenderMembers
 
     private static bool IsShown(Control control) => control is not (VBImageList or VBCommonDialog or PendingControl);
 
+    // #9231: names the form adds to a library's own list, whether or not HexIDE implements them. Even a control that
+    // never shows has Left and Top at design time. Enabled and Refresh belong to the library itself.
+    internal static bool AddedByForm(Control control, string name) => name.ToLowerInvariant() switch
+    {
+        "object" or "left" or "top" => true,
+        "showwhatsthis" => IsShown(control),
+        "align" or "negotiate" => control is VBProgressBar or VBStatusBar or VBToolbar,
+        "databindings" => control is VBSSTab or VBMSFlexGrid or VBRichTextBox or VBMaskEdBox or VBDTPicker
+            or VBMonthView or VBSlider or VBToolbar or VBTabStrip or VBImageCombo,
+        "datafield" or "datamember" or "datasource" or "datachanged" => control is VBRichTextBox or VBMaskEdBox or VBDTPicker or VBMonthView or VBImageCombo,
+        "enabled" or "refresh" => false,
+        _ => Names.ContainsKey(name) && !Lacks(control, name),
+    };
+
     /// <summary>Whether a control from a library can have the focus, and so a TabStop.</summary>
     internal static bool TakesFocus(Control control) => IsFromLibrary(control) && IsShown(control)
         && control is not (VBProgressBar or VBStatusBar or VBToolbar or VBFlatScrollBar);

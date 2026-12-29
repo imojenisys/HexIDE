@@ -204,6 +204,35 @@ public class ProgressBarRuntimeTests
         await act.Should().ThrowAsync<VBCompileErrorException>().WithMessage("*Method or data member not found*");
     }
 
+    // #9231, in-box-controls-the-progressbar.md: these three belong to the 6.0 library alone.
+    [AvaloniaTheory]
+    [InlineData("v = o.Orientation")]
+    [InlineData("v = o.Scrolling")]
+    [InlineData("o.Refresh")]
+    public async Task A_50_ProgressBar_lacks_the_60_members_late_bound(string statement)
+    {
+        var printed = await Run($"Dim o As Object, v\nSet o = ProgressBar1\n{statement}\nDebug.Print Err.Number", Form5);
+
+        printed.Should().Equal("438");
+    }
+
+    // Increment is a HexIDE extension (#1116). Neither library lists it on a ProgressBar (#9231).
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Increment_remains_available_by_the_controls_own_name(bool version5)
+    {
+        var printed = await Run("""
+            Dim o As Object
+            Set o = ProgressBar1
+            ProgressBar1.Increment 5
+            o.Increment 10
+            Debug.Print Err.Number, ProgressBar1.Value
+            """, version5 ? Form5 : Form6);
+
+        printed.Should().Equal("438", "5");
+    }
+
     // VB6 refuses these early-bound as "Method or data member not found" (measured for TabStop, HelpContextID and
     // CausesValidation), and late-bound, Font, BackColor, ForeColor and Text as 438.
     [AvaloniaTheory]

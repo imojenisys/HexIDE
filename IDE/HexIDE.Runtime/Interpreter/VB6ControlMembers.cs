@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Avalonia.Controls;
+using HexIDE.Runtime.Components.InBox;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -15,7 +16,8 @@ internal static class VB6ControlMembers
     /// <summary>One name on a control's list, and the type its Property Let takes, where it has one: "BSTR", "I2".</summary>
     internal readonly record struct Member(MemberKind Kind, string? LetType);
 
-    private static readonly Lazy<Dictionary<string, Dictionary<string, Member>>> members = new(Load);
+    private static readonly Lazy<Dictionary<string, Dictionary<string, Member>>> members = new(() => Load("VB6"));
+    private static readonly Lazy<Dictionary<string, Dictionary<string, Member>>> addOnMembers = new(LoadAddOns);
 
     internal static void RefuseUnresolved(Vb6Value receiver, string name, string? propertySpelling = null)
     {
@@ -55,7 +57,15 @@ internal static class VB6ControlMembers
         if (receiver.Value is not Control control || !ExpressionExecutor.IsLateBoundMemberRead(receiver))
             return;
         var className = VB6BuiltIns.ControlTypeName(control);
-        if (!members.Value.TryGetValue(className, out var names) || AvaloniaInterop.RDCoreMembers.Has(control, name))
+        if (!members.Value.TryGetValue(className, out var names))
+        {
+            // #9231: only this check uses the add-on lists. A bracketed name keeps its own path (#9176).
+            if (!name.StartsWith('[') && ControlObjectType.Of(control) is { } type && addOnMembers.Value.TryGetValue(type, out var own)
+                && !own.ContainsKey(name) && !AvaloniaInterop.ExtenderMembers.AddedByForm(control, name))
+                throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            return;
+        }
+        if (AvaloniaInterop.RDCoreMembers.Has(control, name))
             return;
         if (names.ContainsKey(name))
         {
@@ -118,10 +128,19 @@ internal static class VB6ControlMembers
             _ => MemberKind.Object,
         };
 
-    private static Dictionary<string, Dictionary<string, Member>> Load()
+    private static Dictionary<string, Dictionary<string, Member>> LoadAddOns()
     {
-        using var stream = typeof(VB6ControlMembers).Assembly.GetManifestResourceStream("HexIDE.Runtime.VB6-members.jsonl")
-                           ?? throw new InvalidOperationException("Missing VB6 control member inventory");
+        var result = new Dictionary<string, Dictionary<string, Member>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var library in ControlLibraries.Registered)
+            foreach (var (className, names) in Load(Path.GetFileNameWithoutExtension(library.File)))
+                result.Add(library.TypeName(className), names);
+        return result;
+    }
+
+    private static Dictionary<string, Dictionary<string, Member>> Load(string library)
+    {
+        using var stream = typeof(VB6ControlMembers).Assembly.GetManifestResourceStream($"HexIDE.Runtime.{library}-members.jsonl")
+                           ?? throw new InvalidOperationException($"Missing {library} control member inventory");
         using var reader = new StreamReader(stream);
         var result = new Dictionary<string, Dictionary<string, Member>>(StringComparer.OrdinalIgnoreCase);
         while (reader.ReadLine() is { } line)

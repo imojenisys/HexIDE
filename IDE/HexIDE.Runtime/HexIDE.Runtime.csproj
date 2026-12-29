@@ -70,6 +70,10 @@
         <!-- The intrinsic controls' measured members, linked so the corpus remains the source (#1433). -->
         <EmbeddedResource Include="..\..\corpus\inbox-controls\typelib\VB6-members.jsonl"
                           Link="Interpreter\Data\VB6-members.jsonl" LogicalName="HexIDE.Runtime.VB6-members.jsonl" />
+        <!-- The add-on controls' own lists, including the 5.0 ProgressBar's (#9231). -->
+        <ControlMemberLibrary Include="MSCOMCTL;COMCTL32;MSCOMCT2;RICHTX32;TABCTL32;COMDLG32;MSFLXGRD;MSMASK32" />
+        <EmbeddedResource Include="@(ControlMemberLibrary->'..\..\corpus\inbox-controls\typelib\%(Identity)-members.jsonl')"
+                          Link="Interpreter\Data\%(Filename)%(Extension)" LogicalName="HexIDE.Runtime.%(Filename)%(Extension)" />
 
     </ItemGroup>
 

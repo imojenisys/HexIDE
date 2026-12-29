@@ -3260,9 +3260,19 @@ whether it's read, stored to or called, and nothing SHALL be stored. That SHALL 
 a Menu's `NegotiatePosition` and `Shortcut`, SHALL raise 393 when read and 382 when stored to. A member that the project's own provider adds SHALL still
 be found. ([measured](../../../docs/vb6-fidelity-oracle/a-controls-name-and-index-at-run-time.md), #7909)
 
+Through an `Object`, a `Control` or a Variant, an add-on control SHALL raise 438 for an unbracketed name absent from both its own
+library's members (including hidden members) and the [names the form adds](../../../docs/vb6-fidelity-oracle/the-names-an-add-on-control-has-and-every-other-is-438.md)
+(#9231). This SHALL hold for reads, calls, Let and Set, with or without an index. A known but unimplemented member
+SHALL keep its existing refusal.
+
 #### Scenario: A CommandButton is asked for a colour it hasn't got
 - **WHEN** a program runs `x = o.ForeColor` or `o.ForeColor = 255`, and `o` is an Object holding a CommandButton
 - **THEN** error 438 is raised, and the button looks the same
+
+#### Scenario: A program probes a Slider under On Error Resume Next
+- **WHEN** `o` holds a Slider as an Object and the program runs `x = o.Nonsense`
+- **THEN** execution continues with Err.Number equal to 438
+- **AND** reading `o.hWnd` still stops the program because that member is unimplemented
 
 ### Requirement: A control SHALL wait for the handler it has raised before it goes on
 Where an event tells of something that the control is about to do, its handler SHALL be through before the control does it, also where the handler waits at a
@@ -6457,7 +6467,7 @@ HexIDE honours the locale rather than reproducing an unexpanded token (#3946;
 - **THEN** it writes `01 January 2000`, as measured on vb6.exe native and p-code in #783
 
 ### Requirement: ProgressBar code-only Increment extension
-The runtime SHALL expose `Increment` on both ProgressBar libraries with one required argument,
+The runtime SHALL expose `Increment` early-bound on both ProgressBar libraries with one required argument,
 `MemberOrigin.HexIde` and `IsFrmProperty` false. It SHALL convert through Value's assignment path and
 clamp the sum to Min/Max. The Object Browser SHALL list it with a localized HexIDE extension description.
 Strict-mode filtering remains deferred.
@@ -6466,7 +6476,7 @@ Strict-mode filtering remains deferred.
 Contract: [#1116](https://github.com/hexide-io/HexIDE/issues/1116); Value conversions:
 [ProgressBar oracle](../../../docs/vb6-fidelity-oracle/in-box-controls-the-progressbar.md).
 
-- **WHEN** either library's ProgressBar receives `Increment n`
+- **WHEN** either library's ProgressBar receives `Increment n` early-bound
 - **THEN** Value becomes Value plus the converted Single argument, clamped to Min and Max
 - **AND** a failed conversion leaves Value unchanged with the existing Value conversion error
 

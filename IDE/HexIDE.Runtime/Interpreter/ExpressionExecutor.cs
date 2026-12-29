@@ -3128,7 +3128,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             && MemberArgs(member) is { children: [VB6Parser.ArgCallContext] } arrayItemArgs)
             return ReadControlArrayElement(group, (await EvaluateCallArgs(arrayItemArgs))[0], ctx);
         if (variable.Value is VBTabStrip strip && AvaloniaInterop.TabStripMembers.IsOwn(MemberName(member)))
+        {
+            VB6ControlMembers.RefuseUnlisted(variable, MemberName(member), VB6ControlMembers.Access.Read);
             return AvaloniaInterop.TabStripMembers.Read(strip, MemberName(member), await EvaluateCallArgs(MemberArgs(member)));
+        }
         if (variable.Value is VBToolbar toolbar)
         {
             if (MemberArgs(member) is null && MemberName(member).ToLowerInvariant() is "hotimagelist" or "disabledimagelist"
@@ -3181,6 +3184,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 && TabOrder.HasTabIndex(tabControl)))
         {
             var name = MemberName(member);
+            if (proxy is Control)
+                VB6ControlMembers.RefuseUnlisted(variable, name, VB6ControlMembers.Access.Read);
             var result = await AsBound(variable, name, async () =>
                 await interpreter.CallProxy(proxy, name, await EvaluateMemberArgs(variable, name, MemberArgs(member)))
                     ?? throw new VBSubOrFunctionNotDefinedException(name));

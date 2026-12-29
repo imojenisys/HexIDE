@@ -116,6 +116,7 @@ internal static class ControlMembers
         if (variable.Value is VBMSFlexGrid grid)
         {
             VBProps.RefuseIfRemoved(grid);
+            VB6ControlMembers.RefuseUnlisted(variable, memberName, VB6ControlMembers.Access.Read);
             return await FlexGridMembers.ReadAsync(grid, memberIdentifier, await Arguments(), RuntimeScale.IsLateBound(variable));
         }
 
@@ -167,6 +168,13 @@ internal static class ControlMembers
                 return ListMembers.ReadSelected(listBox, await Arguments());
         }
 
+        if (variable.Value is Control target)
+        {
+            // Every member of a control Controls.Remove took out is 735, its Name included (measured, #1556).
+            VBProps.RefuseIfRemoved(target);
+            VB6ControlMembers.RefuseUnlisted(variable, memberName, VB6ControlMembers.Access.Read);
+        }
+
         // Preserve the parser's existing scalar-property lookup (including any written parentheses).
         memberIdentifier = propertySpelling ?? memberIdentifier;
         var throughObject = variable.HeldAsVariant || string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
@@ -198,9 +206,6 @@ internal static class ControlMembers
         if (variable.Type != Vb6Value.ValueType.Control ||
             variable.Value is not Control control)
             throw new VBMethodOrDataMemberNotFoundException(memberIdentifier, variable.Type);
-        // Every member of a control Controls.Remove took out is 735, its Name included (measured, #1556).
-        VBProps.RefuseIfRemoved(control);
-        VB6ControlMembers.RefuseUnlisted(variable, memberName, VB6ControlMembers.Access.Read);
         if (control is VBOLE ole && OleMembers.TryRead(ole, memberName, hasArgs, out var oleValue))
             return oleValue;
         if (control is VBPictureBox && memberName.Equals("Image", StringComparison.OrdinalIgnoreCase))
@@ -372,6 +377,8 @@ internal static class ControlMembers
             FlexGridMembers.Write(grid, memberIdentifier, [], value, throughObject);
             return true;
         }
+        VBProps.RefuseIfRemoved(control);
+        VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);
         if (control is VBCommonDialog dialog && dialog.TrySetProperty(memberIdentifier, value, throughObject)) return true;
         // FlatScrollBar's typed stores report Null differently through Object (#1097, oracle PR #5507).
         if (control is VBFlatScrollBar && throughObject && value.IsNull
@@ -380,8 +387,6 @@ internal static class ControlMembers
         if (args is null)
             RefuseErrorValue(variable, memberIdentifier, value);
         if (control is ICSharpPropertyBag bag && bag.TrySetProperty(memberIdentifier, value)) return true;
-        VBProps.RefuseIfRemoved(control);
-        VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);
         if (ExpressionExecutor.IsLateBoundMemberRead(variable))
         {
             value = VB6ControlMembers.ForLateBoundLet(VB6BuiltIns.ControlTypeName(control), memberIdentifier, value);
