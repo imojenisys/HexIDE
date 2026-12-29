@@ -209,6 +209,22 @@ public partial class VB6BuiltIns
         _ => DefaultRead.Typed,
     };
 
+    /// <summary>
+    /// Whether VBA declares the argument with a type of its own, or VB6 compiles the function as if it did (InStr), so that `(v)` is the
+    /// same as `v` there (measured, #9227). Right, AscW, ChrW, CInt, CSng and CCur weren't asked and go with those like them.
+    /// </summary>
+    internal static bool ConvertedBeforeTheCall(string name, int index, bool dollar) => name.ToUpperInvariant() switch
+    {
+        "TRIM" or "LTRIM" or "RTRIM" or "UCASE" or "LCASE" => dollar,
+        "LEFT" or "RIGHT" => dollar || index == 1,
+        "MID" => index == 1 || dollar && index == 0,
+        "STRING" => index == 0,
+        "LEN" or "VAL" or "ASC" or "ASCW" or "STRREVERSE" or "REPLACE" or "INSTR" or "INSTRREV" or "SPACE" or "CHR" or "CHRW" => true,
+        "RGB" or "QBCOLOR" or "SQR" or "SGN" or "EXP" => true,
+        "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CDATE" => true,
+        _ => false,
+    };
+
     // Measured (#959, p41): these typed value arguments convert before a class in the text slot is read.
     // Keep the existing order for object numeric arguments and other combinations, which were not measured.
     private static void CheckValueBeforeObject(string name, IReadOnlyList<Vb6Value> args)

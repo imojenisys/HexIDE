@@ -162,17 +162,28 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     [InlineData("(v)", 13)]
     [InlineData("Trim$((v))", 13)]
     [InlineData("VBA.Left$((v), 1)", 13)]
-    [InlineData("CStr((v))", 0)] // the parentheses read once, and CStr three times
-    [InlineData("Trim((v))", 0)]
+    [InlineData("CStr((v))", 0)] // three reads, and none by the parentheses
+    [InlineData("CStr((w))", 13)]
+    [InlineData("CLng((w))", 13)]
+    [InlineData("Left(\"55555\", (v))", 13)]
+    [InlineData("Space((v))", 13)]
+    [InlineData("String$((v), \"x\")", 13)]
+    [InlineData("Val((v))", 13)]
+    [InlineData("InStr(\"xxxx5\", (v))", 13)]
+    [InlineData("Replace(\"x\", \"x\", (v))", 13)]
+    [InlineData("Trim((v))", 0)] // these take a Variant, so the parentheses read once and they twice
+    [InlineData("IIf((v), 5, 0)", 0)]
+    [InlineData("Mid$(\"xxxx5\", 5, (v))", 0)]
     [InlineData("Trim$((h))", 0)]
     public async Task Where_the_object_came_from_counts(string expression, int error)
     {
         await RunClasses($"""
             Dim h As New Holder, x As New Holder, c As New Collection, s As String
-            Dim objects(0) As Object, variants(0) As Variant, t As New Target, q As Object, v As Variant, o As Object, p As Object
+            Dim objects(0) As Object, variants(0) As Variant, t As New Target, q As Object, v As Variant, w As Variant, y As New Holder, o As Object, p As Object
             Set x.Inner = New Amount: Set h.Inner = x
             c.Add h: Set objects(0) = h: Set variants(0) = h
             Set t.Item = h: Set q = t: Set v = h: Set o = h: Set p = x
+            Set y.Inner = h: Set w = y
             On Error Resume Next
             s = {expression}
             Debug.Print Err.Number, s
