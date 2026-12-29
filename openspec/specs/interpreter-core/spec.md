@@ -956,7 +956,7 @@ SHALL keep the object itself. Measurements are recorded in
 - **AND** a Function Case value against Empty or Null raises the IDE's 450
 
 #### Scenario: Unmeasured default-member uses
-- **WHEN** a scalar default is a Sub, requires arguments but is given none, returns an object, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
+- **WHEN** a scalar default is a Sub, requires arguments but is given none, returns an object in an unmeasured context, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
 - **THEN** execution refuses untrappably naming #174
 - **AND** default writes without arguments, array bounds, control-array indexes and synchronous helper reads retain their refusals
 
@@ -965,6 +965,26 @@ SHALL keep the object itself. Measurements are recorded in
 - **WHEN** an object or a control whose default member is Null, as a DTPicker's is without a date, is given to `Year`, `Str`, `Hex`, `IIf` or `Switch`, or stands as a condition
 - **THEN** 94 is raised, where a plain Null gives Null or counts as False
 - **AND** `Trim`, `UCase`, `Left` and `DateAdd` give Null for either ([measured](../../../docs/vb6-fidelity-oracle/an-object-used-as-a-value.md))
+
+### Requirement: File output evaluates the list before writing
+
+After checking the file, `Print #` and `Write #` SHALL evaluate the list from left to right, including `Spc` and `Tab` counts,
+before writing any of it. They SHALL read an object's default member when writing that item. A default that returns
+an object or array SHALL raise 13 ([measured in #9195](https://github.com/hexide-io/HexIDE/issues/9195)).
+
+#### Scenario: An expression fails
+- **WHEN** `Print #1, "a"; m; 1 / z` runs with `z` zero
+- **THEN** it raises 11 without writing anything or reading the default member of `m`
+
+#### Scenario: A numeric default and its value
+- **GIVEN** the default property of `m` is `Value As Currency` holding 12.5
+- **WHEN** `Write #` writes `m`, `(m)` or `m.Value`
+- **THEN** the first writes `"12.5"` and the other two write `12.5`
+
+#### Scenario: An object has no default
+- **WHEN** `Write #1, "a", p, 7` runs with `p` an instance of a class without a default member
+- **THEN** it raises 438 after writing `"a",` and leaves the line open
+- **AND** `Write #1, 5, (p), 6` raises 438 before writing anything
 
 ### Requirement: The numbers of a date or a time SHALL count by their values
 
@@ -4719,8 +4739,8 @@ The measurements are in [#8351](https://github.com/hexide-io/HexIDE/issues/8351)
 ### Requirement: Intrinsic control defaults in output and concatenation
 
 `Print #`, `Debug.Print`, paused Immediate `?` and `&` SHALL read intrinsic control defaults supported in these contexts.
-`Write #` SHALL write a Boolean control default as a Boolean and other modeled control defaults as quoted Strings,
-using Let-to-String coercion. An intrinsic control with an unimplemented default in these contexts SHALL refuse
+`Write #` SHALL write a Boolean control default as a Boolean and quote String and numeric defaults,
+using its usual number format ([#9195](https://github.com/hexide-io/HexIDE/issues/9195)). An intrinsic control with an unimplemented default in these contexts SHALL refuse
 with #790, such as an Image or a PictureBox holding a picture.
 The output rules are measured in [#5385](https://github.com/hexide-io/HexIDE/issues/5385).
 

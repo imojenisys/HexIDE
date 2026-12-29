@@ -421,6 +421,45 @@ public class IntrinsicDefaultMemberTests
         await AssertFileOutput("Begin VB.CheckBox Ctl\nEnd", setup, $"Write #1, {item}", expected);
     }
 
+    // #9195, VB6 SP6, native and p-code. A failed read leaves the preceding comma and no line break.
+    [AvaloniaTheory]
+    [InlineData("Text1, Check1", "\"t1\",\"0\"\r\n", 0)]
+    [InlineData("Form1.Font", "\"MS Sans Serif\"\r\n", 0)]
+    [InlineData("\"a\", Form1, 7", "\"a\",", 450)]
+    [InlineData("\"a\", Form1.Controls, 7", "\"a\",", 450)]
+    public async Task Write_reads_the_default_on_a_running_form(string items, string expected, long error)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var form = FormWithControls("""
+                Begin VB.TextBox Text1
+                Text = "t1"
+                End
+                Begin VB.CheckBox Check1
+                End
+                """);
+            var printed = await ContainerRuntimeHarness.RunSubMain(form + $$"""
+                Private Sub Form_Load()
+                    Open "{{path}}" For Output As #1
+                    On Error Resume Next
+                    Write #1, {{items}}
+                    Debug.Print Err.Number
+                    Close #1
+                End Sub
+                """, """
+                Public Sub Main()
+                    Load Form1
+                    Unload Form1
+                End Sub
+                """);
+
+            printed.Should().ContainSingle().Which.Value.Should().Be(error);
+            File.ReadAllBytes(path).Should().Equal(Encoding.ASCII.GetBytes(expected));
+        }
+        finally { File.Delete(path); }
+    }
+
     // #5549, the first form in a-control-where-a-value-is-wanted-is-its-default-member.md.
     [AvaloniaTheory]
     [InlineData("Print #1, Command1; Check1; Picture1", "False 0  0 ")]

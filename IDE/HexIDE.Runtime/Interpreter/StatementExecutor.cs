@@ -5287,7 +5287,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         var files = interpreter.BuiltIns.Files;
         var number = await FileNumber(fileNumber);
         files.Column(number);   // 52 or 54 before anything is evaluated
-        await PrintList(context.outputList()?.children, new FileTarget(files, number), printed: null);
+        await PrintFileList(context.outputList(), new FileTarget(files, number), write: false);
         return ControlFlow.Nothing;
     }
 
@@ -5314,8 +5314,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     }
 
     /// <summary>
-    /// Prints an output list to <paramref name="target"/>, evaluating each item as it comes, as VB6 does: <c>Print #</c>'s
-    /// <c>outputList</c>, shared by <c>Print #</c> and <c>Debug.Print</c>.
+    /// Prints to a surface, the Printer or the Immediate window, evaluating each item as it comes.
+    /// File output reads the whole list first (see <see cref="PrintFileList"/>).
     /// <paramref name="printed"/> sees each item's value, an object already its default member, for the typed channel.
     /// </summary>
     private async Task PrintList(IList<IParseTree>? children, VbPrint.ITarget target, Action<Vb6Value>? printed)
@@ -5363,12 +5363,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         async Task PrintItem(VB6Parser.ValueStmtContext expression)
         {
             var value = await expressionExecutor.EvaluateScalarFast(expression);
-            // A file takes a Byte array as the String of its bytes, and of an odd number of them the whole characters (measured, #8828).
-            if (target is FileTarget)
-                value = Vb6Value.BytesAsText(value);
-            if (target is FileTarget || printed is not null)
+            if (printed is not null)
                 value = value.WholeCharacters();
-            var operation = target is PrintedTextLayout.Target ? "Printer.Print" : target is PrintedTextLayout.Whole ? "Print" : printed is not null ? "Debug.Print" : "Print #";
+            var operation = target is PrintedTextLayout.Target ? "Printer.Print" : target is PrintedTextLayout.Whole ? "Print" : "Debug.Print";
             value.RefuseOddBytes(operation);
             // An object prints its default member, and one with none is 438 (ObjectAsValue).
             if (printed is not null || target is PrintedTextLayout.Whole)
@@ -5378,16 +5375,21 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
     }
 
-    private async Task PrintPosition(VbPrint.ITarget target, bool isSpc, VB6Parser.ValueStmtContext? count)
+    private async Task PrintPosition(VbPrint.ITarget target, bool isSpc, VB6Parser.ValueStmtContext? count) =>
+        MovePrintPosition(target, isSpc, await PrintCount(count));
+
+    private async ValueTask<int?> PrintCount(VB6Parser.ValueStmtContext? count) => count is null ? null
+        : Convert.ToInt32(VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(count), Vb6Value.ValueType.Integer, count).Value);
+
+    private static void MovePrintPosition(VbPrint.ITarget target, bool isSpc, int? count)
     {
-        if (count is null)
+        if (count is not { } n)
         {
             if (isSpc)
                 throw new NotImplementedException("Spc with no count is not implemented");
             target.BareTab();   // a bare Tab
             return;
         }
-        var n = Convert.ToInt32(VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(count), Vb6Value.ValueType.Integer, count).Value);
         if (isSpc)
             target.Spc(n);
         else
@@ -8044,40 +8046,77 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         RequireHash(context.fileNumber(), "Write");
         var number = await FileNumber(context.fileNumber());
         files.Column(number);   // 52 or 54 before anything is evaluated
-        var target = new FileTarget(files, number);
+        await PrintFileList(context.outputList(), new FileTarget(files, number), write: true);
+        return ControlFlow.Nothing;
+    }
+
+    // #9195: evaluate the whole list before writing anything, but read an object's default only when its turn comes.
+    // A failure then leaves the preceding text, including Write's comma, with no line break.
+    private async Task PrintFileList(VB6Parser.OutputListContext? list, VbPrint.ITarget target, bool write)
+    {
+        var items = new Queue<(Vb6Value Value, int? Count)>();
+        foreach (var child in list?.children ?? [])
+        {
+            if (child is not VB6Parser.OutputList_ExpressionContext item)
+                continue;
+            if (item.valueStmt() is { } expression)
+                items.Enqueue((await expressionExecutor.EvaluateValueFast(expression), null));
+            else
+                items.Enqueue((default, await PrintCount(item.argsCall()?.argCall().FirstOrDefault()?.valueStmt())));
+        }
+
         var afterSeparator = true;
-        foreach (var child in context.outputList()?.children ?? [])
+        foreach (var child in list?.children ?? [])
         {
             switch (child)
             {
                 case VB6Parser.OutputList_ExpressionContext item:
-                    if (!afterSeparator)
-                        files.Write(number, ",");
+                    if (write && !afterSeparator)
+                        target.Write(",");
+                    var (value, count) = items.Dequeue();
                     if (item.valueStmt() is { } expression)
                     {
-                        var value = await expressionExecutor.EvaluateValueFast(expression);
-                        if (value.Type == Vb6Value.ValueType.Control && value.Value is not null)
+                        var fromObject = value.IsObject;
+                        if (write && value.Type == Vb6Value.ValueType.Control && value.Value is not null)
                         {
                             // #5385: Write writes a control's default as String, except for Boolean defaults.
                             value = await ControlMembers.ReadDefaultValue(value, "Write #");
-                            if (value.Type != Vb6Value.ValueType.Boolean && value.Type != Vb6Value.ValueType.Control)
-                                value = VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.String, expression);
                         }
-                        files.Write(number, VbWrite.ItemText(value));
+                        else if (fromObject)
+                            value = await FileItemValue(value, expression);
+                        if (write)
+                            target.Write(VbWrite.ItemText(value, fromObject));
+                        else
+                        {
+                            // A file takes a Byte array as the String of its bytes, and of an odd number of them the whole characters (measured, #8828).
+                            VbPrint.Item(target, Vb6Value.BytesAsText(value).WholeCharacters());
+                        }
                     }
                     else
-                        await PrintPosition(target, item.SPC() != null, item.argsCall()?.argCall().FirstOrDefault()?.valueStmt());
+                        MovePrintPosition(target, item.SPC() != null, count);
                     afterSeparator = false;
                     break;
-                case ITerminalNode { Symbol.Type: VB6Parser.SEMICOLON or VB6Parser.COMMA }:
-                    files.Write(number, ",");
+                case ITerminalNode { Symbol.Type: VB6Parser.SEMICOLON or VB6Parser.COMMA } separator:
+                    if (write)
+                        target.Write(",");
+                    else if (separator.Symbol.Type == VB6Parser.COMMA)
+                        target.NextZone();
                     afterSeparator = true;
                     break;
             }
         }
-        if (context.outputList() is null || !afterSeparator)
-            VbPrint.EndLine(target);
-        return ControlFlow.Nothing;
+        if (list is null || !afterSeparator)
+            target.EndLine();
+    }
+
+    private async ValueTask<Vb6Value> FileItemValue(Vb6Value value, VB6Parser.ValueStmtContext expression)
+    {
+        if (value.Value is not VbObject obj || interpreter.DefaultMemberOf(value, obj) is null)
+            return ObjectAsValue.Scalar(value, expression);
+        var result = await interpreter.ReadDefaultMemberOfOperand(value, null, stmtFrames);
+        if (BasicInterpreter.IsObjectResult(result) || result.Value is VBArray)
+            throw new VBRunTimeException(expression, VBStandardError.TypeMismatch);
+        return result;
     }
 
     public override async Task<ControlFlow> VisitICS_B_MemberProcedureCall(VB6Parser.ICS_B_MemberProcedureCallContext context)

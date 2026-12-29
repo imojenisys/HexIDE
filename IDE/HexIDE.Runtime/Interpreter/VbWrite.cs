@@ -16,8 +16,11 @@ namespace HexIDE.Runtime.Interpreter;
 /// </summary>
 internal static class VbWrite
 {
-    public static string ItemText(Vb6Value value)
+    public static string ItemText(Vb6Value value, bool fromObject = false)
     {
+        // #9195: a numeric default has Write's own digits (".5", "1E-20"), in quotes.
+        string Number(string text) => fromObject ? "\"" + text + "\"" : text;
+
         value = Vb6Value.BytesAsText(value).WholeCharacters();
         if (value.Value is VBArray || VbInput.IsOneOf(value.Type, Vb6Value.ValueType.Object, Vb6Value.ValueType.UserDefinedType,
                 Vb6Value.ValueType.Control, Vb6Value.ValueType.CSharpProxyObject))
@@ -30,10 +33,10 @@ internal static class VbWrite
             string s => "\"" + s.Replace("\"", "\"\"") + "\"",
             bool b => b ? "#TRUE#" : "#FALSE#",
             VbDate date => Date(date.Instant),
-            float f => Floating(f, 7),
-            double d => VbDisplay.WithoutDigits(d) ?? Floating(d, 15),
-            decimal m => NoLeadingZero(m.ToString("0.############################", CultureInfo.InvariantCulture)),
-            byte or short or int or long => Convert.ToString(value.Value, CultureInfo.InvariantCulture)!,
+            float f => Number(Floating(f, 7)),
+            double d => Number(VbDisplay.WithoutDigits(d) ?? Floating(d, 15)),
+            decimal m => Number(NoLeadingZero(m.ToString("0.############################", CultureInfo.InvariantCulture))),
+            byte or short or int or long => Number(Convert.ToString(value.Value, CultureInfo.InvariantCulture)!),
             _ => throw new NotImplementedException($"Write # of {value.Type} is not implemented (#1521)"),
         };
     }
