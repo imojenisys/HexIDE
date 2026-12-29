@@ -4362,7 +4362,13 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
         operand.RefuseOddBytes("TypeOf");
         if (operand.Value is PanelPicture { IsNewStdPicture: true })
+        {
+            // #9134 measured these three types. A project class still owns its bare name.
+            if (interpreter.ProjectClassFor(targetName) is null && targetName.ToLowerInvariant() is
+                "stdpicture" or "ipicture" or "ipicturedisp" or "stdole.stdpicture" or "stdole.ipicture" or "stdole.ipicturedisp")
+                return new Vb6Value(true);
             throw new NotImplementedException($"TypeOf New StdPicture Is {targetName} is not implemented (#9134)");
+        }
         if (operand.Value is PanelPicture { AmbientPalette: true })
             // Measured (#7699, oracle PR #7716): a Picture, a StdPicture, an IPictureDisp and an Object.
             return targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicturedisp" or "object" ? new Vb6Value(true)

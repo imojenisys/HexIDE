@@ -27,6 +27,32 @@ public class StdPictureTests : BaseVBTestFixture
     }
 
     [Theory]
+    [InlineData("StdPicture")]
+    [InlineData("IPicture")]
+    [InlineData("IPictureDisp")]
+    [InlineData("stdole.StdPicture")]
+    [InlineData("stdole.IPicture")]
+    [InlineData("stdole.IPictureDisp")]
+    public async Task TypeOf_recognises_a_new_picture(string type)
+    {
+        await Run($"""
+            {Explicit}
+            Dim q As New StdPicture
+            Debug.Print TypeOf p Is {type}, TypeOf q Is {type}
+            """);
+        AssertDebugLog([true, true]);
+    }
+
+    [Theory]
+    [InlineData("Other")]
+    [InlineData("StdPicture")]
+    public async Task TypeOf_a_new_picture_refuses_a_project_class(string type)
+    {
+        var run = () => RunClasses($"Dim p As New stdole.StdPicture\nDebug.Print TypeOf p Is {type}", (type, "Public Value As Long"));
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"TypeOf New StdPicture Is {type} is not implemented (#9134)");
+    }
+
+    [Theory]
     [InlineData(Explicit)]
     [InlineData(Automatic)]
     public async Task A_local_pictures_default_member_is_its_handle(string create)
@@ -185,7 +211,9 @@ public class StdPictureTests : BaseVBTestFixture
     [InlineData("Debug.Print p.Attributes")]
     [InlineData("p.Width = 1")]
     [InlineData("p.Render")]
-    [InlineData("Debug.Print TypeOf p Is StdPicture")]
+    [InlineData("Debug.Print TypeOf p Is Picture")]
+    [InlineData("Debug.Print TypeOf p Is stdole.Picture")]
+    [InlineData("Debug.Print TypeOf p Is Object")]
     public async Task Unmeasured_uses_refuse(string statement)
     {
         var run = () => Run($"{Explicit}\n{statement}");
