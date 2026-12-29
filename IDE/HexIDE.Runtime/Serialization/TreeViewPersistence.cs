@@ -12,7 +12,7 @@ internal static class TreeViewPersistence
         ("PathSeparator", "\\"), ("Sorted", 0), ("Style", 0), ("Checkboxes", 0),
         ("FullRowSelect", 0), ("HotTracking", 0), ("Scroll", -1), ("SingleSel", 0),
         ("ImageList", ""), ("BorderStyle", 0), ("Appearance", null), ("MousePointer", 0),
-        ("Enabled", -1), ("Font", null), ("OLEDragMode", 0), ("OLEDropMode", 0),
+        ("Enabled", -1), ("MouseIcon", null), ("Font", null), ("OLEDragMode", 0), ("OLEDropMode", 0),
     ];
 
     internal static bool IsOwn(string name) => name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)

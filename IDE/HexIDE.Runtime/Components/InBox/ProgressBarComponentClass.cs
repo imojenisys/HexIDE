@@ -79,8 +79,9 @@ public sealed class ProgressBarComponentClass : InBoxComponentClass
     /// <summary>
     /// MouseIcon, carried as it was read. Where VB6 writes it among the ProgressBar's own properties isn't measured: the probe's
     /// icon didn't load. It is put after MousePointer, which it goes with.
+    /// The later 6.0 save (#9168) puts it after Enabled. Only 5.0 keeps the original placement.
     /// </summary>
-    public override IReadOnlyList<(string Name, PropertyClass After)> CarriedOwnProperties => [("MouseIcon", MousePointerProperty)];
+    public override IReadOnlyList<(string Name, PropertyClass After)> CarriedOwnProperties => [("MouseIcon", EnabledProperty)];
 
     protected override Control InstantiateInternal(ComponentInstance instance)
     {

@@ -1525,6 +1525,26 @@ after `Panels`, whenever those properties are written. A carried `MouseIcon` SHA
 - **WHEN** the form is saved
 - **THEN** the block reads `_Version`, `Panels`, `MousePointer`, `Enabled`, the Font block, `MouseIcon` and `OLEDropMode`, and the icon's record is unchanged
 
+### Requirement: Five in-box controls save Enabled and MouseIcon among their own settings
+
+The writer SHALL place `Enabled` and `MouseIcon` after `_Version` in the order
+[measured in VB6 SP6](https://github.com/hexide-io/HexIDE/issues/9168). It SHALL preserve each
+picture citation's record and SHALL NOT add an absent setting.
+
+#### Scenario: Both settings are present
+
+- **WHEN** a form containing all five controls is saved
+- **THEN** the MSComctlLib TreeView, ProgressBar and Slider write `Enabled` then `MouseIcon` after `MousePointer` and before the OLE modes
+- **AND** the SSTab writes `Enabled`, `OLEDropMode` and `MouseIcon` after `ShowFocusRect` and before the tabs
+- **AND** the MSFlexGrid writes `Enabled` between `ScrollTrack` and `TextStyle`, and `MouseIcon` between `FormatString` and `OLEDropMode`
+
+#### Scenario: Saving an earlier HexIDE file
+
+- **GIVEN** an SSTab with `Enabled` and `MouseIcon` among the extender properties and a separate `DragIcon`
+- **WHEN** the form is saved
+- **THEN** `DragIcon` stays with the extender and the other two lines move into the SSTab's own settings
+- **AND** the two icon lines still cite their respective pictures in the companion
+
 ### Requirement: Make SHALL ask the project maker whether the type builds a program
 
 File > Make and Make Project Group SHALL ask the registered project maker whether a project makes a program

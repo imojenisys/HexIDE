@@ -23,10 +23,10 @@ public sealed class FlexGridComponentClass : InBoxComponentClass
         "Rows", "Cols", "FixedRows", "FixedCols", "RowHeightMin", "BackColor", "ForeColor",
         "BackColorFixed", "ForeColorFixed", "BackColorSel", "ForeColorSel", "BackColorBkg",
         "GridColor", "GridColorFixed", "WordWrap", "Redraw", "AllowBigSelection", "ScrollTrack",
-        "RightToLeft", "TextStyle", "TextStyleFixed", "FocusRect", "HighLight", "FillStyle",
+        "Enabled", "RightToLeft", "TextStyle", "TextStyleFixed", "FocusRect", "HighLight", "FillStyle",
         "GridLines", "GridLinesFixed", "ScrollBars", "SelectionMode", "MergeCells", "AllowUserResizing",
         "PictureType", "BorderStyle", "Appearance", "MousePointer", "GridLineWidth", "FormatString",
-        "Font", "OLEDropMode"
+        "MouseIcon", "Font", "OLEDropMode"
     ];
     public override IReadOnlyList<InBoxMember> Members { get; } =
     [

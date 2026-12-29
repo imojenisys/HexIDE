@@ -26,14 +26,14 @@ public class SliderDesignerPersistenceTests
     }
 
     [Theory]
-    [InlineData("Min = 20\nValue = 99\nTickStyle = 7")]
-    [InlineData("SelectRange = 0\nSelStart = 2\nSelLength = 3\nValue = 6")]
-    public void Untouched_own_lines_keep_file_values_and_order(string properties)
+    [InlineData("Min = 20\nValue = 99\nTickStyle = 7", "Min = 20\nTickStyle = 7\nValue = 99")] // VB6 SP6, #9168
+    [InlineData("SelectRange = 0\nSelStart = 2\nSelLength = 3\nValue = 6", "SelectRange = 0\nSelStart = 2\nSelLength = 3\nValue = 6")]
+    public void Untouched_own_lines_keep_file_values_in_VB6_order(string properties, string expected)
     {
         var written = new FormSerializer().Serialize(Load(properties), "Form1.frm").Item1.ReplaceLineEndings("\n");
         var names = properties.Split('\n').Select(p => p.Split('=')[0].Trim()).ToArray();
         var lines = written.Split('\n').Where(l => names.Contains(l.Trim().Split('=')[0].Trim())).ToArray();
-        lines.Select(l => l.Trim()).Should().Equal(properties.Split('\n'));
+        lines.Select(l => l.Trim()).Should().Equal(expected.Split('\n'));
     }
 
     [Fact]
