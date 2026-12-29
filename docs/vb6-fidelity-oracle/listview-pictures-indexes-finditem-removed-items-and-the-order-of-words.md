@@ -408,6 +408,18 @@ On the left what VB6 reads after the statement, with the error before it if ther
 | 3 | `Set o = LV.ListItems(2) : LV.ListItems.Remove 2 : o.ListSubItems.Add , , "q" : r = o.ListSubItems.Count` |
 | error 35610 | `Set o = LV.ListItems(2) : LV.ListItems.Remove 2 : Set LV.SelectedItem = o : r = It(LV.SelectedItem)`, `Set o = LV.ListItems(2) : LV.ListItems.Remove 2 : Set LV.DropHighlight = o : r = It(LV.DropHighlight)` |
 
+**ForeColor, in the list and taken out** (asked on 2026-12-29, #9132: 648 rows on the guest's desktop, native and p-code alike but for two rows)
+
+| | in the list | taken out, by `Remove` or `Clear` |
+|---|---|---|
+| a ListItem or a ListSubItem, no colour set: `n = o.ForeColor`, `n` a Long | -2147483630 (`&H80000012`) | the same |
+| `o.ForeColor = 255` before | 255 | 255 |
+| `o.ForeColor = 65280`, then read | 65280 | the same: taken, no error |
+| `o.ForeColor = -1` or `"x"` | an error, and the colour stays | the same |
+| a ColumnHeader | 438, read and written | the same |
+
+A ListSubItem whose ListItem was removed answers like one that was removed itself. **Late-bound, `ForeColor` comes in a type that VB6 can't handle:** with `o As Object`, `VarType(o.ForeColor)` is 19, an unsigned Long; `TypeName` of it and `o.ForeColor = vbWindowText` are error 458 "Variable uses an Automation type not supported in Visual Basic", `o.ForeColor & ""` is "2147483666", and -1 is refused with 6 where the early-bound item gives 380. `CLng`, `Hex$` and a Long variable take it. That's the same for an item that's still in its list.
+
 **SelectedItem**
 
 | VB6 | |
