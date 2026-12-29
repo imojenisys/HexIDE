@@ -982,6 +982,23 @@ public partial class FormControlsTests
             """).Should().Equal($"{number} {description}");
     }
 
+    // #9204, VB6 SP6 native and p-code.
+    [AvaloniaFact]
+    public void Resume_Next_enters_the_With_body_after_a_missing_control()
+    {
+        Printed("""
+            On Error GoTo H
+            With Controls("nope")
+                Debug.Print "in"
+            End With
+            Debug.Print "after"
+            Exit Sub
+        H:
+            Debug.Print "h" & Err.Number
+            Resume Next
+        """).Should().Equal("h730", "in", "after");
+    }
+
     // ── TypeOf ───────────────────────────────────────────────────────────────────────────────────────────
 
     // Every loop over Controls picks its controls this way. HexIDE answered False for every control, so the loop did

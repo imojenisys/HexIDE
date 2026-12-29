@@ -7726,6 +7726,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             target = Vb6Value.Nothing;
             held = [];
         }
+        catch (VBRunTimeException ex) when (TrapsWithLabel)
+        {
+            // A handler's Resume Next enters the same body without an object (#9204).
+            await RecordResume(ex, new HeaderResumeFrame(() => RunWithBody(context, Vb6Value.Nothing, [], null)));
+            throw;
+        }
         // With holds its object to the end. An item's Tag goes by that once the item has left its control (#8913).
         if (target.Value is ITagged)
         {

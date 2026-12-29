@@ -41,6 +41,27 @@ public class WithNewTests : BaseVBTestFixture
     }
 
     [Fact]
+    public async Task WithNewClass_ResumeNextEntersTheBodyWhenInitializeRaises()
+    {
+        // #9204, VB6 SP6 native and p-code. Class_Terminate on this path wasn't measured.
+        await RunClasses("""
+            Sub Test()
+                On Error GoTo H
+                With New K
+                    Debug.Print "in"
+                End With
+                Debug.Print "after"
+                Exit Sub
+            H:
+                Debug.Print "h" & Err.Number
+                Resume Next
+            End Sub
+            Test
+            """, ("K", "Private Sub Class_Initialize()\nErr.Raise 5\nEnd Sub\n"));
+        AssertDebugLog(["h5", "in", "after"]);
+    }
+
+    [Fact]
     public async Task WithNewCollection_AddsItem()
     {
         await RunClasses("Test\nSub Test()\nWith New Collection\n.Add 1\nDebug.Print \"\" & .Count\nEnd With\nEnd Sub\n");

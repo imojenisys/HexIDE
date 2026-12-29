@@ -839,6 +839,20 @@ public class ResumeNextIntoABlockTests : BaseVBTestFixture
     }
 
     [Fact]
+    public async Task A_missing_Collection_key_in_a_With_header_runs_the_body_under_On_Error_Resume_Next()
+    {
+        // #9204, VB6 SP6 native and p-code.
+        await RunResumingNext("""
+            Dim col As New Collection
+            With col("nope")
+                Debug.Print "in"
+            End With
+            Debug.Print "after"
+            """);
+        AssertLog(["in", "after"]);
+    }
+
+    [Fact]
     public async Task A_With_over_Nothing_runs_its_body_and_each_member_raises_91()
     {
         await RunClasses("""

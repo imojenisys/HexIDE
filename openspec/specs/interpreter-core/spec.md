@@ -476,6 +476,9 @@ block, following [#5972's measured rows](https://github.com/hexide-io/HexIDE/iss
 #### Scenario: Resume Next after a header fault
 - **WHEN** a procedure's handler executes Resume Next after a fault in an If condition, Case test or pre-tested loop header
 - **THEN** execution goes to the body guarded by that header, following the [#839 measurements](../../../docs/vb6-fidelity-oracle/resume-next-into-a-block.md)
+- **WHEN** the handler executes Resume Next after the target of a With raises an error
+- **THEN** execution starts at the first statement inside the With without a target object
+- **AND** a leading-dot member of that With raises error 91, which the handler can trap again ([#9204](https://github.com/hexide-io/HexIDE/issues/9204))
 
 ### Requirement: Set checks intrinsic control classes before storing
 
