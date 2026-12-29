@@ -3971,13 +3971,23 @@ A path SHALL end at its first NUL. Whatever the file system refuses SHALL be an 
 
 #### Scenario: A file name is invalid on Windows
 
-- **WHEN** a file statement receives an invalid path on Windows
+- **WHEN** the last part of a Windows path, up to the first dot or colon and with trailing spaces removed, names a device
+  (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM1` through `COM9` or `LPT1` through `LPT9`, in any case)
+- **THEN** the interpreter SHALL leave the operation to Windows before checking length, wildcards, drives or folders, even for `no\NUL` or `LPT3:`
+- **WHEN** a file statement receives any other invalid path on Windows
 - **THEN** it SHALL report the statement's error measured in [#9194](https://github.com/hexide-io/HexIDE/issues/9194) before changing any file
 - **AND** a part of 256 characters or more takes precedence over wildcards and missing folders, with no limit imposed on the total length by this check
 - **WHEN** `Open` receives `"a?b.txt"` in any mode
 - **THEN** it raises 52 on Windows
 - **WHEN** `FileLen` receives `"missing\a>b.txt"` on Windows and the folder is missing
 - **THEN** it raises 76 for the folder
+- **WHEN** the whole path consists of spaces
+- **THEN** `MkDir`, `RmDir` and `ChDir` raise 76 and the other file statements raise 53
+- **WHEN** a space follows an existing folder's trailing backslash
+- **THEN** the path still names that folder
+- **WHEN** a program passes a stream such as `a.txt:s` to `GetAttr` or `SetAttr`, or uses it as the source of `Name`
+- **THEN** a missing stream raises 53
+- **AND** for an existing stream `GetAttr` and `SetAttr` run and `Name` raises 5
 
 ### Requirement: Placed filesystem list controls
 
