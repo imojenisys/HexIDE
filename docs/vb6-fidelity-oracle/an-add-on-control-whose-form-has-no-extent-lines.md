@@ -50,13 +50,16 @@ millimetre.
 |---|---|
 | `Width` and `Height` 7 twips larger, no whole pixel | nothing: the odd size is kept, the pair is the same |
 | no `Width` and `Height` either | saved as 3000 × 1125, with the same fixed pair. MaskEdBox: 5292, 1984, which is 3000 × 1125 |
-| no `_Version` | nothing |
+| no `_Version` | nothing in the sizes. VB6 writes the line, 393216 or 393217, for each of the 17 controls |
 | only `_ExtentX = 5000` | nothing: it counts as if both were missing |
 | only `_ExtentY = 700` | the same, but for the SSTab: 2646, **1323** |
 | both, and wrong for the size: 5000 and 700 | kept, **rounded to whole pixels: 5001 and 688**. MaskEdBox, MonthView and Toolbar wrote their own again |
 
 [The ProgressBar's page](in-box-controls-the-progressbar.md) says that a block whose extents disagree with its size keeps
 them through a save. That holds, with this rounding.
+
+**Controls that don't show get the same lines.** A Winsock with neither extents nor `_Version` was saved with 741, 741 and
+`_Version = 393216`, and one that lacked only `_Version` got that. So did a CommonDialog and an ImageList.
 
 ### An aligned control
 
