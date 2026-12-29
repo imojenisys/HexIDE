@@ -127,7 +127,7 @@ public partial class StatementExecutor
         {
             if (indexed.argsCall() is not [var index] || held.Value is not VBArray array || array.ElementType is { } type && type != Vb6Value.ValueType.EmptyVariant)
                 return;
-            var indexes = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(index));
+            var indexes = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(index), held.HeldAsVariant);
             Vb6Value old;
             try
             {

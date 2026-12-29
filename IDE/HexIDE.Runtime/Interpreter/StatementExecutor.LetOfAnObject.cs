@@ -13,6 +13,64 @@ namespace HexIDE.Runtime.Interpreter;
 /// </summary>
 public partial class StatementExecutor
 {
+    // A Variant stores what the first read gave, even another object. A property through an Object
+    // that holds a control gets one read too, but needs a value (#9227). Don't run a getter or an
+    // index to find out: HandsOver already has the receiver where the property needed one.
+    private DefaultRead ReadForLet(VB6Parser.LetStmtContext context,
+        (ExecutionEnvironment Scope, string Name, VB6Parser.TypeHintContext? Hint)? whole, LetReceiver? receiver)
+    {
+        var target = context.implicitCallStmt_InStmt();
+        if (whole is var (scope, name, hint))
+        {
+            if (scope.TryGetVariableLocation(name, out var slot))
+                return IsVariantPlace(scope, name, slot) ? DefaultRead.VariantStore : DefaultRead.Typed;
+            return hint is null && currentModule.PrePass.DefaultTypeOf(name) is null
+                && !FormMembers.TryBare(interpreter.ExecutionContext, scope, name, out _, out _)
+                ? DefaultRead.VariantStore : DefaultRead.Typed;
+        }
+        if (target.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier() is { } indexed
+            && interpreter.ExecutionContext.TryInspectVariable(currentEnv, indexed.CachedText(), out var array) && array.Value is VBArray elements)
+            return ElementRead(elements);
+        if (target.iCS_S_MembersCall() is not { } call)
+            return DefaultRead.Typed;
+        var last = call.iCS_S_MemberCall()[^1];
+        var member = UdtFieldName(last);
+        if (ModuleOf(call) is var (module, first) && call.iCS_S_MemberCall().Length == first + 1)
+            return MemberRead(module.ModuleEnv);
+        Vb6Value held;
+        if (receiver is { } known)
+            held = known.Holder;
+        else
+            ReceiverIsLateBound(call, context, out held);
+        if (held.Value is Avalonia.Controls.Control && BasicInterpreter.IsLateBound(held))
+            return DefaultRead.Single;
+        if (held.Value is VbUdt record)
+            return MemberHasArgs(last) && record.TryInspect(member, out var field) && field.Value is VBArray items
+                ? ElementRead(items) : record.IsVariantField(member) ? DefaultRead.VariantStore : DefaultRead.Typed;
+        var owner = (held.Value as VbObject)?.InstanceEnv ?? interpreter.ProjectClassFor(held.DeclaredAs ?? "")?.ModuleEnv;
+        return owner is not null ? MemberRead(owner) : DefaultRead.Typed;
+
+        DefaultRead MemberRead(ExecutionEnvironment env)
+        {
+            if (MemberHasArgs(last))
+                return interpreter.ExecutionContext.TryInspectVariable(env, member, out var field) && field.Value is VBArray items
+                    ? ElementRead(items) : DefaultRead.Typed;
+            return env.TryGetOwnVariableLocation(member, out var slot) && interpreter.ExecutionContext.State.IsVariant(slot)
+                ? DefaultRead.VariantStore : DefaultRead.Typed;
+        }
+    }
+
+    private static DefaultRead ElementRead(VBArray array) =>
+        array.ElementType is not { } type || type == Vb6Value.ValueType.EmptyVariant ? DefaultRead.VariantStore : DefaultRead.Typed;
+
+    // A Variant can now keep an object through Let. Count it before dropping the old reference, as Set does (#9227).
+    private Task AfterLet(Vb6Value stored, Vb6Value old)
+    {
+        if (stored.IsObject)
+            interpreter.AddRef(stored);
+        return interpreter.ReleaseRef(old);
+    }
+
     /// <summary>Whether this Let hands its object over unread, and the receiver, where that had to be read to know. <paramref name="worked"/> is one read before.</summary>
     private async ValueTask<(bool, LetReceiver?)> HandsOver(VB6Parser.LetStmtContext context, Vb6Value value, LetReceiver? worked)
     {

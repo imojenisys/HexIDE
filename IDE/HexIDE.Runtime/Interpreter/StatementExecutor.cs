@@ -3044,7 +3044,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             // An object is read here rather than by EvaluateScalar, so that its 438 names the statement as the 13 and
             // 91 below do, not the operand.
-            var value = ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(operand, callerFrames: stmtFrames), null);
+            var value = ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(operand, DefaultRead.VariantArgument, callerFrames: stmtFrames), null);
             // An object or a control whose default member is Null is 94, where a Null itself is False (measured).
             if (value.IsNull && !operand.IsNull)
                 throw new VBRunTimeException(VBStandardError.InvalidUseOfNull);
@@ -3528,8 +3528,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             || currentModule.ModuleEnv.TryGetVariableLocation(name, out var moduleLocation) && moduleLocation == location;
     }
 
-    private ValueTask<Vb6Value> CallControl(Vb6Value reference, string member, IReadOnlyList<Vb6Value> args, bool lateBound)
+    private async ValueTask<Vb6Value> CallControl(Vb6Value reference, string member, List<Vb6Value> args, bool lateBound)
     {
+        await interpreter.ReadControlArguments(member, args, DefaultRead.Typed, stmtFrames);
         foreach (var arg in args) arg.RefuseOddBytes(member);
         VBFlatScrollBar.RefuseEarlyBound(reference, member);
         UserControlMembers.Check(reference, member);
@@ -3537,11 +3538,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && (reference.HeldAsVariant || string.Equals(reference.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         if (RuntimeScale.IsConversion(member) && reference.Value is Control control && RuntimeScale.Of(control) is not null)
-            return new ValueTask<Vb6Value>(RuntimeScale.ConvertUnits(control, member, args, lateBound));
+            return RuntimeScale.ConvertUnits(control, member, args, lateBound);
         // Through an object, Null is 13 as Move's Left, and 94 by the control's or the form's own name (measured, #8211).
         if (lateBound && args is [{ IsNull: true }, ..] && member.Equals("Move", StringComparison.OrdinalIgnoreCase))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        return reference.CallAsync(member, args, ModalOwner());
+        return await reference.CallAsync(member, args, ModalOwner());
     }
 
     private VbObject? ModalOwner()
@@ -3788,7 +3789,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     }
 
     // The value a Let stores, with the refusals every Let makes of it.
-    private async Task<Vb6Value> LetValue(VB6Parser.LetStmtContext context, bool intoArray = false, Vb6Value? evaluated = null)
+    private async Task<Vb6Value> LetValue(VB6Parser.LetStmtContext context, bool intoArray = false, Vb6Value? evaluated = null,
+        DefaultRead read = DefaultRead.Typed)
     {
         var value = evaluated ?? await expressionExecutor.EvaluateValueFast(context.valueStmt());
 
@@ -3873,7 +3875,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // (#1485, #878, #4906, #8992). Keep the original exception, including its number and message.
         try
         {
-            value = await interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames);
+            var keepsResult = read == DefaultRead.VariantStore && value.Value is VbObject source && interpreter.DefaultMemberOf(value, source) is not null;
+            value = await interpreter.ResolveDefaultMember(value, read, callerFrames: stmtFrames);
+            if (keepsResult && value.IsObject)
+                return value;
             if (value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } formValue
                 && !formValue.ClassDef.PrePass.DeclaresDefaultMember)
             {
@@ -3996,7 +4001,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (root.Value is not VBArray array
                 || member.iCS_S_ProcedureOrArrayCall() is not { } call || call.argsCall().Length != 1)
                 return await expressionExecutor.ResolveQualifiedMemberValue(qualifier, [member], context) as Vb6Value?;
-            var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)));
+            var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)), root.HeldAsVariant);
             try { root = await expressionExecutor.ReadArrayElement(array, indices); }
             catch (IndexOutOfRangeException)
             {
@@ -4123,7 +4128,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await StoreAtIndex(old, await expressionExecutor.ResolveCallArgs(call.argsCall(0)), value, isSet: true, copied: false, context);
                 return true;
             }
-            var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)));
+            var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)), old.HeldAsVariant);
             Vb6Value previous;
             try
             {
@@ -4136,7 +4141,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (await LetIntoElementObject(old, array, previous, value, call, context))
                 return true;
             array.SetValue(indices, interpreter.CopyForStore(value));
-            await interpreter.ReleaseRef(previous);
+            await AfterLet(value, previous);
             return true;
         }
         // A Let of the whole variable has been stored by now, as the bare name's is.
@@ -4295,7 +4300,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             ? await HandsOver(context, value, worked) : (false, null);
         letReceiver ??= worked;
         if (!handsOver)
-            value = await LetValue(context, intoArray, value);
+        {
+            var read = value.Value is VbObject && !intoArray ? ReadForLet(context, whole, letReceiver) : DefaultRead.Typed;
+            value = await LetValue(context, intoArray, value, read);
+        }
 
         // `c!key = x`: a Collection's item is read-only (measured, #1471, #1492).
         if (target.iCS_S_VariableOrProcedureCall() is { } named && named.dictionaryCallStmt() is { } itemKey && itemKey.argsCall() is null
@@ -4431,6 +4439,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
             }
             interpreter.ExecutionContext.TryUpdateVariable(scope, identifier, stored);
+            if (stored.IsObject)
+            {
+                await AfterLet(stored, oldLet);
+                return ControlFlow.Nothing;
+            }
             // Refcount (Phase 4.2): a Variant slot that held an object and is now overwritten by a scalar drops
             // that reference — release it (no-op unless the old value was an object). The new value is non-object
             // (guarded above), so no AddRef is needed.
@@ -4533,7 +4546,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         {
                             try
                             {
-                                array.GetValue(await expressionExecutor.ResolveSubscripts(indices));
+                                array.GetValue(await expressionExecutor.ResolveSubscripts(indices, variantArray: true));
                                 return default;
                             }
                             catch (IndexOutOfRangeException) { }
@@ -4583,7 +4596,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         value = VbNumeric.CoerceThroughObject(value, fieldType, context);
                     interpreter.ExecutionContext.TryUpdateVariable(vobj.InstanceEnv, fieldName, interpreter.CopyForStore(value));
                     // A field that held an object, now overwritten by a scalar via Let, drops that reference.
-                    await interpreter.ReleaseRef(oldFieldLet);
+                    await AfterLet(value, oldFieldLet);
                     return default;
                 }
                 if (vobj.ClassDef.HostedControl && RuntimeScale.IsLateBound(variable) && FormMembers.IsCoordinateMember(fieldName))
@@ -4828,7 +4841,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 return default;
             }
             RefuseIndexOnNoObject(identifier, context);
-            var indexesAsInt = await expressionExecutor.ResolveSubscripts(indexes);
+            var indexesAsInt = await expressionExecutor.ResolveSubscripts(indexes, indexedHolder.HeldAsVariant);
 
             if (!interpreter.ExecutionContext.TryGetVariable(currentEnv, identifier, out var array))
                 throw NoSuchArray(identifier, context);
@@ -4853,7 +4866,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (await LetIntoElementObject(array, arr, oldElement, value, procedureOrArrayCall, context))
                 return default;
             arr.SetValue(indexesAsInt, interpreter.CopyForStore(value));
-            await interpreter.ReleaseRef(oldElement);
+            await AfterLet(value, oldElement);
 
             return ControlFlow.Nothing;
         }
@@ -4969,8 +4982,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             throw new VBRunTimeException(call, VBStandardError.TypeMismatch);
         }
         if (IsObjectReference(value))
-            value = await LetValue(context, evaluated: value);
-        var at = await expressionExecutor.ResolveSubscripts(last);
+            value = await LetValue(context, evaluated: value, read: ElementRead(inner));
+        var at = await expressionExecutor.ResolveSubscripts(last, holder.HeldAsVariant);
         Vb6Value oldElement;
         try
         {
@@ -4983,7 +4996,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (await LetIntoElementObject(holder, inner, oldElement, value, call, context))
             return;
         inner.SetValue(at, interpreter.CopyForStore(value));
-        await interpreter.ReleaseRef(oldElement);
+        await AfterLet(value, oldElement);
     }
 
     // `M.a(0)("x") = 5` and `M.F()("x") = 5`: a module's variable, or what its Function or Property Get returns (measured, #8946).
@@ -5362,7 +5375,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         async Task PrintItem(VB6Parser.ValueStmtContext expression)
         {
-            var value = await expressionExecutor.EvaluateScalarFast(expression);
+            var value = await expressionExecutor.EvaluateScalarFast(expression,
+                target is FileTarget or PrintedTextLayout.Whole ? DefaultRead.Single : DefaultRead.Typed);
             // A file takes a Byte array as the String of its bytes, and of an odd number of them the whole characters (measured, #8828).
             if (target is FileTarget)
                 value = Vb6Value.BytesAsText(value);
@@ -5598,7 +5612,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         double? seed = null;
         if (context.valueStmt() is { } vs)
         {
-            var v = await expressionExecutor.EvaluateScalarFast(vs);
+            var v = await expressionExecutor.EvaluateScalarFast(vs, DefaultRead.VariantArgument);
             // A String is converted, so "42" is 42 (measured, #8020). Null and text with no number raise what CDbl does,
             // which isn't measured here. An argument left out further up is as none (measured, #7995).
             if (!v.IsLeftOut)
@@ -5694,7 +5708,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // what p-code does every time, and what native code does for a numeric selector whose Cases are constants. Native
         // code otherwise goes on to test the Cases against a selector it never computed, or reaches Case Else for an
         // object selector (measured, #839), which is not something to reproduce.
-        var value = await expressionExecutor.EvaluateScalarFast(context.valueStmt());
+        var value = await expressionExecutor.EvaluateScalarFast(context.valueStmt(), DefaultRead.UntilValue);
         // The literals are Variants too, as beside an operator: `Select Case Null` matches nothing, `Case Null` included, and Empty matches Empty (measured).
         if (value.IsNull || value.Type == Vb6Value.ValueType.EmptyVariant)
             value = value.AsVariant();
@@ -6451,7 +6465,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             throw new VBCompileErrorException("Object required");
                         throw new NotImplementedException("Set through this Type field is not implemented (#3924)");
                     }
-                    var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)));
+                    var indices = await expressionExecutor.ResolveSubscripts(await expressionExecutor.EvaluateCallArgs(call.argsCall(0)), udtBag.IsVariantField(name));
                     try
                     {
                         var oldElement = array.GetValue(indices);
@@ -6607,10 +6621,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 ?? throw new VBRunTimeException(context, VBStandardError.ObjectRequired, "Null array name");
             var setIndexes = await expressionExecutor.EvaluateCallArgs(arrCall.argsCall(0));
             // `Set c(1) = x`, a Collection's item, is 424 once the index is found (measured, #1471, #1492).
-            if (await interpreter.ReadVariable(currentEnv, identifier) is (true, { Value: VbCollection heldItems } held))
+            var (found, held) = await interpreter.ReadVariable(currentEnv, identifier);
+            if (found && held.Value is VbCollection heldItems)
                 throw heldItems.ItemAssigned(held, setIndexes, VbCollection.ItemAssignment.SetIndex);
             RefuseIndexOnNoObject(identifier, context);
-            var indexes = await expressionExecutor.ResolveSubscripts(setIndexes);
+            var indexes = await expressionExecutor.ResolveSubscripts(setIndexes, held.HeldAsVariant);
             if (!interpreter.ExecutionContext.TryGetVariable(currentEnv, identifier, out var arrayVal))
                 throw NoSuchArray(identifier, context);
             if (!arrayVal.Type.IsArray || arrayVal.Value is not VBArray arr)
@@ -6872,7 +6887,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 else interpreter.ExecutionContext.TryUpdateVariable(scope, variableName, next);
             }
 
-            List<(int, int)>? dimensions = await ExtractDimensions(redim.subscripts());
+            List<(int, int)>? dimensions = await ExtractDimensions(redim.subscripts(), redim: true);
             // A variable declared an array keeps its element type; a Variant becomes a Variant array, unless it already
             // holds a typed one. It was given its own type, which for an Empty Variant was not an array type at all.
             // Only a slot known to be a Variant is treated as one: a slot whose declared type HexIDE does not carry,
@@ -7613,8 +7628,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
     }
 
-    private async Task<List<(int, int)>?> ExtractDimensions(VB6Parser.SubscriptsContext? subscripts)
+    private async Task<List<(int, int)>?> ExtractDimensions(VB6Parser.SubscriptsContext? subscripts, bool redim = false)
     {
+        // Only ReDim's bounds were measured with default members (#9227).
+        ValueTask<Vb6Value> Bound(VB6Parser.ValueStmtContext bound) =>
+            redim ? expressionExecutor.EvaluateScalarFast(bound) : expressionExecutor.EvaluateValueFast(bound);
+
         List<(int, int)>? dimensions = null;
         if (subscripts != null)
         {
@@ -7626,13 +7645,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 var size = dimension.valueStmt();
                 if (size.Length == 2)
                 {
-                    arrayLowerBound = ArrayBound(await expressionExecutor.EvaluateValueFast(size[0]));
-                    arrayUpperBound = ArrayBound(await expressionExecutor.EvaluateValueFast(size[1]));
+                    arrayLowerBound = ArrayBound(await Bound(size[0]));
+                    arrayUpperBound = ArrayBound(await Bound(size[1]));
                 }
                 else if (size.Length == 1)
                 {
                     arrayLowerBound = currentModule.PrePass.ArrayBase;   // Option Base is per-module
-                    arrayUpperBound = ArrayBound(await expressionExecutor.EvaluateValueFast(size[0]));
+                    arrayUpperBound = ArrayBound(await Bound(size[0]));
                 }
                 else
                     throw new VBCompileErrorException("Either specify upper bound or lower and upper bound");
@@ -7856,7 +7875,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     }
                     if (target.Value is VBArray array)
                     {
-                        var indices = await expressionExecutor.ResolveSubscripts(args);
+                        var indices = await expressionExecutor.ResolveSubscripts(args, target.HeldAsVariant || bag.IsVariantField(fieldName));
                         Vb6Value previous;
                         try
                         {
@@ -7868,10 +7887,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         }
                         if (await LetIntoElementObject(target, array, previous, value, member, ctx))
                             return;
-                        if (IsObjectReference(value))
+                        if (IsObjectReference(value) && ElementRead(array) != DefaultRead.VariantStore)
                             value = await LetValue(ctx, evaluated: value);
                         array.SetValue(indices, interpreter.CopyForStore(value));
-                        await interpreter.ReleaseRef(previous);
+                        await AfterLet(value, previous);
                         return;
                     }
                     if (target.Value is VbCollection && target.HeldAsVariant)
@@ -7944,11 +7963,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         || TryLetIntoObject(seen, value, seen.DeclaredAs, fieldName, ctx))
                         return;
                 }
-                if (IsObjectReference(value))
+                if (IsObjectReference(value) && !bag.IsVariantField(fieldName))
                     value = await LetValue(ctx, evaluated: value);
                 bag.TrySet(fieldName, field.Value is VBArray && !bag.IsVariantField(fieldName)
                     ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value), ctx);
-                await interpreter.ReleaseRef(field);
+                await AfterLet(value, field);
                 return;
             }
             else

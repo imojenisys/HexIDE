@@ -66,6 +66,9 @@ public interface IBasicStandardLibrary
         throw new NotImplementedException("A CommonDialog's font dialog is not implemented in this host (#4148)");
 }
 
+// Who wants the value of an object, in the order of #9227's measured table.
+internal enum DefaultRead { Typed, Conversion, UntilValue, Three, VariantArgument, Single, Arithmetic, VariantStore, Unmeasured }
+
 public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrErrorListener<int>
 {
     public ModuleExecutionContext ExecutionContext { get; }
@@ -148,9 +151,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
 
     // Measured uses: docs/vb6-fidelity-oracle/an-object-used-as-a-value.md (#174).
     internal ValueTask<Vb6Value> ResolveDefaultMember(Vb6Value value, string? use = null,
+        Stack<List<Vb6Value>>? callerFrames = null) => ResolveDefaultMember(value, DefaultRead.Typed, use, callerFrames);
+
+    internal ValueTask<Vb6Value> ResolveDefaultMember(Vb6Value value, DefaultRead read, string? use = null,
         Stack<List<Vb6Value>>? callerFrames = null) =>
         value.Value is not VbObject obj ? new(value)
-        : DefaultMemberOf(value, obj) is not null ? ResolveObjectDefaultMember(value, use, callerFrames)
+        : DefaultMemberOf(value, obj) is not null ? ResolveObjectDefaultMember(value, use, callerFrames, read: read)
         // Through an interface that has none, the object has no value, though its class may have a default member (measured, #7580).
         : obj.ClassDef.PrePass.DefaultMember is null || use is not null && VB6BuiltIns.ReadsADefaultMemberIfAny.Contains(use) ? new(value)
         : throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
@@ -172,7 +178,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         || result.Type == Vb6Value.ValueType.CSharpProxyObject || result.Type == Vb6Value.ValueType.Nothing;
 
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
-        Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
+        Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false, DefaultRead read = DefaultRead.Typed)
     {
         if (value.Value is not VbObject obj || DefaultMemberOf(value, obj) is not { } member)
             return value;
@@ -239,9 +245,52 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             result = returned ?? throw new NotImplementedException("A default member without a value is not implemented (#174)");
         }
         if (!allowObjectResult && IsObjectResult(result))
-            return onlyAsked ? Vb6Value.ObjectWithoutAValue : throw NestedDefaultMember();
+            return onlyAsked ? Vb6Value.ObjectWithoutAValue : await ReadFurther(value, result, read, callerFrames);
         // A late-bound read gives a Variant; an early-bound read keeps the member's declared type (#174).
         return IsLateBound(value) ? result.AsVariant() : result;
+    }
+
+    // One read has given another object. The original operand decides the limit, whatever the intervening
+    // members are declared as. A Variant store keeps that first result, even Nothing (#9227, native and p-code).
+    internal async ValueTask<Vb6Value> ReadFurther(Vb6Value original, Vb6Value result, DefaultRead read, Stack<List<Vb6Value>>? callerFrames)
+    {
+        if (read == DefaultRead.VariantStore)
+            return result;
+        var variant = ObjectAsValue.IsInAVariant(original);
+        var limit = read switch
+        {
+            DefaultRead.Typed => variant ? 2 : 3,
+            DefaultRead.Conversion => variant ? 3 : 4,
+            DefaultRead.UntilValue => 1000,
+            DefaultRead.Three => 3,
+            DefaultRead.VariantArgument => 2,
+            DefaultRead.Single => 1,
+            DefaultRead.Arithmetic => variant ? 1 : 2,
+            _ => throw NestedDefaultMember(),
+        };
+        for (var reads = 1; IsObjectResult(result); reads++)
+        {
+            if (reads == limit)
+                throw read == DefaultRead.UntilValue
+                    ? new NotImplementedException("A default member still gives an object after 1000 reads (#9227)")
+                    : new VBRunTimeException(VBStandardError.TypeMismatch);
+            if (result.Value is VbObject obj && DefaultMemberOf(result, obj) is not null)
+            {
+                result = await ResolveObjectDefaultMember(result, null, callerFrames, allowObjectResult: true);
+                continue;
+            }
+            // With just one read left, a missing value is 13. Arithmetic has its own 438 for a Collection
+            // or a class without a default. Never translate an error raised by a getter's own code.
+            if (result.Value is null or VbObject or VbCollection or VbApp)
+            {
+                if (read == DefaultRead.Arithmetic)
+                    throw new VBRunTimeException(result.Value is null ? VBStandardError.TypeMismatch : VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+                if (read != DefaultRead.UntilValue && reads == limit - 1)
+                    throw new VBRunTimeException(VBStandardError.TypeMismatch);
+            }
+            return ObjectAsValue.Scalar(result, null);
+        }
+        return result;
     }
 
     /// <summary>What <see cref="ResolveDefaultMember(Vb6Value, string?, Stack{List{Vb6Value}}?)"/> is told by an arithmetic or logical operator or <c>&amp;</c>.</summary>
@@ -1452,7 +1501,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             VbaBitness = VbaBitness,
             RDCoreAdditions = RDCoreAdditions,
-            ResolveDefaultForUse = (value, use) => ResolveDefaultMember(value, use).AsTask(),
+            ResolveDefaultForUse = ResolveDefaultMember,
             AppTitle = () => App.TitleOrNull,
             ProjectResources = () => Resources,
             ErrObject = () => Err,
@@ -2729,6 +2778,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return await CallByName(args, callerFrames);
 
         var flat = await VB6BuiltIns.ArrangeIntrinsicArguments(name, args);
+        if (flat is VB6BuiltIns.IntrinsicArgumentValues intrinsic)
+            intrinsic.CallerFrames = callerFrames;
         if (await CallBuiltIn(name, flat, currentModule.PrePass.OptionCompareText) is { } result)
             return result.Value is LibraryObject && callerFrames is not null ? AdoptNewTemp(result, callerFrames) : result;
         if (!ignoreMissing)
@@ -2884,7 +2935,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 }
             }
             objectCopies = await BindParameters(proc, args, callee, owner, ownedSlots, refSlots, fixedStringCopies, isEntry, lateBound,
-                throughObject: me is { } through && IsLateBound(through));
+                throughObject: me is { } through && IsLateBound(through), callerFrames);
             // The return slot is typed as the declaration says, so a failed store is raised inside the Function,
             // where its own handler traps it (measured, #1444).
             var checkedArrayReturn = proc.CheckedArrayReturn;
@@ -3555,7 +3606,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// <returns>The parameters that have a converted copy of the caller's reference, each with the slot it goes back to, or null.</returns>
     private async Task<List<ConvertedCopy>?> BindParameters(ProcedureInfo proc, IReadOnlyList<CallArg> args, ExecutionEnvironment callee, ModuleInfo owner,
         List<int> ownedSlots, List<int> refSlots, List<(int Slot, IByRefTarget Target)> fixedStringCopies, bool isEntry, bool lateBound,
-        bool throughObject)
+        bool throughObject, Stack<List<Vb6Value>>? callerFrames)
     {
         // The value given to a Property Let or Set is its last parameter's, and an Optional index left out before it takes its default
         // (measured in a class, a form and a module, #177).
@@ -3737,7 +3788,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     // passed to a declared scalar parameter stands for its default member (ObjectAsValue); a Variant
                     // or object parameter takes the object itself (measured).
                     var passed = p.DeclaredType is { } declared && VbNumeric.IsDeclarableScalar(declared)
-                        ? ObjectAsValue.Scalar(await ResolveDefaultMember(arg.Value), proc.Body as Antlr4.Runtime.ParserRuleContext)
+                        ? ObjectAsValue.Scalar(await ResolveDefaultMember(arg.Value,
+                            arg.ThroughCallByName ? DefaultRead.Single : throughObject && proc.Accessor == "Let" ? DefaultRead.Unmeasured : DefaultRead.Typed,
+                            callerFrames: callerFrames), proc.Body as Antlr4.Runtime.ParserRuleContext)
                         : arg.Value;
                     if (!p.TakesHalfCharacters) passed.RefuseOddBytes("Argument to " + proc.Name);
                     // Converted as a store into a variable of the type converts, before the procedure runs, so a value

@@ -101,7 +101,7 @@ public partial class BasicInterpreter
         var isForm = obj.ClassDef.Kind == InterpreterModuleKind.Form;
         if (kind is not (1 or 2 or 3 or 4 or 8) || name.Length == 0) throw CallByNameMissingMember();
         var memberArgs = new List<CallArg>();
-        for (var i = 3; i < callArgs.Count; i++) memberArgs.Add(callArgs[i]);
+        for (var i = 3; i < callArgs.Count; i++) memberArgs.Add(callArgs[i] with { ThroughCallByName = true });
         if (kind is 4 or 8 && memberArgs.Count == 0)
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportNamedArguments);
         ProcedureInfo? procedure;
@@ -222,7 +222,7 @@ public partial class BasicInterpreter
                 if (old.Value is VbCollection) throw CallByNameMissingMember();
                 throw new NotImplementedException("CallByName VbLet on an object variable is not implemented (#7723)");
             }
-            value = ObjectAsValue.Scalar(await ResolveDefaultMember(value, callerFrames: callerFrames), null);
+            value = ObjectAsValue.Scalar(await ResolveDefaultMember(value, DefaultRead.Single, callerFrames: callerFrames), null);
             if (slot.Scalar is { } type)
                 value = VbNumeric.CoerceThroughObject(value, type, null);
         }

@@ -269,13 +269,22 @@ public class DefaultMemberExecutionTests : BaseVBTestFixture
     [Theory]
     [InlineData("Sub", "Public Sub Value()\nAttribute Value.VB_UserMemId = 0\nEnd Sub\n")]
     [InlineData("argument", "Public Function Value(n As Long) As Long\nAttribute Value.VB_UserMemId = 0\nEnd Function\n")]
-    [InlineData("nested", "Public Function Value() As Object\nAttribute Value.VB_UserMemId = 0\nSet Value = Me\nEnd Function\n")]
-    [InlineData("in-box object", "Public Function Value() As Object\nAttribute Value.VB_UserMemId = 0\nSet Value = Err\nEnd Function\n")]
     public async Task Unmeasured_members_refuse_untrappably(string shape, string source)
     {
         _ = shape;
         var run = () => Probe("On Error Resume Next\nc = w\n", source);
         (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*#174*");
+    }
+
+    // #9227, row h: c is a Variant, so it keeps the very object the first read gave.
+    [Theory]
+    [InlineData("Me", "w")]
+    [InlineData("Err", "Err")]
+    public async Task A_Variant_keeps_the_object_the_default_member_gives(string result, string expected)
+    {
+        await Probe($"c = w\nDebug.Print c Is {expected}\n",
+            $"Public Function Value() As Object\nAttribute Value.VB_UserMemId = 0\nSet Value = {result}\nEnd Function\n");
+        AssertDebugLog([new Vb6Value(true)]);
     }
 
     [Theory]

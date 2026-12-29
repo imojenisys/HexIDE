@@ -595,11 +595,12 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   element cases (including Nothing, no default, Sub or typed-field defaults) retain today's behaviour, unmeasured.
   Typed UDT TextBox/StdFont fields write Text/Name through Let and raise 91 while Nothing
   ([#3924 measurements](https://github.com/hexide-io/HexIDE/issues/3924)).
-  Still refused naming #174: a Sub default used as a scalar, a member requiring arguments used without them,
-  nested scalar defaults, typed Function Format/Abs and later Format arguments (unmeasured), and no-argument
-  writes through variables or class fields to Sub or typed-field defaults (unmeasured). Synchronous Join/Filter reads,
-  `IndexResult` and `FieldElement` subscript conversion retain their refusals; the Immediate window still
-  refuses calls into the program. Array bounds and control-array indexes remain unmeasured with defaults.
+  Where a default gives another object, the use decides how many reads follow ([#9227](https://github.com/hexide-io/HexIDE/issues/9227)).
+  A Let into a Variant keeps the first result. Both bounds of `ReDim` and subscripts on returned arrays read defaults.
+  A Sub default used as a scalar, a missing required argument through the declared class, typed Function Format/Abs,
+  later Format arguments and no-argument writes through variables or class fields to Sub or typed-field defaults
+  still refuse naming #174. So do synchronous Join/Filter reads, fixed bounds and control-array indexes.
+  The Immediate window still refuses calls into the program.
 
 - **RichTextBox document members (#1100)** — a minimal form runs with code-driven text, RTF, selection,
   character formatting and paragraph alignment. Any saved RTF loads and round-trips byte for byte (#9089). `TextRTF` names what it can't write

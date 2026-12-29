@@ -95,7 +95,7 @@ public partial class VB6BuiltIns
     /// <summary>The run's <c>BasicInterpreter.RDCoreAdditions</c>: <c>LoadPicture</c> then also reads PNG (#4967).</summary>
     internal bool RDCoreAdditions { get; init; }
 
-    internal Func<Vb6Value, string, Task<Vb6Value>>? ResolveDefaultForUse { get; set; }
+    internal Func<Vb6Value, DefaultRead, string?, Stack<List<Vb6Value>>?, ValueTask<Vb6Value>>? ResolveDefaultForUse { get; set; }
 
     public async Task<Vb6Value?> EvaluateBuiltInFunction(string name, List<Vb6Value> args, bool compareText = false)
     {
@@ -127,9 +127,13 @@ public partial class VB6BuiltIns
             var arg = args[i];
             if (ReadsArgumentValue(name, i)
                 && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
-                && ResolveDefaultForUse is { } resolve)
-                arg = await resolve(arg, name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"
-                    : name.Equals("Abs", StringComparison.OrdinalIgnoreCase) ? "Abs" : name);
+                && arg.Value is VbObject && ResolveDefaultForUse is { } resolve)
+            {
+                var intrinsic = args as IntrinsicArgumentValues;
+                arg = await resolve(arg, ArgumentRead(name, i, args.Count, intrinsic?.Dollar == true),
+                    name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"
+                    : name.Equals("Abs", StringComparison.OrdinalIgnoreCase) ? "Abs" : name, intrinsic?.CallerFrames);
+            }
             arg = ArgumentAsUsed(name, i, arg);
             if (arg.IsNull && !args[i].IsNull && NullOfAnObjectRaises(name, args, i))
                 throw InvalidUseOfNull();
@@ -178,6 +182,33 @@ public partial class VB6BuiltIns
         "PMT" or "FV" or "PV" or "NPER" or "RATE" or "GETSETTING" => index >= 3,
         "IPMT" or "PPMT" or "DDB" => index >= 4,
         _ => false,
+    };
+
+    // The argument's place matters: Left takes its text as a Variant and its length as a number,
+    // and Left$ takes a String instead. Measured with Property Gets, #9227, rows a-g.
+    private static DefaultRead ArgumentRead(string name, int index, int count, bool dollar) => name.ToUpperInvariant() switch
+    {
+        "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CVERR" => DefaultRead.Conversion,
+        "HEX" or "OCT" => DefaultRead.UntilValue,
+        "STR" => DefaultRead.Three,
+        "STRING" when dollar && index == 1 => DefaultRead.Three,
+        "ENVIRON" when dollar => DefaultRead.Three,
+        "UCASE" or "LCASE" or "TRIM" or "RTRIM" or "LEFT" or "RIGHT" or "MID" when !dollar && index == 0 => DefaultRead.VariantArgument,
+        "MID" when !dollar && index == 2 => DefaultRead.VariantArgument,
+        "INSTR" when count == 2 || index is 1 or 2 => DefaultRead.VariantArgument,
+        "STRCOMP" when index < 2 => DefaultRead.VariantArgument,
+        "STRCONV" or "YEAR" or "MONTH" or "DAY" or "HOUR" or "WEEKDAY" when index == 0 => DefaultRead.VariantArgument,
+        "SPLIT" or "DATEPART" when index == 1 => DefaultRead.VariantArgument,
+        "DATEADD" when index == 2 => DefaultRead.VariantArgument,
+        "DATEDIFF" when index is 1 or 2 => DefaultRead.VariantArgument,
+        "IIF" or "SWITCH" or "CDEC" or "CVDATE" or "PARTITION" or "RND" => DefaultRead.VariantArgument,
+        "ERROR" when dollar => DefaultRead.VariantArgument,
+        "FORMAT" or "FORMATNUMBER" or "FORMATCURRENCY" or "FORMATPERCENT" or "FORMATDATETIME" or "ROUND" when index == 0 => DefaultRead.Single,
+        "ABS" or "INT" or "FIX" => DefaultRead.Arithmetic,
+        "LTRIM" when !dollar => DefaultRead.Unmeasured,
+        "MID" when dollar && index == 2 => DefaultRead.Unmeasured,
+        "MSGBOX" or "INPUTBOX" or "GETSETTING" or "DDB" or "SLN" or "SYD" => DefaultRead.Unmeasured,
+        _ => DefaultRead.Typed,
     };
 
     // Measured (#959, p41): these typed value arguments convert before a class in the text slot is read.

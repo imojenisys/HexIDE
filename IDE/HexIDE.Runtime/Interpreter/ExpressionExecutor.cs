@@ -50,6 +50,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// <param name="libraryQualified">Written with its library, as <c>VBA.Array(1, 2)</c> is.</param>
     public async Task<Vb6Value?> EvaluateFunction(string name, List<Vb6Value> args, bool libraryQualified = false)
     {
+        if (args is VB6BuiltIns.IntrinsicArgumentValues intrinsic)
+            intrinsic.CallerFrames = stmtFrames;
         if (await interpreter.CallBuiltIn(name, args, currentModule.PrePass.OptionCompareText) is not { } result)
             return null;
         // Array starts at the Option Base of the module the call is written in, and keeps those bounds wherever it goes.
@@ -162,16 +164,16 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (use == OperandOf.Comparison)
             return given;
-        return use == OperandOf.Arithmetic && ObjectAsValue.IsInAVariant(value) ? Vb6Value.Nothing.AsVariant() : await NestedDefault(given);
+        if (given.Value is null || use == OperandOf.Arithmetic && ObjectAsValue.IsInAVariant(value))
+            return Vb6Value.Nothing.AsVariant();
+        return await interpreter.ReadFurther(value, given, use == OperandOf.Like ? DefaultRead.Typed : DefaultRead.Arithmetic, stmtFrames);
     }
 
-    private static bool GaveAnObject(Vb6Value operand, Vb6Value given) =>
-        operand.Value is VbObject && !ReferenceEquals(operand.Value, given.Value) && BasicInterpreter.IsObjectResult(given);
-
+    // Comparing two objects has separate rules (#9233). Keep the old second read there.
     private async ValueTask<Vb6Value> NestedDefault(Vb6Value given) => given.Value switch
     {
         null => Vb6Value.Nothing.AsVariant(),
-        VbObject when HasDefault(given) => await interpreter.ResolveDefaultMember(given, callerFrames: stmtFrames),
+        VbObject when HasDefault(given) => await interpreter.ResolveDefaultMember(given, DefaultRead.Unmeasured, callerFrames: stmtFrames),
         _ => throw BasicInterpreter.NestedDefaultMember(),
     };
 
@@ -251,17 +253,26 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         var leftRaw = await EvaluateValueFast(context[0]);
         var leftGiven = await OperandDefault(leftRaw, OperandOf.Comparison);
-        var leftNested = GaveAnObject(leftRaw, leftGiven);
+        var leftNested = BasicInterpreter.IsObjectResult(leftGiven) && HasDefault(leftRaw);
         var leftValue = leftNested ? leftGiven : ObjectAsValue.Scalar(leftGiven, context[0]);
         var rightRaw = await EvaluateValueFast(context[1]);
+        // Against another object, a member giving itself still reaches Scalar unread (#9233).
+        if (leftNested && rightRaw.IsObject && ReferenceEquals(leftRaw.Value, leftGiven.Value))
+        {
+            leftNested = false;
+            leftValue = ObjectAsValue.Scalar(leftGiven, context[0]);
+        }
         var rightGiven = await OperandDefault(rightRaw, OperandOf.Comparison);
-        var rightNested = GaveAnObject(rightRaw, rightGiven);
+        var rightNested = BasicInterpreter.IsObjectResult(rightGiven) && HasDefault(rightRaw)
+            && (!leftRaw.IsObject || !ReferenceEquals(rightRaw.Value, rightGiven.Value));
         // Two of them, each in a Variant, are 13 whatever they stand for (measured).
         if (leftNested && rightNested && ObjectAsValue.IsInAVariant(leftRaw) && ObjectAsValue.IsInAVariant(rightRaw))
             throw new VBRunTimeException(context[0], VBStandardError.TypeMismatch);
         if (leftNested)
-            leftValue = ObjectAsValue.Scalar(await NestedDefault(leftGiven), context[0]);
-        var rightValue = ObjectAsValue.Scalar(rightNested ? await NestedDefault(rightGiven) : rightGiven, context[1]);
+            leftValue = ObjectAsValue.Scalar(rightRaw.IsObject ? await NestedDefault(leftGiven)
+                : await interpreter.ReadFurther(leftRaw, leftGiven, DefaultRead.UntilValue, stmtFrames), context[0]);
+        var rightValue = ObjectAsValue.Scalar(!rightNested ? rightGiven : leftRaw.IsObject ? await NestedDefault(rightGiven)
+            : await interpreter.ReadFurther(rightRaw, rightGiven, DefaultRead.UntilValue, stmtFrames), context[1]);
         var (left, right) = PrepareComparisonValues(context, leftRaw, rightRaw, leftValue, rightValue);
         // The comparison's Boolean inherits the operands' marks before either is converted (#7946).
         return (left, right, leftValue.HasFixedType && rightValue.HasFixedType, leftValue.HeldAsVariant || rightValue.HeldAsVariant);
@@ -549,12 +560,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// </summary>
     public async Task<Vb6Value> EvaluateScalar(IParseTree arg) => await EvaluateScalarFast(arg);
 
-    internal ValueTask<Vb6Value> EvaluateScalarFast(IParseTree arg)
+    internal ValueTask<Vb6Value> EvaluateScalarFast(IParseTree arg, DefaultRead read = DefaultRead.Typed)
     {
         var value = EvaluateValueFast(arg);
         if (!value.IsCompletedSuccessfully)
-            return AwaitScalar(value, arg);
-        var scalar = interpreter.ResolveDefaultMember(value.Result, callerFrames: stmtFrames);
+            return AwaitScalar(value, arg, read);
+        var scalar = interpreter.ResolveDefaultMember(value.Result, read, callerFrames: stmtFrames);
         return scalar.IsCompletedSuccessfully
             ? new(ObjectAsValue.Scalar(scalar.Result, arg as Antlr4.Runtime.ParserRuleContext)) : AwaitResolvedScalar(scalar, arg);
     }
@@ -562,14 +573,15 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     private static async ValueTask<Vb6Value> AwaitResolvedScalar(ValueTask<Vb6Value> value, IParseTree arg) =>
         ObjectAsValue.Scalar(await value, arg as Antlr4.Runtime.ParserRuleContext);
 
-    private async ValueTask<Vb6Value> AwaitScalar(ValueTask<Vb6Value> value, IParseTree arg) =>
-        ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(await value, callerFrames: stmtFrames), arg as Antlr4.Runtime.ParserRuleContext);
+    private async ValueTask<Vb6Value> AwaitScalar(ValueTask<Vb6Value> value, IParseTree arg, DefaultRead read) =>
+        ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(await value, read, callerFrames: stmtFrames), arg as Antlr4.Runtime.ParserRuleContext);
 
-    internal async Task<List<int>> ResolveSubscripts(IReadOnlyList<Vb6Value> values)
+    internal async Task<List<int>> ResolveSubscripts(IReadOnlyList<Vb6Value> values, bool variantArray = false)
     {
+        var read = variantArray ? DefaultRead.VariantArgument : DefaultRead.Typed;
         var resolved = new List<Vb6Value>();
         foreach (var value in values)
-            resolved.Add(await interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames));
+            resolved.Add(await interpreter.ResolveDefaultMember(value, read, callerFrames: stmtFrames));
         return Subscripts(resolved);
     }
 
@@ -817,6 +829,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     internal async Task<List<Vb6Value>> EvaluateIntrinsicArgs(string name, VB6Parser.ArgsCallContext? context, bool libraryQualified)
     {
         var slots = ArgSlots(context);
+        var dollar = context?.Parent is VB6Parser.ICS_S_ProcedureOrArrayCallContext call && call.typeHint()?.GetText() == "$";
         var objectPointer = name.Equals("ObjPtr", StringComparison.OrdinalIgnoreCase);
         var storagePointer = name.Equals("StrPtr", StringComparison.OrdinalIgnoreCase)
             || name.Equals("VarPtr", StringComparison.OrdinalIgnoreCase);
@@ -824,6 +837,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             var arranged = await VB6BuiltIns.ArrangeIntrinsicArguments(name,
                 storagePointer ? args.Select(arg => arg with { Deferred = null }).ToArray() : args);
+            if (arranged is VB6BuiltIns.IntrinsicArgumentValues intrinsic)
+                intrinsic.Dollar = dollar;
             // Validate the name first, then retain the operand's storage identity (#4145).
             if (slots.Count == 1 && slots[0]?.valueStmt() is VB6Parser.VsAssignContext assign)
             {
@@ -854,7 +869,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (objectPointer)
             PointerIdentities.CheckArgumentCount(slots.Count);
         var values = await EvaluateCallArgs(context);
-        var result = new VB6BuiltIns.IntrinsicArgumentValues(values.Count);
+        var result = new VB6BuiltIns.IntrinsicArgumentValues(values.Count) { Dollar = dollar };
         for (var i = 0; i < values.Count; i++)
             result.AddArgument(values[i], slots[i] is null);
         if (objectPointer && slots[0]?.valueStmt() is { } objectOperand)
@@ -1412,7 +1427,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     break;
                 case { Count: > 1 } groups when members.Length == 1 && groups.All(group => group is not null):
                     var later = new LaterGroups(this, groups, call);
-                    var (firstElement, _) = await ReadArgElement(held, array, await ResolveSubscripts(await EvaluateCallArgs(groups[0], later.Evaluate)), call);
+                    var (firstElement, _) = await ReadArgElement(held, array, await ResolveSubscripts(await EvaluateCallArgs(groups[0], later.Evaluate), held.HeldAsVariant), call);
                     (value, element) = await ReadArgElementWithin(firstElement, [array], await later.Values(), call);
                     if (element is null)
                         return new CallArg(value, null);
@@ -1518,13 +1533,13 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         }
         if (holder.Value is not VBArray array)
             return (await IndexResult(holder, groups[^1], context), null);
-        var (value, element) = await ReadArgElement(holder, array, await ResolveSubscripts(groups[^1]), context);
+        var (value, element) = await ReadArgElement(holder, array, await ResolveSubscripts(groups[^1], holder.HeldAsVariant), context);
         return (value, element with { Through = through });
     }
 
     private async Task<(Vb6Value Value, ArrayElementRef Ref)> ReadArgElement(Vb6Value holder, VBArray array,
         VB6Parser.ArgsCallContext args, Antlr4.Runtime.ParserRuleContext context) =>
-        await ReadArgElement(holder, array, await ResolveSubscripts(await EvaluateCallArgs(args)), context);
+        await ReadArgElement(holder, array, await ResolveSubscripts(await EvaluateCallArgs(args), holder.HeldAsVariant), context);
 
     private async Task<(Vb6Value Value, ArrayElementRef Ref)> ReadArgElement(Vb6Value holder, VBArray array,
         IReadOnlyList<int> index, Antlr4.Runtime.ParserRuleContext context)
@@ -2592,7 +2607,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             try
             {
-                return ElementAsRead(value, array, await ReadArrayElement(array, Subscripts(indices)));
+                return ElementAsRead(value, array, await ReadArrayElement(array, await ResolveSubscripts(indices, value.HeldAsVariant)));
             }
             catch (IndexOutOfRangeException)
             {
@@ -2866,7 +2881,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             var indices = await EvaluateCallArgs(argsCtx, beforeLast);
             try
             {
-                var subscripts = await ResolveSubscripts(indices);
+                var subscripts = await ResolveSubscripts(indices, variable.HeldAsVariant);
                 var element = ElementAsRead(variable, array, await ReadArrayElement(array, subscripts));
                 captureElement?.Invoke(new(array, subscripts, variable.HeldAsVariant));
                 return element;
@@ -3654,7 +3669,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                         RefuseMismatchedStorageCharacter(array.ElementType, hint);
                     var later = new LaterGroups(this, groups, ctx);
                     (current, ArrayElementRef? reference) = await ReadArgElement(current, array,
-                        await ResolveSubscripts(await EvaluateCallArgs(groups[0], groups.Count > 1 ? later.Evaluate : null)), ctx);
+                        await ResolveSubscripts(await EvaluateCallArgs(groups[0], groups.Count > 1 ? later.Evaluate : null), current.HeldAsVariant), ctx);
                     if (groups.Count > 1)
                         (current, reference) = await ReadArgElementWithin(current, [array], await later.Values(), ctx);
                     if (reference is null)

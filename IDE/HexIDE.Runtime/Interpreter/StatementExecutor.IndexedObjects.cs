@@ -108,7 +108,7 @@ public partial class StatementExecutor
         {
             if (isSet)
                 RefuseSetIntoValues(held, array);
-            var at = await expressionExecutor.ResolveSubscripts([.. index.Select(argument => argument.Value)]);
+            var at = await expressionExecutor.ResolveSubscripts([.. index.Select(argument => argument.Value)], held.HeldAsVariant);
             // Held for the statement, so an object made for it ends with it where nothing keeps it.
             interpreter.AddRef(value);
             var released = value;

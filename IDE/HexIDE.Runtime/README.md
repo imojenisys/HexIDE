@@ -70,9 +70,11 @@ For contrast, this is ordinary language surface that isn't implemented yet, or n
   boundaries (#174): scalar operators and built-ins, Let, ByVal scalar arguments, conditions, statements,
   Print and array subscripts. The measured Function/Variant 450 cases are preserved; `CVar`, `TypeName`,
   `IsObject` and ByVal Variant keep the object. See [measurements](../../docs/vb6-fidelity-oracle/an-object-used-as-a-value.md)
-  and [CVar](../../docs/vb6-fidelity-oracle/cvar.md). A Sub, required arguments, nested defaults, typed
-  Function `Format`/`Abs`, writes into defaults and synchronous helper reads remain refused naming #174.
-  Array bounds and control-array indexes remain unmeasured and refused. Control defaults are #790's.
+  and [CVar](../../docs/vb6-fidelity-oracle/cvar.md). When the result is another object, the use and the
+  original variable's type decide how far to read ([#9227](https://github.com/hexide-io/HexIDE/issues/9227)).
+  A Let into a Variant keeps the first result, even Nothing. `ReDim` bounds and subscripts on a returned array
+  read defaults too. A Sub used as a value, typed Function `Format`/`Abs`, synchronous helper reads and
+  control-array indexes still refuse naming #174. Control defaults are #790's.
 - **Forms that run only in part:** fixed-length strings, `LSet` and `RSet` beyond named Strings and Variants, bang
   access on anything but a `Collection`, indexed `Property Let` and `Set` on a class instance, and type-declaration
   characters (#742).

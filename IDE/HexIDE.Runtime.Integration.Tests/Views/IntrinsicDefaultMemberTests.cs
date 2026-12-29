@@ -32,6 +32,48 @@ public class IntrinsicDefaultMemberTests
     private static string FormWithControls(string controls) =>
         $"VERSION 5.00\nBegin VB.Form Form1\n{controls}\nEnd\nAttribute VB_Name = \"Form1\"\n".ReplaceLineEndings("\r\n");
 
+    // #9227, rows a and f. The TextBox also supplies the value at the end of the chain.
+    [AvaloniaTheory]
+    [InlineData("List1.AddItem h", "List1.List(0)", "5")]
+    [InlineData("Text1.Move h", "Err.Number", "0")]
+    [InlineData("Text2.Text = h", "Text2.Text", "5")]
+    [InlineData("Text2 = h", "Text2.Text", "5")]
+    [InlineData("q.Text = h", "Err.Number", "13")]
+    [InlineData("Picture1.Print h", "Err.Number", "13")]
+    [InlineData("CallByName Text2, \"Text\", vbLet, h", "Err.Number", "13")]
+    public async Task A_control_as_the_result_of_a_default_member(string statement, string read, string expected)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(FormWithControls("""
+            Begin VB.TextBox Text1
+                Text = "5"
+            End
+            Begin VB.TextBox Text2
+            End
+            Begin VB.ListBox List1
+            End
+            Begin VB.PictureBox Picture1
+            End
+            """));
+        var library = Substitute.For<IBasicStandardLibrary>();
+        await new BasicInterpreter(library, ctx, env, $"""
+            Dim h As New Holder, q As Object
+            Set h.Inner = Text1
+            Set q = Text2
+            On Error Resume Next
+            {statement}
+            Debug.Print CStr({read})
+
+            """, classModules: [("Holder", """
+                Public Inner As Object
+                Public Property Get Value() As Object
+                Attribute Value.VB_UserMemId = 0
+                    Set Value = Inner
+                End Property
+
+                """)]).Execute();
+        library.Received().DebugPrint(Arg.Is<Vb6Value>(value => expected.Equals(value.Value)));
+    }
+
     [AvaloniaTheory]
     [InlineData("Label", "Caption = \"L1\"", "L1", "String")]
     [InlineData("Frame", "Caption = \"F1\"", "F1", "String")]

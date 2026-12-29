@@ -213,6 +213,7 @@ public readonly record struct CallArg(Vb6Value Value, int? Location, IByRefTarge
 {
     /// <summary>For an argument of <c>RaiseEvent</c> that isn't a variable, what the event's handlers share.</summary>
     internal SharedArgument? Shared { get; init; }
+    internal bool ThroughCallByName { get; init; }
 }
 
 /// <summary>

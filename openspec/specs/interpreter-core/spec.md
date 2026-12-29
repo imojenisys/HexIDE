@@ -961,10 +961,23 @@ SHALL keep the object itself. Measurements are recorded in
 - **AND** an error that the member raised stays in `Err`
 - **AND** a Sub default runs and counts as Empty
 
+#### Scenario: The default member gives another object
+- **WHEN** an object's default Property Get gives another object or Nothing
+- **THEN** the use and the original operand's declaration SHALL decide the number of reads and the error, as measured in [#9227](https://github.com/hexide-io/HexIDE/issues/9227)
+- **AND** a String assignment SHALL read up to three times, twice for an object held in a Variant, and `CStr` up to four times or three respectively
+- **AND** an `If` condition SHALL read twice at most and `Format` once, raising 13 if an object remains
+- **AND** a Let into a Variant SHALL keep what the first read gave, even an object or Nothing
+- **AND** a comparison with a value, the selector of `Select Case`, `Hex` and `Oct` SHALL read on until they find a value or an error, refusing an object still returned after 1,000 reads with a message naming #9227
+
+#### Scenario: An object as a bound or subscript
+- **WHEN** the default member of `a` gives 5
+- **THEN** `ReDim z(a)` and `ReDim z(1 To a)` SHALL give `z` an upper bound of 5
+- **AND** `Array(0, 1, 2, 3, 4, 5)(a)` SHALL give 5 ([#9227](https://github.com/hexide-io/HexIDE/issues/9227))
+
 #### Scenario: Unmeasured default-member uses
-- **WHEN** outside those functions a scalar default is a Sub, requires arguments but is given none, returns an object, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
+- **WHEN** outside the Is functions and VarType a scalar default is a Sub, requires arguments but is given none through the declared class, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
 - **THEN** execution refuses untrappably naming #174
-- **AND** default writes without arguments, array bounds, control-array indexes and synchronous helper reads retain their refusals
+- **AND** unmeasured default writes without arguments, fixed bounds, control-array indexes and synchronous helper reads retain their refusals
 
 #### Scenario: A default member that is Null
 

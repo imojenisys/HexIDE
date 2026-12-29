@@ -9,6 +9,16 @@ namespace HexIDE.Runtime.Interpreter;
 
 public partial class BasicInterpreter
 {
+    // #9227 measured Property Gets here. The other default-member kinds still take the control's own path.
+    internal async ValueTask ReadControlArguments(string name, List<Vb6Value> args, DefaultRead read, Stack<List<Vb6Value>>? callerFrames)
+    {
+        if (!name.Equals("AddItem", StringComparison.OrdinalIgnoreCase) && !name.Equals("Move", StringComparison.OrdinalIgnoreCase))
+            return;
+        for (var i = 0; i < args.Count; i++)
+            if (args[i].Value is VbObject obj && DefaultMemberOf(args[i], obj) is { Kind: PrePass.DefaultMemberKind.Property })
+                args[i] = await ResolveDefaultMember(args[i], read, callerFrames: callerFrames);
+    }
+
     // SP6 native and p-code measurements: #4520, oracle PR #4759. Dispatch shares the parse-tree helpers.
     private async Task<Vb6Value> CallControlByName(Vb6Value receiver, string name, long kind, IReadOnlyList<CallArg> callArgs,
         Stack<List<Vb6Value>>? callerFrames)
@@ -75,6 +85,7 @@ public partial class BasicInterpreter
             CallByNameArity(args.Count, method.Value.Min, method.Value.Max);
             if (name.Equals("Refresh", StringComparison.OrdinalIgnoreCase) && !ControlRefresh.Takes(control))
                 throw new NotImplementedException("CallByName Refresh result is unmeasured and not implemented (#991, #7723)");
+            await ReadControlArguments(name, args, DefaultRead.Single, callerFrames);
             var result = await receiver.CallAsync(name, args, null);
             return result == Vb6Value.Nothing ? new Vb6Value(Vb6Value.ValueType.EmptyVariant) : result;
         }
@@ -118,7 +129,7 @@ public partial class BasicInterpreter
                     throw new NotImplementedException("CallByName Set on this object property is not implemented (#7723)");
                 throw CallByNameMissingMember();
             }
-            var scalar = ObjectAsValue.Scalar(await ResolveDefaultMember(operand, callerFrames: callerFrames), null);
+            var scalar = ObjectAsValue.Scalar(await ResolveDefaultMember(operand, DefaultRead.Single, callerFrames: callerFrames), null);
             if (control is VBImage && property == "PICTURE")
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
             if (!ControlMembers.TryWrite(receiver, name, indexed ? args : null, scalar))
@@ -201,7 +212,7 @@ public partial class BasicInterpreter
         if (kind == 8)
             throw new NotImplementedException("CallByName Set on this object property is not implemented (#7723)");
         FormMembers.Write(form, name, member,
-            ObjectAsValue.Scalar(await ResolveDefaultMember(args[0], callerFrames: callerFrames), null), lateBound: true);
+            ObjectAsValue.Scalar(await ResolveDefaultMember(args[0], DefaultRead.Single, callerFrames: callerFrames), null), lateBound: true);
         return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
     }
 

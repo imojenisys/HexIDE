@@ -184,6 +184,8 @@ public partial class VB6BuiltIns
 
     internal sealed class IntrinsicArgumentValues(int capacity) : CallArgumentValues(capacity)
     {
+        internal bool Dollar { get; set; }
+        internal Stack<List<Vb6Value>>? CallerFrames { get; set; }
         internal long? LenVariableSize { get; set; }
         internal bool IsTypedVariable { get; set; }
         internal int? FixedStringByteLength { get; set; }
