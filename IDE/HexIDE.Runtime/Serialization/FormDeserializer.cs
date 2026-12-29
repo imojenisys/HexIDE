@@ -1652,6 +1652,7 @@ public class FormDeserializer
         form.UpdateComponents(components);
         if (rootComponent.Type != "VB.Form")
             form.UpdateRootTypeName(rootComponent.Type);
+        FormCodeText.PreserveNameSpelling(form);
         return form;
     }
 

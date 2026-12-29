@@ -138,6 +138,15 @@ public static class FormCodeText
     public static string? VbNameOf(string code) =>
         VbNameLine(code) is var (start, length) ? VbNameValue(code.AsSpan(start, length).Trim()) : null;
 
+    // SP6 saves both spellings when only case differs (#9173). RetargetVbName still compares exactly:
+    // a rename in the Properties window can itself be a change of case.
+    internal static void PreserveNameSpelling(FormDefinition form)
+    {
+        if (form.RootVBTypeName is "VB.Form" or "VB.UserControl" && VbNameOf(form.Code) is { } name
+            && name != form.Name && name.Equals(form.Name, StringComparison.OrdinalIgnoreCase))
+            form.RecordCodeName(name);
+    }
+
     /// <summary>The line VB6 writes for a document called <paramref name="name"/>.</summary>
     public static string VbNameAttribute(string name) => $"Attribute VB_Name = \"{name}\"";
 

@@ -1055,8 +1055,10 @@ project SHALL NOT remove a member the IDE failed to load.
 ### Requirement: A designer whose two names disagree SHALL open under its Begin line's name, with a warning
 
 Where the designer block of a form, UserControl or PropertyPage names it differently from its `Attribute VB_Name`,
-even in case alone, the IDE SHALL name it by the designer block, SHALL say so as the project opens, and SHALL make
-`VB_Name` agree, leaving it edited so that its next save writes the agreement. This is what VB6 does.
+the IDE SHALL name it by the designer block, SHALL say so as the project opens, and SHALL make `VB_Name` agree,
+leaving it edited so that its next save writes the agreement. For a `VB.Form` or `VB.UserControl`, the IDE SHALL
+compare the two names ordinally ignoring case and keep both spellings when they agree. A rename SHALL write the
+new spelling to both lines, even for a change of case alone ([#9173](https://github.com/hexide-io/HexIDE/issues/9173)).
 
 #### Scenario: VB_Name names another form
 
@@ -1069,6 +1071,12 @@ even in case alone, the IDE SHALL name it by the designer block, SHALL say so as
 
 - **WHEN** a form whose two names agree is opened
 - **THEN** nothing is said and the form has no unsaved changes
+
+#### Scenario: A caption change keeps the two spellings
+
+- **GIVEN** a form with `Begin VB.Form form1` and `Attribute VB_Name = "Form1"`
+- **WHEN** its caption is changed and the form saved
+- **THEN** the two lines still say `form1` and `"Form1"` respectively
 
 ### Requirement: A UserControl or PropertyPage SHALL be named by its designer block
 
