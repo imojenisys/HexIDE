@@ -3985,6 +3985,7 @@ A path SHALL end at its first NUL. Whatever the file system refuses SHALL be an 
 - **THEN** `MkDir`, `RmDir` and `ChDir` raise 76 and the other file statements raise 53
 - **WHEN** a space follows an existing folder's trailing backslash
 - **THEN** the path still names that folder
+- **AND** spaces alone after the last backslash are ignored even if the folder is missing, but a space before a backslash means the folder is missing
 - **WHEN** a program passes a stream such as `a.txt:s` to `GetAttr` or `SetAttr`, or uses it as the source of `Name`
 - **THEN** a missing stream raises 53
 - **AND** for an existing stream `GetAttr` and `SetAttr` run and `Name` raises 5

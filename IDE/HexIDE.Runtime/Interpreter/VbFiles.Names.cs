@@ -58,6 +58,9 @@ internal sealed partial class VbFiles
         var root = Path.GetPathRoot(path.AsSpan());
         var parts = path.AsSpan(root.Length);
         if (IsDevice(parts)) return NameKind.Ordinary;
+        // "new\ " is "new\", but the space in "sub \x" belongs to the folder (#9194).
+        var trimmed = path.AsSpan().TrimEnd(' ');
+        if (trimmed.Length >= root.Length && trimmed is [.., '\\' or '/']) parts = trimmed[root.Length..];
         // A long part wins even over a wildcard or an absent drive. The length of the whole path doesn't count.
         foreach (var range in parts.SplitAny("\\/"))
             if (parts[range].Length >= 256) return NameKind.TooLong;
@@ -86,6 +89,7 @@ internal sealed partial class VbFiles
                 return name.EndsWith("::$DATA", StringComparison.OrdinalIgnoreCase) ? NameKind.Ordinary : NameKind.Stream;
             }
             if (leaf) break;
+            if (name[^1] == ' ') return NameKind.NoFolder;
 
             var folder = FullPath(path[..(root.Length + end)]);
             if (DirectoryExists(folder)) continue;

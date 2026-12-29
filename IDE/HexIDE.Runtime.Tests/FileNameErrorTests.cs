@@ -40,6 +40,7 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
             ("a|b.txt", bad), ("a\tb.txt", bad), ("a\u0001b.txt", bad), (":s", bad), ("a.txt:", bad),
             (@"a|b\x.txt", bad), (@"a>b.txt\", bad), (@"sub\a>b\x", bad),
             (@"no\x.txt", noFolder), (@"no\a>b.txt", noFolder), (@"sub\a:b\x", noFolder), (@"a.txt\x\y", noFolder),
+            (@"sub \x.txt", noFolder),
             (@"a.txt\x", inFile), ("a.txt//a>b.txt", inFile), (@"a.txt\", fileSlash), (@"none.txt\", missingSlash),
             ("a.txt:s", stream), (@"sub\a:b.txt", stream), (longName, tooLong), (@"no\?x\" + longName + @"\y", tooLong),
             ("a?b.txt", wildcard), ("a*b.txt", wildcard), (@"a?b\x", folderWildcard), (@"a*b\x", folderWildcard),
@@ -56,6 +57,7 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
     {
         var directory = Directory.CreateDirectory(Path.Join(folder, Guid.NewGuid().ToString("N"))).FullName;
         Directory.CreateDirectory(Path.Join(directory, "sub"));
+        if (name == @"sub \x.txt") File.WriteAllText(Path.Join(directory, "sub", "x.txt"), "keep");
         File.WriteAllText(Path.Join(directory, "a.txt"), "original");
         File.WriteAllText(Path.Join(directory, "f"), "source");
         if (existingStream) File.WriteAllText(Path.Join(directory, name), "stream");
@@ -76,16 +78,22 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
 
         var renamed = error == 0 && statement.StartsWith("Name") && name == @"none.txt\";
         var made = error == 0 && statement == "MkDir p";
+        var newFolder = name == @"new\ " ? "new" : "none.txt";
         var source = renamed ? "none.txt" : "f";
         var entries = Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories)
             .Select(entry => Path.GetRelativePath(directory, entry));
         List<string> expected = ["a.txt", "sub", source];
-        if (made) expected.Add("none.txt");
+        if (made) expected.Add(newFolder);
+        if (name == @"sub \x.txt")
+        {
+            expected.Add(Path.Join("sub", "x.txt"));
+            File.ReadAllText(Path.Join(directory, "sub", "x.txt")).Should().Be("keep");
+        }
         if (error == 0 && name == @"sub\a:b.txt") expected.Add(Path.Join("sub", "a"));
         entries.Should().BeEquivalentTo(expected);
         File.ReadAllText(Path.Join(directory, "a.txt")).Should().Be("original");
         File.ReadAllText(Path.Join(directory, source)).Should().Be("source");
-        if (made) Directory.Exists(Path.Join(directory, "none.txt")).Should().BeTrue();
+        if (made) Directory.Exists(Path.Join(directory, newFolder)).Should().BeTrue();
         if (existingStream)
             File.ReadAllText(Path.Join(directory, name)).Should().Be("stream");
         else if (error == 0 && name is "a.txt:s" or @"sub\a:b.txt")
@@ -102,6 +110,17 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
     [InlineData("s = Dir(p)", 0)]
     public Task Spaces_after_a_folder_are_the_folder(string statement, int error) =>
         Check(statement, @"sub\ ", error, true);
+
+    [WindowsOnlyTheory]
+    [InlineData("Open p For Input As #1", 53)]
+    [InlineData("FileCopy p, \"out\"", 53)]
+    [InlineData("v = GetAttr(p)", 53)]
+    [InlineData("MkDir p", 0)]
+    public async Task Spaces_after_a_missing_folder_leave_the_backslash(string statement, int error)
+    {
+        await Check(statement, @"new\ ", error, false);
+        await Check(statement, @"new\ ", error, true);
+    }
 
     [WindowsOnlyTheory]
     [InlineData("v = GetAttr(p)", 0)]
@@ -268,9 +287,12 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
     [InlineData(" ", 53, 53, 53)]
     [InlineData("   ", 53, 53, 53)]
     [InlineData(@"sub\ ", 0, 0, 0)]
+    [InlineData(@"sub \x.txt", 76, 76, 0)]
+    [InlineData("sub /x.txt", 76, 76, 0)]
     public void The_first_problem_in_a_Windows_name_decides(string name, int open, int length, int dir)
     {
-        var files = new VbFiles { ProjectFolder = () => folder };
+        // Model the Windows lookup of "sub " even on a host that keeps the space (#9194).
+        var files = new VbFiles { ProjectFolder = () => folder, DirectoryExists = path => Directory.Exists(path.TrimEnd(' ')) };
         Directory.CreateDirectory(Path.Join(folder, "sub"));
         File.WriteAllText(Path.Join(folder, "a.txt"), "x");
         int Error(VbFiles.FileUse use)
@@ -282,6 +304,18 @@ public sealed class FileNameErrorTests : BaseVBTestFixture, IDisposable
         Error(VbFiles.FileUse.Write).Should().Be(open);
         Error(VbFiles.FileUse.LengthOrDate).Should().Be(length);
         Error(VbFiles.FileUse.Dir).Should().Be(dir);
+    }
+
+    [Theory]
+    [InlineData(@"new\ ")]
+    [InlineData("new/   ")]
+    public void Spaces_after_the_separator_leave_a_missing_name(string name)
+    {
+        var files = new VbFiles { ProjectFolder = () => folder };
+        foreach (var use in new[] { VbFiles.FileUse.Input, VbFiles.FileUse.CopyFrom, VbFiles.FileUse.GetAttr })
+            FluentActions.Invoking(() => files.CheckWindowsName(name, use))
+                .Should().Throw<VBRunTimeException>().Which.Error.ErrNo.Should().Be(53);
+        files.CheckWindowsName(name, VbFiles.FileUse.MkDir).Should().Be(VbFiles.NameKind.MissingSlash);
     }
 
     [Fact]
