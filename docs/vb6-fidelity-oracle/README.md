@@ -1471,6 +1471,7 @@ added afterwards.
 - [On a form that is minimized (2026-12-25, #7861, `/make`, native and p-code, SP6)](in-box-controls-the-statusbar.md#on-a-form-that-is-minimized-2026-12-25-7861-make-native-and-p-code-sp6)
 - [In-box controls: the 5.0 common controls beside the 6.0 ones (2026-12-27, #9059, native and p-code, SP6)](in-box-controls-the-5.0-common-controls.md#in-box-controls-the-50-common-controls-beside-the-60-ones-2026-12-27-9059-native-and-p-code-sp6)
 - [A StatusBar's Font on re-save: absent stays absent, and a block keeps its GUID (2026-12-08, #6554, IDE, SP6)](a-statusbars-font-on-re-save.md#a-statusbars-font-on-re-save-absent-stays-absent-and-a-block-keeps-its-guid-2026-12-08-6554-ide-sp6)
+- [An add-on control whose form has no `_ExtentX` and `_ExtentY` lines (2026-12-29, #9238, #9241, IDE and `/make`, SP6)](an-add-on-control-whose-form-has-no-extent-lines.md#an-add-on-control-whose-form-has-no-_extentx-and-_extenty-lines-2026-12-29-9238-9241-ide-and-make-sp6)
 - [In-box controls: the Toolbar (2026-10-26, #1088)](in-box-controls-the-toolbar.md#in-box-controls-the-toolbar-2026-10-26-1088)
 - [A Buttons bag in another order (2026-11-21, #21, design-time, IDE, SP6)](in-box-controls-the-toolbar.md#a-buttons-bag-in-another-order-2026-11-21-21-design-time-ide-sp6)
 - [Toolbar: A button's Image from other types, keys by case, and the Hot and Disabled lists (2026-11-16, #4147)](in-box-controls-the-toolbar.md#a-buttons-image-from-other-types-keys-by-case-and-the-hot-and-disabled-lists-2026-11-16-4147)
