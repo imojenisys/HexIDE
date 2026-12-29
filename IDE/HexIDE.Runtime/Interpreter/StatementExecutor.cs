@@ -5242,7 +5242,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             : context.APPEND() != null ? VbFileMode.Append
             : context.BINARY() != null ? VbFileMode.Binary
             : VbFileMode.Random;
-        var path = (string)VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(context.path),
+        var path = (string)VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateScalarFast(context.path),
             Vb6Value.ValueType.String, context.path).WithoutOddBytes("Open path").Value!;
         var locked = context.LOCK_READ() != null || context.LOCK_WRITE() != null || context.LOCK_READ_WRITE() != null;
         var number = await expressionExecutor.FileNumber(context.fileNumber());

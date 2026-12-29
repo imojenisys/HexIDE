@@ -569,7 +569,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         // Clearing with LoadPicture() keeps an AutoSize PictureBox's dimensions (#922).
         // So does every other way of naming no file: "", vbNullString, vbNullChar, an empty Variant, or no first argument, whatever
         // follows it (measured, #7942).
-        var path = args.Count == 0 || args[0].IsMissing || args[0].Type == Vb6Value.ValueType.EmptyVariant ? "" : args[0].Value as string;
+        var path = args.Count == 0 || args[0].IsMissing || args[0].Type == Vb6Value.ValueType.EmptyVariant ? ""
+            : VbNumeric.IsCoreNumeric(args[0].Type) || args[0].Type == Vb6Value.ValueType.Decimal ? VbDisplay.ToText(args[0])
+            : args[0].Value as string;
         if (path is "" or "\0")
             return new Vb6Value(new PanelPicture([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true });
         if (args.Count == 1 && path is null && (args[0].IsNull || args[0].Type == Vb6Value.ValueType.Object && args[0].Value is null))

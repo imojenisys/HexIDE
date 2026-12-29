@@ -74,6 +74,30 @@ public class IntrinsicDefaultMemberTests
         library.Received().DebugPrint(Arg.Is<Vb6Value>(value => expected.Equals(value.Value)));
     }
 
+    // #9227, round 2: Dir takes a control's text, and raises 13 for a CheckBox's number.
+    [AvaloniaTheory]
+    [InlineData("TextBox", "Text = \"a.txt\"", 0)]
+    [InlineData("Label", "Caption = \"a.txt\"", 0)]
+    [InlineData("ComboBox", "Text = \"a.txt\"\nStyle = 0", 0)]
+    [InlineData("CheckBox", "", 13)]
+    public async Task Dir_needs_a_String_from_the_control(string kind, string properties, int error)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Join(folder.FullName, "a.txt"), "");
+            var values = await Run(kind, properties, $"""
+                ChDir "{folder.FullName}"
+                Dim s As String
+                On Error Resume Next
+                s = Dir$(Ctl)
+                Debug.Print Err.Number, s
+                """);
+            values.ConvertAll(v => v.Value).Should().Equal((long)error, error == 0 ? "a.txt" : "");
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [AvaloniaTheory]
     [InlineData("Label", "Caption = \"L1\"", "L1", "String")]
     [InlineData("Frame", "Caption = \"F1\"", "F1", "String")]

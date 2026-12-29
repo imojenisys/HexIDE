@@ -46,7 +46,6 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     private const string Comparison = "ok ok ok ok 91 91 91 438 438 450 450";
     private const string One = "ok 13 13 13 13 13 13 13 13 13 13";
     private const string Arithmetic = "ok ok 13 13 13 13 13 438 13 438 13";
-    private const string Refused = "13 13 13 13 13 13 13 13 13 13 13";
     private const string Stored = "Integer Amount Holder Holder Nothing Holder Holder Plain Holder Collection Holder";
 
     public static TheoryData<string, string, string, string, string> Uses()
@@ -98,9 +97,6 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
         Add("s = Format$(b)", "s", One, One);
         Add("n = Round(b)", "n", One, One);
         Add("n = CallByName(t, \"ReadNumber\", vbMethod, b)", "n", One, One);
-        // Dir$ and CurDir$ take no object, not even one whose first read gives a value.
-        Add("s = Dir$(b)", "s", Refused, Refused);
-        Add("s = CurDir$(b)", "s", Refused, Refused);
         // g. Operators and the functions that read like them.
         Add("n = b + 1", "n - 1", Arithmetic, One);
         Add("n = -b", "-n", Arithmetic, One);
@@ -251,6 +247,271 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value("5")]);
     }
 
+    // #9227, round 2. Count even a read whose result the operator discards.
+    private const string Box = """
+        Public Item As Variant
+        Public Reads As Long
+        Public Property Get Value() As Variant
+        Attribute Value.VB_UserMemId = 0
+            Reads = Reads + 1
+            If IsObject(Item) Then Set Value = Item Else Value = Item
+        End Property
+
+        """;
+
+    public static TheoryData<string, string, string, int> DirectoryArguments()
+    {
+        var rows = new TheoryData<string, string, string, int>();
+        foreach (var name in new[] { "Dir", "Dir$", "CurDir", "CurDir$" })
+        {
+            foreach (var type in new[] { "Box", "Object", "Variant" })
+            {
+                rows.Add(name, type, name.StartsWith("Cur", StringComparison.Ordinal) ? "x.Item = \"\"" : "x.Item = \"a.txt\"", 0);
+                rows.Add(name, type, "x.Item = 5", 13);
+                rows.Add(name, type, "x.Item = Empty", 13);
+                rows.Add(name, type, "x.Item = Null", 13);
+                rows.Add(name, type, "Set x.Item = Nothing", 13);
+                rows.Add(name, type, "Set x.Item = New Amount", 13);
+            }
+        }
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(DirectoryArguments))]
+    public async Task A_directory_argument_reads_once_and_needs_text(string name, string type, string setup, int error)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Join(folder.FullName, "a.txt"), "");
+            await RunClasses($"""
+                ChDir "{folder.FullName}"
+                Dim x As New Box, b As {type}, s As String
+                {setup}
+                Set b = x
+                On Error Resume Next
+                s = {name}(b)
+                Debug.Print Err.Number, x.Reads, s
+
+                """, ("Box", Box), ("Amount", Amount));
+            var expected = name.StartsWith("Cur", StringComparison.Ordinal) ? folder.FullName : "a.txt";
+            AssertDebugLog([new Vb6Value((long)error), new Vb6Value(1L), new Vb6Value(error == 0 ? expected : "")]);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("Dir(5)")]
+    [InlineData("Dir(Null)")]
+    [InlineData("Dir$(n)")]
+    [InlineData("Dir(v)")]
+    [InlineData("Dir$(e)")]
+    [InlineData("CurDir(5)")]
+    [InlineData("CurDir$(n)")]
+    [InlineData("CurDir(v)")]
+    [InlineData("CurDir$(e)")]
+    [InlineData("CurDir(Null)")]
+    public async Task A_directory_argument_needs_text_even_without_an_object(string call)
+    {
+        await Run($"""
+            Dim n As Long, v, e, s As String
+            n = 5: v = 5
+            On Error Resume Next
+            s = {call}
+            Debug.Print Err.Number
+            """);
+        AssertDebugLog([new Vb6Value(13L)]);
+    }
+
+    public static TheoryData<string, string, string, int, int> BesideNull()
+    {
+        var rows = new TheoryData<string, string, string, int, int>();
+        foreach (var op in new[] { "+", "-", "*", "/" })
+        {
+            void Add(string setup, int error, int reads, bool asClass = true)
+            {
+                if (asClass) rows.Add(op, "Box", setup, error, reads);
+                rows.Add(op, "Object", setup, error, reads);
+                rows.Add(op, "Variant", setup, 0, 0);
+            }
+            Add("x.Item = 5", 0, 1);
+            Add("Set x.Item = Nothing", 0, 1);
+            Add("Set x.Item = New Plain", 0, 1);
+            Add("Set x.Item = New Counter", 0, 1);
+            Add("x.Item = CVErr(5)", 13, 1);
+            Add("x.Item = Array(5)", 13, 1);
+            Add("x.Item = \"x\"", op == "+" ? 0 : 13, 1);
+            Add("Set b = Nothing", 91, 0, asClass: false);
+            Add("Set b = New Plain", 438, 0, asClass: false);
+            Add("Set b = New Collection", 450, 0, asClass: false);
+            Add("Set b = New Fails", 1000, 0, asClass: false);
+        }
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(BesideNull))]
+    public async Task Beside_Null_only_a_declared_object_is_read(string op, string type, string setup, int error, int reads)
+    {
+        await RunClasses($"""
+            Dim x As New Box, b As {type}, r
+            Set b = x
+            {setup}
+            On Error Resume Next
+            r = b {op} Null
+            Debug.Print Err.Number, IsNull(r), x.Reads
+            Err.Clear: r = 7: x.Reads = 0
+            r = Null {op} b
+            Debug.Print Err.Number, IsNull(r), x.Reads
+
+            """, ("Box", Box), ("Counter", Self), ("Plain", "Public N As Long\n"), ("Fails", """
+                Public Property Get Value() As Variant
+                Attribute Value.VB_UserMemId = 0
+                    Err.Raise 1000
+                End Property
+
+                """));
+        Vb6Value[] answer = [new((long)error), new(error == 0), new((long)reads)];
+        AssertDebugLog([.. answer, .. answer]);
+    }
+
+    [Theory]
+    [InlineData("b + CVErr(5)")]
+    [InlineData("CVErr(5) + b")]
+    public async Task Beside_an_Error_value_the_object_in_a_Variant_is_skipped(string expression)
+    {
+        await RunClasses($"""
+            Dim b As Variant, r
+            Set b = New Counter
+            On Error Resume Next
+            r = {expression}
+            Debug.Print Err.Number, b.Reads
+
+            """, ("Counter", Self));
+        AssertDebugLog([new Vb6Value(13L), new Vb6Value(0L)]);
+    }
+
+    [Theory]
+    [InlineData("Null", true, 0)]
+    [InlineData("1", false, 1)]
+    public async Task Deciding_whether_to_read_the_object_evaluates_the_other_operand_once(string result, bool isNull, int reads)
+    {
+        await RunClasses($"""
+            Dim x As New Box, b, r
+            x.Item = 5: Set b = x
+            r = b + Other()
+            Debug.Print IsNull(r), x.Reads
+            Function Other() As Variant
+                Debug.Print "other"
+                Other = {result}
+            End Function
+
+            """, ("Box", Box));
+        AssertDebugLog([new Vb6Value("other"), new Vb6Value(isNull), new Vb6Value((long)reads)]);
+    }
+
+    // Compare with the same call on the value itself, including results that depend on the program's locale.
+    [Theory]
+    [InlineData("Space(@)", "5")]
+    [InlineData("Chr(@)", "65")]
+    [InlineData("Asc(@)", "\"abc\"")]
+    [InlineData("AscW(@)", "\"abc\"")]
+    [InlineData("LenB(@)", "\"abc\"")]
+    [InlineData("StrReverse(@)", "\"abc\"")]
+    [InlineData("InStrRev(@, \"b\")", "\"abc\"")]
+    [InlineData("Replace(@, \"a\", \"x\")", "\"abc\"")]
+    [InlineData("Split(@, \",\")(0)", "\"a,b\"")]
+    [InlineData("RGB(@, 2, 3)", "5")]
+    [InlineData("QBColor(@)", "5")]
+    [InlineData("Sgn(@)", "-5")]
+    [InlineData("Exp(@)", "5")]
+    [InlineData("MonthName(@)", "5")]
+    [InlineData("WeekdayName(@)", "5")]
+    [InlineData("DateValue(@)", "\"1/1/2000\"")]
+    [InlineData("TimeValue(@)", "\"12:34\"")]
+    [InlineData("Environ(@)", "\"PATH\"")]
+    [InlineData("LTrim(@)", "\"  abc\"")]
+    [InlineData("Mid$(\"abcdef\", 1, @)", "5")]
+    public async Task A_function_reads_the_value_at_the_end_of_the_chain(string call, string value)
+    {
+        await RunClasses($"""
+            Dim x As New Box, h As New Holder, b As Object, v
+            x.Item = {value}
+            Set h.Inner = x: Set b = h: Set v = h
+            Debug.Print {call.Replace("@", "b")} = {call.Replace("@", value)}
+            Debug.Print {call.Replace("@", "v")} = {call.Replace("@", value)}
+
+            """, ("Box", Box), ("Holder", Holder));
+        AssertDebugLog([new Vb6Value(true), new Vb6Value(true)]);
+    }
+
+    [Theory]
+    [InlineData("Object")]
+    [InlineData("Variant")]
+    public async Task File_names_and_Dir_attributes_read_through_a_chain(string type)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Join(folder.FullName, "a.txt"), "abc");
+            await RunClasses($"""
+                Dim x As New Box, h As New Holder, b As {type}
+                Set h.Inner = x: Set b = h
+                x.Item = "{folder.FullName}"
+                ChDir b
+                x.Item = "a.txt"
+                Debug.Print FileLen(b), GetAttr(b) = GetAttr("a.txt"), FileDateTime(b) = FileDateTime("a.txt")
+                Open b For Input As #1
+                Debug.Print LOF(1)
+                Close #1
+                Name b As "b.txt"
+                x.Item = 0
+                Debug.Print Dir$("b.txt", b)
+
+                """, ("Box", Box), ("Holder", Holder));
+            AssertDebugLog([new Vb6Value(3L), new Vb6Value(true), new Vb6Value(true), new Vb6Value(3L), new Vb6Value("b.txt")]);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    // docs/vb6-fidelity-oracle/loadpicture-file-kinds-and-file-errors.md, "Every way of naming no file".
+    [Fact]
+    public async Task LoadPicture_reads_a_text_name_once()
+    {
+        await RunClasses("""
+            Dim x As New Box, p As Object
+            x.Item = ""
+            Set p = LoadPicture(x)
+            Debug.Print p.Type, x.Reads
+
+            """, ("Box", Box));
+        AssertDebugLog([new Vb6Value((short)0), new Vb6Value(1L)]);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("b")]
+    [InlineData("v")]
+    public async Task LoadPicture_takes_a_number_as_a_file_name(string argument)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            await RunClasses($"""
+                ChDir "{folder.FullName}"
+                Dim x As New Box, b As Object, v, p As Object
+                x.Item = 0: Set b = x: Set v = x
+                On Error Resume Next
+                Set p = LoadPicture({argument})
+                Debug.Print Err.Number, Err.Description
+
+                """, ("Box", Box));
+            AssertDebugLog([new Vb6Value(53L), new Vb6Value("File not found: '0'")]);
+        }
+        finally { folder.Delete(); }
+    }
+
     private const string Self = """
         Public Reads As Long
         Public Property Get Value() As Object
@@ -267,6 +528,39 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     [InlineData("s = CStr(b)", 4, 3)]
     [InlineData("s = Str$(b)", 3, 3)]
     [InlineData("s = Environ$(b)", 3, 3)]
+    [InlineData("s = Environ(b)", 3, 3)]
+    [InlineData("s = LTrim(b)", 2, 2)]
+    [InlineData("s = Mid$(\"abc\", 1, b)", 2, 2)]
+    [InlineData("s = Dir(b)", 1, 1)]
+    [InlineData("s = Dir$(b)", 1, 1)]
+    [InlineData("s = CurDir(b)", 1, 1)]
+    [InlineData("s = CurDir$(b)", 1, 1)]
+    [InlineData("s = Dir(\"a.txt\", b)", 3, 2)]
+    [InlineData("s = Dir$(\"a.txt\", b)", 3, 2)]
+    [InlineData("s = FileLen(b)", 3, 2)]
+    [InlineData("s = GetAttr(b)", 3, 2)]
+    [InlineData("s = FileDateTime(b)", 3, 2)]
+    [InlineData("Open b For Input As #1", 3, 2)]
+    [InlineData("ChDir b", 3, 2)]
+    [InlineData("Name b As \"b.txt\"", 3, 2)]
+    [InlineData("s = Space(b)", 3, 2)]
+    [InlineData("s = Chr(b)", 3, 2)]
+    [InlineData("s = Asc(b)", 3, 2)]
+    [InlineData("s = AscW(b)", 3, 2)]
+    [InlineData("s = LenB(b)", 3, 2)]
+    [InlineData("s = StrReverse(b)", 3, 2)]
+    [InlineData("s = InStrRev(b, \"x\")", 3, 2)]
+    [InlineData("s = Replace(b, \"a\", \"x\")", 3, 2)]
+    [InlineData("s = Split(b)(0)", 3, 2)]
+    [InlineData("s = RGB(b, 2, 3)", 3, 2)]
+    [InlineData("s = QBColor(b)", 3, 2)]
+    [InlineData("s = Sgn(b)", 3, 2)]
+    [InlineData("s = Exp(b)", 3, 2)]
+    [InlineData("s = MonthName(b)", 3, 2)]
+    [InlineData("s = WeekdayName(b)", 3, 2)]
+    [InlineData("s = DateValue(b)", 3, 2)]
+    [InlineData("s = TimeValue(b)", 3, 2)]
+    [InlineData("Set p = LoadPicture(b)", 1, 1)]
     [InlineData("s = CDate(b)", 3, 2)]
     [InlineData("s = CVErr(b)", 4, 3)]
     [InlineData("s = Mid(b, 1)", 2, 2)]
@@ -294,7 +588,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     public async Task Each_read_runs_the_member(string use, int declared, int variant)
     {
         await RunClasses($"""
-            Dim b As Object, v As Variant, s As String
+            Dim b As Object, v As Variant, s As String, p As Object
             Set b = New Counter: Set v = New Counter
             On Error Resume Next
             {use}

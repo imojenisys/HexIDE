@@ -125,9 +125,6 @@ public partial class VB6BuiltIns
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
-            // Dir$ and CurDir$ take no object, whatever its default member gives (measured, #9227). Dir and CurDir weren't asked.
-            if (arg.Value is VbObject or VbCollection && args is IntrinsicArgumentValues { Dollar: true } && name.ToUpperInvariant() is "DIR" or "CURDIR")
-                throw new VBRunTimeException(VBStandardError.TypeMismatch);
             if (ReadsArgumentValue(name, i)
                 && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
                 && arg.Value is VbObject && ResolveDefaultForUse is { } resolve)
@@ -193,11 +190,10 @@ public partial class VB6BuiltIns
     {
         "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CVERR" => DefaultRead.Conversion,
         "HEX" or "OCT" => DefaultRead.UntilValue,
-        "STR" => DefaultRead.Three,
+        "STR" or "ENVIRON" => DefaultRead.Three,
         "STRING" when dollar && index == 1 => DefaultRead.Three,
-        "ENVIRON" when dollar => DefaultRead.Three,
-        "UCASE" or "LCASE" or "TRIM" or "RTRIM" or "LEFT" or "RIGHT" or "MID" when !dollar && index == 0 => DefaultRead.VariantArgument,
-        "MID" when !dollar && index == 2 => DefaultRead.VariantArgument,
+        "UCASE" or "LCASE" or "TRIM" or "LTRIM" or "RTRIM" or "LEFT" or "RIGHT" or "MID" when !dollar && index == 0 => DefaultRead.VariantArgument,
+        "MID" when index == 2 => DefaultRead.VariantArgument,
         "INSTR" when count == 2 || index is 1 or 2 => DefaultRead.VariantArgument,
         "STRCOMP" when index < 2 => DefaultRead.VariantArgument,
         "STRCONV" or "YEAR" or "MONTH" or "DAY" or "HOUR" or "WEEKDAY" when index == 0 => DefaultRead.VariantArgument,
@@ -207,10 +203,9 @@ public partial class VB6BuiltIns
         "IIF" or "SWITCH" or "CDEC" or "CVDATE" or "PARTITION" or "RND" => DefaultRead.VariantArgument,
         "ERROR" when dollar => DefaultRead.VariantArgument,
         "FORMAT" or "FORMATNUMBER" or "FORMATCURRENCY" or "FORMATPERCENT" or "FORMATDATETIME" or "ROUND" when index == 0 => DefaultRead.Single,
+        "DIR" or "CURDIR" or "LOADPICTURE" when index == 0 => DefaultRead.Single,
         "ABS" or "INT" or "FIX" => DefaultRead.Arithmetic,
-        "LTRIM" when !dollar => DefaultRead.Unmeasured,
-        "MID" when dollar && index == 2 => DefaultRead.Unmeasured,
-        "DIR" or "CURDIR" or "MSGBOX" or "INPUTBOX" or "GETSETTING" or "DDB" or "SLN" or "SYD" => DefaultRead.Unmeasured,
+        "MSGBOX" or "INPUTBOX" or "GETSETTING" or "DDB" or "SLN" or "SYD" => DefaultRead.Unmeasured,
         _ => DefaultRead.Typed,
     };
 
@@ -258,7 +253,7 @@ public partial class VB6BuiltIns
         // Picture/resource functions and the financials accept only measured argument shapes; other conversions refuse there.
         if ((index == 0 && string.Equals(name, "Shell", StringComparison.OrdinalIgnoreCase))
             || name.StartsWith("LoadRes", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "LoadPicture", StringComparison.OrdinalIgnoreCase)
+            || (index > 0 && string.Equals(name, "LoadPicture", StringComparison.OrdinalIgnoreCase))
             || string.Equals(name, "Pmt", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "FV", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "PV", StringComparison.OrdinalIgnoreCase)
@@ -324,6 +319,8 @@ public partial class VB6BuiltIns
     private static Vb6Value ArgumentAsUsed(string name, int index, Vb6Value arg)
     {
         if (!ReadsArgumentValue(name, index)) return arg;
+        // LoadPicture checks Nothing itself: 13 (#7942).
+        if (IsNothing(arg) && name.Equals("LoadPicture", StringComparison.OrdinalIgnoreCase)) return arg;
         // Switch converts its conditions itself, up to the first that holds: Switch(True, 1, o, 2) is 1 with o Nothing (measured, #8112).
         if (string.Equals(name, "Switch", StringComparison.OrdinalIgnoreCase) && (arg.Value is Avalonia.Controls.Control || IsNothing(arg)))
             return arg;
@@ -461,8 +458,9 @@ public partial class VB6BuiltIns
     /// so a short list really does mean "the rest were omitted".
     /// </summary>
     // The Variant CurDir and Dir take. Null and Empty are 13 (measured, #1561 and #8022).
+    // Only a String will do, including after one default read, with or without $ (#9227, round 2).
     private static string PathArgument(Vb6Value v) =>
-        v.IsNull || v.Type == Vb6Value.ValueType.EmptyVariant ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : AsStr(v);
+        v.Type == Vb6Value.ValueType.String ? AsStr(v) : throw new VBRunTimeException(VBStandardError.TypeMismatch);
 
     private static bool Supplied(IReadOnlyList<Vb6Value> a, int i) =>
         a.Count > i && !a[i].IsBlank;

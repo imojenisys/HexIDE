@@ -143,7 +143,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             ? throw new VBRunTimeException(context[1], VBStandardError.TypeMismatch) : (left, ObjectAsValue.Scalar(right, context[1]));
     }
 
-    private enum OperandOf { Arithmetic, BesideNothing, Comparison, Like }
+    private enum OperandOf { Arithmetic, BesideNothing, BesideNull, Comparison, Like }
 
     private ValueTask<Vb6Value> OperandDefault(Vb6Value value, OperandOf use, string? function = null) =>
         HasDefault(value) ? ReadOperandDefault(value, use, function) : interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames);
@@ -157,9 +157,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         // One that needs an index is 450 in arithmetic and logic, and 449 in a comparison and Like (measured, #174).
         var given = await interpreter.ReadDefaultMemberOfOperand(value,
-            function ?? (use is OperandOf.Arithmetic or OperandOf.BesideNothing ? BasicInterpreter.Operand : null), stmtFrames);
+            function ?? (use is OperandOf.Arithmetic or OperandOf.BesideNothing or OperandOf.BesideNull ? BasicInterpreter.Operand : null), stmtFrames);
         if (!BasicInterpreter.IsObjectResult(given))
             return given;
+        if (use == OperandOf.BesideNull)
+            return Vb6Value.Null;
         if (use == OperandOf.BesideNothing)
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (use == OperandOf.Comparison)
@@ -187,22 +189,42 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     private async ValueTask<(Vb6Value, Vb6Value)> GetOperandsFast(VB6Parser.ValueStmtContext[] context, bool nullAnswers = false)
     {
         Vb6Value left;
+        Vb6Value? rightRaw = null;
         if (nullAnswers)
         {
             var given = await EvaluateValueFast(context[0]);
-            if (HasNoValue(given) && (await EvaluateValueFast(context[1])).IsNull)
-                return (Vb6Value.Null, Vb6Value.Null);
-            left = ObjectAsValue.Operand(await OperandDefault(given, OperandOf.Arithmetic), context[0]);
+            // For + - * / beside Null, a Variant's object isn't read at all, a declared one just once
+            // (#9227, round 2). Keep the right operand when we need it to decide whether to read on.
+            if (VariantObject(given))
+            {
+                rightRaw = await EvaluateValueFast(context[1]);
+                left = await OperandBeside(given, rightRaw.Value, context[0]);
+            }
+            else if (HasDefault(given))
+            {
+                left = await interpreter.ReadDefaultMemberOfOperand(given, BasicInterpreter.Operand, stmtFrames);
+                if (BasicInterpreter.IsObjectResult(left))
+                {
+                    rightRaw = await EvaluateValueFast(context[1]);
+                    if (rightRaw.Value.IsNull)
+                        return (Vb6Value.Null, Vb6Value.Null);
+                    left = left.Value is null ? Vb6Value.Nothing.AsVariant()
+                        : await interpreter.ReadFurther(given, left, DefaultRead.Arithmetic, stmtFrames);
+                }
+            }
+            else
+                left = await interpreter.ResolveDefaultMember(given, callerFrames: stmtFrames);
+            left = ObjectAsValue.Operand(left, context[0]);
         }
         else
             left = await EvaluateOperandFast(context[0]);
         Vb6Value right;
         if (ObjectAsValue.IsNothingInAVariant(left))
-            right = await OperandBesideNothing(await EvaluateValueFast(context[1]), context[1]);
-        else if (nullAnswers && left.IsNull)
+            right = await OperandBesideNothing(rightRaw ?? await EvaluateValueFast(context[1]), context[1]);
+        else if (nullAnswers && (rightRaw.HasValue || left.IsNull || left.Type == Vb6Value.ValueType.Error))
         {
-            var given = await EvaluateValueFast(context[1]);
-            right = HasNoValue(given) ? Vb6Value.Null : ObjectAsValue.Operand(await OperandDefault(given, OperandOf.Arithmetic), context[1]);
+            var given = rightRaw ?? await EvaluateValueFast(context[1]);
+            right = ObjectAsValue.Operand(await OperandBeside(given, left, context[1]), context[1]);
         }
         else
             right = await EvaluateOperandFast(context[1]);
@@ -213,8 +235,19 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         throw new VBRunTimeException(context[0], VBStandardError.TypeMismatch);
     }
 
-    private static bool HasNoValue(Vb6Value value) => ObjectAsValue.IsInAVariant(value)
-        && value.Value is VbCollection or VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, PrePass.DeclaresDefaultMember: false } };
+    private static bool VariantObject(Vb6Value value) => value.IsObject && ObjectAsValue.IsInAVariant(value);
+
+    private ValueTask<Vb6Value> OperandBeside(Vb6Value value, Vb6Value other, VB6Parser.ValueStmtContext context)
+    {
+        if (VariantObject(value))
+        {
+            if (other.IsNull)
+                return new(Vb6Value.Null);
+            if (other.Type == Vb6Value.ValueType.Error)
+                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
+        }
+        return OperandDefault(value, other.IsNull ? OperandOf.BesideNull : OperandOf.Arithmetic);
+    }
 
     private ValueTask<Vb6Value> EvaluateOperandFast(IParseTree arg)
     {
