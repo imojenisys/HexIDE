@@ -576,6 +576,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     [InlineData("s = DateDiff(\"d\", 1, b)", 2, 2)]
     [InlineData("s = DatePart(\"d\", b)", 2, 2)]
     [InlineData("s = Error$(b)", 2, 2)]
+    [InlineData("s = Error(b)", 2, 2)]
     [InlineData("s = Switch(b, 1)", 2, 2)]
     [InlineData("s = Rnd(b)", 2, 2)]
     [InlineData("s = FormatNumber(b)", 1, 1)]

@@ -201,7 +201,7 @@ public partial class VB6BuiltIns
         "DATEADD" when index == 2 => DefaultRead.VariantArgument,
         "DATEDIFF" when index is 1 or 2 => DefaultRead.VariantArgument,
         "IIF" or "SWITCH" or "CDEC" or "CVDATE" or "PARTITION" or "RND" => DefaultRead.VariantArgument,
-        "ERROR" when dollar => DefaultRead.VariantArgument,
+        "ERROR" => DefaultRead.VariantArgument,
         "FORMAT" or "FORMATNUMBER" or "FORMATCURRENCY" or "FORMATPERCENT" or "FORMATDATETIME" or "ROUND" when index == 0 => DefaultRead.Single,
         "DIR" or "CURDIR" or "LOADPICTURE" when index == 0 => DefaultRead.Single,
         "ABS" or "INT" or "FIX" => DefaultRead.Arithmetic,
