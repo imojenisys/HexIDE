@@ -35,6 +35,8 @@ public class IntrinsicDefaultMemberTests
     // #9227, rows a and f. The TextBox also supplies the value at the end of the chain.
     [AvaloniaTheory]
     [InlineData("List1.AddItem h", "List1.List(0)", "5")]
+    [InlineData("List1.AddItem (v)", "Err.Number", "13")]
+    [InlineData("Combo1.AddItem (v)", "Err.Number", "13")]
     [InlineData("Text1.Move h", "Err.Number", "0")]
     [InlineData("Text2.Text = h", "Text2.Text", "5")]
     [InlineData("Text2 = h", "Text2.Text", "5")]
@@ -51,13 +53,16 @@ public class IntrinsicDefaultMemberTests
             End
             Begin VB.ListBox List1
             End
+            Begin VB.ComboBox Combo1
+            End
             Begin VB.PictureBox Picture1
             End
             """));
         var library = Substitute.For<IBasicStandardLibrary>();
         await new BasicInterpreter(library, ctx, env, $"""
-            Dim h As New Holder, q As Object
+            Dim h As New Holder, q As Object, outer As New Holder, v As Variant
             Set h.Inner = Text1
+            Set outer.Inner = h: Set v = outer
             Set q = Text2
             On Error Resume Next
             {statement}

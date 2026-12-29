@@ -213,15 +213,23 @@ public partial class VB6BuiltIns
     /// Whether VBA declares the argument with a type of its own, or VB6 compiles the function as if it did (InStr), so that `(v)` is the
     /// same as `v` there (measured, #9227). Right, AscW, ChrW, CInt, CSng and CCur weren't asked and go with those like them.
     /// </summary>
-    internal static bool ConvertedBeforeTheCall(string name, int index, bool dollar) => name.ToUpperInvariant() switch
+    internal static bool ConvertedBeforeTheCall(string name, int index, bool dollar) => !ParenthesesRead(name, index, dollar);
+
+    // #9227, round 3 measured Right too. Here the parentheses read once before the function's own reads.
+    // Array, CVar and the pointer functions keep their existing handling. IIf's choices too
+    // (what-parentheses-give-of-an-object.md, "An object in parentheses in nine more places").
+    private static bool ParenthesesRead(string name, int index, bool dollar) => name.ToUpperInvariant() switch
     {
-        "TRIM" or "LTRIM" or "RTRIM" or "UCASE" or "LCASE" => dollar,
-        "LEFT" or "RIGHT" => dollar || index == 1,
-        "MID" => index == 1 || dollar && index == 0,
-        "STRING" => index == 0,
-        "LEN" or "VAL" or "ASC" or "ASCW" or "STRREVERSE" or "REPLACE" or "INSTR" or "INSTRREV" or "SPACE" or "CHR" or "CHRW" => true,
-        "RGB" or "QBCOLOR" or "SQR" or "SGN" or "EXP" => true,
-        "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CDATE" => true,
+        "TRIM" or "LTRIM" or "RTRIM" or "UCASE" or "LCASE" or "LEFT" or "RIGHT" or "MID" when index == 0 => !dollar,
+        "MID" or "DATEADD" => index == 2,
+        "FORMAT" => index < 2,
+        "FORMATNUMBER" or "FORMATPERCENT" or "FORMATCURRENCY" or "FORMATDATETIME" or "ROUND" or "STRCONV" or "WEEKDAY" => index == 0,
+        "SPLIT" or "STRING" or "DATEPART" => index == 1,
+        "DATEDIFF" => index is 1 or 2,
+        "STR" or "ERROR" or "ENVIRON" or "CDEC" or "CVDATE" or "YEAR" or "MONTH" or "DAY" or "HOUR" or "MINUTE" or "SECOND"
+            or "PARTITION" or "RND" or "IIF" or "SWITCH" => true,
+        "ISNULL" or "ISNUMERIC" or "ISEMPTY" or "ISERROR" or "ISDATE" or "ISARRAY" or "ISOBJECT" or "ISMISSING" or "VARTYPE" or "TYPENAME" => true,
+        "ARRAY" or "CALLBYNAME" or "CVAR" or "OBJPTR" or "STRPTR" or "VARPTR" => true,
         _ => false,
     };
 

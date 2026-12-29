@@ -690,7 +690,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     }
 
     private async Task<List<Vb6Value>> EvaluateCallArgs(VB6Parser.ArgsCallContext? context, Func<Task>? beforeLast,
-        bool preserveOmissions)
+        bool preserveOmissions, bool firstTakesObject = false)
     {
         var slots = ArgSlots(context);
         List<Vb6Value> callArgs = preserveOmissions ? new CallArgumentValues(slots.Count) : new(slots.Count);
@@ -711,7 +711,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (arg.PARAMARRAY() != null)
                 throw new NotImplementedException("PARAMARRAY arguments are not supported");
 
-            callArgs.Add(await EvaluateValueFast(arg.valueStmt()));
+            callArgs.Add(firstTakesObject && callArgs.Count == 0 && arg.valueStmt() is VB6Parser.VsStructContext group
+                ? await ReadParentheses(group, takesObject: true) : await EvaluateValueFast(arg.valueStmt()));
         }
         if (beforeLast is not null && slots.Count == 0)
             await beforeLast();
@@ -1172,7 +1173,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             : target as INamedParameterSource ?? (control ? new ControlMethodParameters(target!) : null);
         if (source is null || await NamedCallArgs(context) is not { } args)
         {
-            var positional = await EvaluateCallArgs(context, beforeLast: null, preserveOmissions: target is VbCollection);
+            // AddItem reads the text itself, with no extra read by the parentheses in List1.AddItem (v) (#9227).
+            var positional = await EvaluateCallArgs(context, beforeLast: null, preserveOmissions: target is VbCollection,
+                firstTakesObject: target is VBListBox or VBComboBox && member.Equals("AddItem", StringComparison.OrdinalIgnoreCase));
             // #4741: a Long array declared as such is a compile error as the name in WriteProperty.
             if (target is VbPropertyBag && VbPropertyBag.IsEarlyBound(reference)
                 && member.Equals("WriteProperty", StringComparison.OrdinalIgnoreCase) && positional.Count is 2 or 3
@@ -4317,19 +4320,42 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     // there, and only a function that takes a Variant is given what they read (measured, #9227).
     private bool IsConvertedBeforeTheCall(VB6Parser.VsStructContext group)
     {
-        if (Outside(group) is not VB6Parser.ArgCallContext { Parent: VB6Parser.ArgsCallContext { Parent: VB6Parser.ICS_S_ProcedureOrArrayCallContext call } args } given
+        var outside = Outside(group);
+        var named = outside as VB6Parser.VsAssignContext;
+        if ((named?.Parent ?? outside) is not VB6Parser.ArgCallContext { Parent: VB6Parser.ArgsCallContext args } given
+            || args.Parent is not VB6Parser.ICS_S_ProcedureOrArrayCallContext call
             || (call.ambiguousIdentifier()?.CachedText() ?? call.baseType()?.GetText()) is not { } name)
             return false;
-        var slots = ArgSlots(args);
-        var index = 0;
-        while (index < slots.Count && !ReferenceEquals(slots[index], given))
-            index++;
-        if (!VB6BuiltIns.ConvertedBeforeTheCall(name, index, call.typeHint()?.GetText() == "$"))
+        if (call.Parent is VB6Parser.ICS_S_MemberCallContext member)
+        {
+            if (member.Parent is not VB6Parser.ICS_S_MembersCallContext { } whole || whole.iCS_S_MemberCall().Length != 1
+                || !string.Equals(whole.iCS_S_VariableOrProcedureCall()?.GetText(), "VBA", StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        else if (env.TryGetVariableLocation(name, out var slot))
+            return call.argsCall(0) == args && interpreter.ExecutionContext.State.TryRead(slot, out var held) && held.Value is VBArray;
+        else if (interpreter.TryResolveProcedure(name, currentModule, out _, out _))
             return false;
-        return call.Parent is VB6Parser.ICS_S_MemberCallContext member
-            ? member.Parent is VB6Parser.ICS_S_MembersCallContext { } whole && whole.iCS_S_MemberCall().Length == 1
-                && string.Equals(whole.iCS_S_VariableOrProcedureCall()?.GetText(), "VBA", StringComparison.OrdinalIgnoreCase)
-            : !env.TryGetVariableLocation(name, out _) && !interpreter.TryResolveProcedure(name, currentModule, out _, out _);
+
+        if (!VbIntrinsicNames.IsIntrinsic(name))
+            return false;
+        // Array((v)) takes an argument, but Array(0, 1, 2)((v)) takes a subscript (#9227).
+        if (ParenGroups(call) is [var first, var second, ..] && first != args)
+            return second == args && (name.Equals("Array", StringComparison.OrdinalIgnoreCase) || name.Equals("Split", StringComparison.OrdinalIgnoreCase));
+
+        var index = 0;
+        if (named is not null && VB6BuiltIns.IntrinsicsTakingNamedArguments.TryGetValue(name, out var parameters))
+        {
+            var argument = named.implicitCallStmt_InStmt().GetText();
+            index = Array.FindIndex(parameters.Names, parameter => parameter.Equals(argument, StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            var slots = ArgSlots(args);
+            while (index < slots.Count && !ReferenceEquals(slots[index], given))
+                index++;
+        }
+        return VB6BuiltIns.ConvertedBeforeTheCall(name, index, call.typeHint()?.GetText() == "$");
     }
 
     // What the parentheses stand in, however many there are.

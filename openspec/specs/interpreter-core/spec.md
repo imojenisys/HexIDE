@@ -965,6 +965,7 @@ SHALL keep the object itself. Measurements are recorded in
 - **WHEN** an object's default Property Get gives another object or Nothing
 - **THEN** the use and the original operand's declaration SHALL decide the number of reads and the error, as measured in [#9227](https://github.com/hexide-io/HexIDE/issues/9227)
 - **AND** a String assignment SHALL read up to three times, twice for an object held in a Variant, and `CStr` up to four times or three respectively
+- **AND** for a Variant variable `v`, parentheses SHALL read its default member once in `Trim((v))` and the other Variant arguments measured in #9227, and make no extra read in `Trim$((v))`, array subscripts or `AddItem (v)` on a ListBox or ComboBox
 - **AND** an `If` condition SHALL read twice at most and `Format` once, raising 13 if an object remains
 - **AND** `Dir` and `CurDir`, with or without `$`, SHALL read the first argument once and raise 13 for any supplied value other than a String
 - **AND** beside Null, `+`, `-`, `*` and `/` SHALL read a declared object once and a Variant's object zero times, and adding an Error value to a Variant's object SHALL raise 13 without reading it

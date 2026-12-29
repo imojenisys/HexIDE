@@ -175,6 +175,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     [InlineData("IIf((v), 5, 0)", 0)]
     [InlineData("Mid$(\"xxxx5\", 5, (v))", 0)]
     [InlineData("Trim$((h))", 0)]
+    [InlineData("Trim$((o))", 0)]
     public async Task Where_the_object_came_from_counts(string expression, int error)
     {
         await RunClasses($"""
@@ -196,6 +197,142 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
 
             """, Classes);
         AssertDebugLog([new Vb6Value((long)error), new Vb6Value(error == 0 ? "5" : "")]);
+    }
+
+    // #9227, round 3. The last Box counts its reads even where the function would give the same
+    // answer for an object as for 5. Each chain is just long enough, or one too long.
+    private Task ParenthesizedVariant(int length, string code) => RunClasses($"""
+        Dim tail As New Box, h As Box, v As Variant, i As Integer, r As Variant, a(5) As Long
+        tail.Item = 5: Set v = tail
+        For i = 2 To {length}
+            Set h = New Box: Set h.Item = v: Set v = h
+        Next
+        {code}
+
+        """, ("Box", Box));
+
+    [Theory]
+    [InlineData("Trim((v))", 3)]
+    [InlineData("LTrim((v))", 3)]
+    [InlineData("RTrim((v))", 3)]
+    [InlineData("UCase((v))", 3)]
+    [InlineData("LCase((v))", 3)]
+    [InlineData("Left((v), 1)", 3)]
+    [InlineData("Right((v), 1)", 3)]
+    [InlineData("Mid((v), 1)", 3)]
+    [InlineData("Mid(\"abcdef\", 1, (v))", 3)]
+    [InlineData("Mid$(\"abcdef\", 1, (v))", 3)]
+    [InlineData("Str((v))", 4)]
+    [InlineData("Str$((v))", 4)]
+    [InlineData("Format((v))", 2)]
+    [InlineData("Format$((v))", 2)]
+    [InlineData("Format(7, (v))", 1)]
+    [InlineData("Format$(7, (v))", 1)]
+    [InlineData("FormatNumber((v))", 2)]
+    [InlineData("FormatPercent((v))", 2)]
+    [InlineData("FormatCurrency((v))", 2)]
+    [InlineData("FormatDateTime((v))", 2)]
+    [InlineData("Round((v))", 2)]
+    [InlineData("StrConv((v), 1)", 3)]
+    [InlineData("Split(\"a5b\", (v))(0)", 3)]
+    [InlineData("String$(1, (v))", 4)]
+    [InlineData("Error((v))", 3)]
+    [InlineData("Error$((v))", 3)]
+    [InlineData("Environ$((v))", 4)]
+    [InlineData("CDec((v))", 3)]
+    [InlineData("CVDate((v))", 3)]
+    [InlineData("Year((v))", 3)]
+    [InlineData("Month((v))", 3)]
+    [InlineData("Day((v))", 3)]
+    [InlineData("Hour((v))", 3)]
+    [InlineData("Weekday((v))", 3)]
+    [InlineData("DateAdd(\"d\", 1, (v))", 3)]
+    [InlineData("DateAdd(Date:=(v), Number:=1, Interval:=\"d\")", 3)]
+    [InlineData("DateDiff(\"d\", (v), 1)", 3)]
+    [InlineData("DateDiff(\"d\", 1, (v))", 3)]
+    [InlineData("DatePart(\"d\", (v))", 3)]
+    [InlineData("Partition((v), 0, 9, 1)", 3)]
+    [InlineData("Rnd((v))", 3)]
+    [InlineData("IIf((v), 5, 0)", 3)]
+    [InlineData("TypeName(IIf(True, (v), 1))", 1)] // what-parentheses-give-of-an-object.md, #8155
+    [InlineData("Switch((v), 5)", 3)]
+    [InlineData("TypeName(Switch(True, (v)))", 1)]
+    [InlineData("IsNull((v))", 2)]
+    [InlineData("IsNumeric((v))", 2)]
+    [InlineData("VarType((v))", 2)]
+    [InlineData("TypeName((v))", 1)]
+    // These weren't asked in round 3. Keep the reads they already share with their neighbours.
+    [InlineData("Minute((v))", 3)]
+    [InlineData("Second((v))", 3)]
+    [InlineData("String(1, (v))", 3)]
+    [InlineData("Environ((v))", 4)]
+    [InlineData("IsEmpty((v))", 2)]
+    [InlineData("IsError((v))", 2)]
+    [InlineData("IsDate((v))", 2)]
+    [InlineData("IsArray((v))", 2)]
+    [InlineData("IsObject((v))", 1)]
+    [InlineData("IsMissing((v))", 1)]
+    public async Task Parentheses_read_once_before_the_function(string call, int length)
+    {
+        // Rnd(0) repeats the last number (docs/vb6-fidelity-oracle/verified-findings.md).
+        var expected = call == "Rnd((v))" ? "Rnd(0)" : call.Replace("(v)", "5");
+        await ParenthesizedVariant(length, $"Debug.Print {call} = {expected}, tail.Reads");
+        AssertDebugLog([new Vb6Value(true), new Vb6Value(1L)]);
+    }
+
+    [Theory]
+    [InlineData("r = LenB((v))", 3)]
+    [InlineData("r = StrComp((v), \"5\")", 3)]
+    [InlineData("r = StrComp(\"5\", (v))", 3)]
+    [InlineData("r = Split((v))(0)", 3)]
+    [InlineData("r = Log((v))", 3)]
+    [InlineData("r = Sin((v))", 3)]
+    [InlineData("r = Atn((v))", 3)]
+    [InlineData("r = DateAdd(\"d\", (v), 1)", 3)]
+    [InlineData("r = DateAdd(Interval:=\"d\", Date:=1, Number:=(v))", 3)]
+    [InlineData("r = DateSerial(2000, (v), 1)", 3)]
+    [InlineData("r = TimeSerial(1, (v), 1)", 3)]
+    [InlineData("r = MonthName((v))", 3)]
+    [InlineData("r = WeekdayName((v))", 3)]
+    [InlineData("r = Choose((v), 1, 2, 3, 4, 5)", 3)]
+    [InlineData("r = CVErr((v))", 4)]
+    [InlineData("r = Abs((v))", 2)]
+    [InlineData("r = Int((v))", 2)]
+    [InlineData("r = Fix((v))", 2)]
+    [InlineData("r = Mid(\"abcdef\", (v))", 3)]
+    [InlineData("r = Round(1, (v))", 3)]
+    [InlineData("r = a((v))", 3)]
+    [InlineData("a((v)) = 5", 3)]
+    [InlineData("r = Array(0, 1, 2, 3, 4, 5)\nr((v)) = 5", 3)]
+    [InlineData("r = Array(0, 1, 2, 3, 4, 5)((v))", 3)]
+    [InlineData("Array(0, 1, 2, 3, 4, 5)((v)) = 5", 3)]
+    [InlineData("r = Split(\"a b c d e f\")((v))", 3)]
+    public async Task Parentheses_leave_the_object_for_the_function_or_subscript(string statement, int length)
+    {
+        await ParenthesizedVariant(length, $"""
+            On Error Resume Next
+            {statement}
+            Debug.Print Err.Number, tail.Reads
+            """);
+        AssertDebugLog([new Vb6Value(13L), new Vb6Value(0L)]);
+    }
+
+    // #9227 keeps the qualified and bare calls alike in HexIDE, though VB6 reads once more with VBA.
+    [Theory]
+    [InlineData("Abs")]
+    [InlineData("Int")]
+    public async Task Qualification_keeps_the_unqualified_rule(string name)
+    {
+        await ParenthesizedVariant(2, $"""
+            On Error Resume Next
+            r = {name}((v))
+            Debug.Print Err.Number, tail.Reads
+            Err.Clear: tail.Reads = 0
+            r = VBA.{name}((v))
+            Debug.Print Err.Number, tail.Reads
+            """);
+        debug.Should().HaveCount(4);
+        debug.Skip(2).Should().Equal(debug.Take(2));
     }
 
     // #9227 row h and docs/vb6-fidelity-oracle/class_terminate-lifecycle.md: the last reference releases the object.
