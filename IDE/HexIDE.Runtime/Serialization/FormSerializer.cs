@@ -587,6 +587,13 @@ public class FormSerializer
                         }
                     }
 
+                    var loaded = LoadedPropertyText(instance, prop.Name, boxedValue);
+                    if (loaded?.VerbatimLine is { } line)
+                    {
+                        vb.WriteVerbatimProperty(prop.Name, [line]);
+                        continue;
+                    }
+
                     // VB6 uses the same rule for a Label's Caption (oracle PR #6699).
                     // Oracle PR #6747 measured it for other captions, tooltips, tags and ComboBox text.
                     if (boxedValue is string companionText && FormDeserializer.IsSingleLineCompanionText(instance.BaseClass, prop)
@@ -594,13 +601,6 @@ public class FormSerializer
                         && encodeTextRecord(companionText, false) is { } textRecord)
                     {
                         vb.WriteRawProperty(prop.Name, "$" + citations.Cite(textRecord));
-                        continue;
-                    }
-
-                    var loaded = LoadedPropertyText(instance, prop.Name, boxedValue);
-                    if (loaded?.VerbatimLine is { } coordinate)
-                    {
-                        vb.WriteVerbatimProperty(prop.Name, [coordinate]);
                         continue;
                     }
 
