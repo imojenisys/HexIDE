@@ -273,8 +273,10 @@ The strip SHALL remain excluded from the designer's container classes.
 ### Requirement: TabStrip saved property bags
 
 An MSComctlLib.TabStrip SHALL write its measured own-property order, with `_Version` after the
-scalar properties, then a Tabs block, MousePointer, Font and OLEDropMode. Every tab SHALL write
-ImageVarType, using ImageIndex for type 2 and ImageKey for type 8. Saved selection SHALL be ignored.
+scalar properties, then a Tabs block, MousePointer, Enabled, any saved Font or MouseIcon, and OLEDropMode.
+CausesValidation, DragIcon, DragMode, HelpContextID, ToolTipText and WhatsThisHelpID SHALL sort
+with the extender's properties before the extents ([#9167](https://github.com/hexide-io/HexIDE/issues/9167)).
+Every tab SHALL write ImageVarType, using ImageIndex for type 2 and ImageKey for type 8. Saved selection SHALL be ignored.
 TabFixedWidth, TabFixedHeight and TabMinWidth SHALL load from HIMETRIC. Unsupported property bags
 and loaded blocks lacking measured extents SHALL keep the designer read-only.
 
@@ -283,6 +285,13 @@ and loaded blocks lacking measured extents SHALL keep the designer read-only.
 - **WHEN** the measured TabStrip form and its ImageList companion are loaded and serialized
 - **THEN** the output matches VB6's save byte for byte, with line endings normalized for the checkout
 - **AND** a minimal strip writes one empty tab with ImageVarType 2
+
+#### Scenario: A saved strip with help, drag and mouse settings
+
+- **WHEN** the strip in #9167 is opened with both icons, saved and run
+- **THEN** the strip retains its settings and both picture records, with citations updated on Save As
+- **AND** code can read the saved ToolTipText, Enabled, TabStop, CausesValidation, DragMode and both help IDs
+- **AND** reading a picture reports the not-implemented error
 
 #### Scenario: A missing image key
 

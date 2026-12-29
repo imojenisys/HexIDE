@@ -7,7 +7,10 @@ namespace HexIDE.Runtime.Components.InBox;
 
 public sealed class TabStripComponentClass : InBoxComponentClass
 {
-    private TabStripComponentClass() : base([VBProperties.TabIndexProperty, VBProperties.TabStopProperty], [],
+    private TabStripComponentClass() : base(
+        [VBProperties.TabIndexProperty, VBProperties.TabStopProperty, VBProperties.ToolTipTextProperty,
+         VBProperties.CausesValidationProperty, VBProperties.HelpContextIDProperty, VBProperties.WhatsThisHelpIdProperty,
+         VBProperties.DragIconProperty], [VBProperties.EnabledProperty],
         [ClickEvent, BeforeClickEvent, MouseDownEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass BeforeClickEvent = new("BeforeClick", new EventClassArgument("Cancel", "Integer"));

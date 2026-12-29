@@ -74,16 +74,63 @@ public class TabStripRuntimeTests
         run.Should().Throw<NotImplementedException>();
     }
 
+    // #9167, VB6 SP6's saved strip. The control's tip is separate from a Tab's Object.ToolTipText.
     [AvaloniaFact]
-    public async Task A_saved_control_tip_is_read_and_still_cannot_be_written()
+    public async Task A_saved_control_tip_loads_for_editing_and_reads_back_at_run_time()
     {
         var source = Form.Replace("   End", "      _ExtentX = 8820\n      _ExtentY = 5292\n      ToolTipText = \"saved\"\n   End", StringComparison.Ordinal);
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
         var form = new FormDeserializer().Deserialize(project, source, new Sink())!;
-        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(source);
+        form.CanSaveFaithfully.Should().BeTrue();
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, "Debug.Print TabStrip1.ToolTipText");
+        values.Single().Value.Should().Be("saved");
+    }
 
-        form.CanSaveFaithfully.Should().BeFalse();
-        (await ContainerRuntimeHarness.Run(context, environment, "Debug.Print TabStrip1.ToolTipText")).Select(v => v.Value).Should().Equal("saved");
+    // #9167. Extender types: in-box-controls-the-progressbar.md and in-box-controls-the-toolbar.md.
+    [AvaloniaFact]
+    public async Task A_program_reads_the_saved_settings_even_with_both_pictures()
+    {
+        var source = Form.Replace("   End", """
+                  CausesValidation=   0   'False
+                  DragIcon        =   "Form1.frx":0000
+                  DragMode        =   1  'Automatic
+                  HelpContextID   =   1
+                  TabStop         =   0   'False
+                  ToolTipText     =   "s"
+                  WhatsThisHelpID =   1
+                  _ExtentX        =   8820
+                  _ExtentY        =   5292
+                  Enabled         =   0   'False
+                  MouseIcon       =   "Form1.frx":0000
+               End
+            """, StringComparison.Ordinal);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source, FrxDeserializer.Read([1, 2, 3, 4], source));
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            Debug.Print TabStrip1.ToolTipText, TabStrip1.Enabled, TabStrip1.TabStop
+            Debug.Print TabStrip1.HelpContextID, TabStrip1.WhatsThisHelpID
+            Debug.Print TabStrip1.CausesValidation, TabStrip1.DragMode
+            """);
+        values.Select(v => v.Value).Should().Equal("s", false, false, 1L, 1L, false, 1);
+    }
+
+    // docs/vb6-fidelity-oracle/in-box-controls-the-tabstrip.md, Defaults.
+    [AvaloniaFact]
+    public async Task A_strip_without_a_TabStop_line_reads_True()
+    {
+        (await Run("Debug.Print TabStrip1.TabStop")).Should().Equal("True");
+    }
+
+    // #9167 measures the pictures' file positions, not the objects a program would read.
+    [AvaloniaTheory]
+    [InlineData("DragIcon")]
+    [InlineData("MouseIcon")]
+    public async Task Only_reading_the_picture_refuses(string name)
+    {
+        var source = Form.Replace("   End", $"      {name} = \"Form1.frx\":0000\n   End", StringComparison.Ordinal);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source, FrxDeserializer.Read([1, 2, 3, 4], source));
+        Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, $"Debug.Print TabStrip1.{name}");
+        await read.Should().ThrowAsync<NotImplementedException>().WithMessage($"*{name}*");
     }
 
     [AvaloniaFact]
@@ -197,6 +244,7 @@ public class TabStripRuntimeTests
     [InlineData("MultiSelect", "True", "True")]
     [InlineData("Separators", "True", "True")]
     [InlineData("Enabled", "False", "False")]
+    [InlineData("TabStop", "False", "False")] // tabindex-and-tabstop-at-run-time.md, Common Controls
     public async Task Measured_strip_properties_can_be_read_and_written(string property, string value, string expected)
     {
         (await Run($"TabStrip1.{property} = {value}\nDebug.Print TabStrip1.{property}")).Should().Equal(expected);

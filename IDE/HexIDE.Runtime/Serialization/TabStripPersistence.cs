@@ -19,7 +19,7 @@ internal static class TabStripPersistence
         ("TabStyle", 0, false),
     ];
     internal static bool OwnLine(string name) => Properties.Any(p => p.Name == name)
-        || name is "ImageList" or "Tabs" or "MousePointer" or "Font" or "OLEDropMode";
+        || name is "ImageList" or "Tabs" or "MousePointer" or "Enabled" or "Font" or "MouseIcon" or "OLEDropMode";
 
     internal static void Validate(VBSerializedComponent component)
     {
@@ -41,10 +41,21 @@ internal static class TabStripPersistence
     /// <summary>Whether the strip can be written as it was read or, with <paramref name="toRun"/>, whether a program can have it as it is.</summary>
     internal static bool CanWrite(VBSerializedComponent saved, bool toRun = false)
     {
-        foreach (var name in saved.Properties.Keys)
-            if (!OwnLine(name) && name is not ("Height" or "Left" or "Top" or "Width" or "TabIndex" or "TabStop"
-                or "Tag" or "Visible" or "_ExtentX" or "_ExtentY" or "_Version")
-                && !(toRun && AvaloniaInterop.ExtenderMembers.IsNotOwn(name))) return false;
+        foreach (var (name, value) in saved.Properties)
+        {
+            var supported = name switch
+            {
+                "CausesValidation" or "Enabled" => value is 0 or -1,
+                "HelpContextID" or "WhatsThisHelpID" => value is int,
+                "DragMode" => value is 0 or 1,
+                "DragIcon" or "MouseIcon" => saved.HasPictureCitation(name),
+                "ToolTipText" => saved.GetPropertyText(name).Value is { } text
+                    && (text is ['"', .., '"'] || FormDeserializer.WholeCompanionCitation(text) is { Start: 1 }),
+                _ => OwnLine(name) || name is "Height" or "Left" or "Top" or "Width" or "TabIndex" or "TabStop"
+                    or "Tag" or "Visible" or "_ExtentX" or "_ExtentY" or "_Version",
+            };
+            if (!supported && !(toRun && AvaloniaInterop.ExtenderMembers.IsNotOwn(name))) return false;
+        }
         foreach (var (name, _, boolean) in Properties)
         {
             if (!saved.Properties.TryGetValue(name, out var value)) continue;
@@ -128,8 +139,12 @@ internal static class TabStripPersistence
         vb.EndProperty();
         if (properties.GetValueOrDefault("MousePointer") is int pointer && pointer != 0)
             vb.WriteProperty("MousePointer", typeof(int), pointer);
-        if (instance.UnknownRawProperties.FirstOrDefault(p => p.Name == "Font") is { Name: "Font" } font)
-            vb.WriteVerbatimProperty(font.Name, font.Lines.Select(line => citations.Cite(line, font.Records)).ToList());
+        // VB6 SP6 puts Enabled and MouseIcon here, outside the sorted extender lines (#9167).
+        if (!instance.GetPropertyOrDefault(VBProperties.EnabledProperty))
+            vb.WriteProperty("Enabled", typeof(bool), false, FormSerializer.LoadedComment(instance, "Enabled", false));
+        foreach (var raw in instance.UnknownRawProperties)
+            if (raw.Name is "Font" or "MouseIcon")
+                FormSerializer.WriteCarriedProperty(vb, raw, citations);
         if (properties.GetValueOrDefault("OLEDropMode") is int drop && drop != 0)
             vb.WriteProperty("OLEDropMode", typeof(int), drop);
     }
