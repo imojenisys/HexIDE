@@ -122,6 +122,7 @@ internal static class ObjectAsValue
     /// For <c>VarType</c> and the Is functions, which read an object's default member when it has one, and otherwise
     /// answer about the object itself, with no 438 (measured: <c>VarType(w)</c> is 3 and <c>IsEmpty</c> of a class whose
     /// member returns Empty is True, while <c>VarType(k)</c> is 9). <c>TypeName</c> and <c>IsObject</c> never read it.
+    /// One that needs an index, has no Get, gives an object or raises an error counts as none, and a Sub gives Empty (measured, #9003).
     /// </summary>
     public static Vb6Value DefaultMemberIfAny(Vb6Value value) => value.Value switch
     {

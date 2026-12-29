@@ -380,6 +380,9 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
     // A class instance (reference type). Nothing is Vb6Value.Nothing (Object type, null Value).
     public static Vb6Value NewObject(VbObject obj) => new Vb6Value(ValueType.Object, obj);
 
+    /// <summary>An object that has no value to give, for <c>VarType</c> and the Is functions, which only ask what it is (#9003).</summary>
+    internal static Vb6Value ObjectWithoutAValue { get; } = new(ValueType.Object, new object());
+
     public Vb6Value(float value) : this(ValueType.Single, value) {}
     public Vb6Value(double value) : this(ValueType.Double, value) {}
     public Vb6Value(bool value) : this(ValueType.Boolean, value) {}

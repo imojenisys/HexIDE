@@ -177,7 +177,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (value.Value is not VbObject obj || DefaultMemberOf(value, obj) is not { } member)
             return value;
         var assigningClock = use == "Date/Time assignment";
-        if (member.Kind == PrePass.DefaultMemberKind.Sub && !assigningClock)
+        // VarType and the Is functions only ask what's there. Where there's no value to have, that's the object itself (measured, #9003).
+        var onlyAsked = use is not null && VB6BuiltIns.ReadsADefaultMemberIfAny.Contains(use);
+        if (member.Kind == PrePass.DefaultMemberKind.Sub && !assigningClock && !onlyAsked)
             throw new NotImplementedException("A Sub default member used as a value is unmeasured (#174)");
         if (member.Kind == PrePass.DefaultMemberKind.Function)
         {
@@ -206,6 +208,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 : obj.ClassDef.PrePass.Properties.GetValueOrDefault(member.Name)?.Get;
             if (proc is null || HasRequiredParameter(proc))
             {
+                if (onlyAsked)
+                    return Vb6Value.ObjectWithoutAValue;
                 // #7696 / oracle PR #7837: the clock statements fail before running a member with a required argument.
                 if (assigningClock && proc is not null)
                     throw new VBRunTimeException(VBStandardError.ArgumentNotOptionalOrInvalidPropertyAssignment);
@@ -218,14 +222,24 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     ? "Date/Time assignment from a default member requiring arguments is not implemented (#7696)"
                     : "A default member requiring arguments is not implemented (#174)");
             }
-            var returned = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames);
+            Vb6Value? returned;
+            try
+            {
+                returned = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames);
+            }
+            catch (VBRunTimeException error) when (onlyAsked)
+            {
+                // It stays in Err, and the program goes on, whether it handles errors or not (measured, #9003).
+                Err.Capture(error);
+                return Vb6Value.ObjectWithoutAValue;
+            }
             // #7696 / oracle PR #7837: a default Sub runs once before the clock statement raises 13.
             if (member.Kind == PrePass.DefaultMemberKind.Sub)
-                throw new VBRunTimeException(VBStandardError.TypeMismatch);
+                return onlyAsked ? Vb6Value.Variant : throw new VBRunTimeException(VBStandardError.TypeMismatch);
             result = returned ?? throw new NotImplementedException("A default member without a value is not implemented (#174)");
         }
         if (!allowObjectResult && IsObjectResult(result))
-            throw NestedDefaultMember();
+            return onlyAsked ? Vb6Value.ObjectWithoutAValue : throw NestedDefaultMember();
         // A late-bound read gives a Variant; an early-bound read keeps the member's declared type (#174).
         return IsLateBound(value) ? result.AsVariant() : result;
     }

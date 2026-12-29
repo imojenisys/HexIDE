@@ -955,8 +955,14 @@ SHALL keep the object itself. Measurements are recorded in
 - **THEN** Let into a scalar or Variant reads 42 and a ByVal Variant retains the Widget object
 - **AND** a Function Case value against Empty or Null raises the IDE's 450
 
+#### Scenario: VarType and the Is functions of an object without a value
+- **WHEN** `VarType`, `IsArray`, `IsDate`, `IsEmpty`, `IsError`, `IsNull` or `IsNumeric` is given an object whose default member requires an argument, has no Get, returns an object, or raises an error
+- **THEN** `VarType` is 9 and the others are False, and execution goes on with or without a handler
+- **AND** an error that the member raised stays in `Err`
+- **AND** a Sub default runs and counts as Empty
+
 #### Scenario: Unmeasured default-member uses
-- **WHEN** a scalar default is a Sub, requires arguments but is given none, returns an object, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
+- **WHEN** outside those functions a scalar default is a Sub, requires arguments but is given none, returns an object, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
 - **THEN** execution refuses untrappably naming #174
 - **AND** default writes without arguments, array bounds, control-array indexes and synchronous helper reads retain their refusals
 
