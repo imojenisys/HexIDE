@@ -8,7 +8,7 @@
 
 | Who asks | Reads | First find | Later |
 |---|---|---|---|
-| **a. Something with a type of its own:** storing into a String, a number, a Date or a Boolean, also a Type's field, an array's element or a property of an object or a control, `Text1.Text = b`, `Text1 = b`; `List1.AddItem b`, `Text1.Move b`; a ByVal argument; a parameter that VBA declares `As String`, `As Long` and so on; `For` bounds and `Step`; `ReDim` bounds; an array's subscript; `Mid$(t, b) =`; `Case b`, `Case Is >= b`, `Case 1 To b`; `Like`; `CDate`, `Len`, `Val`. **What isn't in another row belongs here** | 3 | 91 / 438 / 450 | 13 |
+| **a. Something with a type of its own:** storing into a String, a number, a Date or a Boolean, also a Type's field, an array's element or a property of an object or a control, `Text1.Text = b`, `Text1 = b`; `List1.AddItem b`, `Text1.Move b`; a ByVal argument; a parameter that VBA declares `As String`, `As Long` and so on; `For` bounds and `Step`; `ReDim` bounds; an array's subscript; `Mid$(t, b) =`; `Case b`, `Case Is >= b`, `Case 1 To b`; `Like`; `CDate`, `Len`, `Val`. **What isn't in another row belongs here,** but for `Dir` and `CurDir`, further down | 3 | 91 / 438 / 450 | 13 |
 | the same with the object **in a Variant** | 2 | 13 | 13 |
 | **b.** `CStr`, `CLng`, `CInt`, `CDbl`, `CSng`, `CCur`, `CByte`, `CBool`, `CVErr` | 4 | 91 / 438 / 450 | the same at the second read, 13 at the third |
 | the same with the object **in a Variant** | 3 | 91 / 438 / 450 | 13 |
@@ -20,7 +20,7 @@
 | the same with the object **in a Variant** | 1 | 13 | 13 |
 | **h. Storing into a Variant without `Set`,** `v = b`: a variable, a field, an element, an object's Public variable, a function's result | 1 | **no error: the object or Nothing is stored** | |
 
-*The arguments of row e:* the text of `UCase`, `LCase`, `Trim`, `RTrim`, `Left`, `Right` and `Mid`, all **without** `$`; the length of `Mid`; both texts of `InStr` and of `StrComp`; `StrConv`'s text; `Split`'s delimiter; `CDec`, `CVDate`, `Year`, `Month`, `Day`, `Hour`, `Weekday`; the date in `DateAdd`, `DateDiff` and `DatePart`; `Partition`; `Randomize`, `Rnd`, `Error$`. (`LTrim` wasn't asked, and nor was the length of `Mid$`: the same, reasoned and not asked.) With `$`, `UCase$` and the like take a String and belong to row a, and so do the numbers in `Left` and `Mid`.
+*The arguments of row e:* the text of `UCase`, `LCase`, `Trim`, `RTrim`, `Left`, `Right` and `Mid`, all **without** `$`; the length of `Mid`; both texts of `InStr` and of `StrComp`; `StrConv`'s text; `Split`'s delimiter; `CDec`, `CVDate`, `Year`, `Month`, `Day`, `Hour`, `Weekday`; the date in `DateAdd`, `DateDiff` and `DatePart`; `Partition`; `Randomize`, `Rnd`, `Error$`. (`LTrim` and the length of `Mid$` too, asked later the same day.) With `$`, `UCase$` and the like take a String and belong to row a, and so do the numbers in `Left` and `Mid`.
 
 *"In a Variant"* is a Variant variable, field or element, a Collection's item, a function `As Variant`, and whatever a late-bound call gives. A function `As Object` or as a class, and an array of Objects, count as declared.
 
@@ -37,6 +37,45 @@
 - **A Collection's index is a row of its own:** `c(b)`, `c.Add 1, b` and `c.Remove b` are 13 for an object without a default member and for a Collection. **With an object that gives Nothing the program crashes.**
 
 **Overturned:** the first reading of these rows, some hours earlier, said "I have no rule for which use belongs to which line", and that `v = b` gives the 5, or 91 for Nothing. The row had read `gV = b` and then `r = gV`: two reads, one in each line.
+
+### File functions, more functions, and an object beside Null (2026-12-29, #9227)
+
+**The question.** Which row of the first table do the functions belong to that weren't asked there: `Dir`, `CurDir`, `FileLen`, `Open` and others? And what does an object do beside `Null`?
+
+**The probe.** The same class, and four controls on a form. 5,034 rows, then 302 with a class that writes a word each time it's read, native and p-code the same in each.
+
+**`Dir` and `CurDir`, with `$` or without, are a row of their own.** They read **once**, and take **only a String**:
+
+| `b`'s default member gives | `Dir(b)`, `Dir$(b)`, `CurDir(b)`, `CurDir$(b)` |
+|---|---|
+| a text | works |
+| a number, Empty, Null, Nothing, any object, also one that has a text behind it | **13** |
+
+- **That isn't about objects.** `Dir(5)`, `Dir(True)`, `Dir(Null)`, a Long, and a Variant that holds 5 or Empty are 13 as well. `Dir("")` runs.
+- **So `Dir(Text1)`, `Dir(Label1)` and `Dir(Combo1)` work,** by name, in a variable of any kind and from a Collection. `Dir(Check1)` is 13: its value is a number.
+- **Overturned:** "`Dir$(b)` is 13 with any object", read from an earlier table in which every object had a number behind it.
+- **`LoadPicture(b)`** reads once too, and is 13 where that gives an object, Nothing or Null. But it takes a number as a file name, 53 "File not found: '5'", and Empty as no picture.
+
+**The others fit the rows that are there:**
+
+| Row | Also |
+|---|---|
+| a | `FileLen`, `GetAttr`, `FileDateTime`, `Open`, `ChDir`, `Name`, the second argument of `Dir`, `Space`, `Chr`, `Asc`, `AscW`, `LenB`, `StrReverse`, `InStrRev`, `Replace`, the text of `Split`, the count in `String`, `RGB`, `QBColor`, `Sgn`, `Exp`, `MonthName`, `WeekdayName`, `DateValue`, `TimeValue` |
+| d | `Environ` without `$` |
+| e | `LTrim`, the length of `Mid$` and of `Mid`, `Error` without `$` |
+
+**`+`, `-`, `*` and `/` beside Null.** Either side, and `Null` written there or in a Variant:
+
+| `b` | Declared `As Object` or as its class | In a Variant |
+|---|---|---|
+| gives a number, Empty, Null, Nothing, an object with or without a value, a Collection | **Null,** after one read | **Null, and `b` isn't read at all** |
+| gives the text "x" | Null for `+`, 13 for the other three | Null |
+| gives an error value or an array | 13 | Null |
+| is Nothing itself / has no default member / is a Collection or a form | 91 / 438 / 450 | Null |
+
+- **`b + CVErr(5)` with `b` in a Variant** is 13, and `b` isn't read either.
+- **Every other operator stays in its row:** `b & Null`, `b \ Null`, `Mod`, `^` and the logical ones read as in row g, comparisons as in row c, `Like` as in row a, and Null is dealt with after that. So `b ^ Null` is 13 where `b` gives Nothing, and `b * Null` is Null.
+- **With values the same rule shows:** `"x" + Null` is Null, `"x" - Null`, `"x" * Null` and `CVErr(5) + Null` are 13.
 
 ### Two such objects compared
 
