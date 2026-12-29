@@ -32,7 +32,7 @@
 - **`v = b` never fails.** It reads once and stores what it finds, so `v` can hold an object or Nothing after a line without `Set`.
 - **Comparing and `Hex` have no limit:** the class that gives itself was read more than sixty times, until it raised an error of its own.
 - **`Format$` and `Print #` read once,** so an object that stands for another object with a value of 5 is 13 there, and "5" in `Trim$`.
-- **Parentheses read once themselves,** before anybody asks: `Trim((b))` with `b As Object` is 91 where `Trim(b)` is 13. A Variant in parentheses isn't read in `s = (v)`, but it is in `Trim((v))`.
+- **Parentheses read once themselves,** before anybody asks: `Trim((b))` with `b As Object` is 91 where `Trim(b)` is 13. A Variant in parentheses isn't read in `s = (v)`, but it is in `Trim((v))`. Which place does what is further down, under [brackets and `CVar`](#in-brackets-and-after-cvar-2026-12-29-9227).
 - `IsNull`, `IsEmpty`, `IsNumeric`, `IsDate`, `IsError` and `IsArray` are False for every object that gives an object, and `VarType` is 9, also where the inner object gives 5. See the next section.
 - **A Collection's index is a row of its own:** `c(b)`, `c.Add 1, b` and `c.Remove b` are 13 for an object without a default member and for a Collection. **With an object that gives Nothing the program crashes.**
 
@@ -76,6 +76,27 @@
 - **`b + CVErr(5)` with `b` in a Variant** is 13, and `b` isn't read either.
 - **Every other operator stays in its row:** `b & Null`, `b \ Null`, `Mod`, `^` and the logical ones read as in row g, comparisons as in row c, `Like` as in row a, and Null is dealt with after that. So `b ^ Null` is 13 where `b` gives Nothing, and `b * Null` is Null.
 - **With values the same rule shows:** `"x" + Null` is Null, `"x" - Null`, `"x" * Null` and `CVErr(5) + Null` are 13.
+
+### In brackets, and after `CVar` (2026-12-29, #9227)
+
+**The question.** `Trim$((b))`, `CStr((b))`, `Trim$(CVar(b))`: do the brackets read the object, does `CVar`, and what do they hand on?
+
+**The probe.** 71 places where a value is wanted, each with `b`, `(b)`, `CVar(b)` and `(CVar(b))`, with `b As Object` and as a Variant. `b`'s default member gives 5, or an object that gives 5, up to four in a row, or Nothing at the first or the second read, or an object without a default member. The class writes a word each time it's read. 3,976 rows, native and p-code the same in each.
+
+| Written | What happens |
+|---|---|
+| `(b)`, with `b As Object` | read **once,** in all 71 places. What that gives goes on in a Variant |
+| `(v)`, with the object in a Variant, as an argument that VBA's function takes as a Variant: `Trim`, `UCase`, the text of `Left`, the length in `Mid$(t, 1, (v))`, `IIf`'s condition, `Year`, `Format$`, `Round`, `Str`, `Str$` | read **once** too |
+| `(v)` in any other place | **not read:** the same as `v` without brackets |
+| `CVar(b)`, `CVar(v)` | **not read.** The object goes on in a Variant, also where `b` is declared `As Object` |
+| `(CVar(b))` | the same as `CVar(b)`, also in `Trim((CVar(b)))` |
+
+*The other places,* 56 of them: `Trim$`, `UCase$`, `LCase$`, `LTrim$`, `RTrim$` and the text of `Left$`, `Right$` and `Mid$`; `Len`, `Val`, `Asc`, `StrReverse`, `Replace`, `InStrRev`, `InStr`; `Space`, `Chr`, with `$` or without, the numbers in `Left`, `Left$` and `Mid$`, the count in `String$`, `RGB`, `QBColor`, `Sqr`, `Sgn`, `Exp`; **`CStr`, `CLng`, `CDbl`, `CBool`, `CByte`, `CDate`;** the operators, `Abs`, `Int`; `If`, `Case`, `For`, `ReDim`, `Mid$(t, (v)) =`; ByVal arguments; storing, with or without a type; the subscript in `Array(...)((v))`. In `Hex$`, `Oct`, `Select Case (v)` and comparisons, which read without a limit, it can't be told.
+
+- **So one read can be the difference between a value and 13.** Where `o` gives an object that gives an object that gives 5, with `o As Object`: `Trim$(o)` and `Trim$((o))` are "5", `Trim$(CVar(o))` is 13. In a Variant `v`: `Trim$(v)`, `Trim$((v))` and `Trim(v)` are 13, `Trim((v))` is "5". (discriminating: `Trim((v))` beside `Trim$((v))`; rules out "brackets always read".)
+- **`CStr((v))` isn't read by the brackets,** though `Str$((v))` is. The rows don't say why. (Reasoned: VB6 compiles `CStr` and its relatives itself, without a call.) `VBA.CStr((v))` wasn't asked.
+- **`InStr(t, b)` asks the first object twice:** two reads where `b` gives 5, three where it gives an object that gives 5. `Trim(b)` needs one and two.
+- **Checked:** the table was written as a program and compared with 2,901 of the 2,982 rows that have brackets or `CVar`, and it's right in each. The other 81 are those where the brackets' read gives Nothing: 91, but 13 in `Round`, `Abs`, `Int`, and with `+`, `*`, `&`, `And`, `Not` and a minus sign.
 
 ### Two such objects compared
 
