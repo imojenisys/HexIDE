@@ -133,8 +133,8 @@ those keys close the list and type through. Tab accepts the selected item, the u
 or the first item, replacing the whole word. Escape closes the list. Complete Word inserts a unique prefix
 match immediately (#3056). Descriptions show detail alongside string or MarkupContent documentation,
 rendered as plain text (including markdown
-source until a markdown renderer is available). Kind glyphs reuse the Object Browser's member and class
-glyphs; kinds without a counterpart have none.
+source until a markdown renderer is available). The list uses the Object Browser's themed member and
+class icons. Items without a matching icon line up with the other names.
 
 Selecting an item sends `completionItem/resolve` only to the server that supplied it, and only when
 that server advertises `completionProvider.resolveProvider: true`. The request preserves the item's

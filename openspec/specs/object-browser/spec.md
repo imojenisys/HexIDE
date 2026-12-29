@@ -195,8 +195,9 @@ SHALL show a localized, parenthesized type-metadata-unavailable placeholder in i
 The classes, members and workspace search results SHALL show cached images from the icon factory,
 using the keyed Fluent geometries and active theme ink. Forms, modules, class modules and enums SHALL
 have class-kind icons; methods, properties, events, constants and enum members SHALL have member-kind
-icons, with a generic icon for unknown kinds. The description and copied signature SHALL contain the
-member signature without an icon prefix.
+icons, with a generic icon for unknown kinds. The completion list SHALL show the same images for
+corresponding kinds. The description and copied signature SHALL contain the member signature without
+an icon prefix.
 
 #### Scenario: Browsing or searching for a property
 - **WHEN** a property appears in the members list or workspace search results

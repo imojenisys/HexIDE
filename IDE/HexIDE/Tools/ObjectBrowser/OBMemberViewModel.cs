@@ -40,14 +40,4 @@ public partial class OBMemberViewModel
             or OBMemberKind.EnumMember => "Geo.Lockcontrols",
         _                       => "Geo.Generic"
     });
-
-    // Text form retained for completion lists.
-    public static string GlyphFor(OBMemberKind kind) => kind switch
-    {
-        OBMemberKind.Property   => "⊞",
-        OBMemberKind.Event      => "⟡",
-        OBMemberKind.Constant   => "⊡",
-        OBMemberKind.EnumMember => "⊡",
-        _                       => "◈"
-    };
 }

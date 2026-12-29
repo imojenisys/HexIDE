@@ -6,6 +6,7 @@ using AvaloniaEdit.CodeCompletion;
 using HexIDE.Forms.Views;
 using HexIDE.Lsp;
 using HexIDE.Lsp.Messages;
+using HexIDE.Tools.ObjectBrowser;
 
 namespace HexIDE.Tests.ViewModels;
 
@@ -24,16 +25,39 @@ public class CompletionPresentationTests
     }
 
     [AvaloniaTheory]
-    [InlineData(9, "≡")]
-    [InlineData(20, "⊡")]
-    public void ProtocolKindsShowObjectBrowserGlyphs(int kind, string glyph)
+    [InlineData(2, OBMemberKind.Method)]
+    [InlineData(3, OBMemberKind.Method)]
+    [InlineData(4, OBMemberKind.Method)]
+    [InlineData(5, OBMemberKind.Property)]
+    [InlineData(6, OBMemberKind.Property)]
+    [InlineData(7, OBClassKind.ClassModule)]
+    [InlineData(8, OBClassKind.ClassModule)]
+    [InlineData(9, OBClassKind.Module)]
+    [InlineData(10, OBMemberKind.Property)]
+    [InlineData(12, OBMemberKind.Constant)]
+    [InlineData(13, OBClassKind.Enum)]
+    [InlineData(14, null)]
+    [InlineData(20, OBMemberKind.EnumMember)]
+    [InlineData(21, OBMemberKind.Constant)]
+    [InlineData(22, OBClassKind.ClassModule)]
+    [InlineData(23, OBMemberKind.Event)]
+    [InlineData(24, OBMemberKind.Method)]
+    public void ProtocolKindsShowObjectBrowserIcons(int kind, object? browserKind)
     {
         var item = JsonSerializer.Deserialize<CompletionItem>($"{{\"label\":\"member\",\"kind\":{kind}}}",
             LspJsonContext.Default.Options)!;
         Enum.IsDefined(item.Kind).Should().BeTrue();
-        var content = new VbCompletionData(item, (_, _) => false).Content;
-        content.Should().BeOfType<StackPanel>().Which.Children.OfType<TextBlock>()
-            .Select(block => block.Text).Should().Equal(glyph, "member");
+        var data = new VbCompletionData(item, (_, _) => false);
+        data.Image.Should().BeSameAs(browserKind switch
+        {
+            OBMemberKind member => OBMemberViewModel.IconFor(member),
+            OBClassKind type => OBClassViewModel.IconFor(type),
+            null => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(browserKind))
+        });
+        var label = data.Content.Should().BeOfType<TextBlock>().Which;
+        label.Text.Should().Be("member");
+        label.Margin.Should().Be(new Thickness(4, 0, 0, 0));
     }
 
     [AvaloniaFact]

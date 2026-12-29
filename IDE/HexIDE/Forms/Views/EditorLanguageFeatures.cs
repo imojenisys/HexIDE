@@ -869,28 +869,21 @@ internal sealed class VbCompletionData(CompletionItem item, Func<int, int, bool>
     IEditorCompletionRules? rules = null) : ICompletionData
 {
     public string Text => item.FilterText ?? item.Label;
-    public object Content => KindGlyph is { } glyph
-        ? new StackPanel
-        {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 6,
-            Children = { new TextBlock { Text = glyph }, new TextBlock { Text = item.Label } }
-        }
-        : item.Label;
+    public object Content => new TextBlock { Text = item.Label, Margin = new(4, 0, 0, 0) };
 
-    private string? KindGlyph => item.Kind switch
+    public IImage? Image => item.Kind switch
     {
         CompletionItemKind.Method or CompletionItemKind.Function or CompletionItemKind.Constructor
-            or CompletionItemKind.Operator => OBMemberViewModel.GlyphFor(OBMemberKind.Method),
+            or CompletionItemKind.Operator => OBMemberViewModel.IconFor(OBMemberKind.Method),
         CompletionItemKind.Field or CompletionItemKind.Variable or CompletionItemKind.Property
-            => OBMemberViewModel.GlyphFor(OBMemberKind.Property),
-        CompletionItemKind.Constant or CompletionItemKind.Value => OBMemberViewModel.GlyphFor(OBMemberKind.Constant),
-        CompletionItemKind.EnumMember => OBMemberViewModel.GlyphFor(OBMemberKind.EnumMember),
-        CompletionItemKind.Event => OBMemberViewModel.GlyphFor(OBMemberKind.Event),
-        CompletionItemKind.Module => OBClassViewModel.GlyphFor(OBClassKind.Module),
+            => OBMemberViewModel.IconFor(OBMemberKind.Property),
+        CompletionItemKind.Constant or CompletionItemKind.Value => OBMemberViewModel.IconFor(OBMemberKind.Constant),
+        CompletionItemKind.EnumMember => OBMemberViewModel.IconFor(OBMemberKind.EnumMember),
+        CompletionItemKind.Event => OBMemberViewModel.IconFor(OBMemberKind.Event),
+        CompletionItemKind.Module => OBClassViewModel.IconFor(OBClassKind.Module),
         CompletionItemKind.Class or CompletionItemKind.Interface or CompletionItemKind.Struct
-            => OBClassViewModel.GlyphFor(OBClassKind.ClassModule),
-        CompletionItemKind.Enum => OBClassViewModel.GlyphFor(OBClassKind.Enum),
+            => OBClassViewModel.IconFor(OBClassKind.ClassModule),
+        CompletionItemKind.Enum => OBClassViewModel.IconFor(OBClassKind.Enum),
         _ => null
     };
 
@@ -909,7 +902,6 @@ internal sealed class VbCompletionData(CompletionItem item, Func<int, int, bool>
         ? string.IsNullOrEmpty(value.Detail) ? documentation.Value : value.Detail + "\n\n" + documentation.Value
         : value.Detail;
     public double Priority => 0;
-    public IImage? Image => null;
 
     public void Complete(AvaloniaEdit.Editing.TextArea textArea, ISegment completionSegment, EventArgs e)
     {

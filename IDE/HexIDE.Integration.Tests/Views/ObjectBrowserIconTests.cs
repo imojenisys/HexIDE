@@ -112,6 +112,25 @@ public class ObjectBrowserIconTests
     }
 
     [AvaloniaFact]
+    public void CopySignatureButton_UsesCopyGeometry()
+    {
+        const string key = "Str.Tool.ObjectBrowser.Toolbar.CopySignature";
+        var view = new ObjectBrowserToolView();
+        view.Resources[key] = key;
+        var window = new Window { Width = 800, Height = 500, Content = view };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            var copy = view.GetVisualDescendants().OfType<Button>().Single(b => ToolTip.GetTip(b) as string == key);
+            var path = copy.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>().Which;
+            path.Data.Should().BeSameAs(view.FindResource("Geo.Copy"));
+            copy.GetVisualDescendants().OfType<TextBlock>().Should().BeEmpty();
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void DescriptionAndCopiedSignature_ContainOnlyTheSignature()
     {
         var pm = Substitute.For<IProjectManager>();

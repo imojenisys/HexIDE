@@ -2698,7 +2698,7 @@ The setting SHALL default to on for every built-in profile and be configurable t
 as `listMembersAsYouType`. Letters SHALL still refresh a list opened by a trigger character or Complete Word,
 including a request still pending; Auto List Members SHALL continue to gate all completion.
 It SHALL show string or MarkupContent documentation with detail as plain text and reuse Object Browser
-glyphs for corresponding kinds, using none without a counterpart.
+icons for corresponding kinds, using none without a counterpart.
 If no item matches the opening word, the editor SHALL retain the server's list for explicit acceptance with Tab.
 
 #### Scenario: Server ranking and selection

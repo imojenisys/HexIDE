@@ -4,12 +4,14 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using HexIDE.Forms.ViewModels;
@@ -161,6 +163,35 @@ public class CarriedFileCompletionTests : IDisposable
         CodeEditorView.OpenPopupsOf(editor).OfType<CompletionWindow>().Should().ContainSingle().Which.CompletionList.SelectedItem
             .Should().BeOfType<VbCompletionData>().Which.Text.Should().Be("total");
         editor.Text.Should().Be("tota");
+    }
+
+    [AvaloniaFact]
+    public void CompletionLabelsLineUpWithAndWithoutKindIcons()
+    {
+        client.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(
+            [new CompletionItem("Cancel", CompletionItemKind.Method), new CompletionItem("Changed", CompletionItemKind.Event),
+             new CompletionItem("Const", CompletionItemKind.Keyword)]);
+        var (window, _, editor) = Show();
+        window.SetRenderScaling(1.5);
+        window.KeyTextInput("c");
+        Pump();
+
+        var list = List(editor)!.CompletionList.ListBox!;
+        double LabelLeft(int index, string name, bool hasIcon)
+        {
+            var row = list.ContainerFromIndex(index)!;
+            var icons = row.GetVisualDescendants().OfType<Image>().Where(i => i.Source is not null);
+            if (hasIcon)
+                icons.Should().ContainSingle().Which.IsEffectivelyVisible.Should().BeTrue();
+            else
+                icons.Should().BeEmpty();
+            var label = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == name);
+            return label.TranslatePoint(default, list)!.Value.X;
+        }
+
+        var left = LabelLeft(0, "Cancel", true);
+        LabelLeft(1, "Changed", true).Should().Be(left);
+        LabelLeft(2, "Const", false).Should().Be(left);
     }
 
     [AvaloniaFact]

@@ -35,15 +35,6 @@ public partial class OBClassViewModel
         _                       => "Geo.Generic"
     });
 
-    // Text form retained for completion lists.
-    public static string GlyphFor(OBClassKind kind) => kind switch
-    {
-        OBClassKind.Form        => "▣",
-        OBClassKind.ClassModule => "◉",
-        OBClassKind.Enum        => "∈",
-        _                       => "≡"
-    };
-
     public OBClassViewModel(string name, OBClassKind kind, string libraryName,
         ModuleDefinition? moduleDefinition = null, FormDefinition? formDefinition = null)
     {
