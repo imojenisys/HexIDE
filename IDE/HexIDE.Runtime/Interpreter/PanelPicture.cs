@@ -53,6 +53,11 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     internal bool AmbientPalette { get; init; }
     internal bool EmptyLoadPicture { get; private init; }
 
+    // #9134: New StdPicture has Type -1. A form or control given it as its Picture reads back Type 0.
+    internal bool IsNewStdPicture { get; private init; }
+    internal static PanelPicture CreateStandalone() => new([]) { IsNewStdPicture = true, EmptyHandleMeasured = true };
+    internal static PanelPicture EmptyFromLoad() => new([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true };
+
     /// <summary>The pixel size a PNG's IHDR declares, for one that doesn't decode (#4967), or that an ImageList knows; null for any other picture.</summary>
     private Avalonia.PixelSize? DeclaredSize { get; init; }
 
@@ -530,6 +535,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     // would draw it replaces the old picture.
     internal void RequireDrawable()
     {
+        // The measured owners take an empty picture or raise before this point (#9134).
+        if (IsNewStdPicture)
+            throw new NotImplementedException("Assigning New StdPicture to this picture property is not implemented (#9134)");
         // How VB6 draws a metafile fitted no rule (oracle PR #6643).
         if (IsMetafile)
             throw new NotImplementedException("Drawing a metafile picture is not implemented (#6526)");
@@ -571,7 +579,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         // follows it (measured, #7942).
         var path = args.Count == 0 || args[0].IsMissing || args[0].Type == Vb6Value.ValueType.EmptyVariant ? "" : args[0].Value as string;
         if (path is "" or "\0")
-            return new Vb6Value(new PanelPicture([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true });
+            return new Vb6Value(EmptyFromLoad());
         if (args.Count == 1 && path is null && (args[0].IsNull || args[0].Type == Vb6Value.ValueType.Object && args[0].Value is null))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (args.Count != 1 || path is null)
@@ -618,7 +626,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         // Empty Type is measured by #3426; native handles remain refused (#2626).
         if (FileBytes.Length == 0 && name.Equals("Type", StringComparison.OrdinalIgnoreCase))
         {
-            value = new Vb6Value((short)0);
+            value = new Vb6Value(IsNewStdPicture ? -1 : 0);
             return true;
         }
         // The empty picture's extents are Long zero (#992, loadpicture-file-kinds-and-file-errors.md).
@@ -628,6 +636,10 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             value = new Vb6Value(0L);
             return true;
         }
+        if (IsNewStdPicture)
+            throw name.Equals("hPal", StringComparison.OrdinalIgnoreCase)
+                ? new VBRunTimeException(new VBStandardError(-2147467259, "Method '~' of object '~' failed"))
+                : UnsupportedMember(name);
         if (Metafile is { } metafile)
         {
             if (name.Equals("Type", StringComparison.OrdinalIgnoreCase))
@@ -658,6 +670,16 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         ? new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod)
         : new NotImplementedException($"Ambient.Palette.{name} is not implemented (#7699)");
 
-    public bool TrySetProperty(string name, Vb6Value value) => throw (AmbientPalette ? PaletteMember(name) : new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)"));
-    public void Call(string method, List<Vb6Value> args) => throw (AmbientPalette ? PaletteMember(method) : new NotImplementedException($"Panel.Picture.{method} is not implemented (#4882)"));
+    private Exception UnsupportedMember(string name) => AmbientPalette ? PaletteMember(name)
+        : IsNewStdPicture ? new NotImplementedException($"New StdPicture.{name} is not implemented (#9134)")
+        : new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)");
+
+    public bool TrySetProperty(string name, Vb6Value value)
+    {
+        if (IsNewStdPicture && (name.Equals("Type", StringComparison.OrdinalIgnoreCase) || name.Equals("Handle", StringComparison.OrdinalIgnoreCase)))
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        throw UnsupportedMember(name);
+    }
+
+    public void Call(string method, List<Vb6Value> args) => throw UnsupportedMember(method);
 }

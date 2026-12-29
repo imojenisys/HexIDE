@@ -428,6 +428,8 @@ internal sealed class VbPropertyBag : ICSharpAsyncProxy, ICSharpPropertyBag
     // #4741, 2026-11-30 (oracle PR #5892): empty pictures and loaded 24-bit BMPs share the "lt" header.
     private static void WritePicture(BinaryWriter writer, PanelPicture picture)
     {
+        if (picture.IsNewStdPicture)
+            throw new NotImplementedException("Writing New StdPicture to a PropertyBag is not implemented (#9134)");
         var file = picture.FileBytes;
         RequireMeasuredPicture(file);
         writer.Write(PanelPicture.PersistenceClsid);

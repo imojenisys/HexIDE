@@ -237,6 +237,8 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
 
     private static Vb6Value LoadValue(Vb6Value value)
     {
+        if (value.Value is PanelPicture { IsNewStdPicture: true })
+            throw new NotImplementedException("Writing New StdPicture to a UserControl PropertyBag is not implemented (#9134)");
         if (value.Type == VT.Byte) return new Vb6Value((int)(byte)value.Value!);
         if (value.Type == VT.EmptyVariant) return new Vb6Value("");
         if (IsLoadScalar(value.Type) || value == Vb6Value.Nothing || value.Value is ControlFont or PanelPicture)

@@ -1557,6 +1557,26 @@ SHALL be answered the same way through its form. `Set` of a control's `Container
 - **WHEN** code runs `Set Form1.Label1(NextIndex()).Font = f`
 - **THEN** `NextIndex` runs once
 
+### Requirement: New StdPicture makes a picture of Type -1
+
+`New StdPicture` and `New stdole.StdPicture` SHALL create an empty Picture, including on first use of an
+`As New` variable, array element or Type field, following the [SP6 measurements in #9134](https://github.com/hexide-io/HexIDE/issues/9134).
+A project class of the same name SHALL take precedence for the bare name. The interpreter SHALL report
+"Invalid use of New keyword" for `New` or `As New` on the Picture and IPictureDisp interfaces.
+
+#### Scenario: A program reads a new picture
+- **WHEN** a program makes a picture with `New StdPicture`
+- **THEN** its Type is -1 and its Width, Height and default Handle are 0
+- **AND** VarType is 3, reading hPal raises -2147467259 and assigning Type or Handle raises 438
+
+#### Scenario: A program gives the picture to a form or control
+- **WHEN** the program assigns it to the Picture of a form, PictureBox, Image or CommandButton, with Set or without
+- **THEN** the property reads back as Type 0 and an AutoSize PictureBox keeps its size
+- **WHEN** the program assigns it to a form's Icon or MouseIcon
+- **THEN** the assignment raises 380
+- **WHEN** the program gives it to ListImages.Add, a StatusBar panel's Picture or PaintPicture
+- **THEN** the operation raises 481
+
 ### Requirement: LoadPicture recognises measured file content and errors
 
 `LoadPicture` SHALL load BMP, ICO, JPEG and GIF content, independent of extension, following the
@@ -1571,7 +1591,7 @@ SHALL retain their not-implemented refusals. `LoadPicture` SHALL return an empty
 [measured way of naming no file](../../../docs/vb6-fidelity-oracle/loadpicture-file-kinds-and-file-errors.md#every-way-of-naming-no-file-2026-12-23-7942-sp6):
 no arguments, an omitted or empty first one, `vbNullString` and an unassigned String or Variant, whatever follows it. `Null` and
 `Nothing` SHALL raise 13. Other argument shapes SHALL refuse as not implemented.
-An empty Picture SHALL report Integer Type 0 and Long Width and Height 0, as measured in
+An empty Picture from `LoadPicture` SHALL report Integer Type 0 and Long Width and Height 0, as measured in
 [#992](../../../docs/vb6-fidelity-oracle/loadpicture-file-kinds-and-file-errors.md#an-empty-picture-and-what-savepicture-writes-2026-11-21-992-sp6).
 
 For ICO files, `LoadPicture` SHALL take the first 32×32 directory entry when several images exist,
@@ -6925,7 +6945,7 @@ coordinate system, with the state, syntax, pixels and refusals measured for
 #### Scenario: A form has a Picture of its own
 - **WHEN** a form is saved with a Picture, or a program assigns one, with Set or without
 - **THEN** it SHALL show at the form's top left, at its own size, over BackColor and under what's drawn and the controls
-- **AND** an assignment SHALL wipe what's drawn and leave CurrentX and CurrentY, and after Set the property SHALL be the same object
+- **AND** an assignment SHALL wipe what's drawn and leave CurrentX and CurrentY, and after Set the property SHALL be the same object except for `New StdPicture` (#9134)
 - **AND** Nothing and an empty picture SHALL give an empty Picture, a value SHALL raise 13, and an object that's no picture 481
 
 These are measured: [PaintPicture and Image](../../../docs/vb6-fidelity-oracle/paintpicture-and-image.md) (#992).
@@ -7279,7 +7299,9 @@ with the WMF refusal tracked under #6526.
 - **THEN** SavePicture writes a 766-byte 4-bit icon with Windows' measured 16-colour palette, zero directory planes and bit count, and the monochrome pixels and AND mask
 
 #### Scenario: Empty picture and missing folder
-- **WHEN** an empty picture is saved
+- **WHEN** the program saves a picture made with `New StdPicture`
+- **THEN** it writes a file of zero bytes ([#9134](https://github.com/hexide-io/HexIDE/issues/9134))
+- **WHEN** the program saves an empty picture from `LoadPicture` or a PictureBox with no picture
 - **THEN** error 380, "Invalid property value", is raised without a file
 - **WHEN** a picture is saved to a missing folder
 - **THEN** error 76 names the path as supplied, without a file

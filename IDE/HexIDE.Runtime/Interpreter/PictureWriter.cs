@@ -22,14 +22,14 @@ internal static class PictureWriter
     {
         if (args.Count != 2 || args[0].Value is not PanelPicture picture || args[1].Value is not string path)
             throw Unmeasured();
-        if (picture.FileBytes.Length == 0)
+        if (picture.FileBytes.Length == 0 && !picture.IsNewStdPicture)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
         if (picture.IsMetafile && !picture.IsEnhancedMetafile)
             throw new NotImplementedException("SavePicture of a WMF is not implemented (#6526)");
         if (picture.SaveLayoutUnmeasured) throw Unmeasured();
         byte[] bytes;
         // VB6 SP6 writes the original EMF bytes (P5, oracle PR #6643), and a cursor picture as a 4-bit icon (#6525).
-        try { bytes = picture.IsEnhancedMetafile ? picture.FileBytes
+        try { bytes = picture.IsNewStdPicture || picture.IsEnhancedMetafile ? picture.FileBytes
                 : picture.FromCursor ? SaveCursor(picture.FileBytes) : Encode(picture.FileBytes); }
         catch (EndOfStreamException) { throw Unmeasured(); }
         catch (OverflowException) { throw Unmeasured(); }

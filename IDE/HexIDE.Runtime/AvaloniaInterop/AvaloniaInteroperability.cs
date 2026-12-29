@@ -422,6 +422,9 @@ public static class AvaloniaInteroperability
         CheckScrollBarColour(control, property.Name);
         if (control is VBTimer && ControlPositions.IsPosition(property))
             throw IdentityMembers.ReadOnlyAtRunTime(property.Name);
+        if (control is VBImage or VBPictureBox or VBCommandButton && ReferenceEquals(property, VBProperties.PictureProperty)
+            && value.Value is PanelPicture { IsNewStdPicture: true })
+            value = new Vb6Value(PanelPicture.EmptyFromLoad());
         if (control is VBImage image && ReferenceEquals(property, VBProperties.PictureProperty)
             && (value.Value is PanelPicture || value == Vb6Value.Nothing))
         {

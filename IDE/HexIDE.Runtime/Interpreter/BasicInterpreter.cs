@@ -871,6 +871,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 known?.Add(f, fieldType);
             }
             var (nestedDef, isEnum) = fieldType;
+            if (f.AutoNewClass is { } autoNew && IsPictureInterface(autoNew))
+                throw new VBCompileErrorException("Invalid use of New keyword");
             if (f.IsArray)
             {
                 var bounds = f.ResolvedBounds ?? f.Bounds;
@@ -922,7 +924,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             }
             if (f.AutoNewClass is { } made)
             {
-                if (!ExpressionExecutor.IsCollectionType(made)
+                if (!ExpressionExecutor.IsCollectionType(made) && !IsStandalonePicture(made)
                     && (!Modules.TryGet(made, out var classModule) || classModule.Kind != InterpreterModuleKind.Class || classModule.HostedControl))
                     throw new NotImplementedException($"Field '{f.Name}' declared As New inside Type '{typeName}' is not implemented (#1488)");
                 fields[f.Name] = Vb6Value.Nothing;
@@ -1110,6 +1112,17 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal bool IsStandaloneFont(string name) =>
         name.Equals("stdole.StdFont", StringComparison.OrdinalIgnoreCase)
         || name.Equals("StdFont", StringComparison.OrdinalIgnoreCase) && !Modules.TryGet(name, out _);
+
+    internal bool IsStandalonePicture(string name) =>
+        ReferencesStdole && (name.Equals("stdole.StdPicture", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("StdPicture", StringComparison.OrdinalIgnoreCase) && !Modules.TryGet(name, out _));
+
+    // #9134: only the coclass can be made with New.
+    internal bool IsPictureInterface(string name) =>
+        ReferencesStdole && (name.Equals("stdole.Picture", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("stdole.IPictureDisp", StringComparison.OrdinalIgnoreCase)
+            || (name.Equals("Picture", StringComparison.OrdinalIgnoreCase) || name.Equals("IPictureDisp", StringComparison.OrdinalIgnoreCase))
+                && !Modules.TryGet(name, out _));
 
     /// <summary>Instantiate a class or form (<c>New ClassName</c>). A form gets its own window context (#4598).
     /// For a class, build this instance's OWN field env by cloning the
@@ -2434,6 +2447,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (IsStandaloneFont(need.AutoNew.ClassName))
         {
             Store(new Vb6Value(ControlFont.CreateStandalone()));
+            return;
+        }
+
+        if (IsStandalonePicture(need.AutoNew.ClassName))
+        {
+            Store(new Vb6Value(PanelPicture.CreateStandalone()));
             return;
         }
 

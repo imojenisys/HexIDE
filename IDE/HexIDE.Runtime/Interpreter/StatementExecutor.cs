@@ -6759,7 +6759,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return "Collection";
         if (clause.type().complexType() is { } complex)
         {
-            var (qualifier, name) = SplitTypeName(complex.GetText());
+            var typeText = complex.GetText();
+            if (interpreter.IsStandalonePicture(typeText))
+                return typeText;
+            var (qualifier, name) = SplitTypeName(typeText);
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
             if (name.Equals("Control", StringComparison.OrdinalIgnoreCase)
@@ -7392,6 +7395,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             made = "Collection";
         else if (qualifier is not null && interpreter.LibraryClassFor(typeText) is not null)
             made = typeText;
+        else if (interpreter.IsStandalonePicture(typeText))
+            made = typeText;
+        else if (interpreter.IsPictureInterface(typeText))
+            throw new VBCompileErrorException("Invalid use of New keyword");
         else if (interpreter.Modules.TryGet(typeName, out var classMod) && classMod.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
             made = classMod.Name;
         else if (interpreter.IsStandaloneFont(typeText))

@@ -320,6 +320,14 @@ public partial class UserControlKeyTests
             .WithMessage("UserControl PropertyBag use during Load is unmeasured (#6848)");
     }
 
+    [AvaloniaFact]
+    public async Task Loaded_UserControl_bag_refuses_an_unmeasured_new_StdPicture()
+    {
+        using var run = LoadBagRun("Dim p As New StdPicture\nPropBag.WriteProperty \"Value\", p", "");
+        Func<Task> load = () => LoadChangedBag(run);
+        await load.Should().ThrowExactlyAsync<NotImplementedException>().WithMessage("*#9134*");
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

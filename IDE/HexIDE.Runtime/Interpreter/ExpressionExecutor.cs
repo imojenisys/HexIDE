@@ -4293,10 +4293,17 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         // `New ClassName` — the class name is a nested bare identifier; extract it SYNTACTICALLY (evaluating it
         // would try to resolve a variable and throw). `Dim o As New C1` makes its object where it is read (#435).
-        if (call is not null && interpreter.LibraryClassFor(call.GetText()) is { } libraryClass)
-            return interpreter.AdoptNewTemp(interpreter.NewLibraryObject(libraryClass), stmtFrames);
-        if (call is not null && interpreter.IsStandaloneFont(call.GetText()))
-            return new Vb6Value(ControlFont.CreateStandalone());
+        if (call?.GetText() is { } typeName)
+        {
+            if (interpreter.LibraryClassFor(typeName) is { } libraryClass)
+                return interpreter.AdoptNewTemp(interpreter.NewLibraryObject(libraryClass), stmtFrames);
+            if (interpreter.IsStandaloneFont(typeName))
+                return new Vb6Value(ControlFont.CreateStandalone());
+            if (interpreter.IsStandalonePicture(typeName))
+                return new Vb6Value(PanelPicture.CreateStandalone());
+            if (interpreter.IsPictureInterface(typeName))
+                throw new VBCompileErrorException("Invalid use of New keyword");
+        }
         // `New Collection`, and `New VBA.Collection`, the library's own (#1471).
         if (call?.iCS_S_MembersCall() is { } qualified && IsCollectionType(qualified.GetText()))
             return interpreter.AdoptNewTemp(new Vb6Value(interpreter.NewCollection()), stmtFrames);
@@ -4354,6 +4361,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         var targetName = context.typeOfStmt().type().GetText();
 
         operand.RefuseOddBytes("TypeOf");
+        if (operand.Value is PanelPicture { IsNewStdPicture: true })
+            throw new NotImplementedException($"TypeOf New StdPicture Is {targetName} is not implemented (#9134)");
         if (operand.Value is PanelPicture { AmbientPalette: true })
             // Measured (#7699, oracle PR #7716): a Picture, a StdPicture, an IPictureDisp and an Object.
             return targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicturedisp" or "object" ? new Vb6Value(true)
