@@ -28,12 +28,16 @@
   UIDead reads False in both Toolbars and in the ControlContainer placement. Palette is a Picture with Handle 0.
   A direct hPal read raises -2147467259. Reads of hPal through an Object, hPal writes, Render and TypeOf with other
   types still refuse. UIDead still refuses inside another UserControl's .ctl or on an SSTab page. RightToLeft
-  still refuses there, in Toolbars and in the ControlContainer placement. LocaleID, MessageReflect,
+  still refuses on SSTab pages and in Toolbars. LocaleID, MessageReflect,
   SupportsMnemonics, ShowGrabHandles and ShowHatching still refuse in the MDIForm Toolbar and the ControlContainer
   placement, which also refuses DisplayAsDefault. A child in a Frame inside the holder, a holder inside a Frame,
   and a holder in another UserControl's .ctl still refuse Ambient reads
   ([#7699](https://github.com/hexide-io/HexIDE/issues/7699)).
-  RightToLeft on a right-to-left form still refuses ([#7589](https://github.com/hexide-io/HexIDE/issues/7589)).
+  Outside ANSI code pages 1255 and 1256, RightToLeft reads False on forms and their controls, even after assignment.
+  This includes a UserControl's own property and Ambient on a form saved with True, in a PictureBox or Frame on it,
+  inside another UserControl and in the ControlContainer placement ([#9198](https://github.com/hexide-io/HexIDE/issues/9198)).
+  Windows' system locale decides. Off Windows HexIDE uses the program's culture. On 1255 and 1256 the UserControl
+  reads above still refuse ([#7589](https://github.com/hexide-io/HexIDE/issues/7589), [#7699](https://github.com/hexide-io/HexIDE/issues/7699)).
   On the hosts where it was measured, LocaleID reads 1033 whatever the user locale ([#4266](https://github.com/hexide-io/HexIDE/issues/4266)).
   It refuses where the system locale or an interface language differs from US English, or off Windows, because
   which of those VB6 follows is unmeasured ([#7699](https://github.com/hexide-io/HexIDE/issues/7699)). A refusal or error raised while a form loads its

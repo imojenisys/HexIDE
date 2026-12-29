@@ -304,8 +304,8 @@ Measured in [#6685](../../../docs/vb6-fidelity-oracle/a-usercontrols-extender-re
 A running UserControl SHALL read BackColor, ForeColor and Font from the form or from the UserControl
 whose `.ctl` contains it. Intermediate containers in the measured placements SHALL pass those values through.
 The other Ambient reads SHALL follow
-[#4149](https://github.com/hexide-io/HexIDE/issues/4149), [#7581](https://github.com/hexide-io/HexIDE/issues/7581)
-and [#7699](https://github.com/hexide-io/HexIDE/issues/7699).
+[#4149](https://github.com/hexide-io/HexIDE/issues/4149), [#7581](https://github.com/hexide-io/HexIDE/issues/7581),
+[#7699](https://github.com/hexide-io/HexIDE/issues/7699) and #9198 below.
 Design-time UserControl execution remains unavailable.
 
 #### Scenario: Reading the form font during startup
@@ -349,14 +349,20 @@ Design-time UserControl execution remains unavailable.
 
 #### Scenario: Reading an unmeasured member
 - **WHEN** a UserControl reads the Palette's hPal through an Object variable holding the Palette or Ambient, writes hPal, calls Render or uses TypeOf with an unmeasured type
-- **OR** the UserControl reads RightToLeft or UIDead inside another UserControl's `.ctl` or on an SSTab page, or RightToLeft in a Toolbar
+- **OR** the UserControl reads UIDead inside another UserControl's `.ctl` or on an SSTab page, or RightToLeft on an SSTab page or in a Toolbar
 - **OR** a UserControl in a Toolbar on an MDIForm or in a ControlContainer directly on a form reads LocaleID, MessageReflect, SupportsMnemonics, ShowGrabHandles or ShowHatching
-- **OR** a child placed in the ControlContainer reads RightToLeft or DisplayAsDefault
+- **OR** a child placed in the ControlContainer reads DisplayAsDefault
 - **THEN** the operation is explicitly refused as unimplemented ([#7699](https://github.com/hexide-io/HexIDE/issues/7699))
 
-#### Scenario: Reading RightToLeft on a right-to-left form
-- **WHEN** a UserControl on a right-to-left form reads Ambient.RightToLeft
-- **THEN** the read is explicitly refused as unimplemented ([#7589](https://github.com/hexide-io/HexIDE/issues/7589))
+#### Scenario: Reading RightToLeft where the system ignores it
+- **GIVEN** the Windows system locale, or the program's culture off Windows, has an ANSI code page other than 1255 or 1256
+- **WHEN** a UserControl reads Ambient.RightToLeft on a form saved with True, in a PictureBox or Frame on it, inside another UserControl's `.ctl` or placed in a ControlContainer directly on the form
+- **THEN** it reads False, and assigning True on the form raises no AmbientChanged ([#9198](https://github.com/hexide-io/HexIDE/issues/9198))
+- **AND** the UserControl's own RightToLeft reads False even with True in its `.ctl` or after assignment
+
+#### Scenario: Reading RightToLeft on code page 1255 or 1256
+- **WHEN** the same locale check gives 1255 or 1256 and a UserControl reads Ambient.RightToLeft on a right-to-left form, inside another UserControl's `.ctl` or in the ControlContainer placement
+- **THEN** the read is explicitly refused as unimplemented ([#7589](https://github.com/hexide-io/HexIDE/issues/7589), [#7699](https://github.com/hexide-io/HexIDE/issues/7699))
 
 #### Scenario: Reading Ambient on an unmeasured host
 - **WHEN** a UserControl reads Ambient while placed in a Frame inside the holder, in a holder inside a Frame,

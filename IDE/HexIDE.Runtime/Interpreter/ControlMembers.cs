@@ -450,6 +450,15 @@ internal static class ControlMembers
 
         foreach (var prop in props.ToArray())
         {
+            // #9198: only a scroll bar raises an error, and only after the Boolean conversion.
+            if (control is VBScrollBar && prop == VBProperties.RightToLeftProperty && !VBRightToLeft.Supported)
+            {
+                if (AvaloniaInteroperability.ConvertForAssignment(prop, value) is false)
+                    return true;
+                const int failed = -2147467259;
+                throw new VBRunTimeException(ExpressionExecutor.IsLateBoundMemberRead(variable)
+                    ? VBStandardError.OutOfMemory : new VBStandardError(failed, HresultDescription.For(failed)));
+            }
             if (AvaloniaInteroperability.TrySet(control, prop, value))
                 return true;
         }

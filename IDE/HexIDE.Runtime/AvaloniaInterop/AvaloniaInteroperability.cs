@@ -165,7 +165,8 @@ public static class AvaloniaInteroperability
             control.Cursor = value.ToCursor();
             AttachedProperties.SetMousePointer(control, value);
         });
-        Register<Control, bool, FlowDirection>(VBProperties.RightToLeftProperty, Visual.FlowDirectionProperty, x => x ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, x => x == FlowDirection.RightToLeft);
+        Register<Control, bool, FlowDirection>(VBProperties.RightToLeftProperty, Visual.FlowDirectionProperty,
+            VBRightToLeft.Direction, x => x == FlowDirection.RightToLeft && VBRightToLeft.Supported);
         Register<VBUserControl, double>(VBProperties.HeightProperty, c => c.Height, (c, height) => c.SetRuntimeHeight(height));
         Register<Control, double>(VBProperties.HeightProperty, Layoutable.HeightProperty);
         // Not Visual.IsVisibleProperty: hiding a CONTAINER that way unrealises everything inside it, and an

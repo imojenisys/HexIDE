@@ -1,7 +1,6 @@
 using HexIDE.Runtime.BuiltinTypes;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using HexIDE.Runtime.BuiltinControls;
 using static HexIDE.Runtime.Components.VBProperties;
 
@@ -49,7 +48,7 @@ public class OptionButtonComponentClass : ComponentBaseClass
             [AttachedProperties.ForeColorProperty] = instance.GetPropertyOrDefault(ForeColorProperty),
             [AttachedProperties.FontProperty] = instance.GetPropertyOrDefault(FontProperty),
             Cursor = instance.GetPropertyOrDefault(MousePointerProperty).ToCursor(),
-            FlowDirection = instance.GetPropertyOrDefault(RightToLeftProperty) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            FlowDirection = VBRightToLeft.Direction(instance.GetPropertyOrDefault(RightToLeftProperty)),
         };
         option.Pictures.Load(instance);
         return option;

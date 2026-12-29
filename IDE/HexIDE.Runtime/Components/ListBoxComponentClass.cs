@@ -2,7 +2,6 @@ using System.Linq;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
 using static HexIDE.Runtime.Components.VBProperties;
@@ -70,7 +69,7 @@ public class ListBoxComponentClass : ComponentBaseClass, IComponentMemberTable
             [AttachedProperties.ForeColorProperty] = instance.GetPropertyOrDefault(ForeColorProperty),
             [AttachedProperties.FontProperty] = instance.GetPropertyOrDefault(FontProperty),
             Cursor = instance.GetPropertyOrDefault(MousePointerProperty).ToCursor(),
-            FlowDirection = instance.GetPropertyOrDefault(RightToLeftProperty) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            FlowDirection = VBRightToLeft.Direction(instance.GetPropertyOrDefault(RightToLeftProperty)),
             MultiSelect = instance.GetPropertyOrDefault(MultiSelectProperty),
             LoadedAppearance = instance.GetPropertyOrDefault(AppearanceProperty),
             SavedStyle = VBLoader.RawNumber(instance, "Style") ?? 0,

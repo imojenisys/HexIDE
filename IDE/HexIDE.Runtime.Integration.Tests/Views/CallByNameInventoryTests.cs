@@ -31,8 +31,6 @@ public sealed class CallByNameInventoryTests : IDisposable
     {
         ["DriveListBox.ListIndex, 4, 1"] = "the measured machine had one drive",
         ["DriveListBox.TopIndex, 4, 1"] = "the measured machine had one drive",
-        ["HScrollBar.RightToLeft, 4, 1"] = "VB6 gives 7 on a Windows without right-to-left support",
-        ["VScrollBar.RightToLeft, 4, 1"] = "VB6 gives 7 on a Windows without right-to-left support",
     };
 
     // These go when the machine running the test has one drive too, as CI's Linux one has, so they never count as out of date.
@@ -54,6 +52,7 @@ public sealed class CallByNameInventoryTests : IDisposable
     [InlineData("Shape"), InlineData("Line"), InlineData("Image"), InlineData("Menu")]
     public async Task Every_listed_name_answers_as_VB6_does(string type)
     {
+        using var languages = WindowsLanguages.Use(new(1033, 1033, 1033));
         var rows = Rows();
         var calls = rows[0][2..];
         var wrong = new List<string>();

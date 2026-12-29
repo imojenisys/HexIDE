@@ -519,7 +519,8 @@ internal sealed partial class VBUserControl : Decorator, IModuleExecutionRoot
             // #7699 measured only these members in the MDIForm Toolbar and the ControlContainer on a form.
             var measured = member is "backcolor" or "forecolor" or "font" or "displayname" or "usermode"
                 or "scaleunits" or "textalign" or "uidead" or "palette";
-            var inFormHolder = measured && IsInFormHolder();
+            var ignoreRightToLeft = member == "righttoleft" && !VBRightToLeft.Supported;
+            var inFormHolder = (measured || ignoreRightToLeft) && IsInFormHolder();
             var host = inFormHolder ? owner.ambientForm?.FormWindow : FindHost(name);
             if (member == "displayasdefault")
             {
@@ -548,6 +549,7 @@ internal sealed partial class VBUserControl : Decorator, IModuleExecutionRoot
                 "scaleunits" => new Vb6Value("Twip"),
                 "showgrabhandles" or "showhatching" => new Vb6Value(false),
                 "uidead" when mdi || inFormHolder || IsToolbarOnForm() || IsFormHost() => new Vb6Value(false),
+                "righttoleft" when ignoreRightToLeft && (inFormHolder || IsFormHost() || IsInUserControl()) => new Vb6Value(false),
                 "righttoleft" when IsFormHost() => !owner.ambientRightToLeft && host.FlowDirection == FlowDirection.LeftToRight
                     ? new Vb6Value(false) : throw new NotImplementedException($"Ambient.{name} is not implemented (#7589)"),
                 "usermode" => new Vb6Value(true),
@@ -562,6 +564,9 @@ internal sealed partial class VBUserControl : Decorator, IModuleExecutionRoot
         private bool IsInFormHolder() => owner.SavedAmbientContainer is { } holder
             && UserControlContainers.TryGet(owner, "Container", out var current) && ReferenceEquals(current.Value, holder)
             && ContainerMembers.TryGet(holder, "Container", out var container) && ReferenceEquals(container.Value, owner.ambientForm);
+
+        private bool IsInUserControl() => ContainerMembers.TryGet(owner, "Container", out var container)
+            && container.Value is VbObject { UserControlHost: not null };
 
         private bool IsToolbarOnForm() => ContainerMembers.TryGet(owner, "Container", out var container)
             && container.Value is VBToolbar toolbar

@@ -56,6 +56,7 @@ public class UserControlAmbientTests
     [InlineData("Resize")]
     public void A_refusal_while_the_form_loads_its_controls_is_reported(string handler)
     {
+        using var languages = WindowsLanguages.Use(new(1037, 1033, 1033));
         using var run = new Run("", controlCode: $"Private Sub UserControl_{handler}\nDebug.Print Ambient.RightToLeft\nEnd Sub\n",
             formSettings: "RightToLeft = -1\n");
         run.Faults.Should().ContainSingle().Which.Message.Should().Match("Ambient.RightToLeft*");
@@ -108,6 +109,7 @@ public class UserControlAmbientTests
     [InlineData("RightToLeft", "en-US", "RightToLeft = -1\n", false)]
     public void Ambient_refuses_unmeasured_cases(string member, string culture, string settings, bool frame)
     {
+        using var languages = WindowsLanguages.Use(new(1037, 1033, 1033));
         using var locale = VbLocale.Use(CultureInfo.GetCultureInfo(culture));
         using var run = new Run("", controlCode:
             $"Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print Ambient.{member}\nEnd Sub\n",
@@ -334,15 +336,39 @@ public class UserControlAmbientTests
     [AvaloniaTheory]
     [InlineData("UserControl", "UIDead")]
     [InlineData("TabDlg.SSTab", "UIDead")]
-    [InlineData("UserControl", "RightToLeft")]
     [InlineData("TabDlg.SSTab", "RightToLeft")]
     [InlineData("MSComctlLib.Toolbar", "RightToLeft")]
     public void Ambient_reads_outside_the_measured_members_still_refuse(string host, string member)
     {
+        using var languages = WindowsLanguages.Use(new(1033, 1033, 1033));
         using var run = RunInAmbientHost(host,
             $"Private Sub UserControl_ReadProperties(PropBag As PropertyBag)\nDebug.Print Ambient.{member}\nEnd Sub\n");
         run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
             .Which.Message.Should().Be($"Ambient.{member} is not implemented (#7699)");
+    }
+
+    // #9198: both a constituent in the .ctl and a child placed in the .frm. The Hebrew case keeps HexIDE's refusal.
+    [AvaloniaTheory]
+    [InlineData("UserControl", 1033)]
+    [InlineData("ControlContainer", 1033)]
+    [InlineData("UserControl", 1037)]
+    [InlineData("ControlContainer", 1037)]
+    public void Ambient_RightToLeft_inside_a_UserControl_follows_the_system_locale(string host, int system)
+    {
+        using var languages = WindowsLanguages.Use(new(system, 1033, 1033));
+        using var run = RunInAmbientHost(host, """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                Debug.Print Ambient.RightToLeft
+            End Sub
+            """);
+        if (system == 1037)
+            run.Faults.Should().ContainSingle().Which.Should().BeOfType<System.NotImplementedException>()
+                .Which.Message.Should().Match("Ambient.RightToLeft*#7699*");
+        else
+        {
+            run.Faults.Should().BeEmpty();
+            run.Lib.Printed.Should().Equal(new Vb6Value(false));
+        }
     }
 
     // VB6 SP6 native and p-code: https://github.com/hexide-io/HexIDE/issues/7699 (oracle PR #7716).
@@ -408,8 +434,9 @@ public class UserControlAmbientTests
     public static IEnumerable<TheoryDataRow<string, string>> UnmeasuredAmbientReads()
     {
         foreach (var host in new[] { "MDI Toolbar", "ControlContainer" })
-        foreach (var member in new[] { "LocaleID", "MessageReflect", "SupportsMnemonics", "ShowGrabHandles", "ShowHatching", "RightToLeft" })
+        foreach (var member in new[] { "LocaleID", "MessageReflect", "SupportsMnemonics", "ShowGrabHandles", "ShowHatching" })
             yield return new(host, member);
+        yield return new("MDI Toolbar", "RightToLeft");
     }
 
     // #7699: the Toolbar on an MDIForm and the child saved in the .frm were outside the #7581 probe.

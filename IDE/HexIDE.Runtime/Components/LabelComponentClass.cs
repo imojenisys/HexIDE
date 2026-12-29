@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
 using static HexIDE.Runtime.Components.VBProperties;
@@ -45,7 +44,7 @@ public class LabelComponentClass : ComponentBaseClass
             Appearance = instance.GetPropertyOrDefault(AppearanceProperty),
             Alignment = instance.GetPropertyOrDefault(AlignmentProperty),
             Cursor = instance.GetPropertyOrDefault(MousePointerProperty).ToCursor(),
-            FlowDirection = instance.GetPropertyOrDefault(RightToLeftProperty) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            FlowDirection = VBRightToLeft.Direction(instance.GetPropertyOrDefault(RightToLeftProperty)),
             WordWrap = instance.GetPropertyOrDefault(WordWrapProperty),
             RecognizesAccessKey = instance.GetPropertyOrDefault(UseMnemonicProperty),
         };

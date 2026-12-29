@@ -5,7 +5,6 @@ using HexIDE.Runtime.Serialization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using Classic.Avalonia.Theme;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Imaging;
@@ -44,7 +43,7 @@ public class PictureBoxComponentClass : ComponentBaseClass
             [AttachedProperties.ForeColorProperty] = instance.GetPropertyOrDefault(ForeColorProperty),
             [AttachedProperties.FontProperty] = instance.GetPropertyOrDefault(FontProperty),
             Cursor = instance.GetPropertyOrDefault(MousePointerProperty).ToCursor(),
-            FlowDirection = instance.GetPropertyOrDefault(RightToLeftProperty) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            FlowDirection = VBRightToLeft.Direction(instance.GetPropertyOrDefault(RightToLeftProperty)),
         };
         box.SetBorder(instance.GetPropertyOrDefault(BorderStyleProperty), instance.GetPropertyOrDefault(AppearanceProperty));
         var pictureData = instance.GetPropertyOrDefault(PictureProperty);
