@@ -125,6 +125,9 @@ public partial class VB6BuiltIns
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
+            // Dir$ and CurDir$ take no object, whatever its default member gives (measured, #9227). Dir and CurDir weren't asked.
+            if (arg.Value is VbObject or VbCollection && args is IntrinsicArgumentValues { Dollar: true } && name.ToUpperInvariant() is "DIR" or "CURDIR")
+                throw new VBRunTimeException(VBStandardError.TypeMismatch);
             if (ReadsArgumentValue(name, i)
                 && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
                 && arg.Value is VbObject && ResolveDefaultForUse is { } resolve)
@@ -207,7 +210,7 @@ public partial class VB6BuiltIns
         "ABS" or "INT" or "FIX" => DefaultRead.Arithmetic,
         "LTRIM" when !dollar => DefaultRead.Unmeasured,
         "MID" when dollar && index == 2 => DefaultRead.Unmeasured,
-        "MSGBOX" or "INPUTBOX" or "GETSETTING" or "DDB" or "SLN" or "SYD" => DefaultRead.Unmeasured,
+        "DIR" or "CURDIR" or "MSGBOX" or "INPUTBOX" or "GETSETTING" or "DDB" or "SLN" or "SYD" => DefaultRead.Unmeasured,
         _ => DefaultRead.Typed,
     };
 

@@ -46,6 +46,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     private const string Comparison = "ok ok ok ok 91 91 91 438 438 450 450";
     private const string One = "ok 13 13 13 13 13 13 13 13 13 13";
     private const string Arithmetic = "ok ok 13 13 13 13 13 438 13 438 13";
+    private const string Refused = "13 13 13 13 13 13 13 13 13 13 13";
     private const string Stored = "Integer Amount Holder Holder Nothing Holder Holder Plain Holder Collection Holder";
 
     public static TheoryData<string, string, string, string, string> Uses()
@@ -97,6 +98,9 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
         Add("s = Format$(b)", "s", One, One);
         Add("n = Round(b)", "n", One, One);
         Add("n = CallByName(t, \"ReadNumber\", vbMethod, b)", "n", One, One);
+        // Dir$ and CurDir$ take no object, not even one whose first read gives a value.
+        Add("s = Dir$(b)", "s", Refused, Refused);
+        Add("s = CurDir$(b)", "s", Refused, Refused);
         // g. Operators and the functions that read like them.
         Add("n = b + 1", "n - 1", Arithmetic, One);
         Add("n = -b", "-n", Arithmetic, One);
