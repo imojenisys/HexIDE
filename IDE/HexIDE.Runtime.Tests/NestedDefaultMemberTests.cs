@@ -154,14 +154,25 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     [InlineData("variants(0)", 13)]
     [InlineData("t.Item", 13)]
     [InlineData("q.Item", 13)]
+    [InlineData("CVar(h)", 13)]
+    [InlineData("CVar(o)", 13)] // declared As Object, and in a Variant after CVar
+    [InlineData("Trim$(CVar(o))", 13)]
+    [InlineData("CVar(p) + 1 - 1", 13)] // one read, and it gives an object
+    [InlineData("CVar(p)", 0)]
+    [InlineData("(v)", 13)]
+    [InlineData("Trim$((v))", 13)]
+    [InlineData("VBA.Left$((v), 1)", 13)]
+    [InlineData("CStr((v))", 0)] // the parentheses read once, and CStr three times
+    [InlineData("Trim((v))", 0)]
+    [InlineData("Trim$((h))", 0)]
     public async Task Where_the_object_came_from_counts(string expression, int error)
     {
         await RunClasses($"""
             Dim h As New Holder, x As New Holder, c As New Collection, s As String
-            Dim objects(0) As Object, variants(0) As Variant, t As New Target, q As Object
+            Dim objects(0) As Object, variants(0) As Variant, t As New Target, q As Object, v As Variant, o As Object, p As Object
             Set x.Inner = New Amount: Set h.Inner = x
             c.Add h: Set objects(0) = h: Set variants(0) = h
-            Set t.Item = h: Set q = t
+            Set t.Item = h: Set q = t: Set v = h: Set o = h: Set p = x
             On Error Resume Next
             s = {expression}
             Debug.Print Err.Number, s

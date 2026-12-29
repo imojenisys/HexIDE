@@ -4310,7 +4310,15 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     }
 
     // Whatever takes the value itself reads the object's default member then, as it does without the parentheses: `r = (v)`, `(v) & "s"`.
-    private static bool TakesObject(VB6Parser.VsStructContext group) => Outside(group) is not (VB6Parser.ArgCallContext or VB6Parser.VsAssignContext);
+    // So does the text of `Trim$((v))`: VBA declares it As String, so the program converts it before the call (measured, #9227).
+    private bool TakesObject(VB6Parser.VsStructContext group) =>
+        Outside(group) is not (VB6Parser.ArgCallContext or VB6Parser.VsAssignContext) || IsTextOfADollarForm(group);
+
+    private bool IsTextOfADollarForm(VB6Parser.VsStructContext group) =>
+        Outside(group) is VB6Parser.ArgCallContext { Parent: VB6Parser.ArgsCallContext { Parent: VB6Parser.ICS_S_ProcedureOrArrayCallContext call } args } text
+        && call.typeHint()?.GetText() == "$" && ReferenceEquals(args.argCall(0), text) && call.ambiguousIdentifier()?.CachedText() is { } name
+        && name.ToUpperInvariant() is "TRIM" or "LTRIM" or "RTRIM" or "UCASE" or "LCASE" or "LEFT" or "RIGHT" or "MID"
+        && !interpreter.TryResolveProcedure(name, currentModule, out _, out _);
 
     // What the parentheses stand in, however many there are.
     private static Antlr4.Runtime.RuleContext Outside(Antlr4.Runtime.RuleContext group)

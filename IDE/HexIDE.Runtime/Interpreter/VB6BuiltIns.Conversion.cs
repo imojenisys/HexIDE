@@ -38,7 +38,8 @@ public partial class VB6BuiltIns
         d["CVDate"] = (_, a, _) => a[0].IsNull ? Vb6Value.Null : CDate(a[0].AsVariant());
         // Its argument as a Variant, keeping the argument's own type: Integer for 5, Null for Null, the array or the object
         // itself (measured, #1466). ExpressionExecutor reads the result as a Variant's, so CVar(5) * 7000 widens to a Long.
-        d["CVar"]  = (_, a, _) => a[0];
+        // An object declared As Object is in a Variant from here on, which is read one time less (measured, #9227).
+        d["CVar"]  = (_, a, _) => a[0].IsObject ? a[0].FromVariant() : a[0];
         d["CVErr"] = (_, a, _) =>
         {
             var number = (long)NarrowNum(a[0], VT.Long).Value!;
