@@ -43,6 +43,7 @@ internal sealed partial class VbFiles
     {
         path = VB6BuiltIns.UntilNul(path);
         if (path.Length == 0) Fail(VBStandardError.PathNotFound);
+        CheckName(path, FileUse.Folder);
         var full = FullPath(path);
         if (!DirectoryExists(full)) Fail(VBStandardError.PathNotFound);
 
@@ -132,10 +133,10 @@ internal sealed partial class VbFiles
     }
 
     // A path ends at a NUL everywhere, as in a String * 260 that an API has filled (measured, 2026-12-28).
-    private string Existing(string path)
+    private string Existing(string path, FileUse use)
     {
         path = VB6BuiltIns.UntilNul(path);
-        NoWildcards(path);
+        CheckName(path, use);
         if (path.Length == 0) Fail(VBStandardError.FileNotFound);
         var full = FullPath(path);
         if (!File.Exists(full) && !Directory.Exists(full)) Fail(VBStandardError.FileNotFound);
@@ -144,7 +145,7 @@ internal sealed partial class VbFiles
 
     private string ExistingWithName(string path)
     {
-        var full = Existing(path);
+        var full = Existing(path, FileUse.LengthOrDate);
         // FileLen and FileDateTime accept a folder's name, but a trailing backslash leaves no name (#8005).
         if (VB6BuiltIns.UntilNul(path).EndsWith('\\')) Fail(VBStandardError.FileNotFound);
         return full;
@@ -171,6 +172,7 @@ internal sealed partial class VbFiles
     {
         path = VB6BuiltIns.UntilNul(path);
         if (path.Length == 0) Fail(VBStandardError.PathNotFound);
+        CheckName(path, FileUse.MkDir);
         var full = Path.TrimEndingDirectorySeparator(FullPath(path));
         if (File.Exists(full) || Directory.Exists(full)) Fail(VBStandardError.PathFileAccessError);
         if (!Directory.Exists(Path.GetDirectoryName(full))) Fail(VBStandardError.PathNotFound);
@@ -181,6 +183,7 @@ internal sealed partial class VbFiles
     {
         path = VB6BuiltIns.UntilNul(path);
         if (path.Length == 0 || path.IndexOfAny(['*', '?']) >= 0) Fail(VBStandardError.PathNotFound);
+        CheckName(path, FileUse.Folder);
         var full = FullPath(path);
         if (!Directory.Exists(full)) Fail(VBStandardError.PathNotFound);
         Access(() => Directory.Delete(full));
@@ -198,12 +201,12 @@ internal sealed partial class VbFiles
         return new DateTime(date.Ticks - date.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
     }
 
-    public int GetAttributes(string path) => (int)File.GetAttributes(Existing(path)) & 55;
+    public int GetAttributes(string path) => (int)File.GetAttributes(Existing(path, FileUse.GetAttr)) & 55;
 
     public void SetAttributes(string path, int attributes)
     {
         if ((attributes & ~39) != 0) Fail(VBStandardError.InvalidProcedureCall);
-        var full = Existing(path);
+        var full = Existing(path, FileUse.SetAttr);
         CheckOpen(full, true);
         Access(() => File.SetAttributes(full, (FileAttributes)attributes | (File.GetAttributes(full) & FileAttributes.Directory)));
     }
@@ -212,8 +215,8 @@ internal sealed partial class VbFiles
     {
         (source, destination) = (VB6BuiltIns.UntilNul(source), VB6BuiltIns.UntilNul(destination));
         if (source.Length == 0) Fail(VBStandardError.PathFileAccessError);   // whatever the other is (measured, 2026-12-28)
-        var from = Existing(source);
-        NoWildcards(destination);
+        var from = Existing(source, FileUse.CopyFrom);
+        CheckName(destination, FileUse.CopyTo);
         var to = FullPath(destination);
         CheckOpen(from, true);
         CheckOpen(to, true);
@@ -249,18 +252,18 @@ internal sealed partial class VbFiles
     {
         (source, destination) = (VB6BuiltIns.UntilNul(source), VB6BuiltIns.UntilNul(destination));
         if (source.Length == 0) Fail(VBStandardError.PathFileAccessError);
-        var from = Existing(source);
-        NoWildcards(destination);
+        var from = Existing(source, FileUse.RenameFrom);
+        var kind = CheckName(destination, FileUse.RenameTo);
         var to = FullPath(destination);
         // #8005 measured a new folder name with a trailing backslash.
-        if (destination.EndsWith('\\') && Directory.Exists(from))
+        if (kind == NameKind.MissingSlash || (destination.EndsWith('\\') && Directory.Exists(from)))
         {
             var trimmed = Path.TrimEndingDirectorySeparator(to);
             if (!File.Exists(trimmed) && !Directory.Exists(trimmed))
                 to = trimmed;
         }
         CheckOpen(from, false);
-        if (string.Equals(from, to, StringComparison.Ordinal)) return;
+        if (kind == NameKind.FileSlash || string.Equals(from, to, StringComparison.Ordinal)) return;
         if (!Directory.Exists(Path.GetDirectoryName(to))) Fail(VBStandardError.FileNotFound);
         if (!SamePath(from, to) && !CaseOnlyRename(from, to) && (File.Exists(to) || Directory.Exists(to)))
             Fail(VBStandardError.FileAlreadyExists);
@@ -286,8 +289,10 @@ internal sealed partial class VbFiles
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
-    private string[] Entries(string pattern, int attributes, VBStandardError closed)
+    private string[] Entries(string pattern, int attributes, FileUse use)
     {
+        if (CheckName(pattern, use) is NameKind.NoFolder or NameKind.MissingSlash) return [];
+        var closed = use == FileUse.Kill ? VBStandardError.FileNotFound : VBStandardError.BadFileNameOrNumber;
         var full = FullPath(pattern.Length == 0 ? "." + Path.DirectorySeparatorChar : pattern);
         var trailing = Path.EndsInDirectorySeparator(full);
         var parent = trailing ? full : Path.GetDirectoryName(full)!;
@@ -337,7 +342,7 @@ internal sealed partial class VbFiles
         if (pattern[(pattern.LastIndexOfAny(['\\', '/']) + 1)..].Trim().Length == 0) Fail(VBStandardError.FileNotFound);
         var full = FullPath(pattern);
         if (Path.EndsInDirectorySeparator(full)) Fail(VBStandardError.FileNotFound);
-        var names = Entries(pattern, 0, VBStandardError.FileNotFound);
+        var names = Entries(pattern, 0, FileUse.Kill);
         if (names.Length == 0) Fail(VBStandardError.FileNotFound);
         // A name means one file. Where two differ from it only in case, nothing says which, so neither is deleted.
         if (names.Length > 1 && Path.GetFileName(full).IndexOfAny(['*', '?']) < 0) Fail(VBStandardError.FileNotFound);
@@ -358,7 +363,7 @@ internal sealed partial class VbFiles
             // A folder that may not be listed is 52, and the listing before is over (measured, 2026-12-28).
             listing = [];
             listingIndex = 0;
-            if (attributes != 8) listing = Entries(VB6BuiltIns.UntilNul(pattern), attributes, VBStandardError.BadFileNameOrNumber);
+            if (attributes != 8) listing = Entries(VB6BuiltIns.UntilNul(pattern), attributes, FileUse.Dir);
         }
         else if (listing is null) Fail(VBStandardError.InvalidProcedureCall);
         if (listingIndex < listing!.Length) return listing[listingIndex++];

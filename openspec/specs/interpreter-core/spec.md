@@ -3969,6 +3969,16 @@ A path SHALL end at its first NUL. Whatever the file system refuses SHALL be an 
 - **WHEN** `Name` renames a folder and its new name ends in a backslash
 - **THEN** the folder is renamed to that name
 
+#### Scenario: A file name is invalid on Windows
+
+- **WHEN** a file statement receives an invalid path on Windows
+- **THEN** it SHALL report the statement's error measured in [#9194](https://github.com/hexide-io/HexIDE/issues/9194) before changing any file
+- **AND** a part of 256 characters or more takes precedence over wildcards and missing folders, with no limit imposed on the total length by this check
+- **WHEN** `Open` receives `"a?b.txt"` in any mode
+- **THEN** it raises 52 on Windows
+- **WHEN** `FileLen` receives `"missing\a>b.txt"` on Windows and the folder is missing
+- **THEN** it raises 76 for the folder
+
 ### Requirement: Placed filesystem list controls
 
 A running form SHALL create the placed filesystem list controls before Form_Load. DirListBox and FileListBox

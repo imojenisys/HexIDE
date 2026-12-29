@@ -160,6 +160,7 @@ internal sealed partial class VbFiles
         path = VB6BuiltIns.UntilNul(path);
         if (path.Length == 0)
             throw new VBRunTimeException(VBStandardError.PathFileAccessError);
+        CheckName(path, mode == VbFileMode.Input ? FileUse.Input : FileUse.Write);
         var full = FullPath(path);
         var record = mode is VbFileMode.Binary or VbFileMode.Random;
         // 55 for a second handle on one file, unless both are Input and neither has a Lock, or both are Binary or Random,
