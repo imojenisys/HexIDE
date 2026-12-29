@@ -1050,7 +1050,7 @@ public class FormAlignedPictureBoxesTests
         run.Log.Should().Equal("Form Resize|4560|3015", "Form Resize|4560|3615", "0|120|900|1000");
     }
 
-    private static MDIChildRuntimeTests.Result Run(string blocks, string main, string load = "", double scaling = 1,
+    internal static MDIChildRuntimeTests.Result Run(string blocks, string main, string load = "", double scaling = 1,
         bool menu = true, bool logActivation = false, int boxes = 3, Action<VBFormRuntime>? input = null,
         bool expectRefusal = false, int clientWidth = 4560, byte[]? frx = null, string code = "", string picture2Resize = "")
     {

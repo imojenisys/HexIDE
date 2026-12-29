@@ -104,8 +104,12 @@ public class PictureBoxComponentClass : ComponentBaseClass
             return null;
         var payload = FrxImageHelper.PicturePayload(data) ?? data;
         var kind = FrxImageHelper.DetectKind(payload);
+        // #9135: LoadPicture has already selected one image, but a form's .frx can still hold the whole icon.
+        if (context != AutoSizeContext.Designer && kind == FrxImageHelper.FrxBlobKind.Icon
+            && PanelPicture.SelectedIcon(payload) is { } icon)
+            payload = icon;
         // Runtime and load sizing for GIF, JPEG and flat borders was measured in oracle PR #6663.
-        if (kind != FrxImageHelper.FrxBlobKind.Bitmap &&
+        else if (kind != FrxImageHelper.FrxBlobKind.Bitmap &&
             (context == AutoSizeContext.Designer || kind is not (FrxImageHelper.FrxBlobKind.Gif or FrxImageHelper.FrxBlobKind.Jpeg)))
         {
             if (context == AutoSizeContext.Load)

@@ -89,6 +89,7 @@ public class PictureBoxAutoSizeTests
     [InlineData(PictureKind.Bitmap, VBBorder.FixedSingle, VBAppearance.Flat, 510, 270)]
     [InlineData(PictureKind.Gif, VBBorder.FixedSingle, VBAppearance._3D, 540, 300)]
     [InlineData(PictureKind.Jpeg, VBBorder.FixedSingle, VBAppearance._3D, 540, 300)]
+    [InlineData(PictureKind.Icon, VBBorder.FixedSingle, VBAppearance._3D, 540, 540)] // #9135
     public void Runtime_picture_assignment_fits_the_picture(PictureKind kind, VBBorder border,
         VBAppearance appearance, int width, int height)
     {
@@ -97,6 +98,7 @@ public class PictureBoxAutoSizeTests
         {
             PictureKind.Gif => PictureLimitTests.Gif(32, 16, 32, 16),
             PictureKind.Jpeg => PictureLimitTests.Jpeg(32, 16),
+            PictureKind.Icon => IconFile(),
             _ => Bitmap32By16(),
         };
 
@@ -112,7 +114,7 @@ public class PictureBoxAutoSizeTests
         var box = CreateBox(autoSize: true);
         box.PictureData = Bitmap32By16();
         var old = box.PictureData;
-        Action assign = () => box.PictureData = IconFile();
+        Action assign = () => box.PictureData = LoadPictureMetafileTests.Metafile(enhanced: false);
         assign.Should().Throw<NotImplementedException>();
         box.PictureData.Should().BeSameAs(old);
         AssertRuntimeSize(box, 540, 300);
@@ -334,12 +336,12 @@ public class PictureBoxAutoSizeTests
     public void Runtime_enabling_autosize_with_a_picture_refuses_unmeasured_sizing()
     {
         var box = CreateBox(autoSize: false);
-        var icon = IconFile();
-        box.PictureData = icon;
+        var metafile = LoadPictureMetafileTests.Metafile(enhanced: false);
+        box.PictureData = metafile;
         Action enable = () => AvaloniaInteroperability.TrySet(box, VBProperties.AutoSizeProperty, new Vb6Value(true));
         enable.Should().Throw<NotImplementedException>();
         box.AutoSize.Should().BeFalse();
-        box.PictureData.Should().BeSameAs(icon);
+        box.PictureData.Should().BeSameAs(metafile);
         AssertRuntimeSize(box, 1575, 1215);
     }
 
@@ -353,15 +355,157 @@ public class PictureBoxAutoSizeTests
         AssertLoadedAndSavedSize(form, width, height);
     }
 
+    // VB6 SP6, native and p-code, #9135. The entries give each image's size and bit depth in file order.
+    public static TheoryData<string, string, int> IconSizes => new()
+    {
+        { "16:4", "", 300 }, { "16:4", "BorderStyle = 0", 240 },
+        { "24:4", "", 420 }, { "24:4", "BorderStyle = 0", 360 },
+        { "32:4", "", 540 }, { "32:4", "BorderStyle = 0", 480 },
+        { "32:24", "", 540 }, { "32:24", "BorderStyle = 0", 480 },
+        { "48:4", "", 780 }, { "48:4", "BorderStyle = 0", 720 },
+        { "64:4", "", 1020 }, { "64:4", "BorderStyle = 0", 960 },
+        { "16:4,32:4", "", 540 }, { "16:4,32:4", "BorderStyle = 0", 480 },
+        { "32:4,16:4", "", 540 }, { "32:4,16:4", "BorderStyle = 0", 480 },
+        { "16:4,32:4,48:4", "", 540 }, { "16:4,32:4,48:4", "BorderStyle = 0", 480 },
+        { "48:4,32:4,16:4", "", 540 }, { "48:4,32:4,16:4", "BorderStyle = 0", 480 },
+        { "48:4,16:4", "", 780 }, { "48:4,16:4", "BorderStyle = 0", 720 },
+        { "16:4,48:4", "", 300 }, { "16:4,48:4", "BorderStyle = 0", 240 },
+        { "24:4,48:4", "", 420 }, { "24:4,48:4", "BorderStyle = 0", 360 },
+        { "16:4", "Appearance = 0", 270 }, { "32:4", "Appearance = 0", 510 },
+    };
+
+    [AvaloniaTheory]
+    [MemberData(nameof(IconSizes))]
+    public void Loading_autosize_fits_the_selected_icon(string images, string border, int twips)
+    {
+        var icon = LoadPictureFileTests.Icon(images);
+        var properties = $"AutoSize = -1\n      {border}";
+        AssertLoadedAndSavedSize(LoadForm(FormWithPictureBox(properties), icon), twips, twips);
+        CheckSizes(properties, "", [$"{twips}|{twips}"], icon);
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(IconSizes))]
+    public void Runtime_picture_assignment_fits_the_selected_icon(string images, string border, int twips)
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = files.Write("x.ico", LoadPictureFileTests.Icon(images));
+        CheckSizes($"AutoSize = -1\n      {border}", $"Set Picture1.Picture = LoadPicture({LoadPictureFileTests.Literal(path)})",
+            [$"{twips}|{twips}"]);
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(IconSizes))]
+    public void Runtime_enabling_autosize_fits_the_selected_icon(string images, string border, int twips)
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = files.Write("x.ico", LoadPictureFileTests.Icon(images));
+        CheckSizes(border, $"""
+            Set Picture1.Picture = LoadPicture({LoadPictureFileTests.Literal(path)})
+            Picture1.AutoSize = True
+            """, [$"{twips}|{twips}"]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("16:1", 300)]
+    [InlineData("32:1", 540)]
+    public void LoadPicture_fits_a_cursor_as_an_icon(string image, int twips)
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = files.Write("x.cur", LoadPictureFileTests.Cursor(image));
+        var assign = $"Set Picture1.Picture = LoadPicture({LoadPictureFileTests.Literal(path)})";
+        CheckSizes("AutoSize = -1", assign, [$"{twips}|{twips}"]);
+        CheckSizes("", assign + "\nPicture1.AutoSize = True", [$"{twips}|{twips}"]);
+    }
+
+    [AvaloniaFact]
+    public void Clearing_resizing_and_replacing_a_fitted_icon()
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var icon = PictureThroughAFormTests.PictureFile("x.ico");
+        var bitmap = LoadPictureFileTests.Literal(files.Write("x.bmp", BitmapOfSize(16, 16)));
+        CheckSizes("AutoSize = -1", $"""
+            Set Picture1.Picture = {icon}
+            Set Picture1.Picture = Nothing
+            PrintSize
+            Set Picture1.Picture = {icon}
+            Set Picture1.Picture = LoadPicture()
+            PrintSize
+            Set Picture1.Picture = {icon}
+            Picture1.Width = 3000
+            PrintSize
+            Set Picture1.Picture = {icon}
+            PrintSize
+            Picture1.AutoSize = False
+            PrintSize
+            Picture1.AutoSize = True
+            Set Picture1.Picture = LoadPicture({bitmap})
+            """, ["540|540", "540|540", "3000|540", "540|540", "540|540", "300|300"]);
+    }
+
+    [AvaloniaFact]
+    public void A_fitted_icon_uses_the_box_and_form_scale_units()
+    {
+        CheckSizes("AutoSize = -1", """
+            Picture1.ScaleMode = 3
+            PrintSize
+            Debug.Print ">" & Picture1.ScaleWidth
+            Me.ScaleMode = 3
+            """, ["540|540", "32", "36|36"], IconFile());
+    }
+
+    [AvaloniaFact]
+    public void A_top_aligned_icon_fits_the_height_and_keeps_the_form_width()
+    {
+        const string properties = "AutoSize = -1\n      Align = 1";
+        CheckSizes(properties, "", ["9000|540"], IconFile());
+        CheckSizes(properties, $"Set Picture1.Picture = {PictureThroughAFormTests.PictureFile("x.ico")}", ["9000|540"]);
+    }
+
+    private static void CheckSizes(string properties, string statements, string[] expected, byte[]? saved = null)
+    {
+        var box = PictureBoxBlock(properties, saved is not null);
+        foreach (var shown in new[] { false, true })
+        {
+            var main = shown ? "Form1.Show\nForm1.Check" : "Load Form1";
+            var run = FormAlignedPictureBoxesTests.Run(box, main, load: shown ? "" : "Check", menu: false, boxes: 1,
+                clientWidth: 9000, scaling: 1.5, frx: saved is null ? null : PictureLimitTests.Record(saved), code: $"""
+                Public Sub Check()
+                    {statements}
+                    PrintSize
+                End Sub
+                Private Sub PrintSize()
+                    Debug.Print ">" & Picture1.Width & "|" & Picture1.Height
+                End Sub
+                """);
+            run.Log.Where(line => line.StartsWith('>')).Select(line => line[1..]).Should().Equal(expected, main);
+        }
+    }
+
+    // A .frx cursor still has no picture to fit (#6525, #9135).
     [AvaloniaTheory]
     [InlineData("", false, false)]
     [InlineData("AutoSize = -1", true, false)]
     [InlineData("AutoSize = -1\n      Align = 1", false, false)]
     [InlineData("AutoSize = -1", false, true)]
-    public void Loading_unfitted_picture_boxes_keeps_the_saved_size(string properties, bool icon, bool inFrame)
+    public void Loading_unfitted_picture_boxes_keeps_the_saved_size(string properties, bool cursor, bool inFrame)
     {
-        var form = LoadForm(FormWithPictureBox(properties, inFrame), icon ? IconFile() : Bitmap32By16());
+        var picture = cursor ? LoadPictureFileTests.Cursor("32:1") : Bitmap32By16();
+        var form = LoadForm(FormWithPictureBox(properties, inFrame), picture);
         AssertLoadedAndSavedSize(form, 1575, 1215);
+        if (cursor)
+            CheckSizes(properties, "", ["1575|1215"], picture);
+    }
+
+    [AvaloniaFact]
+    public void Designer_still_refuses_an_icon()
+    {
+        var instance = new ComponentInstance(PictureBoxComponentClass.Instance, "Picture1");
+        instance.SetProperty(VBProperties.AutoSizeProperty, true);
+        instance.SetProperty(VBProperties.PictureProperty, IconFile());
+
+        Action assign = () => PictureBoxComponentClass.Instance.ApplyDesignerConsequences(instance, VBProperties.PictureProperty);
+        assign.Should().Throw<NotImplementedException>().WithMessage("*non-bitmap*#922*");
     }
 
     [AvaloniaTheory]
@@ -403,16 +547,20 @@ public class PictureBoxAutoSizeTests
         readHeight.Value.Should().Be((float)height);
     }
 
-    private static string FormWithPictureBox(string properties, bool inFrame = false, bool hasPicture = true) => $"""
-        VERSION 5.00
-        Begin VB.Form Form1
-           {(inFrame ? "Begin VB.Frame Frame1" : "")}
+    private static string PictureBoxBlock(string properties, bool hasPicture) => $"""
            Begin VB.PictureBox Picture1
               Width           =   1575
               Height          =   1215
               {(hasPicture ? """Picture         =   "Form1.frx":0000""" : "")}
               {properties}
            End
+        """;
+
+    private static string FormWithPictureBox(string properties, bool inFrame = false, bool hasPicture = true) => $"""
+        VERSION 5.00
+        Begin VB.Form Form1
+           {(inFrame ? "Begin VB.Frame Frame1" : "")}
+        {PictureBoxBlock(properties, hasPicture)}
            {(inFrame ? "End" : "")}
         End
         Attribute VB_Name = "Form1"

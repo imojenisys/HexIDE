@@ -536,7 +536,7 @@ public class LoadPictureFileTests : WindowTestFixture
 
     internal static byte[] Cursor(string description) => Icon(description, cursor: true);
 
-    private static byte[] Icon(string description, bool cursor = false)
+    internal static byte[] Icon(string description, bool cursor = false)
     {
         var entries = description.Split(',').Select((entry, index) =>
         {

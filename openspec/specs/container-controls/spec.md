@@ -623,12 +623,21 @@ until VB6 designer undo is measured.
 - **AND** saving removes its old reference and writes its new reference
 
 ### Requirement: PictureBox AutoSize at runtime and load
-A running AutoSize PictureBox SHALL fit an assigned bitmap, GIF or JPEG plus two pixels per side for a 3-D
+A running AutoSize PictureBox SHALL fit an assigned bitmap, GIF, JPEG or icon plus two pixels per side for a 3-D
 Fixed Single border, one per side for a flat Fixed Single border, or zero for BorderStyle None. The same fit
-SHALL apply when code turns AutoSize on with a supported picture already present.
+SHALL apply when code turns AutoSize on with a supported picture already present. For an icon, including
+one in the form's `.frx`, the box SHALL fit the first 32 by 32 image, or the first image if none is 32 by 32.
+A cursor from LoadPicture SHALL fit as an icon ([#9135](https://github.com/hexide-io/HexIDE/issues/9135)).
+A cursor in the `.frx` still leaves the saved dimensions in place (#6525).
+
+#### Scenario: Loading an icon with several images
+- **GIVEN** an unaligned AutoSize PictureBox directly on a form with the default border
+- **WHEN** the form loads with a saved icon containing 48, 32 and 16 pixel images in that order
+- **THEN** Width and Height both read 540 twips
+- **AND** with just the 48 and 16 pixel images they both read 780 twips
 
 #### Scenario: An unmeasured sizing case
-- **WHEN** AutoSize would fit an unsupported kind such as an icon or cursor
+- **WHEN** AutoSize would fit an unsupported kind such as a metafile
 - **THEN** the runtime refuses as not implemented before replacing the picture or enabling AutoSize
 - **AND** other unmeasured Picture assignment conversions refuse as not implemented
 
