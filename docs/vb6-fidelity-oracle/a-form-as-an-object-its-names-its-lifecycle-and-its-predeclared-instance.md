@@ -299,3 +299,31 @@ no Load, as #8389 measured too.
 
 **HexIDE,** main at `c46a616b2` in the headless runner: `t.Text` gives the old control's text and loads nothing, and a write goes to
 the old control. 716 of the 2,164 rows and 230 of the 1,359 are as in VB6; 193 rows that show the form can't run there.
+
+## `Load` and `Unload` given what isn't a form (2026-12-29, `/make`, native and p-code, SP6)
+
+**The question.** What do `Load x` and `Unload x` do where `x` is Nothing, or holds something that's no form? A clean-up routine runs into
+it with `Unload f` after `Set f = Nothing`.
+
+**The probe.** 64 operands, each with `Load` and with `Unload`, in a procedure with an error handler, and one with `On Error Resume Next`. Native and p-code agreed on all 130 rows,
+and the two statements on every row but those of a control array's own element.
+
+| `x` | `Load x`, `Unload x` |
+|---|---|
+| **Nothing:** `Dim x As Form2`, `As Form`, `As MDIForm`, `As Object`, `As Control`, `As TextBox`, `As Collection` or `As StdFont`, never set; `x` after `Unload x` and `Set x = Nothing`; a Variant set to Nothing; `Nothing` written there; a function that gives it; an array's element; a Collection's item | **91** Object variable or With block variable not set |
+| **a Variant without an object:** Empty, a number, a text (also "Form2"), Null, an Error value, an array | **424** Object required |
+| **an object that's neither a form nor a control array's element:** a Collection, a class, a TextBox, a whole control array, `App`, `Screen`, `Forms`, a font | **361** Can't load or unload this object |
+| a class whose default member gives a form | **361,** so the default member doesn't count |
+| a control array's element that was drawn in the designer, by name or in an `Object` | `Load` **360** Object already loaded, `Unload` **362** Can't unload controls created at design time |
+| `Forms(99)`, an array's element that isn't there | **9** Subscript out of range |
+| a Collection's item that isn't there | **5** Invalid procedure call or argument |
+| `5` or `"Form2"` written there | compile error "Type mismatch" |
+| a form that was unloaded and is still held, or never loaded, or `Dim x As New Form2` | no error; `Load` raises Load, `Unload` nothing |
+
+- **The declared type doesn't matter.** `Dim x As Collection: Unload x` compiles, and is 91 like the others.
+- **`On Error Resume Next` goes on** with the next statement, and `Err` holds 91 and its text.
+
+**HexIDE,** main at `c46a616b2` in the headless runner: the 91s, 424s and 361s end the program there, but for `Load (x)` and `Unload (x)`, in brackets, which are 91. These end it too: `Load x`
+with a control array's first element in an `Object`, `Load Forms(99)`, and the item of a Collection that was declared
+`As New` and not used before. The operands VB6 doesn't compile weren't tried. The other rows are as in VB6.
+A form held in an array, a Variant's array or a Collection loads and unloads.
