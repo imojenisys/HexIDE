@@ -153,8 +153,10 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     InBoxTag ITagged.Tag => tag;
     object? ITagged.TagOwner => owner;
     internal IEnumerable<InBoxTag> Tags => (subItems?.Entries.Select(s => s.OwnTag) ?? []).Prepend(tag);
+    private bool removed;
     internal void LeaveWithTags()
     {
+        removed = true;
         foreach (var held in Tags)
             held.Leave();
     }
@@ -180,11 +182,8 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     private bool check = isChecked;
     internal bool HasCheckbox { get; private set; } = !isChecked;
     private ListViewSubItems? subItems;
-    internal ListViewSubItems SubItems => subItems ??= new(() =>
-    {
-        if (!items.Entries.Contains(this))
-            throw new NotImplementedException("ListSubItems after removing its owner is unmeasured (#1085)");
-    }, owner.InvalidateVisual, value => owner.ValidateImage("SmallIcons", value), () => owner.ForeColor) { Control = owner };
+    internal ListViewSubItems SubItems => subItems ??= new(() => removed, owner.InvalidateVisual,
+        value => owner.ValidateImage("SmallIcons", value), () => owner.ForeColor) { Control = owner };
     internal Vb6Value Icon = Vb6Value.Variant;
     internal Vb6Value SmallIcon = Vb6Value.Variant;
     private bool ghosted;
@@ -238,16 +237,18 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         owner.InvalidateVisual();
     }
 
-    private void Alive()
+    // A removed item keeps some members of its own (#9132). None belongs to the list's sort any more.
+    private void Alive(bool kept = false)
     {
-        owner.CheckSort();
-        if (!items.Entries.Contains(this))
+        if (!removed)
+            owner.CheckSort();
+        else if (!kept)
             throw ListViewItems.Error(35605);
     }
 
     internal Vb6Value DefaultText
     {
-        get { Alive(); return new Vb6Value(caption); }
+        get { Alive(kept: true); return new Vb6Value(caption); }
     }
 
     public bool TryGetProperty(string name, out Vb6Value value)
@@ -255,8 +256,9 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         value = tag.Value;
         if (InBoxTag.IsTag(name))
             return true;
-        Alive();
-        value = name.ToLowerInvariant() switch
+        var member = name.ToLowerInvariant();
+        Alive(kept: member is "text" or "key" or "bold" or "tooltiptext" or "icon" or "smallicon" or "listsubitems");
+        value = member switch
         {
             "listsubitems" => new Vb6Value(SubItems),
             "ghosted" => new Vb6Value(ghosted),
@@ -276,8 +278,11 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
 
     public bool TrySetProperty(string name, Vb6Value value)
     {
-        Alive();
-        switch (name.ToLowerInvariant())
+        var member = name.ToLowerInvariant();
+        if (removed && member is "width" or "height" or "index")
+            throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
+        Alive(kept: member is "bold" or "tooltiptext");
+        switch (member)
         {
             case "text": caption = InBoxValues.Shown(InBoxValues.Text(value)); break;
             case "key":
@@ -302,7 +307,8 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
             case "left": break;
             default: throw new NotImplementedException($"ListItem.{name} is not implemented (#1085)");
         }
-        owner.InvalidateVisual();
+        if (!removed)
+            owner.InvalidateVisual();
         return true;
     }
 
@@ -310,17 +316,23 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
 
     public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
-        if (args.Count == 0 && InBoxTag.IsTag(method))
-            return Task.FromResult<Vb6Value?>(tag.Value);
-        Alive();
         if (method.Equals("SubItems", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult<Vb6Value?>(new Vb6Value(SubItems.Entries.ElementAtOrDefault(SubIndex(args))?.Text ?? ""));
         if (method.Equals("ListSubItems", StringComparison.OrdinalIgnoreCase) && args.Count > 0)
+        {
+            Alive(kept: true);
             return Task.FromResult<Vb6Value?>(SubItems.Item(args));
+        }
         if (method.Equals("EnsureVisible", StringComparison.OrdinalIgnoreCase))
+        {
+            Alive();
             return Task.FromResult<Vb6Value?>(new Vb6Value(true));
+        }
         if (args.Count != 0)
+        {
+            Alive();
             throw new NotImplementedException($"ListItem.{method} arguments are not implemented (#1085)");
+        }
         TryGetProperty(method, out var value);
         return Task.FromResult<Vb6Value?>(value);
     }
