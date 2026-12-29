@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
-using System.Reflection;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
@@ -753,9 +752,7 @@ public class RichTextBoxInputTests
                 && disabled[i * 4 + 1] < 100 && disabled[i * 4] < 100).Should().Be(0);
             var grey = ((ISolidColorBrush)HexIDE.Runtime.BuiltinTypes.VBColorExtensions.ToBrush(
                 HexIDE.Runtime.BuiltinTypes.VBColor.FromSystemColor(HexIDE.Runtime.BuiltinTypes.VbSystemColor.Graytext))).Color;
-            using var layout = (TextLayout)typeof(VBRichTextBox)
-                .GetMethod("CreateLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(box, null)!;
-            var runs = layout.TextLines.SelectMany(line => line.TextRuns).OfType<ShapedTextRun>().ToArray();
+            var runs = box.Layout.TextLines.SelectMany(line => line.TextRuns).OfType<ShapedTextRun>().ToArray();
             runs.Should().NotBeEmpty();
             runs.Select(run => ((ISolidColorBrush)run.Properties.ForegroundBrush!).Color).Should().OnlyContain(color => color == grey);
             // Anti-aliased glyphs blend with the face; exclude the border and the unchanged face.

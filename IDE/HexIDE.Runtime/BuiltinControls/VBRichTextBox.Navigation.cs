@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -45,8 +44,7 @@ public sealed partial class VBRichTextBox
             Select(Length > 0 ? key == Key.Left ? from : to : Step(from, key == Key.Right, length), 0);
             return;
         }
-        using var layout = CreateLayout();
-        var lines = layout.TextLines;
+        var lines = Layout.TextLines;
         var caretLine = Length == 0 ? LineKept(lines, from) : null;
         var firstLine = caretLine ?? LineOf(lines, from);
         var lastLine = caretLine ?? LineOf(lines, to);
@@ -57,11 +55,12 @@ public sealed partial class VBRichTextBox
             : key == Key.Home ? lines[line].FirstTextSourceIndex
             : key == Key.End ? EndOf(lines[line])
             : PositionAt(lines[line], across);
+        var kept = Math.Clamp(line, 0, lines.Count - 1);
         // End raises SelChange each time, also where the caret is before the line's end already, but not at the text's (measured, #9047).
         Select(next, 0, forceEvent: key == Key.End && next < Document.Text.Length && IsBreak(Document.Text[next]));
         // A SelChange handler can have put it somewhere else, which counts then.
         if ((Start, Length) != (Math.Min(next, Document.Text.Length), 0)) return;
-        navigationLine = Math.Clamp(line, 0, lines.Count - 1);
+        navigationLine = kept;
         navigationX = key is Key.Up or Key.Down ? across : null;
         KeepCaretVisible();
     }
@@ -75,8 +74,7 @@ public sealed partial class VBRichTextBox
         var length = Document.Text.Length;
         var anchor = selectionAnchor ?? Start;
         var end = selectionAnchor.HasValue ? selectionEnd : Start + Length;
-        using var layout = CreateLayout();
-        var lines = layout.TextLines;
+        var lines = Layout.TextLines;
         var line = LineKept(lines, Math.Min(end, length)) ?? LineOf(lines, Math.Min(end, length));
         int Behind(int index) => index == lines.Count - 1 ? length + 2 : lines[index].FirstTextSourceIndex + lines[index].Length;
         int next;
@@ -140,32 +138,32 @@ public sealed partial class VBRichTextBox
     }
 
     // The line kept from the last key, as long as the place is still in it. In a box of another width it's in another line.
-    private int? LineKept(IReadOnlyList<TextLine> lines, int position) =>
+    private int? LineKept(IReadOnlyList<RichTextLines.Line> lines, int position) =>
         navigationLine is { } kept && kept < lines.Count && position >= lines[kept].FirstTextSourceIndex && position <= lines[kept].FirstTextSourceIndex + lines[kept].Length ? kept : null;
 
-    private static int LineOf(IReadOnlyList<TextLine> lines, int position)
+    private static int LineOf(IReadOnlyList<RichTextLines.Line> lines, int position)
     {
         var line = lines.Count - 1;
         while (line > 0 && lines[line].FirstTextSourceIndex > position) line--;
         return line;
     }
 
-    private static int EndOf(TextLine line) => line.FirstTextSourceIndex + line.Length - line.NewLineLength;
+    private static int EndOf(RichTextLines.Line line) => line.FirstTextSourceIndex + line.Length - line.NewLineLength;
 
-    private static double CaretX(TextLine line, int position) => line.GetDistanceFromCharacterHit(new CharacterHit(position));
+    private static double CaretX(RichTextLines.Line line, int position) => line.GetDistanceFromCharacterHit(new CharacterHit(position));
 
-    private static int PositionAt(TextLine line, double across)
+    private static int PositionAt(RichTextLines.Line line, double across)
     {
         var hit = line.GetCharacterHitFromDistance(across);
         return Math.Clamp(hit.FirstCharacterIndex + hit.TrailingLength, line.FirstTextSourceIndex, EndOf(line));
     }
 
     /// <summary>Where the caret is drawn: at the end of a wrapped line where a key has put it there.</summary>
-    private Rect CaretBounds(TextLayout layout, int position)
+    private Rect CaretBounds(RichTextLines layout, int position)
     {
         var caret = layout.HitTestTextPosition(position);
         var lines = layout.TextLines;
         if (navigationLine is not { } kept || kept >= lines.Count - 1 || EndOf(lines[kept]) != position || lines[kept + 1].FirstTextSourceIndex != position) return caret;
-        return new Rect(CaretX(lines[kept], position), lines.Take(kept).Sum(line => line.Height), caret.Width, lines[kept].Height);
+        return new Rect(CaretX(lines[kept], position), lines[kept].Top, caret.Width, lines[kept].Height);
     }
 }

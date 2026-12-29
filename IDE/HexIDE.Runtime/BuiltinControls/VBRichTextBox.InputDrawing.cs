@@ -3,8 +3,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
-using Avalonia.Utilities;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Interpreter;
@@ -109,38 +107,13 @@ public sealed partial class VBRichTextBox
         InsertFromInput("", false, right ? TakenBy(letter: false) : null);
     }
 
-    private static SolidColorBrush BrushOf(int color) => new(Color.FromRgb((byte)color, (byte)(color >> 8), (byte)(color >> 16)));
+    private readonly RichTextLines keptLines = new();
+    internal RichTextLines Layout => keptLines.For(this);
 
-    private TextLayout CreateLayout()
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        var spans = new List<ValueSpan<TextRunProperties>>();
-        var offset = 0;
-        foreach (var run in Document.Runs)
-        {
-            var format = run.Format;
-            var decorations = new TextDecorationCollection();
-            if (format.Underline) decorations.AddRange(TextDecorations.Underline);
-            if (format.StrikeThrough) decorations.AddRange(TextDecorations.Strikethrough);
-            var color = format.Color;
-            TextRunProperties Properties(bool selected) => new GenericTextRunProperties(
-                new Typeface(string.IsNullOrWhiteSpace(format.FontName) ? FontFamily.Default : new FontFamily(format.FontName), format.Italic ? FontStyle.Italic : FontStyle.Normal,
-                    format.Bold ? FontWeight.Bold : FontWeight.Normal),
-                Math.Max(format.PointSize, 0.5) * 96 / 72, decorations,
-                !IsEffectivelyEnabled ? VBColor.FromSystemColor(VbSystemColor.Graytext).ToBrush()
-                    : selected ? Brushes.White : BrushOf(color),
-                selected && IsEffectivelyEnabled ? Brushes.Black : format.Highlight is { } behind ? BrushOf(behind) : null);
-            var end = offset + run.Text.Length;
-            var selectedFrom = Math.Clamp(Start, offset, end);
-            var selectedTo = Math.Clamp(Start + Length, selectedFrom, end);
-            if (!IsFocused) selectedTo = selectedFrom;
-            if (selectedFrom > offset) spans.Add(new(offset, selectedFrom - offset, Properties(false)));
-            if (selectedTo > selectedFrom) spans.Add(new(selectedFrom, selectedTo - selectedFrom, Properties(true)));
-            if (end > selectedTo) spans.Add(new(selectedTo, end - selectedTo, Properties(false)));
-            offset = end;
-        }
-        return new TextLayout(Document.Text, new Typeface("MS Sans Serif"), 11, Brushes.Black,
-            textWrapping: MultiLine ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            maxWidth: Math.Max(1, Bounds.Width - 4), textStyleOverrides: spans, textRunCache: null);
+        keptLines.Clear();
+        base.OnDetachedFromVisualTree(e);
     }
 
     public override void Render(DrawingContext context)
@@ -148,8 +121,8 @@ public sealed partial class VBRichTextBox
         base.Render(context);
         context.FillRectangle((IsEffectivelyEnabled ? SavedBackColor
             : VBColor.FromSystemColor(VbSystemColor.Btnface)).ToBrush(), new Rect(Bounds.Size));
-        using var layout = CreateLayout();
-        layout.Draw(context, new Point(2, 2) - scrollOffset);
+        var layout = Layout;
+        layout.Draw(context, new Point(2, 2) - scrollOffset, Bounds.Height);
         if (IsEffectivelyEnabled && IsFocused && Length == 0)
         {
             var caret = CaretBounds(layout, Start);

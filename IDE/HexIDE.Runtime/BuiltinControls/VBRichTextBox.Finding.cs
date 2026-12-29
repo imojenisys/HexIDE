@@ -58,9 +58,6 @@ public sealed partial class VBRichTextBox
     {
         var at = (int)Math.Min(position, Document.Text.Length);
         if (Bounds.Width <= 4) return Document.Text.AsSpan(0, at).Count('\n');
-        using var layout = CreateLayout();
-        var line = 0;
-        while (line + 1 < layout.TextLines.Count && layout.TextLines[line + 1].FirstTextSourceIndex <= at) line++;
-        return line;
+        return LineOf(Layout.TextLines, at);
     }
 }

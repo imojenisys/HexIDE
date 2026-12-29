@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 using HexIDE.Runtime.Components;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -123,20 +122,12 @@ public sealed partial class VBRichTextBox
     /// </summary>
     private (int Caret, int? Past) HitPosition(Point point)
     {
-        using var layout = CreateLayout();
+        var layout = Layout;
         var at = point - new Point(2, 2) + scrollOffset;
         // Above the text it's the very beginning, wherever along the line.
         if (at.Y < 0) return (0, null);
         var lines = layout.TextLines;
-        var top = 0.0;
-        TextLine? line = null;
-        foreach (var next in lines)
-        {
-            line = next;
-            top += next.Height;
-            if (at.Y < top) break;
-        }
-        if (line is null) return (0, null);
+        var line = lines[layout.LineAt(at.Y)];
         var length = Document.Text.Length;
         var end = Math.Min(line.FirstTextSourceIndex + line.Length - line.NewLineLength, length);
         var hit = line.GetCharacterHitFromDistance(at.X);

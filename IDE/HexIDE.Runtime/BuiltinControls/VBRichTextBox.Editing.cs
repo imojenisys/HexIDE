@@ -217,8 +217,7 @@ public sealed partial class VBRichTextBox
     private void KeepCaretVisible()
     {
         if (Bounds.Width <= 4 || Bounds.Height <= 4) return;
-        using var layout = CreateLayout();
-        var caret = CaretBounds(layout, Math.Min(selectionAnchor.HasValue ? selectionEnd : Start, Document.Text.Length));
+        var caret = CaretBounds(Layout, Math.Min(selectionAnchor.HasValue ? selectionEnd : Start, Document.Text.Length));
         var x = scrollOffset.X;
         var y = scrollOffset.Y;
         if (caret.X < x) x = caret.X;
