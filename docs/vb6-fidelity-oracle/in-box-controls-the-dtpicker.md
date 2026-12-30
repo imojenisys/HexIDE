@@ -195,6 +195,101 @@ These are screenshots at 96 dpi, without visual styles, since a VB6 program carr
 - **Format 2, Time,** reads `11:20:30`, in 24-hour time. It **draws spin buttons although UpDown had just been set to
   False**.
 
+### The text, the fields, the keys, digits and the mouse, in every format (2026-12-30, #1094, `/make`, native and p-code, SP6)
+
+**The question.** What does each code in a `CustomFormat` show? Which part of the text is a field, where does a click land, and what do the keys and typed digits do to the date?
+
+**The probes,** VB6 SP6 (6.00.9782), MSCOMCT2.OCX, a Windows 10 guest in the en-GB user locale at 96 dpi, native and p-code:
+- **1,240 rows** with a picker on a form that was shown. Keys and clicks were posted to its window (`WM_KEYDOWN`, `WM_LBUTTONDOWN`), and the text was asked of the window (`WM_GETTEXT`). It started at 3 February 2001 10:20:30.
+- Rows with digits ran one program at a time. In a first run four programs shared the desktop and took the focus from each other, and a picker commits its digits when it loses the focus: 22 rows differed between the builds then. Those aren't used.
+- **33 photographs** of a picker of 267 × 25 pixels, and one of its calendar.
+
+**`CustomFormat`,** for 3 February 2001 04:05:06 and 31 December 2026 15:04:05:
+
+| | |
+|---|---|
+| `d`, `dd`, `ddd`, `dddd`, `ddddd` | 3, 03, Sat, Saturday, Saturday |
+| `M`, `MM`, `MMM`, `MMMM` | 2, 02, Feb, February |
+| `y`, `yy`, `yyy`, `yyyy` | 1, 01, 2001, 2001, and 26, 26, 2026, 2026 |
+| `h`, `hh` | 4, 04, and 3, 03 |
+| `H`, `HH` | 4, 04, and 15, 15 |
+| `m`, `mm`, `s`, `ss` | 5, 05, 6, 06 |
+| `t`, `tt`, `ttt` | A, AM, a, and P, PM, p |
+| `gg` | A.D. |
+| `'at' HH:mm`, `'it''s' d`, `HH'h'mm` | at 04:05, it's 3, 04h05 |
+| `D`, `Y`, `S`, `Q`, `q`, `n`, `c`, `/`, `-`, `.`, `:`, `[`, `"`, `%`, `\`, a space | as they stand |
+| empty | the short date |
+
+- **Capitals count:** `DD/MM/YYYY` shows `DD/02/YYYY`. `mm/dd/yyyy` shows `05/03/2001`, the minutes first. `hh:nn` shows `04:nn`.
+- `X`, `XX`, `'` and `' '` gave no text. `X` is a callback field.
+- Format 0 is `03 February 2001` in this locale, Format 1 `03/02/2001`, Format 2 `04:05:06`. `CustomFormat` alone doesn't show while `Format` is 1.
+- Null keeps showing the last date.
+
+**The fields.** Every code is one, weekdays too, which change the day. Literals aren't. **The first one selected is the day,** also in `MM/dd/yyyy` and `yyyy-MM-dd`, or the hour in Format 2. A `CustomFormat` with no day, `MMMM yyyy`, `HH:mm`, `yyyy`, begins with none, and Up, Down, Home and End do nothing until Right selects the first, Left the last, or a click one. The same in a picker saved with its `CustomFormat`. A new `Format` begins again at the day.
+
+| Key | |
+|---|---|
+| Right, Left | the next one, the one before, from the last to the first |
+| Up, Down, `+` and `-` of the number pad | one more, one less, **within the field**: 31 January to 1 January, December to January 2001, 23:59:59 to 00:59:59, 59 minutes to 0 in the same hour. In `tt` the other half of the day |
+| Home, End | 1 and 28 in February, January and December, 0 and 23 hours, 0 and 59, **1753** and 9999. In `tt` 0 and 23 hours |
+| Space on the check box | ticks and unticks. Elsewhere nothing |
+| `P`, `A` in `tt` | the afternoon, the morning |
+| PageUp, PageDown, Delete, Backspace, Enter, Escape, a letter in a month's name, `+` and `-` of the main keys | nothing |
+
+- **A day the new month doesn't have becomes its last:** 31 January, then the month up, is 28 February. 29 February 2000, then the year up, is 28 February 2001.
+- **Beyond `MinDate` and `MaxDate` it becomes `MinDate` or `MaxDate`,** with their time: 3 February 10:20:30 with a `MaxDate` of 5 February, Up three times, is 5 February 00:00:00. From 20 January to 20 March, Down in the month gave 20 January, and a second Down, which goes round to December, gave 20 March.
+- **The check box is the first field.** Set to True from code while the picker has the focus, it's the selected one. Unticked, no key but Space does anything, whichever field was selected.
+- The field stays selected while another control has the focus, and is there again afterwards.
+
+**Digits**
+- They're shown at once and aren't `Value` yet. The window's text has the old value too.
+- **They become `Value` with Right, Left, Up, Down, Enter, Home, End, when the focus leaves, and by themselves after two seconds.** By 50 ms: not after 2,000, but after 2,050.
+- `/`, `.`, `-`, `,` and the number pad's `/` and `.` do it too **and go to the next field,** whatever the format's own separator is: `1`, `.`, `1` in `10:20:30` is 01:01. A space, a `;` and a letter in between are ignored: `1`, space, `1` is 11.
+- Up and Down take them and then step: `5`, Up is 6 February. Escape drops them.
+- Two places for days, months, hours, minutes and seconds, four for a year. **A digit too many is ignored:** `1`, `2`, `3` is 12.
+- **What can't be is dropped without a word:** day 29, 30 and 31 in February, month 13 and 25, hour 25, day 0, a day before `MinDate`. A 0 is an hour, a minute and a second. In `h` and `hh` 0 to 23 are taken too: 0 is 12 AM, 15 is 3 PM. **A smaller number stays in the afternoon when the hour is 13 or later:** `5` at 10:20 PM and at 11:20 PM is 5:20 PM, at 12:20 PM it's 5:20 AM.
+- A month typed on 31 January takes its last day: `4` is 30 April.
+- **A year of one or two digits:** 0 is 2000, 5 is 2005, 26 is 2026, 45 is 2045, 99 is 1999. 49 is 2049 and 50 is 1950. Three digits, 1500 and 1600 were dropped, also with a `MinDate` in the year 100. 1601 is taken. `0005` is 2005, `9999` is taken. The same in a `yy` field.
+
+**Clicks,** every 2 pixels along the text, each followed by Up:
+
+| Text | the fields begin at |
+|---|---|
+| `03/02/2001` | 1, 19, 37 |
+| `03 February 2001` | 1, 17, 71 |
+| `10:20:30` | 1, 17, 33 |
+| `10:20 AM` | 3, 17, 33 |
+| `Saturday 03/02/01 10:20` | 1, 79, 97, 111, 127 |
+| `at 10 h` | 15 |
+
+- **A field ends where the next begins:** the separator belongs to the one in front, the empty space to the last. In front of the first, on the `at`, nothing is selected.
+- With the check box, 1 to 17 is the box and the text begins at 19. A click on the box ticks and unticks. On the text of an unticked picker it does nothing.
+
+**The calendar**
+
+45 cases: the keys posted to the calendar's window, the clicks made with the real mouse, each with the events and `Value` at that moment. A posted click only closed it. It's 176 × 153, right under the picker and 4 to the right, with a title row, the weekdays, six weeks and `Today: 30/12/2026` in bold.
+
+| In the calendar | in order |
+|---|---|
+| a click on the 15th; on 30 January or 1 March, the grey ones; on "Today" | Change with that date and the old time, CloseUp |
+| on the day it has | CloseUp |
+| on an arrow | Change with the same day of the next month or the one before. It stays open |
+| on the month's name, the year, a weekday's name | nothing |
+| Right, Left, Down, Up, PageDown, Home, End | Change with the new date. It stays open |
+| Enter; a click on the form, another control, the picker or its button | CloseUp, with the date moved to |
+| **Escape, after Right or an arrow** | **CloseUp, with the date from before it dropped down. No Change for the way back** |
+| F4, Tab, Space | nothing |
+
+**What the photographs show,** in pixels:
+- The edge is sunken, 2 wide. **The text stands at the top, 4 from the edge, in a picker of 21 as in one of 50 high,** and from 5 on, or 23 with the box.
+- **Each field is as wide as its widest text, with the text in its middle:** in `03 February 2001` the month has gaps on both sides, and in `dddd, d MMMM yyyy` the 3 stands in the room of two digits.
+- The selected field is Highlight and HighlightText, only with the focus. A `5` typed into the day shows as `05`, a 15 into the month as `15`, still selected.
+- The button is 17 wide and as high as the inside, in a picker of 13 and of 50. In one 20 wide it's all that's seen.
+- The box is 13 × 13, 4 from the edges, with a dotted frame when it's selected. Unticked, the date is grey.
+- Disabled, the text and the arrow are grey, and the ground is the button's colour.
+- `UpDown` and Format 2 have two half buttons.
+- The calendar's colours don't change the field. Arial 24 in a picker 25 high is cut off at the foot: the size stays.
+
 ### The saved files
 
 **The passes,** each in VB6's IDE on the guest's console:

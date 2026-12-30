@@ -259,3 +259,43 @@ variable.
 - **`Set` shares the object:** changing `TxB.Font.Size` or `f.Size` afterwards changed the ListView's.
 - **`Set LvA.Font = Nothing` is accepted,** and gives MS Sans Serif 8.25. A Label refuses it with 380.
 - **It has no `FontSize`, `FontName` or `FontBold`.** Reading or writing one through an `Object` is 438.
+
+## The library controls' Font beside a TextBox's, and what its size moves (2026-12-30, #9031, `/make`, native and p-code, SP6)
+
+**The question.** A TextBox's `Font` is measured member by member above. Does a StatusBar's or a TreeView's do the same? And what becomes of the control when the font grows?
+
+**The probe:** 1,352 rows, VB6 SP6 (6.00.9782), native and p-code. A form had a StatusBar, SSTab, RichTextBox, TreeView, ListView, TabStrip, MonthView, MSFlexGrid and a TextBox, another one a DTPicker, a MaskEdBox and a TextBox. Each row gave one member one value and read `Err.Number` and all eight members.
+
+**The values: all ten do what the TextBox does,** for each of 57 values given to `Size`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Weight`, `Charset` and `Name`. Those the tables above don't have yet, in MS Sans Serif 8.25:
+
+| | |
+|---|---|
+| `Size` 2160, 3000 | the name becomes Arial, with that size |
+| `Weight` 500, 100, 0, 550 | 400. 551, 700 and 1000 give 700 and Bold True |
+| `Charset` 2; 255; 0 and 1; 300 and -1 | Wingdings; Arial; as it was, 0; 380 |
+| `Name` of 40 letters | 380 |
+| `Name = 5`, `""`, Empty | Arial |
+
+- **Sharing** is the same too: `Set x.Font = Me.Font`, a TextBox's and a New StdFont's, `x.Font Is Me.Font`, a change on either side afterwards, a font kept in a variable, late-bound and by `CallByName`.
+- `Set x.Font = Nothing` is 380 for the TextBox and raises nothing for the ten.
+- `x.Font = "Arial"` and `= 5` without `Set` set the name. For the TreeView, MonthView and DTPicker they don't compile, "Type mismatch".
+- **`x.FontSize`, `x.FontBold` and `x.FontName` are 438,** but for the MSFlexGrid and the MaskEdBox, which have them.
+
+**What the size moves,** set before the form was shown and after, h being the font's height, 13 pixels for MS Sans Serif 8.25, 18 for Arial 12, 24 for MS Sans Serif 14.25, 37 for 24:
+
+| | 8.25 | Arial 12 | 14.25 | 24 | |
+|---|---|---|---|---|---|
+| StatusBar | | | | | nothing. A panel with `AutoSize` 2 grew with its text at `Set .Font`, and after `.Font.Size =` only when it got a new text |
+| SSTab, DTPicker, MaskEdBox, TextBox | | | | | nothing, `TabHeight` neither |
+| TreeView 129 high inside, `GetVisibleCount` | 8 | 6 | 4 | 3 | a row of h + 2, rounded up to even: 16, 20, 26, 40 |
+| ListView's row in a report | 14 | 19 | 25 | 38 | h + 1 |
+| its headings | 17 | 22 | 28 | 41 | h + 4, but only if the font came before the first column. Otherwise they stayed 17 high |
+| TabStrip's tab | 18 | 23 | 29 | 42 | h + 5, and `ClientTop` with it |
+| MSFlexGrid's row | 16 | 21 | 27 | 40 | h + 3, and a column 4 times that. A row or column that was given a size keeps it |
+| MonthView | 180 × 158 | 250 × 218 | 299 × 268 | 481 × 398 | the control itself. Bold at 8.25 is 208 × 158 |
+
+- Back at 8.25 everything was as before.
+- **In a RichTextBox the font goes to the whole text,** and all of its look with it: with one word in Arial 20 italic, `Font.Bold = True` made everything MS Sans Serif 8.25 bold. A text written afterwards has the new font.
+- Rows of 8.25 with `Bold` moved nothing but the MonthView and the width of a ListView's label.
+
+**HexIDE** on main at `b85f8368a` has 203 of the first form's 1,046 rows: `Font` is there for the MSFlexGrid, and for the ListView with "Times New Roman" and 18 (#9031).

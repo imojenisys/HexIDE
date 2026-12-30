@@ -283,3 +283,29 @@ that held `Nothing`, and got 13. When is it which?
 - `Sgn` is 91, where `Abs`, `Int`, `Fix` and `Round` are 13. The probe can't say why.
 
 **What this narrows:** *"`Nothing` is 91, in ... every operator but `Is`"*, in the section above, holds for an `As Object` variable.
+
+## The library controls' default members, read and written (2026-12-30, #790, `/make`, native and p-code, SP6)
+
+**The question.** `ProgressBar1 = 20` and `x = Slider1`: which member of each library control stands for it, and which control has none?
+
+**The probe:** 524 rows, VB6 SP6, native and p-code alike, 209 of them with VB6's own controls. Each control was given a value in 11 ways: `F.c = v` from a module, through `As Object`, in a `With`, in the form with and without `Me`, through a variable `As Object`, `As Control` and of its class, an array's element, a `For Each`, and `F!c = v`. It was read in five.
+
+| Control | Default member | Read as | Null | `"7"`, Empty |
+|---|---|---|---|---|
+| ProgressBar | `Value` | Single | 94 | 7, 0 |
+| Slider, UpDown | `Value` | Long | 94 | 7, 0 |
+| FlatScrollBar | `Value` | Integer | 94 | 7, 0 |
+| MSFlexGrid | `Text`, the current cell's | String | 94 | 7, empty |
+| MonthView | `Value` | Date | 94 | 6 January 1900, 0:00:00 |
+| DTPicker | `Value` | Date | 35787 | 380, 35787 |
+| MaskEdBox | `Text` | String | 94 | 7, empty |
+| RichTextBox | **`TextRTF`** | String | 94 | 7, empty |
+| **SSTab** | nothing that shows | the Integer 0 | 94 | taken, no effect |
+| **StatusBar, Toolbar, TabStrip, ListView, TreeView** | **none: 438** | 438 | 438 | 438 |
+
+- **All 11 ways did the same** for each control.
+- **An SSTab reads 0 whatever its `Tab`, `Tabs`, `Rows` or `TabHeight` is,** and `SSTab1 = 1`, 2, 9 and -1 raise nothing and change none of them. A text that's no number is 13.
+- `F.Controls("c") = v` doesn't compile, "Function or interface marked as restricted". `F.Controls("Ar")(1) = v`, an array's element, does.
+- `Len(F.c)` doesn't compile where the member is a number.
+
+**HexIDE** on main at `b85f8368a` has 195 of the 209 with VB6's own controls, the others but one being those that don't compile, and 91 of the 273 with library controls but the last two (#790).
