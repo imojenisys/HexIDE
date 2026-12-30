@@ -15,8 +15,17 @@ public sealed partial class VBListView
     private bool secondPress;
     private ListViewItem? anchor;
 
-    private double RowHeight => (Images("SmallIcons") is not null ? 17 : 18) + (Number("View") == 3 ? FontHeightGrowth : 0);
-    private double HeaderHeight => (Images("SmallIcons") is not null || Images("ColumnHeaderIcons") is not null ? 17 : 18) + FontHeightGrowth;
+    private double RowHeight
+    {
+        get
+        {
+            var growth = Number("View") == 3 ? FontHeightGrowth : 0;
+            return SmallIconSize is { } size ? Math.Max(14 + growth, size.Height + 1) : 18 + growth;
+        }
+    }
+
+    private double HeaderHeight => (ImageSize("ColumnHeaderIcons") is { } size
+        ? size.Height + 4 : SmallIconSize is not null ? 17 : 18) + FontHeightGrowth;
 
     private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells()
     {
@@ -26,10 +35,11 @@ public sealed partial class VBListView
         var report = Number("View") == 3;
         var top = content.Y + (report && !Flag("HideColumnHeaders") && Columns.Entries.Count > 0 ? HeaderHeight : 0);
         var icon = Number("View") == 0;
-        var bound = Images(icon ? "Icons" : "SmallIcons") is not null;
-        var width = icon ? (bound ? 59 : 76) : Math.Max(40, Items.Entries.Select(i => TextWidth(i.Caption) + (Checkboxes ? 24 : 8) + (bound ? 16 : 0)).DefaultIfEmpty(40).Max());
-        var height = icon ? (bound ? 59 : 64) : RowHeight;
-        var across = Math.Max(1, (int)(content.Width / (bound && Number("View") == 1 ? 59 : width)));
+        var size = icon ? IconSize : SmallIconSize;
+        var width = icon ? (size?.Width + 43 ?? 76)
+            : Math.Max(40, Items.Entries.Select(i => TextWidth(i.Caption) + (Checkboxes ? 24 : 8) + (size?.Width ?? 0)).DefaultIfEmpty(40).Max());
+        var height = icon ? (size?.Height + 43 ?? 64) : RowHeight;
+        var across = Math.Max(1, (int)(content.Width / (size is not null && Number("View") == 1 ? 59 : width)));
         var down = Math.Max(1, (int)((content.Bottom - top) / height));
         for (var index = 0; index < Items.Entries.Count; index++)
         {
@@ -38,9 +48,9 @@ public sealed partial class VBListView
                 var x = content.X;
                 foreach (var column in Columns.DisplayOrder)
                 {
-                    var cell = new Rect(x, top + index * RowHeight, column.Width / 15d, RowHeight);
+                    var cell = new Rect(x, top + index * height, column.Width / 15d, height);
                     if (ReferenceEquals(column, Columns.Entries[0]))
-                        yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, RowHeight));
+                        yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, height));
                     x += cell.Width;
                 }
             }
@@ -58,10 +68,12 @@ public sealed partial class VBListView
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {
         var icon = Number("View") == 0;
-        var labelTop = Images("Icons") is not null ? 22 : 32;
-        var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop) : cell.Deflate(new Thickness(2, 1));
-        if (!icon && Images("SmallIcons") is not null)
-            label = new Rect(label.X + 16, label.Y, Math.Max(0, label.Width - 16), label.Height);
+        var labelTop = IconSize?.Height + 6 ?? 32;
+        var size = SmallIconSize;
+        var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop)
+            : cell.Deflate(new Thickness(size is not null && Number("View") != 3 ? 0 : 2, 1));
+        if (!icon && size is { } small)
+            label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
         if (icon && !Flag("LabelWrap"))
         {
             var width = Math.Max(label.Width, TextWidth(item.Caption) + 4);
@@ -73,7 +85,8 @@ public sealed partial class VBListView
     private Rect CheckboxBounds(ListViewItem item, Rect cell)
     {
         var label = Number("View") == 0 ? ItemLabel(item, cell) : cell.Deflate(new Thickness(2, 1));
-        return new Rect(label.X, label.Y + 1, 12, 12);
+        var centered = SmallIconSize is not null && Number("View") is 2 or 3;
+        return new Rect(label.X, centered ? cell.Center.Y - 6 : label.Y + 1, 12, 12);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

@@ -182,9 +182,12 @@ public sealed partial class VBListView
                 editorBounds = new Rect(editorBounds.X + 16, editorBounds.Y, Math.Max(0, editorBounds.Width - 16), editorBounds.Height);
         }
         if (labelEditor is { } editor)
-            editor.Arrange(new Rect(editorBounds.Position,
-                new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width),
-                    Math.Max(editor.DesiredSize.Height, editorBounds.Height))));
+        {
+            var centered = SmallIconSize is not null && Number("View") is 2 or 3;
+            var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
+            var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
+            editor.Arrange(new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height)));
+        }
         return finalSize;
     }
 }

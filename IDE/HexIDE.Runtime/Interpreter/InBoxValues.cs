@@ -143,7 +143,7 @@ internal static class InBoxValues
     }
 
     // The whole number a value stands for, rounded to even, or null where it has none that fits a Long.
-    private static long? AsLong(Vb6Value value)
+    internal static long? AsLong(Vb6Value value)
     {
         double number;
         if (value.Value is bool yes)

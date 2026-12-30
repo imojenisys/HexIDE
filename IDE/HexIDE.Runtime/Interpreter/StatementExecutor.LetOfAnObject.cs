@@ -62,7 +62,12 @@ public partial class StatementExecutor
         var late = ReceiverIsLateBound(call, context, out var seen);
         if (seen.Value is VbUdt)
             return (HandsOverToMember(seen, members[^1], name, value), null);
-        if (!late && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+        var listViewSelector = !MemberHasArgs(members[^1]) && name.ToLowerInvariant() is "icon" or "smallicon" or "reporticon"
+            && (seen.Value is ListViewItem or ListViewColumn or ListViewSubItem
+                || call.iCS_S_VariableOrProcedureCall() is { } listLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, listLead.GetText(), out var list)
+                && list.Value is VBListView);
+        if (!late && !listViewSelector && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
             || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
@@ -189,6 +194,11 @@ public partial class StatementExecutor
         var late = BasicInterpreter.CallsLateBound(holder);
         if (holder.Value is VbUdt record)
             return HandsOverToField(record, member, name, given);
+        // ListView image selectors take the Variant itself, including an object they will reject (#9271).
+        if (!indexed && (holder.Value, name.ToLowerInvariant()) is
+            (ListViewItem { Removed: false }, "icon" or "smallicon")
+            or (ListViewColumn { RemovedAt: null }, "icon") or (ListViewSubItem { HasLiveImageSelector: true }, "reporticon"))
+            return true;
         // `v.P` with a number in v is 424, before the value is read.
         if (late && BasicInterpreter.IsNoObject(holder))
             return true;
