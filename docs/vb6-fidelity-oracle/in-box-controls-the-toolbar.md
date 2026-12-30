@@ -2156,3 +2156,42 @@ were real. Native and p-code logged the same lines.
 | 16 × 16 | 570, 630 | 330, 390 |
 | 32 × 32 | 810, 870 | 570, 630 |
 | 48 × 48 | 1050, 1110 | 810, 870 |
+
+### A bar without an Align as the program changes it, and pictures of every size (2026-12-30, #9300, SP6, the console)
+
+**The probe:** 401 rows, native and p-code alike but for one cell. Fifteen bars without an `Align` line, saved at 300, 450 and 3000 wide: empty, with two captioned buttons, two bare, six, ten, flat, `TextAlignment` 1, with an edge; and one at the top beside them. Each row changed one thing and read the bar and every button.
+
+**The place and the size**
+
+- `Left`, `Top`, `Width` and `Move` do what they say. The form's width doesn't matter to it.
+- **The height is the rows of buttons and the edge of the section above.** `Height = 2000`, `Height = 300` and the saved height change nothing: 630 with one captioned row, 1200 with two, 3480 with six. When the bar corrects its height, its width is rounded to a pixel (1000 reads 1005).
+- **A bar without buttons keeps its saved height until something touches it.** Then it's 390.
+- `Clear` keeps one row's height: 630 stays 630.
+- `Wrappable`: a row ends where the next button would go past the bar's width. `False` gives one row that runs on past the edge.
+- `ButtonWidth =` and `ButtonHeight =` raise nothing and change nothing once there are buttons. In an empty bar they stay.
+- After a change of `BorderStyle`, `Appearance` or `Style`, `Height` can read the old value until the bar changes again.
+- `Align = 1`, 2, 3 by code: at the edge at once, over the form's whole width or height. In a bar at the side the buttons stand below each other.
+
+**The buttons' size follows the ImageList from the moment it's bound,** also if no button has an `Image`. W × H is a picture's size in pixels, 16 × 16 without a list:
+
+| | Width | Height |
+|---|---|---|
+| `TextAlignment` 0, no captions | W + 7 | H + 6 |
+| with any caption | the wider of W + 7 and the widest text + 7 | H + 22 |
+| `TextAlignment` 1, no captions | 2 W + 11 | H + 6 |
+| with any caption | the wider of 2 W + 11 and the widest text + W + 11 | the higher of H + 6 and 21 |
+
+Read, in twips:
+
+| | 8 | 16 | 24 | 32 | 48 | 32 × 16 | 16 × 32 |
+|---|---|---|---|---|---|---|---|
+| "One", "Two", below | 435 × 450 | 435 × 570 | 465 × 690 | 585 × 810 | 825 × 1050 | 585 × 570 | 435 × 810 |
+| bare | 225 × 210 | 345 × 330 | 465 × 450 | 585 × 570 | 825 × 810 | 585 × 330 | 345 × 570 |
+| "I" and a bare one, below | 225 × 450 | 345 × 570 | 465 × 690 | 585 × 810 | 825 × 1050 | | |
+| "One", "Two", beside | 615 × 315 | 735 × 330 | 885 × 450 | 1125 × 570 | 1605 × 810 | | |
+| bare, beside | 405 × 210 | 645 × 330 | 885 × 450 | 1125 × 570 | 1605 × 810 | | |
+
+(discriminating: 32 × 16 and 16 × 32; rules out a square's side for both)
+
+- `Set ImageList = Nothing` gives the sizes without a list again. `Clear` and `Add` keep the list's.
+- **The one cell that differs** between native and p-code is `Left` and `Top` of a hidden button: 159720 and −9981726, or 155160 and 0. They look like memory nobody set.

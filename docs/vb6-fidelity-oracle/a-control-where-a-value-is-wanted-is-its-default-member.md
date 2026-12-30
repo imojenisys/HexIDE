@@ -309,3 +309,23 @@ that held `Nothing`, and got 13. When is it which?
 - `Len(F.c)` doesn't compile where the member is a number.
 
 **HexIDE** on main at `b85f8368a` has 195 of the 209 with VB6's own controls, the others but one being those that don't compile, and 91 of the 273 with library controls but the last two (#790).
+
+## A Variant that holds a control takes another value (2026-12-30, #790, `/make`, native and p-code, SP6)
+
+**The question.** After `Set v = SSTab1`, does `v = 5` go to the control's default member, as it does with `x As Object`, or into the Variant?
+
+**The probe:** 275 rows, 25 controls, VB6's own and the add-on libraries'. Each time a Variant got the control with `Set` and then the statement. Native and p-code alike.
+
+**Into the Variant, always, and the control isn't touched:**
+
+| Statement | `v` afterwards |
+|---|---|
+| `v = 5`; `Let v = 5`; `v = "x"`; `v = Empty`; `v = Null`; `v = Array(1, 2)` | that value |
+| the same in an element of a Variant array | that value |
+| `v = Other`, another control, without `Set` | **the other control's default value.** 438 and Empty, if it has no default member |
+| `v = v` | **its own control's default value,** the object is gone. 438 and unchanged, if it has none |
+| `v = v + 1` | the default value + 1; 13 and unchanged for a text |
+| `Set v = Other` | the other control |
+
+- Without a default member are the StatusBar, the Toolbar, the TabStrip, the ListView and the TreeView.
+- A RichTextBox gives `TextRTF`, not `Text`.
