@@ -43,7 +43,8 @@ internal sealed class FormToolbarArrayLayout
         }
         window.PropertyChanged += (_, e) =>
         {
-            if (e.Property == Layoutable.WidthProperty || e.Property == TopLevel.ClientSizeProperty)
+            if ((e.Property == Layoutable.WidthProperty || e.Property == TopLevel.ClientSizeProperty)
+                && FormToolbarLayout.Of(bars[0].Bar) is not { IsActive: true })
                 foreach (var bar in loaded)
                     bar.SetFormWidth(ControlPositions.ClientPixels(window, false, menu), window.IsVisible);
             if (e.Property == Layoutable.HeightProperty || e.Property == TopLevel.ClientSizeProperty)
@@ -106,7 +107,7 @@ internal sealed class FormToolbarArrayLayout
     internal static FormToolbarArrayLayout? Of(Control control) => RuntimePaint.Form(control)?.Context.ToolbarArrayLayout;
 
     internal static bool TrySetVisible(Control control, bool visible) =>
-        control is VBToolbar bar && Of(bar)?.SetVisible(bar, visible) == true;
+        control is VBToolbar { HasAssignedAlign: false } bar && Of(bar)?.SetVisible(bar, visible) == true;
 
     /// <summary>Whether <paramref name="template"/> is a shape whose Load is measured: a top or bottom bar as its .frm saved it,
     /// on an edge where the program has moved no bar.</summary>
@@ -131,6 +132,7 @@ internal sealed class FormToolbarArrayLayout
         loaded.Add(bar);
         neverShown.Add(bar);
         bar.PropertyChanged += HeightChanged;
+        FormToolbarLayout.Of(bar)?.AddArrayElement(bar);
     }
 
     internal void Remove(VBToolbar bar)
@@ -141,6 +143,7 @@ internal sealed class FormToolbarArrayLayout
         neverShown.Remove(bar);
         bars.Remove((bar, (VBAlign)bar.LoadedAlign));
         placed.Remove(bar);
+        FormToolbarLayout.Of(bar)?.RemoveArrayElement(bar);
         if (VBVisibility.GetOwn(bar))
             PlaceEdgeOf(bar);
     }
@@ -189,6 +192,8 @@ internal sealed class FormToolbarArrayLayout
 
     private void Place(bool top = true, bool bottom = true, bool keepOuterTop = false)
     {
+        if (bars.Count > 0 && FormToolbarLayout.Of(bars[0].Bar) is { IsActive: true })
+            return;
         var client = new Size(ControlPositions.ClientPixels(window, false, menu), clientHeight);
         var entries = bars.Select(entry => new AlignedControlLayout.Entry(entry.Bar, entry.Edge,
             VBVisibility.GetOwn(entry.Bar), entry.Bar.LayoutHeight / 15d)).ToArray();

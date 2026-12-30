@@ -52,7 +52,8 @@ internal static class StatusBarMembers
                 var align = StatusBarPanels.Choice(value, 2);
                 bar.Align = (short)align;
                 bar.FormLayout?.AlignAssigned();
-                if (bar.FormLayout is { IsAligned: true } aligned) aligned.PlaceOutsideResize();
+                if (FormToolbarLayout.Of(bar) is { IsActive: true } toolbarLayout) toolbarLayout.Place();
+                else if (bar.FormLayout is { IsAligned: true } aligned) aligned.PlaceOutsideResize();
                 else if (align == 1) Canvas.SetTop(bar, 0);
                 else if (align == 2) PlaceAtBottom(bar);
                 break;

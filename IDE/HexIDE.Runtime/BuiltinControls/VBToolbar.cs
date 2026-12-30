@@ -217,7 +217,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     {
         UpdateButtonSize();
         WrapsButtons = Buttons.Items.Count != 0 && lastHeight > ButtonHeight + HeightPadding;
-        if (WrapsButtons)
+        if (WrapsButtons && assignedAlign != 0)
             loadedUnalignedHeight = null;
         strip.Children.Clear();
         targets.Clear();
@@ -329,7 +329,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         if (HasHadButtons || emptyHeight.HasValue || loadedUnalignedHeight.HasValue)
         {
             strip.Height = LayoutHeight / 15;
-            if (!KeepsLoadedGeometry)
+            if (!KeepsLoadedGeometry && !IsRuntimeSideAligned)
                 Height = strip.Height;
         }
     }
@@ -451,6 +451,10 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     public ToolbarItems Buttons => buttons ??= new(this);
     internal bool HasHadButtons;
     internal int LoadedAlign;
+    private int? assignedAlign;
+    internal int Align => assignedAlign ?? LoadedAlign;
+    internal bool HasAssignedAlign => assignedAlign.HasValue;
+    internal bool IsRuntimeSideAligned => HasAssignedAlign && Align is 3 or 4;
     internal bool KeepsLoadedGeometry;
     internal bool KeepsLoadedSideGeometry => KeepsLoadedGeometry && LoadedAlign is 3 or 4;
     private bool directlyOnOrdinaryForm;
@@ -469,14 +473,14 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal bool WrapsButtons { get; private set; }
     internal float DropdownWidth => 225;
     internal float ButtonTop => style == 1 ? 0 : 30;
-    internal bool ReadsSpecialGeometry => !Flat && TextBelow && (LoadedAlign == 0 || KeepsLoadedGeometry ||
-        LoadedAlign == 1 && ChildHost is null && RuntimePaint.Form(this) is VBFormRuntime { Context.IsMdiForm: false });
-    internal bool ReadsWrappedRows => resizedAfterShow && Wrappable && ButtonHeight == 570 &&
+    internal bool ReadsSpecialGeometry => !Flat && TextBelow && (Align == 0 || KeepsLoadedGeometry ||
+        Align == 1 && ChildHost is null && RuntimePaint.Form(this) is VBFormRuntime { Context.IsMdiForm: false });
+    internal bool ReadsWrappedRows => !IsRuntimeSideAligned && resizedAfterShow && Wrappable && ButtonHeight == 570 &&
         double.IsFinite(Width) && ReadsSpecialGeometry;
     internal float LayoutHeight => loadedUnalignedHeight ?? (Buttons.Items.Count == 0 ? emptyHeight ?? lastHeight
         : Buttons.DrawingRowHeight + HeightPadding);
     private float HeightPadding => (style == 1 ? 0 : 60) +
-        (borderStyle == 1 || appearance == 1 && LoadedAlign is 1 or 2 ? 30 : 0);
+        (borderStyle == 1 || appearance == 1 && (Align is 1 or 2 || IsRuntimeSideAligned) ? 30 : 0);
     private float lastHeight = 660;
     private float? emptyHeight;
     private float? loadedUnalignedHeight;
@@ -545,6 +549,40 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     {
         if (shown && Width != width) resizedAfterShow = true;
         Width = width;
+    }
+
+    // #9319: a bar put on a side from code takes the thickness of one row, not its saved Width
+    // or the height of its new stack of buttons.
+    internal double AlignmentThickness
+    {
+        get
+        {
+            if (Align is not (3 or 4))
+                return LayoutHeight / 15d;
+            if (!IsRuntimeSideAligned)
+                return Width;
+            return (Buttons.Items.Count == 0 ? LayoutHeight : ButtonHeight + HeightPadding) / 15d;
+        }
+    }
+
+    internal void ApplyAlign(int align)
+    {
+        var oldHeight = (float)(Height * 15);
+        assignedAlign = align;
+        KeepsLoadedGeometry = usesMeasuredSideLayout = isPairedTopBar = false;
+        placedUnaligned = align == 0;
+        loadedUnalignedHeight = placedUnaligned ? oldHeight : null;
+        if (placedUnaligned)
+            return;
+
+        if (Buttons.Items.Count == 0)
+        {
+            // #9319: an empty bar takes a bare row, or the last row's size if it has had buttons.
+            var row = HasHadButtons ? ButtonHeight : SavedButtonHeight.HasValue ? SavedButtonPixels * 15
+                : ((ImageList?.ImageHeight ?? 16) + 6) * 15;
+            emptyHeight = (float)row + HeightPadding;
+        }
+        RefreshButtons();
     }
 
     private double SavedButtonPixels => Math.Round(SavedButtonHeight is { } himetric ? himetric * 96d / 2540 : ButtonHeight / 15d);
@@ -724,10 +762,10 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             // pb3: once sized by buttons, the bar's reads match its buttons' HIMETRIC sizes.
             "buttonwidth" => new(HasHadButtons ? ToolbarItems.ReadHimetricTwips(ButtonWidth) : ButtonWidth),
             "buttonheight" => new(ReadButtonHeight()),
-            "height" when KeepsLoadedGeometry => ControlPositions.Read(this, VBProperties.HeightProperty, Height),
-            "height" when placedUnaligned => ControlPositions.ReadTwips(this, VBProperties.HeightProperty, ReadHeight()),
+            "height" when KeepsLoadedGeometry || IsRuntimeSideAligned => ControlPositions.Read(this, VBProperties.HeightProperty, Height),
+            "height" when placedUnaligned || HasAssignedAlign => ControlPositions.ReadTwips(this, VBProperties.HeightProperty, ReadHeight()),
             "height" => new(ReadHeight()),
-            "align" => new(LoadedAlign),
+            "align" => new(Align),
             "helpcontextid" => new((long)AttachedProperties.GetHelpContextID(this)),
             "helpfile" => new(helpFile),
             "mousepointer" => new(mousePointer),
@@ -751,6 +789,11 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     public bool TrySetProperty(string name, Vb6Value value)
     {
+        if (name.Equals("Align", StringComparison.OrdinalIgnoreCase))
+        {
+            AssignAlign(value);
+            return true;
+        }
         var changed = SetProperty(name, value);
         if (changed)
         {
@@ -843,12 +886,32 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             case "buttonwidth": case "buttonheight": case "height":
                 _ = InBoxValues.Double(value);
                 return true;
-            case "align": throw new NotImplementedException("Setting the Toolbar's Align is not implemented (#1088)");
         }
         RefusePending(name);
         if (name.Equals("Font", StringComparison.OrdinalIgnoreCase) || name.Equals("TabStop", StringComparison.OrdinalIgnoreCase))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         return false;
+    }
+
+    private void AssignAlign(Vb6Value value)
+    {
+        VBProps.RefuseIfRemoved(this);
+        var align = (int)Choice(value, 4);
+        if (MdiFormLayout.OfBar(this) is { } mdi)
+        {
+            if (align == 0 || align == Align)
+                return;
+            mdi.AssignToolbarAlign(this, (VBAlign)align);
+        }
+        else if (FormToolbarLayout.Of(this) is { } form)
+        {
+            if (align == Align)
+                return;
+            form.Assign(this, align);
+        }
+        else
+            throw new NotImplementedException("Setting the Toolbar's Align requires a Toolbar directly on an ordinary or MDI form (#9319)");
+        changedByProgram = true;
     }
 
     private static long Long(Vb6Value value) => InBoxValues.Long(value);
@@ -861,7 +924,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     private float ReadHeight()
     {
-        if (HasUnmeasuredEmptyHeight)
+        if (HasUnmeasuredEmptyHeight && !HasAssignedAlign)
             throw UnmeasuredEmptySize("Height");
         return loadedUnalignedHeight is null && Buttons.Items.Count != 0 && (ReadsWrappedRows || placedUnaligned)
             ? Buttons.RowHeight + HeightPadding : LayoutHeight;

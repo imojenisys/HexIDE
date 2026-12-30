@@ -506,7 +506,7 @@ public static class AvaloniaInteroperability
                 var converted = ConvertForAssignment(property, value);
                 if (ControlPositions.IsPosition(property) && converted is double assigned)
                     converted = ControlPositions.ToPixels(control, property, assigned, fromMove);
-                if (control is VBToolbar { LoadedAlign: 0 } unalignedToolbar)
+                if (control is VBToolbar { Align: 0 } unalignedToolbar)
                 {
                     if (property == VBProperties.WidthProperty)
                     {

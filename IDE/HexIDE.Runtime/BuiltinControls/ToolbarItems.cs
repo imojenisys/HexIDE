@@ -183,15 +183,16 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
     {
         float left = 0, top = toolbar.ButtonTop;
         var width = toolbar.Width * 15;
-        if (toolbar.LoadedAlign == 0)
+        if (toolbar.Align == 0)
             width = Math.Round(width, 6);
         foreach (var button in Items)
         {
             if (!button.IsVisible) continue;
-            if (toolbar.Wrappable && left > 0 && left + button.LayoutWidth > width)
+            if (toolbar.Wrappable && left > 0 && (toolbar.IsRuntimeSideAligned || left + button.LayoutWidth > width))
             {
                 left = 0;
-                top += ButtonHeight;
+                // #9319: the normal side-aligned bar's first button has a 30-twip inset. Its second starts at 570.
+                top += top == toolbar.ButtonTop && toolbar.IsRuntimeSideAligned ? ButtonHeight - toolbar.ButtonTop : ButtonHeight;
             }
             if (reading && top > toolbar.ButtonTop && button.CanBreakRow)
                 throw Unmeasured(7399);
@@ -204,7 +205,7 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
 
     private (ToolbarItem? OwnRow, ToolbarItem? FullHeight) MeasuredWrappedBreaks()
     {
-        if (toolbar.LoadedAlign != 1 || toolbar.Width != 120 || ButtonWidth != 570) return default;
+        if (toolbar.Align != 1 || toolbar.Width != 120 || ButtonWidth != 570) return default;
 
         var buttons = Items.Where(button => button.IsVisible).ToArray();
         if (buttons.Length < 4 || !buttons.Take(3).All(button => button.IsPushButton)) return default;
@@ -271,7 +272,7 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
 
     private (float Left, float Top, float Height) Position(ToolbarItem? item)
     {
-        if (toolbar.LoadedAlign == 0) return DrawingPosition(item, reading: true);
+        if (toolbar.Align == 0) return DrawingPosition(item, reading: true);
         if (!toolbar.ReadsWrappedRows) return DrawingPosition(item);
 
         var (ownRow, fullHeight) = MeasuredWrappedBreaks();
