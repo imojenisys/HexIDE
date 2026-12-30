@@ -181,4 +181,49 @@ public class EnumArraysAndByRefTests : BaseVBTestFixture
 
         AssertDebugLog([new Vb6Value(42L)]);
     }
+
+    // The program's own name goes before the control's. Without a Dim it made an array of controls, and `a(1) = 2` was 91.
+    [Theory]
+    [InlineData("Shape", "ReDim a(3) As #")]
+    [InlineData("Shape", "Dim a(3) As #")]
+    [InlineData("Shape", "Dim a() As #: ReDim a(3)")]
+    [InlineData("Line", "ReDim a(3) As #")]
+    [InlineData("Line", "Dim a(3) As #")]
+    [InlineData("Line", "Dim a() As #: ReDim a(3)")]
+    [InlineData("Image", "ReDim a(3) As #")]
+    [InlineData("Image", "Dim a(3) As #")]
+    [InlineData("Image", "Dim a() As #: ReDim a(3)")]
+    [InlineData("Label", "ReDim a(3) As #")]
+    [InlineData("Label", "Dim a(3) As #")]
+    [InlineData("Label", "Dim a() As #: ReDim a(3)")]
+    [InlineData("Data", "ReDim a(3) As #")]
+    [InlineData("Data", "Dim a(3) As #")]
+    [InlineData("Data", "Dim a() As #: ReDim a(3)")]
+    public async Task An_Enum_or_a_Type_may_have_a_controls_name(string name, string declaration)
+    {
+        string Declared(string of) => declaration.Replace("#", of);
+        await Run($"""
+            Enum {name}
+                None
+                Some
+            End Enum
+            Type Frame
+                X As Long
+            End Type
+            Sub Main()
+                {Declared(name)}
+                a(1) = Some + 1
+                Debug.Print a(1)
+                Records
+            End Sub
+            Sub Records()
+                {Declared("Frame")}
+                a(1).X = 7
+                Debug.Print a(1).X
+            End Sub
+            Main
+            """);
+
+        AssertDebugLog([new Vb6Value(2L), new Vb6Value(7L)]);
+    }
 }

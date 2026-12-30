@@ -6773,6 +6773,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // The same class is kept on the scalar slot or on the array, for Dim and ReDim (#9129).
     private string? ControlOrFormClass(string? qualifier, string name)
     {
+        // The program's own `Type Line` or `Enum Shape` goes before the control of that name.
+        if (qualifier is null && (IsDeclaredEnumType(null, name) || interpreter.TryResolveType(name, currentModule, null, out _)))
+            return null;
         if (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
         {
             if (ControlObjectType.IsIntrinsic(name))
