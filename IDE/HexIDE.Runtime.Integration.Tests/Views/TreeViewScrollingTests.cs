@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -98,7 +99,7 @@ public class TreeViewScrollingTests
     }
 
     [AvaloniaFact]
-    public void Navigation_keeps_selection_in_whole_rows_and_pages_to_the_edge_first()
+    public void Navigation_keeps_selection_in_whole_rows()
     {
         var tree = Tree();
         tree.Nodes.SelectedItem = tree.Nodes.Roots[0];
@@ -120,6 +121,65 @@ public class TreeViewScrollingTests
         Key(tree, Avalonia.Input.Key.Up);
         tree.Nodes.SelectedItem.Should().BeSameAs(tree.Nodes.Roots[0]);
         Bar(tree, Orientation.Vertical).Value.Should().Be(0);
+    }
+
+    // #9317, TreeView table and the measured selection-relative rule (VB6 SP6 native and p-code).
+    [AvaloniaTheory]
+    [InlineData(Avalonia.Input.Key.PageDown, 1, 1, 8)]
+    [InlineData(Avalonia.Input.Key.PageDown, 3, 1, 10)]
+    [InlineData(Avalonia.Input.Key.PageDown, 6, 1, 13)]
+    [InlineData(Avalonia.Input.Key.PageDown, 3, 18, 10)]
+    [InlineData(Avalonia.Input.Key.PageUp, 25, 3, 18)]
+    [InlineData(Avalonia.Input.Key.PageDown, 39, 33, 40)]
+    [InlineData(Avalonia.Input.Key.PageUp, 2, 1, 1)]
+    public void Page_keys_move_from_the_selection_even_when_it_is_scrolled_out_of_sight(Key key, int selected, int top, int target)
+    {
+        var tree = Tree(40);
+        tree.Height = 140;
+        var window = new Window { Content = tree, Width = 200, Height = 160 };
+        window.Show();
+        try
+        {
+            tree.Focus();
+            tree.GetVisibleCount().Should().Be(8);
+            tree.Nodes.SelectedItem = tree.Nodes.Roots[selected - 1];
+            Bar(tree, Orientation.Vertical).Value = top - 1;
+
+            Press(window, key);
+
+            tree.Nodes.SelectedItem.Should().BeSameAs(tree.Nodes.Roots[target - 1]);
+        }
+        finally { window.Close(); }
+    }
+
+    // #9317 also requires safe paging when no row fits and when there is at most one node.
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Page_keys_move_at_least_one_node_when_no_whole_row_fits(int nodes)
+    {
+        var tree = Tree(nodes);
+        tree.Height = 12;
+        var window = new Window { Content = tree, Width = 200, Height = 120 };
+        window.Show();
+        try
+        {
+            tree.Focus();
+            tree.GetVisibleCount().Should().Be(0);
+
+            Press(window, Avalonia.Input.Key.PageDown);
+            tree.Nodes.SelectedItem.Should().BeSameAs(tree.Nodes.Roots.LastOrDefault());
+            Press(window, Avalonia.Input.Key.PageUp);
+            tree.Nodes.SelectedItem.Should().BeSameAs(tree.Nodes.Roots.FirstOrDefault());
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Press(Window window, Key key)
+    {
+        window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
     }
 
     [AvaloniaFact]

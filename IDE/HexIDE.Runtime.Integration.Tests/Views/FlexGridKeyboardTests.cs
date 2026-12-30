@@ -4,11 +4,13 @@ using System.Linq;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Runtime;
@@ -126,6 +128,47 @@ public class FlexGridKeyboardTests
         root.Grid.Model.TopRow.Should().Be(1);
         root.Log.Should().Equal("LeaveCell:11,1:11,1", "Scroll", "SelChange:1,1:1,1",
             "EnterCell:1,1:1,1", "RowColChange:1,1:1,1", "KeyUp:1,1:1,1:33,0");
+    }
+
+    // #9317, MSFlexGrid table (VB6 SP6 native and p-code). The horizontal bar takes 17 pixels.
+    [AvaloniaTheory]
+    [InlineData(Key.PageDown, 1980, false, 6)]
+    [InlineData(Key.PageDown, 1995, false, 6)]
+    [InlineData(Key.PageDown, 2000, false, 6)]
+    [InlineData(Key.PageDown, 2005, false, 6)]
+    [InlineData(Key.PageDown, 2010, false, 6)]
+    [InlineData(Key.PageDown, 2015, false, 6)]
+    [InlineData(Key.PageDown, 2020, false, 7)]
+    [InlineData(Key.PageDown, 2025, false, 7)]
+    [InlineData(Key.PageUp, 2000, false, -6)]
+    [InlineData(Key.PageDown, 1980, true, 6)]
+    [InlineData(Key.PageDown, 1995, true, 6)]
+    [InlineData(Key.PageDown, 2000, true, 6)]
+    [InlineData(Key.PageDown, 2005, true, 6)]
+    [InlineData(Key.PageDown, 2010, true, 6)]
+    [InlineData(Key.PageDown, 2015, true, 6)]
+    [InlineData(Key.PageDown, 2020, true, 7)]
+    [InlineData(Key.PageDown, 2025, true, 7)]
+    [InlineData(Key.PageUp, 2000, true, -6)]
+    public void Page_keys_count_rows_with_three_pixels_left(Key key, int height, bool horizontalBar, int step)
+    {
+        using var root = new Root();
+        var grid = root.Grid;
+        grid.UseLayoutRounding = false; // Like the canvas of a loaded form, keep the fractional height in layout.
+        grid.Width = 3300 / 15.0;
+        grid.Height = height / 15.0 + (horizontalBar ? 17 : 0);
+        grid.Model.Cols = 3;
+        grid.Model.SetRowHeight(-1, 240);
+        if (horizontalBar) grid.Model.SetColWidth(2, 1500);
+        var from = key == Key.PageDown ? 1 : 15;
+        grid.Model.Row = from;
+        root.UpdateLayout();
+        var bar = grid.GetVisualChildren().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Horizontal);
+        bar.Visibility.Should().Be(horizontalBar ? ScrollBarVisibility.Visible : ScrollBarVisibility.Hidden);
+
+        root.Key(key);
+
+        grid.Model.Row.Should().Be(from + step);
     }
 
     [AvaloniaTheory]

@@ -238,13 +238,14 @@ expand ancestors and return True only when it scrolls. Expansion alone SHALL NOT
 
 ### Requirement: Page keys and End move through whole rows
 
-PageDown SHALL first select the last whole row, then advance by capacity minus one; PageUp SHALL
-mirror this at the top. End SHALL reveal the last row.
+PageDown and PageUp SHALL move from the selected node by `GetVisibleCount` minus one, with a minimum
+step of one, even when the selected node is outside the viewport. The step SHALL stop at the first or
+last node in the expanded hierarchy. End SHALL reveal the last row. Paging was measured in [#9317](https://github.com/hexide-io/HexIDE/issues/9317).
 
-#### Scenario: Page down from the current viewport
+#### Scenario: Page down from a selected node
 
-- **WHEN** the user presses PageDown
-- **THEN** PageDown first selects the last whole row, then advances by capacity minus one
+- **WHEN** the user presses PageDown with node 3 selected in the measured flat tree with room for eight whole rows
+- **THEN** node 10 is selected
 
 ### Requirement: The wheel scrolls the tree without selecting
 
