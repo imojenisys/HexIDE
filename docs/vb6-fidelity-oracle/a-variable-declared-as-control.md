@@ -135,4 +135,6 @@ HexIDE refuses `New StdFont` before any store (#4781).
 - **`Control` isn't quite "a control and nothing else",** as the first section on this page says: that one never asked about `App`, `Screen` and `Printer`.
 - `TypeName` of `Forms` and of `Controls` is "Object" in an `As Object` and **"Unknown" in an `As IUnknown`.** Of all the others it's the same in both.
 
+**Eight more places take exactly what an array's element takes** (2,304 rows, 2026-12-30, native and p-code): an array inside a Type, fixed and given its size by `ReDim`; a field of a Type inside a Type, and of one in an array of Types; an array after `ReDim Preserve`; a class's own array; an array given as a parameter; and a Type copied from another. After an error 13 the copied one keeps what the copy brought, as every place keeps what it held.
+
 **HexIDE** on main at `b85f8368a` has 2,071 of the 3,168 rows. All that differ store what VB6 refuses, but for these: an array's element and a Type's field `As Control` refuse `App`, `Screen` and `Printer`, and a Type with a field `As MDIForm`, `Font`, `ErrObject` or `IUnknown` ends the program (#8536, #8218).

@@ -850,6 +850,7 @@ added afterwards.
 - [A press on a control's border raises nothing (2026-12-25, #8069, `/make`, native and p-code, SP6)](mouse-events.md#a-press-on-a-controls-border-raises-nothing-2026-12-25-8069-make-native-and-p-code-sp6)
 - [A click with real input: where Click and DblClick fall (2026-10-22, #1364)](a-click-with-real-input-where-click-and-dblclick-fall.md#a-click-with-real-input-where-click-and-dblclick-fall-2026-10-22-1364)
 - [A right and a middle click on a control (2026-11-20, #4965, SP6)](a-click-with-real-input-where-click-and-dblclick-fall.md#a-right-and-a-middle-click-on-a-control-2026-11-20-4965-sp6)
+- [Three buttons, letting go elsewhere and clicking twice, on 20 controls (2026-12-30, `/make`, native and p-code, SP6)](a-click-with-real-input-where-click-and-dblclick-fall.md#three-buttons-letting-go-elsewhere-and-clicking-twice-on-20-controls-2026-12-30-make-native-and-p-code-sp6)
 - [A UserControl's own members, bare and behind `UserControl.` (2026-12-23, #7123, #8207, `/make`, native and p-code, SP6)](a-usercontrols-own-members.md)
 - [`UserControl` as a value, and `Me` beside it (2026-12-25, #7589, `/make`, native and p-code, SP6)](a-usercontrols-own-members.md#usercontrol-as-a-value-and-me-beside-it-2026-12-25-7589-make-native-and-p-code-sp6)
 - [The border of each control, 3-D and flat, read from the screen (2026-12-23, #7123, `/make`, native and p-code, SP6)](the-border-of-each-control-3-d-and-flat.md)

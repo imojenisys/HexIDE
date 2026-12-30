@@ -226,3 +226,96 @@ demo wasn't run in VB6.
 
 **HexIDE** raises Click on release for any button on these controls: `AttachClick` has no button filter. A right click
 on a Label was seen raising Click, live, on 2026-11-20.
+
+## Three buttons, letting go elsewhere and clicking twice, on 20 controls (2026-12-30, `/make`, native and p-code, SP6)
+
+**The question.** The rows above are of VB6's own controls. What does a click raise on the library's: in what order, with which button does it take the focus, and what if the button is let go somewhere else?
+
+**The probe:** VB6 SP6 (6.00.9782) in the Windows 10 guest, on its console. Twenty forms, one for each control, with a TextBox `Text1` that has the focus. A second process moved the mouse with `SetCursorPos` and pressed with `mouse_event`, so nothing the program does holds the mouse up. Each handler wrote its name, and after each action came the control's value and the active control. 22 actions on each control, some 430 in all. Native code and p-code gave the same.
+
+**A left click, with the focus on Text1.** First comes `Text1_Validate`, on every control here, also one that can't take the focus.
+
+| Control | then |
+|---|---|
+| TextBox, PictureBox, TabStrip on the chosen tab, DTPicker | MouseDown, LostFocus, GotFocus, MouseUp, Click |
+| CommandButton; ListBox | MouseDown, LostFocus, GotFocus, **Click, MouseUp** |
+| ListView | MouseDown, **ItemClick**, LostFocus, GotFocus, MouseUp, Click |
+| TreeView | MouseDown, LostFocus, GotFocus, **NodeClick**, MouseUp, Click |
+| SSTab, on another tab | MouseDown, **Click**, LostFocus, GotFocus, MouseUp |
+| TabStrip, on another tab | MouseDown, **BeforeClick**, LostFocus, GotFocus, MouseUp, Click |
+| MSFlexGrid | **LeaveCell, EnterCell, RowColChange,** MouseDown, LostFocus, GotFocus, SelChange, MouseUp, Click |
+| Slider, on the channel | MouseDown, Scroll, LostFocus, GotFocus, MouseUp, Click, Change |
+| MonthView | MouseDown, LostFocus, GotFocus, MouseUp, Click, SelChange, DateClick |
+| RichTextBox | MouseDown, LostFocus, GotFocus, MouseUp, Click, SelChange |
+| MaskEdBox, ImageCombo | LostFocus, GotFocus. They have no MouseDown, MouseUp or Click |
+| Toolbar, on a button | MouseDown, MouseUp, Click, ButtonClick |
+| StatusBar, on a panel | MouseDown, PanelClick, MouseUp, Click |
+| ProgressBar | MouseDown, MouseUp, Click |
+
+**Who takes the focus:**
+
+| Button | Takes it | Doesn't |
+|---|---|---|
+| left | all the others above | Toolbar, StatusBar, ProgressBar, **and an SSTab clicked on its page** |
+| right | TextBox, PictureBox, ListView, TreeView, MaskEdBox, RichTextBox (after its Click) | CommandButton, ListBox, TabStrip, SSTab, Slider, MSFlexGrid, MonthView, DTPicker, ImageCombo |
+| middle | PictureBox, ListView, TreeView, TabStrip, Slider, RichTextBox | TextBox, CommandButton, ListBox, SSTab, MSFlexGrid, MonthView, DTPicker, MaskEdBox, ImageCombo |
+
+- **The right button chooses** a ListView's item (ItemClick) and a TreeView's node (NodeClick), and nothing in a ListBox, a TabStrip, a grid or a MonthView. The middle one chooses nothing anywhere.
+- **Click comes for all three buttons** in a TextBox (the middle one), PictureBox, ListView, TreeView, TabStrip, Slider, MSFlexGrid, MonthView, DTPicker, RichTextBox, Toolbar, StatusBar and ProgressBar. A CommandButton and a ListBox raise it for the left one only. A TextBox opens its menu for the right one, and what comes after the menu wasn't logged.
+
+**The button goes down on the first item and up somewhere else:**
+
+| Control | up on the form | up on another item |
+|---|---|---|
+| Toolbar | MouseUp, **no Click and no ButtonClick** | MouseUp, Click, **no ButtonClick** |
+| TabStrip, MSFlexGrid, Slider, PictureBox, CommandButton, StatusBar, ProgressBar | MouseUp, no Click | MouseUp, Click. In the grid the cells between are selected |
+| ListView | **the form's MouseUp**, no Click | MouseUp, Click. The first item stays chosen |
+| TreeView | **the form's MouseUp**, no NodeClick, and nothing is chosen | **NodeClick of the node it's let go on.** No MouseUp, no Click |
+| SSTab; DTPicker | the form's MouseUp | |
+| MonthView | MouseUp. The date stays | MouseUp, Click, **DateClick of the day it's let go on** |
+| ListBox | Click, MouseUp, and the last item in sight is chosen | Click, MouseUp, the item it's let go on |
+| TextBox, RichTextBox | MouseUp, **Click** | |
+
+**Off the item and back on it** is a click in the Toolbar, ListView, TabStrip, MSFlexGrid, MonthView and ListBox. A TreeView raises NodeClick alone, without MouseUp and Click. (discriminating: with the row before it, a Toolbar goes by where the button is let go, not by whether the mouse left.)
+
+**Two clicks:**
+
+| Where | VB6 |
+|---|---|
+| TextBox, ListBox, PictureBox, ListView, MSFlexGrid, RichTextBox, SSTab, StatusBar, on an item | the events of one click, DblClick, MouseUp. **The second press raises no MouseDown** |
+| CommandButton, Slider, ProgressBar, which have no DblClick | two whole clicks, each with its MouseDown |
+| TabStrip | MouseDown, MouseUp, Click, **MouseUp, Click** |
+| DTPicker | MouseDown, MouseUp, Click, DblClick, and no MouseUp |
+| a Toolbar's button | MouseDown, MouseUp, Click, ButtonClick, **ButtonClick**. No DblClick |
+| beside a Toolbar's buttons | MouseDown, MouseUp, Click, DblClick, MouseUp |
+| a ListBox, below its items; an item, with the right button | MouseDown, MouseUp, MouseUp. **No DblClick** |
+| a TreeView's or ListView's empty part | MouseDown, MouseUp, Click, **DblClick**, MouseUp |
+| a TreeView's node with children | NodeClick, MouseUp, Click, **Expand**, DblClick, MouseUp |
+| the same, without children | no Expand |
+| a MonthView's day | Click, SelChange, DateClick, DblClick, **DateDblClick**, MouseUp, SelChange, DateClick |
+
+- **A third click** at once is a new single one, with its MouseDown.
+- **A MonthView's SelChange comes only where the date changes,** or with the second of two clicks. A click on the day it shows gives DateClick alone.
+
+**Both buttons,** right pressed and let go while the left is down: each has its MouseDown, MouseUp and Click where the control raises them for that button. A ListView raises no MouseDown for the second.
+
+**Not measured:** an UpDown, which heard nothing here, most likely because its form lacked the lines VB6 saves (*UpDown* has its clicks); a TextBox's right click after its menu; the order with a `Validate` that keeps the focus.
+
+### Five programs that live by GotFocus and LostFocus (2026-12-30, #8035)
+
+Real keys, native code and p-code alike. Each form has a TextBox with the focus, then the control, then another TextBox.
+
+| Program | VB6 |
+|---|---|
+| a TextBox over a grid's cell: Enter calls `Grid.SetFocus`, and `Grid_GotFocus` writes the text into the cell and hides the TextBox | the cell has the new text, the TextBox is gone |
+| `GotFocus` and `LostFocus` of a ListView turn something on and off, two Tabs | on, then off |
+| `RichTextBox_GotFocus` selects all, `LostFocus` keeps the text | what's typed takes the old text's place, and is kept |
+| `GotFocus` and `LostFocus` of a Slider | both |
+| `MaskEdBox_GotFocus` selects all, `LostFocus` checks the text | checked |
+
+**HexIDE** on main at `9d754067d`:
+- a ListView, Slider, MSFlexGrid and RichTextBox raise neither GotFocus nor LostFocus, so the first four programs do nothing (#8035). A MaskEdBox gets them with #1098;
+- a Toolbar, TabStrip, ListView, TreeView, MSFlexGrid and MonthView count a click that was let go elsewhere (#9302);
+- double clicks on an empty part, and Expand of a node without children (#9303);
+- a right click gives a TabStrip and an SSTab the focus, and a right or middle one doesn't give it to a PictureBox (#7982), a middle one not to a TreeView, TabStrip, Slider and RichTextBox;
+- the rest is as in VB6, in the same order, but that a TreeView's NodeClick comes before the focus moves, and an MSFlexGrid's rows as well.
