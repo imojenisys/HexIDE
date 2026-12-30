@@ -121,6 +121,87 @@ public class ParameterCopiesTests : BaseVBTestFixture
         debug.Should().ContainSingle().Which.Value.Should().Be(left);
     }
 
+    // After an error the caller's variable has the new object where it was handed over as it is, and the old one where a copy went: late-bound that's a class's variable,
+    // whatever the parameter's type, and early-bound one whose type isn't the parameter's. Numbers and Variants change at once (measured, #9286:
+    // object-parameters-and-wrong-arguments-late-bound.md, "An object handed over ByRef to a call that ends in an error").
+    [Theory]
+    [InlineData("c", "K", "new", "old")]
+    [InlineData("c", "O", "old", "old")]
+    [InlineData("c", "V", "old", "old")]
+    [InlineData("a(1)", "K", "new", "old")]
+    [InlineData("t.c", "K", "new", "old")]
+    [InlineData("t.c", "V", "old", "old")]
+    [InlineData("mine", "K", "new", "old")]
+    [InlineData("cl", "C", "new", "old")]
+    [InlineData("o", "K", "old", "new")]
+    [InlineData("o", "O", "new", "new")]
+    [InlineData("o", "V", "new", "new")]
+    [InlineData("va", "V", "new", "new")]
+    public async Task What_a_call_that_ends_in_an_error_leaves_in_the_variable(string variable, string parameter, string early, string late)
+    {
+        var calls = new (string Call, string Left)[]
+        {
+            ($"h.S{parameter} {variable}", early), ($"r = h.F{parameter}({variable})", early),
+            ($"lh.S{parameter} {variable}", late), ($"r = lh.F{parameter}({variable})", late),
+            ($"With lh: .S{parameter} {variable}: End With", late), ($"CallByName h, \"S{parameter}\", VbMethod, {variable}", late),
+        };
+        var set = variable == "cl" ? "Collection" : "Class1";
+        string Body(string end) => $"Set p = New {(parameter == "C" ? "Collection" : "Class1")}\n{end}";
+        string Holder(string what, string type) => $"""
+            Public Sub S{what}(p As {type})
+            {Body("If Fails Then Err.Raise 5")}
+            End Sub
+            Public Function F{what}(p As {type}) As Long
+            {Body("If Fails Then Err.Raise 5")}
+            End Function
+
+            """;
+        await RunModulesAndClasses($"""
+            Type Rec
+                c As Class1
+            End Type
+            Dim c As Class1, o As Object, va As Variant, cl As Collection, a(2) As Class1, t As Rec, h As New Holder, lh As Object
+            Sub One(ByVal n As Long, ByVal fails As Boolean)
+                Dim was As Object, r As Long, mine As Class1
+                Set {variable} = New {set}
+                Set was = {variable}
+                h.Fails = fails
+                On Error Resume Next
+                Select Case n
+            {string.Join("\n", calls.Select((call, i) => $"Case {i}\n{call.Call.Replace(": ", "\n")}"))}
+                End Select
+                Dim e As Long
+                e = Err.Number
+                Debug.Print e & IIf({variable} Is was, " old", " new")
+            End Sub
+            Set lh = h
+            Dim i As Long
+            For i = 0 To {calls.Length - 1}
+                One i, True
+                One i, False
+            Next
+            """, [], [("Class1", "Public N As Long\n"), ("Holder", "Public Fails As Boolean\n" + Holder("K", "Class1") + Holder("C", "Collection") + Holder("O", "Object") + Holder("V", "Variant"))]);
+
+        debug.Select(line => (line.Value as string ?? "").Trim()).Should().Equal(calls.SelectMany(call => new[] { $"5 {call.Left}", "0 new" }));
+    }
+
+    [Fact]
+    public async Task Three_arguments_of_a_late_bound_call_that_fails_each_go_their_own_way()
+    {
+        await RunModulesAndClasses("""
+            Sub Main2()
+                Dim c As Class1, was As Object, n As Long, v As Variant, h As Object
+                Set c = New Class1: Set was = c: Set h = New Holder
+                On Error Resume Next
+                h.Three c, n, v
+                Debug.Print Err.Number & " " & (c Is was) & " " & n & " " & v
+            End Sub
+            Main2
+            """, [], [("Class1", "Public N As Long\n"), ("Holder", "Public Sub Three(c As Class1, n As Long, v As Variant)\nSet c = New Class1: n = 7: v = \"set\"\nErr.Raise 5\nEnd Sub\n")]);
+
+        debug.Should().ContainSingle().Which.Value.Should().Be("5 True 7 set");
+    }
+
     // VB6 doesn't look at what an untyped parameter gives back to an element of a Class1 array: it holds a Class2 then. Here that's 13, as it is for a variable and an As Object
     // parameter in VB6.
     private static bool Element(string variable) => variable is "a(1)" or "d(1)";

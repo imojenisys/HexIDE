@@ -3510,9 +3510,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
 
     // The object type a ByRef parameter is, where the caller's variable is declared as another. A Variant's is shared. An untyped parameter shares an Object's too, and is an
     // Object of its own for any other's (measured, #7865).
-    internal string? ConvertsTo(ParamInfo p, string? caller) =>
+    internal string? ConvertsTo(ParamInfo p, string? caller, bool lateBound = false) =>
         !p.IsArray && caller is not null && (p.DeclaredObject || p.ReadsAsVariant ? "Object" : ParameterView(p)) is { } declared
-            && !string.Equals(caller, declared, StringComparison.OrdinalIgnoreCase) ? declared : null;
+            && (!string.Equals(caller, declared, StringComparison.OrdinalIgnoreCase) || lateBound && caller != "Object") ? declared : null;
 
     // The generic receiver's declaration decides member reads on parameters and Function results (#7539).
     private static string? GenericReceiverView(string? name) => name?.ToUpperInvariant() switch
@@ -3593,9 +3593,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// A copy for a ByRef parameter whose type isn't what the argument's variable is declared as, in a slot of <paramref name="env"/> with a hold of its own, or null where
     /// the two are the same or either isn't an object's.
     /// </summary>
-    internal ConvertedCopy? CopyConverted(ParamInfo p, IByRefTarget caller, string? callers, ExecutionEnvironment env)
+    internal ConvertedCopy? CopyConverted(ParamInfo p, IByRefTarget caller, string? callers, ExecutionEnvironment env, bool lateBound = false)
     {
-        if (ConvertsTo(p, callers) is not { } declared)
+        if (ConvertsTo(p, callers, lateBound) is not { } declared)
             return null;
         // An object's variable like one that Dim makes, not a Variant's: a Let into it, from a procedure that it's handed on to as well, is the object's own (measured, #7865).
         ExecutionContext.AllocVariable(env, p.Name, CopyForStore(caller.Read()), null, declaredClass: declared);
@@ -3769,8 +3769,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     if (!aliasable)
                         refSlots.Add(slot);
                     // A reference declared as another class, as an interface or As Object is converted, so the procedure has a copy of its own, and the caller's
-                    // variable gets it back as the call ends, whether the procedure set it or not. After an error it keeps what it held (measured, #8422, #7865).
-                    if (CopyConverted(p, aliasable ? new SlotRef(state, slot) : target!, state.ObjectTypeOf(slot), callee) is { } copy)
+                    // variable gets it back as the call ends, whether the procedure set it or not. After an error it keeps what it held (measured, #8422, #7865). A class's
+                    // variable never goes late-bound as it is, whatever the parameter's type (measured, #9286).
+                    if (CopyConverted(p, aliasable ? new SlotRef(state, slot) : target!, state.ObjectTypeOf(slot), callee, lateBound) is { } copy)
                     {
                         ownedSlots.Add(copy.Slot);
                         (objectCopies ??= []).Add(copy);
