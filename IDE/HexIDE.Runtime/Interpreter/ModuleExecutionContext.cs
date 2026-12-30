@@ -62,7 +62,7 @@ public class ModuleExecutionContext
             // classes and for an interface-typed slot given a non-implementer. Nothing always stores (its Value
             // is null); measured intrinsic and common controls are checked by their runtime class too.
             CheckObjectStore(value, value.Value is VbCollectionEnumerator
-                ? state.DeclaredViewOf(loc) : state.DeclaredClassOf(loc), ctx);
+                ? state.DeclaredViewOf(loc) : state.DeclaredClassOf(loc), ctx, modules: state.ObjectStoreModules);
             if (value.Value is not null && !BasicInterpreter.IsNoObject(value) && env.ObjectTypeOf(name) is { } type && !type.Takes(value))
                 throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
             // A Function's own name has its class here and not in the slot, and so has a parameter that was left out. Both may be given on from inside, as an Object
@@ -82,12 +82,13 @@ public class ModuleExecutionContext
     }
 
     // Scalar slots and array elements enforce the same object type (measured, #1482).
-    internal static void CheckObjectStore(Vb6Value value, string? declaredClass, ParserRuleContext? ctx = null, bool builtinUdtField = false)
+    internal static void CheckObjectStore(Vb6Value value, string? declaredClass, ParserRuleContext? ctx = null,
+        bool builtinUdtField = false, ModuleRegistry? modules = null)
     {
         // #9129: the in-box MDIForm accepts an MDI form or Nothing.
         if (declaredClass == "VB.MDIForm")
         {
-            if (value.Value is not (null or VbObject { ClassDef.IsMdiForm: true }))
+            if (!ObjectType.AnyMdiForm.Takes(value))
                 throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
             return;
         }
@@ -123,6 +124,21 @@ public class ModuleExecutionContext
         if (value.Value is VbCollectionEnumerator && declaredClass is not null
             && !declaredClass.Equals("IUnknown", StringComparison.OrdinalIgnoreCase))
             throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+        // #8218 and #8536: a known declaration also checks objects whose class isn't represented by a VbObject
+        // or an intrinsic control. Other destinations (including Collection for these values) keep their existing rules.
+        if (declaredClass is not null && value.Value is not null)
+        {
+            if (declaredClass.Equals("stdole.StdFont", StringComparison.OrdinalIgnoreCase)
+                && !ObjectType.StdFont.Takes(value))
+                throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+            if (value.Value is VbErr or VbApp or VbScreen or Printing.VbPrinter or VbForms or AvaloniaInterop.ControlFont
+                && (declaredClass.Equals("Form", StringComparison.OrdinalIgnoreCase)
+                    || ControlObjectType.IsIntrinsic(declaredClass)
+                    || !ExpressionExecutor.IsCollectionType(declaredClass)
+                        && modules?.TryGet(declaredClass, out var module) == true
+                        && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form))
+                throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+        }
         if (declaredClass is not null && ControlObjectType.IsDeclared(declaredClass)
             && value.Value is not null
             && !declaredClass.Equals(ControlObjectType.Of(value.Value), StringComparison.OrdinalIgnoreCase))

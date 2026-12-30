@@ -101,7 +101,7 @@ public sealed record SlotRef(ExecutionState State, int Location) : IByRefTarget
             value = VbNumeric.CoerceOnDeclaredStore(value, declared, null);
         if (FixedStringWidth is { } width)
             value = FixedLengthString.Store(value, width);
-        ModuleExecutionContext.CheckObjectStore(value, State.DeclaredClassOf(Location));
+        ModuleExecutionContext.CheckObjectStore(value, State.DeclaredClassOf(Location), modules: State.ObjectStoreModules);
         if (State.IsDeclaredArray(Location) && State[Location].Value is VBArray held)
             CheckSharedArray(held, value);
         State[Location] = value;
@@ -118,6 +118,7 @@ public sealed record SlotRef(ExecutionState State, int Location) : IByRefTarget
         if (State.IsFixedArray(Location))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         given.DeclaredClass = held.DeclaredClass;
+        given.ObjectStoreModules = held.ObjectStoreModules;
         given.DeclaredControlView = held.DeclaredControlView;
     }
 }

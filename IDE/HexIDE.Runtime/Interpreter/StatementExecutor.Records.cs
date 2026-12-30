@@ -109,13 +109,13 @@ public partial class StatementExecutor
                     else if (bounds.Count == 0)
                     {
                         replaced = array.FixedStringWidth is { } width ? FixedLengthString.Array(width, null)
-                            : new VBArray(element, [(0, 0)]) { DeclaredClass = array.DeclaredClass };
+                            : new VBArray(element, [(0, 0)]) { DeclaredClass = array.DeclaredClass, ObjectStoreModules = array.ObjectStoreModules };
                         replaced.Free();
                     }
                     else
                     {
                         replaced = array.FixedStringWidth is { } width ? FixedLengthString.Array(width, bounds)
-                            : new VBArray(element, bounds) { DeclaredClass = array.DeclaredClass };
+                            : new VBArray(element, bounds) { DeclaredClass = array.DeclaredClass, ObjectStoreModules = array.ObjectStoreModules };
                         replaced.IsDynamic = true;
                         try
                         {

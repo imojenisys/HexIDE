@@ -136,6 +136,8 @@ public class ExecutionState
     internal string? ObjectTypeOf(int location) => DeclaredViewOf(location) ?? (objectLocations.GetValueOrDefault(location) is { } type ? type
         : ReceiverReadViewOf(location) is { } view && view != Vb6Value.UnreadType ? view : null);
 
+    internal ModuleRegistry? ObjectStoreModules { get; set; }
+
     /// <summary>Mark a slot as never-writable. Used for Enum members, which VB6 treats as constants.</summary>
     public void MarkReadOnly(int location) => readOnlyLocations.Add(location);
 
