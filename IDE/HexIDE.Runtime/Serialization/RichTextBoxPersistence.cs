@@ -138,8 +138,11 @@ public static class RichTextBoxPersistence
     internal static void Write(VbFrmFormatSerializer vb, ComponentInstance instance, CompanionCitations citations)
     {
         LoadedBoxes.TryGetValue(instance, out var loaded);
-        vb.WriteProperty("_ExtentX", typeof(int), InBoxComponentClass.Extent((int)Math.Round(instance.GetPropertyOrDefault(VBProperties.WidthProperty))));
-        vb.WriteProperty("_ExtentY", typeof(int), InBoxComponentClass.Extent((int)Math.Round(instance.GetPropertyOrDefault(VBProperties.HeightProperty))));
+        // With neither size nor extents in the file, writing zero extents makes VB6 show nothing (#9241).
+        if (loaded is null || instance.TryGetProperty(VBProperties.WidthProperty, out _)
+            || instance.TryGetProperty(VBProperties.HeightProperty, out _)
+            || instance.UnknownRawProperties.Any(p => FormSerializer.IsExtentLine(p.Name)))
+            FormSerializer.WriteControlExtents(vb, instance, RichTextBoxComponentClass.Instance, citations);
         vb.WriteProperty("_Version", typeof(int), 393217);
         foreach (var name in OwnOrder)
         {

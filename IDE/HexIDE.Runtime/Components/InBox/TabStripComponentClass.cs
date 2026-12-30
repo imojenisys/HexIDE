@@ -20,9 +20,6 @@ public sealed class TabStripComponentClass : InBoxComponentClass
     public override string ControlClassName => "TabStrip";
     public override (int X, int Y) DefaultExtent => (2646, 1323);
 
-    /// <inheritdoc/>
-    public override (int X, int Y) ExtentsToWrite(ComponentInstance instance, int? readX, int? readY) =>
-        readX is null || readY is null ? SizeExtents(instance) : base.ExtentsToWrite(instance, readX, readY);
     private const MemberOrigin Both = MemberOrigin.Version5 | MemberOrigin.Version6;
     private const MemberOrigin Version6 = MemberOrigin.Version6;
     public override IReadOnlyList<InBoxMember> Members { get; } =

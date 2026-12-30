@@ -45,10 +45,6 @@ public sealed class StatusBarComponentClass : InBoxComponentClass, IDesignerAdde
         new DesignerBounds(0, Math.Floor((formHeight - 25) / 2), formWidth, 25);
     public override (int X, int Y) DefaultExtent => (2646, 1323);
 
-    /// <inheritdoc/>
-    public override (int X, int Y) ExtentsToWrite(ComponentInstance instance, int? readX, int? readY) =>
-        readX is null || readY is null ? SizeExtents(instance) : base.ExtentsToWrite(instance, readX, readY);
-
     public override IReadOnlyList<InBoxMember> Members { get; } =
     [
         new("Panels", MemberKind.Property, MemberOrigin.Version6, false, true),

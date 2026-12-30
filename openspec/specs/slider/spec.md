@@ -119,8 +119,13 @@ ignore Text and ignore selection when SelectRange is False. File Orientation SHA
 
 The writer SHALL round-trip the saved Slider corpus byte for byte, omit Text and preserve whether SelStart was explicitly read.
 It SHALL carry own property lines in the [measured order](https://github.com/hexide-io/HexIDE/issues/9168)
-without replacing them with the runtime interpretation. Missing extents SHALL remain absent
-while the size is unchanged; resizing SHALL write extents for the new size.
+without replacing them with the runtime interpretation.
+
+#### Scenario: Save a Slider's extents
+
+- **WHEN** either extent is missing or the Slider is resized
+- **THEN** the writer SHALL write both extents from the current size
+- **AND** a complete pair on an unchanged Slider SHALL be kept verbatim ([#9241](https://github.com/hexide-io/HexIDE/issues/9241))
 
 #### Scenario: Slider settings read out of order
 

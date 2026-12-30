@@ -78,4 +78,171 @@ public class InBoxControlWithoutExtentsTests
             new FormSerializer().Serialize(Read(written), "Form1.frm").frmText.Should().Be(written);
         }
     }
+
+    // #9241 and docs/vb6-fidelity-oracle/an-add-on-control-whose-form-has-no-extent-lines.md.
+    // Use the saved size, including for the carried controls that have no designer size editor.
+    public static TheoryData<string, int, int, int, int> SizedControls => new()
+    {
+        { "MSComctlLib.StatusBar", 4680, 375, 8255, 661 },
+        { "MSComctlLib.TabStrip", 4680, 1500, 8255, 2646 },
+        { "TabDlg.SSTab", 4680, 1500, 8255, 2646 },
+        { "MSComctlLib.Slider", 4680, 675, 8255, 1191 },
+        { "MSComctlLib.ListView", 4680, 1500, 8255, 2646 },
+        { "MSComctlLib.TreeView", 4680, 1500, 8255, 2646 },
+        { "MSComctlLib.ProgressBar", 4680, 375, 8255, 661 },
+        { "MSComCtl2.FlatScrollBar", 4680, 255, 8255, 450 },
+        { "MSFlexGridLib.MSFlexGrid", 4680, 1500, 8255, 2646 },
+        { "MSComCtl2.DTPicker", 4680, 375, 8255, 661 },
+        { "MSComCtl2.UpDown", 255, 1500, 450, 2646 },
+        { "MSComctlLib.ImageCombo", 4680, 330, 8255, 582 },
+        { "MSComCtl2.Animation", 4680, 1500, 8255, 2646 },
+        { "RichTextLib.RichTextBox", 4680, 1500, 8255, 2646 },
+    };
+
+    private static (string Text, byte[]? Companion) Save(string source, byte[]? companion = null, string file = "Form1.frm")
+    {
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"), source, new Sink(),
+            companion is null ? null : FrxDeserializer.Read(companion, source));
+        form.Should().NotBeNull();
+        form!.CanSaveFaithfully.Should().BeTrue();
+        return new FormSerializer().Serialize(form, file);
+    }
+
+    private static string VersionOf(string type) =>
+        type is "MSComctlLib.ListView" or "MSComctlLib.TreeView" or "RichTextLib.RichTextBox"
+            ? Version.Replace("393216", "393217") : Version;
+
+    private static string SizedForm(string type, int width, int height, string extents) =>
+        Form(type, extents + VersionOf(type)).Replace("      Height          =   375\r\n", $"      Height          =   {height}\r\n")
+            .Replace("      Width           =   4680\r\n", $"      Width           =   {width}\r\n");
+
+    [Theory]
+    [MemberData(nameof(SizedControls))]
+    public void Absent_or_partial_extents_are_the_only_lines_replaced(string type, int width, int height, int x, int y)
+    {
+        var pair = Extents(x, y);
+        var (expected, records) = Save(SizedForm(type, width, height, pair));
+        expected.Should().Contain(pair + VersionOf(type));
+
+        foreach (var incomplete in new[] { "", "      _ExtentX = 5000\r\n", "      _ExtentY = 700\r\n" })
+        {
+            var written = Save(expected.Replace(pair, incomplete), records);
+            written.Text.Should().Be(expected);
+            var again = Save(written.Text, written.Companion);
+            again.Text.Should().Be(written.Text);
+            if (records is not null)
+            {
+                written.Companion.Should().Equal(records);
+                again.Companion.Should().Equal(records);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SizedControls))]
+    public void A_complete_pair_keeps_its_exact_lines(string type, int width, int height, int x, int y)
+    {
+        var pair = Extents(x, y);
+        var (canonical, records) = Save(SizedForm(type, width, height, pair));
+        foreach (var saved in new[]
+        {
+            pair, "      _ExtentX = 5000\r\n      _ExtentY = 700\r\n",
+            "      _ExtentX = \"keep me\"  'saved as text\r\n      _ExtentY = 4294967296\r\n",
+        })
+        {
+            var source = canonical.Replace(pair, saved);
+            Save(source, records).Text.Should().Be(source);
+        }
+    }
+
+    [Theory]
+    [InlineData("MSComctlLib.StatusBar")]
+    [InlineData("MSComctlLib.TabStrip")]
+    [InlineData("TabDlg.SSTab")]
+    [InlineData("MSComctlLib.Slider")]
+    [InlineData("MSComctlLib.ListView")]
+    [InlineData("MSComctlLib.TreeView")]
+    [InlineData("MSComctlLib.ProgressBar")]
+    [InlineData("MSComCtl2.FlatScrollBar")]
+    [InlineData("MSFlexGridLib.MSFlexGrid")]
+    [InlineData("RichTextLib.RichTextBox")]
+    public void Resizing_writes_the_new_size_in_the_same_place(string type)
+    {
+        var form = Read(SizedForm(type, 4680, 1500, Extents(5000, 700)));
+        var control = form.Components.Single(c => c.GetPropertyOrDefault(VBProperties.NameProperty) == "Control1");
+        control.SetProperty(VBProperties.WidthProperty, 177d);
+        control.SetProperty(VBProperties.HeightProperty, 25d);
+
+        var (written, records) = new FormSerializer().Serialize(form, "Form1.frm");
+        written.Should().Contain(Extents(4683, 661) + VersionOf(type));
+        written.Should().NotContain("5000").And.NotContain("_ExtentY        =   700");
+        Save(written, records).Text.Should().Be(written);
+    }
+
+    [Theory]
+    [InlineData("index", "MSComctlLib.ListView")]
+    [InlineData("frame", "MSComCtl2.Animation")]
+    [InlineData("usercontrol", "MSComCtl2.DTPicker")]
+    [InlineData("sstab", "MSComctlLib.ProgressBar")]
+    public void Missing_extents_follow_the_control_at_its_saved_depth(string placement, string type)
+    {
+        var pair = Extents(8255, 661);
+        var file = "Form1.frm";
+        var source = Form(type, pair + VersionOf(type));
+        if (placement == "index")
+            source = source.Replace("      Left", "      Index           =   0\r\n      Left");
+        else if (placement == "usercontrol")
+        {
+            source = source.Replace("Begin VB.Form Form1", "Begin VB.UserControl Form1");
+            file = "Form1.ctl";
+        }
+        else
+        {
+            var at = source.IndexOf("   Begin " + type, StringComparison.Ordinal);
+            var end = source.IndexOf("\r\nEnd\r\n", at, StringComparison.Ordinal);
+            var nested = "   " + source[at..end].Replace("\r\n", "\r\n   ");
+            var container = placement == "frame" ? "VB.Frame" : "TabDlg.SSTab";
+            var page = placement == "sstab"
+                ? Extents(8255, 2646) + Version + "      Tab(0).Control(0)=   \"Control1\"\r\n      Tab(0).ControlCount=   1\r\n"
+                : "";
+            source = source[..at] + $"   Begin {container} Box \r\n      Height          =   1500\r\n      Width           =   4680\r\n"
+                + page + nested + "\r\n   End" + source[end..];
+            pair = "   " + pair.TrimEnd('\r', '\n').Replace("\r\n", "\r\n   ") + "\r\n";
+        }
+        var (expected, records) = Save(source, file: file);
+        expected.Should().Contain(pair);
+        var written = Save(expected.Replace(pair, ""), records, file);
+
+        written.Text.Should().Be(expected);
+        Save(written.Text, written.Companion, file).Text.Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_rich_text_box_without_size_does_not_get_zero_extents()
+    {
+        var written = Save(WithoutSize("RichTextLib.RichTextBox"));
+
+        written.Text.Should().NotContain("_ExtentX").And.NotContain("_ExtentY");
+        Save(written.Text, written.Companion).Text.Should().Be(written.Text);
+    }
+
+    private static string WithoutSize(string type) => SizedForm(type, 4680, 1500, "")
+        .Replace("      Width           =   4680\r\n", "").Replace("      Height          =   1500\r\n", "");
+
+    // These are the existing HexIDE writes when there is no size to use.
+    [Theory]
+    [InlineData("MSComctlLib.ListView", null, null)]
+    [InlineData("MSComctlLib.TreeView", null, null)]
+    [InlineData("MSComctlLib.ProgressBar", 2646, 1323)]
+    [InlineData("MSComCtl2.FlatScrollBar", 2646, 450)]
+    [InlineData("MSFlexGridLib.MSFlexGrid", 2646, 1323)]
+    public void Other_controls_without_size_keep_their_existing_extents(string type, int? x, int? y)
+    {
+        var (text, _) = Save(WithoutSize(type));
+
+        if (x is { } width && y is { } height)
+            text.Should().Contain(Extents(width, height) + VersionOf(type));
+        else
+            text.Should().NotContain("_ExtentX").And.NotContain("_ExtentY");
+    }
 }

@@ -161,6 +161,33 @@ public sealed class UnchangedProjectMemberSaveTests : IDisposable
     }
 
     [Fact]
+    public async Task A_form_with_missing_control_extents_stays_clean_until_explicitly_saved()
+    {
+        StageProject();
+        var path = PathOf("Form1.frm");
+        const string version = "      _Version        =   393217\r\n";
+        const string extents = "      _ExtentX        =   8255\r\n      _ExtentY        =   2646\r\n";
+        const string control = "   Begin MSComctlLib.ListView Control1 \r\n      Height          =   1500\r\n"
+            + "      Width           =   4680\r\n";
+        var source = "VERSION 5.00\r\nBegin VB.Form Form1 \r\n" + control
+            + version + "   End\r\nEnd\r\nAttribute VB_Name = \"Form1\"\r\n";
+        File.WriteAllText(path, source);
+        var original = FileOnDisk.Capture(path);
+
+        await service.OpenProject(PathOf("P.vbp"));
+        var project = manager.LoadedProjects.Single();
+        var form = project.Forms.Single(form => form.Name == "Form1");
+        service.HasUnsavedChanges(form).Should().BeFalse();
+        await service.SaveProject(project, false);
+        original.CheckUntouched();
+
+        // #9241 and the missing-extents oracle, ListView at 4680 × 1500.
+        (await service.SaveForm(form, false)).Should().BeTrue();
+        File.ReadAllText(path).Should().Contain(control + extents + version + "   End\r\n");
+        service.HasUnsavedChanges(form).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Save_All_leaves_the_other_members_of_both_projects_alone()
     {
         StageProject();

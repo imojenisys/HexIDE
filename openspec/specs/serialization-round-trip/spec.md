@@ -1541,6 +1541,45 @@ after `Panels`, whenever those properties are written. A carried `MouseIcon` SHA
 - **WHEN** the form is saved
 - **THEN** the block reads `_Version`, `Panels`, `MousePointer`, `Enabled`, the Font block, `MouseIcon` and `OLEDropMode`, and the icon's record is unchanged
 
+### Requirement: In-box controls save their size when extents are missing
+
+When a sized control covered by this requirement lacks either `_ExtentX` or `_ExtentY`, the writer
+SHALL put both at the start of the control's own property run. Each extent SHALL be the control's
+size in whole pixels × 2540 ÷ 96, rounded half up.
+
+#### Scenario: Complete an extent pair on a sized add-on
+
+- **GIVEN** a ListView, TreeView, Slider, DTPicker, UpDown, ImageCombo, Animation, ProgressBar, FlatScrollBar,
+  MSFlexGrid, RichTextBox, StatusBar, TabStrip or SSTab with a size and only one extent or neither extent
+- **WHEN** the control is saved, including in an array, Frame, UserControl definition or SSTab page
+- **THEN** the writer SHALL write both extents from the saved control's size
+
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/an-add-on-control-whose-form-has-no-extent-lines.md)
+show that missing extents can make a control display at a small fixed size. HexIDE deliberately
+writes the author's size so that the saved form opens at that size (hexide-io/HexIDE#9241).
+
+#### Scenario: Save a control with its own extent rule
+
+- **WHEN** a CommonDialog, ImageList, Winsock, MaskEdBox, MonthView or Toolbar is saved
+- **THEN** its existing extent rule SHALL apply
+
+#### Scenario: Open and explicitly save a form with missing extents
+
+- **WHEN** an otherwise unchanged ListView of 4680 × 1500 twips is opened with neither extent or only one
+- **THEN** opening leaves the file untouched and the form clean
+- **AND** an explicit save writes `_ExtentX = 8255` and `_ExtentY = 2646` before the ListView's other own lines
+- **AND** reopening and saving again retains the same file
+
+#### Scenario: Save a sized control with a complete pair
+
+- **WHEN** the file has both extent lines and the loaded control's size is unchanged
+- **THEN** the save SHALL keep the two lines verbatim, including values that disagree with the size or cannot be parsed as integers
+
+#### Scenario: Save a RichTextBox with neither size nor extents
+
+- **WHEN** a loaded RichTextBox has neither Width nor Height and neither extent
+- **THEN** the writer SHALL leave both extents out
+
 ### Requirement: Five in-box controls save Enabled and MouseIcon among their own settings
 
 The writer SHALL place `Enabled` and `MouseIcon` after `_Version` in the order

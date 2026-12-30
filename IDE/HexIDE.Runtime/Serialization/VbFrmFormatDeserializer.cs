@@ -331,8 +331,14 @@ public partial class VbFrmFormatDeserializer
             return;
         }
 
+        var originalLine = rawLine;
         var value = ParseValue(ref valueText, ref rawLine, serializedComponent, propertyName, lineNumber);
-        serializedComponent.OrderedRawProperties.Add((propertyName, new List<string> { rawLine }));
+        // A saved extent pair can carry text. Keep its spelling, including any comment (#9241).
+        var keepOriginal = !ReferenceEquals(rawLine, originalLine) && FormSerializer.IsExtentLine(propertyName)
+            && (CarriedControlExtents.Includes(serializedComponent.Type)
+                || FormDeserializer.TryGetComponentClass(serializedComponent.Type, out var control)
+                && control is (Components.InBox.InBoxComponentClass { KeepsDefaultExtentRule: false } or Components.InBox.TreeViewComponentClass));
+        serializedComponent.OrderedRawProperties.Add((propertyName, new List<string> { keepOriginal ? originalLine : rawLine }));
         serializedComponent.Properties[propertyName] = value;
         serializedComponent.PropertyAssignments.Add(new(propertyName, value));
         serializedComponent.PropertyValueTexts.Add((valueText, rawLine));

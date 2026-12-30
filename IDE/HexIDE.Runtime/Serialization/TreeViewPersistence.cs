@@ -15,8 +15,7 @@ internal static class TreeViewPersistence
         ("Enabled", -1), ("MouseIcon", null), ("Font", null), ("OLEDragMode", 0), ("OLEDropMode", 0),
     ];
 
-    internal static bool IsOwn(string name) => name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)
+    internal static bool IsOwn(string name) => FormSerializer.IsExtentLine(name)
         || name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
         || Own.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -30,16 +29,18 @@ internal static class TreeViewPersistence
             var property = raw[name];
             vb.WriteVerbatimProperty(name, property.Lines.Select(line => citations.Cite(line, property.Records)).ToList());
         }
+        var complete = raw.ContainsKey("_ExtentX") && raw.ContainsKey("_ExtentY");
+        var hasSize = InBoxComponentClass.HasSize(instance);
         void Extent(string name, PropertyClass<double> axis, double? basis)
         {
             var pixels = instance.GetPropertyOrDefault(axis);
-            if (basis == pixels)
+            if ((complete || !hasSize) && basis == pixels)
             {
-                // Missing extents on a loaded TreeView have not been measured; keep their absence too.
-                if (raw.ContainsKey(name)) Carried(name);
-                return;
+                if (raw.ContainsKey(name))
+                    Carried(name);
             }
-            vb.WriteProperty(name, typeof(int), InBoxComponentClass.Extent((int)Math.Round(pixels)));
+            else
+                vb.WriteProperty(name, typeof(int), InBoxComponentClass.Extent((int)Math.Round(pixels)));
         }
         var basis = instance.GetPropertyOrDefault(InBoxComponentClass.ExtentBasisProperty);
         Extent("_ExtentX", VBProperties.WidthProperty, basis?.Width);
