@@ -2,7 +2,7 @@
 
 **The question.** Ctrl+F4 closes a window in VB6's IDE. Which one, when the keyboard is in the Immediate window or in the Project window? And after a window was closed, does a letter go into the next one at once?
 
-**The probe.** VB6.EXE 6.00.9782 with real keys and clicks, in Windows 10. A project with Form1, Module1 and Module2, with Form1's designer and both code windows open. After each close the program read the active window's title, typed `q`, and took a picture. Nine cases, each once in a fresh IDE.
+**The probe.** VB6.EXE 6.00.9782 with real keys and clicks, in Windows 10. A project with Form1, Module1 and Module2, with Form1's designer and both code windows open. After each close the program read the active window's title, typed `q`, and took a picture. Eleven cases, each once in a fresh IDE.
 
 | | Closes | The `q` goes into |
 |---|---|---|
@@ -18,8 +18,9 @@
 | Maximized: the × at the end of the menu bar | Module2's | Module1's code, maximized too |
 
 - **Ctrl+F4 closes the window in front in the middle of the IDE,** a code window or a designer, wherever the keyboard is. It never closes the Immediate, the Project or the Properties window.
-- **The window behind it comes to the front and has the keyboard,** also when the keyboard was in another part of the IDE before.
+- **The window that was used last before it comes to the front and has the keyboard,** also when the keyboard was in another part of the IDE before.
+- **By use, not by the order of opening.** With three code windows A, B and C, opened in this order: back to A and Ctrl+F4 brings C, and then B. Back to A, then to C, and Ctrl+F4 brings A, though B is C's neighbour, and then B. (discriminating: the first rules out the neighbour B, the second the one opened before)
 - **A letter typed with a designer in front goes into the Properties window,** into the property that is selected there, `(Name)` here.
 - A code window that was changed closes without a question: its text stays in the project.
 
-**Not measured:** the order when the windows were used in another order than they were opened, the Object Browser, a floating Immediate window, and a running program.
+**Not measured:** the Object Browser, a floating Immediate window, and a running program.
