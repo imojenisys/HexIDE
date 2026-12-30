@@ -72,6 +72,8 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 
 **How many in a line, and where an arrow leads** (2026-12-30, 32 shapes: both views, `Arrange` 0, 1 and 2, no ImageList and ones of 16 and 32, two widths, five fruits and forty short names; each arrow from each of the first 16 items; native and p-code alike).
 
+The names were short; long ones follow below.
+
 | Icon view | A cell | In a line at 183 inside | at 296 |
 |---|---|---|---|
 | no ImageList | 43 by 43 | 4 | 6 |
@@ -82,6 +84,41 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 - **An arrow goes to the nearest item that lies at least as far in its direction as to the side.** If there is none, it stays. A script checked that against all 1,168 arrows, in both views and with every `Arrange`: none is otherwise.
   - **So Right at a line's end and Left at its start go nowhere.** They don't go on to the next line.
   - **Down can go aslant:** three in a line, five items, from the third at 139,2 to the fifth at 80,61: 59 down, 59 to the side. Four in a line, from the third at 107,2, it stays: the fifth at 21,45 is 43 down and 86 to the side.
+
+### Which cell an item gets, in icon and small-icon view
+
+Measured 2026-12-30: 258 rows with everything set by code, native and p-code, and 432 with `View`, `Arrange`, `Icons` and `SmallIcons` from the designer and the items added in `Form_Load`, p-code, 353 of them natively too. Names were short (`i1`), `Quarterly report 1`, longer still, and mixed. `LVM_GETITEMPOSITION` gave the places. A script with this rule and the names' widths in MS Sans Serif 8 gets the 258, and 358 of the 360 it was asked of the others.
+
+**With `Arrange` 0, the default, a new item takes the first free cell,** counted along the lines from the top. A cell is free if no earlier item's name reaches into it. **The name counts at its full length in one line,** 4 pixels wider than its text, though it's drawn in two:
+
+| Icon view, pictures of 32, 300 wide | In a line |
+|---|---|
+| `i1`, `Row 001` | 3: at 21, 96, 171 |
+| **`Quarterly report 1`** | **2: at 21 and 171. Each second cell stays empty** |
+| `Report 2026 1` to `9`, then `10` on | 3, then 2: one figure more and the name is wider than 75 |
+| a, a long one, bb, a long one, c, and so on | a long one costs its neighbour the cell, a short one doesn't |
+
+(discriminating: with `LabelWrap = False` the same names stand 3 in a line.)
+
+- **In icon view the name reaches to both sides,** in small-icon view from the picture to the right.
+- **The new item's own name doesn't matter.** A long one goes into a free cell beside a short one, and over the list's edge.
+- **Nothing moves afterwards.** Take item 3 out, and its cell stays empty until the next new item gets it. An item added at 1 goes to the first free cell, usually the last. Another width, another name for item 1, `Refresh`, and Report view and back change nothing. `Sorted = True` and `Arrange = 2` place all anew.
+- **The bar at the side counts if it's there when the item comes.** 100 items added in one go to an empty list stand as if there were no bar. Added one by one with `DoEvents`, those after the bar's coming have 17 pixels less.
+
+**With `Arrange` 2** (`lvwAutoTop`) icon view goes cell by cell, one item in each. Small-icon view keeps the rule above. Taking an item out and another width place all anew, in both. An item added at 1 still goes to the end. **With `Arrange` 1** each item has one cell, down the columns.
+
+**Items added in Report** and shown as icons for the first time go cell by cell even with `Arrange` 0.
+
+A small icon's cell:
+
+| | Wide |
+|---|---|
+| `SmallIcons` from the designer, or set while the view is icon view | 96 and the picture: 112, 128 |
+| no pictures | 96 |
+| `SmallIcons` set first, then `View = 1` by code; or items added in Report | 8 and the picture: 24, 40; without pictures 8 |
+
+- With so narrow a cell the first-free rule does all the spacing: `i1` with pictures of 16 stands every 48, `Quarterly report 1` every 120.
+- **With a name wider than the first cell's way to the edge, `Arrange` 1 and 2 in icon view push all items right,** so that it's seen whole: from 21 to 27, 39 or 61. Not in every run: one row had it natively and not in p-code. No rule I'd defend for when.
 
 ### `GetFirstVisible`, an item's place, and `HitTest`
 
