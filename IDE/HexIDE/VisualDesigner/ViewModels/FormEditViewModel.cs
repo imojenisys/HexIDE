@@ -793,6 +793,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
     /// </remarks>
     public void CommitLayout()
     {
+        formDefinition?.NoteChange();
         FlushComponentsToModel();
         RefreshModified();
         if (formDefinition is not null)
@@ -805,7 +806,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
         AutoDispose(formElement.ObservePropertyChanged(x => x.Name)
             .Subscribe(_ => Title = ComputeTitle()));
         AutoDispose(formElement.Owner.ObservePropertyChanged(x => x.Name)
-            .Subscribe(_ => Title = ComputeTitle()));
+            .Subscribe(_ => { Title = ComputeTitle(); RefreshModified(); }));
         Populate(formElement.Components);
 
         SelectedComponent = Form;
