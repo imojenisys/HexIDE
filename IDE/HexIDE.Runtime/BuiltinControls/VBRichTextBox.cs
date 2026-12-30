@@ -255,11 +255,10 @@ public sealed partial class VBRichTextBox : Control
         var events = module?.Events ?? (module as IFormView)?.Context.Events;
         changing.RemoveAll(run => events?.Live.Contains(run) != true);
         if (changing.Count > 0) return;
-        foreach (var handler in ControlEvents.Handlers(this, module, TextBoxComponentClass.ChangeEvent.Name))
-            handler.Root.ExecuteEvent(handler.Name, () =>
-            {
-                if (events?.Current is { } run) changing.Add(run);
-                return handler.Own && VBProps.GetIndex(this) is { } index ? [new Vb6Value(index)] : [];
-            });
+        ControlEvents.Raise(this, TextBoxComponentClass.ChangeEvent.Name, () =>
+        {
+            if (events?.Current is { } run) changing.Add(run);
+            return [];
+        });
     }
 }

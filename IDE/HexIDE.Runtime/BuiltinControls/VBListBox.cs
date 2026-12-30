@@ -387,12 +387,7 @@ public class VBListBox : ListBox
     {
         foreach (var visual in this.GetVisualDescendants())
             if (visual is CheckGlyph glyph) glyph.InvalidateVisual();
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), ListBoxComponentClass.ItemCheckEvent.Name))
-        {
-            Vb6Value[] args = handler.Own && VBProps.GetIndex(this) is { } arrayIndex
-                ? [new Vb6Value(arrayIndex), new Vb6Value(index)] : [new Vb6Value(index)];
-            handler.Root.ExecuteSub(handler.Name, args);
-        }
+        ControlEvents.Raise(this, ListBoxComponentClass.ItemCheckEvent.Name, () => [new Vb6Value(index)]);
     }
 
     static VBListBox()

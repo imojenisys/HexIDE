@@ -112,7 +112,15 @@ internal sealed partial class VBTreeView
 
     private async Task RaiseEditAsync(string name, Vb6Value[] arguments)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), name))
+        var root = ControlEvents.DeclaringRoot(this) ?? this.FindLogicalAncestorOfType<IModuleExecutionRoot>();
+        var handlers = ControlEvents.Handlers(this, root, name);
+        if (handlers.Count > 1 && ControlEvents.ContextOf(root) is { } context)
+        {
+            await context.RunEditEvent(handlers[0].Name,
+                () => ControlEvents.Invoke(handlers, VBProps.GetIndex(this), arguments, writableFrom: 0));
+            return;
+        }
+        foreach (var handler in handlers)
         {
             var indexed = handler.Own && VBProps.GetIndex(this) is { };
             var args = new System.Collections.Generic.List<Vb6Value>();

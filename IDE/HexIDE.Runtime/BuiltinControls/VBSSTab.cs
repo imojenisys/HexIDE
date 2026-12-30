@@ -186,13 +186,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
 
     private void RaiseClick(int previous)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), "Click"))
-        {
-            var args = handler.Own && VBProps.GetIndex(this) is { } index
-                ? new[] { new Vb6Value(index), new Vb6Value((short)previous) }
-                : new[] { new Vb6Value((short)previous) };
-            handler.Root.ExecuteSub(handler.Name, args);
-        }
+        ControlEvents.Raise(this, "Click", () => [new Vb6Value((short)previous)]);
     }
 
     internal void LoadPages(int showing, IReadOnlyList<IReadOnlyList<Control>> lists, IReadOnlyList<bool> flags)

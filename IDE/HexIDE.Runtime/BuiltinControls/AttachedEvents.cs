@@ -408,17 +408,18 @@ public static class AttachedEvents
             ? ((Visual)host, VBProps.GetScaleMode(host))
             : (control, VBScaleMode.Twip);
         // Its own handler, and each WithEvents variable holding it (#1556).
-        Raise(e, eventClass, ControlEvents.Handlers(control, control.FindLogicalAncestorOfType<IModuleExecutionRoot>(), eventClass.Name),
+        var root = ControlEvents.DeclaringRoot(control) ?? control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
+        Raise(e, eventClass, ControlEvents.Handlers(control, root, eventClass.Name),
             VBProps.GetIndex(control), origin, mode, control switch
             {
                 VBTreeView tree => tree.ClientEdge,
                 VBMSFlexGrid grid => grid.Model.Border,
                 _ => VBProps.GetClientInset(control),
-            }, when);
+            }, when, root, ControlEvents.NameOf(control, eventClass.Name));
     }
 
     private static void Raise(PointerEventArgs e, EventClass eventClass, IReadOnlyList<ControlEvents.Handler> all, int? index,
-        Visual origin, VBScaleMode mode, double inset, Func<bool>? when = null)
+        Visual origin, VBScaleMode mode, double inset, Func<bool>? when = null, IModuleExecutionRoot? controlRoot = null, string? itsName = null)
     {
         var handlers = all.Where(h => h.Root.Handles(h.Name)).ToList();
         if (handlers.Count == 0)
@@ -443,6 +444,16 @@ public static class AttachedEvents
         // A move waiting behind a running handler is updated by the next one rather than queued beside it, as Windows
         // coalesces WM_MOUSEMOVE: only into the newest waiting event, never past a press (inferred, #766).
         var coalescing = ReferenceEquals(eventClass, ComponentBaseClass.MouseMoveEvent) ? EventCoalescing.Latest : EventCoalescing.None;
+        if (controlRoot is not null)
+        {
+            ControlEvents.Raise(controlRoot, handlers, index, () =>
+            [
+                new Vb6Value(button), new Vb6Value(shift),
+                new Vb6Value(ControlPositions.MouseCoordinate(x, mode, vertical: false, origin as Control)),
+                new Vb6Value(ControlPositions.MouseCoordinate(y, mode, vertical: true, origin as Control)),
+            ], coalescing, when, writableFrom: 0, itsName: itsName);
+            return;
+        }
         foreach (var handler in handlers)
             handler.Root.ExecuteEvent(handler.Name, () =>
             {

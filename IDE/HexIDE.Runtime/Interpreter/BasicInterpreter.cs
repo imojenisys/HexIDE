@@ -1360,9 +1360,15 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         // (VB6 releases the connection point on Terminate), so no source retains a sink into a dead instance —
         // the dispatch-time Terminated skip is a safety net, this is the real cleanup.
         foreach (var name in o.ClassDef.PrePass.WithEventsNames)
+        {
             // Only looked at: read as the program reads it, a control of an unloaded form asks for the form to load again (#8378).
-            if (ExecutionContext.TryInspectVariable(o.InstanceEnv, name, out var srcVal) && srcVal.Value is VbObject src)
+            if (!ExecutionContext.TryInspectVariable(o.InstanceEnv, name, out var srcVal))
+                continue;
+            if (srcVal.Value is VbObject src)
                 src.RemoveSink(o, name);
+            else if (srcVal.Value is Avalonia.Controls.Control control)
+                Unlisten(control, o, name);
+        }
         // Cascade: after the hook runs (VB6 tears members down after Class_Terminate), release this instance's own
         // field references, so a sole-owned sub-object (composition) terminates too. ReleaseRef no-ops the
         // inherited Debug/Err proxies and value-typed fields, so walking every field slot is safe. A cyclic field

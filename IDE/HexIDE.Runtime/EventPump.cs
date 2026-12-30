@@ -227,6 +227,8 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         // Among the focus events of the same change, where those wait for the key or the press that caused it.
         if (withFocus > 0 && AvaloniaInterop.PressOrder.Holds(this, () => Raise(name, work, coalescing, scope)))
             return;
+        if (coalescing == EventCoalescing.Timer && IsRunning(name, scope))
+            return;
         // Posted: it waits its turn behind the running walk, as a message Windows posts waits for the message loop.
         if (posting > 0 && (topLevel > 0 || Current is not null) || together > 0 && topLevel == 0 && Current is null)
         {
@@ -244,8 +246,6 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
                 (raiser.Raised ??= []).Add(started);
             return;
         }
-        if (coalescing == EventCoalescing.Timer && IsRunning(name, scope))
-            return;
         if (topLevel > 0)
         {
             Enqueue(new Waiting(name, work, coalescing, scope));

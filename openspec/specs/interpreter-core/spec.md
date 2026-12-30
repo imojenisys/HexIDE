@@ -4988,6 +4988,35 @@ form instance using the form lifecycle measured for #822. The caption round trip
 - **THEN** the selected element's `Form_Load` runs once before the statement returns
 - **AND** assigning "second" to `Others(1).Caption` and reading it back gives "second"
 
+### Requirement: A control event reaches its handlers in one dispatch
+
+A class's `WithEvents` variable SHALL hear a control assigned by bare name, through `Me`, or by a caller.
+The control's own handler SHALL run first, followed by listeners in reverse attachment order in one event pump dispatch.
+Handlers SHALL share the measured ByRef arguments.
+Measured on VB6 SP6, native and p-code ([#8338](https://github.com/hexide-io/HexIDE/issues/8338),
+[#8405](https://github.com/hexide-io/HexIDE/issues/8405)).
+
+#### Scenario: A class listens to a TextBox
+- **WHEN** the program assigns a TextBox to class instances A and then B and changes its Text
+- **THEN** the TextBox's own Change runs, followed by B's and A's
+- **AND** setting B to Nothing ends that instance and removes it from subsequent events
+- **AND** assigning a CommandButton through an Object raises 13 and assigning a control-array element raises 459, leaving the previous connection in place
+
+#### Scenario: One event shares arguments and one place in the pump
+- **WHEN** several handlers receive an event with measured ByRef arguments
+- **THEN** each handler sees the previous handler's writes, and any write-back to the control uses the last value, including for Validate
+- **AND** input processed inside DoEvents runs as a whole event before the original event continues with its own arguments
+- **AND** another tick of the same Timer is suppressed until every handler of the active tick has returned
+
+#### Scenario: A handler unloads the form
+- **WHEN** one of several handlers of a control's event unloads the control's form
+- **THEN** the handlers after it still hear that event
+
+#### Scenario: A UserControl raises an event of its own
+- **WHEN** a placed UserControl raises an event that its form handles and several `WithEvents` variables hold it
+- **THEN** the form's handler runs first, and then the listeners in the order in which they were set
+- **AND** none of them hears an event that the form adds to the control, such as GotFocus
+
 ### Requirement: An object's events SHALL reach every WithEvents variable that holds it
 A `WithEvents` variable SHALL hear the object it holds, whether its own class or form set it or something outside did: through a typed
 reference, late-bound, or with `CallByName`. What isn't of the declared class, form or control SHALL raise 13 and leave the variable and its

@@ -30,14 +30,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
         IsReadOnly = true;
         Model.ValidationError += (text, at) =>
         {
-            foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), "ValidationError"))
-            {
-                var args = new List<Vb6Value>();
-                if (handler.Own && VBProps.GetIndex(this) is { } index) args.Add(new(index));
-                args.Add(new(text));
-                args.Add(new((long)at));
-                handler.Root.ExecuteSub(handler.Name, args);
-            }
+            ControlEvents.Raise(this, "ValidationError", () => [new Vb6Value(text), new Vb6Value((long)at)]);
         };
         Model.Changed += () =>
         {

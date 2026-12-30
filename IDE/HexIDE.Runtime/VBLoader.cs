@@ -128,7 +128,7 @@ public class VBLoader
         if (nativeMenus)
             FormNativeMenu.Attach((Window)form!.FormWindow!, menu, item =>
             {
-                if (VBProps.GetName(item) is { } name) RaiseMenuClick(item, name, menu);
+                RaiseMenuClick(item, menu);
             });
 
         // A VB6 control array is 2+ controls sharing a Name, or a single control carrying an explicit `Index` (a
@@ -491,9 +491,11 @@ public class VBLoader
         foreach (var (block, placement, _) in carried)
             if (ImageComboBlock(block) is { } comboBlock)
             {
-                var combo = new VBImageCombo(windowContext?.Events ?? new EventPump(), () =>
+                VBImageCombo? combo = null;
+                combo = new VBImageCombo(windowContext?.Events ?? new EventPump(), () =>
                 {
-                    windowContext?.ExecuteSub($"{comboBlock.Name}_Change");
+                    if (windowContext is not null)
+                        ControlEvents.Raise(windowContext, combo!, "Change");
                     return Task.CompletedTask;
                 });
                 combo.Load(comboBlock);
@@ -1023,13 +1025,13 @@ public class VBLoader
         var name = component.GetPropertyOrDefault(VBProperties.NameProperty);
         if (name is not null)
         {
-            WireMenuClick(item, name, menu);
+            WireMenuClick(item, menu);
 
             if (VBMenuShortcut.TryParse(component, out var gesture))
             {
                 // Displays right-aligned in the item, as VB6 draws it.
                 item.InputGesture = gesture;
-                shortcuts.Add((gesture, goOn => RaiseShortcut(item, name, menu, goOn)));
+                shortcuts.Add((gesture, goOn => RaiseShortcut(item, menu, goOn)));
             }
         }
 
@@ -1040,13 +1042,13 @@ public class VBLoader
         return item;
     }
 
-    private static void WireMenuClick(MenuItem item, string name, Menu menu)
+    private static void WireMenuClick(MenuItem item, Menu menu)
     {
         // Click bubbles, so a submenu click reaches every ancestor item too, where VB6 raises the chosen item's alone.
         item.Click += (_, e) =>
         {
             if (ReferenceEquals(e.Source, item))
-                RaiseMenuClick(item, name, menu);
+                RaiseMenuClick(item, menu);
         };
         // A menu that holds items raises its Click as they open, a submenu as much as a top-level one, so a program can
         // enable and disable them first (measured, #1344). Avalonia raises Click only for an item with none. Opening
@@ -1054,16 +1056,17 @@ public class VBLoader
         item.SubmenuOpened += (_, e) =>
         {
             if (ReferenceEquals(e.Source, item))
-                RaiseMenuClick(item, name, menu);
+                RaiseMenuClick(item, menu);
         };
     }
 
     // The item's Click, with its Index first when it is an element of a menu control array: `mnuLevel_Click(Index As
     // Integer)` (#1126).
-    private static void RaiseMenuClick(Control item, string name, Menu menu) =>
-        (MenuMembers.MdiOwner(item) ?? menu.FindAncestorOfType<IModuleExecutionRoot>())?.ExecuteSub($"{name}_Click", MenuArgs(item));
-
-    private static Vb6Value[]? MenuArgs(Control item) => VBProps.GetIndex(item) is { } index ? [new Vb6Value(index)] : null;
+    private static void RaiseMenuClick(Control item, Menu menu)
+    {
+        if ((MenuMembers.MdiOwner(item) ?? menu.FindAncestorOfType<IModuleExecutionRoot>()) is { } root)
+            ControlEvents.Raise(root, item, "Click");
+    }
 
     // The key that the menu has let go on, on its way to its control.
     private static KeyEventArgs? passedByTheMenu;
@@ -1104,7 +1107,7 @@ public class VBLoader
     /// enabled. That a menu between the two is asked late as well is assumed rather than measured.
     /// </remarks>
     /// <param name="goOn">Lets the key go on to its control: called once the Clicks above the item have run, where it can't be chosen.</param>
-    private static void RaiseShortcut(VBMenu item, string name, Menu menu, Action goOn)
+    private static void RaiseShortcut(VBMenu item, Menu menu, Action goOn)
     {
         var owner = MenuMembers.MdiOwner(item);
         if (owner?.Window is MdiChildFrame { IsActive: false }
@@ -1118,7 +1121,6 @@ public class VBLoader
         for (var i = 0; i < chain.Count; i++)
         {
             var reached = chain.GetRange(0, i + 1);
-            var linkName = i == chain.Count - 1 ? name : VBProps.GetName(chain[i]);
             if (ReferenceEquals(chain[i], item))
             {
                 Task CheckChoosable()
@@ -1136,8 +1138,7 @@ public class VBLoader
                 else
                     _ = CheckChoosable();
             }
-            if (linkName is not null)
-                root.ExecuteSubIf($"{linkName}_Click", MenuArgs(chain[i]), () => !gone && reached.TrueForAll(m => m.IsEnabled && m.IsVisible));
+            ControlEvents.Raise(root, chain[i], "Click", () => !gone && reached.TrueForAll(m => m.IsEnabled && m.IsVisible));
         }
     }
 
@@ -1155,7 +1156,7 @@ public class VBLoader
         item.IsEnabled = first.IsEnabled;
         item.IsVisible = first.IsVisible;
         if (component.GetPropertyOrDefault(VBProperties.NameProperty) is { } name)
-            WireMenuClick(item, name, menu);
+            WireMenuClick(item, menu);
         return item;
     }
 

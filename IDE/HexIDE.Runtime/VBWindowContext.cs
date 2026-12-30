@@ -1012,9 +1012,13 @@ public class VBWindowContext : IModuleExecutionRoot
         }
     }
 
-    public void ExecuteKeyboardEvent(string name, IReadOnlyList<Vb6Value> args, int writable, Action<int> completed)
+    public void ExecuteKeyboardEvent(string name, IReadOnlyList<Vb6Value> args, int writable, Action<int> completed) =>
+        ExecuteKeyboardEvent(name, args, writable, completed, null, null);
+
+    internal void ExecuteKeyboardEvent(string name, IReadOnlyList<Vb6Value> args, int writable, Action<int> completed,
+        VbObject? listener, Func<bool>? connected)
     {
-        if (IsMdiForm && name.StartsWith("Form_", StringComparison.OrdinalIgnoreCase))
+        if (listener is null && IsMdiForm && name.StartsWith("Form_", StringComparison.OrdinalIgnoreCase))
         {
             completed(Convert.ToInt32(args[writable].Value));
             return;
@@ -1031,13 +1035,13 @@ public class VBWindowContext : IModuleExecutionRoot
             {
                 if (!started)
                     await EnsureDeclarations();
-                var state = ExecutionContext.State;
-                var slot = state.Alloc(args[writable], Vb6Value.ValueType.Integer);
+                var values = args.ToList();
                 var callArgs = new List<CallArg>();
                 for (var i = 0; i < args.Count; i++)
-                    callArgs.Add(new CallArg(args[i], i == writable ? slot : null));
-                await interpreter.RaiseFormEvent(EnsureInstance(), name, callArgs);
-                completed(Convert.ToInt32(state[slot].Value));
+                    callArgs.Add(new CallArg(args[i], null, i == writable ? new ControlEvents.EventArgument(values, i) : null));
+                if (listener is not { CanHear: false } && connected?.Invoke() != false)
+                    await interpreter.RaiseFormEvent(listener ?? EnsureInstance(), name, callArgs);
+                completed(Convert.ToInt32(values[writable].Value));
             });
         });
     }
@@ -1049,16 +1053,16 @@ public class VBWindowContext : IModuleExecutionRoot
     /// Runs a Validate handler, whose last argument is Cancel, for a move of the focus (#7947). <paramref name="completed"/> has
     /// whether it cancelled, or null when the handler never finished, as after an error it doesn't handle.
     /// </summary>
-    internal void ExecuteValidate(string name, IReadOnlyList<Vb6Value> args, Action<bool?> completed)
+    internal void ExecuteValidate(IReadOnlyList<ControlEvents.Handler> handlers, int? index, Action<bool?> completed)
     {
         var unloads = instance?.FormUnloads;
-        Events.Raise(name, async () =>
+        Events.Raise(handlers[0].Name, async () =>
         {
             bool? cancelled = null;
             try
             {
                 if (instance?.FormUnloads == unloads)
-                    cancelled = await RunValidate(name, args);
+                    cancelled = await RunValidate(handlers, index);
             }
             finally
             {
@@ -1068,10 +1072,10 @@ public class VBWindowContext : IModuleExecutionRoot
     }
 
     /// <summary>Runs a Validate handler for the statement that asked for it, ValidateControls, and says whether it cancelled.</summary>
-    internal async Task<bool> ExecuteValidateAsync(string name, IReadOnlyList<Vb6Value> args) =>
-        interpreter is not null && await Events.Run(name, () => RunValidate(name, args)) == true;
+    internal async Task<bool> ExecuteValidateAsync(IReadOnlyList<ControlEvents.Handler> handlers, int? index) =>
+        interpreter is not null && await Events.Run(handlers[0].Name, () => RunValidate(handlers, index)) == true;
 
-    private async Task<bool?> RunValidate(string name, IReadOnlyList<Vb6Value> args)
+    private async Task<bool?> RunValidate(IReadOnlyList<ControlEvents.Handler> handlers, int? index)
     {
         bool? cancelled = null;
         if (interpreter is null || RunIsOver() || EnsureInstance().FormUnloaded)
@@ -1080,13 +1084,13 @@ public class VBWindowContext : IModuleExecutionRoot
         {
             if (!started)
                 await EnsureDeclarations();
+            // Validate's arguments: a control array's Index, then Cancel, False on the way in.
             // Cancel is a Boolean, so 0.25 or 5 assigned to it is True.
-            var values = args.ToList();
-            var callArgs = args.Select((arg, i) => new CallArg(arg, null, i == args.Count - 1 ? new EditArgument(values, i) : null)).ToList();
+            Vb6Value[] values = [new(false)];
             validating++;
             try
             {
-                await interpreter.RaiseFormEvent(EnsureInstance(), name, callArgs);
+                await ControlEvents.Invoke(handlers, index, values, writableFrom: 0);
             }
             finally
             {
@@ -1097,7 +1101,19 @@ public class VBWindowContext : IModuleExecutionRoot
         return cancelled;
     }
 
-    public async Task ExecuteEditEventAsync(string name, IList<Vb6Value> args)
+    public Task ExecuteEditEventAsync(string name, IList<Vb6Value> args) => ExecuteEditEventAsync(name, args, null, null);
+
+    internal Task ExecuteEditEventAsync(string name, IList<Vb6Value> args, VbObject? listener, Func<bool>? connected) =>
+        RunEditEvent(name, async () =>
+        {
+            var callArgs = new List<CallArg>();
+            for (var i = 0; i < args.Count; i++)
+                callArgs.Add(new CallArg(args[i], null, new ControlEvents.EventArgument(args, i)));
+            if (listener is not { CanHear: false } && connected?.Invoke() != false)
+                await interpreter!.RaiseFormEvent(listener ?? EnsureInstance(), name, callArgs);
+        });
+
+    internal async Task RunEditEvent(string name, Func<Task> work)
     {
         if (interpreter is null) return;
         await Events.Run(name, async () =>
@@ -1107,20 +1123,9 @@ public class VBWindowContext : IModuleExecutionRoot
             return await Dispatch(async () =>
             {
                 if (!started) await EnsureDeclarations();
-                var callArgs = new List<CallArg>();
-                for (var i = 0; i < args.Count; i++)
-                    callArgs.Add(new CallArg(args[i], null, new EditArgument(args, i)));
-                await interpreter.RaiseFormEvent(form, name, callArgs);
+                await work();
             });
         });
-    }
-
-    private sealed record EditArgument(IList<Vb6Value> Arguments, int Index) : IByRefTarget
-    {
-        public Vb6Value.ValueType? DeclaredType => Arguments[Index].Type;
-        public bool IsVariant => false;
-        public Vb6Value Read() => Arguments[Index];
-        public void Write(Vb6Value value) => Arguments[Index] = value;
     }
 
     public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
@@ -1132,20 +1137,33 @@ public class VBWindowContext : IModuleExecutionRoot
     public void ExecuteEventByRef(string name, IReadOnlyList<Vb6Value> args, int byRefIndex, Action<Vb6Value> completed) =>
         Raise(name, () => args, byRefIndex: byRefIndex, completed: completed);
 
+    internal void ExecuteEventByRef(string name, IReadOnlyList<Vb6Value> args, int byRefIndex, Action<Vb6Value> completed,
+        VbObject listener, Func<bool> connected) =>
+        Raise(name, () => args, when: connected, byRefIndex: byRefIndex, completed: completed, listener: listener);
+
     /// <inheritdoc/>
     public void ExecuteSubIf(string name, IReadOnlyList<Vb6Value>? args, Func<bool> when)
+        => ExecuteSubIf(name, args, when, null);
+
+    internal void ExecuteSubIf(string name, IReadOnlyList<Vb6Value>? args, Func<bool> when, VbObject? listener)
     {
         var argList = args is null ? null : new List<Vb6Value>(args);
-        Raise(name, () => argList, when: when);
+        Raise(name, () => argList, when: when, listener: listener);
     }
 
     /// <inheritdoc/>
     public void ExecuteEvent(string name, Func<IReadOnlyList<Vb6Value>> args, EventCoalescing coalescing = EventCoalescing.None, Func<bool>? when = null) =>
         Raise(name, args, coalescing, when: when);
 
-    public async Task<int> CompareRowsAsync(string name, int row1, int row2, int cmp, int? index = null)
+    internal void ExecuteEvent(string name, Func<IReadOnlyList<Vb6Value>> args, EventCoalescing coalescing, Func<bool>? when,
+        VbObject listener) => Raise(name, args, coalescing, when: when, listener: listener);
+
+    public Task<int> CompareRowsAsync(string name, int row1, int row2, int cmp, int? index = null) =>
+        CompareRowsAsync(name, row1, row2, cmp, index, null);
+
+    internal async Task<int> CompareRowsAsync(string name, int row1, int row2, int cmp, int? index, VbObject? listener)
     {
-        if (!Handles(name)) return cmp;
+        if (!Handles(name, listener)) return cmp;
         if (!started) await EnsureDeclarations();
         var state = ExecutionContext.State;
         var argument = new Vb6Value(cmp);
@@ -1155,7 +1173,7 @@ public class VBWindowContext : IModuleExecutionRoot
         {
             var args = new List<CallArg> { new(new Vb6Value(row1), null), new(new Vb6Value(row2), null), new(argument, result) };
             if (index is { } element) args.Insert(0, new(new Vb6Value(element), null));
-            await interpreter!.RaiseFormEvent(EnsureInstance(), name, args);
+            await interpreter!.RaiseFormEvent(listener ?? EnsureInstance(), name, args);
             return state[result].Value switch
             {
                 short n => n,
@@ -1166,24 +1184,53 @@ public class VBWindowContext : IModuleExecutionRoot
         finally { state.Free(result); }
     }
 
-    public async Task ExecuteControlEventAsync(string name, IReadOnlyList<CallArg> args)
+    public Task ExecuteControlEventAsync(string name, IReadOnlyList<CallArg> args) => ExecuteControlEventAsync(name, args, null);
+
+    internal async Task ExecuteControlEventAsync(string name, IReadOnlyList<CallArg> args, VbObject? listener)
     {
         if (interpreter is null)
             return;
-        await EnsureDeclarations();
-        await interpreter.RaiseFormEvent(EnsureInstance(), name, args);
+        if (listener is null)
+        {
+            await EnsureDeclarations();
+            await interpreter.RaiseFormEvent(EnsureInstance(), name, args);
+            return;
+        }
+        // One of the handlers before it can have unloaded the form: this one hears the event all the same (measured, #8338).
+        if (!listener.CanHear || RunIsOver())
+            return;
+        // The event stays the form's, whoever hears it: a form that's shown modal now is owned by the one with the control (measured, #8338).
+        var walk = Events.Current;
+        var previous = walk?.EventInstance;
+        if (walk is not null)
+            walk.EventInstance ??= instance;
+        try
+        {
+            await interpreter.RaiseFormEvent(listener, name, args);
+        }
+        finally
+        {
+            if (walk is not null)
+                walk.EventInstance = previous;
+        }
     }
 
     /// <inheritdoc/>
-    public bool Handles(string name) => interpreter is not null && EnsureInstance().HandlesEvent(name);
+    public bool Handles(string name) => Handles(name, null);
+
+    internal bool Handles(string name, VbObject? listener) =>
+        interpreter is not null && listener is not { CanHear: false } && (listener ?? EnsureInstance()).HandlesEvent(name);
 
     /// <inheritdoc/>
     public void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args = null, Func<bool>? when = null)
+        => ExecuteTimer(name, args, when, null);
+
+    internal void ExecuteTimer(string name, IReadOnlyList<Vb6Value>? args, Func<bool>? when, VbObject? listener)
     {
         var argList = args is null ? null : new List<Vb6Value>(args);
         // Each form instance and each Timer array element has its own ticks (#4785).
         var key = argList is { Count: > 0 } ? $"{name}({argList[0].Value})" : name;
-        Raise(name, () => argList, EventCoalescing.Timer, key, when);
+        Raise(name, () => argList, EventCoalescing.Timer, key, when, listener: listener);
     }
 
     /// <summary>Whether <see cref="ExecuteControlInput"/> does its work, now or in its turn. It doesn't before the form has loaded, and a statement typed while the
@@ -1212,7 +1259,8 @@ public class VBWindowContext : IModuleExecutionRoot
     private void Raise(string name, Func<IReadOnlyList<Vb6Value>?> args,
         EventCoalescing coalescing = EventCoalescing.None, string? key = null, Func<bool>? when = null,
         int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false, Action? onDispatch = null,
-        FormStatusBarLayout? statusBarLayout = null)
+        FormStatusBarLayout? statusBarLayout = null, VbObject? listener = null, Func<Task>? controlEvent = null,
+        object? scope = null, bool keyboard = false)
     {
         // An event raised before SetCode has no code to run, as when a form's controls fail to build and the
         // run is abandoned half way. It used to reach here anyway and log a NullReferenceException after the
@@ -1220,7 +1268,8 @@ public class VBWindowContext : IModuleExecutionRoot
         if (interpreter is null)
             return;
         var form = EnsureInstance();
-        if (onDispatch is null && !form.HandlesEvent(name))
+        var receiver = listener ?? form;
+        if (controlEvent is null && onDispatch is null && !receiver.HandlesEvent(name))
         {
             statusBarLayout?.PlaceOutsideResize();
             return;
@@ -1234,7 +1283,8 @@ public class VBWindowContext : IModuleExecutionRoot
             // An event that waited while the run ended runs nothing, and neither does one for a form that has unloaded,
             // whose window and controls VB6 has destroyed, or, in a program, one not loaded yet, which has none (#822).
             // The reload case was measured in VB6 for Form_LostFocus and Form_Deactivate only (#7748).
-            if (RunIsOver() || form.FormUnloads != unloads || form.FormUnloaded || Program is not null && !form.FormLoaded)
+            if (RunIsOver() || form.FormUnloads != unloads || form.FormUnloaded || listener is { CanHear: false }
+                || !keyboard && Program is not null && !form.FormLoaded)
                 return;
             // Asked at its turn, not when it was raised (#1344).
             if (when is not null && !when())
@@ -1246,9 +1296,14 @@ public class VBWindowContext : IModuleExecutionRoot
                 if (!started)
                     await EnsureDeclarations();
                 onDispatch?.Invoke();
+                if (controlEvent is not null)
+                {
+                    await controlEvent();
+                    return;
+                }
                 var values = args();
                 if (byRefIndex is not { } index)
-                    await interpreter.RaiseFormEvent(form, name, values);
+                    await interpreter.RaiseFormEvent(receiver, name, values);
                 else
                 {
                     var state = ExecutionContext.State;
@@ -1258,7 +1313,7 @@ public class VBWindowContext : IModuleExecutionRoot
                         var callArgs = new List<CallArg>();
                         for (var i = 0; i < values.Count; i++)
                             callArgs.Add(new CallArg(values[i], i == index ? slot : null));
-                        await interpreter.RaiseFormEvent(form, name, callArgs);
+                        await interpreter.RaiseFormEvent(receiver, name, callArgs);
                         completed!(state[slot]);
                     }
                     finally { state.Free(slot); }
@@ -1290,7 +1345,7 @@ public class VBWindowContext : IModuleExecutionRoot
         if (coalescing == EventCoalescing.Timer && unloads > 0)
             key = $"{key ?? name} #{unloads}";
         // One handler at a time: at once if nothing runs or the running handler's own code raised it, else in turn (#766).
-        Events.Raise(key ?? name, Work, coalescing, coalescing == EventCoalescing.Timer ? form : null);
+        Events.Raise(key ?? name, Work, coalescing, scope ?? (coalescing == EventCoalescing.Timer ? form : null));
     }
 
     // The classes of control that have been said to stay unpainted. A run makes its modules anew, so each run says it again.
@@ -1305,6 +1360,9 @@ public class VBWindowContext : IModuleExecutionRoot
         var at = ErrorLocation.Of(missing) is { } place ? $"{place.Module}, line {place.Line}: " : "";
         standardLibrary.DebugWrite($"{(standardLibrary.DebugColumn > 0 ? "\r\n" : "")}HexIDE can't paint {control.Name} yet, so it stays unpainted. {at}{missing.Message}\r\n");
     }
+
+    internal void RaiseControlEvent(string name, Func<Task> work, EventCoalescing coalescing, Func<bool>? when, object? scope,
+        bool keyboard) => Raise(name, () => null, coalescing, when: when, controlEvent: work, scope: scope, keyboard: keyboard);
 
     internal Task DispatchInput(Func<Task> work) => Dispatch(work);
 

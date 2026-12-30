@@ -106,14 +106,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     private void ItemEvent(EventClass kind, ToolbarItem item, Func<bool>? when = null)
     {
-        var handlers = ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), kind.Name)
-            .Where(h => h.Root.Handles(h.Name)).ToList();
-        bool? ready = null;
-        bool Once() => ready ??= when?.Invoke() ?? true;
-        if (handlers.Count == 0) { Once(); return; }
-        foreach (var handler in handlers)
-            handler.Root.ExecuteSubIf(handler.Name, handler.Own && VBProps.GetIndex(this) is { } index
-                ? [new Vb6Value(index), new Vb6Value(item)] : [new Vb6Value(item)], Once);
+        ControlEvents.Raise(this, kind.Name, () => [new Vb6Value(item)], when: when);
     }
 
     private void Activate(ToolbarItem? item)

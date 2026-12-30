@@ -283,8 +283,8 @@ internal static class FocusMoves
     /// <summary>A form's ValidateControls: asks whoever a move would, and says whether it refused.</summary>
     internal static async Task<bool> Refuses(VBWindowContext form)
     {
-        foreach (var (control, handler) in AskedIn(form))
-            if (ContextOf(handler.Root) is { } context && await context.ExecuteValidateAsync(handler.Name, Arguments(control, handler)))
+        foreach (var (control, context, handlers) in AskedIn(form))
+            if (await context.ExecuteValidateAsync(handlers, VBProps.GetIndex(control)))
             {
                 // As SetFocus's, the events of the focus going back come after the handler that called this (measured).
                 using var posting = form.Events.Posting();
@@ -378,7 +378,7 @@ internal static class FocusMoves
         && c is not (VBLabel or VBFrame or VBProgressBar or VBStatusBar or VBMenu);
 
     // Asks each in turn, and runs allowed if none refuses, saying whether the answer came late, from a handler that waited.
-    private static void Ask(Moves moves, List<(Control Control, ControlEvents.Handler Handler)> asked, Action<bool> allowed)
+    private static void Ask(Moves moves, List<Validation> asked, Action<bool> allowed)
     {
         moves.Asking = true;
         var late = false;
@@ -397,15 +397,10 @@ internal static class FocusMoves
                     moves.Refused = moves.Another || moves.Down;
                 return;
             }
-            var (control, handler) = asked[at];
+            var (control, context, handlers) = asked[at];
             var returned = false;
             (bool Given, bool? Cancel) answer = default;
-            if (ContextOf(handler.Root) is not { } context)
-            {
-                Next(at + 1);
-                return;
-            }
-            context.ExecuteValidate(handler.Name, Arguments(control, handler), cancelled =>
+            context.ExecuteValidate(handlers, VBProps.GetIndex(control), cancelled =>
             {
                 answer = (true, cancelled);
                 // Once the handler has gone, as the move follows it rather than running inside it.
@@ -437,9 +432,9 @@ internal static class FocusMoves
 
     // Everyone the move leaves, in the order they are asked: the control inside each UserControl it goes out of, and then the
     // form's own, or the one inside the UserControl both are in.
-    private static List<(Control Control, ControlEvents.Handler Handler)> AskedFor(Control target, Control? from)
+    private static List<Validation> AskedFor(Control target, Control? from)
     {
-        var asked = new List<(Control, ControlEvents.Handler)>();
+        var asked = new List<Validation>();
         var left = from is null ? [] : Memberships(from).ToList();
         var reached = Memberships(target).ToList();
         // Each form has its own: a press that comes back to one from another form, such as from the MDI form's own controls to a
@@ -457,11 +452,18 @@ internal static class FocusMoves
 
     // The control a move from this form or UserControl asks, with each handler of its Validate: its own, and then any WithEvents
     // variable's, as for its other events. A CommandButton has CausesValidation and no Validate event, so a Sub of that name is no
-    // handler (measured). That a later one isn't asked once one has cancelled is reasoned, not measured.
-    private static List<(Control Control, ControlEvents.Handler Handler)> AskedIn(VBWindowContext context) =>
-        Scopes.TryGetValue(context, out var scope) && scope.Asked is { } control and not VBCommandButton && control.IsAttachedToVisualTree()
-            ? [.. ControlEvents.Handlers(control, context, "Validate").Where(h => h.Root.Handles(h.Name)).Select(h => (control, h))]
-            : [];
+    // handler (measured). All handlers of one Validate are asked, and the last Cancel decides (measured, #8405).
+    private static List<Validation> AskedIn(VBWindowContext context)
+    {
+        if (!Scopes.TryGetValue(context, out var scope) || scope.Asked is not { } control || control is VBCommandButton
+            || !control.IsAttachedToVisualTree())
+            return [];
+        var handlers = ControlEvents.Handlers(control, context, "Validate").Where(h => h.Root.Handles(h.Name)).ToList();
+        var declaring = ControlEvents.ContextOf(ControlEvents.DeclaringRoot(control)) ?? context;
+        return handlers.Count == 0 ? [] : [new(control, declaring, handlers)];
+    }
+
+    private readonly record struct Validation(Control Control, VBWindowContext Context, IReadOnlyList<ControlEvents.Handler> Handlers);
 
     // What runs a root's code. A root this doesn't know is a mistake here, not a move to allow.
     private static VBWindowContext? ContextOf(IModuleExecutionRoot root) => root switch
@@ -469,12 +471,9 @@ internal static class FocusMoves
         VBWindowContext context => context,
         VBUserControl control => control.Context,
         IFormView form => form.Context,
+        ControlEventListenerRoot listener => listener.Context,
         _ => throw new InvalidOperationException($"{root.GetType().Name} has no window context to run Validate in."),
     };
-
-    // Validate's arguments: a control array's Index, then Cancel, False on the way in.
-    private static List<Vb6Value> Arguments(Control control, ControlEvents.Handler handler) => handler.Own && VBProps.GetIndex(control) is { } index
-        ? [new Vb6Value(index), new Vb6Value(false)] : [new Vb6Value(false)];
 
     private static void ReturnTo(Control asked)
     {
