@@ -765,8 +765,9 @@ public class ClassicRenderTests
             using var frame = window.CaptureRenderedFrame();
             frame.Should().NotBeNull();
             var ink = ((ISolidColorBrush)VBColor.FromSystemColor(VbSystemColor.Windowtext).ToBrush()).Color.ToUInt32();
-            foreach (var y in new[] { 6, 17 })
-                ReadPixels(frame!, new PixelRect(253, y, 7, 4)).Select(pixel => (uint)pixel).Should().Contain(ink);
+            // Four pixels each: a row of three, and one above it or below.
+            foreach (var y in new[] { 4, 14 })
+                ReadPixels(frame!, new PixelRect(250, y, 11, 7)).Count(pixel => (uint)pixel == ink).Should().Be(4);
         }
         finally
         {

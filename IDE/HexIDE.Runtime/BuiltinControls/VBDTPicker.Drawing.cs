@@ -13,7 +13,7 @@ public sealed partial class VBDTPicker
     internal enum FieldKind { Literal, Day, Weekday, Month, Year, Hour12, Hour24, Minute, Second, AmPm }
     internal readonly record struct TextField(FieldKind Kind, string Text, double Left, double Width);
 
-    private const int Edge = 2, ButtonWidth = 17, TextTop = 4, BoxInset = 4, BoxSize = 13;
+    private const int Edge = 2, ButtonWidth = 17, TextTop = 4, BoxInset = 4, BoxSize = 15;
     private const string Digits = "0123456789";
 
     static VBDTPicker() => AffectsRender<VBDTPicker>(AttachedProperties.FontProperty, IsEnabledProperty);
@@ -163,8 +163,9 @@ public sealed partial class VBDTPicker
         if (upDown || format == 2)
         {
             var topHeight = Math.Ceiling(button.Height / 2);
-            DrawButton(context, button.WithHeight(topHeight), arrow, up: true);
-            DrawButton(context, new Rect(button.X, button.Y + topHeight, button.Width, button.Height - topHeight), arrow, up: false);
+            // Their arrows are three pixels wide and two high (measured by pictures, #1094).
+            DrawButton(context, button.WithHeight(topHeight), arrow, up: true, small: true);
+            DrawButton(context, new Rect(button.X, button.Y + topHeight, button.Width, button.Height - topHeight), arrow, up: false, small: true);
         }
         else
             DrawButton(context, button, arrow, up: false);
@@ -180,6 +181,8 @@ public sealed partial class VBDTPicker
             letterSpacing: spacing, textDecorations: FontDecorationDrawing.For(font));
         // The fields stand where VB6's letters put them. Where the drawn font has them wider, they stand closer (LetterFit).
         double Width(string text) => text.Length == 0 ? 0 : Math.Ceiling(CaptionWidths.Of(font, text));
+        // What VB6's font has above its letters' feet. The drawn one can have a pixel less.
+        double? ascent = FontLines.Of(font) is { } line ? line.Height - line.Descent : null;
         foreach (var field in TextFields(VbLocale.Current, Width))
         {
             if (field.Left >= button.X)
@@ -191,13 +194,14 @@ public sealed partial class VBDTPicker
             using (var usual = Layout(field.Text, 0))
                 drawn = usual.WidthIncludingTrailingWhitespace;
             using var layout = Layout(field.Text, LetterFit.Between(field.Text, drawn, wide));
-            layout.Draw(context, new Point(field.Left + Math.Floor((field.Width - wide) / 2), TextTop));
+            var left = field.Left + Math.Floor((field.Width - Math.Min(drawn, wide)) / 2);
+            layout.Draw(context, new Point(left, TextTop + (ascent is { } above ? Math.Round(above - layout.Baseline) : 0)));
         }
     }
 
     private static IBrush Brush(VbSystemColor colour) => VBColor.FromSystemColor(colour).ToBrush();
 
-    private static void DrawButton(DrawingContext context, Rect button, IBrush arrow, bool up)
+    private static void DrawButton(DrawingContext context, Rect button, IBrush arrow, bool up, bool small = false)
     {
         if (button.Height <= 0)
             return;
@@ -216,6 +220,13 @@ public sealed partial class VBDTPicker
             return;
         var center = button.Center;
         var direction = up ? -1 : 1;
+        if (small)
+        {
+            var (x, y) = (Math.Floor(center.X), Math.Floor(center.Y));
+            context.FillRectangle(arrow, new Rect(x - 1, up ? y : y - 1, 3, 1));
+            context.FillRectangle(arrow, new Rect(x, up ? y - 1 : y, 1, 1));
+            return;
+        }
         var triangle = new StreamGeometry();
         using (var path = triangle.Open())
         {
@@ -236,7 +247,7 @@ public sealed partial class VBDTPicker
         if (isNull)
             return;
         var tick = new Pen(foreground, 1.5);
-        context.DrawLine(tick, new Point(7, 10), new Point(9, 12));
-        context.DrawLine(tick, new Point(9, 12), new Point(13, 8));
+        context.DrawLine(tick, new Point(8, 11), new Point(10, 13));
+        context.DrawLine(tick, new Point(10, 13), new Point(14.5, 8.5));
     }
 }
