@@ -124,3 +124,17 @@ for the others. A form that has the two lines keeps them.
 - a display at more than 96 dpi;
 - the MSFlexGrid and the Animation at run time;
 - two aligned controls at run time, other than a StatusBar and a Toolbar.
+
+### With the two lines written from the control's own size (2026-12-30, #9241)
+
+HexIDE writes the control's own size into the two lines, on purpose, where VB6 would write the small one. 18 forms with one control each of 17 kinds, 4680 by 1500 in the file and without the lines, were saved by HexIDE and built with VB6, native and p-code. The size of the control's window, in twips:
+
+| Control | Without the lines | Saved by HexIDE |
+|---|---|---|
+| ListView, TreeView, TabStrip, StatusBar, ProgressBar, Slider, RichTextBox, MSFlexGrid, Animation, DTPicker, FlatScrollBar | 1500 x 750 | **4680 x 1500** |
+| SSTab | 1500 x 495 | **4680 x 1500** |
+| ImageCombo | 1500 x 330 | **4680 x 330** |
+| UpDown | 255 x 750 | **255 x 1500** |
+| MaskEdBox, MonthView, Toolbar | as the control wants it | the same |
+
+`Width` and `Height` read 4680 and 1500 in both columns for most of them, so reading them doesn't show the fault. Only the window does.

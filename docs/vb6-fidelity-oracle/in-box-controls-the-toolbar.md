@@ -2195,3 +2195,26 @@ Read, in twips:
 
 - `Set ImageList = Nothing` gives the sizes without a list again. `Clear` and `Add` keep the list's.
 - **The one cell that differs** between native and p-code is `Left` and `Top` of a hidden button: 159720 and −9981726, or 155160 and 0. They look like memory nobody set.
+
+### Align set by code: beside other aligned controls, in an array, on an MDI form (2026-12-30, #9319)
+
+A bar with two captioned buttons, 630 across, saved with `Align = 1` on a form of 7005 by 6000. 242 rows on a shown form.
+
+**Bars at the top and the bottom take the whole width. Those at the left and the right share the height that's left between them. On an edge that's taken, the bar that gets its `Align` now goes to the inside.**
+
+| Beside it | `Align = 2` | `Align = 3` | `Align = 4` |
+|---|---|---|---|
+| nothing | 0, 5370, 7005 x 630 | 0, 0, 630 x 6000 | 6375, 0, 630 x 6000 |
+| a StatusBar, 375 high | 0, 4995 | 0, 0, 630 x 5625 | 6375, 0, 630 x 5625 |
+| a PictureBox with `Align = 2`, 600 high | 0, 4770 | 0, 0, 630 x 5400 | 6375, 0, 630 x 5400 |
+| a PictureBox with `Align = 1`, 600 high | 0, 5370 | 0, 600, 630 x 5400 | 6375, 600, 630 x 5400 |
+| a PictureBox with `Align = 3`, 900 wide | 0, 5370; the box 0, 0, 900 x 5370 | 900, 0, 630 x 6000 | 6375, 0, 630 x 6000 |
+| a second bar at the bottom | 0, 4740 | 0, 0, 630 x 5370 | 6375, 0, 630 x 5370 |
+| a second bar at the top, below it | 0, 5370; the other goes up to 0, 0 | 0, 630, 630 x 5370 | 6375, 630, 630 x 5370 |
+
+- **2 and back to 1 with a second bar at the top:** the bar comes back below the other one.
+- An element of a control array is like any other bar.
+- **`Align = 0`:** it stays in its place with its size, and the others close up as if it weren't there. It no longer follows the form.
+- **On an MDI form `Align = 0` does nothing,** without an error. 1 to 4 are as on a form, and `ScaleWidth` and `ScaleHeight` are what's left, at once.
+- `"2"` and `2.5` are 2; `5` and `-1` are error 380, `"x"` is 13, and the bar stays as it was.
+- As saved, a PictureBox with `Align = 1` is above the bar, though the bar comes first in the file.

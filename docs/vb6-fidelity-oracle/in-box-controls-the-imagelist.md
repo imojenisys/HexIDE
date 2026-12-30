@@ -529,3 +529,17 @@ no size, with one of the two, and with both. Each image of an icon has its own c
 | ListView: `ColumnHeaderIcons` | no error | **Nothing**, with an empty list too | 35613 |
 
 By code an empty list is refused, 35613. It's only the file that may have one.
+
+### An icon's own mask, and MaskColor (2026-12-30, #9336)
+
+An icon of 16 by 16 with a red, a silver, a blue and a transparent stripe, as 4, 8, 24 and 32 bits, and one of 32 by 32 in a list of 16. Beside it the same picture as a bitmap, white where the icon is transparent.
+
+| ImageList | An icon | The bitmap |
+|---|---|---|
+| `UseMaskColor` True, `MaskColor` silver | red, **silver**, blue, transparent | red, transparent, blue, white |
+| `MaskColor = vbBlue` | red, silver, **blue**, transparent | red, silver, transparent, white |
+| `UseMaskColor = False` | red, silver, blue, **white** | red, silver, blue, white |
+
+**`MaskColor` is for bitmaps only.** An icon's transparent part is its own mask's, and with `UseMaskColor = False` it's drawn white. The same with `Draw` in both styles, on a Toolbar's button and on a ListView's item, read from the screen. `ExtractIcon` is the same for True; for False it draws the transparent part black on a white ground.
+
+**An ImageList saved without a `MaskColor` line has `MaskColor` 0,** not silver. VB6's designer always writes the line, so this shows only in a form written by hand.

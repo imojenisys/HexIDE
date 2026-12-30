@@ -60,5 +60,19 @@ It compiles as `Dim p As New StdPicture`, `Set p = New StdPicture`, `New stdole.
 | 32 by 32 | 766 |
 | 24 by 24 | 606 |
 | 16 by 16 | 446 |
+| 48 by 48 | 2046 |
 
 **The smaller ones are written wrongly.** The mask of a 16 by 16 icon is 128 bytes further back than the header says, and there are zeros between the pixels and it. In a 24 by 24 one there are 96 bytes too many. A program that reads the file finds no transparent pixels. With 32 by 32 everything is in its place. That's a fault, not a design, and a file with the mask where it belongs is 318 and 510 bytes.
+
+### An ImageList whose pictures aren't square (2026-12-30, #9133)
+
+Lists of 16 by 12, 12 by 16, 32 by 24, 24 by 32, 20 by 10, 10 by 20 and 40 by 8 pixels, one entry each with a different colour in every corner and one orange pixel in the middle. `ExtractIcon`, then `PaintPicture` on a white box, read back pixel by pixel.
+
+**The icon is always square, as wide as the list, and the whole picture is stretched into it from top to bottom.** 16 by 12 gives 16 by 16, 12 by 16 gives 12 by 12, 40 by 8 gives 40 by 40. The colours between two rows are mixed: the corner's two red rows of 16 by 12 become two red ones and a third in dark red. `Width` and `Height` are 423 each for 16 by 12 and 318 for 12 by 16.
+
+- `PaintPicture x, 0, 0`, `Set Picture1.Picture = x` and the file from `SavePicture` all have the stretched picture. The file is square too: 446 bytes for 16 by 12.
+- `ListImages(1).Draw` afterwards draws the entry in its own shape, 16 by 12, pixel for pixel.
+
+**With `UseMaskColor = False` a pure white pixel of the icon is drawn as the ground's opposite:** black on white, magenta on green. `&HFEFEFE` stays, and so do the other colours. `Draw` has white there. With `UseMaskColor` True white is white. That's a fault of VB6's, not to be copied.
+
+**An icon file of 32 bits with an alpha channel, 0 or 255 for each pixel, is read well:** 16, 24, 32 and 48 pixels, with and without transparent ones. `LoadPicture`, `PaintPicture`, `Picture`, `Icon`, `MouseIcon` and an ImageList all take it, and every pixel is right. `SavePicture` makes 16 colours of it again.

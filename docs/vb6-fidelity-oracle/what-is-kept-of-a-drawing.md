@@ -54,3 +54,20 @@ Both ways round, from True to False and from False to True. If nothing has been 
 - `p.Type` is 1, and its size stays: a form's is the screen's.
 
 **Not measured:** a window made smaller by its edge with the mouse; minimized; a UserControl in the designer.
+
+### How large a PictureBox's Image is (2026-12-30, #9333)
+
+A PictureBox of 1500 by 600 twips, `AutoRedraw` set by code or saved in the form, 76 rows each way. One statement, then the box is made smaller or larger, then `Image.Width` and `Image.Height`.
+
+**The kept picture is made at its first use, as large as the box is then.**
+
+| | |
+|---|---|
+| Makes it | `Line`, `PSet`, `Print`, `PaintPicture`, `Point`, `hDC`, `Image`, `TextWidth` |
+| Doesn't | `AutoRedraw = True` alone, `Cls`, `Refresh`, `CurrentX =`, `BackColor =`, `ForeColor =`, `Font.Size =`, `ScaleMode =`, `Picture =`, reading `Picture`, `Visible`, `DoEvents` |
+| **Drops it,** so that the next use makes a new one of the box's size then | `Cls`, `BackColor =`, `Picture =` with a picture, `LoadPicture()`, `Nothing` or its own `Image` |
+| Leaves it | `AutoRedraw = False` and `True` again, `Cls` while it's `False`, `Refresh`, a drawing, hiding and showing |
+
+Once it's there it grows with the box, width and height each, and never gets smaller: drawn, then 700 by 500, `Image` is still 1500 wide. **So `SavePicture Picture1.Image` writes a file larger than the box if something was drawn before the box became smaller, and one of the box's size if not.** `Point` and `PSet` beyond a smaller box's edge work on the kept part. What's new after growing has the `BackColor`.
+
+A form's `Image` is as large as the screen in all 68 rows.
