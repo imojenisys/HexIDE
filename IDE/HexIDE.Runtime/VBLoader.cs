@@ -413,13 +413,42 @@ public class VBLoader
         foreach (var toolbar in placed.Values.OfType<VBToolbar>())
         {
             if (toolbar.SavedImageListName is not { } name) continue;
-            var matches = placed.Values.Where(c => string.Equals(VBProps.GetName(c), name, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length != 1 || matches[0] is not VBImageList images || VBProps.GetIndex(images) is not null)
+            if (SavedImageList(name) is not { } images)
             {
                 toolbar.UnresolvedSavedImageList = true;
                 continue;
             }
-            toolbar.TrySetProperty("ImageList", new Vb6Value((Control)images));
+            toolbar.BindSavedImages(images);
+        }
+
+        foreach (var tree in placed.Values.OfType<VBTreeView>())
+        {
+            if (tree.SavedImageListName is not { } name) continue;
+            if (SavedImageList(name) is { } images)
+                tree.BindSavedImages(images);
+            else
+                tree.UnresolvedSavedImageList = true;
+        }
+
+        foreach (var (component, control) in placed)
+            if (control is VBTabStrip strip && component.GetPropertyOrDefault(TabStripPersistence.SavedProperty)
+                ?.Properties.GetValueOrDefault("ImageList") is string name)
+            {
+                if (SavedImageList(name) is { } images)
+                {
+                    strip.BindImages(images, saved: true);
+                    foreach (var tab in strip.Model.Tabs)
+                        try { _ = strip.ValidateImage(tab.Image); }
+                        catch (VBRunTimeException) { throw TabStripMembers.Refused("saved Tab.Image selector"); }
+                }
+                else
+                    strip.UnresolvedSavedImageList = true;
+            }
+
+        VBImageList? SavedImageList(string name)
+        {
+            var matches = placed.Values.Where(c => string.Equals(VBProps.GetName(c), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return matches is [VBImageList images] && VBProps.GetIndex(images) is null ? images : null;
         }
 
         foreach (var (component, control) in placed)
@@ -479,14 +508,14 @@ public class VBLoader
         {
             foreach (var (member, name) in list.SavedImageLists)
             {
-                var matches = placed.Values.Where(c => VBProps.GetName(c) == name).ToArray();
-                if (matches.Length != 1 || matches[0] is not VBImageList images)
-                    throw new NotImplementedException("ListView saved ImageList reference is unmeasured (#1085)");
-                list.TrySetProperty(member, new Vb6Value((Control)images));
+                if (SavedImageList(name) is { } images)
+                    list.LoadImageList(member, images);
+                else
+                    list.UnresolvedImageLists.Add(member);
             }
             foreach (var column in list.Columns.Entries)
                 if (column.Icon.Value is int index && index != 0)
-                    list.ValidateImage("ColumnHeaderIcons", column.Icon);
+                    list.ValidateSavedColumnImage(column.Icon);
         }
 
         // A menu has a name in code as a control has (#1126): a variable of its own, or an element of its menu control

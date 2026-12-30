@@ -375,6 +375,26 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             throw new VBRunTimeException(VBStandardError.ObjectRequired);
     }
 
+    // The list a form's file names, while there's no picture in it. The bar is as without a list until the program adds the first one.
+    private VBImageList? emptySavedImageList;
+
+    internal void BindSavedImages(VBImageList images)
+    {
+        if (images.Images.Count != 0)
+        {
+            TrySetProperty("ImageList", new Vb6Value((Control)images));
+            return;
+        }
+        emptySavedImageList = images;
+        images.WaitingToolbars.Add(new WeakReference<VBToolbar>(this));
+    }
+
+    internal void FirstPictureAdded(VBImageList images)
+    {
+        if (ReferenceEquals(emptySavedImageList, images))
+            TrySetProperty("ImageList", new Vb6Value((Control)images));
+    }
+
     private void BindImages(Vb6Value value)
     {
         if (value.Type == Vb6Value.ValueType.String) throw new VBRunTimeException(VBStandardError.TypeMismatch);
@@ -390,7 +410,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         ValidateImageGeometry(images, TextBelow);
         var resetImages = ImageList is not null && !ReferenceEquals(ImageList, images) || images is null;
         ImageList = images;
-        UnresolvedSavedImageList = false;
+        (UnresolvedSavedImageList, emptySavedImageList) = (false, null);
         if (resetImages)
             foreach (var item in Buttons.Items) item.Image = new Vb6Value(0);
         if (images is not null) images.BoundToolbars.Add(new WeakReference<VBToolbar>(this));
@@ -609,7 +629,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         value = name.ToLowerInvariant() switch
         {
             "buttons" => new(Buttons),
-            "imagelist" => UnresolvedSavedImageList ? throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation) : ImageList is null ? Vb6Value.Nothing : new((Control)ImageList),
+            "imagelist" => UnresolvedSavedImageList ? throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation)
+                : (ImageList ?? emptySavedImageList) is { } list ? new((Control)list) : Vb6Value.Nothing,
             "hotimagelist" => HotImageList is null ? Vb6Value.Nothing : new((Control)HotImageList),
             "disabledimagelist" => DisabledImageList is null ? Vb6Value.Nothing : new((Control)DisabledImageList),
             "appearance" => new(appearance),

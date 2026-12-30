@@ -260,7 +260,7 @@ The strip SHALL remain excluded from the designer's container classes.
 
 #### Scenario: Drawing outside the supported slice
 
-- **WHEN** drawing encounters TabStyle 1, nondefault Placement, MultiRow, TabWidthStyle, fixed sizes or row overflow
+- **WHEN** drawing encounters TabStyle 1, nondefault Placement, MultiRow, TabWidthStyle or fixed sizes
 - **THEN** a running form reports the not-implemented error through its event queue
 - **AND** it does not substitute a guessed layout
 
@@ -269,6 +269,34 @@ The strip SHALL remain excluded from the designer's container classes.
 - **WHEN** the designer previews a strip with an unsupported drawing layout
 - **THEN** it SHALL show the view-only placeholder with the control name and refusal reason
 - **AND** the saved block remains unchanged
+
+### Requirement: TabStrip top-row geometry, pictures and scrolling
+
+In the supported top-row layout, an MSComctlLib.TabStrip SHALL report its client rectangle and each tab's
+rectangle as Singles in the immediate container's units through HIMETRIC. The client rectangle SHALL be
+available before layout and while hidden. Drawing and pointer input SHALL use the same tab bounds.
+TabMinWidth SHALL be readable and writable as a Single. [VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/issues/9282).
+
+#### Scenario: A frame moved in Form_Load
+- **WHEN** Form_Load passes ClientLeft, ClientTop, ClientWidth and ClientHeight of a default strip
+  at 120, 120 and 5000 by 3000 twips to a Frame's Move
+- **THEN** the reads give 180.2835, 450.1418, 4875.024 and 2610.142 twips respectively
+- **AND** the Frame reads 180, 450, 4875 and 2610 twips after Move
+
+#### Scenario: The selected tab overflows the row
+- **WHEN** a tab is selected outside the visible part of a scrolling row
+- **THEN** the row shifts to show the tab, making it the first shown if it is wider than the available row
+- **AND** the client rectangle remains the same
+- **AND** clicking a scroll arrow changes the first shown tab without selecting a tab or raising tab events
+
+#### Scenario: A tab takes a picture
+- **WHEN** an ImageList is bound and Tab.Image or Tabs.Add receives a valid numeric or key selector
+- **THEN** the tab keeps the given Variant subtype and draws the picture beside the caption
+- **AND** replacing or clearing the list clears the tab images
+
+#### Scenario: A running program reads places for an unsupported layout
+- **WHEN** the supported top-row layout cannot be drawn
+- **THEN** its client and tab geometry members report the not-implemented error naming the member
 
 ### Requirement: TabStrip saved property bags
 
@@ -298,16 +326,10 @@ and loaded blocks lacking measured extents SHALL keep the designer read-only.
 - **WHEN** a tab declares ImageVarType 8 without ImageKey
 - **THEN** loading refuses the entire form with Type mismatch
 
-#### Scenario: Runtime loading outside the file slice
-
-- **WHEN** a saved TabStrip requires ImageList, Font or tab-image runtime loading
-- **THEN** it reports the not-implemented error rather than silently dropping those properties
-
-#### Scenario: Designer preview of runtime-only properties
-
-- **WHEN** a saved TabStrip with ImageList, Font or tab images is opened in the designer
-- **THEN** preview creation does not raise a runtime not-implemented error
-- **AND** those properties remain carried and view-only, with runtime refusal unchanged
+#### Scenario: A saved Font and ImageList
+- **WHEN** the form is run with a TabStrip carrying a Font and pictures by index or key
+- **THEN** the saved font supplies the caption metrics and the runtime resolves the named list after all controls have loaded
+- **AND** the designer still carries the original Font block and tab image data for saving
 
 ### Requirement: TabStrip focus events
 

@@ -60,8 +60,11 @@ internal static class ControlPositions
         // A whole number of twips, which is what VB6 holds; the pixels came from twips, so this only drops the noise of
         // the division.
         var twips = Math.Round(pixels * VBScaleModeExtensions.PixelToTwips);
-        return new Vb6Value((float)(Origin(control, property) + twips / TwipsPerUnit(control, property)));
+        return ReadTwips(control, property, twips);
     }
+
+    internal static Vb6Value ReadTwips(Control control, PropertyClass property, double twips) =>
+        new((float)(Origin(control, property) + twips / TwipsPerUnit(control, property)));
 
     /// <summary>The position in pixels for a value a program assigns, after VB6's rounding to whole twips.</summary>
     public static double ToPixels(Control control, PropertyClass property, double value) =>

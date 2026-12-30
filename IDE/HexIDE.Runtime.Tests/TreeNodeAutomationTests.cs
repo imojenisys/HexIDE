@@ -151,8 +151,10 @@ public class TreeNodeAutomationTests : BaseVBTestFixture
             """);
         AssertDebugLog(["Key is not unique in collection", "Invalid key", "Element not found", "Index out of bounds",
             "ImageList must be initialized before it can be used"]);
-        Func<Task> selectedImage = () => Run("Dim n As Object: Set n = nodes.Add(, , , , , 1)");
-        await selectedImage.Should().ThrowAsync<NotImplementedException>();
+        debug.Clear();
+        // #9285: both Add image arguments raise 35613 without a bound list.
+        await Run("On Error Resume Next: Dim n As Object: Set n = nodes.Add(, , , , , 1): Debug.Print Err.Number");
+        AssertDebugLog([new(35613L)]);
     }
 
     [Fact]

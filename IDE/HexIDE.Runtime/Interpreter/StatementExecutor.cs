@@ -3803,6 +3803,17 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && buddyTarget.Value is VBUpDown)
             return value;
 
+        // #9285: the unqualified TreeView control's ImageList takes the reference through Let as well as Set.
+        if (IsObjectReference(value)
+            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } treeCall
+            && treeCall.iCS_S_VariableOrProcedureCall() is { } treeLead
+            && treeCall.iCS_S_MemberCall() is [var treeMember]
+            && !MemberHasArgs(treeMember)
+            && UdtFieldName(treeMember).Equals("ImageList", StringComparison.OrdinalIgnoreCase)
+            && interpreter.ExecutionContext.TryGetVariable(currentEnv, treeLead.GetText(), out var treeTarget)
+            && treeTarget.Value is VBTreeView)
+            return value;
+
         // #4407: Toolbar list properties accept the reference through Let as well as Set.
         if (value.Value is VBImageList
             && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } toolbarCall
@@ -3814,19 +3825,26 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && toolbarTarget.Value is VBToolbar)
             return value;
 
+        // #9282: a bare TabStrip's ImageList accepts the reference through Let as well as Set.
+        if (InBoxValues.IsObject(value)
+            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } stripCall
+            && stripCall.iCS_S_VariableOrProcedureCall() is { } stripLead
+            && stripCall.iCS_S_MemberCall() is [var stripMember]
+            && !MemberHasArgs(stripMember) && TabStripMembers.IsImageListMember(UdtFieldName(stripMember))
+            && interpreter.ExecutionContext.TryGetVariable(currentEnv, stripLead.GetText(), out var stripTarget)
+            && stripTarget.Value is VBTabStrip)
+            return value;
+
         // Icons accepts a reference through Let too (#1085, Icons probe).
-        if (value.Value is VBImageList
-            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } imageCall
+        // SmallIcons and ColumnHeaderIcons take the same path (#9271).
+        if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } imageCall
             && imageCall.iCS_S_VariableOrProcedureCall() is { } imageLead
             && imageCall.iCS_S_MemberCall() is [var imageMember]
+            && !MemberHasArgs(imageMember)
             && VBListView.IsImageListMember(UdtFieldName(imageMember))
             && interpreter.ExecutionContext.TryGetVariable(currentEnv, imageLead.GetText(), out var imageTarget)
             && imageTarget.Value is VBListView)
-        {
-            if (UdtFieldName(imageMember).Equals("Icons", StringComparison.OrdinalIgnoreCase))
-                return value;
-            throw new NotImplementedException("ListView Let binding of SmallIcons or ColumnHeaderIcons is unmeasured (#1085)");
-        }
+            return value;
 
         if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } selectionTarget
             && selectionTarget.iCS_S_MemberCall().LastOrDefault() is { } lastSelection

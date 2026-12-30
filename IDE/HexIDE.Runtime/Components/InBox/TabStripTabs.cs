@@ -35,9 +35,9 @@ internal sealed class TabStripTabs(VBTabStrip owner) : ICSharpAsyncProxy, ICShar
                 var index = InBoxValues.NewPosition(ListViewItems.Argument(args, 0), owner.Model.Tabs.Count) + 1;
                 var key = InBoxValues.ArgumentKey(ListViewItems.Argument(args, 1));
                 var caption = InBoxValues.Shown(InBoxValues.ArgumentText(ListViewItems.Argument(args, 2)));
-                if (args.Count > 3 && !args[3].IsMissing)
-                    throw new VBRunTimeException(new VBStandardError(35613, "ImageList must be initialized before it can be used"));
-                result = new Vb6Value(Wrap(owner.Model.Add(index, key, caption)));
+                var image = ListViewItems.Argument(args, 3);
+                result = new Vb6Value(Wrap(owner.Model.Add(index, key, caption,
+                    image.IsMissing ? new Vb6Value(0) : owner.ValidateImage(image))));
                 break;
             default: throw new NotImplementedException($"TabStrip Tabs.{method} is not implemented (#1089)");
         }
@@ -86,6 +86,8 @@ internal sealed class TabStripTab(VBTabStrip owner, TabStripModel.Tab tab) : ICS
             "caption" => new Vb6Value(tab.Caption),
             "key" => new Vb6Value(tab.Key),
             "index" => new Vb6Value(tab.Index),
+            "left" or "top" or "width" or "height" => owner.ReadTab(tab, method),
+            "image" => tab.Image,
             "selected" => new Vb6Value(tab.Selected),
             "tag" => OwnTag.Value,
             "tooltiptext" => new Vb6Value(tip),
@@ -103,7 +105,7 @@ internal sealed class TabStripTab(VBTabStrip owner, TabStripModel.Tab tab) : ICS
             case "key": tab.Key = InBoxValues.Text(value); break;
             case "tooltiptext": tip = InBoxValues.Shown(InBoxValues.Text(value)); break;
             case "highlighted": highlighted = InBoxValues.Boolean(value); break;
-            case "image": throw new VBRunTimeException(new VBStandardError(35613, "ImageList must be initialized before it can be used"));
+            case "image": tab.Image = owner.ValidateImage(value); break;
             case "index" or "left" or "top" or "width" or "height":
                 throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
             default: throw new NotImplementedException($"TabStrip Tab.{name} assignment is not implemented (#1089)");

@@ -396,8 +396,15 @@ public class TreeViewRuntimeTests
         printed.Should().Equal("383");
     }
 
+    // The unbound ImageList reads Nothing (in-box-controls-the-treeview.md, Defaults).
+    [AvaloniaFact]
+    public async Task ImageList_reads_Nothing_when_unbound()
+    {
+        var printed = await Run("Debug.Print TreeView1.ImageList Is Nothing");
+        printed.Should().Equal("True");
+    }
+
     [AvaloniaTheory]
-    [InlineData("Debug.Print TreeView1.ImageList")]
     [InlineData("Debug.Print TreeView1.HitTest(-1, -1)")]
     [InlineData("TreeView1.FullRowSelect = True")]
     public async Task Later_slices_still_refuse_unimplemented_members(string code)

@@ -15,53 +15,76 @@ public sealed partial class VBListView
     private bool secondPress;
     private ListViewItem? anchor;
 
-    private double RowHeight => (Images("SmallIcons") is not null ? 17 : 18) + (Number("View") == 3 ? FontHeightGrowth : 0);
-    private double HeaderHeight => (Images("SmallIcons") is not null || Images("ColumnHeaderIcons") is not null ? 17 : 18) + FontHeightGrowth;
-
-    private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells()
+    private double RowHeight
     {
-        var content = new Rect(Bounds.Size).Deflate(VBProps.GetClientInset(this));
+        get
+        {
+            var growth = Number("View") == 3 ? FontHeightGrowth : 0;
+            return SmallIconSize is { } size ? Math.Max(14 + growth, size.Height + 1) : 18 + growth;
+        }
+    }
+
+    private double HeaderHeight => (ImageSize("ColumnHeaderIcons") is { } size
+        ? size.Height + 4 : SmallIconSize is not null ? 17 : 18) + FontHeightGrowth;
+
+    private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells() => ItemCells(GetViewport(Bounds.Size));
+
+    private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells(Viewport viewport)
+    {
+        var content = viewport.Rows;
         if (content.Width <= 0 || content.Height <= 0)
             yield break;
-        var report = Number("View") == 3;
-        var top = content.Y + (report && !Flag("HideColumnHeaders") && Columns.Entries.Count > 0 ? HeaderHeight : 0);
-        var icon = Number("View") == 0;
-        var bound = Images(icon ? "Icons" : "SmallIcons") is not null;
-        var width = icon ? (bound ? 59 : 76) : Math.Max(40, Items.Entries.Select(i => TextWidth(i.Caption) + (Checkboxes ? 24 : 8) + (bound ? 16 : 0)).DefaultIfEmpty(40).Max());
-        var height = icon ? (bound ? 59 : 64) : RowHeight;
-        var across = Math.Max(1, (int)(content.Width / (bound && Number("View") == 1 ? 59 : width)));
-        var down = Math.Max(1, (int)((content.Bottom - top) / height));
+        var view = Number("View");
+        var rowHeight = viewport.RowHeight;
+        if (view == 3)
+        {
+            if (Columns.Entries.Count == 0)
+                yield break;
+            var x = content.X;
+            var main = Columns.Entries[0];
+            foreach (var column in Columns.DisplayOrder)
+            {
+                if (ReferenceEquals(column, main))
+                    break;
+                x += column.Width / 15d;
+            }
+            var first = viewport.FirstRow;
+            var visible = (int)Math.Ceiling(content.Height / rowHeight);
+            for (var index = first; index < Math.Min(Items.Entries.Count, first + visible); index++)
+            {
+                var y = content.Y + (index - first) * rowHeight;
+                yield return (Items.Entries[index], new Rect(x, y, main.Width / 15d, rowHeight),
+                    new Rect(content.X, y, content.Width, rowHeight));
+            }
+            yield break;
+        }
+        var icon = view == 0;
+        var size = icon ? IconSize : SmallIconSize;
+        var width = icon ? (size?.Width + 43 ?? 76)
+            : Math.Max(40, Items.Entries.Select(i => TextWidth(i.Caption) + (Checkboxes ? 24 : 8) + (size?.Width ?? 0)).DefaultIfEmpty(40).Max());
+        // VB6's small-icon cell is the picture's width + 96. That waits until this view scrolls: it would put items out of reach (#9272).
+        var height = icon ? (size?.Height + 43 ?? 64) : rowHeight;
+        var across = Math.Max(1, (int)(content.Width / (view == 1 && size is not null ? Math.Max(59, width) : width)));
+        var down = Math.Max(1, (int)(content.Height / height));
+        var columnsFirst = view == 2 || Number("Arrange") == 1;
         for (var index = 0; index < Items.Entries.Count; index++)
         {
-            if (report)
-            {
-                var x = content.X;
-                foreach (var column in Columns.DisplayOrder)
-                {
-                    var cell = new Rect(x, top + index * RowHeight, column.Width / 15d, RowHeight);
-                    if (ReferenceEquals(column, Columns.Entries[0]))
-                        yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, RowHeight));
-                    x += cell.Width;
-                }
-            }
-            else
-            {
-                var columnsFirst = Number("View") == 2 || Number("Arrange") == 1;
-                var col = columnsFirst ? index / down : index % across;
-                var row = columnsFirst ? index % down : index / across;
-                var cell = new Rect(content.X + col * width, top + row * height, width, height);
-                yield return (Items.Entries[index], cell, cell);
-            }
+            var col = columnsFirst ? index / down : index % across;
+            var row = columnsFirst ? index % down : index / across;
+            var cell = new Rect(content.X + col * width, content.Y + row * height, width, height);
+            yield return (Items.Entries[index], cell, cell);
         }
     }
 
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {
         var icon = Number("View") == 0;
-        var labelTop = Images("Icons") is not null ? 22 : 32;
-        var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop) : cell.Deflate(new Thickness(2, 1));
-        if (!icon && Images("SmallIcons") is not null)
-            label = new Rect(label.X + 16, label.Y, Math.Max(0, label.Width - 16), label.Height);
+        var labelTop = IconSize?.Height + 6 ?? 32;
+        var size = SmallIconSize;
+        var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop)
+            : cell.Deflate(new Thickness(size is not null && Number("View") != 3 ? 0 : 2, 1));
+        if (!icon && size is { } small)
+            label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
         if (icon && !Flag("LabelWrap"))
         {
             var width = Math.Max(label.Width, TextWidth(item.Caption) + 4);
@@ -73,13 +96,14 @@ public sealed partial class VBListView
     private Rect CheckboxBounds(ListViewItem item, Rect cell)
     {
         var label = Number("View") == 0 ? ItemLabel(item, cell) : cell.Deflate(new Thickness(2, 1));
-        return new Rect(label.X, label.Y + 1, 12, 12);
+        var centered = SmallIconSize is not null && Number("View") is 2 or 3;
+        return new Rect(label.X, centered ? cell.Center.Y - 6 : label.Y + 1, 12, 12);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.Handled || e.GetCurrentPoint(this).Properties.PointerUpdateKind is not
+        if (e.Handled || IsScrollBarInput(e) || e.GetCurrentPoint(this).Properties.PointerUpdateKind is not
             (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed))
             return;
         DispatchMouse(() => PressMouse(e));
@@ -114,13 +138,13 @@ public sealed partial class VBListView
         var point = e.GetPosition(this);
         headerPress = false;
         secondPress = e.ClickCount % 2 == 0;
-        var inset = VBProps.GetClientInset(this);
-        if (Number("View") == 3 && !Flag("HideColumnHeaders") && point.Y >= inset && point.Y < inset + HeaderHeight)
+        var viewport = GetViewport(Bounds.Size);
+        if (HasReportHeader && viewport.Content.Contains(point) && point.Y < viewport.Rows.Y)
         {
-            var x = inset;
+            var x = viewport.Content.X;
             foreach (var column in Columns.DisplayOrder)
             {
-                var cell = new Rect(x, inset, column.Width / 15d, HeaderHeight);
+                var cell = new Rect(x, viewport.Content.Y, column.Width / 15d, HeaderHeight);
                 if (cell.Contains(point))
                 {
                     headerPress = true;
@@ -141,7 +165,10 @@ public sealed partial class VBListView
             AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseDownEvent);
             await WaitForMouseEvents();
             var hit = false;
-            foreach (var (item, cell, row) in ItemCells())
+            var report = Number("View") == 3;
+            viewport = GetViewport(Bounds.Size);
+            var rows = !report || viewport.Rows.Contains(point) ? ItemCells(viewport) : [];
+            foreach (var (item, cell, row) in rows)
             {
                 var box = CheckboxBounds(item, cell);
                 if (Checkboxes && item.HasCheckbox && cell.Contains(point) && box.Contains(point))
@@ -151,7 +178,7 @@ public sealed partial class VBListView
                     hit = true;
                     break;
                 }
-                var target = Number("View") == 3 && Flag("FullRowSelect") ? row : ItemLabelBounds(item, cell);
+                var target = report && Flag("FullRowSelect") ? row : ItemLabelBounds(item, cell);
                 if (!(target.Contains(point) || Images(Number("View") == 0 ? "Icons" : "SmallIcons") is not null && ItemIconBounds(cell).Contains(point)) || !new Rect(Bounds.Size).Contains(point))
                     continue;
                 var edit = ItemLabelBounds(item, cell).Contains(point) && ReferenceEquals(SelectedItem, item) && item.IsSelected
@@ -165,7 +192,7 @@ public sealed partial class VBListView
             }
             if (!hit)
             {
-                var besideItem = ItemCells().Any(entry => entry.Row.Contains(point));
+                var besideItem = rows.Any(entry => entry.Row.Contains(point));
                 foreach (var item in Items.Entries)
                     item.IsSelected = !besideItem && ReferenceEquals(item, SelectedItem);
             }
@@ -213,12 +240,15 @@ public sealed partial class VBListView
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseMoveEvent);
+        if (!IsScrollBarInput(e))
+            AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseMoveEvent);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (IsScrollBarInput(e))
+            return;
         DispatchMouse(async () =>
         {
             if (headerPress)

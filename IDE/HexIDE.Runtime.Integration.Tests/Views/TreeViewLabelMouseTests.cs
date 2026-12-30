@@ -102,7 +102,7 @@ public class TreeViewLabelMouseTests
         {
             tree.Focus();
             tree.Nodes.SelectedItem = selectByClick ? first : node;
-            var point = tree.TranslatePoint(new Point(44, 26), window)!.Value;
+            var point = tree.TranslatePoint(new Point(6, 26), window)!.Value;
             if (selectByClick)
             {
                 window.MouseDown(point, MouseButton.Left);
@@ -132,7 +132,7 @@ public class TreeViewLabelMouseTests
             clock.Advance(TimeSpan.FromTicks(1));
             var editor = tree.GetVisualDescendants().OfType<LabelEditor>().Single();
             root.Calls.Last().Should().Be("TreeView1_BeforeLabelEdit");
-            Canvas.GetLeft(editor).Should().BeApproximately(tree.ClientEdge + 1000 * 96.0 / 2540 - 2, 0.01);
+            Canvas.GetLeft(editor).Should().Be(tree.ClientEdge - 2);
             Canvas.GetTop(editor).Should().Be(tree.ClientEdge + 16 - 1);
             editor.Height.Should().Be(17);
             editor.BorderThickness.Should().Be(new Thickness(1));
@@ -201,7 +201,7 @@ public class TreeViewLabelMouseTests
         {
             tree.Focus();
             root.Calls.Clear();
-            var point = tree.TranslatePoint(new Point(44, 10), window)!.Value;
+            var point = tree.TranslatePoint(new Point(6, 10), window)!.Value;
             // Use gesture timestamps, independently of build/render time, as TreeViewEventTests does.
             var platform = window.PlatformImpl!;
             var property = platform.GetType().GetProperty("Input")!;

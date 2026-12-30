@@ -13,58 +13,119 @@ namespace HexIDE.Runtime.BuiltinControls;
 public sealed partial class VBListView
 {
     internal readonly Dictionary<string, string> SavedImageLists = new();
+    // Those the form's file names that aren't on the form. Only reading one is an error (measured, #9285).
+    internal readonly HashSet<string> UnresolvedImageLists = new(StringComparer.OrdinalIgnoreCase);
     internal static bool IsImageListMember(string name) => name.Equals("Icons", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SmallIcons", StringComparison.OrdinalIgnoreCase) || name.Equals("ColumnHeaderIcons", StringComparison.OrdinalIgnoreCase);
     private VBImageList? Images(string member) => properties[member].Value as VBImageList;
     internal bool UsesImages(VBImageList images) => new[] { "Icons", "SmallIcons", "ColumnHeaderIcons" }.Any(member => ReferenceEquals(Images(member), images));
 
+    private Size? lastIconSize;
+    private Size? lastSmallIconSize;
+
+    private Size? IconSize => ImageSize("Icons") ?? lastIconSize;
+    private Size? SmallIconSize => ImageSize("SmallIcons") ?? lastSmallIconSize;
+
+    private Size? ImageSize(string member) => Images(member) is { Images.Count: > 0 } images
+        ? new Size(images.ImageWidth, images.ImageHeight) : null;
+
     private void BindImages(string member, Vb6Value value)
     {
-        if (value.Type != Vb6Value.ValueType.Object && value.Type != Vb6Value.ValueType.Control
-            && value.Type != Vb6Value.ValueType.CSharpProxyObject)
-            throw new NotImplementedException("ListView ImageList binding conversion is unmeasured (#1085)");
-        if (value.Value is not null && value.Value is not VBImageList)
-            throw ListViewItems.Error(35610);
-        var images = value.Value as VBImageList;
-        if (images is not null && (images.Images.Count == 0 || images.ImageWidth != 16 || images.ImageHeight != 16))
-            throw new NotImplementedException("ListView empty or non-16-pixel ImageList binding is unmeasured (#1085)");
-        if (Images(member) is { } previous && images is not null && !ReferenceEquals(previous, images)
-            || images is null && (Images(member) is null || !member.Equals("Icons", StringComparison.OrdinalIgnoreCase)))
-            throw new NotImplementedException($"ListView.{member} assignment replacing or clearing this binding is unmeasured (#1085)");
-        properties[member] = images is null ? Vb6Value.Nothing : new Vb6Value((Control)images);
-        if (images is not null)
+        if (!InBoxValues.IsObject(value))
+            throw new VBRunTimeException(VBStandardError.ObjectRequired);
+        if (value.Value is not null and not VBImageList)
         {
-            if (!images.BoundListViews.Any(reference => reference.TryGetTarget(out var list) && ReferenceEquals(list, this)))
-                images.BoundListViews.Add(new WeakReference<VBListView>(this));
+            SetImageList(member, null);
+            throw ListViewItems.Error(35610);
         }
-        else
-            foreach (var item in Items.Entries) item.Icon = new Vb6Value(0);
-        InvalidateVisual();
+        var images = value.Value as VBImageList;
+        if (images is { Images.Count: 0 })
+        {
+            ResetImageSelectors(member);
+            ImageListChanged();
+            throw ListViewItems.Error(35613);
+        }
+        if (ReferenceEquals(Images(member), images))
+            return;
+        ResetImageSelectors(member);
+        SetImageList(member, images);
     }
+
+    // Saved names are resolved after the columns are loaded. Their selectors survive, even with a saved empty list (#9271).
+    internal void LoadImageList(string member, VBImageList images) => SetImageList(member, images);
+
+    internal void ValidateSavedColumnImage(Vb6Value value)
+    {
+        if (Images("ColumnHeaderIcons") is not { Images.Count: 0 } && !UnresolvedImageLists.Contains("ColumnHeaderIcons"))
+            ValidateImage("ColumnHeaderIcons", value);
+    }
+
+    private void SetImageList(string member, VBImageList? images)
+    {
+        var previous = Images(member);
+        if (ImageSize(member) is { } size)
+        {
+            if (member.Equals("Icons", StringComparison.OrdinalIgnoreCase))
+                lastIconSize = size;
+            else if (member.Equals("SmallIcons", StringComparison.OrdinalIgnoreCase))
+                lastSmallIconSize = size;
+        }
+        properties[member] = images is null ? Vb6Value.Nothing : new Vb6Value((Control)images);
+        UnresolvedImageLists.Remove(member);
+        if (previous is not null && !UsesImages(previous))
+            previous.BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out var list) || list == this);
+        if (images is not null && !images.BoundListViews.Any(reference => reference.TryGetTarget(out var list) && list == this))
+            images.BoundListViews.Add(new WeakReference<VBListView>(this));
+        ImageListChanged();
+    }
+
+    internal void ImageListChanged() => UpdateScrollExtent();
+
+    private void ResetImageSelectors(string member)
+    {
+        var zero = new Vb6Value(0);
+        switch (member.ToLowerInvariant())
+        {
+            case "icons":
+                foreach (var item in Items.Entries) item.Icon = zero;
+                break;
+            case "smallicons":
+                foreach (var item in Items.Entries) item.SmallIcon = zero;
+                break;
+            case "columnheadericons":
+                foreach (var column in Columns.Entries) column.Icon = zero;
+                break;
+        }
+    }
+
+    private static bool IsNoImage(Vb6Value value) =>
+        value.Type != Vb6Value.ValueType.String && InBoxValues.AsLong(value) == 0;
 
     internal Vb6Value ValidateImage(string member, Vb6Value value)
     {
+        var column = member.Equals("ColumnHeaderIcons", StringComparison.OrdinalIgnoreCase);
+        if (IsNoImage(value))
+            return column ? new Vb6Value(0) : value;
         var images = Images(member) ?? throw ListViewItems.Error(35613);
-        if (value.Type != Vb6Value.ValueType.Integer && value.Type != Vb6Value.ValueType.String)
-            throw new NotImplementedException("ListView image selector conversion is unmeasured (#1085)");
-        if (value.Type == Vb6Value.ValueType.Integer && (int)value.Value! < 1)
-            throw new NotImplementedException("ListView clearing an image selector is unmeasured (#1085)");
-        if (value.Type == Vb6Value.ValueType.Integer && (int)value.Value! > images.Images.Count)
-            throw ListViewItems.Error(35600);
-        if (value.Type == Vb6Value.ValueType.String)
-        {
-            try { _ = images.Images.Item(value); }
-            catch (VBRunTimeException) { throw new NotImplementedException("ListView missing image key is unmeasured (#1085)"); }
-        }
-        return value;
+        _ = images.Images.Item(value);
+        return column && value.Type != Vb6Value.ValueType.String
+            ? VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.Integer, null) : value;
     }
 
-    private void DrawImage(DrawingContext context, string member, Vb6Value selector, Rect bounds, bool selected = false, bool ghosted = false)
+    private ImageListImage? FindImage(string member, Vb6Value selector)
     {
-        if (Images(member) is not { } images || selector.Type == Vb6Value.ValueType.EmptyVariant || selector.Value is int zero && zero == 0)
+        if (Images(member) is not { } images || IsNoImage(selector))
+            return null;
+        // A ReportIcon outlives a binding and may name a picture absent from the current list (#9271).
+        try { return (ImageListImage)images.Images.Item(selector).Value!; }
+        catch (VBRunTimeException) { return null; }
+    }
+
+    private void DrawImage(DrawingContext context, string member, ImageListImage? image, Rect bounds, bool selected = false, bool ghosted = false)
+    {
+        if (image is null)
             return;
-        var image = (ImageListImage)images.Images.Item(selector).Value!;
-        using var bitmap = ToolbarImage.Decode(image.Image, images, VBProps.GetPictureLimit(this));
+        using var bitmap = ToolbarImage.Decode(image.Image, Images(member)!, VBProps.GetPictureLimit(this));
         if (bitmap is null) return;
         if (selected || ghosted)
         {
@@ -101,7 +162,13 @@ public sealed partial class VBListView
         return default;
     }
 
-    private Rect ItemIconBounds(Rect cell) => Number("View") == 0
-        ? new Rect(cell.X + 21, cell.Y + 2, 16, 16)
-        : new Rect(cell.X + 2 + (Checkboxes ? 16 : 0), cell.Y, 16, 16);
+    private Rect ItemIconBounds(Rect cell)
+    {
+        var view = Number("View");
+        if (view == 0)
+            return new Rect(new Point(cell.X + 21, cell.Y + 2), IconSize ?? new Size(16, 16));
+        var size = SmallIconSize;
+        var left = view == 3 || size is null ? 2 : 0;
+        return new Rect(new Point(cell.X + left + (Checkboxes ? 16 : 0), cell.Y), size ?? new Size(16, 16));
+    }
 }

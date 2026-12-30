@@ -111,6 +111,8 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             if (toolbarLayout?.CanLoad(toolbar) != true)
                 throw new NotImplementedException("Load of a Toolbar array element is not implemented (#8371).");
         }
+        if (templateControl is VBTabStrip { ImageList: not null } or VBTabStrip { UnresolvedSavedImageList: true })
+            throw AvaloniaInterop.TabStripMembers.Refused("Load of an array element with ImageList");
         if (templateControl is not (VBUserControl or VBLine))
         {
             var snapshot = new ComponentInstance(tmpl.BaseClass, Name);

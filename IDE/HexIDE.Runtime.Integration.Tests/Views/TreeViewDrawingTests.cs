@@ -57,7 +57,7 @@ public class TreeViewDrawingTests
         var drawings = Draw(tree).OfType<GeometryDrawing>().ToArray();
         var highlight = drawings.Last().GetBounds();
         highlight.Top.Should().Be(edge);
-        highlight.Left.Should().BeApproximately(1000 * 96.0 / 2540 + edge, 0.001);
+        highlight.Left.Should().Be(edge);
         drawings.Length.Should().Be(2 + edge * 4);
     }
 
@@ -178,12 +178,16 @@ public class TreeViewDrawingTests
     {
         var tree = new VBTreeView();
         var root = tree.Nodes.Add(text: "root");
+        var child = tree.Nodes.Add(root, 4, text: "child");
+        root.Expanded = true;
         tree.TrySetProperty("Style", new Vb6Value(0));
-        var before = Draw(tree)[^1].GetBounds();
+        var before = Draw(tree);
         tree.TrySetProperty("Indentation", new Vb6Value(1200));
-        Draw(tree)[^1].GetBounds().Should().NotBe(before);
+        var after = Draw(tree);
+        after[^2].GetBounds().Should().Be(before[^2].GetBounds());
+        after[^1].GetBounds().Should().NotBe(before[^1].GetBounds());
         var normal = Draw(tree)[^1].GetBounds();
-        root.TrySetProperty("Bold", new Vb6Value(true));
+        child.TrySetProperty("Bold", new Vb6Value(true));
         Draw(tree)[^1].GetBounds().Should().NotBe(normal);
     }
 }

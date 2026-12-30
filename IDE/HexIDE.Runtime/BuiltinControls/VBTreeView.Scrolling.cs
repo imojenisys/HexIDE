@@ -39,7 +39,7 @@ internal sealed partial class VBTreeView
             var text = new FormattedText(node.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                 new Typeface(FontFamily.Default, FontStyle.Normal, node.Bold ? FontWeight.Bold : FontWeight.Normal),
                 13, Brushes.Black);
-            extent = Math.Max(extent, (depth + 1) * indentation * 96 / 2540 + (Nodes.Checkboxes ? 16 : 0) + text.Width + 4);
+            extent = Math.Max(extent, LayoutRow(depth, 0).Label.X + text.Width + 4);
         }
         var v = false;
         var h = false;

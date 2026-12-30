@@ -38,48 +38,52 @@ public sealed partial class VBListView
         context.FillRectangle(VBColor.FromOle(Number("BackColor")).ToBrush(), area);
         var frame = new Pen(SystemBrush(VbSystemColor.Btnshadow));
         VBClientEdge.Draw(context, Bounds.Size, Number("Appearance") == 1, Number("BorderStyle") == 1);
-        var content = area.Deflate(VBProps.GetClientInset(this));
+        var viewport = GetViewport(Bounds.Size);
+        var content = viewport.Content;
         if (content.Width <= 0 || content.Height <= 0)
             return;
         using var contentClip = context.PushClip(content);
 
-        var rowHeight = RowHeight;
+        var rowHeight = viewport.RowHeight;
         var report = Number("View") == 3;
-        var top = content.Y;
-        if (report && !Flag("HideColumnHeaders") && Columns.Entries.Count > 0)
+        if (HasReportHeader)
         {
             var x = content.X;
             foreach (var column in Columns.DisplayOrder)
             {
-                var cell = new Rect(x, top, column.Width / 15d, HeaderHeight);
+                var cell = new Rect(x, content.Y, column.Width / 15d, HeaderHeight);
                 context.FillRectangle(SystemBrush(VbSystemColor.Btnface), cell);
                 context.DrawRectangle(null, frame, cell);
                 var textCell = cell.Deflate(new Thickness(3, 1));
-                if (Images("ColumnHeaderIcons") is not null && !(column.Icon.Value is int zero && zero == 0))
+                if (ImageSize("ColumnHeaderIcons") is { } size && FindImage("ColumnHeaderIcons", column.Icon) is { } picture)
                 {
                     using (context.PushClip(cell))
-                        DrawImage(context, "ColumnHeaderIcons", column.Icon, new Rect(cell.X + 2, cell.Y, 16, 16));
-                    textCell = new Rect(textCell.X + 16, textCell.Y, Math.Max(0, textCell.Width - 16), textCell.Height);
+                        DrawImage(context, "ColumnHeaderIcons", picture, new Rect(new Point(cell.X + 6, cell.Y + 2), size));
+                    var indent = size.Width + 20;
+                    textCell = new Rect(textCell.X + indent, textCell.Y, Math.Max(0, textCell.Width - indent), textCell.Height);
                 }
-                DrawText(context, column.Text, textCell, column.Alignment);
+                DrawText(context, column.Text, textCell, column.Alignment, centerVertically: ImageSize("ColumnHeaderIcons") is not null);
                 x += cell.Width;
             }
-            top += HeaderHeight;
         }
+        var rows = viewport.Rows;
+        if (rows.Height <= 0)
+            return;
+        using var rowsClip = report ? context.PushClip(rows) : default;
         if (report && Flag("GridLines"))
         {
             var grid = new Pen(SystemBrush(VbSystemColor.Btnface));
-            for (var y = top + rowHeight; y < content.Bottom; y += rowHeight)
+            for (var y = rows.Y + rowHeight; y < content.Bottom; y += rowHeight)
                 context.DrawLine(grid, new Point(content.X, y), new Point(content.Right, y));
             var x = content.X;
             foreach (var column in Columns.DisplayOrder)
             {
                 x += column.Width / 15d;
-                context.DrawLine(grid, new Point(x, top), new Point(x, content.Bottom));
+                context.DrawLine(grid, new Point(x, rows.Y), new Point(x, content.Bottom));
             }
         }
 
-        foreach (var (item, cell, row) in ItemCells())
+        foreach (var (item, cell, row) in ItemCells(viewport))
         {
             if (!report)
             {
@@ -104,16 +108,16 @@ public sealed partial class VBListView
                 {
                     var sub = item.SubItems.Entries.ElementAtOrDefault(subIndex - 1);
                     var subCell = columnCell.Deflate(new Thickness(3, 1));
-                    if (sub is not null && sub.ReportIcon.Type != Vb6Value.ValueType.EmptyVariant)
+                    if (sub is not null && ImageSize("SmallIcons") is { } size && FindImage("SmallIcons", sub.ReportIcon) is { } picture)
                     {
                         using (context.PushClip(columnCell))
-                            DrawImage(context, "SmallIcons", sub.ReportIcon, new Rect(columnCell.X + 2, columnCell.Y, 16, 16));
-                        subCell = new Rect(subCell.X + 16, subCell.Y, Math.Max(0, subCell.Width - 16), subCell.Height);
+                            DrawImage(context, "SmallIcons", picture, new Rect(columnCell.TopLeft, size));
+                        subCell = new Rect(subCell.X + size.Width, subCell.Y, Math.Max(0, subCell.Width - size.Width), subCell.Height);
                     }
                     DrawText(context, sub?.Text ?? "", subCell, column.Alignment,
                         foreground: Flag("FullRowSelect") && ShowSelection(item) && (IsFocused || !IsEnabled)
                             ? SystemBrush(VbSystemColor.Highlighttext) : sub is null ? null : VBColor.FromOle(sub.ForeColor).ToBrush(),
-                        bold: sub is not null && sub.Bold);
+                        bold: sub is not null && sub.Bold, centerVertically: SmallIconSize is not null);
                 }
                 x += columnCell.Width;
             }
@@ -147,8 +151,9 @@ public sealed partial class VBListView
     {
         if (cell.Width <= 0 || cell.Height <= 0)
             return;
+        var member = icon ? "Icons" : "SmallIcons";
         using (context.PushClip(cell))
-            DrawImage(context, icon ? "Icons" : "SmallIcons", icon ? item.Icon : item.SmallIcon, ItemIconBounds(cell),
+            DrawImage(context, member, FindImage(member, icon ? item.Icon : item.SmallIcon), ItemIconBounds(cell),
                 ShowSelection(item), item.Ghosted);
         var label = ItemLabel(item, cell);
         var unwrappedIcon = icon && !Flag("LabelWrap");
@@ -174,13 +179,14 @@ public sealed partial class VBListView
         var foreground = selected && (IsFocused || !IsEnabled) ? SystemBrush(VbSystemColor.Highlighttext)
             : VBColor.FromOle(item.ForeColor).ToBrush();
         using (context.PushClip(unwrappedIcon ? new Rect(Bounds.Size) : cell))
-            DrawText(context, item.Caption, label, icon ? 2 : 0, foreground, item.Bold, icon && Flag("LabelWrap"));
+            DrawText(context, item.Caption, label, icon ? 2 : 0, foreground, item.Bold, icon && Flag("LabelWrap"),
+                centerVertically: SmallIconSize is not null && Number("View") is 2 or 3);
         if (IsFocused && ReferenceEquals(SelectedItem, item))
             context.DrawRectangle(null, new Pen(SystemBrush(VbSystemColor.Windowtext), 1, new DashStyle([1, 1], 0)), highlight.Deflate(0.5));
     }
 
     private void DrawText(DrawingContext context, string text, Rect cell, int alignment = 0,
-        IBrush? foreground = null, bool bold = false, bool wrap = false)
+        IBrush? foreground = null, bool bold = false, bool wrap = false, bool centerVertically = false)
     {
         if (cell.Width <= 0 || cell.Height <= 0)
             return;
@@ -191,6 +197,7 @@ public sealed partial class VBListView
             textWrapping: wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, textTrimming: TextTrimming.CharacterEllipsis,
             maxWidth: cell.Width, maxHeight: cell.Height,
             textDecorations: LabelTextDecorations);
-        layout.Draw(context, cell.TopLeft);
+        var offset = centerVertically ? Math.Max(0, (cell.Height - layout.Height) / 2) : 0;
+        layout.Draw(context, cell.TopLeft + new Vector(0, offset));
     }
 }

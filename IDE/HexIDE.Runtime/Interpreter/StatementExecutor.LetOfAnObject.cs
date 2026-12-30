@@ -1,5 +1,6 @@
 using Antlr4.Runtime;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components.InBox;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -62,7 +63,25 @@ public partial class StatementExecutor
         var late = ReceiverIsLateBound(call, context, out var seen);
         if (seen.Value is VbUdt)
             return (HandsOverToMember(seen, members[^1], name, value), null);
-        if (!late && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+        var listViewSelector = !MemberHasArgs(members[^1]) && name.ToLowerInvariant() is "icon" or "smallicon" or "reporticon"
+            && (seen.Value is ListViewItem or ListViewColumn or ListViewSubItem
+                || call.iCS_S_VariableOrProcedureCall() is { } listLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, listLead.GetText(), out var list)
+                && list.Value is VBListView);
+        // A Tab's Image validates the object itself (#9282). Resolve the receiver once, including the tab index.
+        var tabImage = name.Equals("Image", StringComparison.OrdinalIgnoreCase)
+            && (seen.Value is TabStripTab or TabStripTabs or VBTabStrip
+                || call.iCS_S_VariableOrProcedureCall() is { } tabLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, tabLead.GetText(), out var tabTarget)
+                && tabTarget.Value is TabStripTabs or VBTabStrip);
+        // #9285: node picture selectors take a Variant, including when reached through TreeView.Nodes.
+        var nodeImage = !MemberHasArgs(members[^1]) && TreeNode.IsImageMember(name)
+            && (seen.Value is TreeNode || members.Length > 1
+                && UdtFieldName(members[0]).Equals("Nodes", StringComparison.OrdinalIgnoreCase)
+                && call.iCS_S_VariableOrProcedureCall() is { } treeLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, treeLead.GetText(), out var tree)
+                && tree.Value is VBTreeView);
+        if (!late && !listViewSelector && !tabImage && !nodeImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
             || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
@@ -189,6 +208,11 @@ public partial class StatementExecutor
         var late = BasicInterpreter.CallsLateBound(holder);
         if (holder.Value is VbUdt record)
             return HandsOverToField(record, member, name, given);
+        // ListView image selectors take the Variant itself, including an object they will reject (#9271).
+        if (!indexed && (holder.Value, name.ToLowerInvariant()) is
+            (ListViewItem { Removed: false }, "icon" or "smallicon")
+            or (ListViewColumn { RemovedAt: null }, "icon") or (ListViewSubItem { HasLiveImageSelector: true }, "reporticon"))
+            return true;
         // `v.P` with a number in v is 424, before the value is read.
         if (late && BasicInterpreter.IsNoObject(holder))
             return true;
@@ -196,6 +220,9 @@ public partial class StatementExecutor
         if (holder.Value is null && holder.Type == Vb6Value.ValueType.Object)
             return late || interpreter.ProjectClassFor(holder.DeclaredAs ?? "") is { } declared
                 && declared.PrePass.Properties.GetValueOrDefault(name) is { } its && HandsOverToProperty(its, declared, indexed, late, given);
+        if (!indexed && (holder.Value is TabStripTab && name.Equals("Image", StringComparison.OrdinalIgnoreCase)
+            || holder.Value is TreeNode && TreeNode.IsImageMember(name)))
+            return true;
         if (holder.Value is not VbObject obj)
             return false;
         // No such member is 438 without the default member being read.

@@ -35,8 +35,14 @@ internal static class CaptionWidths
         var font = AttachedProperties.GetFont(owner) ?? VBFont.Default;
         var known = Known(font);
         return text => known?.Invoke(text) ?? (OperatingSystem.IsWindows()
-            ? LabelCaptionMetrics.WidthOnWindows(text, font) : Drawn(owner, text) * (forBreaks ? 0.96 : 1));
+            ? LabelCaptionMetrics.WidthOnWindows(text, font)
+            : Drawn(new Typeface(owner.FontFamily, owner.FontStyle, owner.FontWeight), owner.FontSize, text) * (forBreaks ? 0.96 : 1));
     }
+
+    /// <summary>The same for a control that draws its captions itself, by its font.</summary>
+    internal static double Of(VBFont font, string text) => Known(font)?.Invoke(text) ?? (OperatingSystem.IsWindows()
+        ? LabelCaptionMetrics.WidthOnWindows(text, font)
+        : Drawn(new Typeface(font.ToFontFamily(), font.ToFontStyle(), font.ToFontWeight()), font.ToFontSize(), text));
 
     /// <summary>The widths of a font that's listed here, which has none for a text with other letters. Null for any other font.</summary>
     internal static Func<string, double?>? Known(VBFont font)
@@ -63,15 +69,14 @@ internal static class CaptionWidths
     }
 
     // Only the drawn font is known here. To break lines it gets a twenty-fifth less, so that what just fits in VB6 stays on one line.
-    private static double Drawn(TemplatedControl owner, string text)
+    private static double Drawn(Typeface wanted, double size, string text)
     {
-        var wanted = new Typeface(owner.FontFamily, owner.FontStyle, owner.FontWeight);
         if (!FontManager.Current.TryGetGlyphTypeface(wanted, out var face))
             return 0;
         double width = 0;
         foreach (var rune in text.EnumerateRunes())
             width += Advance(face, rune) is { } advance ? (double)advance / face.Metrics.DesignEmHeight : Elsewhere(wanted, rune);
-        return width * owner.FontSize;
+        return width * size;
     }
 
     /// <summary>A letter's width in the font's own units, or null if the font hasn't got it.</summary>

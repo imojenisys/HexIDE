@@ -58,13 +58,6 @@ public class ListViewRuntimeTests
     }
 
     [AvaloniaFact]
-    public void Unresolved_saved_ImageList_binding_refuses()
-    {
-        Action load = () => ContainerRuntimeHarness.Spawn(Form.Replace("Height = 3000", "Height = 3000\nIcons = \"ImageList1\""));
-        load.Should().Throw<NotImplementedException>().WithMessage("*ListView saved ImageList reference*#1085*");
-    }
-
-    [AvaloniaFact]
     public async Task Items_have_Long_counts_indexes_and_Text_defaults()
     {
         (await Run("""
@@ -159,6 +152,7 @@ public class ListViewRuntimeTests
             """)).Should().Equal("True", "True", "False", "False", "False");
     }
 
+    // #9132: a removed item keeps its Text. Selected still needs the list.
     [AvaloniaFact]
     public async Task Lookup_rounds_and_removal_invalidates_held_items()
     {
@@ -172,10 +166,12 @@ public class ListViewRuntimeTests
             Debug.Print c.Index
             Err.Clear
             Debug.Print a.Text
+            Debug.Print Err.Number
+            Debug.Print a.Selected
             Debug.Print Err.Number, Err.Description
             ListView1.ListItems.Clear
             Debug.Print ListView1.ListItems.Count
-            """)).Should().Equal("b", "b", "b", "2", "35605", "This item's control has been deleted", "0");
+            """)).Should().Equal("b", "b", "b", "2", "a", "0", "35605", "This item's control has been deleted", "0");
     }
 
     [AvaloniaFact]

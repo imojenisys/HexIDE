@@ -15,14 +15,54 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     IEnumerable<InBoxTag> IHoldsTags.Tags => Images.Tags;
     internal DrawingHandles DrawingHandles { get; set; } = new();
     internal readonly List<WeakReference<VBToolbar>> BoundToolbars = [];
+    internal readonly List<WeakReference<VBToolbar>> WaitingToolbars = [];
     internal readonly List<WeakReference<VBListView>> BoundListViews = [];
+    internal readonly List<WeakReference<VBTabStrip>> BoundTabStrips = [];
+    private readonly List<WeakReference<VBTreeView>> boundTrees = [];
+
+    internal void Watch(VBTreeView tree)
+    {
+        Forget(tree);
+        boundTrees.Add(new WeakReference<VBTreeView>(tree));
+    }
+
+    internal void Forget(VBTreeView tree) =>
+        boundTrees.RemoveAll(reference => !reference.TryGetTarget(out var target) || ReferenceEquals(target, tree));
+
+    internal void InvalidateTreeImages()
+    {
+        foreach (var reference in boundTrees)
+            if (reference.TryGetTarget(out var tree)) tree.InvalidateImages();
+    }
+
+    internal void FirstPictureAdded()
+    {
+        var waiting = WaitingToolbars.ToArray();
+        WaitingToolbars.Clear();
+        foreach (var reference in waiting)
+            if (reference.TryGetTarget(out var bar)) bar.FirstPictureAdded(this);
+    }
+
     internal void RefuseBoundShrink()
     {
-        BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out _));
-        if (BoundListViews.Any(reference => reference.TryGetTarget(out var list) && list.UsesImages(this))) throw Error(35617);
+        RefuseBoundInsert();
         BoundToolbars.RemoveAll(reference => !reference.TryGetTarget(out _));
         if (BoundToolbars.Any(reference => reference.TryGetTarget(out var bar) && bar.ImageList == this)) throw Error(35617);
     }
+    internal void RefuseBoundInsert()
+    {
+        BoundTabStrips.RemoveAll(reference => !reference.TryGetTarget(out _));
+        if (BoundTabStrips.Count != 0) throw Error(35617);
+        BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out _));
+        if (BoundListViews.Any(reference => reference.TryGetTarget(out var list) && list.UsesImages(this))) throw Error(35617);
+    }
+
+    internal void InvalidateListViews()
+    {
+        foreach (var reference in BoundListViews)
+            if (reference.TryGetTarget(out var list)) list.ImageListChanged();
+    }
+
     internal int ImageWidth;
     internal int ImageHeight;
     internal int maskColor;
@@ -100,10 +140,17 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
 
     private void InvalidateImages()
     {
-        foreach (var reference in BoundListViews)
-            if (reference.TryGetTarget(out var list)) list.InvalidateVisual();
+        InvalidateListViews();
         foreach (var reference in BoundToolbars)
             if (reference.TryGetTarget(out var bar)) bar.InvalidateImages();
+        InvalidateTabStrips();
+        InvalidateTreeImages();
+    }
+
+    internal void InvalidateTabStrips()
+    {
+        foreach (var reference in BoundTabStrips)
+            if (reference.TryGetTarget(out var strip)) strip.InvalidateVisual();
     }
 
     private int Dimension(Vb6Value value, int current)
@@ -145,14 +192,28 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
     internal int Index(ImageListImage image) => items.IndexOf(image) + 1;
     internal Vb6Value Item(Vb6Value index) => new(items[Position(index)]);
 
-    private int Position(Vb6Value index) =>
-        InBoxValues.Position(index, items.Count, key => items.FindIndex(i => i.Key.Equals(key, StringComparison.Ordinal)));
+    private int Position(Vb6Value index) => InBoxValues.Position(index, items.Count, KeyPosition);
+
+    private int KeyPosition(string key) => items.FindIndex(i => i.Key.Equals(key, StringComparison.Ordinal));
+
+    internal ImageListPictureObject? FindImage(Vb6Value selector)
+    {
+        if (selector.Type == Vb6Value.ValueType.String)
+        {
+            var position = KeyPosition((string)selector.Value!);
+            return position >= 0 ? items[position].Image : null;
+        }
+        return InBoxValues.AsLong(selector) is { } number && number >= 1 && number <= items.Count
+            ? items[(int)number - 1].Image : null;
+    }
 
     internal void SetKey(ImageListImage image, Vb6Value value)
     {
         var key = InBoxValues.Text(value);
         CheckKey(key, image);
         image.Key = key;
+        owner.InvalidateTabStrips();
+        owner.InvalidateTreeImages();
     }
 
     private void CheckKey(string key, ImageListImage? except = null) =>
@@ -170,18 +231,23 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
             case "clear":
                 owner.RefuseBoundShrink();
                 foreach (var held in Tags) held.Leave();
-                items.Clear(); owner.ImageWidth = owner.ImageHeight = 0; break;
+                items.Clear(); owner.ImageWidth = owner.ImageHeight = 0;
+                owner.InvalidateTreeImages();
+                break;
             case "remove":
                 var position = Position(Arg(0));
                 owner.RefuseBoundShrink();
                 items[position].OwnTag.Leave();
                 items.RemoveAt(position);
+                owner.InvalidateTreeImages();
                 break;
             case "add":
             {
                 var key = InBoxValues.ArgumentKey(Arg(1));
                 CheckKey(key);
                 var at = InBoxValues.NewPosition(Arg(0), items.Count);
+                if (at < items.Count)
+                    owner.RefuseBoundInsert();
                 var picture = Arg(2);
                 if (picture.IsMissing) throw VBImageList.Error(35607);
                 var image = ImageListPictureObject.From(picture);
@@ -190,6 +256,11 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
                 if (items.Count == 0 && owner.ImageHeight == 0) owner.ImageHeight = image.PixelHeight;
                 var added = new ImageListImage(this, owner, image, key, new InBoxTag());
                 items.Insert(at, added);
+                owner.InvalidateListViews();
+                owner.InvalidateTabStrips();
+                owner.InvalidateTreeImages();
+                if (items.Count == 1)
+                    owner.FirstPictureAdded();
                 result = new Vb6Value(added);
                 break;
             }

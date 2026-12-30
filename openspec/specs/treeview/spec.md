@@ -2,9 +2,8 @@
 
 ## Purpose
 
-Describe the runtime drawing, input and native file persistence of MSComctlLib.TreeView (#1086). ImageList binding, now
-that #1083 has modelled the ImageList, remaining runtime members and the sample-node designer preview remain later slices
-of #1086.
+Describe the runtime drawing, input, ImageList binding and native file persistence of MSComctlLib.TreeView (#1086).
+Remaining runtime members and the sample-node designer preview remain later slices of #1086.
 
 ## Requirements
 
@@ -39,15 +38,15 @@ SHALL invalidate the drawing.
 
 ### Requirement: Drawing and hit-testing share row height and client insets
 
-Rows SHALL start at the client origin and be 16 pixels high at 96 dpi,
-with pointer hit-testing using the same row height. The client inset on each side SHALL be 2 pixels for Appearance 1 /
+Rows SHALL start at the client origin. At 96 dpi, row height SHALL be the greater of 16 pixels and the populated
+ImageList's ImageHeight, rounded up to an even number. Pointer hit-testing SHALL use the same row height. The client inset on each side SHALL be 2 pixels for Appearance 1 /
 BorderStyle 0, 3 for 1 / 1, zero for 0 / 0 and 1 for 0 / 1. Drawing and pointer hit-testing
 SHALL use that inset. Appearance 1 SHALL draw the sunken 3D edge and BorderStyle 1 SHALL
 add a single line inside it (or alone with Appearance 0).
 
 #### Scenario: Drawing and hit-testing a row
 
-- **WHEN** the control draws and hit-tests rows at 96 dpi
+- **WHEN** the control draws and hit-tests rows at 96 dpi without a populated ImageList
 - **THEN** rows start at the client origin and are 16 pixels high
 - **AND** drawing and pointer hit-testing use the same client inset and row height
 
@@ -73,7 +72,8 @@ The control SHALL draw lines for Styles 4–7 and expansion buttons for Styles 2
 Root decorations SHALL appear only with LineStyle 1. Checkboxes SHALL draw a box for every
 visible node and show its Checked state. Selection SHALL highlight the label, with HideSelection
 suppressing the highlight when unfocused and an unfocused visible selection using grey.
-Other pixel metrics are not specified.
+The level step SHALL be at least 15 pixels and, when pictures are shown, at least ImageWidth plus 3 pixels.
+The root SHALL start at the left client edge, with one level step added when LineStyle is 1 and Style draws lines.
 
 #### Scenario: Text-only tree
 
@@ -85,11 +85,39 @@ Other pixel metrics are not specified.
 - **WHEN** Checkboxes is True and HideSelection is False
 - **THEN** visible nodes have boxes and the selected label remains highlighted when unfocused
 
+### Requirement: Bind and draw node pictures
+
+A TreeView SHALL bind a populated ImageList by a saved name resolved after placement, or by Set or direct assignment
+to ImageList. Reassigning the same list SHALL preserve the node selectors. Changing the list or assigning Nothing
+SHALL reset existing selectors to Integer zero. Invalid assignments SHALL retain the old binding. An empty list
+raises 35613 and an invalid object raises 35610. Keeping the old binding after 35610 deliberately corrects the VB6
+fault measured in [#9285](https://github.com/hexide-io/HexIDE/issues/9285).
+
+Image, SelectedImage and ExpandedImage SHALL retain the Variant values the program supplied. Nodes.Add SHALL
+validate its relationship, relative and key before validating Image and SelectedImage, and SHALL insert nothing
+if validation fails. New nodes without selectors SHALL read Empty. A removed node SHALL retain its selectors
+and raise 35605 when the program attempts to change them.
+
+Styles 1, 3, 5 and 7 SHALL reserve ImageWidth plus 3 pixels between the checkbox slot and the label when the
+list has pictures, including for nodes that lack pictures. The image SHALL be centered vertically at the list's
+declared dimensions. The first selector that resolves SHALL win, testing SelectedImage when selected,
+ExpandedImage when expanded, and Image last. Selection SHALL leave the picture colours intact when focus changes.
+
+ImageList mutations SHALL update the tree while retaining its selectors. The tree SHALL draw the current entry
+for a retained selector, including after earlier entries are removed. This deliberately corrects the stale
+picture measured in [#9285](https://github.com/hexide-io/HexIDE/issues/9285).
+
+#### Scenario: A bound list is emptied
+
+- **WHEN** code clears a bound ImageList
+- **THEN** the tree lays out rows and labels as it does without a list
+- **AND** existing selectors keep their values while setting Image to 1 raises 35613
+
 ### Requirement: Dispatch measured node events
 
-The control SHALL dispatch NodeClick on each label click, including a right click, selecting the node.
-Expansion-button clicks SHALL toggle expansion without NodeClick; checkbox clicks SHALL toggle Checked
-and dispatch NodeCheck without changing selection. MouseDown SHALL precede the node event, followed by
+The control SHALL dispatch NodeClick on each picture or label click, including a right click, selecting the node.
+For a node with an expansion button, a left click in the step before the node SHALL toggle expansion without NodeClick.
+Checkbox clicks SHALL toggle Checked and dispatch NodeCheck without changing selection. MouseDown SHALL precede the node event, followed by
 MouseUp and Click. A label double click SHALL toggle expansion before DblClick, with no second MouseDown
 or Click.
 

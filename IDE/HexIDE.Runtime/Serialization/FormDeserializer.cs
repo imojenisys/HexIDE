@@ -791,7 +791,13 @@ public class FormDeserializer
                     && !(parent is null && componentClass is MDIFormRootClass
                         && MDIFormRootClass.RuntimeProperties.TryGetValue(propertyName, out propertyClass))
                     && !(clientAxis is not null && parent is null && RootClientAxes.TryGetValue(propertyName, out propertyClass)))
-                    continue; // unknown property — preserved verbatim by OrderedRawProperties loop below
+                {
+                    if (componentClass is not Components.InBox.TabStripComponentClass || !propertyName.Equals("Font", StringComparison.OrdinalIgnoreCase))
+                        continue; // unknown property — preserved verbatim by OrderedRawProperties loop below
+
+                    // A TabStrip draws its saved font while its serializer still carries the block verbatim (#9282).
+                    propertyClass = VBProperties.FontProperty;
+                }
 
                 var val = serializedProperty.Value;
                 var isDuplicate = duplicatedNames.Contains(serializedProperty.Key);

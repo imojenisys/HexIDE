@@ -46,6 +46,7 @@ internal sealed class TreeViewComponentClass : ComponentBaseClass
                     tree.TrySetProperty(name, new Vb6Value(Convert.ToInt32(raw, System.Globalization.CultureInfo.InvariantCulture) != 0));
                     break;
                 case "pathseparator": tree.TrySetProperty(name, new Vb6Value((string)raw)); break;
+                case "imagelist" when raw is string listName: tree.SavedImageListName = listName; break;
             }
         }
         return tree;

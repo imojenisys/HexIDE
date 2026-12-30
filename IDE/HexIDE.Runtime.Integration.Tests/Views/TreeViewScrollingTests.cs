@@ -202,7 +202,7 @@ public class TreeViewScrollingTests
         {
             tree.Nodes.Roots[19].EnsureVisible().Should().BeTrue();
             Bar(tree, Orientation.Vertical).Value.Should().Be(16);
-            var point = tree.TranslatePoint(new Point(45, 8), window)!.Value;
+            var point = tree.TranslatePoint(new Point(7, 8), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Bar(tree, Orientation.Vertical).Value.Should().Be(16);
