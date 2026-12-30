@@ -1,8 +1,10 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using HexIDE.IDE;
@@ -1000,10 +1002,318 @@ public class ListViewObjectModelTests
                 "42", "String", "new", "", "True", "", "True", "True");
     }
 
+    // VB6 SP6, native and p-code, #9132. A missing read value is 35605. Read back every write that VB6 takes.
+    public static TheoryData<string, string, string, int, string?> RemovedMembers()
+    {
+        var rows = new TheoryData<string, string, string, int, string?>();
+        foreach (var remove in new[] { "Remove \"old\"", "Clear" })
+        {
+            void Member(string kind, string name, string? was, string put, int error, string? now = null)
+            {
+                rows.Add(kind, remove, $"Debug.Print a.{name}", was is null ? 35605 : 0, was);
+                rows.Add(kind, remove, $"a.{name} = {put}" + (now is null ? "" : $"\nDebug.Print a.{name}"), error, now);
+            }
+
+            Member("ListItem", "Text", "saved", "\"new\"", 35605);
+            Member("ListItem", "Key", "old", "\"new\"", 35605);
+            Member("ListItem", "Tag", "tag", "\"new\"", 0, "new");
+            Member("ListItem", "Bold", "True", "False", 0, "False");
+            Member("ListItem", "ForeColor", "-2147483630", "vbRed", 0, "255");
+            Member("ListItem", "ToolTipText", "tip", "\"new\"", 0, "new");
+            Member("ListItem", "Icon", "1", "2", 35605);
+            Member("ListItem", "SmallIcon", "red", "2", 35605);
+            rows.Add("ListItem", remove, "Debug.Print a.ListSubItems.Count", 0, "1");
+            rows.Add("ListItem", remove, "Debug.Print held.Count", 0, "1");
+            Member("ListItem", "ListSubItems(1).Text", "child", "\"new\"", 0, "new");
+            rows.Add("ListItem", remove, "Debug.Print a.EnsureVisible", 0, "False");
+            foreach (var member in new[] { "Selected", "Checked", "Ghosted", "Left", "Top", "SubItems(1)" })
+                Member("ListItem", member, null, "1", 35605);
+            foreach (var member in new[] { "Width", "Height", "Index" })
+                Member("ListItem", member, null, "1", 383);
+
+            Member("ColumnHeader", "Text", "saved", "\"new\"", 35605);
+            Member("ColumnHeader", "Key", "old", "\"new\"", 35605);
+            Member("ColumnHeader", "Tag", "tag", "\"new\"", 35605);
+            Member("ColumnHeader", "Alignment", "2", "1", 35605);
+            Member("ColumnHeader", "Icon", "ico", "2", 35605);
+            Member("ColumnHeader", "SubItemIndex", "1", "2", 382);
+            Member("ColumnHeader", "Width", null, "1200", 35605);
+            Member("ColumnHeader", "Position", null, "1", 35605);
+            Member("ColumnHeader", "Index", null, "1", 383);
+            Member("ColumnHeader", "Left", null, "1", 383);
+            rows.Add("ColumnHeader", remove, "Debug.Print a.ForeColor", 438, null);
+            rows.Add("ColumnHeader", remove, "a.ForeColor = vbRed", 438, null);
+
+            foreach (var kind in new[] { "ListSubItem", "ListSubItem of removed ListItem" })
+            {
+                Member(kind, "Text", "saved", "\"new\"", 0, "new");
+                Member(kind, "Key", "old", "\"new\"", 0, "new");
+                Member(kind, "Tag", "tag", "\"new\"", 0, "new");
+                Member(kind, "Bold", "True", "False", 0, "False");
+                Member(kind, "ForeColor", "-2147483630", "vbRed", 0, "255");
+                Member(kind, "ToolTipText", "tip", "\"new\"", 0, "new");
+                Member(kind, "ReportIcon", "2", "1", 0, "1");
+                rows.Add(kind, remove, "a.ReportIcon = 0\nDebug.Print a.ReportIcon", 0, "0");
+                Member(kind, "Index", null, "1", 383);
+            }
+        }
+        return rows;
+    }
+
     [AvaloniaTheory]
-    [InlineData("item.ListSubItems.Remove 1\nDebug.Print subitem.Text", "Removed ListSubItem")]
-    [InlineData("ListView1.ListItems.Remove 1\nDebug.Print held.Count", "after removing its owner")]
-    [InlineData("ListView1.ColumnHeaders.Remove 1\nDebug.Print a.Index", "Removed ColumnHeader")]
+    [MemberData(nameof(RemovedMembers))]
+    public async Task Removed_members_keep_their_own_values_and_leave_the_list_alone(
+        string kind, string remove, string statement, int error, string? answer)
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        ctx.AllocVariable(env, "images", new Vb6Value((Control)ToolbarImageListTests.Images()));
+        var setup = kind switch
+        {
+            "ListItem" => """
+                Set ListView1.Icons = images
+                Set ListView1.SmallIcons = images
+                Set entries = ListView1.ListItems
+                Set a = entries.Add(, "old", "first", 1, "red")
+                Set held = a.ListSubItems
+                held.Add , , "child"
+                a.Bold = True
+                a.ToolTipText = "tip"
+                entries.Add , "stay", "other"
+                """,
+            "ColumnHeader" => """
+                Set ListView1.ColumnHeaderIcons = images
+                Set entries = ListView1.ColumnHeaders
+                Set a = entries.Add(, "old", "first", , , "ico")
+                entries.Add 1, "stay", "other"
+                a.Alignment = 2
+                a.Position = 1
+                """,
+            _ => """
+                Set ListView1.SmallIcons = images
+                Set parent = ListView1.ListItems.Add(, "old")
+                Set entries = parent.ListSubItems
+                Set a = entries.Add(, "old", "first", 2, "tip")
+                a.Bold = True
+                entries.Add , "stay", "other"
+                """,
+        };
+        if (kind == "ListSubItem of removed ListItem")
+            setup += "\nSet entries = ListView1.ListItems\nentries.Add , \"stay\", \"other\"";
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, $$"""
+            Dim entries, a, held, parent
+            {{setup}}
+            a.Text = "saved"
+            a.Tag = "tag"
+            entries.{{remove}}
+            On Error Resume Next
+            {{statement}}
+            Debug.Print Err.Number{{(error == 383 ? ", Err.Description" : "")}}
+            On Error GoTo 0
+            Debug.Print entries.Count
+            If entries.Count > 0 Then Debug.Print entries(1).Key, entries(1).Text, entries(1).Tag
+            """);
+        string[] remaining = remove == "Clear" ? ["0"] : ["1", "stay", "other", ""];
+        string[] result = answer is null ? [] : [answer];
+        string[] description = error == 383 ? ["Property is read-only"] : [];
+        printed.Select(v => Convert.ToString(v.Value, CultureInfo.InvariantCulture))
+            .Should().Equal([.. result, error.ToString(CultureInfo.InvariantCulture), .. description, .. remaining]);
+    }
+
+    // #9132, round two. A ColumnHeader has no ForeColor even while it belongs to the list.
+    [AvaloniaTheory]
+    [InlineData("Debug.Print column.ForeColor", "438")]
+    [InlineData("column.ForeColor = vbRed", "438")]
+    [InlineData("column.Index = 1", "383")]
+    [InlineData("column.Left = 1", "383")]
+    [InlineData("item.Index = 1", "383")]
+    [InlineData("item.Width = 1", "383")]
+    public async Task Live_headers_and_items_give_the_measured_property_errors(string statement, string number)
+    {
+        (await Run($$"""
+            Dim column, item
+            Set column = ListView1.ColumnHeaders.Add
+            Set item = ListView1.ListItems.Add
+            {{statement}}
+            Debug.Print Err.Number, Err.Description
+            """)).Should().Equal(number, number == "383" ? "Property is read-only" : "Object doesn't support this property or method");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Remove 1")]
+    [InlineData("Clear")]
+    public async Task Removed_items_and_subitems_keep_their_own_colours(string remove)
+    {
+        (await Run($$"""
+            Dim item, first, second
+            Set item = ListView1.ListItems.Add
+            Set first = item.ListSubItems.Add
+            Set second = item.ListSubItems.Add
+            item.ForeColor = vbRed
+            first.ForeColor = vbBlue
+            second.ForeColor = vbRed
+            item.ListSubItems.Remove 1
+            ListView1.ListItems.{{remove}}
+            ListView1.ForeColor = vbGreen
+            Debug.Print item.ForeColor, first.ForeColor, second.ForeColor
+            """, resumeNext: false)).Should().Equal("255", "16711680", "255");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Remove 2")]
+    [InlineData("Clear")]
+    public async Task A_removed_item_cannot_be_selected_again(string remove)
+    {
+        (await Run($$"""
+            Dim a, before
+            ListView1.ListItems.Add
+            Set a = ListView1.ListItems.Add
+            ListView1.ListItems.{{remove}}
+            Set before = ListView1.SelectedItem
+            Set ListView1.SelectedItem = a
+            Debug.Print Err.Number, Err.Description, ListView1.SelectedItem Is before
+            """)).Should().Equal("35610", "Invalid object", "True");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Remove 1")]
+    [InlineData("Clear")]
+    public async Task Removed_items_keep_their_default_text_and_empty_icons(string remove)
+    {
+        (await Run($$"""
+            Dim a, s As String
+            Set a = ListView1.ListItems.Add(, , "saved")
+            ListView1.ListItems.{{remove}}
+            s = a
+            Debug.Print s, IsEmpty(a.Icon), IsEmpty(a.SmallIcon)
+            """, resumeNext: false)).Should().Equal("saved", "True", "True");
+    }
+
+    [AvaloniaFact]
+    public async Task Adding_the_removed_items_key_and_text_to_another_list_makes_a_new_item()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        ctx.AllocVariable(env, "ListView2", new Vb6Value(new VBListView()));
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, """
+            Dim itm
+            ListView1.ListItems.Add , , "first"
+            ListView1.ListItems.Add , "key", "second"
+            Set itm = ListView1.ListItems(2)
+            ListView1.ListItems.Remove 2
+            ListView2.ListItems.Add , itm.Key, itm.Text
+            Debug.Print ListView1.ListItems.Count, ListView2.ListItems("key").Text, itm Is ListView2.ListItems(1)
+            ListView2.ListItems(1).Text = "changed"
+            Debug.Print itm.Text
+            """);
+        printed.Select(v => v.Value).Should().Equal(1L, "second", false, "second");
+    }
+
+    [AvaloniaFact]
+    public async Task Writing_to_removed_items_does_not_repaint_the_list()
+    {
+        var (canvas, window, ctx, env) = ContainerRuntimeHarness.Laid(Form);
+        var list = (VBListView)canvas.Children.Single();
+        byte[] Frame()
+        {
+            Dispatcher.UIThread.RunJobs();
+            using var bitmap = window.CaptureRenderedFrame();
+            using var stream = new MemoryStream();
+            bitmap!.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            return stream.ToArray();
+        }
+        try
+        {
+            await ContainerRuntimeHarness.Run(ctx, env, """
+                ListView1.View = 3
+                ListView1.ColumnHeaders.Add , , "before"
+                Dim a, child
+                Set a = ListView1.ListItems.Add
+                Set child = a.ListSubItems.Add
+                a.ListSubItems.Remove 1
+                a.ListSubItems.Add , , "kept"
+                ListView1.ListItems.Remove 1
+                """);
+            var before = Frame();
+            // Bypass the setter so the new caption will show only if something else requests a paint.
+            list.Columns.Entries.Single().Text = "after";
+            await ContainerRuntimeHarness.Run(ctx, env, """
+                a.Bold = True
+                a.ForeColor = vbRed
+                a.ToolTipText = "tip"
+                a.ListSubItems(1).Text = "changed"
+                a.ListSubItems(1).ForeColor = vbBlue
+                a.ListSubItems.Add , , "another"
+                child.Text = "changed"
+                child.ForeColor = vbRed
+                """);
+            Frame().Should().Equal(before);
+            list.InvalidateVisual();
+            Frame().Should().NotEqual(before);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("held.Add")]
+    [InlineData("a.ListSubItems.Add , , \"q\"")]
+    public async Task A_removed_item_can_add_to_its_own_subitems(string add)
+    {
+        (await Run($$"""
+            Dim a, held
+            Set a = ListView1.ListItems.Add
+            Set held = a.ListSubItems
+            held.Add , , "first"
+            held.Add , , "second"
+            ListView1.ListItems.Add
+            ListView1.ListItems.Remove 1
+            {{add}}
+            Debug.Print a.ListSubItems.Count, held.Count, ListView1.ListItems(1).ListSubItems.Count
+            """, resumeNext: false)).Should().Equal("3", "3", "0");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("a.ListSubItems.Remove 1")]
+    [InlineData("held.Clear")]
+    public async Task Removing_or_clearing_a_removed_items_subitems_is_unmeasured(string edit)
+    {
+        Func<Task> run = () => Run($$"""
+            Dim a, held
+            Set a = ListView1.ListItems.Add
+            Set held = a.ListSubItems
+            held.Add , , "child"
+            ListView1.ListItems.Remove 1
+            {{edit}}
+            """, resumeNext: false);
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*ListSubItems*#9132*");
+    }
+
+    // A paint has kept a refusal for the list's next read (#8101). A removed item no longer belongs to that sort.
+    [AvaloniaFact]
+    public async Task A_removed_item_does_not_ask_its_old_list_to_check_the_sort()
+    {
+        var (_, window, ctx, env) = ContainerRuntimeHarness.Laid(Form);
+        try
+        {
+            var printed = await ContainerRuntimeHarness.Run(ctx, env, """
+                Dim a, s As String
+                Set a = ListView1.ListItems.Add(, , "saved")
+                ListView1.ListItems.Clear
+                ListView1.Sorted = True
+                ListView1.ListItems.Add , , "co-op"
+                ListView1.ListItems.Add , , "co'op"
+                DoEvents
+                a.Bold = True
+                s = a
+                Debug.Print a.Text, s, a.Bold
+                """, new HexIDE.Runtime.EventPump());
+            printed.Select(v => v.Value).Should().Equal("saved", "saved", true);
+            Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print ListView1.ListItems.Count");
+            await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*punctuated words*#1085*");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("item.ListSubItems.Remove 1\nsubitem.ReportIcon = 1.5", "Removed ListSubItem")]
     [InlineData("ListView1.MouseIcon = 1", "MouseIcon")]
     [InlineData("Set ListView1.Icons = Nothing", "Icons assignment")]
     [InlineData("Set ListView1.SmallIcons = Nothing", "SmallIcons assignment")]
