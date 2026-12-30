@@ -62,3 +62,21 @@ A project `P` with Form1 and Module1, both code windows open, Form1's in front.
 | Then a click into Form1's code window, and End | Remove Form1.frm | Save Form1.frm, Save Form1.frm As... | Form1, light grey | Form1 |
 
 So all four go together: by the Explorer's row while the Explorer has the focus, by the window in front otherwise. Both commands name the file with its ending.
+
+### Whose rows the Properties window shows (2026-12-30, #9331)
+
+A project with Form1, on it Command1, and Module1. Form1's designer is in front and Command1 is selected. Real clicks and keys in VB6's own window, a picture after each step.
+
+| Step | Marked in the Project window | Properties window |
+|---|---|---|
+| start | Form1, in grey | Command1 |
+| Module1 clicked in the Project window | Module1 | **Module1, the one row (Name)** |
+| a click into that row's box | Module1, in grey | stays, with the caret behind the name |
+| `Modx` typed, Enter | `Modx (Module1.bas)` | `Modx Module` |
+| Command1 clicked in the designer | **Form1 again** | Command1 |
+| Module1 clicked again, also after a click on the form itself | Module1 | Module1 |
+| Command1 clicked in the designer, then Ctrl+R | Form1, now with the focus | Command1: going there changes nothing |
+| Down, Up | Module1, Form1 | Module1, **Command1** |
+| **Form1 clicked in the Project window** with Command1 selected in the designer | Form1 | **Command1** |
+
+**The mark follows the designer, and the Properties window follows the mark.** For a form it shows what's selected in its designer. View Object is off for a module and on for a form. A form whose designer isn't open wasn't asked.
