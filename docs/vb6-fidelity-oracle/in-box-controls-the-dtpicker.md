@@ -392,3 +392,21 @@ That pass's blocks are not in the corpus. Pass 3's hand-written lines are what t
 
 HexIDE doesn't know MSCOMCT2.OCX. `ControlLibraries` lists only MSCOMCTL.OCX and COMCTL32.OCX, so nothing maps a
 DTPicker to this issue (#1094).
+
+### The month arrows of the open calendar, at a month's end (2026-12-30, #1094)
+
+24 cases with a DTPicker's calendar and 8 with a MonthView, real clicks and keys, native and p-code alike. The program was driven by a Timer: the open calendar runs a message loop of its own, so the statement that opens it doesn't return before it closes, but Timers go on.
+
+| From | Next month's arrow, again | Last month's arrow, again |
+|---|---|---|
+| 31 January 2001 | **28 February**, 28 March | 31 December, 30 November |
+| 31 January 2000 | 29 February, 29 March | 31 December, 30 November |
+| 31 March 2001 | 30 April, 30 May | 28 February, 28 January |
+| 15 January 2001 | 15 February, 15 March | 15 December, 15 November |
+
+- **The day is cut to the month's last one, and stays cut.** Next month's arrow and then last month's, from 31 January: 28 January.
+- **Every arrow raises `Change` at once,** with the calendar still open, and `Value` has the new day. PageDown does the same as the arrow.
+- **Enter, and a click outside, close it with `CloseUp`** and keep the day. There's no second `Change`.
+- **Escape puts the day back that was there before: `CloseUp` with 31 January in `Value`, and no `Change` for that.** So the last `Change` a program heard named 28 February.
+- No `KeyDown` of the DTPicker comes for a key in the open calendar.
+- **A MonthView does the same** with `SelChange` in place of `Change`, and then `GetDayBold`. There's no `DateClick` for the arrows.
