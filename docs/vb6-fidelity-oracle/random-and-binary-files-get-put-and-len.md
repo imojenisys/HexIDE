@@ -120,6 +120,13 @@ next `Get` or `Put` with no position reads or writes; `Seek` and `Loc` count on 
 | Random `Len = 2` on 2 bytes, `Get #1, 3`; then `Put #1, , Integer 7` | written at byte 5, record 3, while Seek said 4: `01 00 00 00 07 00`, then Seek 5 |
 | Random `Len = 2` on 3 bytes, `Get #1, 2`; then `Put #1, , 7`, `Put #1, , 8` | `01 00 02 07 00 08 00`: the first at byte 4, where the read stopped |
 
+**When the two come together again in a Random file** (2026-12-30, 48 rows with two `Put`s after a read past the end, native and p-code; Integer, a Type of 6 bytes, a String, a `String * 3`, an array and a Variant; `Len` 12 and 4): the first `Put` always goes where the pointer is. After it:
+
+| The first `Put` | The next one without a number |
+|---|---|
+| is shorter than the record | at the record `Seek` names: with `Len = 12`, after `Get #1, 9` and `Get #1, , x` on an empty file, the first at byte 97 and the second at 133, record 12 |
+| fills the record | directly behind the first one's bytes, as in the row above with `Len = 2` |
+
 So the usual loop that reads to EOF and then appends with `Put #1, , x` appends at the end, with no gap. A Random
 `Put` moves the pointer a whole record on, so `Put #1, 3, Long` then `Put #1, , Integer` lands at record 4.
 

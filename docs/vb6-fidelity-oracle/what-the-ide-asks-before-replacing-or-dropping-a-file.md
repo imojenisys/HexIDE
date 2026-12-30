@@ -51,3 +51,14 @@ changes, what does VB6's IDE ask, with which buttons, and what does each answer 
 - VB6's behaviour on a read-only destination.
 
 Screenshots of each question are kept off-tree.
+
+### Which file `Remove` and `Save` name (2026-12-30, SP6, 6.00.9782, read off screenshots)
+
+A project `P` with Form1 and Module1, both code windows open, Form1's in front.
+
+| | Project menu | File menu | Highlighted in the Project Explorer | Properties window |
+|---|---|---|---|---|
+| One click on Module1 in the Explorer | Remove Module1.bas | Save Module1.bas, Save Module1.bas As... | Module1, blue | Module1 |
+| Then a click into Form1's code window, and End | Remove Form1.frm | Save Form1.frm, Save Form1.frm As... | Form1, light grey | Form1 |
+
+So all four go together: by the Explorer's row while the Explorer has the focus, by the window in front otherwise. Both commands name the file with its ending.
