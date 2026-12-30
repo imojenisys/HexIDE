@@ -16,6 +16,23 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     internal DrawingHandles DrawingHandles { get; set; } = new();
     internal readonly List<WeakReference<VBToolbar>> BoundToolbars = [];
     internal readonly List<WeakReference<VBListView>> BoundListViews = [];
+    private readonly List<WeakReference<VBTreeView>> boundTrees = [];
+
+    internal void Watch(VBTreeView tree)
+    {
+        Forget(tree);
+        boundTrees.Add(new WeakReference<VBTreeView>(tree));
+    }
+
+    internal void Forget(VBTreeView tree) =>
+        boundTrees.RemoveAll(reference => !reference.TryGetTarget(out var target) || ReferenceEquals(target, tree));
+
+    internal void InvalidateTreeImages()
+    {
+        foreach (var reference in boundTrees)
+            if (reference.TryGetTarget(out var tree)) tree.InvalidateImages();
+    }
+
     internal void RefuseBoundShrink()
     {
         BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out _));
@@ -104,6 +121,7 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
             if (reference.TryGetTarget(out var list)) list.InvalidateVisual();
         foreach (var reference in BoundToolbars)
             if (reference.TryGetTarget(out var bar)) bar.InvalidateImages();
+        InvalidateTreeImages();
     }
 
     private int Dimension(Vb6Value value, int current)
@@ -145,14 +163,27 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
     internal int Index(ImageListImage image) => items.IndexOf(image) + 1;
     internal Vb6Value Item(Vb6Value index) => new(items[Position(index)]);
 
-    private int Position(Vb6Value index) =>
-        InBoxValues.Position(index, items.Count, key => items.FindIndex(i => i.Key.Equals(key, StringComparison.Ordinal)));
+    private int Position(Vb6Value index) => InBoxValues.Position(index, items.Count, KeyPosition);
+
+    private int KeyPosition(string key) => items.FindIndex(i => i.Key.Equals(key, StringComparison.Ordinal));
+
+    internal ImageListPictureObject? FindImage(Vb6Value selector)
+    {
+        if (selector.Type == Vb6Value.ValueType.String)
+        {
+            var position = KeyPosition((string)selector.Value!);
+            return position >= 0 ? items[position].Image : null;
+        }
+        return InBoxValues.AsLong(selector) is { } number && number >= 1 && number <= items.Count
+            ? items[(int)number - 1].Image : null;
+    }
 
     internal void SetKey(ImageListImage image, Vb6Value value)
     {
         var key = InBoxValues.Text(value);
         CheckKey(key, image);
         image.Key = key;
+        owner.InvalidateTreeImages();
     }
 
     private void CheckKey(string key, ImageListImage? except = null) =>
@@ -170,12 +201,15 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
             case "clear":
                 owner.RefuseBoundShrink();
                 foreach (var held in Tags) held.Leave();
-                items.Clear(); owner.ImageWidth = owner.ImageHeight = 0; break;
+                items.Clear(); owner.ImageWidth = owner.ImageHeight = 0;
+                owner.InvalidateTreeImages();
+                break;
             case "remove":
                 var position = Position(Arg(0));
                 owner.RefuseBoundShrink();
                 items[position].OwnTag.Leave();
                 items.RemoveAt(position);
+                owner.InvalidateTreeImages();
                 break;
             case "add":
             {
@@ -190,6 +224,7 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
                 if (items.Count == 0 && owner.ImageHeight == 0) owner.ImageHeight = image.PixelHeight;
                 var added = new ImageListImage(this, owner, image, key, new InBoxTag());
                 items.Insert(at, added);
+                owner.InvalidateTreeImages();
                 result = new Vb6Value(added);
                 break;
             }

@@ -67,12 +67,12 @@ public class TreeViewEventTests
             tree.Nodes.SelectedItem = second;
             tree.Focus();
             root.Calls.Clear();
-            var edge = tree.TranslatePoint(new Point(44, 1), window)!.Value;
+            var edge = tree.TranslatePoint(new Point(6, 1), window)!.Value;
             window.MouseDown(edge, MouseButton.Right);
             window.MouseUp(edge, MouseButton.Right);
             tree.Nodes.SelectedItem.Should().BeSameAs(second);
             Names(root).Should().NotContain("NodeClick");
-            var inside = tree.TranslatePoint(new Point(44, 17), window)!.Value;
+            var inside = tree.TranslatePoint(new Point(6, 17), window)!.Value;
             window.MouseDown(inside, MouseButton.Right);
             window.MouseUp(inside, MouseButton.Right);
             tree.Nodes.SelectedItem.Should().BeSameAs(first);
@@ -171,7 +171,7 @@ public class TreeViewEventTests
             var b = tree.Nodes.Add(text: "b");
             tree.Nodes.SelectedItem = b;
             tree.Nodes.Checkboxes = true;
-            var point = tree.TranslatePoint(new Point(42, 10), window)!.Value;
+            var point = tree.TranslatePoint(new Point(4, 10), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Names(root).Where(n => n != "GotFocus").Should().Equal("MouseDown", "NodeCheck", "MouseUp", "Click");
@@ -188,14 +188,14 @@ public class TreeViewEventTests
         try
         {
             var a = tree.Nodes.Add(text: "a long label");
-            var point = tree.TranslatePoint(new Point(42, 10), window)!.Value;
+            var point = tree.TranslatePoint(new Point(4, 10), window)!.Value;
             window.MouseDown(point, MouseButton.Right);
             window.MouseUp(point, MouseButton.Right);
             Names(root).Where(n => n != "GotFocus").Should().Equal("MouseDown", "NodeClick", "MouseUp", "Click");
             tree.Nodes.SelectedItem.Should().BeSameAs(a);
             var down = root.Calls.First(c => c.Name.EndsWith("MouseDown")).Args!;
             down[0].Value.Should().Be(2);
-            down[2].Value.Should().Be(600f);
+            down[2].Value.Should().Be(30f);
             down[3].Value.Should().Be(120f);
             root.Calls.Clear();
             point += new Vector(30, 0);
@@ -264,7 +264,7 @@ public class TreeViewEventTests
             b.Expanded = true;
             tree.Nodes.SelectedItem = b;
             root.Calls.Clear();
-            var point = tree.TranslatePoint(new Point(child ? 80 : 42, 30), window)!.Value;
+            var point = tree.TranslatePoint(new Point(child ? 42 : 4, 30), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Names(root).Where(n => n != "GotFocus").Should().Equal(child
@@ -320,7 +320,7 @@ public class TreeViewEventTests
             tree.Nodes.SelectedItem = a;
             tree.Focus();
             root.Calls.Clear();
-            var point = tree.TranslatePoint(new Point(42, 10), window)!.Value;
+            var point = tree.TranslatePoint(new Point(4, 10), window)!.Value;
             // Control gesture time, as MouseEventTests does, so render/JIT time cannot split the double click.
             var platform = window.PlatformImpl!;
             var property = platform.GetType().GetProperty("Input")!;

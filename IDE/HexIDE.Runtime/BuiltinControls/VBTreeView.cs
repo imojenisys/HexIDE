@@ -9,7 +9,6 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
 {
     IEnumerable<InBoxTag> IHoldsTags.Tags => Nodes.Tags;
 
-    private const double RowHeight = 16;
     private readonly Canvas labelHost = new();
 
     internal TreeNodes Nodes { get; }
@@ -66,6 +65,8 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
         value = name.ToLowerInvariant() switch
         {
             "nodes" => new(Nodes),
+            "imagelist" => UnresolvedSavedImageList ? throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation)
+                : ImageList is null ? Vb6Value.Nothing : new((Control)ImageList),
             "selecteditem" => TreeNodes.Wrap(Nodes.SelectedItem),
             "style" => new(style),
             "linestyle" => new(lineStyle),
@@ -88,6 +89,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
         if (Shared.Contains(name)) return false;
         switch (name.ToLowerInvariant())
         {
+            case "imagelist": BindImages(value); return true;
             case "style": style = InBoxValues.Within(value, 7); break;
             case "linestyle": lineStyle = InBoxValues.Within(value, 1); break;
             case "labeledit": labelEdit = InBoxValues.Within(value, 1); break;
@@ -116,6 +118,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
     {
         switch (name.ToLowerInvariant())
         {
+            case "imagelist": BindImages(value); break;
             case "nodes": throw TreeNodes.Error(383);
             case "selecteditem":
                 if (value.Value is not null && value.Value is not TreeNode) throw new NotImplementedException();
@@ -132,6 +135,8 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
     {
         (element.style, element.lineStyle, element.labelEdit, element.indentation) = (style, lineStyle, labelEdit, indentation);
         (element.hideSelection, element.singleSel, element.scroll) = (hideSelection, singleSel, scroll);
+        element.UnresolvedSavedImageList = UnresolvedSavedImageList;
+        element.WatchImages(ImageList);
         Nodes.CopyTo(element.Nodes);
     }
 }

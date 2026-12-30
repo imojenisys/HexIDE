@@ -3834,6 +3834,17 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && buddyTarget.Value is VBUpDown)
             return value;
 
+        // #9285: the unqualified TreeView control's ImageList takes the reference through Let as well as Set.
+        if (IsObjectReference(value)
+            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } treeCall
+            && treeCall.iCS_S_VariableOrProcedureCall() is { } treeLead
+            && treeCall.iCS_S_MemberCall() is [var treeMember]
+            && !MemberHasArgs(treeMember)
+            && UdtFieldName(treeMember).Equals("ImageList", StringComparison.OrdinalIgnoreCase)
+            && interpreter.ExecutionContext.TryGetVariable(currentEnv, treeLead.GetText(), out var treeTarget)
+            && treeTarget.Value is VBTreeView)
+            return value;
+
         // #4407: Toolbar list properties accept the reference through Let as well as Set.
         if (value.Value is VBImageList
             && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } toolbarCall

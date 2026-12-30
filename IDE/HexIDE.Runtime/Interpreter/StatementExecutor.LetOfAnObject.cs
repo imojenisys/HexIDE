@@ -1,5 +1,6 @@
 using Antlr4.Runtime;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components.InBox;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -62,7 +63,14 @@ public partial class StatementExecutor
         var late = ReceiverIsLateBound(call, context, out var seen);
         if (seen.Value is VbUdt)
             return (HandsOverToMember(seen, members[^1], name, value), null);
-        if (!late && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+        // #9285: node picture selectors take a Variant, including when reached through TreeView.Nodes.
+        var nodeImage = !MemberHasArgs(members[^1]) && TreeNode.IsImageMember(name)
+            && (seen.Value is TreeNode || members.Length > 1
+                && UdtFieldName(members[0]).Equals("Nodes", StringComparison.OrdinalIgnoreCase)
+                && call.iCS_S_VariableOrProcedureCall() is { } treeLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, treeLead.GetText(), out var tree)
+                && tree.Value is VBTreeView);
+        if (!late && !nodeImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
             || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
@@ -196,6 +204,8 @@ public partial class StatementExecutor
         if (holder.Value is null && holder.Type == Vb6Value.ValueType.Object)
             return late || interpreter.ProjectClassFor(holder.DeclaredAs ?? "") is { } declared
                 && declared.PrePass.Properties.GetValueOrDefault(name) is { } its && HandsOverToProperty(its, declared, indexed, late, given);
+        if (!indexed && holder.Value is TreeNode && TreeNode.IsImageMember(name))
+            return true;
         if (holder.Value is not VbObject obj)
             return false;
         // No such member is 438 without the default member being read.

@@ -89,34 +89,31 @@ internal sealed partial class VBTreeView
         var position = point.Position - new Avalonia.Vector(ClientEdge, ClientEdge);
         if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
             || position.Y >= ClientHeight) return;
-        var screenRow = (int)(position.Y / RowHeight);
-        var row = screenRow + (int)vertical.Value;
-        position += new Avalonia.Vector(horizontal.Value, 0);
+        position += new Avalonia.Vector(horizontal.Value, vertical.Value * RowHeight);
+        var row = (int)(position.Y / RowHeight);
         var rows = VisibleNodes().ToArray();
         if (row >= rows.Length) return;
         var (node, depth) = rows[row];
-        var step = indentation * 96 / 2540;
-        var x = (depth + 1) * step;
-        var button = x - step / 2;
+        var layout = LayoutRow(depth, row);
         var left = point.Properties.IsLeftButtonPressed;
         if (left && (depth > 0 || lineStyle == 1) && (style & 2) != 0 && node.ChildNodes.Count > 0
-            && Math.Abs(position.X - button) <= 4 && Math.Abs(position.Y - ((screenRow + 0.5) * RowHeight)) <= 4)
+            && position.X >= layout.Start - layout.Step && position.X < layout.Start)
         {
             node.Expanded = !node.Expanded;
             return;
         }
-        if (left && Nodes.Checkboxes && position.X >= x && position.X <= x + 12)
+        if (left && layout.Box.Width > 0 && layout.Box.Contains(position))
         {
             node.Checked = !node.Checked;
             Raise("NodeCheck", new Vb6Value(node));
             return;
         }
-        if (Nodes.Checkboxes) x += 16;
         var text = new FormattedText(node.Text, CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
             new Typeface(FontFamily.Default, FontStyle.Normal,
                 node.Bold ? FontWeight.Bold : FontWeight.Normal), 13, Brushes.Black);
-        if (position.X < x || position.X > x + text.Width + 4) return;
+        var label = layout.Label.WithWidth(text.Width + 4);
+        if (!layout.Picture.ContainsExclusive(position) && !label.ContainsExclusive(position)) return;
         if (secondPress && left)
         {
             node.Expanded = !node.Expanded;

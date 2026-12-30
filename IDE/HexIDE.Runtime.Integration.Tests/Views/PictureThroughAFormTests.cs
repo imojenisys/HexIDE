@@ -120,7 +120,7 @@ public class PictureThroughAFormTests
     [InlineData("ListView1.Font = Text1.Font", "ListView1.Font.Bold", "ListView.Font assignment is unmeasured")]
     [InlineData("ListView1.Icons = ImageList1", "(ListView1.Icons Is ImageList1)", "ListView empty or non-16-pixel ImageList binding")]
     [InlineData("TreeView1.Font = Text1.Font", "TreeView1.Font.Bold", "not implemented")]
-    [InlineData("TreeView1.ImageList = ImageList1", "(TreeView1.ImageList Is ImageList1)", "not implemented")]
+    [InlineData("TreeView1.ImageList = ImageList1", "(TreeView1.ImageList Is ImageList1)", "35613")] // #9285: the form's ImageList is empty.
     [InlineData("Toolbar1.ImageList = ImageList1", "(Toolbar1.ImageList Is ImageList1)", "35613")]
     public void A_common_control_through_the_form_is_the_same(string assignment, string read, string refusal)
     {

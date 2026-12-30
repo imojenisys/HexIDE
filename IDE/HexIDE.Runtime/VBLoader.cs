@@ -422,6 +422,18 @@ public class VBLoader
             toolbar.TrySetProperty("ImageList", new Vb6Value((Control)images));
         }
 
+        foreach (var tree in placed.Values.OfType<VBTreeView>())
+        {
+            if (tree.SavedImageListName is not { } name) continue;
+            var matches = placed.Values.Where(c => string.Equals(VBProps.GetName(c), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1 || matches[0] is not VBImageList images || VBProps.GetIndex(images) is not null)
+            {
+                tree.UnresolvedSavedImageList = true;
+                continue;
+            }
+            tree.TrySetProperty("ImageList", new Vb6Value((Control)images));
+        }
+
         foreach (var (component, control) in placed)
         {
             if (control is not VBToolbar { KeepsLoadedGeometry: true } toolbar)
