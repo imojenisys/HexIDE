@@ -5064,9 +5064,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await forms.Load(form);
                 return ControlFlow.Nothing;
             }
-            // A menu that is not an element of a menu array can't be loaded: 361 (measured, #1126).
-            if (indexedLoad == null && target.Value is BuiltinControls.VBMenu)
-                throw new VBRunTimeException(context, VBStandardError.CantLoadOrUnloadThisObject);
+            if (target.Value is Control element && ControlArrayGroup.TryGetArrayOf(element, out var array)
+                && array.FormControls?.Form is { FormLoaded: true } owner && owner.Controls == array.FormControls)
+                throw new VBRunTimeException(context, VBStandardError.ObjectAlreadyLoaded);
+            CheckLoadUnloadOperand(target, context);
         }
         // Otherwise a control-array element, Load Command1(i): the only other thing Load loads.
         if (qualified is not null)
@@ -5101,6 +5102,22 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     private static NotImplementedException NotAControlArray(string verb, VB6Parser.ValueStmtContext operand) =>
         new($"{verb} is only supported for a form and an element of a control array; '{operand.GetText()}' is neither");
+
+    // The object itself counts, even when its default member gives a form (#9254). A typed scalar and a Type
+    // keep the existing refusal, as does Load of an element left over from an unloaded form.
+    private static void CheckLoadUnloadOperand(Vb6Value target, ParserRuleContext context)
+    {
+        if (target.Value is Control element && VBProps.GetIndex(element) is not null)
+            return;
+        // An unset element of a form or control array still has ExtractType's generic UserDefinedType. A Type holds a VbUdt.
+        if (target.Value is null && (target.IsObject || target.Type == Vb6Value.ValueType.UserDefinedType))
+            throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
+        // A menu that is not an element of a menu array can't be loaded: 361 (measured, #1126).
+        if (target.IsObject)
+            throw new VBRunTimeException(context, VBStandardError.CantLoadOrUnloadThisObject);
+        if (target.HeldAsVariant && target.Value is not VbUdt)
+            throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
+    }
 
     // Resolve `Load/Unload Command1(i)` to its control-array group + index WITHOUT evaluating the element itself
     // (evaluating Command1(i) would throw Err 340 when the element doesn't exist yet — the normal Load case).
@@ -6687,6 +6704,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await array.Unload(elementIndex);
                 return ControlFlow.Nothing;
             }
+            CheckLoadUnloadOperand(target, context);
         }
         if (qualified is not null)
             throw NotAControlArray("Unload", context.valueStmt());
@@ -6698,16 +6716,23 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // Whether `name(i)` names a control array, whose element Unload takes without reading it: reading a missing one is 340.
     private bool IndexesControlArray(VB6Parser.ICS_S_ProcedureOrArrayCallContext call) =>
         call.ambiguousIdentifier() is { } name
-        && interpreter.ExecutionContext.TryGetVariable(currentEnv, name.GetText(), out var named)
+        && interpreter.ExecutionContext.TryInspectVariable(currentEnv, name.GetText(), out var named)
         && named.Value is ControlArrayGroup;
 
     // Whether `name(i)` names a variable here that isn't a control array, such as a form array declared As New, whose
     // element Load evaluates (#6403). A name that isn't a variable here, such as another form's control array written
     // Form2.Text1(1), keeps the control-array path and its refusal: evaluating it would raise 340 for the element Load makes.
-    private bool IndexesVariableArray(VB6Parser.ICS_S_ProcedureOrArrayCallContext call) =>
-        call.ambiguousIdentifier() is { } name
-        && interpreter.ExecutionContext.TryGetVariable(currentEnv, name.GetText(), out var named)
-        && named.Value is not ControlArrayGroup;
+    private bool IndexesVariableArray(VB6Parser.ICS_S_ProcedureOrArrayCallContext call)
+    {
+        if (call.ambiguousIdentifier() is not { } identifier)
+            return false;
+        var name = identifier.CachedText();
+        if (interpreter.ExecutionContext.TryInspectVariable(currentEnv, name, out var named))
+            return named.Value is not ControlArrayGroup;
+        // Forms(i) and a function's result are read too (#9254). Only the expression read makes an As New Collection.
+        return interpreter.UnclaimedLibraryObject(name) is { Value: VbForms }
+            || interpreter.TryResolveProcedure(name, currentModule, out _, out var procedure) && procedure.IsFunction;
+    }
 
     public override async Task<ControlFlow> VisitUnlockStmt(VB6Parser.UnlockStmtContext context)
     {

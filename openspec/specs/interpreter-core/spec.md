@@ -4796,6 +4796,8 @@ NotImplementedException naming #4598. These are #4598's measured VB6 SP6 rows, n
 
 - **WHEN** an instance created by New is loaded, unloaded and then used through a built-in member
 - **THEN** Load runs again without Initialize, and the instance rejoins Forms
+- **AND** if the program sets the reference to Nothing after unloading the form, either `Load` or `Unload` on that
+  reference SHALL raise error 91, which `On Error` can trap ([#9254](https://github.com/hexide-io/HexIDE/issues/9254))
 
 ### Requirement: A With on a Variant follows the Variant
 

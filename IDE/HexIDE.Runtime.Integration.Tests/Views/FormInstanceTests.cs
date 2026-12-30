@@ -19,7 +19,7 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 /// <remarks>
 /// The names rows are pinned both ways: through <c>Me</c>, and bare, which is implicit <c>Me</c> (#995).
 /// </remarks>
-public class FormInstanceTests
+public partial class FormInstanceTests
 {
     private sealed class NullSink : IDeserializeErrorSink
     {
