@@ -267,7 +267,14 @@ clicks SHALL NOT start an edit.
 - **WHEN** code calls StartLabelEdit with a visible selected node
 - **THEN** StartLabelEdit opens a shared label editor in either LabelEdit mode
 
-Commit-before-click ordering and focus ordering when an event handler suspends remain outstanding; positioning a selected invisible node and restarting an active edit remain unmeasured and refused.
+#### Scenario: Start editing while another control has focus
+
+- **WHEN** code calls StartLabelEdit with a visible selected node while another control has focus
+- **THEN** BeforeLabelEdit runs and the editor opens
+- **AND** Enter on the unchanged label closes the editor and gives the TreeView focus ([#9306](https://github.com/hexide-io/HexIDE/issues/9306))
+
+Commit-before-MouseDown ordering when clicking another node remains outstanding. Positioning a selected invisible node
+and restarting an active edit remain unmeasured and refused.
 
 ### Requirement: The label editor is positioned after BeforeLabelEdit
 
@@ -292,6 +299,12 @@ SHALL take the handler's NewString unless Cancel is set.
 
 - **WHEN** an edit of Node 2 is committed with xyz and AfterLabelEdit changes NewString to Changed
 - **THEN** Text reads Node 2 inside the handler and Changed after it returns
+
+#### Scenario: Code moves the focus while a label is changed
+
+- **WHEN** a Timer calls another control's SetFocus while the TreeView's editor holds changed text
+- **THEN** AfterLabelEdit runs before the TreeView's LostFocus and the target's GotFocus
+- **AND** the label is updated and the focus stays with the target ([#9306](https://github.com/hexide-io/HexIDE/issues/9306))
 
 ### Requirement: Automatic label editing waits for the double-click interval
 

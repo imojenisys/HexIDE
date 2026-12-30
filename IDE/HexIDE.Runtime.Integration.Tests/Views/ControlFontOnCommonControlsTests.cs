@@ -311,8 +311,9 @@ public class ControlFontOnCommonControlsTests
                 Set item = Control1.ListItems.Add(, , "One")
                 Set Control1.SelectedItem = item
                 """;
-            await ContainerRuntimeHarness.Run(ctx, env, (setup + "\nControl1.StartLabelEdit\n").ReplaceLineEndings("\r\n"));
             var control = ContainerRuntimeHarness.Child(canvas, "Control1");
+            control.Focus().Should().BeTrue();
+            await ContainerRuntimeHarness.Run(ctx, env, (setup + "\nControl1.StartLabelEdit\n").ReplaceLineEndings("\r\n"));
             var editor = control.GetVisualDescendants().OfType<TextBox>().Single();
             var originalHeight = editor.Height;
             await ContainerRuntimeHarness.Run(ctx, env, "Set Control1.Font = Text1.Font\r\n");

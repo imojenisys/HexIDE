@@ -26,7 +26,8 @@ public static class AttachedEvents
         InputElement.GotFocusEvent.AddClassHandler<T>((control, e) =>
         {
             // Raised from here, an option's Click still comes after its GotFocus.
-            if (e is FocusChangedEventArgs moved && !UserControlFocus.Got(moved)
+            if (e is FocusChangedEventArgs moved && moved.NewFocusedElement is not LabelEditor { DeferredOwnerFocus: true }
+                && !UserControlFocus.Got(moved)
                 && OwnsTheFocus(control, moved.NewFocusedElement) && !OwnsTheFocus(control, moved.OldFocusedElement))
             {
                 if (control.GetLogicalAncestors().OfType<IRuntimeFormView>().FirstOrDefault() is { Context.Program: not null } form)
@@ -37,7 +38,8 @@ public static class AttachedEvents
         }, handledEventsToo: true);
         InputElement.LostFocusEvent.AddClassHandler<T>((control, e) =>
         {
-            if (e is FocusChangedEventArgs moved && OwnsTheFocus(control, moved.OldFocusedElement) && !OwnsTheFocus(control, moved.NewFocusedElement))
+            if (e is FocusChangedEventArgs moved && moved.NewFocusedElement is not LabelEditor { DeferredOwnerFocus: true }
+                && OwnsTheFocus(control, moved.OldFocusedElement) && !OwnsTheFocus(control, moved.NewFocusedElement))
             {
                 (control as VBComboBox)?.CloseLeftList();
                 if (UserControlFocus.Takes(moved))
@@ -63,6 +65,8 @@ public static class AttachedEvents
 
     private static bool OwnsTheFocus(Control control, object? source)
     {
+        if (source is LabelEditor { DeferredOwnerFocus: true })
+            return false;
         if (OwnsThePointerEvent(control, source))
             return true;
         // A combo's popup items belong to the same control despite living outside its visual tree (#1101, #2325).

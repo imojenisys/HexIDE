@@ -732,6 +732,7 @@ public sealed class VBProgram : IFormProgram
         if (context.Window is IRuntimeFormView returning)
             AvaloniaInterop.UserControlFocus.Entering(returning);
         // Own both ends of the control focus switch: native focus can arrive before or after activation (#3932).
+        LabelEditor.FinishOnFormSwitch(previous?.Window as Avalonia.Controls.Control);
         (previous?.Window as IRuntimeFormView)?.BlurControl();
         previous?.MdiWorkspace?.ActiveChild?.BlurControl();
         previous?.BlurForm();

@@ -134,6 +134,7 @@ public class ListViewDrawingTests
         try
         {
             window.Show();
+            list.Focus().Should().BeTrue();
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             editor.FontFamily.Should().Be(font!.Value.ToFontFamily());
@@ -168,6 +169,7 @@ public class ListViewDrawingTests
         try
         {
             window.Show();
+            list.Focus().Should().BeTrue();
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             string Frame()
@@ -224,6 +226,7 @@ public class ListViewDrawingTests
         try
         {
             window.Show();
+            list.Focus().Should().BeTrue();
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             editor.FontFamily.Should().Be(new FontFamily(own ? "Courier New" : "Arial"));

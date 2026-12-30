@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -6,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using HexIDE.Runtime.Interpreter;
 
@@ -15,120 +17,130 @@ public sealed partial class VBListView
 {
     // Keep the scrollbars as siblings of a permanent host when the editor opens and closes.
     private readonly Decorator labelHost = new();
-    private TextBox? labelEditor;
+    private LabelEditor? labelEditor;
     private ListViewItem? editingItem;
-    private string originalLabel = "";
-    private Rect editorBounds;
     private DispatcherTimer? labelTimer;
 
     internal bool IsEditingLabel => labelEditor?.IsKeyboardFocusWithin == true;
 
-    private sealed class EventArgument(Vb6Value value, Vb6Value.ValueType type, bool writable = true) : IByRefTarget
+    private sealed class EventArgument(Vb6Value value, Vb6Value.ValueType type) : IByRefTarget
     {
         public Vb6Value.ValueType? DeclaredType => type;
         public bool IsVariant => false;
         public Vb6Value Read() => value;
-        public void Write(Vb6Value next)
-        {
-            if (!writable)
-                throw new NotImplementedException("ListView event argument mutation is unmeasured (#1085)");
-            value = next;
-        }
+        public void Write(Vb6Value next) => value = next;
     }
 
-    private async Task<bool> LabelEvent(string name, string? text = null)
+    private async Task<(bool Cancelled, string? Text)> LabelEvent(string name, string? text = null)
     {
         var cancel = new EventArgument(new Vb6Value(0), Vb6Value.ValueType.Integer);
+        var replacement = text is null ? null : new EventArgument(new Vb6Value(text), Vb6Value.ValueType.String);
         foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), name))
         {
             var args = new List<CallArg>();
             if (handler.Own && VBProps.GetIndex(this) is { } index)
                 args.Add(new(new Vb6Value(index), null));
             args.Add(new(cancel.Read(), null, cancel));
-            if (text is not null)
-                args.Add(new(new Vb6Value(text), null, new EventArgument(new Vb6Value(text), Vb6Value.ValueType.String, false)));
+            if (replacement is not null)
+                args.Add(new(replacement.Read(), null, replacement));
             await handler.Root.ExecuteControlEventAsync(handler.Name, args);
         }
-        return Convert.ToInt32(cancel.Read().Value, System.Globalization.CultureInfo.InvariantCulture) != 0;
+        return (Convert.ToInt32(cancel.Read().Value, CultureInfo.InvariantCulture) != 0,
+            replacement is null ? null : InBoxValues.Text(replacement.Read()));
     }
 
     internal async Task StartLabelEdit()
     {
         labelTimer?.Stop();
-        if (labelEditor is not null || SelectedItem is not { } item || !Items.Entries.Contains(item))
+        if (!IsKeyboardFocusWithin || labelEditor is not null || SelectedItem is not { } item || !Items.Entries.Contains(item))
             return;
-        if (await LabelEvent("BeforeLabelEdit"))
-            return;
-        EnsureItemVisible(item);
-        editingItem = item;
-        originalLabel = item.Caption;
-        labelEditor = new TextBox
+
+        var original = item.Caption;
+        var pending = new LabelEditor(this, original, async text =>
         {
-            Text = originalLabel, AcceptsReturn = false,
-            FontFamily = DrawnTypeface().FontFamily, FontSize = DrawnFontSize,
-            FontWeight = DrawnTypeface().Weight, FontStyle = DrawnTypeface().Style,
-        };
-        if (Number("View") == 3)
+            var result = await LabelEvent("AfterLabelEdit", text);
+            return result.Cancelled ? null : result.Text;
+        }, text =>
         {
-            // Report-view edit box before/after typing, measured in the ListView oracle (#2729).
-            labelEditor.Padding = new Thickness(0);
-            labelEditor.BorderThickness = new Thickness(1);
-            labelEditor.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
-            labelEditor.Height = 17 + FontHeightGrowth;
-            labelEditor.TextChanged += (sender, _) =>
+            if (Items.Entries.Contains(item))
+                ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
+        }, () =>
+        {
+            labelHost.Child = null;
+            labelEditor = null;
+            editingItem = null;
+            InvalidateVisual();
+        });
+        labelEditor = pending;
+        labelHost.Child = pending;
+        try
+        {
+            if ((await LabelEvent("BeforeLabelEdit")).Cancelled
+                || !pending.CanOpen || !IsKeyboardFocusWithin || !Items.Entries.Contains(item))
+                return;
+
+            EnsureItemVisible(item);
+            editingItem = item;
+            pending.Width = double.NaN;
+            pending.ClearValue(TextBox.BackgroundProperty);
+            pending.ClearValue(TextBox.ForegroundProperty);
+            pending.ClearValue(TextBox.BorderBrushProperty);
+            pending.ClearValue(TextBox.BorderThicknessProperty);
+            pending.ClearValue(TextBox.PaddingProperty);
+            ScrollViewer.SetHorizontalScrollBarVisibility(pending, ScrollBarVisibility.Disabled);
+            if (Number("View") == 3)
             {
-                var editor = (TextBox)sender!;
-                if (editor.Text != originalLabel)
-                    editor.Height = 21 + FontHeightGrowth;
-            };
-        }
-        UpdateLabelEditorFont();
-        ScrollViewer.SetHorizontalScrollBarVisibility(labelEditor, ScrollBarVisibility.Disabled);
-        ScrollViewer.SetVerticalScrollBarVisibility(labelEditor, ScrollBarVisibility.Disabled);
-        labelEditor.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            // Editing keys belong to the child, including Enter/Escape, never to the ListView.
-            if (e.Key is Key.Enter or Key.Escape)
-            {
-                e.Handled = true;
-                DispatchMouse(() => FinishLabelEdit(e.Key == Key.Enter));
+                // Report-view edit box before/after typing, measured in the ListView oracle (#2729).
+                pending.Padding = new Thickness(0);
+                pending.BorderThickness = new Thickness(1);
+                pending.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
+                pending.PropertyChanged += (_, change) =>
+                {
+                    if (change.Property == TextBox.TextProperty && pending.Text != original)
+                        pending.Height = 21 + FontHeightGrowth;
+                };
             }
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        labelHost.Child = labelEditor;
-        InvalidateMeasure();
-        labelEditor.Focus();
-        labelEditor.SelectAll();
+            else if (Number("View") is 0 or 1)
+            {
+                pending.Padding = new Thickness(1, 0);
+                pending.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            }
+            UpdateLabelEditorFont();
+            pending.Open();
+        }
+        finally
+        {
+            if (ReferenceEquals(labelEditor, pending) && !pending.IsOpen)
+                pending.Discard();
+        }
     }
 
     private void UpdateLabelEditorFont()
     {
-        if (labelEditor is { } editor)
+        if (labelEditor is { } editor && editingItem is not null)
         {
             editor.FontFamily = DrawnTypeface().FontFamily;
             editor.FontSize = DrawnFontSize;
             editor.FontWeight = DrawnTypeface().Weight;
             editor.FontStyle = DrawnTypeface().Style;
             Avalonia.Controls.Documents.Inline.SetTextDecorations(editor, LabelTextDecorations);
-            if (Number("View") == 3)
-                editor.Height = (editor.Text == originalLabel ? 17 : 21) + FontHeightGrowth;
+            editor.Height = Number("View") switch
+            {
+                3 => (editor.TextHasChanged ? 21 : 17) + FontHeightGrowth,
+                0 or 1 => EditorLineHeight(editor),
+                _ => double.NaN,
+            };
         }
         InvalidateMeasure();
         UpdateScrollExtent();
     }
 
-    private async Task FinishLabelEdit(bool commit)
+    private static double EditorLineHeight(TextBox editor)
     {
-        if (labelEditor is not { } editor || editingItem is not { } item)
-            return;
-        var text = editor.Text ?? "";
-        if (commit && text != originalLabel && !await LabelEvent("AfterLabelEdit", text) && Items.Entries.Contains(item))
-            ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
-        // The list has the focus before its box goes, so that it neither loses nor gets it (measured, #8035).
-        Focus();
-        labelHost.Child = null;
-        labelEditor = null;
-        editingItem = null;
-        InvalidateVisual();
+        var text = new FormattedText("Mg", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(editor.FontFamily, editor.FontStyle, editor.FontWeight), editor.FontSize, Brushes.Black);
+        var border = editor.BorderThickness;
+        return text.Height + border.Top + border.Bottom;
     }
 
     private void ScheduleLabelEdit(ListViewItem item)
@@ -154,18 +166,15 @@ public sealed partial class VBListView
     {
         var viewport = GetViewport(finalSize);
         ArrangeScrollBars(viewport);
-        var editorVisible = true;
-        if (editingItem is { } item)
+        if (labelEditor is { } editor && editingItem is { } item)
         {
             var cell = ItemCells(viewport).FirstOrDefault(entry => ReferenceEquals(entry.Item, item)).Cell;
-            editorVisible = cell.Height > 0 || Columns.Entries.Count == 0;
-            editorBounds = ItemLabel(item, cell);
+            var editorVisible = cell.Height > 0 || Columns.Entries.Count == 0;
+            var editorBounds = ItemLabel(item, cell);
             if (Checkboxes)
                 editorBounds = new Rect(editorBounds.X + 16, editorBounds.Y, Math.Max(0, editorBounds.Width - 16), editorBounds.Height);
-        }
-        if (labelEditor is { } editor)
-        {
-            var centered = SmallIconSize is not null && Number("View") is 2 or 3;
+
+            var centered = Number("View") is 0 or 1 || SmallIconSize is not null && Number("View") is 2 or 3;
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
             var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
