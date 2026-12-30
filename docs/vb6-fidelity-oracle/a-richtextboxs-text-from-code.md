@@ -176,3 +176,19 @@ paste. Keys were pressed on the desktop. Native and p-code alike.
 - **A cut that begins within the last line and goes past its end leaves the end off the clipboard as well,** where Ctrl+C has it: `one` from 1, cut and pasted, is `one` again, and copied and pasted over it's `one`, CR LF.
 - In `TextRTF` a line that came with RTF or was aligned has a `\pard` before it where one made by `Text` comes before, and so has the last paragraph, unless everything with the hidden end was taken out before.
 - **Not followed:** with only the hidden end selected, Ctrl+C copies a line's end. HexIDE copies nothing.
+
+### What ends a look set at the caret (2026-12-30)
+
+174 rows, native and p-code alike; found with 1,000 random programs. Nothing is selected, `SelBold = True`, `SelColor = vbRed`, `SelFontSize = 12` or `SelUnderline = True` is set, then something is written, and an `N` after it. At the start and the end of a text of two lines, and in an empty box.
+
+| Written | The `N` has the look |
+|---|---|
+| `SelText = vbCrLf`, or `vbLf`, **alone** | **yes** |
+| `SelText = vbCrLf & vbCrLf`, `"x" & vbCrLf` | no |
+| `SelText = vbCrLf & "x"`, `"x"`, `vbTab`, `""` | yes |
+| `v = .SelRTF`, then `.SelRTF = v`, with nothing selected | **no,** though that puts no letter in |
+| `v = .SelRTF` alone | yes |
+
+- **Over three selected letters** `SelText = vbCrLf` ends the look.
+- **With `SelProtected = True` at the caret as well,** the text written is protected and has the look, and the caret behind it has neither. In one text only, `abc def`, at its start. What holds at the end wasn't asked.
+- **Black that was set isn't the automatic colour.** After `SelColor = vbBlack`, `0`, `vbWindowText` or `vbButtonText` for two letters of seven, all say 0, and `SelColor` of the seven is Null.

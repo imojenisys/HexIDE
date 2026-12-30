@@ -388,11 +388,6 @@ Format. The order among the other lines is unmeasured, because no block had both
 
 That pass's blocks are not in the corpus. Pass 3's hand-written lines are what this section rests on.
 
-### In HexIDE
-
-HexIDE doesn't know MSCOMCT2.OCX. `ControlLibraries` lists only MSCOMCTL.OCX and COMCTL32.OCX, so nothing maps a
-DTPicker to this issue (#1094).
-
 ### The month arrows of the open calendar, at a month's end (2026-12-30, #1094)
 
 24 cases with a DTPicker's calendar and 8 with a MonthView, real clicks and keys, native and p-code alike. The program was driven by a Timer: the open calendar runs a message loop of its own, so the statement that opens it doesn't return before it closes, but Timers go on.
@@ -410,3 +405,8 @@ DTPicker to this issue (#1094).
 - **Escape puts the day back that was there before: `CloseUp` with 31 January in `Value`, and no `Change` for that.** So the last `Change` a program heard named 28 February.
 - No `KeyDown` of the DTPicker comes for a key in the open calendar.
 - **A MonthView does the same** with `SelChange` in place of `Change`, and then `GetDayBold`. There's no `DateClick` for the arrows.
+
+### In HexIDE
+
+HexIDE doesn't know MSCOMCT2.OCX. `ControlLibraries` lists only MSCOMCTL.OCX and COMCTL32.OCX, so nothing maps a
+DTPicker to this issue (#1094).
