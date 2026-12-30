@@ -21,6 +21,20 @@
 - **`SortKey`** beyond the last column is 380.
 - `ForeColor` of an item is an unsigned Long, which a Variant holds and `&` doesn't take.
 
+### The lists and the pictures' numbers, asked again (2026-12-30, #9271)
+
+189 more rows on a signed-in desktop, native and p-code alike, of which six don't compile (a number or a text given to `Icons` is "Type mismatch"; from a Variant it's 424).
+
+- **The first list given to a member also sets the numbers to 0,** so an item that was there before reads Integer 0 and no longer Empty. An item added afterwards without a picture reads Empty.
+- **The same list given again changes nothing,** with `Set`, without, and as `Set LV.Icons = LV.Icons`.
+- **A wrong object (35610) takes the bound list away:** the member is `Nothing` afterwards, but the items keep their numbers. **An empty ImageList (35613) does the opposite:** the old list stays bound, and the numbers are 0. 424 changes nothing.
+- **A `ReportIcon` keeps its number** through another list, `Nothing` and the 35613.
+- **A number of any type is kept as given:** Long 1, Byte 1, Single 1.6 (picture 2), Currency 2.5, Decimal 1, Date, `False` (no picture). `True` is 35600.
+- **`ColumnHeaders.Add` and `ListSubItems.Add`** take and refuse the same as `ListItems.Add`. `Nothing` and a control are 35603. A refused `Add` adds nothing. A column keeps a number as an Integer, rounded, and Empty as 0.
+- **Without a list,** whatever rounds to 0 is taken, `0.4` and `False` too, and Empty. Everything else is 35613, also `"0"`, `CVErr(5)`, Null and an object.
+- **While an ImageList is bound:** `ListImages.Add` at the end works, and the new number can be used. `Add 1, …`, `Remove` and `Clear` are 35617, and `ImageWidth = 24` is 35611. After the ListView was given `Nothing` or another list, `Clear` works, unless a second member still has it.
+- **A form saved with an ImageList that has no pictures loads,** with all three members bound to it, whether the list comes before or after the ListView in the file. Pictures added by code can be used at once. Before that a number is 35613.
+
 ### The order of words
 
 471 pairs, each added in both orders. **Upper and lower case are equal, and so are `ß` and `ss`, `æ` and `ae`:** these stay in the order they came in (`co-op` and `CO-OP`, `e` and `E`, `ß` and `ss`, `ae` and `æ`, `A` and `a`). Everything else has one order:

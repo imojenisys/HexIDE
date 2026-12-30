@@ -191,4 +191,11 @@ Explicit`. A status that a fix does not update outlives the fix.
 | `Dim Strings As String`, `Dim Math As Long` | the variable: `Math + Abs(-1)` with 5 in it is 6 |
 | `Dim Strings As New Own`, a class with its own `UCase` | `Strings.UCase("abc")` is the class's; `Strings.LCase("ABC")`, which it hasn't got, "Method or data member not found" |
 
+**As a statement** (2026-12-30, 160 rows: 25 of the library's Subs and functions, each bare, with `VBA.`, with its module and with both; native and p-code alike):
+
+- **All of them run in all four ways,** `VBA.Interaction.DoEvents`, `VBA.Information.Err.Clear`, `VBA.Err.Raise 5` and `VBA.Strings.UCase "abc"` among them. `Err` alone on a line is taken too.
+- **Three that are words of the language can't stand bare as a statement, but can with something in front:** `Len "abc"`, `CStr 5` and `Abs -1` are "Syntax error", `VBA.Len "abc"`, `Conversion.CStr 5` and `Math.Abs -1` run. It's the same with `Call DoEvents`, "Syntax error", beside `Call VBA.DoEvents`, which runs.
+- `DoEvents()` with empty brackets is "Syntax error" in all four ways, without `Call`.
+- `Now` is "Invalid use of property" in all of them.
+
 **HexIDE,** main at `c46a616b2` in the headless runner: with `VBA.` before the module the functions run. Without it all 28 raise 424, and under `Option Explicit` the program ends with "Variable not defined" (`Strings.Len` and `Math.Abs` tried); `Information.Err` and `Interaction.DoEvents` raise 424 too. The constants and `Math.Randomize 5` run. `VBA.Math.Len("abc")` is 3 there, since the module isn't checked.

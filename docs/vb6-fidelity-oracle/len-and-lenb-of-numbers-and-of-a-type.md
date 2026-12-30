@@ -35,4 +35,19 @@ That's so for a variable, a local, Static or module's one, `Module1.x`, an eleme
 
 `LenB` of the whole is then rounded up to the largest of the starts. For `Byte, Double` it's 12 and `Len` is 9. `VarPtr(a(1)) - VarPtr(a(0))` is `LenB` in every row. (discriminating: `Byte, Double` is 12; rules out a start at 8, which gives 16. And `Byte, String * 1` is 3; rules out a start at 2)
 
+**Of a Type, both are an Integer up to 32,767 and a Long from 32,768 on** (2026-12-30, six Types from 32,766 to 40,004 bytes). Each goes by its own count: with `s As String * 16384`, `LenB` is a Long and `Len` an Integer. `LenB(v) + 1` at 32,767 is error 6.
+
+**`LSet` from one Type to another copies the memory as `LenB` counts it** (2026-12-30, 48 rows with ten Types against arrays of 5, 8 and 16 Bytes, and two Types against each other):
+
+| `v` holds 1, then "A" or "AB", 2 in a second Byte, `&H3456`, `&H12345678` | The bytes after `LSet x = v` |
+|---|---|
+| `Byte, String * 2` | `01 41 00 42 00` |
+| `Byte, String * 2, Integer` | `01 41 00 42 00 00 56 34` |
+| `Byte, String * 1, Byte` | `01 41 00 02` |
+| `Byte, (Byte, String * 1)` | `01 02 41 00` |
+| `Byte, String * 1, Long` | `01 41 00 00 78 56 34 12` |
+
+- **A `String * n` stands directly behind a Byte,** also in an array and in an inner Type. The byte that's left free before an Integer or a Long is copied and is 0.
+- **As many bytes as the shorter of the two has.** The others in the target stay as they were.
+
 **HexIDE 0.12.0** has 312 of the 408 rows on numbers that run. What's wrong is in [#8965](https://github.com/hexide-io/HexIDE/issues/8965).

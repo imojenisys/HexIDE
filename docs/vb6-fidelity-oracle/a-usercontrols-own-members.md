@@ -317,6 +317,24 @@
   `&H80000012`. It does so each time, though the control had that Appearance already.
 - **What was drawn with AutoRedraw True stays** through a new Width, ForeColor, BorderStyle or Enabled. A new BackColor and Cls take it away.
 
+### What asks for another Paint from inside `UserControl_Paint` (2026-12-30)
+
+**The question.** A control that sets something of its own in its Paint handler: does it get another Paint for that, and so paint without end?
+
+**The probe.** One control on a form that's shown, `AutoRedraw` False, whose Paint handler counts itself and runs one line, 31 lines in turn. The count was read right after `Refresh`, after one `DoEvents` and two seconds later. The handler stopped itself at 2000. A second program let it stop after 3 seconds instead. Native and p-code gave the same counts.
+
+| In the Paint handler | Paints after Refresh, after `DoEvents`, 2 s later |
+|---|---|
+| nothing; `AutoRedraw = False`, off already; `AutoRedraw = True: AutoRedraw = False`; `BorderStyle` the value it has; `BackColor` or `ForeColor`, the same or another; `BackStyle = 1`; `Enabled`, the same or the other; `Width = Width`; `Cls`; `ScaleMode`; `MousePointer`; `Font.Size`, the same or another; `DrawWidth` | 1, 1, 1 |
+| `BorderStyle = 1` where it was 0; `Width` to a greater one and back | 1, 2, 2 |
+| **`Appearance = 0` or `= 1`,** the value it has or the other; `BorderStyle` to and fro | 1, **2001**, 2001 |
+| `AutoRedraw = True: Line …: AutoRedraw = False`; `Set Picture = LoadPicture("")` | **31**, 2001, 2001 |
+
+- **`Appearance` asks for a Paint each time it's set,** so a handler that sets it paints without end. `BorderStyle` does it only when it changes, `BackColor` and `AutoRedraw = False` never.
+- **One `DoEvents` doesn't come back while that goes on.** It took the whole 3 seconds that the handler allowed itself, with 3,500 to 15,800 Paints in them, and a Timer of 50 ms ticked once.
+- **Drawing with AutoRedraw on and then switching it off paints at once,** inside the handler, and so does a new Picture. 31 were nested before `Refresh` came back. Why 31 wasn't measured.
+- **From outside Paint:** `Appearance`, the same value or another, brings one Paint, at the next `DoEvents`. `AutoRedraw` in any direction, `BorderStyle` or `BackColor` with the value it has bring none.
+
 ### Drawing, beside a PictureBox (#5515)
 
 **The fourth probe.** The same eleven statements on a UserControl, through its own bare methods, and on a borderless PictureBox of the same 2400 by 1800 twips, with AutoRedraw True, 27 times
