@@ -127,12 +127,27 @@ Measured 2026-12-30 in all four views, native and p-code: MS Sans Serif 8.25, 12
 | | |
 |---|---|
 | A row in Report and List, a small icon's height | the larger of `H + 1` and the picture's height + 1 |
-| A column in List without pictures | **`16 * Z`:** 96, 144, 208; 96, 176. The names don't count, a longer one is cut off |
-| A column in List with pictures | the picture's width + the widest name + 12 |
+| A column in List | below |
 | A small icon's cell | `16 * Z` and the picture, where it's 96 and the picture with the usual font |
 | A cell in icon view | 43 and the picture, **whatever the font** |
 
 A small icon's name takes its text + 4 pixels, in every one of these fonts.
+
+**A column in List view depends on when things happen.** 150 orders of the steps `View =`, `SmallIcons`, items added, `Show`, `Refresh`, `Clear`. `T` is the widest text, `P` the picture's width, and the numbers are for the usual font and pictures of 16:
+
+| | Column |
+|---|---|
+| Without pictures, filled before the list is seen, or on a form that's shown with nothing repainted between | **`16 * Z`, 96, however long a name is.** It's cut off, and stays so at later repaints |
+| Without pictures, an item added once the list has been seen with others in it | at the next repaint the larger of 96 and `T + 12`: 169 |
+| With pictures, `View = 2` saved in the form | the larger of `16 * Z + P` and `T + 12 + P`: 112, or 185 |
+| With pictures, `View = 2` by code once the list has them | `T + 12 + P` alone, also when it's narrower: 100, or 33 for an `x` |
+| Read right after `View = 2`, before a repaint | `T + 12 + P`, and **8 + P for an empty list,** so 8 for the items added next, until the repaint |
+
+- `Clear` and a new ImageList go back to `16 * Z + P`.
+- A longer text for an item changes nothing, and neither does removing an item, a new `Width`, `Arrange` or `Sorted`.
+- A larger `Font` once the list is seen doesn't change the column.
+
+**Overturned:** a first version of this section said that the names never count without pictures. All its names fitted into 96.
 
 **The editor of a label has the list's font,** face, size and weight, in every view, and a TreeView's too. It's `H + 4` high: 17, 24, 33; 18, 26. In MS Sans Serif it's as wide as the text + 18, at least 36, and its left edge is 1 pixel left of the name; in Arial it's wider, 116 for `Quarterly report 1` at 8.25, with 7 pixels to the left. In List and small-icon view it's centred on the row's height.
 

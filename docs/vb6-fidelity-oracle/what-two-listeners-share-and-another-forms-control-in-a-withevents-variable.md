@@ -87,6 +87,8 @@ A form K1 with its own handlers; two instances of a class, **A set first, then B
 
 **3. A project's UserControl that raises an event of its own: the form, then A, then B.** So the listeners come **in the order they were set**, the other way round than for a control's event. K2 set last comes last. With B set anew and then A it's B, A, and the button's click in that same program goes A, B. An argument `n As Long` that each raises by 1: 1, 2, 3, and 4 is back in the control. **A class has no `GotFocus` or `LostFocus` of it:** a `Sub u_GotFocus` compiles and is never called. The form's `x_GotFocus` is.
 
+After `Unload` and `Load` of the form (8 rows more) **the classes hear nothing of `Ping` any more, only the form does,** though a variable that held the control before is still the same object. Their variables for the button, the menu and a grid go on hearing, also after two reloads. Set anew in A only, A hears `Ping` again, and for the button A comes first of the classes.
+
 **4. An ImageCombo** in a class raises `Change` for `Text =`, `Set SelectedItem =` and a typed letter, `Click` for Down, and `Dropdown` for F4.
 
 **5. Keys on an MSFlexGrid, a Slider, a TreeView, a MonthView and an ImageCombo:** as on a TextBox. The next listener gets `KeyCode`, `Shift` and `KeyAscii` as the one before left them, in `KeyDown`, `KeyPress` and `KeyUp`. With 0 left by the form the others are still called, with 0.
