@@ -313,6 +313,16 @@ Real keys, native code and p-code alike. Each form has a TextBox with the focus,
 | `GotFocus` and `LostFocus` of a Slider | both |
 | `MaskEdBox_GotFocus` selects all, `LostFocus` checks the text | checked |
 
+**Editing a label isn't a change of the focus.** A form with a TextBox `T1`, a ListView and a TreeView, real keys, native and p-code:
+
+| Step | ListView | TreeView |
+|---|---|---|
+| `StartLabelEdit`, with the focus on it | BeforeLabelEdit | BeforeLabelEdit |
+| a letter; Enter | nothing; AfterLabelEdit | the same |
+| `StartLabelEdit`; Escape | BeforeLabelEdit; nothing | the same |
+| `T1.SetFocus` while the label is edited | **AfterLabelEdit, LostFocus, `T1_GotFocus`** | the same |
+| `StartLabelEdit` while `T1` has the focus | nothing at all | BeforeLabelEdit. After Enter `T1_LostFocus` and its GotFocus, and no AfterLabelEdit |
+
 **HexIDE** on main at `9d754067d`:
 - a ListView, Slider, MSFlexGrid and RichTextBox raise neither GotFocus nor LostFocus, so the first four programs do nothing (#8035). A MaskEdBox gets them with #1098;
 - a Toolbar, TabStrip, ListView, TreeView, MSFlexGrid and MonthView count a click that was let go elsewhere (#9302);

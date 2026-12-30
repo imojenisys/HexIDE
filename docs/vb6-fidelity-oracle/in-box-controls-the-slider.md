@@ -324,3 +324,25 @@ So it's `CBool`: any non-zero number is True.
 - the default extents of a block saved without them;
 - `hWnd`, `MouseIcon` and OLE drag;
 - the 5.0 control, `ComctlLib.Slider`.
+
+## Where a click moves a Slider (2026-12-30, `/make`, native and p-code, SP6)
+
+**The question.** A click on the channel pages. How far does "on the channel" reach: its own 4 pixels, or the whole control?
+
+**The probe:** a Slider 3000 twips wide, `Max` 10, `LargeChange` 3, `Value` 2 before each click. Posted presses at each pixel from top to bottom at x = 150, and from left to right at y = 12, in 19 shapes. Beside them the control's own answers for its channel and thumb (`TBM_GETCHANNELRECT`, `TBM_GETTHUMBRECT`).
+
+| Height, `TickStyle` | Channel | Thumb | A click pages at y |
+|---|---|---|---|
+| 495, 630, 2400; 0 and 3 | 10 to 14 | 2 to 24 | **2 to 23** |
+| the same; 1 | 20 to 24 | 10 to 32 | **10 to 31** |
+| the same; 2 | 19 to 23 | 10 to 32 | 10 to 31 |
+| 300; 0 and 3 | 6 to 10 | 2 to 16 | 2 to 15 |
+| 300; 1 and 2 | 16 to 20, 15 to 19 | 10 to 24 | 10 to the bottom |
+| 495, `SelectRange` with a selection | 4 to 22 | 2 to 26 | 2 to 25 |
+| vertical, across | 10 to 14 | 2 to 24 | 2 to 23 |
+
+- **It's the band the thumb runs in.** The obvious guess, the channel, is wrong. (discriminating: at 2 to 9 the click is above the channel and pages.)
+- **Along it,** from the thumb's middle at `Min` to its middle at `Max`: 13 to 186 with a channel from 8 to 192 and a thumb of 11. On the thumb, 43 to 53, nothing changes.
+- **Outside the band** the Slider raises MouseDown, MouseUp and Click and takes the focus, without Scroll or Change (one real click, at y = 100 of a tall one).
+
+**HexIDE** on main at `9d754067d` pages for a click anywhere (#9304).
