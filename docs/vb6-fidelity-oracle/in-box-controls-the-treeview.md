@@ -535,9 +535,18 @@ inside AfterLabelEdit too. It changed only after AfterLabelEdit returned.
 | **k01, at the top** | **PageDown** | **k04, the last whole row** | k01: **no scroll** |
 
 - **Down and Up scroll one row** when the selection leaves the whole rows.
-- **PageDown moves to the last whole row** if the selection isn't there already. If it is, PageDown moves on by
-  GetVisibleCount less 1 and scrolls so the selection is the last whole row again. **PageUp mirrors it** with the top
-  row.
+- **PageDown goes `GetVisibleCount` less 1 on from the selected node, wherever that stands, and PageUp as far back,** to
+  the end or the start at most, and scrolls as far as it takes to see the node whole. Measured 2026-12-30 with 450 steps
+  in five heights, 10 and 40 nodes, and again with real keys, native and p-code alike. 8 whole rows, 40 nodes:
+
+  | Selected, with node 1 at the top | PageDown | again |
+  |---|---|---|
+  | 1 | 8, node 1 at the top | 15 |
+  | 3 | **10, node 3 at the top** | 17 |
+  | 6 | **13, node 6 at the top** | 20 |
+
+  **This section used to say otherwise:** that PageDown goes to the last whole row first if the selection isn't there.
+  That is a ListView's rule. The rows above fit both, as the selection was at the top or in the last whole row each time.
 - **The scroll position is the index of the top row.** The most it reached with 30 nodes was 26, 30 less GetVisibleCount.
 - **Expanding with the keyboard doesn't scroll:**
   - Right on a collapsed root, numpad + and numpad * expanded it, with the root still the top row;

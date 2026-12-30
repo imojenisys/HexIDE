@@ -837,3 +837,12 @@ HexIDE doesn't model the MSFlexGrid (#1099). The designer draws it as an empty b
 - **The TextBox then shows `à` and `æ` for the Russian letters,** and the RichTextBox `?`.
 
 **Not measured:** what an editing program writes into the cell, since the grid shows no text of its own accord.
+
+### How far PageDown and PageUp go (2026-12-30)
+
+78 grids with 3 columns, one fixed row and the usual rows of 240 twips, 10 or 40 of them, from rows 1, 3, 6 and 20, four times PageDown and four times PageUp. Real keys, native and p-code alike.
+
+- **The selection goes as many rows on or back as fit whole under the fixed row, with 3 pixels to spare.** `room` is the grid's height in whole pixels, less 4 for the edge, less the fixed row, less 17 where the bar at the bottom shows. The step is `(room - 3) \ 16`, and at least 1 (one row at 1,005 twips with the bar).
+- By single pixels: 134 high without the bar goes 6 rows, 135 goes 7. With the bar 135 goes 5 and 136 goes 6.
+- **The height counts in whole pixels, rounded:** 2,015 twips is 134 and goes 6, 2,020 is 135 and goes 7. So 2,000 goes 6.
+- **`TopRow`:** after PageDown the new row less the step plus 1, or as before if it's in sight already, and never further than the grid scrolls: the last row needs only as many rows above it as fit whole, without the 3 pixels. After PageUp the new row, if it wasn't in sight. So with the older table's grid of 3,000 twips PageDown from 1 goes to 11, with `TopRow` 2.
