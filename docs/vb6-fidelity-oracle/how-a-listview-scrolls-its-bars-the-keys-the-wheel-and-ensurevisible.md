@@ -66,9 +66,22 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 
 - **A step is 21 pixels in both, a notch of the wheel 63.**
 - `EnsureVisible` and the keys move the list so far that the item is just seen: up to its top edge (in icon view 2 pixels less, the cell's top), or down to the bottom edge of its label.
-- Left and Right go to the item beside, Up and Down to the one above and below. PageDown goes as many whole lines on as fit, in the same place of the line: 4 lines of 43 in icon view, 13 of 14 in small icon. Where that's beyond the end, the last item.
+- Left and Right go to the item beside, Up and Down to the one above and below, by the rule under this list. PageDown goes as many whole lines on as fit, in the same place of the line: 4 lines of 43 in icon view, 13 of 14 in small icon. Where that's beyond the end, the last item.
 - A row added at 1 arranges all anew and brings the list back to the start.
 - Wider or narrower, the items stay where they are; then a bar comes at the bottom.
+
+**How many in a line, and where an arrow leads** (2026-12-30, 32 shapes: both views, `Arrange` 0, 1 and 2, no ImageList and ones of 16 and 32, two widths, five fruits and forty short names; each arrow from each of the first 16 items; native and p-code alike).
+
+| Icon view | A cell | In a line at 183 inside | at 296 |
+|---|---|---|---|
+| no ImageList | 43 by 43 | 4 | 6 |
+| pictures of 16 | 59 by 59 | 3 | 5 |
+| pictures of 32 | 75 by 75 | 2 | 3 |
+
+- **The whole width counts, also under a bar at the side:** five of 59 are 295, and stay five with a bar of 17 there.
+- **An arrow goes to the nearest item that lies at least as far in its direction as to the side.** If there is none, it stays. A script checked that against all 1,168 arrows, in both views and with every `Arrange`: none is otherwise.
+  - **So Right at a line's end and Left at its start go nowhere.** They don't go on to the next line.
+  - **Down can go aslant:** three in a line, five items, from the third at 139,2 to the fifth at 80,61: 59 down, 59 to the side. Four in a line, from the third at 107,2, it stays: the fifth at 21,45 is 43 down and 86 to the side.
 
 ### `GetFirstVisible`, an item's place, and `HitTest`
 

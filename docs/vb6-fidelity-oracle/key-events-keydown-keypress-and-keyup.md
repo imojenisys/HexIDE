@@ -1048,5 +1048,24 @@ Still otherwise: a RichTextBox has no input method, and the grid, the list and t
 | B E | nothing for the E | nothing: berry is hidden | |
 
 - The second is two double-click times, which were 500 ms.
-- The search begins behind the selected item and goes round.
+- **The first letter is looked for behind the selected item, a longer beginning from the selected item on,** and round (more rows of the same day, below).
 - A ListView raises ItemClick for the item that's selected already, a TreeView no NodeClick.
+
+**Which item a longer beginning finds** (150 rows, native and p-code, letters sent one by one, with more than a second in front of each row). A ListView and a TreeView with 1 `apple`, 2 `cherry`, 3 `chive`, 4 `chorus`, 5 `date`, 6 `cherry pie`, 7 `a b`, 8 `a c`, 9 `10`, 10 `12`, 11 `1 x`, 12 `-5`, 13 `éclair`, 14 `Ärger`, 15 `ccd`. Both gave the same:
+
+| Typed | from `apple` | from `cherry` | from `date` |
+|---|---|---|---|
+| c h | 2, 2 | 3, 3 | 6, 6 |
+| c h e | 2, 2, 2 | 3, 3, 6 | 6, 6, 6 |
+| c h i | 2, 2, 3 | 3, 3, 3 | 6, 6, 3 |
+| c c | 2, 3 | 3, 4 | 6, 15 |
+| c c d; c c h | 2, 3, 15; 2, 3, 3 | 3, 4, 15; 3, 4, 4 | 6, 15, 15; 6, 15, 15 |
+| c h x c | 2, 2, 2, 2 | 3 throughout | 6 throughout |
+| a, space, c | 7, 7, 8 | the same | the same |
+| 1 2; 1 1; 1 and space | 9, 10; 9, 10; 9, 11 | the same | the same |
+| - ; é; ä and Ä | 12; 13; 14 | the same | the same |
+
+- **All that's typed is one text,** of any characters: digits, a space, a hyphen and letters with accents too. The case doesn't count.
+- **One character, or the same one several times,** goes to the next item behind the selected one that begins with that character. So `c c` isn't "cc". (discriminating: from `apple` it stops at 3, `chive`, and passes by 15, `ccd`.)
+- **Anything longer is looked for from the selected item on,** and that one stays where it still fits. (discriminating: `c h` stays on `cherry`, where a search behind it would reach `chive`.)
+- What finds nothing moves nothing, and stays part of the text: after `c h x` a further `c` finds nothing.
