@@ -210,17 +210,16 @@ public partial class VB6BuiltIns
 
     // LenB: a declared scalar's size, as Len gives it, and otherwise twice the length of the text, a Variant's included
     // (LenB of a Variant holding 12345 is 10). A Type's size in memory is padded, LenB of an Integer and a Long being 8
-    // where Len is 6, and isn't built.
+    // where Len is 6 (#8965).
     private static Vb6Value LenB(IReadOnlyList<Vb6Value> a)
     {
         if (a[0].IsNull) return Vb6Value.Null;
         if (a[0].IsOddByteString) return new Vb6Value((long)a[0].StringBytes().Length);
         if (a is IntrinsicArgumentValues { FixedStringByteLength: { } bytes }) return new Vb6Value(bytes);
-        if (a is IntrinsicArgumentValues { LenVariableSize: { } size }) return new Vb6Value((int)size);   // an Integer (measured, #8138)
-        if (a[0].Value is VbUdt udt && udt.ScalarAliasByteLength() is { } aliasSize) return new Vb6Value(aliasSize);
+        // An Integer (measured, #8138), and a Long for a Type of 32,768 bytes and more, as Len gives it (measured, #8965).
+        if (a is IntrinsicArgumentValues { LenVariableSize: { } size }) return size <= short.MaxValue ? new Vb6Value((int)size) : new Vb6Value(size);
         if (a[0].Type == Vb6Value.ValueType.UserDefinedType)
-            throw new NotImplementedException("LenB of a user-defined type is not implemented: it is the Type's size in memory, "
-                + "padded, which HexIDE does not lay out (#1510).");
+            throw new NotImplementedException("LenB of a Type without declared storage is unmeasured (#8965)");
         return new Vb6Value(2L * AsStr(a[0]).Length);
     }
 

@@ -385,6 +385,21 @@ public class PointerIdentityTests : BaseVBTestFixture
         AssertDebugLog([true]);
     }
 
+    // #8965: array steps equal LenB, and Byte then String * 1 is three bytes.
+    [Fact]
+    public async Task A_fixed_string_in_a_type_can_start_on_an_odd_byte()
+    {
+        await Run("""
+            Private Type T
+                b As Byte
+                s As String * 1
+            End Type
+            Dim a(1) As T
+            Debug.Print VarPtr(a(1)) - VarPtr(a(0))
+            """);
+        AssertDebugLog([new Vb6Value(3L)]);
+    }
+
     [Theory]
     [InlineData("5", "")]
     [InlineData("lg + 1", " And p <> VarPtr(lg)")]

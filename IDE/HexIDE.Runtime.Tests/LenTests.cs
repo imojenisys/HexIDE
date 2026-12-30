@@ -157,6 +157,98 @@ public class LenTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(4)]);
     }
 
+    // #8965, measured on VB6 SP6 native and p-code: docs/vb6-fidelity-oracle/len-and-lenb-of-numbers-and-of-a-type.md.
+    [Theory]
+    [InlineData("Byte", "5", 1)]
+    [InlineData("Boolean", "True", 2)]
+    [InlineData("Integer", "5", 2)]
+    [InlineData("Long", "5", 4)]
+    [InlineData("Single", "1.5", 4)]
+    [InlineData("Double", "1.5", 8)]
+    [InlineData("Currency", "1.5", 8)]
+    [InlineData("Date", "#1/1/2000#", 8)]
+    public async Task An_indexed_or_parenthesised_type_field_has_its_declared_size(string type, string value, int size)
+    {
+        await RunModules($"""
+            Main
+            Sub Main()
+                Dim u(2) As Rec, t As Rec
+                u(1).n = {value}
+                g(1).n = {value}
+                u(1).a(1) = {value}
+                u(1).child.n = {value}
+                t.child.a(1) = {value}
+                t.n = {value}
+                Debug.Print Len(u(1).n), TypeName(Len(u(1).n)), LenB(u(1).n), TypeName(LenB(u(1).n))
+                Debug.Print Len(g(1).n), TypeName(Len(g(1).n)), LenB(g(1).n), TypeName(LenB(g(1).n))
+                Debug.Print Len(Module2.g(1).n), TypeName(Len(Module2.g(1).n)), LenB(Module2.g(1).n), TypeName(LenB(Module2.g(1).n))
+                Debug.Print Len(u(1).a(1)), TypeName(Len(u(1).a(1))), LenB(u(1).a(1)), TypeName(LenB(u(1).a(1)))
+                Debug.Print Len(u(1).child.n), TypeName(Len(u(1).child.n)), LenB(u(1).child.n), TypeName(LenB(u(1).child.n))
+                Debug.Print Len(t.child.a(1)), TypeName(Len(t.child.a(1))), LenB(t.child.a(1)), TypeName(LenB(t.child.a(1)))
+                Debug.Print Len((t.n)), TypeName(Len((t.n))), LenB((t.n)), TypeName(LenB((t.n)))
+                Debug.Print Len((u(1).n)), TypeName(Len((u(1).n))), LenB((u(1).n)), TypeName(LenB((u(1).n)))
+            End Sub
+            """, ("Module2", $"""
+            Public Type Inner
+                n As {type}
+                a(2) As {type}
+            End Type
+            Public Type Rec
+                n As {type}
+                a(2) As {type}
+                child As Inner
+            End Type
+            Public g(2) As Rec
+            """));
+        Vb6Value[] lengths = [new Vb6Value(size), "Integer", new Vb6Value(size), "Integer"];
+        AssertDebugLog([.. Enumerable.Repeat(lengths, 8).SelectMany(row => row)]);
+    }
+
+    // #8965: the array index is evaluated once, also when Len needs the type of the field it reaches.
+    [Fact]
+    public async Task Reading_an_indexed_field_for_its_size_evaluates_the_index_once()
+    {
+        await Run("""
+            Private Type Rec
+                n As Long
+            End Type
+            Private calls As Long
+            Dim u(1) As Rec
+            u(1).n = 5
+            Debug.Print Len(u(NextIndex()).n), calls
+            Debug.Print LenB((u(NextIndex()).n)), calls
+            Private Function NextIndex() As Long
+                calls = calls + 1
+                NextIndex = 1
+            End Function
+            """);
+        AssertDebugLog([new Vb6Value(4), new Vb6Value(1L), new Vb6Value(4), new Vb6Value(2L)]);
+    }
+
+    // #8965: the same routes to String and Variant fields still count text.
+    [Theory]
+    [InlineData("u(1).s", 3)]
+    [InlineData("(u(1).s)", 3)]
+    [InlineData("u(1).v", 1)]
+    [InlineData("u(1).v(0)", 1)]
+    [InlineData("(u(1).v(0))", 1)]
+    public async Task Indexed_string_and_variant_fields_keep_their_text_length(string operand, long length)
+    {
+        await Run($"""
+            Private Type Rec
+                s As String
+                v As Variant
+            End Type
+            Dim u(1) As Rec, v As Variant, a(0) As Long
+            a(0) = 5
+            v = a
+            u(1).s = "abc"
+            u(1).v = {(operand.Contains(".v(") ? "v" : "5")}
+            Debug.Print Len({operand}), TypeName(Len({operand})), LenB({operand}), TypeName(LenB({operand}))
+            """);
+        AssertDebugLog([new Vb6Value(length), "Long", new Vb6Value(2 * length), "Long"]);
+    }
+
     [Theory]
     [InlineData("TIn", "X")]
     [InlineData("TOut", "Inner.X")]

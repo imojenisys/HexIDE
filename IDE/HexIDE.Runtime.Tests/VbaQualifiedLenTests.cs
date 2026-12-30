@@ -13,6 +13,7 @@ public class VbaQualifiedLenTests : BaseVBTestFixture
     [InlineData("VBA.Strings.Len(u1)")]
     [InlineData("VBA.LenB(u1)")]
     [InlineData("VBA.Len(arr(1))")]
+    [InlineData("Strings.LenB(arr(1))")]
     public async Task Qualified_length_of_a_module_type_is_a_compile_error(string expression)
     {
         Func<Task> run = () => Run(Declarations + $"Debug.Print {expression}\n");
@@ -53,10 +54,23 @@ public class VbaQualifiedLenTests : BaseVBTestFixture
         Convert.ToDouble(debug[0].Value).Should().Be(5);
     }
 
+    // #8965: an Integer and a String * 3 occupy eight bytes.
     [Fact]
-    public async Task Unqualified_LenB_keeps_its_existing_refusal()
+    public async Task Unqualified_LenB_counts_the_integer_and_fixed_string()
     {
-        Func<Task> run = () => Run(Declarations + "Debug.Print LenB(u1)\n");
-        (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*LenB of a user-defined type*#1510*");
+        await Run(Declarations + "Debug.Print LenB(u1), TypeName(LenB(u1))\n");
+        AssertDebugLog([new Vb6Value(8), "Integer"]);
+    }
+
+    // #8965 and #4933: the library call still coerces the field to text.
+    [Theory]
+    [InlineData("VBA.Len", 1)]
+    [InlineData("Strings.Len", 1)]
+    [InlineData("VBA.LenB", 2)]
+    [InlineData("Strings.LenB", 2)]
+    public async Task Qualified_length_of_an_indexed_field_counts_its_text(string function, long length)
+    {
+        await Run(Declarations + $"arr(1).x = 5\nDebug.Print {function}(arr(1).x), TypeName({function}(arr(1).x))\n");
+        AssertDebugLog([new Vb6Value(length), "Long"]);
     }
 }

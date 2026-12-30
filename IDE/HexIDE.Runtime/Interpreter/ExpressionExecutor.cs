@@ -902,7 +902,26 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         }
         if (objectPointer)
             PointerIdentities.CheckArgumentCount(slots.Count);
-        var values = await EvaluateCallArgs(context);
+        var len = name.Equals("Len", StringComparison.OrdinalIgnoreCase);
+        var length = len || name.Equals("LenB", StringComparison.OrdinalIgnoreCase);
+        IByRefTarget? lengthStorage = null;
+        List<Vb6Value> values;
+        if (length && !libraryQualified && slots is [{ } arg] && arg.BYREF() is null && arg.PARAMARRAY() is null
+            && arg.valueStmt() is { } memberOperand && LenReadsMemberStorage(memberOperand))
+        {
+            // #8965: keep the field or element found by the read, so subscripts and receivers run only once.
+            EnsureExpressionStack(memberOperand);
+            if (memberOperand is VB6Parser.VsStructContext group)
+                values = [await ReadParentheses(group, takesObject: null, member => lengthStorage = member.Ref)];
+            else
+            {
+                var member = await ResolveArg(memberOperand, byVal: false);
+                values = [member.Value];
+                lengthStorage = member.Ref;
+            }
+        }
+        else
+            values = await EvaluateCallArgs(context);
         var result = new VB6BuiltIns.IntrinsicArgumentValues(values.Count) { Dollar = dollar };
         for (var i = 0; i < values.Count; i++)
             result.AddArgument(values[i], slots[i] is null);
@@ -910,9 +929,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             MarkObjectPointerOperand(result, objectOperand);
         if (name.StartsWith("Str", StringComparison.OrdinalIgnoreCase) && name.TrimEnd('$').Length == 3)
             result.IsTypedVariable = slots.Count == 1 && slots[0]?.valueStmt() is { } shown && IsTypedStorage(shown, values[0]);
-        var len = name.Equals("Len", StringComparison.OrdinalIgnoreCase);
-        if ((len || name.Equals("LenB", StringComparison.OrdinalIgnoreCase))
-            && values.Count == 1
+        if (length && values.Count == 1
             && slots[0]?.valueStmt() is { } operand)
         {
             if (values[0].Value is VbUdt wideRecord)
@@ -923,19 +940,17 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // not a variable is the same compile error for it (#1510, measured).
             var location = TryGetArgLocation(operand);
             var state = interpreter.ExecutionContext.State;
-            // #7577 and #1510 measured the padded size of four-byte-aligned Types with multiple fixed-width scalar fields.
-            if (!len && !libraryQualified && location is { } recordSlot && !state.IsVariant(recordSlot)
-                && values[0].Value is VbUdt paddedRecord
-                && VbUdtLayout.ScalarLayout(paddedRecord) is { FieldCount: > 1, Alignment: 4 } layout)
-                result.LenVariableSize = layout.Size;
+            if (!len && !libraryQualified && !values[0].HeldAsVariant && values[0].Value is VbUdt paddedRecord)
+                result.LenVariableSize = paddedRecord.MemoryLayout().Size;
             // An Integer, as a number's size is (measured for String * 5, #179, and String * 6, #8740). One too long for an
             // Integer wasn't measured, and stays the Long it was.
             if (!len && location is { } fixedString && state.FixedStringWidthOf(fixedString) is { } width && width * 2L <= short.MaxValue)
                 result.FixedStringByteLength = width * 2;
             // VBA.Len sizes a Type field's text (#4933). The storage reads measured for #6940 are for bare Len.
             // What's read as a Variant has its text's length, also where it's a ByRef parameter that shares a typed variable (measured, #8986).
+            var memberType = lengthStorage is UdtFieldRef or ArrayElementRef ? lengthStorage.DeclaredType : null;
             var type = values[0].HeldAsVariant ? null : location is { } slot ? state.DeclaredTypeOf(slot)
-                : !libraryQualified ? LenStorageType(operand, values[0]) : null;   // LenB of a field or an element too (#8138)
+                : !libraryQualified ? memberType ?? LenStorageType(operand, values[0]) : null;   // LenB of a field or an element too (#8138)
             result.LenVariableSize ??= type == Vb6Value.ValueType.Byte ? 1
                 : type == Vb6Value.ValueType.Integer || type == Vb6Value.ValueType.Boolean ? 2
                 : type == Vb6Value.ValueType.Long || type == Vb6Value.ValueType.Single ? 4
@@ -953,6 +968,18 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 throw new VBCompileErrorException("Variable required - can't assign to this expression");
         }
         return result;
+    }
+
+    private static bool LenReadsMemberStorage(VB6Parser.ValueStmtContext operand)
+    {
+        var inParentheses = operand is VB6Parser.VsStructContext;
+        while (operand is VB6Parser.VsStructContext group && group.CachedValues() is [var inner])
+            operand = inner;
+        return operand is VB6Parser.VsICSContext written
+            && written.implicitCallStmt_InStmt()?.iCS_S_MembersCall() is { } chain
+            && chain.dictionaryCallStmt() is null
+            && (inParentheses || chain.iCS_S_ProcedureOrArrayCall() is not null
+                || chain.iCS_S_MemberCall().Any(member => member.iCS_S_ProcedureOrArrayCall() is not null));
     }
 
     // Whether an argument is a typed variable's own storage: a variable, `Module1.x`, a Type's field or an array's element. A class's field, a
@@ -4245,17 +4272,19 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public override async Task<object?> VisitVsStruct(VB6Parser.VsStructContext context) => await ReadParentheses(context, takesObject: null);
 
     // `takesObject` null asks where the parentheses stand, and only once there's an object in them: `(a + b)` in a loop needn't.
-    private async ValueTask<Vb6Value> ReadParentheses(VB6Parser.VsStructContext context, bool? takesObject)
+    private async ValueTask<Vb6Value> ReadParentheses(VB6Parser.VsStructContext context, bool? takesObject, Action<CallArg>? captureMember = null)
     {
         if (context.CachedValues() is not [var operand])
             throw new NotImplementedException("Only single element supported");
         // `((c))` reads once, as `(c)` does.
         if (operand is VB6Parser.VsStructContext inner)
-            return await ReadParentheses(inner, takesObject);
+            return await ReadParentheses(inner, takesObject, captureMember);
 
         // Only evaluating `x.y` tells whether it's a Type's field or a call, so it's evaluated as a ByRef argument is.
         CallArg? member = (operand as VB6Parser.VsICSContext)?.implicitCallStmt_InStmt()?.iCS_S_MembersCall() is null
             ? null : await ResolveArg(operand, byVal: false);
+        if (member is { } readMember)
+            captureMember?.Invoke(readMember);
         var value = member?.Value ?? await EvaluateValueFast(operand);
         if (!value.IsObject)
             return value;
