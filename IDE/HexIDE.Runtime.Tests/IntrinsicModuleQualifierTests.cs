@@ -77,6 +77,67 @@ public class IntrinsicModuleQualifierTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(0L)]);
     }
 
+    // With the library in front of the module as well, SP6 takes all of these as statements (measured, #9274).
+    [Theory]
+    [InlineData("VBA.Interaction.DoEvents")]
+    [InlineData("Call VBA.Interaction.DoEvents")]
+    [InlineData("VBA.Information.Err.Clear")]
+    [InlineData("Call VBA.Information.Err.Clear")]
+    [InlineData("VBA.Err.Clear")]
+    [InlineData("Call Information.Err.Clear")]
+    [InlineData("VBA.Err.Raise 5")]
+    [InlineData("VBA.Information.Err.Raise 5")]
+    [InlineData("""VBA.Strings.UCase "abc" """)]
+    [InlineData("""VBA.Conversion.Val "5" """)]
+    [InlineData("VBA.Math.Randomize 5")]
+    [InlineData("VBA.Interaction.Beep")]
+    public async Task A_library_and_its_module_qualify_a_statement(string statement)
+    {
+        await Run($"""
+            Option Explicit
+            Main
+            Sub Main()
+                On Error Resume Next
+                Err.Raise 5
+                {statement}
+                Debug.Print Err.Number
+            End Sub
+            """);
+        AssertDebugLog([new Vb6Value(statement.EndsWith("Clear") ? 0L : 5L)]);
+    }
+
+    [Theory]
+    [InlineData("VBA.Strings.MsgX")]
+    [InlineData("VBA.Strings.Err.Clear")]
+    public async Task A_name_that_the_module_lacks_is_a_compile_error(string statement)
+    {
+        Func<Task> run = () => Run($"""
+            Main
+            Sub Main()
+                {statement}
+            End Sub
+            """);
+        await run.Should().ThrowAsync<VBCompileErrorException>();
+    }
+
+    [Theory]
+    [InlineData("VBA.Information.Err.Number")]
+    [InlineData("VBA.Err.Number")]
+    [InlineData("Information.Err.Number")]
+    public async Task The_Err_object_is_read_through_its_library(string expression)
+    {
+        await Run($"""
+            Option Explicit
+            Main
+            Sub Main()
+                On Error Resume Next
+                Err.Raise 5
+                Debug.Print {expression}
+            End Sub
+            """);
+        AssertDebugLog([new Vb6Value(5L)]);
+    }
+
     [Fact]
     public async Task The_module_name_is_available_in_class_code()
     {

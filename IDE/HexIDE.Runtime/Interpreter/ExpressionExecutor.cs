@@ -3452,11 +3452,6 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
         if (qualifier.Kind == BasicInterpreter.QualifierKind.Library)
         {
-            // Information.Err.Clear acts on the program's Err object (#9255).
-            if (idx == 0 && string.Equals(qualifier.IntrinsicModule, "Information", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(member.iCS_S_VariableOrProcedureCall()?.GetText(), "Err", StringComparison.OrdinalIgnoreCase))
-                return await ThenTheRest(new Vb6Value(interpreter.Err));
-
             // A library-qualified name is an intrinsic function, or a constant IN THAT LIBRARY.
             //
             // The library level SELECTS — it is not transparent. `VBRUN.vbCancel` is 0 and `VBA.vbCancel`
@@ -3469,6 +3464,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             var library = qualifier.Name!;
             while (true)
             {
+                // VBA.Err, VBA.Information.Err and Information.Err are the program's Err object (measured, #9255, #9274).
+                if (library.Equals("VBA", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(members[idx].iCS_S_VariableOrProcedureCall()?.GetText(), "Err", StringComparison.OrdinalIgnoreCase)
+                    && (idx == 0 ? qualifier.IntrinsicModule : MemberName(members[idx - 1])) is var from
+                    && (from is null || from.Equals("Information", StringComparison.OrdinalIgnoreCase)))
+                    return await ThenTheRest(new Vb6Value(interpreter.Err));
                 if (memberName.Equals("CallByName", StringComparison.OrdinalIgnoreCase))
                     return await ThenTheRest(await interpreter.CallByName(await ResolveCallArgs(argsCtx), stmtFrames));
                 // `VBA.Split(t)(0)`: its later groups are evaluated when a bare Split's are.

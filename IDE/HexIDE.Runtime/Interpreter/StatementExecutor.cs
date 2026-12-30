@@ -8239,8 +8239,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         BasicInterpreter.QualifierTarget qualifier;
         if (baseCtx?.iCS_S_MembersCall() is { } receiver)
         {
-            // `VBA.FileSystem.Kill f`: the library, and its module that has the statement (#8845).
-            if (LibraryStatements.ContainsKey(memberName) && receiver.dictionaryCallStmt() is null && receiver.iCS_S_MemberCall() is [{ } libraryModule]
+            // `VBA.FileSystem.Kill f`: the library, and its module that has the statement (#8845). `VBA.Interaction.DoEvents`, a function there, too (#9274).
+            if (receiver.dictionaryCallStmt() is null && receiver.iCS_S_MemberCall() is [{ } libraryModule]
+                && (LibraryStatements.ContainsKey(memberName)
+                    || libraryModule.iCS_S_VariableOrProcedureCall()?.GetText() is { } middle && BasicInterpreter.IsIntrinsicModuleSegment(middle))
                 && TryResolveStatementQualifier(receiver.iCS_S_VariableOrProcedureCall()?.GetText(), out qualifier)
                 && qualifier.Kind == BasicInterpreter.QualifierKind.Library)
                 RequireInLibrary(memberName, qualifier.Name, libraryModule.iCS_S_VariableOrProcedureCall()?.GetText());
