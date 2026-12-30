@@ -84,6 +84,7 @@ public static class AttachedEvents
             {
                 // A double click's second release raises no Click (measured, #1031).
                 if (OwnsThePointerEvent(control, e.Source) && !SecondPresses.TryGetValue(control, out _)
+                    && (control is not VBDTPicker picker || picker.HasFieldPress(e))
                     && (release == ClickRelease.Anywhere || ReleasedOver(control, e)))
                     control.ExecuteSub(ComponentBaseClass.ClickEvent);
             });
@@ -113,7 +114,7 @@ public static class AttachedEvents
     {
         InputElement.PointerPressedEvent.AddClassHandler<T>((control, e) =>
         {
-            if (IsPressHeld(control))
+            if (IsPressHeld(control) || control is VBDTPicker picker && !picker.HasFieldPress(e))
                 return;
             var second = dblClick != DblClick.None && e.ClickCount % 2 == 0 && IsVbButton(e.GetCurrentPoint(control))
                          && OwnsThePointerEvent(control, e.Source);
@@ -133,7 +134,8 @@ public static class AttachedEvents
         }, handledEventsToo: true);
         InputElement.PointerReleasedEvent.AddClassHandler<T>((control, e) =>
         {
-            if (!suppressSecondMouseUp || !IsSecondPress(control))
+            if ((!suppressSecondMouseUp || !IsSecondPress(control))
+                && (control is not VBDTPicker picker || picker.HasFieldPress(e)))
                 RaiseMouse(control, e, ComponentBaseClass.MouseUpEvent);
         }, handledEventsToo: true);
         if (!mouseMove)

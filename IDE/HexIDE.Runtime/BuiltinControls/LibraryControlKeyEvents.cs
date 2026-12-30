@@ -22,6 +22,7 @@ internal sealed class LibraryControlKeyEvents
     private readonly Action<Key>? afterUp;
     private readonly Func<int, KeyModifiers, long, ValueTask>? typed;
     private readonly Func<bool>? editing;
+    private VBDTPicker? Picker => control as VBDTPicker;
     private KeyStroke? stroke;
     private Key? mnemonic;
 
@@ -110,10 +111,22 @@ internal sealed class LibraryControlKeyEvents
         if (!Owns(e))
             return;
         var (key, modifiers) = (e.Key, e.KeyModifiers);
+        if (Picker is { CalendarOpen: true } calendar)
+        {
+            e.Handled = true;
+            stroke = new KeyStroke(false);
+            Dispatch(_ => calendar.CalendarKey(key, modifiers).AsTask());
+            return;
+        }
         if (mnemonic == key)
             mnemonic = null;
         var code = KeyCode(e);
-        var ascii = SynthesizedAscii(key, modifiers);
+        var ascii = Picker is not null && modifiers == KeyModifiers.None ? key switch
+        {
+            Key.Divide => '/',
+            Key.Decimal => '.',
+            _ => SynthesizedAscii(key, modifiers),
+        } : SynthesizedAscii(key, modifiers);
         var one = stroke = new KeyStroke(!modifiers.HasFlag(KeyModifiers.Alt) && ascii is null && key != Key.Tab);
         if (code == 0)
         {
@@ -130,6 +143,7 @@ internal sealed class LibraryControlKeyEvents
             e.Handled = true;
 
         var timestamp = Stopwatch.GetTimestamp();
+        var generation = Picker?.InputGeneration;
         Dispatch(async pump =>
         {
             beforeDown?.Invoke(key);
@@ -151,7 +165,8 @@ internal sealed class LibraryControlKeyEvents
             int? result = null;
             TextBoxKeyEvents.DeliverToControl(control, ComponentBaseClass.KeyDownEvent, previewed.Value, mask, value => result = value);
             await WaitForRaised(pump);
-            if (result is null)
+            if (result is null || Picker is { } picker
+                && (result == 0 || !picker.AcceptsPickerInput || picker.InputGeneration != generation))
             {
                 DropLetter();
                 return;
@@ -163,7 +178,7 @@ internal sealed class LibraryControlKeyEvents
             var effective = effectiveCode == code ? key : ReplacementKey(effectiveCode);
             await Move(effective, modifiers, pump);
             if (previewed == code && ascii is { } character)
-                await Press(character, modifiers, timestamp, pump);
+                await Press(character, modifiers, timestamp, pump, key);
         });
 
         void DropLetter()
@@ -187,6 +202,11 @@ internal sealed class LibraryControlKeyEvents
             return;
         stroke = null;
         var key = e.Key;
+        if (Picker is { CalendarOpen: true } && key is not (Key.Enter or Key.Escape))
+        {
+            e.Handled = true;
+            return;
+        }
         if (mnemonic == key)
         {
             mnemonic = null;
@@ -196,8 +216,11 @@ internal sealed class LibraryControlKeyEvents
         if (code == 0 || key == Key.Tab)
             return;
         var mask = Shift(CodeModifiers(e.KeyModifiers));
+        var generation = Picker?.InputGeneration;
         Dispatch(async pump =>
         {
+            if (Picker is { } picker && (!picker.AcceptsPickerInput || picker.CalendarOpen || picker.InputGeneration != generation))
+                return;
             var finished = false;
             if (Preview(key))
                 TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyUpEvent, code, mask, _ => finished = true);
@@ -232,12 +255,20 @@ internal sealed class LibraryControlKeyEvents
         });
     }
 
-    private async Task Press(int ascii, KeyModifiers modifiers, long timestamp, EventPump? pump)
+    private async Task Press(int ascii, KeyModifiers modifiers, long timestamp, EventPump? pump, Key key = Key.None)
     {
+        if (Picker is { } picker && (!picker.AcceptsPickerInput || picker.CalendarOpen))
+            return;
+        var generation = Picker?.InputGeneration;
         var result = 0;
         TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, ascii, null, value => result = value);
         await WaitForRaised(pump);
-        if (result != 0 && typed is not null)
+        if (Picker is { } date)
+        {
+            if (result != 0 && date.InputGeneration == generation)
+                await date.TypeFromKey(result, timestamp, key);
+        }
+        else if (result != 0 && typed is not null)
             await typed(result, modifiers, timestamp);
         await WaitForRaised(pump);
     }
@@ -245,7 +276,7 @@ internal sealed class LibraryControlKeyEvents
     private static ValueTask WaitForRaised(EventPump? pump) => pump?.WaitForRaised() ?? ValueTask.CompletedTask;
 
     // In its turn among the program's events. So a handler that calls DoEvents hears the next key there, as one does that waits for a key to be let go.
-    private void Dispatch(Func<EventPump?, Task> work)
+    internal void Dispatch(Func<EventPump?, Task> work)
     {
         var root = control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         if (root?.Events is not { } pump)

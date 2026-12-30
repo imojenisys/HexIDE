@@ -310,7 +310,7 @@ public class LibraryControlKeyTests
     }
 
     public static IEnumerable<TheoryDataRow<string, string>> Waiting() =>
-        from control in Controls from end in new[] { "KeyUp", "Escape", "Escape to the form" } select new TheoryDataRow<string, string>(control, end);
+        from control in Controls.Append("DTPicker") from end in new[] { "KeyUp", "Escape", "Escape to the form" } select new TheoryDataRow<string, string>(control, end);
 
     // hexide-read's programs. TextBox, ListBox, PictureBox and CommandButton hear the key there too.
     [AvaloniaTheory]
@@ -380,7 +380,7 @@ public class LibraryControlKeyTests
     private static List<string> Run(string control, bool preview, Action<VBFormRuntime, Control> send,
         bool actions = false, string? change = null, bool otherKeys = false, Func<string, string>? configure = null)
     {
-        var library = control switch { "SSTab" => "TabDlg", "MonthView" => "MSComCtl2", _ => "MSComctlLib" };
+        var library = control switch { "SSTab" => "TabDlg", "MonthView" or "DTPicker" => "MSComCtl2", _ => "MSComctlLib" };
         var source = $"""
             VERSION 5.00
             Begin VB.Form Form1

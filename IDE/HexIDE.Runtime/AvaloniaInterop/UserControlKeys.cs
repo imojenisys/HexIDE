@@ -54,6 +54,8 @@ internal static class UserControlKeys
             var order = form.All.Where(c => c is not MenuItem && (TabOrder.UsesFormKeyOrder(c) || c.Focusable && TabOrder.Get(c) < int.MaxValue))
                 .OrderBy(TabOrder.Get).ToList();
             var focused = form.All.LastOrDefault(c => c.IsKeyboardFocusWithin);
+            if (focused is VBDTPicker { CalendarOpen: true })
+                return;
             bool Eligible(Control c) => c.Focusable && c.IsEffectivelyEnabled && Shows(c);
             Control? After(Control from, bool tab = false) => order.Skip(order.IndexOf(from) + 1).Concat(order.Take(order.IndexOf(from) + 1))
                 .FirstOrDefault(c => Eligible(c) && (!tab || TabOrder.GetTabStop(c)));
@@ -68,6 +70,8 @@ internal static class UserControlKeys
             else if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.Enter or Key.Escape)
             {
                 // A focused button owns Enter; an open combo owns both keys (#2325, #4371).
+                if (focused is VBDTPicker { OwnsReturnKey: true })
+                    return;
                 if (focused is ComboBox { IsDropDownOpen: true })
                 {
                     if (Receivers(form, e.Key).Length == 1)

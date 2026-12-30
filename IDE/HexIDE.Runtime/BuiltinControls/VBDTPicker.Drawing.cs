@@ -16,9 +16,16 @@ public sealed partial class VBDTPicker
     private const int Edge = 2, ButtonWidth = 17, TextTop = 4, BoxInset = 4, BoxSize = 15;
     private const string Digits = "0123456789";
 
-    static VBDTPicker() => AffectsRender<VBDTPicker>(AttachedProperties.FontProperty, IsEnabledProperty);
+    static VBDTPicker()
+    {
+        AffectsRender<VBDTPicker>(AttachedProperties.FontProperty, IsEnabledProperty, IsFocusedProperty);
+        AttachInput();
+    }
 
-    internal IReadOnlyList<TextField> TextFields(CultureInfo culture, Func<string, double> measure)
+    internal IReadOnlyList<TextField> TextFields(CultureInfo culture, Func<string, double> measure) =>
+        TextFields(culture, measure, showDigits: false);
+
+    private IReadOnlyList<TextField> TextFields(CultureInfo culture, Func<string, double> measure, bool showDigits)
     {
         var names = culture.DateTimeFormat;
         var custom = format == 3 && customFormat.Length != 0;
@@ -86,6 +93,8 @@ public sealed partial class VBDTPicker
             }
             AddLiteral();
             var (text, width) = MeasureField(kind, count, names, custom, measure);
+            if (showDigits && fields.Count == selectedField && pendingDigits.Length != 0)
+                text = count == 2 ? pendingDigits.PadLeft(2, '0') : pendingDigits;
             fields.Add(new(kind, text, left, width));
             left += width;
         }
@@ -157,8 +166,7 @@ public sealed partial class VBDTPicker
         var inside = area.Deflate(Edge);
         if (inside.Width <= 0 || inside.Height <= 0)
             return;
-        var buttonWidth = Math.Min(ButtonWidth, inside.Width);
-        var button = new Rect(inside.Right - buttonWidth, inside.Y, buttonWidth, inside.Height);
+        var button = ButtonBounds();
         var arrow = Brush(IsEnabled ? VbSystemColor.Windowtext : VbSystemColor.Graytext);
         if (upDown || format == 2)
         {
@@ -175,28 +183,47 @@ public sealed partial class VBDTPicker
         using var fieldClip = context.PushClip(new Rect(inside.X, inside.Y, button.X - inside.X, inside.Height));
         if (checkBox)
             DrawCheckBox(context, foreground);
-        var font = AttachedProperties.GetFont(this) ?? VBFont.Default;
+        var font = FieldFont;
         var typeface = new Typeface(font.ToFontFamily(), font.ToFontStyle(), font.ToFontWeight());
-        TextLayout Layout(string text, double spacing) => new(text, typeface, font.ToFontSize(), foreground,
+        TextLayout Layout(string text, double spacing, IBrush brush) => new(text, typeface, font.ToFontSize(), brush,
             letterSpacing: spacing, textDecorations: FontDecorationDrawing.For(font));
-        // The fields stand where VB6's letters put them. Where the drawn font has them wider, they stand closer (LetterFit).
-        double Width(string text) => text.Length == 0 ? 0 : Math.Ceiling(CaptionWidths.Of(font, text));
         // What VB6's font has above its letters' feet. The drawn one can have a pixel less.
-        double? ascent = FontLines.Of(font) is { } line ? line.Height - line.Descent : null;
-        foreach (var field in TextFields(VbLocale.Current, Width))
+        var fontLine = FontLines.Of(font);
+        double? ascent = fontLine is { } line ? line.Height - line.Descent : null;
+        var fields = TextFields(VbLocale.Current, FieldWidth, showDigits: true);
+        for (var i = 0; i < fields.Count; i++)
         {
+            var field = fields[i];
             if (field.Left >= button.X)
                 break;
             if (field.Text.Length == 0)
                 continue;
-            var wide = Width(field.Text);
+            var marked = IsFocused && IsEnabled && !isNull && i == selectedField;
+            var ink = marked ? Brush(VbSystemColor.Highlighttext) : foreground;
+            var wide = FieldWidth(field.Text);
             double drawn;
-            using (var usual = Layout(field.Text, 0))
+            using (var usual = Layout(field.Text, 0, ink))
                 drawn = usual.WidthIncludingTrailingWhitespace;
-            using var layout = Layout(field.Text, LetterFit.Between(field.Text, drawn, wide));
-            var left = field.Left + Math.Floor((field.Width - Math.Min(drawn, wide)) / 2);
-            layout.Draw(context, new Point(left, TextTop + (ascent is { } above ? Math.Round(above - layout.Baseline) : 0)));
+            using var layout = Layout(field.Text, LetterFit.Between(field.Text, drawn, wide), ink);
+            var free = field.Width - Math.Min(drawn, wide);
+            var left = field.Left + Math.Floor(marked && pendingDigits.Length != 0 ? free : free / 2);
+            var top = TextTop + (ascent is { } above ? Math.Round(above - layout.Baseline) : 0);
+            if (marked)
+                context.FillRectangle(Brush(VbSystemColor.Highlight), new Rect(field.Left, TextTop, field.Width,
+                    fontLine?.Height ?? Math.Ceiling(layout.Height)));
+            using var digitClip = marked && pendingDigits.Length != 0
+                ? context.PushClip(new Rect(field.Left, inside.Y, field.Width, inside.Height)) : default;
+            layout.Draw(context, new Point(left, top));
         }
+    }
+
+    private Rect ButtonBounds()
+    {
+        var inside = new Rect(Bounds.Size).Deflate(Edge);
+        if (inside.Width <= 0 || inside.Height <= 0)
+            return default;
+        var width = Math.Min(ButtonWidth, inside.Width);
+        return new Rect(inside.Right - width, inside.Y, width, inside.Height);
     }
 
     private static IBrush Brush(VbSystemColor colour) => VBColor.FromSystemColor(colour).ToBrush();
@@ -244,10 +271,13 @@ public sealed partial class VBDTPicker
         context.FillRectangle(Brush(IsEnabled ? VbSystemColor.Window : VbSystemColor.Btnface), box);
         using (context.PushTransform(Matrix.CreateTranslation(box.X, box.Y)))
             VBClientEdge.Draw(context, box.Size, sunken: true, singleBorder: false);
-        if (isNull)
-            return;
-        var tick = new Pen(foreground, 1.5);
-        context.DrawLine(tick, new Point(8, 11), new Point(10, 13));
-        context.DrawLine(tick, new Point(10, 13), new Point(14.5, 8.5));
+        if (!isNull)
+        {
+            var tick = new Pen(foreground, 1.5);
+            context.DrawLine(tick, new Point(8, 11), new Point(10, 13));
+            context.DrawLine(tick, new Point(10, 13), new Point(14.5, 8.5));
+        }
+        if (IsFocused && IsEnabled && selectedField == BoxField)
+            context.DrawRectangle(new Pen(Brush(VbSystemColor.Windowtext), 1, DashStyle.Dot), box.Inflate(0.5));
     }
 }

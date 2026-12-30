@@ -272,12 +272,10 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         }
         if (point.Y < 2 * line) return (null, false);
         var numbers = (bool)Read("ShowWeekNumbers").Value!;
-        var cell = Bounds.Width / (numbers ? 8 : 7);
-        var column = (int)(point.X / cell) - (numbers ? 1 : 0);
-        if (column < 0 || column > 6) return (null, false);
         var first = new DateTime(value.Year, value.Month, 1);
-        var start = first.AddDays(-((7 + (int)first.DayOfWeek - (Convert.ToInt32(Read("StartOfWeek").Value) - 1)) % 7));
-        return (start.AddDays(((int)(point.Y / line) - 2) * 7 + column), false);
+        var grid = new MonthCalendarGrid(first, (DayOfWeek)(Convert.ToInt32(Read("StartOfWeek").Value) - 1), Bounds.Width, line, numbers);
+        var column = (int)(point.X / grid.ColumnWidth) - (numbers ? 1 : 0);
+        return (grid.DateAt((int)(point.Y / line), column), false);
     }
 
     public bool TryGetProperty(string name, out Vb6Value result)
@@ -341,7 +339,8 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
             var x = m % columns * width;
             var y = m / columns * height;
             var line = height / 8;
-            var cellWidth = width / (numbers ? 8 : 7);
+            var grid = new MonthCalendarGrid(current, (DayOfWeek)firstDay, width, line, numbers);
+            var cellWidth = grid.ColumnWidth;
             context.FillRectangle(face, new Rect(x, y, width, line));
             if (rows * columns == 1)
             {
@@ -349,7 +348,6 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
                 Text("▶", new Rect(x + width - line, y, line, line), foreground);
             }
             Text(current.ToString("Y", CultureInfo.CurrentCulture), new Rect(x, y, width, line), foreground, true);
-            var grid = current.AddDays(-((7 + (int)current.DayOfWeek - firstDay) % 7));
             var inset = numbers ? cellWidth : 0;
             for (var day = 0; day < 7; day++)
                 Text(CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)((firstDay + day) % 7)),
@@ -357,8 +355,9 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
             context.DrawLine(new Pen(grey), new Point(x, y + 2 * line), new Point(x + width, y + 2 * line));
             for (var i = 0; i < 42; i++)
             {
-                var shown = grid.AddDays(i);
-                var cell = new Rect(x + inset + i % 7 * cellWidth, y + (2 + i / 7) * line, cellWidth, line);
+                if (grid.DateAt(2 + i / 7, i % 7) is not { } shown)
+                    continue;
+                var cell = grid.Cell(2 + i / 7, i % 7).Translate(new Vector(x, y));
                 var selected = shown >= start && shown <= end;
                 if (selected) context.FillRectangle(selection, cell);
                 Text(shown.Day.ToString(CultureInfo.CurrentCulture), cell, selected

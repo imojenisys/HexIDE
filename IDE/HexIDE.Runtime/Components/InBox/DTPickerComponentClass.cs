@@ -8,7 +8,9 @@ namespace HexIDE.Runtime.Components.InBox;
 public sealed class DTPickerComponentClass : InBoxComponentClass
 {
     private DTPickerComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
-        [ChangeEvent, DropDownEvent, CloseUpEvent]) { }
+        [ChangeEvent, DropDownEvent, CloseUpEvent, ClickEvent, DblClickEvent,
+            KeyDownEvent, KeyPressEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+            GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass ChangeEvent = new("Change");
     public static readonly EventClass DropDownEvent = new("DropDown");
@@ -46,8 +48,8 @@ public sealed class DTPickerComponentClass : InBoxComponentClass
         new("MousePointer", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("Change", MemberKind.Event, MemberOrigin.Version6, false, true),
-        new("DropDown", MemberKind.Event, MemberOrigin.Version6, false, false),
-        new("CloseUp", MemberKind.Event, MemberOrigin.Version6, false, false),
+        new("DropDown", MemberKind.Event, MemberOrigin.Version6, false, true),
+        new("CloseUp", MemberKind.Event, MemberOrigin.Version6, false, true),
         new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, false, false),
         new("AboutBox", MemberKind.Method, MemberOrigin.Version6, false, false),
     ];

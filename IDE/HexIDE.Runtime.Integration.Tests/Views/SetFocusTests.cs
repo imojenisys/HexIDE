@@ -382,7 +382,7 @@ public class SetFocusTests
     }
 
     // A library's control has it as a TextBox does, or has no TabStop at all (measured on seventeen: the-members-every-control-has.md, #9011).
-    // A DTPicker can't have the focus yet (#1094), and an ImageCombo's form doesn't open (#1092).
+    // An ImageCombo's form doesn't open (#1092).
     [AvaloniaTheory]
     [InlineData("MSComctlLib.ListView", true)]
     [InlineData("MSComctlLib.TreeView", true)]
@@ -392,6 +392,7 @@ public class SetFocusTests
     [InlineData("RichTextLib.RichTextBox", true)]
     [InlineData("TabDlg.SSTab", true)]
     [InlineData("MSComCtl2.MonthView", true)]
+    [InlineData("MSComCtl2.DTPicker", true)]
     [InlineData("MSComCtl2.UpDown", true)]
     [InlineData("MSComCtl2.Animation", true)]
     [InlineData("MSMask.MaskEdBox", true)]

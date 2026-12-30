@@ -102,6 +102,7 @@ public class FocusOfLibraryControlsTests
     [InlineData("MSFlexGridLib.MSFlexGrid")]
     [InlineData("RichTextLib.RichTextBox")]
     [InlineData("MSComctlLib.TreeView")]
+    [InlineData("MSComCtl2.DTPicker")]
     public void The_Tab_key_comes_in_and_goes_out(string type)
     {
         using var run = Start(type, "X1", "", TextEvents);
