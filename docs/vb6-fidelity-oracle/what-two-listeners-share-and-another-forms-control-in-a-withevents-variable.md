@@ -68,3 +68,36 @@ The form has handlers of its own, and a class with `Private WithEvents` variable
 | two more moves of the mouse, 60 ms apart | each comes to all three, inside the busy handler's `DoEvents`. Then the rest of the first move, with the place it had |
 
 So a tick, a click or a move is one event for all its handlers: a later one runs whole, or not at all.
+
+### The form unloaded meanwhile, menus, a UserControl, an ImageCombo, more keys, and a modal form (2026-12-30, #8338)
+
+A form K1 with its own handlers; two instances of a class, **A set first, then B**, each with `WithEvents` variables for K1's controls; and a form K2 whose variable for the same button was set last. K3 is a third form. Real keys and clicks, 73 rows, native and p-code alike.
+
+**1. `Unload` in one of the button's `Click` handlers.** Every listener still hears that `Click`: the form, K2, B, A, whichever of the four unloads K1, by a real click and by `Value = True`. The same with `Unload` and `Load` after each other. The form loaded again and shown, all four hear the next click: the variables hold on.
+
+**2. Menus.** A class's `As Menu` variable hears `Click`, in the order form, B, A.
+
+| | |
+|---|---|
+| Alt+F, Escape | `mnuFile_Click` |
+| Alt+F, O | `mnuFile_Click`, then `mnuOpen_Click` |
+| **Ctrl+O, the item's shortcut** | **`mnuFile_Click` too,** then `mnuOpen_Click` |
+| `PopupMenu mnuFile`, Escape | `mnuFile_Click` |
+| Alt+F, X, one of the three unloads the form | the others still hear it |
+
+**3. A project's UserControl that raises an event of its own: the form, then A, then B.** So the listeners come **in the order they were set**, the other way round than for a control's event. K2 set last comes last. With B set anew and then A it's B, A, and the button's click in that same program goes A, B. An argument `n As Long` that each raises by 1: 1, 2, 3, and 4 is back in the control. **A class has no `GotFocus` or `LostFocus` of it:** a `Sub u_GotFocus` compiles and is never called. The form's `x_GotFocus` is.
+
+**4. An ImageCombo** in a class raises `Change` for `Text =`, `Set SelectedItem =` and a typed letter, `Click` for Down, and `Dropdown` for F4.
+
+**5. Keys on an MSFlexGrid, a Slider, a TreeView, a MonthView and an ImageCombo:** as on a TextBox. The next listener gets `KeyCode`, `Shift` and `KeyAscii` as the one before left them, in `KeyDown`, `KeyPress` and `KeyUp`. With 0 left by the form the others are still called, with 0.
+
+**6. `K2.Show vbModal` in the button's `Click`.** K2's owner is **the form whose control raised the event, K1,** whoever shows it, the form or either class. That's the rule of `several-forms-load-show-hide-modal-and-when-the-run-ends.md` for a form's own code.
+
+| | Owner | In front afterwards |
+|---|---|---|
+| A real click on K1's button | K1 | K1. The button hears `GotFocus` again |
+| **`K1.Command1.Value = True` with K3 in front** | **K1** | **K3** |
+| `K2.Show vbModal, K3` | K3 | the form that was in front before, K1 |
+| Shown by a module outside any event, K3 in front | K3 | K3 |
+
+K1 and K3 are both disabled as long as K2 is open. The next listener is called only when K2 has closed.
