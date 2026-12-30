@@ -13,6 +13,8 @@ namespace HexIDE.Runtime.BuiltinControls;
 
 public sealed partial class VBListView
 {
+    // Keep the scrollbars as siblings of a permanent host when the editor opens and closes.
+    private readonly Decorator labelHost = new();
     private TextBox? labelEditor;
     private ListViewItem? editingItem;
     private string originalLabel = "";
@@ -90,7 +92,7 @@ public sealed partial class VBListView
                 DispatchMouse(() => FinishLabelEdit(e.Key == Key.Enter));
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Child = labelEditor;
+        labelHost.Child = labelEditor;
         InvalidateMeasure();
         labelEditor.Focus();
         labelEditor.SelectAll();
@@ -121,7 +123,7 @@ public sealed partial class VBListView
             ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
         // The list has the focus before its box goes, so that it neither loses nor gets it (measured, #8035).
         Focus();
-        Child = null;
+        labelHost.Child = null;
         labelEditor = null;
         editingItem = null;
         InvalidateVisual();
@@ -142,14 +144,14 @@ public sealed partial class VBListView
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        labelEditor?.Measure(Size.Infinity);
+        labelHost.Measure(Size.Infinity);
         return default;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         var viewport = GetViewport(finalSize);
-        ArrangeVerticalBar(viewport);
+        ArrangeScrollBars(viewport);
         var editorVisible = true;
         if (editingItem is { } item)
         {
@@ -165,12 +167,11 @@ public sealed partial class VBListView
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
             var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
-            editor.Clip = Number("View") == 3
-                ? new Avalonia.Media.RectangleGeometry(editorVisible
-                    ? bounds.Intersect(viewport.Rows).Translate(new Vector(-position.X, -position.Y))
-                    : default)
-                : null;
-            editor.Arrange(bounds);
+            labelHost.Arrange(bounds);
+            var arranged = editor.Bounds.Translate(new Vector(labelHost.Bounds.X, labelHost.Bounds.Y));
+            editor.Clip = new Avalonia.Media.RectangleGeometry(editorVisible
+                ? arranged.Intersect(viewport.Rows).Translate(new Vector(-arranged.X, -arranged.Y))
+                : default);
         }
         return finalSize;
     }

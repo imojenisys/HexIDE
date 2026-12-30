@@ -10,6 +10,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.Runtime.BuiltinControls;
@@ -134,7 +135,7 @@ public class ListViewDrawingTests
         {
             window.Show();
             await list.CallAsync("StartLabelEdit", []);
-            var editor = (TextBox)list.Child!;
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             editor.FontFamily.Should().Be(font!.Value.ToFontFamily());
             editor.FontSize.Should().Be(19);
             editor.FontWeight.Should().Be(FontWeight.Bold);
@@ -170,7 +171,7 @@ public class ListViewDrawingTests
         {
             window.Show();
             await list.CallAsync("StartLabelEdit", []);
-            var editor = (TextBox)list.Child!;
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             string Frame()
             {
                 var context = System.Threading.ExecutionContext.Capture();
@@ -202,8 +203,9 @@ public class ListViewDrawingTests
             window.MouseUp(point, Avalonia.Input.MouseButton.Left);
             list.SelectedItem.Should().BeSameAs(second);
             await list.CallAsync("StartLabelEdit", []);
-            ((TextBox)list.Child!).FontSize.Should().Be(24);
-            ((TextBox)list.Child!).FontWeight.Should().Be(FontWeight.Bold);
+            var reopened = list.GetVisualDescendants().OfType<TextBox>().Single();
+            reopened.FontSize.Should().Be(24);
+            reopened.FontWeight.Should().Be(FontWeight.Bold);
         }
         finally { window.Close(); }
     }
@@ -225,7 +227,7 @@ public class ListViewDrawingTests
         {
             window.Show();
             await list.CallAsync("StartLabelEdit", []);
-            var editor = (TextBox)list.Child!;
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             editor.FontFamily.Should().Be(new FontFamily("Arial"));
             editor.FontSize.Should().Be(11);
             editor.FontWeight.Should().Be(FontWeight.Normal);

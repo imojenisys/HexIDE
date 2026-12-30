@@ -28,6 +28,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     public VBListView()
     {
+        Child = labelHost;
         Items = new ListViewItems(this);
         Columns = new ListViewColumns(UpdateScrollExtent, value => ValidateImage("ColumnHeaderIcons", value)) { Control = this };
         InitializeScrollBar();
@@ -74,23 +75,30 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     private async ValueTask MoveFromKey(Key key, KeyModifiers modifiers)
     {
+        var sideways = Number("View") == 3 && modifiers == KeyModifiers.None && key is Key.Left or Key.Right
+            && SelectedItem is { } selected && Items.Entries.Contains(selected);
         var scrollTo = Navigate(key, modifiers);
         await WaitForMouseEvents();
         if (scrollTo is not null)
             EnsureItemVisible(scrollTo);
+        else if (sideways && Number("View") == 3)
+        {
+            var viewport = GetViewport(ScrollSize);
+            ScrollTo(viewport.Position + new Vector(key == Key.Left ? -6 : 6, 0), viewport);
+        }
     }
 
     private ListViewItem? Navigate(Key key, KeyModifiers modifiers)
     {
         if (SelectedItem is not { } item || !Items.Entries.Contains(item))
             return null;
+        var report = Number("View") == 3;
         if (key == Key.Space && modifiers == KeyModifiers.None && Checkboxes)
         {
             item.Checked = !item.Checked;
             RaiseItemEvent("ItemCheck", item);
             return null;
         }
-        var report = Number("View") == 3;
         if (report && modifiers == KeyModifiers.None && key is Key.Left or Key.Right)
         {
             RaiseItemEvent("ItemClick", item);
@@ -99,31 +107,15 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         var focusOnly = MultiSelect && key is Key.Up or Key.Down && modifiers is KeyModifiers.Control or KeyModifiers.Meta;
         var select = modifiers == KeyModifiers.None || !MultiSelect && key == Key.Down
             && modifiers is KeyModifiers.Control or KeyModifiers.Shift;
-        if ((!select && !focusOnly) || (key is not (Key.Up or Key.Down or Key.Home)
-            && !(report && modifiers == KeyModifiers.None && key is Key.End or Key.PageUp or Key.PageDown)))
+        if ((!select && !focusOnly) || !(key is Key.Up or Key.Down or Key.Home || IsScrollKey(key, modifiers)))
             return null;
 
         var current = Items.Entries.IndexOf(item);
-        if (Number("View") == 0 && key == Key.Up && modifiers == KeyModifiers.None)
-        {
-            // An icon with nothing above it stays selected (#9298).
-            var cells = ItemCells().ToArray();
-            var cell = Array.Find(cells, entry => ReferenceEquals(entry.Item, item)).Cell;
-            if (cell.Width > 0 && !cells.Any(entry => entry.Cell.X == cell.X && entry.Cell.Y < cell.Y))
-                return null;
-        }
-        var index = key switch
-        {
-            Key.Home => 0,
-            Key.End => Items.Entries.Count - 1,
-            Key.PageUp or Key.PageDown => ReportPageTarget(current, key == Key.PageDown),
-            Key.Up => current - 1,
-            _ => current + 1,
-        };
+        var index = focusOnly ? current + (key == Key.Up ? -1 : 1) : NavigationTarget(key, current);
         if (index < 0 || index >= Items.Entries.Count)
             return null;
         if (index == current && key is not (Key.PageUp or Key.PageDown))
-            return key is Key.Home or Key.End ? item : null;
+            return report && key is Key.Home or Key.End ? item : null;
         var next = Items.Entries[index];
         if (focusOnly)
         {
@@ -131,7 +123,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             return null;
         }
         SelectFromKey(next);
-        return next;
+        return key == Key.Home && !report ? null : next;
     }
 
     private void SelectFromKey(ListViewItem item)
@@ -151,6 +143,34 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             SelectFromKey(match);
             EnsureItemVisible(match);
         }
+    }
+
+    private bool IsScrollKey(Key key, KeyModifiers modifiers) => modifiers == KeyModifiers.None
+        && (key is Key.Left or Key.Right or Key.PageUp or Key.PageDown || key == Key.End && Number("View") == 3);
+
+    private int NavigationTarget(Key key, int current)
+    {
+        if (key == Key.Home)
+            return 0;
+        if (key == Key.End)
+            return Items.Entries.Count - 1;
+        var view = Number("View");
+        if (view == 3)
+            return key is Key.PageUp or Key.PageDown ? ReportPageTarget(current, key == Key.PageDown)
+                : current + (key == Key.Up ? -1 : 1);
+        var viewport = GetViewport(ScrollSize);
+        var grid = viewport.Grid;
+        // An icon with nothing above it stays selected (#9298).
+        if (view != 2)
+            return IconKeyTarget(current, key, grid, viewport.Rows.Height);
+        return key switch
+        {
+            Key.Up => current - 1,
+            Key.Down => current + 1,
+            Key.Left => current - grid.Down,
+            Key.Right => current + grid.Down,
+            _ => ListPageTarget(current, key == Key.PageDown, grid),
+        };
     }
 
     private void RaiseItemEvent(string name, ICSharpProxy item)
@@ -471,10 +491,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 {
                     if (property == "view")
                     {
-                        firstReportRow = 0;
-                        UpdateScrollExtent();
+                        ResetScrollPosition();
                         SettlePaint();
                     }
+                    else if (property == "arrange")
+                        UpdateScrollExtent();
                     else if (Sorted && property is "sortkey" or "sortorder")
                     {
                         if (addedSincePaint)
@@ -503,7 +524,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                         SettlePaint();
                 }
                 return true;
-            case "checkboxes": Checkboxes = InBoxValues.Boolean(value); return true;
+            case "checkboxes":
+                Checkboxes = InBoxValues.Boolean(value);
+                if (Number("View") is 1 or 2)
+                    UpdateScrollExtent();
+                return true;
             case "multiselect": MultiSelect = InBoxValues.Boolean(value); return true;
             case "selecteditem":
                 if (value.Value is null)

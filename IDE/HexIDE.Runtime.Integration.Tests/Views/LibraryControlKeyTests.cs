@@ -60,8 +60,7 @@ public class LibraryControlKeyTests
             if (preview) expected.Add($"fP{ascii}");
             expected.Add($"P{ascii}");
         }
-        // The older TreeView label-editing oracle (#2360) reports only KeyDown for F2.
-        if (key != Key.Tab && !(control == "TreeView" && key == Key.F2))
+        if (key != Key.Tab)
         {
             // SSTab gives Up/Down's release to the newly focused control (section 2).
             var receiver = sstab && modifiers == 0 ? key switch { Key.Up => "previous", Key.Down => "next", _ => "" } : "";
@@ -205,11 +204,12 @@ public class LibraryControlKeyTests
     [InlineData(Key.Right, 39)]
     public void Icon_view_keeps_the_item_when_an_arrow_has_no_target(Key key, int code)
     {
+        // VB6's own list was about 100 pixels wide, its form having no _ExtentX: two icons in a line.
         var log = Run("ListView", false, (window, box) =>
         {
             Send(window, key);
             box.IsFocused.Should().BeTrue();
-        }, actions: true, configure: source => source.Replace("Box1.View = 3", "Box1.View = 0"));
+        }, actions: true, configure: source => source.Replace("Box1.View = 3", "Box1.View = 0: Box1.Width = 1500"));
         log.Should().Equal($"D{code}:0", $"U{code}:0");
     }
 

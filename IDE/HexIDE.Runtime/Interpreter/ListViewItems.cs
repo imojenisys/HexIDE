@@ -91,7 +91,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 changes++;
                 if (first)
                     owner.Select(item);
-                owner.UpdateScrollExtent();
+                owner.UpdateScrollAfterInsertion(at);
                 result = new Vb6Value(item);
                 break;
             }
@@ -112,7 +112,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                     entry.LeaveWithTags();
                 Entries.Clear();
                 owner.SelectedItem = null;
-                owner.UpdateScrollExtent();
+                owner.ResetScrollPosition();
                 break;
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
         }
@@ -290,7 +290,11 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         Alive(kept: member is "bold" or "forecolor" or "tooltiptext");
         switch (member)
         {
-            case "text": caption = InBoxValues.Shown(InBoxValues.Text(value)); break;
+            case "text":
+                caption = InBoxValues.Shown(InBoxValues.Text(value));
+                if (!Removed)
+                    owner.ItemLabelChanged();
+                break;
             case "key":
                 var next = InBoxValues.Text(value);
                 items.CheckKey(next, this);

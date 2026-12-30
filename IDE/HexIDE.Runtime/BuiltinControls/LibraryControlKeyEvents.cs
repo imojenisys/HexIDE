@@ -189,8 +189,7 @@ internal sealed class LibraryControlKeyEvents
             return;
         }
         var code = KeyCode(e);
-        // The label-editing probe logged only KeyDown for TreeView F2 (#2360).
-        if (code == 0 || key == Key.Tab || control is VBTreeView && key == Key.F2)
+        if (code == 0 || key == Key.Tab)
             return;
         var mask = Shift(CodeModifiers(e.KeyModifiers));
         Dispatch(async pump =>

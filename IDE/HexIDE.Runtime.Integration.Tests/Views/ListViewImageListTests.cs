@@ -169,8 +169,11 @@ public class ListViewImageListTests
         }
         else if (view == 1)
         {
-            list.GetItemIconBounds(4).Y.Should().Be(iconBounds.Y);
-            (list.GetItemIconBounds(5).Y - iconBounds.Y).Should().Be(17);
+            // The Small icon row in a-listviews-rows-and-places-with-pictures-of-any-size.md gives
+            // 112-pixel cells. Two fit in the 327-pixel client.
+            (list.GetItemIconBounds(1).X - iconBounds.X).Should().Be(112);
+            (list.GetItemIconBounds(4).Y - iconBounds.Y).Should().Be(34);
+            (list.GetItemIconBounds(5).Y - iconBounds.Y).Should().Be(34);
         }
         else
             (list.GetItemIconBounds(1).Y - iconBounds.Y).Should().Be(17);
@@ -662,7 +665,8 @@ public class ListViewImageListTests
         await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Name"), new(1800),
             Vb6Value.Missing, new(1)]);
         var rowHeight = Math.Max(14, height + 1);
-        var window = new Window { Content = list, Width = view switch { 1 => 62, 2 => 320, _ => 160 }, Height = 155 };
+        // Two 75-pixel icon lines need 150 pixels inside the border to exercise the unscrolled layout.
+        var window = new Window { Content = list, Width = view switch { 1 => 62, 2 => 320, _ => 160 }, Height = view == 0 ? 160 : 155 };
         window.SetRenderScaling(scale);
         try
         {
