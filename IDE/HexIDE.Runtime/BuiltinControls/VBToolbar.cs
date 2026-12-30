@@ -177,6 +177,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     {
         UpdateButtonSize();
         WrapsButtons = Buttons.Items.Count != 0 && lastHeight > ButtonHeight + HeightPadding;
+        if (WrapsButtons)
+            loadedUnalignedHeight = null;
         strip.Children.Clear();
         targets.Clear();
         foreach (var item in Buttons.Items)
@@ -279,7 +281,12 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 strip.Children.Add(disabledImage);
             }
         }
-        if (HasHadButtons || emptyHeight.HasValue)
+        SizeStrip();
+    }
+
+    private void SizeStrip()
+    {
+        if (HasHadButtons || emptyHeight.HasValue || loadedUnalignedHeight.HasValue)
         {
             strip.Height = LayoutHeight / 15;
             if (!KeepsLoadedGeometry)
@@ -294,7 +301,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             RefreshButtons();
     }
 
-    private long appearance = 1, borderStyle, style, textAlignment, mousePointer, oleDropMode;
+    private long appearance, borderStyle, style, textAlignment, mousePointer, oleDropMode;
     private bool allowCustomize = true, showTips = true, wrappable = true;
     private bool resizedAfterShow;
     private string helpFile = "";
@@ -407,7 +414,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         if (value.Value is null && value.Type != Vb6Value.ValueType.Object) throw UnmeasuredListBinding();
         var images = value.Value as VBImageList;
         if (images is not null && images.Images.Count == 0) throw ToolbarItems.Error(35613);
-        ValidateImageGeometry(images, TextBelow);
         var resetImages = ImageList is not null && !ReferenceEquals(ImageList, images) || images is null;
         ImageList = images;
         (UnresolvedSavedImageList, emptySavedImageList) = (false, null);
@@ -417,7 +423,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     }
     public ToolbarItems Buttons => buttons ??= new(this);
     internal bool HasHadButtons;
-    internal int LoadedAlign = 1;
+    internal int LoadedAlign;
     internal bool KeepsLoadedGeometry;
     internal bool KeepsLoadedSideGeometry => KeepsLoadedGeometry && LoadedAlign is 3 or 4;
     private bool directlyOnOrdinaryForm;
@@ -436,15 +442,19 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal bool WrapsButtons { get; private set; }
     internal float DropdownWidth => 225;
     internal float ButtonTop => style == 1 ? 0 : 30;
-    internal bool ReadsSpecialGeometry => !Flat && TextBelow && (KeepsLoadedGeometry ||
+    internal bool ReadsSpecialGeometry => !Flat && TextBelow && (LoadedAlign == 0 || KeepsLoadedGeometry ||
         LoadedAlign == 1 && ChildHost is null && RuntimePaint.Form(this) is VBFormRuntime { Context.IsMdiForm: false });
     internal bool ReadsWrappedRows => resizedAfterShow && Wrappable && ButtonHeight == 570 &&
         double.IsFinite(Width) && ReadsSpecialGeometry;
-    internal float LayoutHeight => Buttons.Items.Count == 0 ? emptyHeight ?? lastHeight
-        : Buttons.DrawingRowHeight + HeightPadding;
-    private float HeightPadding => (style == 1 ? 0 : 60) + (LoadedAlign is 1 or 2 ? 30 : 0);
+    internal float LayoutHeight => loadedUnalignedHeight ?? (Buttons.Items.Count == 0 ? emptyHeight ?? lastHeight
+        : Buttons.DrawingRowHeight + HeightPadding);
+    private float HeightPadding => (style == 1 ? 0 : 60) +
+        (borderStyle == 1 || appearance == 1 && LoadedAlign is 1 or 2 ? 30 : 0);
     private float lastHeight = 660;
     private float? emptyHeight;
+    private float? loadedUnalignedHeight;
+    private bool placedUnaligned;
+    private bool sizedUnaligned;
     private float? loadedFlatEmptyButtonHeight;
     private bool unmeasuredEmptyHeight;
 
@@ -454,8 +464,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         var hasCaptions = Buttons.Items.Any(item => item.Caption.Length != 0);
         var fitsPreviousLayout = Buttons.Items.Count > 0
             && !(KeepsLoadedSideGeometry && (Flat || !Wrappable || hasCaptions))
-            && Buttons.FitsOneRow()
-            && !(LoadedAlign == 0 && Math.Round(Height * 15, 6) < LayoutHeight);
+            && Buttons.FitsOneRow();
         if (!fitsPreviousLayout && (!IsVisible || !MatchesMeasuredSideLayout()))
             throw ToolbarItems.Unmeasured(7432);
         realignOnResize = !fitsPreviousLayout;
@@ -526,8 +535,24 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     // A bar that has had buttons keeps their height when they're cleared (Clear retains the last dimensions, below).
     internal void SetLoadedEmptyHeight(bool aloneOnItsEdge)
     {
-        if (HasHadButtons || Buttons.Items.Count > 0)
+        if (LoadedAlign == 0)
+        {
+            placedUnaligned = true;
+            // #7432: the saved 22 px ButtonHeight can keep the saved bar height even with bare buttons.
+            // In #9300, an untouched empty bar without ButtonHeight also keeps its saved height.
+            if (!HasHadButtons && SavedButtonHeight is null ||
+                !Flat && SavedButtonHeight is 400 or 582 && (!HasHadButtons || ButtonHeight == 330 && !WrapsButtons))
+                loadedUnalignedHeight = (float)(Height * 15);
+            else if (!HasHadButtons)
+                emptyHeight = (float)(Math.Max(0, SavedButtonPixels) * 15) + HeightPadding;
+            SizeStrip();
             return;
+        }
+        if (HasHadButtons || Buttons.Items.Count > 0)
+        {
+            SizeStrip();
+            return;
+        }
         if (Flat)
         {
             // #7268, oracle PR #7682 (sa4 to sa6): one bar on the ordinary form's top edge, holding nothing.
@@ -555,10 +580,10 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal static string DisplayCaption(string caption) => caption.Replace("\t", "").Replace("\r", "").Replace("\n", "");
 
     // #2373, issuecomment-6445245253: one-line system-font extent, counting '&'.
-    internal static double CaptionWidth(string caption, (double Text, double Tab) extent, bool textBelow) =>
-        Math.Max(textBelow ? 23 : 43, Math.Ceiling(extent.Text) +
+    internal static double CaptionWidth(string caption, (double Text, double Tab) extent, bool textBelow, int imageWidth = 16) =>
+        Math.Max(textBelow ? imageWidth + 7 : 2 * imageWidth + 11, Math.Ceiling(extent.Text) +
             caption.Count(c => c == '\t') * extent.Tab + caption.Count(c => c == '\n') * 8 +
-            caption.Count(c => c == '\r') + (textBelow ? 7 : 27));
+            caption.Count(c => c == '\r') + (textBelow ? 7 : imageWidth + 11));
 
     private (double Text, double Tab) CaptionExtent(string caption)
     {
@@ -596,30 +621,58 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         return extent;
     }
 
-    // #2334 measured square 16/32 px images below, and 16 px images to the right.
-    private void ValidateImageGeometry(VBImageList? images, bool below)
+    internal void RefreshButtonLayout()
     {
-        if (images is null || Buttons.Items.Count == 0) return;
-        var captioned = Buttons.Items.Any(i => i.IsVisible && i.HasCaptionSpace && i.Caption.Length != 0);
-        if (images.ImageWidth != images.ImageHeight || images.ImageWidth is not (16 or 32) ||
-            images.ImageWidth == 32 && (!below || !captioned))
-            throw ToolbarItems.Unmeasured();
+        ChangeUnalignedLayout();
+        RefreshButtons();
     }
 
+    internal void SetUnalignedWidth(double pixels, bool fromMove)
+    {
+        // #9300: Move uses whole pixels for the width, while a Width assignment exposes the assigned twips.
+        if (fromMove)
+            pixels = Math.Round(pixels);
+        ChangeUnalignedLayout();
+        if (Width == pixels)
+            RefreshButtons();
+        else
+            Width = pixels;
+    }
+
+    private void ChangeUnalignedLayout()
+    {
+        if (!placedUnaligned)
+            return;
+        sizedUnaligned = true;
+        loadedUnalignedHeight = null;
+        if (Buttons.Items.Count != 0)
+            return;
+        if (!HasHadButtons)
+        {
+            // #9300: the initially empty default bar settles at 24 by 22 px before its first Add.
+            var width = ImageList?.ImageWidth ?? 16;
+            buttonWidth = (TextBelow ? (ImageList is null ? 24 : width + 7) : 2 * width + 11) * 15;
+            buttonHeight = ((ImageList?.ImageHeight ?? 16) + 6) * 15;
+        }
+        emptyHeight = ButtonHeight + HeightPadding;
+    }
+
+    // #2334 measured square 16/32 px images below, and 16 px images to the right.
+    // #9300 measures the shared size rule for both alignments, including rectangular images.
     private void UpdateButtonSize()
     {
-        var items = Buttons.Items.Where(i => i.IsVisible && i.HasCaptionSpace).ToArray();
         if (Buttons.Items.Count == 0) return; // Clear retains the last dimensions.
+        var imageWidth = ImageList?.ImageWidth ?? 16;
+        var imageHeight = ImageList?.ImageHeight ?? 16;
+        var items = Buttons.Items.Where(i => i.IsVisible && i.HasCaptionSpace && i.Caption.Length != 0).ToArray();
         double widest = 0;
         foreach (var item in items)
         {
-            widest = Math.Max(widest, CaptionWidth(item.Caption, CaptionExtent(item.Caption), TextBelow));
+            widest = Math.Max(widest, CaptionWidth(item.Caption, CaptionExtent(item.Caption), TextBelow, imageWidth));
         }
-        var imageWidth = ImageList?.ImageWidth ?? 16;
-        var imageHeight = ImageList?.ImageHeight ?? 16;
-        ValidateImageGeometry(ImageList, TextBelow);
-        buttonWidth = (float)(Math.Max(widest == 0 ? (TextBelow ? 23 : 43) : widest, imageWidth + 7) * 15);
-        buttonHeight = (imageHeight + (TextBelow && items.Any(i => i.Caption.Length != 0) ? 22 : 6)) * 15;
+        buttonWidth = (float)(Math.Max(widest, TextBelow ? imageWidth + 7 : 2 * imageWidth + 11) * 15);
+        var bareHeight = imageHeight + 6;
+        buttonHeight = (items.Length == 0 ? bareHeight : TextBelow ? imageHeight + 22 : Math.Max(bareHeight, 21)) * 15;
         lastHeight = Buttons.DrawingRowHeight + HeightPadding;
         emptyHeight = null;
     }
@@ -645,6 +698,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             "buttonwidth" => new(HasHadButtons ? ToolbarItems.ReadHimetricTwips(ButtonWidth) : ButtonWidth),
             "buttonheight" => new(ReadButtonHeight()),
             "height" when KeepsLoadedGeometry => ControlPositions.Read(this, VBProperties.HeightProperty, Height),
+            "height" when placedUnaligned => ControlPositions.ReadTwips(this, VBProperties.HeightProperty, ReadHeight()),
             "height" => new(ReadHeight()),
             "align" => new(LoadedAlign),
             "helpcontextid" => new((long)AttachedProperties.GetHelpContextID(this)),
@@ -676,7 +730,11 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             // VB6 takes these three and changes nothing (measured), so the bar is still as its .frm saved it (#7400).
             if (name.ToLowerInvariant() is not ("buttonwidth" or "buttonheight" or "height"))
                 changedByProgram = true;
-            RefreshButtons();
+            if (name.ToLowerInvariant() is "imagelist" or "style" or "textalignment" or "appearance" or "borderstyle" or "wrappable"
+                || name.Equals("Height", StringComparison.OrdinalIgnoreCase) && !HasHadButtons)
+                RefreshButtonLayout();
+            else
+                RefreshButtons();
             // #7233: the MDI workspace follows the new bar height without a Resize event.
             if (emptyHeight.HasValue && name.Equals("Style", StringComparison.OrdinalIgnoreCase))
                 MdiFormLayout.OfBar(this)?.ResizeClient();
@@ -718,7 +776,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 alternate?.BoundToolbars.Add(new WeakReference<VBToolbar>(this));
                 return true;
             case "style":
-                // Style moves the buttons and their row height; a loaded bar at 0, 3 or 4 holds its height (#7432).
+                // Style moves the buttons and their row height; a loaded side bar holds its height (#7432).
                 if (KeepsLoadedGeometry || isPairedTopBar) throw ToolbarItems.Unmeasured(7432);
                 style = Choice(value, 1);
                 // #7233: applying the measured resize when the assignment repeats the current Style is inferred.
@@ -734,7 +792,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             case "textalignment":
                 var alignment = Choice(value, 1);
                 if (usesMeasuredSideLayout && alignment != textAlignment) RefuseUnmeasuredLayoutChange();
-                ValidateImageGeometry(ImageList, alignment == 0);
                 textAlignment = alignment;
                 return true;
             case "appearance": appearance = Choice(value, 1); return true;
@@ -779,12 +836,14 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     {
         if (HasUnmeasuredEmptyHeight)
             throw UnmeasuredEmptySize("Height");
-        return Buttons.Items.Count != 0 && ReadsWrappedRows ? Buttons.RowHeight + HeightPadding : LayoutHeight;
+        return loadedUnalignedHeight is null && Buttons.Items.Count != 0 && (ReadsWrappedRows || placedUnaligned)
+            ? Buttons.RowHeight + HeightPadding : LayoutHeight;
     }
 
     // #7233, oracle PR #7267: the two measured empty-bar Singles are distinct from the HIMETRIC conversion.
     private float ReadButtonHeight() => HasHadButtons ? ToolbarItems.ReadHimetricTwips(ButtonHeight)
-        : emptyHeight is null ? ButtonHeight : SavedButtonHeight switch
+        : sizedUnaligned || emptyHeight is null && !(placedUnaligned && SavedButtonHeight.HasValue)
+            ? ButtonHeight : SavedButtonHeight switch
     {
         null => ButtonHeight,
         582 => 329.9533f,

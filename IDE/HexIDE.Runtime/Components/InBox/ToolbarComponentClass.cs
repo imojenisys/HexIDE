@@ -98,9 +98,13 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
         ApplyInstanceProperties(instance, ReadToolbar(instance,
             form.RootVBTypeName == "VB.Form" && !AvaloniaInterop.MenuMembers.IsMdiChild(form)), forRun: true);
 
+    // #9300: an omitted Align means None on an ordinary form. Keep the legacy default outside this layout.
+    internal static int DefaultLoadedAlign(ComponentInstance instance, bool ordinaryForm) =>
+        ordinaryForm && !instance.IsControlArrayElement ? 0 : 1;
+
     private static VBToolbar ReadToolbar(ComponentInstance instance, bool ordinaryForm)
     {
-        var toolbar = new VBToolbar { Focusable = false };
+        var toolbar = new VBToolbar { Focusable = false, LoadedAlign = DefaultLoadedAlign(instance, ordinaryForm) };
         if (instance.ContainedControls.Count > 0 || instance.PreservedChildSubtrees.Count > 0)
             toolbar.HostControls(CreateChildHost());
         var lines = instance.UnknownRawProperties.SelectMany(p => p.Lines);
@@ -142,7 +146,7 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
             }
         }
         // #7378, SP6 n0/n3/n4 and h0/h3/h4. Enable the runtime restrictions after applying the saved properties.
-        toolbar.KeepsLoadedGeometry = toolbar.LoadedAlign is 0 or 3 or 4;
+        toolbar.KeepsLoadedGeometry = toolbar.LoadedAlign is 3 or 4;
         toolbar.RefreshButtons();
         return toolbar;
     }

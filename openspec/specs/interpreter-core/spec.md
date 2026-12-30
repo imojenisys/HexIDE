@@ -7761,6 +7761,39 @@ its top or bottom position from that client. The measurements come from [VB6 SP6
 - **AND** a bottom bar switched to `Align` 1 SHALL leave this layout if there is a top-aligned Toolbar or a Toolbar
   saved with buttons at any alignment
 
+### Requirement: An unaligned Toolbar on an ordinary form sizes to its own buttons
+
+The runtime SHALL read an omitted Align on a top-level, unindexed MSComctlLib Toolbar on an ordinary form as 0.
+The bar SHALL keep its saved Left, Top and Width through Show and a form resize, and take position and width
+assignments. Move SHALL use a whole-pixel width and leave height to the bar. These behaviours were measured in
+[#9300](https://github.com/hexide-io/HexIDE/issues/9300).
+
+#### Scenario: Size a populated bar
+
+- **WHEN** an unaligned bar is loaded or its buttons, width, style, text alignment, wrapping or bound ImageList change
+- **THEN** its height SHALL follow the visible buttons, with another row when the next button would exceed its width and Wrappable is True
+- **AND** standard Style SHALL add four pixels to the row height and flat Style SHALL add zero
+- **AND** BorderStyle 1 SHALL add two pixels in either Style. With BorderStyle 0, the two pixels apply only to top or bottom bars with Appearance 1
+- **AND** an omitted Appearance SHALL read 0
+- **AND** Height, ButtonWidth and ButtonHeight assignments SHALL leave the populated dimensions unchanged
+
+#### Scenario: Size an empty bar
+
+- **GIVEN** the saved unaligned bar has neither buttons nor a ButtonHeight line
+- **THEN** it SHALL keep its saved Height until a Clear, Width, Height, Move or Appearance assignment sizes a bare row
+- **AND** clearing a populated unaligned bar SHALL retain the height of one row at the last button height
+
+The measured captionless shapes with a saved 22-pixel ButtonHeight retain their saved Height at load
+as recorded in the [Toolbar oracle](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#side-bars-again-two-on-one-side-no-buttons-buttons-changed-at-run-time-and-align-0-2026-12-25-7432-make-native-and-p-code-sp6).
+
+#### Scenario: Size buttons when an ImageList is bound
+
+- **WHEN** a Toolbar binds an ImageList of width W and height H pixels
+- **THEN** buttons SHALL size immediately, including buttons without a selected image
+- **AND** with captions below, width SHALL be at least W + 7 pixels and large enough for the caption extent plus seven pixels; height SHALL be H + 6 pixels for bare buttons or H + 22 pixels with captions
+- **AND** with captions beside the image, width SHALL be at least 2W + 11 pixels and large enough for the caption extent plus W + 11 pixels; height SHALL be H + 6 pixels for bare buttons or at least 21 pixels with captions
+- **AND** unbinding SHALL restore the dimensions based on a 16 × 16 image
+
 ### Requirement: Saved aligned Toolbar arrays run on ordinary and MDI forms
 
 The runtime SHALL load saved MSComctlLib Toolbar array elements with no held controls and Align 1 or 2.

@@ -22,6 +22,7 @@ public class MDIAlignedBarsTests
         int top = 0, string extra = "") => $"""
            Begin MSComctlLib.Toolbar {name}
               Align = {align}
+              Appearance = 1
               Left = 0
               Top = {top}
               Width = 4560

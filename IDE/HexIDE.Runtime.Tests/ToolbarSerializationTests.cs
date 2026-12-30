@@ -69,10 +69,8 @@ public class ToolbarSerializationTests
 
     // #7467, saved properties that trigger the existing #7432 refusal before Form_Load.
     [Theory]
-    [InlineData(0, "Align = 0", "Align = 0\n      Visible = 0")]
     [InlineData(3, "Align = 3", "Align = 3\n      Visible = 0")]
     [InlineData(4, "Align = 4", "Align = 4\n      Visible = 0")]
-    [InlineData(0, "NumButtons = 2", "NumButtons = 0")]
     [InlineData(3, "NumButtons = 2", "NumButtons = 0")]
     [InlineData(4, "NumButtons = 2", "NumButtons = 0")]
     [InlineData(3, "BeginProperty Button2", "BeginProperty Button2\n            Caption = \"Alpha\"")]
@@ -87,9 +85,21 @@ public class ToolbarSerializationTests
         form.Components[0].GetPropertyOrDefault(FormDeserializer.CarriedRuntimeControlCountProperty).Should().Be(0);
     }
 
+    // #9300 sections 2 and 5: an unaligned bar can load empty or hidden and can hold controls.
+    [Theory]
+    [InlineData("Align = 0", "Align = 0\n      Visible = 0")]
+    [InlineData("NumButtons = 2", "NumButtons = 0")]
+    public void An_empty_or_hidden_unaligned_toolbar_with_held_controls_loads_without_a_warning(string before, string after)
+    {
+        var sink = new Sink();
+        var form = LoadHeldToolbar(HeldToolbar(0).Replace(before, after, StringComparison.Ordinal), sink);
+        sink.UnknownControls.Should().BeEmpty();
+        form.Components[0].GetPropertyOrDefault(FormDeserializer.CarriedRuntimeControlCountProperty).Should().Be(1);
+    }
+
     [Theory]
     [InlineData(3, "VB.PictureBox", "Align = 1", true, 0)]
-    [InlineData(4, "MSComctlLib.Toolbar", "", true, 1)]
+    [InlineData(4, "MSComctlLib.Toolbar", "", false, 2)] // #9300 section 1, omitted Align reads 0.
     [InlineData(4, "MSComctlLib.StatusBar", "", true, 0)]
     [InlineData(3, "MSComctlLib.Toolbar", "Align = 0", false, 2)]
     [InlineData(4, "VB.PictureBox", "Align = 0", false, 1)]
@@ -140,7 +150,6 @@ public class ToolbarSerializationTests
 
     // #7467 leaves the button-width and row-height checks to F5.
     [Theory]
-    [InlineData(0, "Height = 420", "Height = 375")]
     [InlineData(3, "Width = 4560", "Width = 1700")]
     public void A_held_toolbar_needing_a_layout_check_defers_the_refusal_to_f5(int align, string before, string after)
     {
@@ -254,7 +263,6 @@ public class ToolbarSerializationTests
     [InlineData("VB.Form", 1, "Unknown.Control")]
     [InlineData("VB.Form", 1, "MSComctlLib.Toolbar")]
     [InlineData("VB.Form", 2, "VB.ComboBox")]
-    [InlineData("VB.Form", 0, "VB.ComboBox")]
     [InlineData("VB.Form", 3, "VB.ComboBox")]
     [InlineData("VB.Form", 4, "VB.ComboBox")]
     [InlineData("VB.UserControl", 1, "VB.ComboBox")]
