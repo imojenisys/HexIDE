@@ -305,7 +305,7 @@ public class TreeViewLabelEditTests
         {
             tree.Focus();
             root.Calls.Clear();
-            var point = tree.TranslatePoint(new Avalonia.Point(42, 10), window)!.Value;
+            var point = tree.TranslatePoint(new Avalonia.Point(4, 10), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             await Task.Delay(TimeSpan.FromMilliseconds(1800), Xunit.TestContext.Current.CancellationToken);

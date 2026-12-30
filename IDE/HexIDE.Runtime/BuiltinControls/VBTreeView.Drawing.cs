@@ -14,19 +14,20 @@ internal sealed partial class VBTreeView
         base.Render(context);
         context.DrawRectangle(Brushes.White, null, new Rect(Bounds.Size));
         VBClientEdge.Draw(context, Bounds.Size, sunken, singleBorder);
-        using var clip = context.PushClip(new Rect(ClientEdge, ClientEdge,
-            ClientWidth, ClientHeight));
+        var viewport = new Rect(ClientEdge, ClientEdge, ClientWidth, ClientHeight);
+        using var clip = context.PushClip(viewport);
+        var offset = new Vector(ClientEdge - horizontal.Value, ClientEdge - vertical.Value * RowHeight);
         var row = 0;
         foreach (var root in Nodes.Roots) DrawNode(root, 0);
 
         void DrawNode(TreeNode node, int depth)
         {
-            const double height = RowHeight;
-            var step = indentation * 96 / 2540;
-            var x = ClientEdge + (depth + 1) * step - horizontal.Value;
-            var y = ClientEdge + (row++ - vertical.Value) * height;
+            var layout = LayoutRow(depth, row++);
+            var height = layout.Label.Height;
+            var x = layout.Start + offset.X;
+            var y = layout.Label.Y + offset.Y;
             var center = y + height / 2;
-            var branch = x - step / 2;
+            var branch = layout.Branch + offset.X;
             var pen = new Pen(Brushes.Gray, 1);
             if (depth > 0 || lineStyle == 1)
             {
@@ -45,7 +46,7 @@ internal sealed partial class VBTreeView
                         context.DrawLine(pen, new Point(branch, center - 2), new Point(branch, center + 2));
                 }
             }
-            if (Nodes.Checkboxes)
+            if (layout.Box.Width > 0)
             {
                 context.DrawRectangle(Brushes.White, pen, new Rect(x, center - 6, 12, 12));
                 if (node.Checked)
@@ -53,8 +54,9 @@ internal sealed partial class VBTreeView
                     context.DrawLine(new Pen(Brushes.Black, 2), new Point(x + 2, center), new Point(x + 5, center + 3));
                     context.DrawLine(new Pen(Brushes.Black, 2), new Point(x + 5, center + 3), new Point(x + 10, center - 3));
                 }
-                x += 16;
             }
+            DrawNodeImage(context, node, layout.Picture.Translate(offset), viewport);
+            x = layout.Label.X + offset.X;
             var focused = IsFocused && IsEnabled;
             var selected = node.Selected && (focused || !hideSelection);
             var text = new FormattedText(node.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,

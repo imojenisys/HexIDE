@@ -1,3 +1,4 @@
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Components.InBox;
@@ -97,18 +98,24 @@ internal sealed partial class TreeNodes(Action? sortPending = null) : IIndexedCo
         }
     }
 
-    public TreeNode Add(object? relative = null, int? relationship = null, string key = "", string text = "")
+    public TreeNode Add(object? relative = null, int? relationship = null, string key = "", string text = "") =>
+        Add(relative, relationship, key, text, Vb6Value.Missing, Vb6Value.Missing);
+
+    private TreeNode Add(object? relative, int? relationship, string key, string text, Vb6Value image, Vb6Value selectedImage)
     {
         var relation = relationship ?? 2;
         if (relation is < 0 or > 4) throw Error(380);
         var other = relative is null ? null : relative is TreeNode node ? RequireOwned(node) : Item(relative);
         ValidateKey(key, null);
+        image = image.IsMissing ? Vb6Value.Variant : ValidateImage(image);
+        selectedImage = selectedImage.IsMissing ? Vb6Value.Variant : ValidateImage(selectedImage);
         var parent = other is null ? null : relation == 4 ? other : other.ParentNode;
         var siblings = parent?.ChildNodes ?? Roots;
         var at = other is null || relation is 1 or 4 ? siblings.Count
             : relation == 0 ? 0
             : siblings.IndexOf(other) + (relation == 2 ? 1 : 0);
-        var added = new TreeNode(this, items.Count + 1, key, text) { ParentNode = parent };
+        var added = new TreeNode(this, items.Count + 1, key, text)
+            { ParentNode = parent, Image = image, SelectedImage = selectedImage };
         if (parent?.Sorted == true)
         {
             RequireMeasuredSortText(text);
@@ -237,6 +244,29 @@ internal sealed partial class TreeNodes(Action? sortPending = null) : IIndexedCo
         if (byKey.TryGetValue(key, out var node) && !ReferenceEquals(node, owner)) throw Error(35602);
     }
 
+    internal void ResetImages()
+    {
+        var zero = new Vb6Value((short)0);
+        foreach (var node in items)
+            (node.Image, node.SelectedImage, node.ExpandedImage) = (zero, zero, zero);
+    }
+
+    // #9285: a selector is a Variant. Rounding finds an image without changing the value read back.
+    private VBImageList? ImageList => (Control as VBTreeView)?.ImageList;
+
+    internal Vb6Value ValidateImage(Vb6Value value)
+    {
+        var unmeasured = value.Type.IsArray || value.Type == Vb6Value.ValueType.Error || value.Type == Vb6Value.ValueType.Date;
+        if (!unmeasured && value.Type != Vb6Value.ValueType.String && InBoxValues.AsLong(value) == 0)
+            return value;
+        if (ImageList is not { Images.Count: > 0 } list)
+            throw Error(35613);
+        if (unmeasured)
+            throw new NotImplementedException("This TreeView node image selector conversion is unmeasured (#9285)");
+        _ = list.Images.Item(value);
+        return value;
+    }
+
     // The model carries the measured number only. Automation error descriptions await the member binding.
     internal static VBRunTimeException Error(int number) => new(new VBStandardError(number, ListViewItems.CollectionErrorText(number) ?? ""));
 }
@@ -251,6 +281,9 @@ internal sealed partial class TreeNode
     internal int Position;
     internal bool Alive = true;
     internal bool IsSelected;
+    internal Vb6Value Image = Vb6Value.Variant;
+    internal Vb6Value SelectedImage = Vb6Value.Variant;
+    internal Vb6Value ExpandedImage = Vb6Value.Variant;
     private string text;
     private bool expanded;
     private bool isChecked;
@@ -278,6 +311,7 @@ internal sealed partial class TreeNode
     internal void CopyTo(TreeNode copy)
     {
         (copy.isChecked, copy.bold, copy.foreColor, copy.backColor) = (isChecked, bold, foreColor, backColor);
+        (copy.Image, copy.SelectedImage, copy.ExpandedImage) = (Image, SelectedImage, ExpandedImage);
         copy.expanded = expanded || ChildNodes.Count > 0;
         if (sorted)
             Sort(copy);

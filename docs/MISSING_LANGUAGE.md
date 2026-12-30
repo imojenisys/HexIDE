@@ -1454,7 +1454,8 @@ Each running form and PictureBox owns a bitmap behind all its controls. Drawing 
 
 ## Not yet enumerated
 
-**TreeView (#1086):** Rows draw and accept pointer hits at the measured 16-pixel height;
+**TreeView (#1086):** Rows draw and accept pointer hits at 16 pixels or the populated ImageList's image height,
+whichever is greater, rounded up to an even number ([#9285](https://github.com/hexide-io/HexIDE/issues/9285)).
 `GetVisibleCount` returns complete client-row capacity as a Long, before layout and in Form_Load
 as well as after Show (4 for the default-edged 80-pixel tree, 12 for the 200-pixel tree).
 Saved Appearance/BorderStyle choose the measured 0/1/2/3-pixel edge, drawing and pointer origin.
@@ -1484,7 +1485,8 @@ Native handles remain unimplemented; no handle value is fabricated.
 | Label editing and other keys | Partial (#2360): StartLabelEdit opens a shared editor in either LabelEdit mode, with cancellable BeforeLabelEdit/AfterLabelEdit and mutable NewString committed after the event returns. No selection is a no-op. Automatic mode edits an already-selected label one host double-click time after MouseUp; a double-click cancels it and manual-mode clicks never edit. Commit-before-click ordering and focus ordering for suspending handlers remain outstanding; invisible selected-node positioning and restarting an active edit are unmeasured and refuse with NotImplementedException. Keyboard dispatch covers the measured navigation keys, Enter, Space and the measured A/Q/R keys and F2 KeyDown 113; other keys keep their existing behaviour. |
 | Designer preview | Not implemented: the four measured Sample Node placeholders, Font rendering and bound icons remain unavailable; the runtime tree is still used for the designer preview. |
 | Error descriptions | The number-only model still supplies its existing blank descriptions. Description binding remains for the rest of A2, including the recorded cycle message; no VB6 expectations are pinned for those blanks. For Each over Nodes follows Index order. Any Add or Remove in the loop raises 35606, "Control's collection has been modified", at Next. [#8071](https://github.com/hexide-io/HexIDE/issues/8071) |
-| ImageList binding and node images | Not implemented (#1086): the ImageList itself is modelled (#1083), but nothing binds one to a TreeView, so a node's Image and SelectedImage have no runtime binding; no image value is fabricated. Add with an image and no bound ImageList raises measured 35613. |
+| ImageList binding and node images | [#9285](https://github.com/hexide-io/HexIDE/issues/9285), [measured](vb6-fidelity-oracle/in-box-controls-the-treeview.md#images): a saved reference resolves at load, and the running tree accepts an ImageList through Set or direct assignment. Nodes retain the types of Image, SelectedImage and ExpandedImage, and Add accepts Image and SelectedImage. Styles 1, 3, 5 and 7 reserve picture space. Selection and expansion choose the picture in that order before falling back to Image. ListImages changes repaint the bound tree without rewriting its selectors. An invalid object raises 35610 and keeps the binding, and removing an image redraws the current entry at that index. These are deliberate differences from the two VB6 faults recorded on the issue. |
+| ImageList and node image conversions outside the measured set | Not implemented (#9285): other scalar ImageList assignments, and Date, Error and array selectors with a populated list, refuse as unmeasured. |
 | Remaining call shapes | Argument counts outside the measured ones refuse with `NotImplementedException`. |
 | Native handles (`hWnd`, `CreateDragImage`) | Not implemented: Await the native-handle decision under #1081; no handle value is fabricated. |
 

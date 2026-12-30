@@ -74,7 +74,14 @@ public partial class StatementExecutor
                 || call.iCS_S_VariableOrProcedureCall() is { } tabLead
                 && interpreter.ExecutionContext.TryInspectVariable(currentEnv, tabLead.GetText(), out var tabTarget)
                 && tabTarget.Value is TabStripTabs or VBTabStrip);
-        if (!late && !listViewSelector && !tabImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+        // #9285: node picture selectors take a Variant, including when reached through TreeView.Nodes.
+        var nodeImage = !MemberHasArgs(members[^1]) && TreeNode.IsImageMember(name)
+            && (seen.Value is TreeNode || members.Length > 1
+                && UdtFieldName(members[0]).Equals("Nodes", StringComparison.OrdinalIgnoreCase)
+                && call.iCS_S_VariableOrProcedureCall() is { } treeLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, treeLead.GetText(), out var tree)
+                && tree.Value is VBTreeView);
+        if (!late && !listViewSelector && !tabImage && !nodeImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
             || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
@@ -213,7 +220,8 @@ public partial class StatementExecutor
         if (holder.Value is null && holder.Type == Vb6Value.ValueType.Object)
             return late || interpreter.ProjectClassFor(holder.DeclaredAs ?? "") is { } declared
                 && declared.PrePass.Properties.GetValueOrDefault(name) is { } its && HandsOverToProperty(its, declared, indexed, late, given);
-        if (holder.Value is TabStripTab && !indexed && name.Equals("Image", StringComparison.OrdinalIgnoreCase))
+        if (!indexed && (holder.Value is TabStripTab && name.Equals("Image", StringComparison.OrdinalIgnoreCase)
+            || holder.Value is TreeNode && TreeNode.IsImageMember(name)))
             return true;
         if (holder.Value is not VbObject obj)
             return false;

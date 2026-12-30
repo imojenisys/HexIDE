@@ -17,11 +17,8 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
                 var relative = Argument(args, 0);
                 var relationship = Argument(args, 1);
                 int? relation = relationship.IsMissing ? null : InBoxValues.ArgumentWithin(relationship, 4);
-                // There is no bound ImageList in this slice. VB6 refuses any supplied image in that state.
-                if (!Argument(args, 4).IsMissing) throw Error(35613);
-                if (!Argument(args, 5).IsMissing) throw new NotImplementedException();
                 result = Wrap(Add(Relative(relative), relation, InBoxValues.ArgumentKey(Argument(args, 2)),
-                    InBoxValues.Shown(InBoxValues.ArgumentText(Argument(args, 3)))));
+                    InBoxValues.Shown(InBoxValues.ArgumentText(Argument(args, 3))), Argument(args, 4), Argument(args, 5)));
                 break;
             case "item":
                 RequireArguments(args, 1);
@@ -112,7 +109,7 @@ internal sealed partial class TreeNode : ICSharpAsyncProxy, ICSharpPropertyBag, 
     {
         if (args.Count == 0 && InBoxTag.IsTag(method))
             return Task.FromResult<Vb6Value?>(OwnTag.Value);
-        RequireAlive();
+        if (!IsImageMember(method)) RequireAlive();
         TreeNodes.RequireArguments(args, 0);
         if (method.Equals("EnsureVisible", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult<Vb6Value?>(new Vb6Value(EnsureVisible()));
@@ -125,15 +122,19 @@ internal sealed partial class TreeNode : ICSharpAsyncProxy, ICSharpPropertyBag, 
         value = OwnTag.Value;
         if (InBoxTag.IsTag(name))
             return true;
+        var member = name.ToLowerInvariant();
+        if (IsImageMember(member))
+        {
+            value = member switch { "image" => Image, "selectedimage" => SelectedImage, _ => ExpandedImage };
+            return true;
+        }
         RequireAlive();
-        value = name.ToLowerInvariant() switch
+        value = member switch
         {
             "text" => new(Text),
             "key" => new(Key),
             "forecolor" => new(ForeColor),
             "backcolor" => new(BackColor),
-            // No ImageList can be bound yet, so no node has a picture.
-            "image" or "selectedimage" or "expandedimage" => Vb6Value.Variant,
             "bold" => new(Bold),
             "index" => new(Index),
             "children" => new(Children),
@@ -168,6 +169,9 @@ internal sealed partial class TreeNode : ICSharpAsyncProxy, ICSharpPropertyBag, 
             case "backcolor": BackColor = AvaloniaInterop.AvaloniaInteroperability.OleColor(value); break;
             case "expanded": Expanded = InBoxValues.Boolean(value); break;
             case "selected": Selected = InBoxValues.Boolean(value); break;
+            case "image": Image = Owner.ValidateImage(value); Owner.NotifyChanged(); break;
+            case "selectedimage": SelectedImage = Owner.ValidateImage(value); Owner.NotifyChanged(); break;
+            case "expandedimage": ExpandedImage = Owner.ValidateImage(value); Owner.NotifyChanged(); break;
             case "bold": Bold = InBoxValues.Boolean(value); break;
             case "checked": Checked = InBoxValues.Boolean(value); break;
             case "sorted": Sorted = InBoxValues.Boolean(value); break;
@@ -178,6 +182,11 @@ internal sealed partial class TreeNode : ICSharpAsyncProxy, ICSharpPropertyBag, 
         }
         return true;
     }
+
+    internal static bool IsImageMember(string name) =>
+        name.Equals("Image", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("SelectedImage", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("ExpandedImage", StringComparison.OrdinalIgnoreCase);
 
     internal void SetObjectProperty(string name, Vb6Value value)
     {

@@ -421,6 +421,15 @@ public class VBLoader
             toolbar.TrySetProperty("ImageList", new Vb6Value((Control)images));
         }
 
+        foreach (var tree in placed.Values.OfType<VBTreeView>())
+        {
+            if (tree.SavedImageListName is not { } name) continue;
+            if (SavedImageList(name) is { } images)
+                tree.BindSavedImages(images);
+            else
+                tree.UnresolvedSavedImageList = true;
+        }
+
         foreach (var (component, control) in placed)
             if (control is VBTabStrip strip && component.GetPropertyOrDefault(TabStripPersistence.SavedProperty)
                 ?.Properties.GetValueOrDefault("ImageList") is string name)

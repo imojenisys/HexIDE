@@ -68,8 +68,8 @@ internal sealed partial class VBTreeView
             if (ReferenceEquals(visible, node))
             {
                 if (row >= GetVisibleCount()) throw new System.NotImplementedException();
-                return new Rect(ClientEdge + (depth + 1) * indentation * 96 / 2540
-                    + (Nodes.Checkboxes ? 16 : 0), ClientEdge + row * RowHeight, 0, RowHeight);
+                return LayoutRow(depth, row).Label.Translate(
+                    new Vector(ClientEdge - horizontal.Value, ClientEdge - vertical.Value * RowHeight));
             }
             row++;
         }
