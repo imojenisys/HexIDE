@@ -21,6 +21,8 @@ public sealed partial class VBListView
     private Rect editorBounds;
     private DispatcherTimer? labelTimer;
 
+    internal bool IsEditingLabel => labelEditor?.IsKeyboardFocusWithin == true;
+
     private sealed class EventArgument(Vb6Value value, Vb6Value.ValueType type, bool writable = true) : IByRefTarget
     {
         public Vb6Value.ValueType? DeclaredType => type;

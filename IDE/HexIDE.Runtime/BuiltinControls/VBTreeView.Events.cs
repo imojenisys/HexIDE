@@ -169,7 +169,15 @@ internal sealed partial class VBTreeView
     private void BeforeKeyDown(Key key)
     {
         CancelPendingLabelEdit();
-        if (key == Key.Enter && Nodes.SelectedItem is { } node)
+        if (key == Key.Enter)
+            ToggleSelectedNode();
+    }
+
+    /// <summary>What Enter does here, also where a Default button is clicked by it (measured, #9305).</summary>
+    internal void ToggleSelectedNode()
+    {
+        CancelPendingLabelEdit();
+        if (Nodes.SelectedItem is { } node)
             node.Expanded = !node.Expanded;
     }
 
