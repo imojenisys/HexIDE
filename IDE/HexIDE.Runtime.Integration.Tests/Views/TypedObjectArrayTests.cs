@@ -180,7 +180,7 @@ public class TypedObjectArrayTests
             """, field ? "Private Type Holder\nslots(2) As TextBox\nEnd Type" : "").Should().Equal($"{expected}|True");
     }
 
-    private static List<string> Run(string body, string moduleDeclarations = "", string procedures = "")
+    internal static List<string> Run(string body, string moduleDeclarations = "", string procedures = "")
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         AddForm("Form1", "Form", """

@@ -4428,6 +4428,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 var previousArray = oldLet.Value as VBArray;
                 if (storedArray.ElementType == Vb6Value.ValueType.Object)
                     storedArray.DeclaredClass = previousArray?.DeclaredClass;
+                storedArray.ObjectStoreModules = previousArray?.ObjectStoreModules;
                 storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
             }
@@ -6768,6 +6769,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             var (qualifier, name) = SplitTypeName(complex.GetText());
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
+            if (interpreter.IsStandaloneFont(complex.GetText()))
+                return "stdole.StdFont";
             return ControlOrFormClass(qualifier, name);
         }
         return null;
@@ -6949,6 +6952,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     result = bounds is null ? new Vb6Value(type) : new Vb6Value(type, bounds);
                 var array = (VBArray)result.Value!;
                 array.DeclaredClass = objectClass;
+                array.ObjectStoreModules = interpreter.Modules;
                 array.DeclaredControlView = asClause is null
                     ? previousArray?.DeclaredControlView : ControlArrayElementView(asClause);
                 array.DeclaredEnum = asClause is null ? previousArray?.DeclaredEnum : enumName;
@@ -7218,7 +7222,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 else if (autoNew is not null)
                 {
                     value = Vb6Value.Nothing;
-                    declaredClass = autoNew;
+                    declaredClass = interpreter.IsStandaloneFont(autoNew) ? "stdole.StdFont" : autoNew;
                 }
                 else if (isArray && ArrayEnumName(asType) is { } enumName)
                 {
@@ -7289,7 +7293,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         // existing view; As Control records its late-binding view (#4737) and scalar store constraint (#4864).
                         if (aliasScalar is null)
                         {
-                            declaredClass = ControlOrFormClass(qualifier, typeName);
+                            declaredClass = interpreter.IsStandaloneFont(typeText) ? "stdole.StdFont" : ControlOrFormClass(qualifier, typeName);
                             if (isArray && declaredClass != "Control")
                                 receiverView = declaredClass;
                         }
@@ -7341,6 +7345,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     var arrayType = new Vb6Value.ValueType(value.Type, true);
                     value = dimensions != null ? new Vb6Value(arrayType, dimensions) : new Vb6Value(arrayType);
                     ((VBArray)value.Value!).DeclaredClass = declaredClass;
+                    ((VBArray)value.Value!).ObjectStoreModules = interpreter.Modules;
                     ((VBArray)value.Value!).DeclaredControlView = receiverView;
                     ((VBArray)value.Value!).AutoNew = autoNew is null ? null : new AutoNew(autoNew, subStmt.ambiguousIdentifier().CachedText());
                     declaredClass = null;

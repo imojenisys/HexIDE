@@ -743,6 +743,7 @@ public class VBArray
     // #7539 measures arrays of Label, TextBox and ComboBox and gives the read rule for every control class.
     // Their store rules keep their existing scope.
     internal string? DeclaredControlView { get; set; }
+    internal ModuleRegistry? ObjectStoreModules { get; set; }
     internal string? ObjectElementView => DeclaredControlView
         ?? (ElementType == Vb6Value.ValueType.Object ? DeclaredClass ?? "Object" : null);
     internal string? DeclaredEnum { get; set; }
@@ -803,6 +804,7 @@ public class VBArray
         elementDefault = elementDefault,
         FixedStringWidth = FixedStringWidth,
         DeclaredClass = DeclaredClass,
+        ObjectStoreModules = ObjectStoreModules,
         IsFormField = IsFormField,
         DeclaredControlView = DeclaredControlView,
         DeclaredEnum = DeclaredEnum,
@@ -834,6 +836,7 @@ public class VBArray
             : new VBArray(elementType ?? Vb6Value.ValueType.EmptyVariant, newBounds, elementDefault);
         result.FixedStringWidth = FixedStringWidth;
         result.DeclaredClass = DeclaredClass;
+        result.ObjectStoreModules = ObjectStoreModules;
         result.IsFormField = IsFormField;
         result.DeclaredControlView = DeclaredControlView;
         result.DeclaredEnum = DeclaredEnum;
@@ -1081,7 +1084,7 @@ public class VBArray
                     && val.Value is not AvaloniaInterop.ControlFont
                 || ControlObjectType.IsIntrinsic(declared) && val.Value is AvaloniaInterop.ControlFont))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        ModuleExecutionContext.CheckObjectStore(val, DeclaredClass, builtinUdtField: IsFormField);
+        ModuleExecutionContext.CheckObjectStore(val, DeclaredClass, builtinUdtField: IsFormField, modules: ObjectStoreModules);
 
         ((object[])arr)[index[^1] - bounds[^1].lbound] = val.KeptAs(DeclaredClass);
     }

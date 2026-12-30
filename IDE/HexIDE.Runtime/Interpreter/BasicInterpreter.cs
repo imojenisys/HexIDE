@@ -885,6 +885,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     var arrayType = new Vb6Value.ValueType(Vb6Value.ValueType.Object, true);
                     fields[f.Name] = bounds is null ? new Vb6Value(arrayType) : new Vb6Value(arrayType, bounds);
                     var array = (VBArray)fields[f.Name].Value!;
+                    array.ObjectStoreModules = Modules;
                     array.IsDynamic = bounds is null;
                     array.DeclaredClass = ProjectClassFor(objectType)?.Name
                         ?? (ExpressionExecutor.IsCollectionType(objectType) ? "Collection"
@@ -1014,6 +1015,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             Definition = def,
             BuiltinObjectFields = builtinObjectFields,
+            ObjectStoreModules = Modules,
             ScalarAliasFields = scalarAliasFields,
             IsPrivate = def.IsPrivate,
         };
@@ -1057,6 +1059,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         var copy = source.CopyForLet(element => element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
             destination.ElementType);
         copy.DeclaredClass = destination.DeclaredClass;
+        copy.ObjectStoreModules = destination.ObjectStoreModules;
         copy.DeclaredControlView = destination.DeclaredControlView;
         return Vb6Value.NewArray(copy);
     }
@@ -1432,6 +1435,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         Err = new VbErr(() => ProjectName);
         ExecutionContext = executionContext;
+        ExecutionContext.State.ObjectStoreModules = Modules;
         this.compileOnDemand = compileOnDemand;
         this.compilationConstants = compilationConstants ?? CompilationConstants.Vb6;
         BuiltIns = new VB6BuiltIns(stdLib)
@@ -3167,10 +3171,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return false;
     }
 
-    private static Vb6Value ObjectArrayReturn(string? declaredClass)
+    private Vb6Value ObjectArrayReturn(string? declaredClass)
     {
         var value = new Vb6Value(new Vb6Value.ValueType(Vb6Value.ValueType.Object, true));
         ((VBArray)value.Value!).DeclaredClass = declaredClass;
+        ((VBArray)value.Value!).ObjectStoreModules = Modules;
         return value;
     }
 
@@ -3496,7 +3501,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             if (copy.Declared == "Control" && !new ObjectType("Control").Takes(given))
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            ModuleExecutionContext.CheckObjectStore(given, copy.Declared is "Object" or "Control" ? null : copy.Declared);
+            ModuleExecutionContext.CheckObjectStore(given, copy.Declared is "Object" or "Control" ? null : copy.Declared,
+                modules: Modules);
         }
         catch
         {
@@ -3838,7 +3844,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         foreach (var p in proc.Parameters)
             if (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                return ObjectTypeOf(p, owner);
+            {
+                var parameterObjectType = ObjectTypeOf(p, owner);
+                // #8536 measures Set into an MDIForm parameter. Other argument rules are unchanged.
+                return parameterObjectType == ObjectType.AnyObject && p.TypeName is { } parameterType
+                    && (parameterType.Equals("MDIForm", StringComparison.OrdinalIgnoreCase)
+                        || parameterType.Equals("VB.MDIForm", StringComparison.OrdinalIgnoreCase))
+                    ? ObjectType.AnyMdiForm : parameterObjectType;
+            }
         if (!proc.IsFunction || proc.ReturnType.IsArray || !proc.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             return null;
         if (!objectTypes.TryGetValue(proc, out var type))

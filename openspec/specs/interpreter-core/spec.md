@@ -511,9 +511,21 @@ following [#1563's VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/iss
 - **AND** Control SHALL retain its late-binding view on reads
 
 These scalar Control stores follow [#4864's SP6 native/p-code measurements](https://github.com/hexide-io/HexIDE/issues/4864)
-(oracle PR #4866), including stores in standard modules. Other objects, UserControls, OCX controls,
-designer control arrays/elements and parameters retain their existing behaviour pending measurement. Type
-fields follow #3924’s measured checks, and array fields follow #4925’s measured checks.
+(oracle PR #4866), including stores in standard modules. Other objects, UserControls, OCX controls and
+designer control arrays/elements retain their existing behaviour. Type fields follow #3924’s measured
+checks, and array fields follow #4925’s measured checks.
+
+#### Scenario: Built-in objects and fonts in typed object storage
+- **WHEN** Set supplies Err, App, Screen, Printer, Forms or a font to a project-class, Form, named form, MDIForm, CommandButton or TextBox slot through Object or Variant
+- **THEN** the store SHALL raise 13 and keep the previous reference, including for array elements, parameters and supported Type fields
+- **AND** a Control parameter SHALL refuse Collection and StdFont with 13, whether it was given Nothing or omitted
+- **AND** a StdFont slot SHALL take a font and refuse a Collection with 13
+- **AND** Nothing SHALL still clear a typed slot, and Object and Variant SHALL take all those objects
+
+These stores follow the VB6 SP6 native and p-code measurements in [#8536](https://github.com/hexide-io/HexIDE/issues/8536)
+and [#8218](https://github.com/hexide-io/HexIDE/issues/8218). Control parameter stores of a form or
+project-class instance, and Collection variable stores of the built-in objects above, retain their
+existing rules.
 
 #### Scenario: A declared array keeps its control or form class
 - **GIVEN** an array declared as an intrinsic control, Form, MDIForm or a form class in the project

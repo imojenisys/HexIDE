@@ -19,13 +19,13 @@ internal readonly record struct ObjectType(string Name, ModuleInfo? Module = nul
     private const string Library = "";
 
     internal static readonly ObjectType AnyObject = new(Object), AnyCollection = new(Collection), AnyForm = new(Form),
-        LibraryClass = new(Library);
+        AnyMdiForm = new("VB.MDIForm"), StdFont = new(Font), LibraryClass = new(Library);
 
     /// <summary>The type an in-box name stands for. One whose objects HexIDE can't tell apart takes any.</summary>
     internal static ObjectType InBox(string name) => name.ToUpperInvariant() switch
     {
         "COLLECTION" => AnyCollection,
-        "STDFONT" or "FONT" or "IFONT" or "IFONTDISP" => new(Font),
+        "STDFONT" or "FONT" or "IFONT" or "IFONTDISP" => StdFont,
         "STDPICTURE" or "PICTURE" or "IPICTURE" or "IPICTUREDISP" => new(Picture),
         "ERROBJECT" => new(Err),
         _ => AnyObject,
@@ -36,6 +36,8 @@ internal readonly record struct ObjectType(string Name, ModuleInfo? Module = nul
     {
         if (value.Value is null || Module is null && Is(Object))
             return true;
+        if (this == AnyMdiForm)
+            return value.Value is VbObject { ClassDef.IsMdiForm: true };
         if ((value.Value as VbObject ?? PlacedUserControlMembers.Instance(value)) is { } instance)
             return Module is not null ? VbInterface.IsAssignableTo(instance, Module.Name)
                 : instance.ClassDef.HostedControl ? Is(Control) : Is(Form) && instance.ClassDef.Kind == InterpreterModuleKind.Form;
