@@ -43,6 +43,7 @@ public class VBCommandButton : Button, IPictureButton
     // SetFocus there takes it on, and the focus events come after the Click (measured, #7947).
     protected override void OnAccessKey(Avalonia.Interactivity.RoutedEventArgs e) => FocusMoves.ByUser(this, () =>
     {
+        LabelEditor.FinishBefore(this);
         using (PressOrder.Hold())
         {
             Focus();

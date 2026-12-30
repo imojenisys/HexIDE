@@ -29,8 +29,8 @@ internal sealed class LabelEditor : TextBox
     internal bool IsOpen { get; private set; }
     internal bool TextHasChanged { get; private set; }
     internal bool DeferredOwnerFocus { get; private set; }
-    internal bool CanOpen => owner.IsAttachedToVisualTree() && owner.IsEffectivelyVisible
-        && TopLevel.GetTopLevel(owner) is not Window { IsVisible: false };
+    internal bool CanOpen => IsOnAForm && owner.IsEffectivelyVisible;
+    private bool IsOnAForm => owner.IsAttachedToVisualTree() && TopLevel.GetTopLevel(owner) is not Window { IsVisible: false };
 
     internal LabelEditor(Control owner, string text, Func<string, Task<string?>> commit, Action<string> apply, Action close)
     {
@@ -102,7 +102,15 @@ internal sealed class LabelEditor : TextBox
         close();
     }
 
-    private void Finish(bool discard = false, bool returnFocus = false, Action? then = null)
+    /// <summary>Ends an edit that's under way before <paramref name="pressed"/>, a button that's pressed by its letter, has its Click (measured, #9306).</summary>
+    internal static void FinishBefore(Control pressed)
+    {
+        if (TopLevel.GetTopLevel(pressed)?.FocusManager?.GetFocusedElement() is LabelEditor editor)
+            editor.Finish(returnFocus: true, atOnce: true);
+    }
+
+    /// <param name="atOnce">Whether it comes before the focus events that are being held, and the Click with them.</param>
+    private void Finish(bool discard = false, bool returnFocus = false, bool atOnce = false)
     {
         if (!IsOpen)
             return;
@@ -116,18 +124,21 @@ internal sealed class LabelEditor : TextBox
         {
             // The handler can open a modal box, unload the form, or start another edit of its own (#9306).
             close();
-            if (!discard && text != original && CanOpen && await commit(text) is { } accepted && owner.IsAttachedToVisualTree())
+            // A list that code has just hidden keeps what was typed (measured, #9306).
+            if (!discard && text != original && IsOnAForm && await commit(text) is { } accepted && owner.IsAttachedToVisualTree())
                 apply(accepted);
-            then?.Invoke();
         }
 
         if (FocusMoves.ViewOf(owner) is { Context: var context })
         {
             // Queue the edit ahead of the focus events without resuming VB code inside Avalonia's focus change.
-            if (context.TakesControlInput)
-                PressOrder.Raise(owner, () => context.ExecuteControlInput($"{VBProps.GetName(owner)}_LabelEdit", Complete));
-            else
+            void Run() => context.ExecuteControlInput($"{VBProps.GetName(owner)}_LabelEdit", Complete);
+            if (!context.TakesControlInput)
                 close();
+            else if (atOnce)
+                Run();
+            else
+                PressOrder.Raise(owner, Run);
         }
         else
         {
@@ -147,18 +158,14 @@ internal sealed class LabelEditor : TextBox
             Place();
         }
         // Editing keys belong to the child, including Enter/Escape, never to the ListView.
-        if (e.Key is Key.Enter or Key.Escape or Key.Tab)
+        if (e.Key is Key.Enter or Key.Escape)
         {
             e.Handled = true;
-            var direction = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? NavigationDirection.Previous : NavigationDirection.Next;
-            Finish(discard: e.Key == Key.Escape, returnFocus: true, then: e.Key == Key.Tab ? () =>
-            {
-                if (owner.IsFocused)
-                    TopLevel.GetTopLevel(owner)?.FocusManager?.TryMoveFocus(direction);
-            } : null);
-            return;
+            Finish(discard: e.Key == Key.Escape, returnFocus: true);
         }
-        base.OnKeyDown(e);
+        // Tab is the form's: it asks the list's Validate first, and the edit ends as the focus goes (measured, #9306).
+        else if (e.Key != Key.Tab)
+            base.OnKeyDown(e);
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)

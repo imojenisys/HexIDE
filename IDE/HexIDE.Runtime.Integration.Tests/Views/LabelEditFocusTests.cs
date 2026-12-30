@@ -67,6 +67,8 @@ public class LabelEditFocusTests
         run.Errors.Should().BeEmpty();
         Editors(control).Should().BeEmpty();
         var expected = changed ? new[] { "After old|b", "Lost", "Got" } : ["Lost", "Got"];
+        if (route is "Click" or "Tab")
+            expected = ["Validate", .. expected];
         run.Printed.Should().Equal(expected);
         if (route == "Form")
             Named(second!, "Text1").IsFocused.Should().BeTrue();
@@ -75,6 +77,56 @@ public class LabelEditFocusTests
         run.Printed.Clear();
         run.Call("ReadLabel");
         run.Printed.Should().Equal(changed ? "b" : "old");
+    }
+
+    // VB6 SP6 with real keys, #9306.
+    [AvaloniaTheory]
+    [InlineData("ListView")]
+    [InlineData("TreeView")]
+    public void A_buttons_letter_ends_the_edit_before_the_Click(string kind)
+    {
+        using var run = Start(kind);
+        BeginEdit(run, changed: true);
+        run.Press(PhysicalKey.G, RawInputModifiers.Alt);
+
+        run.Errors.Should().BeEmpty();
+        Editors(Named(run.Window, "Edited")).Should().BeEmpty();
+        run.Printed.Should().Equal("Validate", "After old|b", "Click b", "Lost", "Go Got");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ListView", true)]
+    [InlineData("TreeView", true)]
+    [InlineData("ListView", false)]
+    [InlineData("TreeView", false)]
+    public void A_list_thats_hidden_keeps_what_was_typed(string kind, bool changed)
+    {
+        using var run = Start(kind);
+        BeginEdit(run, changed);
+        run.Call("HideEdited");
+        OptionTabStopTests.Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Where(line => line.StartsWith("After", StringComparison.Ordinal)).Should().Equal(changed ? ["After old|b"] : []);
+        run.Printed.Clear();
+        run.Call("ReadLabel");
+        run.Printed.Should().Equal(changed ? "b" : "old");
+    }
+
+    // Reasoned from Validate coming first: where it refuses, the focus stays, and so does the edit.
+    [AvaloniaTheory]
+    [InlineData("ListView")]
+    [InlineData("TreeView")]
+    public void A_Validate_that_refuses_Tab_leaves_the_edit_open(string kind)
+    {
+        using var run = Start(kind, validate: "Cancel = True");
+        BeginEdit(run, changed: true);
+        run.Tab();
+        OptionTabStopTests.Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Validate");
+        Editors(Named(run.Window, "Edited")).Should().ContainSingle().Which.IsFocused.Should().BeTrue();
     }
 
     // #9306 measured both calls with Text1 already focused.
@@ -232,7 +284,7 @@ public class LabelEditFocusTests
 
     private static string Collection(string kind) => kind == "TreeView" ? "Nodes" : "ListItems";
 
-    private static OptionTabStopTests.Run Start(string kind, string after = "", string before = "")
+    private static OptionTabStopTests.Run Start(string kind, string after = "", string before = "", string validate = "")
     {
         var collection = Collection(kind);
         var setup = kind == "TreeView" ? "Edited.Nodes.Add , , , \"old\"" : """
@@ -258,6 +310,14 @@ public class LabelEditFocusTests
                   TabIndex = 1
                   {{(kind == "ListView" ? "View = 3" : "")}}
                End
+               Begin VB.CommandButton Go
+                  Caption = "&Go"
+                  Height = 420
+                  Left = 3300
+                  Width = 900
+                  TabIndex = 2
+                  TabStop = 0
+               End
                Begin VB.Timer Timer1
                   Enabled = 0
                   Interval = 20
@@ -272,6 +332,7 @@ public class LabelEditFocusTests
             Public Sub Edit(): Edited.StartLabelEdit: End Sub
             Public Sub LeaveEdit(): Text1.SetFocus: End Sub
             Public Sub Arm(): Timer1.Enabled = True: End Sub
+            Public Sub HideEdited(): Edited.Visible = False: End Sub
             Public Sub ReadLabel(): Debug.Print Edited.{{collection}}(1).Text: End Sub
             Public Sub ShowSecond(): Form2.Show: End Sub
             Private Sub Timer1_Timer()
@@ -288,6 +349,12 @@ public class LabelEditFocusTests
                 {{after}}
                 {{(after.Length > 0 ? "Debug.Print \"Handler returned\"" : "")}}
             End Sub
+            Private Sub Edited_Validate(Cancel As Boolean)
+                Debug.Print "Validate"
+                {{validate}}
+            End Sub
+            Private Sub Go_Click(): Debug.Print "Click " & Edited.{{collection}}(1).Text: End Sub
+            Private Sub Go_GotFocus(): Debug.Print "Go Got": End Sub
             Private Sub Edited_GotFocus(): Debug.Print "Edited Got": End Sub
             Private Sub Edited_LostFocus(): Debug.Print "Lost": End Sub
             Private Sub Text1_GotFocus(): Debug.Print "Got": End Sub

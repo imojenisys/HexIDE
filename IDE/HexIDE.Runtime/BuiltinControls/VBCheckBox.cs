@@ -86,6 +86,7 @@ public class VBCheckBox : CheckBox, IPictureButton
     // As a CommandButton's: it has the focus in its Click, and the focus events come after (measured, #7947).
     protected override void OnAccessKey(Avalonia.Interactivity.RoutedEventArgs e) => AvaloniaInterop.FocusMoves.ByUser(this, () =>
     {
+        LabelEditor.FinishBefore(this);
         using (AvaloniaInterop.PressOrder.Hold())
         {
             Focus();
