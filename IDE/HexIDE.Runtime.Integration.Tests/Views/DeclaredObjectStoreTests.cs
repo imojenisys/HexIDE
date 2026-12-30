@@ -45,6 +45,9 @@ public class DeclaredObjectStoreTests
                 }
 
                 Add("StdFont", "New StdFont", "Form1.Text1.Font", 0, Variable, ArrayElement, TypeField);
+                Add("StdFont", "New StdFont", "Printer.Font", 0, Variable, ArrayElement, TypeField);
+                foreach (var candidate in new[] { "App", "Screen", "Printer" })
+                    Add("Control", "Form1.Text1", candidate, 0, Variable, ArrayElement, TypeField, Given, Omitted);
                 Add("Form", "Form2", "MDIForm1", 0, Variable, ArrayElement, Given, Omitted);
                 foreach (var candidate in new[] { "Err", "App", "Screen", "Printer", "Forms", "Form1.Text1.Font", "Nothing" })
                     foreach (var type in new[] { "Object", "Variant" })

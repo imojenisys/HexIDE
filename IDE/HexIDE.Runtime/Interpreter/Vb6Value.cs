@@ -1082,11 +1082,7 @@ public class VBArray
         var elementClass = inVariant ? null : DeclaredClass;
         if (elementClass is { } declared && val.Value is not null
             && !(val.Value is VbObject incoming && VbInterface.IsAssignableTo(incoming, declared))
-            && (declared.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                && val.Value is not Avalonia.Controls.Control
-                || (declared.Equals("StdFont", StringComparison.OrdinalIgnoreCase)
-                    || declared.Equals("stdole.StdFont", StringComparison.OrdinalIgnoreCase))
-                    && val.Value is not AvaloniaInterop.ControlFont
+            && (declared.Equals("Control", StringComparison.OrdinalIgnoreCase) && !ObjectType.AnyControl.Takes(val)
                 || ControlObjectType.IsIntrinsic(declared) && val.Value is AvaloniaInterop.ControlFont))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         ModuleExecutionContext.CheckObjectStore(val, elementClass, builtinUdtField: IsFormField, modules: ObjectStoreModules);

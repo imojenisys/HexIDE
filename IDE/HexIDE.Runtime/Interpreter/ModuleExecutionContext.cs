@@ -97,10 +97,10 @@ public class ModuleExecutionContext
         {
             var accepted = declaredClass.ToLowerInvariant() switch
             {
-                "stdfont" => value.Value is AvaloniaInterop.ControlFont,
+                "stdfont" => ObjectType.StdFont.Takes(value),
                 "stdpicture" => value.Value is PanelPicture,
                 "textbox" => value.Value is BuiltinControls.VBTextBox,
-                "control" => value.Value is Avalonia.Controls.Control,
+                "control" => ObjectType.AnyControl.Takes(value),
                 "form" => value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form },
                 // A control class, or one of the project's forms. The object's own class is checked below (#7624).
                 _ => ControlObjectType.IsIntrinsic(declaredClass)

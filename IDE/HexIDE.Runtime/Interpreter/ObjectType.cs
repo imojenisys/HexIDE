@@ -19,7 +19,7 @@ internal readonly record struct ObjectType(string Name, ModuleInfo? Module = nul
     private const string Library = "";
 
     internal static readonly ObjectType AnyObject = new(Object), AnyCollection = new(Collection), AnyForm = new(Form),
-        AnyMdiForm = new("VB.MDIForm"), StdFont = new(Font), LibraryClass = new(Library);
+        AnyMdiForm = new("VB.MDIForm"), AnyControl = new(Control), StdFont = new(Font), LibraryClass = new(Library);
 
     /// <summary>The type an in-box name stands for. One whose objects HexIDE can't tell apart takes any.</summary>
     internal static ObjectType InBox(string name) => name.ToUpperInvariant() switch
