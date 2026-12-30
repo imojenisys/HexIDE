@@ -20,6 +20,7 @@ public sealed partial class VBRichTextBox
 
     static VBRichTextBox()
     {
+        AttachedEvents.AttachFocusEvents<VBRichTextBox>();
         AttachedEvents.AttachMouse<VBRichTextBox>(AttachedEvents.DblClick.InPlaceOfMouseDown);
         AttachedEvents.AttachClick<VBRichTextBox>();
         PointerPressedEvent.AddClassHandler<VBRichTextBox>((box, e) => box.Guarded(e, () => box.Press(e)));

@@ -39,9 +39,12 @@ public class FlexGridKeyboardTests
             KeepingContext(() => { Show(); Grid.Focus(); });
         }
         public bool Handles(string name) => true;
-        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null) =>
-            Log.Add(name == "Grid1_Scroll" ? "Scroll" : $"{name[6..]}:{Grid.Model.Row},{Grid.Model.Col}:{Grid.Model.RowSel},{Grid.Model.ColSel}"
+        // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
+        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
+        {
+            if (!name.EndsWith("Focus")) Log.Add(name == "Grid1_Scroll" ? "Scroll" : $"{name[6..]}:{Grid.Model.Row},{Grid.Model.Col}:{Grid.Model.RowSel},{Grid.Model.ColSel}"
                 + (args is { Count: > 0 } ? ":" + string.Join(",", args.Select(a => a.Value)) : ""));
+        }
         public void Key(Key key, RawInputModifiers mods = RawInputModifiers.None, string? text = null) => KeepingContext(() =>
         {
             this.KeyPress(key, mods, PhysicalKey.None, null);

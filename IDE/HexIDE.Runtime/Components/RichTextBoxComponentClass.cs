@@ -19,7 +19,7 @@ public sealed class RichTextBoxComponentClass : InBoxComponentClass, IDesignerDr
 
     private RichTextBoxComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
         [TextBoxComponentClass.ChangeEvent, SelChangeEvent, KeyDownEvent, KeyPressEvent, KeyUpEvent,
-            ClickEvent, DblClickEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent]) { }
+            ClickEvent, DblClickEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public override string Name => "RichTextBox";
     public override (int Width, int Height) AddedSize => (1500, 750);

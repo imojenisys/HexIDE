@@ -32,8 +32,11 @@ public class ListViewScrollingTests
     private sealed class Recorder(VBListView list) : Decorator, IModuleExecutionRoot
     {
         public List<(string Event, string? First, string? Selected)> Calls { get; } = [];
-        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null) =>
-            Calls.Add((name, First(list)?.Caption, list.SelectedItem?.Caption));
+        // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
+        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
+        {
+            if (!name.EndsWith("Focus")) Calls.Add((name, First(list)?.Caption, list.SelectedItem?.Caption));
+        }
     }
 
     private static async Task<VBListView> Report(int count, int rows = 5, bool header = true, int remainder = 9)

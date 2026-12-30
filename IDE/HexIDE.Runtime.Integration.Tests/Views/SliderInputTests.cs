@@ -106,7 +106,7 @@ public class SliderInputTests
             window.MouseUp(outside ? start + new Vector(220, 0) : start, MouseButton.Left);
             ToolTip.GetIsOpen(slider).Should().BeFalse();
             ToolTip.GetTip(slider).Should().BeNull();
-            var calls = recorder.Calls.Select(c => c.Name).Where(n => !n.EndsWith("MouseMove", StringComparison.Ordinal)).ToArray();
+            var calls = recorder.Calls.Select(c => c.Name).Where(n => n is not ("Slider1_MouseMove" or "Slider1_GotFocus")).ToArray();
             calls[0].Should().Be("Slider1_MouseDown");
             calls[1].Should().Be("Slider1_Scroll");
             calls.Skip(2).TakeWhile(n => n != "Slider1_MouseUp").Should().OnlyContain(n => n == "Slider1_Scroll");
@@ -253,7 +253,7 @@ public class SliderInputTests
             }
             window.MouseUp(point, button);
             recorder.Calls.Select(c => c.Name).Should().Equal(button == MouseButton.Left
-                ? ["Slider1_MouseDown", "Slider1_Scroll", "Slider1_Scroll", "Slider1_MouseUp", "Slider1_Click", "Slider1_Change"]
+                ? ["Slider1_MouseDown", "Slider1_Scroll", "Slider1_GotFocus", "Slider1_Scroll", "Slider1_MouseUp", "Slider1_Click", "Slider1_Change"]
                 : ["Slider1_MouseDown", "Slider1_MouseUp", "Slider1_Click"]);
             var values = await ContainerRuntimeHarness.Run(ctx, env, "Debug.Print Slider1.Value, Slider1.SelStart, Slider1.SelLength");
             values.Select(v => v.Value).Should().Equal(expected, 2L, 3L);

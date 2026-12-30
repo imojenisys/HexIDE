@@ -59,6 +59,7 @@ public sealed partial class VBMSFlexGrid : Control, ICustomHitTest
 
     static VBMSFlexGrid()
     {
+        AttachedEvents.AttachFocusEvents<VBMSFlexGrid>();
         AttachedProperties.FontProperty.Changed.AddClassHandler<VBMSFlexGrid>((grid, e) =>
         {
             grid.Model.Font = e.GetNewValue<VBFont?>() ?? VBFont.Default;

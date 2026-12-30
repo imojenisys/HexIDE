@@ -151,10 +151,11 @@ public sealed partial class VBListView
         var text = editor.Text ?? "";
         if (commit && text != originalLabel && !await LabelEvent("AfterLabelEdit", text) && Items.Entries.Contains(item))
             ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
+        // The list has the focus before its box goes, so that it neither loses nor gets it (measured, #8035).
+        Focus();
         Child = null;
         labelEditor = null;
         editingItem = null;
-        Focus();
         InvalidateVisual();
     }
 

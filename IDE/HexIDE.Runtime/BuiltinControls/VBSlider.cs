@@ -43,6 +43,7 @@ public sealed class VBSlider : Control, IHeldControl
 
     static VBSlider()
     {
+        AttachedEvents.AttachFocusEvents<VBSlider>();
         AttachedEvents.AttachMouse<VBSlider>();
         AttachedEvents.AttachClick<VBSlider>(AttachedEvents.ClickRelease.OverTheControl);
         PointerPressedEvent.AddClassHandler<VBSlider>((s, e) => s.Press(e));

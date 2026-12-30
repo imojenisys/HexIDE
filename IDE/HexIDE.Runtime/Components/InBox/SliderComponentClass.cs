@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Components.InBox;
 public sealed class SliderComponentClass : InBoxComponentClass
 {
     private SliderComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
-        [ChangeEvent, ScrollEvent, ClickEvent, KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent]) { }
+        [ChangeEvent, ScrollEvent, ClickEvent, KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass ChangeEvent = new("Change");
     public static readonly EventClass ScrollEvent = new("Scroll");

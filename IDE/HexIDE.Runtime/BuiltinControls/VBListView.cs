@@ -21,6 +21,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     static VBListView()
     {
+        AttachedEvents.AttachFocusEvents<VBListView>();
         AffectsRender<VBListView>(IsFocusedProperty, IsEnabledProperty, AttachedProperties.FontProperty);
         AttachedProperties.FontProperty.Changed.AddClassHandler<VBListView>((list, _) => list.UpdateLabelEditorFont());
     }

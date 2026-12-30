@@ -24,8 +24,11 @@ public class ListViewMouseTests
         public List<object?> FocusItems { get; } = [];
         public List<object?> CheckedAtEvent { get; } = [];
         public List<IReadOnlyList<Vb6Value>?> Arguments { get; } = [];
+        // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
         public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
         {
+            if (name.EndsWith("Focus"))
+                return;
             if (Events is { } pump)
                 pump.Raise(name, async () =>
                 {

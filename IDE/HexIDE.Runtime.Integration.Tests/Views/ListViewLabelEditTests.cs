@@ -31,7 +31,11 @@ public class ListViewLabelEditTests
         public bool RewriteLabel { get; set; }
         public string? OldText { get; private set; }
         public object? NewText { get; private set; }
-        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null) => Calls.Add(name);
+        // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
+        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
+        {
+            if (!name.EndsWith("Focus")) Calls.Add(name);
+        }
         public Task ExecuteControlEventAsync(string name, IReadOnlyList<CallArg> args)
         {
             Calls.Add(name);

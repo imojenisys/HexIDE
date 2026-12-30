@@ -27,9 +27,12 @@ public class FlexGridMouseTests
             Grid.Model.Cols = 6;
             KeepingContext(Show);
         }
-        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null) =>
-            Log.Add($"{name[6..]}:{Grid.Model.Row},{Grid.Model.Col}:{Grid.Model.RowSel},{Grid.Model.ColSel}"
+        // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
+        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
+        {
+            if (!name.EndsWith("Focus")) Log.Add($"{name[6..]}:{Grid.Model.Row},{Grid.Model.Col}:{Grid.Model.RowSel},{Grid.Model.ColSel}"
                 + (args is { Count: > 0 } ? $":{args[0].Value}" : ""));
+        }
         public void Dispose() => KeepingContext(Close);
         public bool Handles(string name) => !name.EndsWith("MouseMove", System.StringComparison.Ordinal);
         public Point At(int row, int col) => Grid.TranslatePoint(new Point(col * 64 + 20, row * 16 + 8), this)!.Value;
