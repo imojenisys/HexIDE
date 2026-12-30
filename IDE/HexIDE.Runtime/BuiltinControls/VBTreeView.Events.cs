@@ -190,13 +190,13 @@ internal sealed partial class VBTreeView
             case Key.Down:
                 var visible = VisibleNodes().Select(r => r.Node).ToList();
                 var at = visible.IndexOf(node);
-                var page = Math.Max(0, (int)GetVisibleCount() - 1);
+                var page = Math.Max(1, (int)GetVisibleCount() - 1);
                 var target = key switch
                 {
                     Key.Up => at - 1,
                     Key.End => visible.Count - 1,
-                    Key.PageDown => at < vertical.Value + page ? (int)vertical.Value + page : at + page,
-                    Key.PageUp => at > vertical.Value ? (int)vertical.Value : at - page,
+                    Key.PageDown => at + page,
+                    Key.PageUp => at - page,
                     _ => at + 1,
                 };
                 target = Math.Clamp(target, 0, visible.Count - 1);

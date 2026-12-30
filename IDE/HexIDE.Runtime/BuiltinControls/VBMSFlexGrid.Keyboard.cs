@@ -76,9 +76,10 @@ public sealed partial class VBMSFlexGrid
     /// <summary>How many rows fit under the headings, counted from the current one on, which itself may be a heading (measured with rows of two heights, #9041).</summary>
     private int PageRows(int from, int step)
     {
-        var room = viewport.Height - FixedHeight;
+        var room = Math.Round(viewport.Height) - FixedHeight;
         var count = 0;
-        for (var r = from; r >= 0 && r < Model.Rows && (room -= RowSize(r)) > 0; r += step) count++;
+        // A row counts with at least three pixels left behind it (#9317).
+        for (var r = from; r >= 0 && r < Model.Rows && (room -= RowSize(r)) >= 3; r += step) count++;
         return Math.Max(1, count);
     }
 
