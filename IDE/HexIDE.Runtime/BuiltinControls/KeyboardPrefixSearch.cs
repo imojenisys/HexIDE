@@ -7,7 +7,7 @@ namespace HexIDE.Runtime.BuiltinControls;
 /// within a second of the one before, is one text. One character, or the same one again and again, goes to the next item behind the selected
 /// one, and a longer text to the first that begins with it, the selected one before all others. Without one nothing moves, and the text grows on.
 /// </summary>
-internal sealed class KeyboardPrefixSearch
+internal sealed class KeyboardPrefixSearch(bool spaceBegins = false)
 {
     private string typed = "";
     private long last;
@@ -18,8 +18,8 @@ internal sealed class KeyboardPrefixSearch
             return null;
         if (Stopwatch.GetElapsedTime(last, timestamp) > TimeSpan.FromSeconds(1))
             typed = "";
-        // A space begins no text.
-        if (typed.Length == 0 && character == " ")
+        // A space begins no text in a ListView, but one in a TreeView, where it finds nothing then.
+        if (typed.Length == 0 && character == " " && !spaceBegins)
             return null;
         typed += character;
         last = timestamp;

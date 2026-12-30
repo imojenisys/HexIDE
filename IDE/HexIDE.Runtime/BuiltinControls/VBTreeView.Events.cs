@@ -145,7 +145,7 @@ internal sealed partial class VBTreeView
         }
     }
 
-    private readonly KeyboardPrefixSearch keySearch = new();
+    private readonly KeyboardPrefixSearch keySearch = new(spaceBegins: true);
 
     private void BeforeKeyDown(Key key)
     {

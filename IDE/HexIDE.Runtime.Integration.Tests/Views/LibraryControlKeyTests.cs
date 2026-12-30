@@ -234,6 +234,18 @@ public class LibraryControlKeyTests
         path.Should().Equal(reached.Split(' ').Select(int.Parse));
     }
 
+    [Theory]
+    [InlineData(false, "cherry")]
+    [InlineData(true, null)]
+    public void A_space_begins_a_text_in_a_TreeView_alone(bool tree, string? found)
+    {
+        string[] items = ["apple", "cherry"];
+        var search = new KeyboardPrefixSearch(spaceBegins: tree);
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        search.Match(" ", now, items, items[0], item => item).Should().BeNull();
+        search.Match("c", now, items, items[0], item => item).Should().Be(found);
+    }
+
     [Fact]
     public void After_a_second_typing_begins_anew()
     {

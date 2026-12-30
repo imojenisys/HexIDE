@@ -146,7 +146,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     }
 
     private bool IsScrollKey(Key key, KeyModifiers modifiers) => modifiers == KeyModifiers.None
-        && (key is Key.Left or Key.Right or Key.PageUp or Key.PageDown || key == Key.End && Number("View") == 3);
+        && key is Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.End;
 
     private int NavigationTarget(Key key, int current)
     {
