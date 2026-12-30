@@ -1,6 +1,9 @@
 using Antlr4.Runtime;
+using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components.InBox;
+using VTP = HexIDE.Runtime.Interpreter.Vb6Value.ValueTypePrimitive;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -18,7 +21,7 @@ public partial class StatementExecutor
     private async ValueTask<(bool, LetReceiver?)> HandsOver(VB6Parser.LetStmtContext context, Vb6Value value, LetReceiver? worked)
     {
         if (!IsGivenWhole(context, value))
-            return (false, null);
+            return (HandsOverBareControlExpression(context, value), null);
         var target = context.implicitCallStmt_InStmt();
         if (EndsInBang(target))
             return (false, null);
@@ -63,32 +66,93 @@ public partial class StatementExecutor
         var late = ReceiverIsLateBound(call, context, out var seen);
         if (seen.Value is VbUdt)
             return (HandsOverToMember(seen, members[^1], name, value), null);
-        var listViewSelector = !MemberHasArgs(members[^1]) && name.ToLowerInvariant() is "icon" or "smallicon" or "reporticon"
-            && (seen.Value is ListViewItem or ListViewColumn or ListViewSubItem
-                || call.iCS_S_VariableOrProcedureCall() is { } listLead
-                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, listLead.GetText(), out var list)
-                && list.Value is VBListView);
-        // A Tab's Image validates the object itself (#9282). Resolve the receiver once, including the tab index.
-        var tabImage = name.Equals("Image", StringComparison.OrdinalIgnoreCase)
-            && (seen.Value is TabStripTab or TabStripTabs or VBTabStrip
-                || call.iCS_S_VariableOrProcedureCall() is { } tabLead
-                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, tabLead.GetText(), out var tabTarget)
-                && tabTarget.Value is TabStripTabs or VBTabStrip);
-        // #9285: node picture selectors take a Variant, including when reached through TreeView.Nodes.
-        var nodeImage = !MemberHasArgs(members[^1]) && TreeNode.IsImageMember(name)
-            && (seen.Value is TreeNode || members.Length > 1
-                && UdtFieldName(members[0]).Equals("Nodes", StringComparison.OrdinalIgnoreCase)
-                && call.iCS_S_VariableOrProcedureCall() is { } treeLead
-                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, treeLead.GetText(), out var tree)
-                && tree.Value is VBTreeView);
-        if (!late && !listViewSelector && !tabImage && !nodeImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
-            || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
+        var indexedMember = MemberHasArgs(members[^1]);
+        // With a leading bang, the slot we inspected holds the object before the bang, such as Me in Me!X.M.
+        var knownHolder = call.iCS_S_VariableOrProcedureCall()?.dictionaryCallStmt() is null
+            && call.iCS_S_ProcedureOrArrayCall()?.dictionaryCallStmt() is null ? seen.Value : null;
+        if (!late && (indexedMember || BuiltInObjectLetFor(name, knownHolder) == BuiltInObjectLet.None)
+            && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+                || indexedMember && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
         // A record's field As Object comes without that.
         if (late && receiver.Holder.DeclaredAs is null && !receiver.Holder.HeldAsVariant && IsObjectReference(receiver.Holder))
             receiver = receiver with { Holder = receiver.Holder.ViewedAs("Object") };
         return (HandsOverToMember(receiver.Holder, receiver.Members[0], name, value), receiver);
+    }
+
+    internal enum BuiltInObjectLet { None, ImageList, BuddyControl, Selector }
+
+    // Preserve the bare puts that already took the result of a parenthesized expression or a literal Nothing.
+    private bool HandsOverBareControlExpression(VB6Parser.LetStmtContext context, Vb6Value value)
+    {
+        if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is not { } call
+            || call.iCS_S_VariableOrProcedureCall() is not { } lead
+            || call.iCS_S_MemberCall() is not [var member] || MemberHasArgs(member)
+            || !interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.GetText(), out var holder)
+            || holder.Value is not { } control)
+            return false;
+        return BuiltInObjectLetFor(UdtFieldName(member), control) switch
+        {
+            BuiltInObjectLet.ImageList when control is VBToolbar => value.Value is VBImageList,
+            BuiltInObjectLet.ImageList => true,
+            BuiltInObjectLet.BuddyControl => value.Value is Control,
+            _ => false,
+        };
+    }
+
+    // A null holder asks which names can take an object before the receiver is read (#8176).
+    internal static BuiltInObjectLet BuiltInObjectLetFor(string name, object? holder)
+    {
+        // BuddyControl is a Variant which accepts a control reference even through Let (#1093).
+        if (holder is null or VBUpDown && name.Equals("BuddyControl", StringComparison.OrdinalIgnoreCase))
+            return BuiltInObjectLet.BuddyControl;
+        // The original bare-control rules now also apply through a qualified receiver (#8176).
+        // #9285: the unqualified TreeView control's ImageList takes the reference through Let as well as Set.
+        // #9282: a bare TabStrip's ImageList accepts the reference through Let as well as Set.
+        if (holder is null or VBTreeView or VBTabStrip && TabStripMembers.IsImageListMember(name))
+            return BuiltInObjectLet.ImageList;
+        // #4407: Toolbar list properties accept the reference through Let as well as Set.
+        if (holder is null or VBToolbar && VBToolbar.IsImageListMember(name))
+            return BuiltInObjectLet.ImageList;
+        // Icons accepts a reference through Let too (#1085, Icons probe).
+        // SmallIcons and ColumnHeaderIcons take the same path (#9271).
+        if (holder is null or VBListView && VBListView.IsImageListMember(name))
+            return BuiltInObjectLet.ImageList;
+        // ListView image selectors take the Variant itself, including an object they will reject (#9271).
+        if ((holder, name.ToLowerInvariant()) is (null or ListViewItem { Removed: false }, "icon" or "smallicon")
+            or (null or ListViewColumn { RemovedAt: null }, "icon") or (null or ListViewSubItem { HasLiveImageSelector: true }, "reporticon"))
+            return BuiltInObjectLet.Selector;
+        // A Tab's Image validates the object itself (#9282). Resolve the receiver once, including the tab index.
+        if (holder is null or TabStripTab && name.Equals("Image", StringComparison.OrdinalIgnoreCase))
+            return BuiltInObjectLet.Selector;
+        // #9285: node picture selectors take a Variant, including when reached through TreeView.Nodes.
+        return holder is null or TreeNode && TreeNode.IsImageMember(name) ? BuiltInObjectLet.Selector : BuiltInObjectLet.None;
+    }
+
+    private static void CheckBuiltInObjectLet(Vb6Value receiver, string name, Vb6Value value)
+    {
+        if (receiver.Value is not (VBToolbar or VBTreeView or VBTabStrip or VBListView or VBUpDown))
+            return;
+        var member = BuiltInObjectLetFor(name, receiver.Value);
+        if (member == BuiltInObjectLet.None)
+            return;
+        VBProps.RefuseIfRemoved((Control)receiver.Value);
+        if (member == BuiltInObjectLet.BuddyControl && !ExpressionExecutor.IsLateBoundMemberRead(receiver)
+            && (value.Value is VBFrame || value == Vb6Value.Nothing || value.Value is VBTextBox && ObjectAsValue.IsInAVariant(value)))
+            throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+
+        // #4407, oracle PR #7065: a Variant holding a scalar takes the error for its receiver's binding.
+        // #8176 measured the same typed and Object cases for the other image-list setters.
+        if (member != BuiltInObjectLet.ImageList || !value.HeldAsVariant || value.Type.IsArray || !value.Type.Type.Match(
+                _ => false, type => type is VTP.Byte or VTP.Integer or VTP.Long or VTP.Single or VTP.Double
+                    or VTP.Currency or VTP.Decimal or VTP.EmptyVariant or VTP.Null or VTP.String
+                    || type == VTP.Boolean && receiver.Value is VBToolbar))
+            return;
+        if (BasicInterpreter.IsLateBound(receiver))
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+        if (receiver.DeclaredAs is { } view ? ControlObjectType.IsDeclared(view) : receiver.ReadFromControlSlot)
+            throw new VBRunTimeException(VBStandardError.ObjectRequired);
     }
 
     // The procedure of a module, or of the code's own class, that a name stands for here. In its own code a Function's name is its result, and
@@ -208,11 +272,14 @@ public partial class StatementExecutor
         var late = BasicInterpreter.CallsLateBound(holder);
         if (holder.Value is VbUdt record)
             return HandsOverToField(record, member, name, given);
-        // ListView image selectors take the Variant itself, including an object they will reject (#9271).
-        if (!indexed && (holder.Value, name.ToLowerInvariant()) is
-            (ListViewItem { Removed: false }, "icon" or "smallicon")
-            or (ListViewColumn { RemovedAt: null }, "icon") or (ListViewSubItem { HasLiveImageSelector: true }, "reporticon"))
-            return true;
+        if (!indexed && holder.Value is { } builtIn)
+        {
+            var memberKind = BuiltInObjectLetFor(name, builtIn);
+            if (memberKind is BuiltInObjectLet.ImageList or BuiltInObjectLet.Selector
+                || memberKind == BuiltInObjectLet.BuddyControl && (given.Value is Control
+                    || given == Vb6Value.Nothing && !ExpressionExecutor.IsLateBoundMemberRead(holder)))
+                return true;
+        }
         // `v.P` with a number in v is 424, before the value is read.
         if (late && BasicInterpreter.IsNoObject(holder))
             return true;
@@ -220,9 +287,6 @@ public partial class StatementExecutor
         if (holder.Value is null && holder.Type == Vb6Value.ValueType.Object)
             return late || interpreter.ProjectClassFor(holder.DeclaredAs ?? "") is { } declared
                 && declared.PrePass.Properties.GetValueOrDefault(name) is { } its && HandsOverToProperty(its, declared, indexed, late, given);
-        if (!indexed && (holder.Value is TabStripTab && name.Equals("Image", StringComparison.OrdinalIgnoreCase)
-            || holder.Value is TreeNode && TreeNode.IsImageMember(name)))
-            return true;
         if (holder.Value is not VbObject obj)
             return false;
         // No such member is 438 without the default member being read.

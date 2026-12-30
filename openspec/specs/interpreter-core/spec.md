@@ -607,6 +607,19 @@ class's Public variable reads the default member first, whatever the variable ho
 - **WHEN** the program runs `x.P = h`
 - **THEN** `TypeName(v)` is the object's class, and the default member isn't read
 
+#### Scenario: A common control takes an object without Set
+- **WHEN** Let assigns an ImageList to a Toolbar's ImageList, HotImageList or DisabledImageList, a ListView's Icons, SmallIcons or ColumnHeaderIcons, or a TabStrip's or TreeView's ImageList
+- **THEN** the setter SHALL receive the object itself through a direct or form-qualified control name, a With block, Controls, a control-array element, a control variable, or CallByName with VbLet
+- **AND** a function used to find the receiver SHALL run once
+- **AND** a parenthesized ImageList expression SHALL read the list's default member and raise 438
+
+#### Scenario: An UpDown takes a TextBox as its buddy
+- **WHEN** Let assigns a TextBox to BuddyControl on a running UpDown
+- **THEN** the setter SHALL receive the control itself
+- **AND** BuddyControl SHALL read back as the buddy's name
+
+Measurements: [#8176](https://github.com/hexide-io/HexIDE/issues/8176) and [the UpDown oracle](../../../docs/vb6-fidelity-oracle/in-box-controls-the-updown.md#the-buddy).
+
 #### Scenario: A plain parameter
 - **GIVEN** the same with `Property Let P(ByVal v As Long)`
 - **WHEN** the program runs `x.P = h`
