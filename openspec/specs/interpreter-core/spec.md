@@ -512,8 +512,23 @@ following [#1563's VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/iss
 
 These scalar Control stores follow [#4864's SP6 native/p-code measurements](https://github.com/hexide-io/HexIDE/issues/4864)
 (oracle PR #4866), including stores in standard modules. Other objects, UserControls, OCX controls,
-control arrays/elements and parameters retain their existing behaviour pending measurement. Type
-fields follow #3924’s measured checks, and array fields follow #4925’s measured checks. `As Form1` remains outside this slice.
+designer control arrays/elements and parameters retain their existing behaviour pending measurement. Type
+fields follow #3924’s measured checks, and array fields follow #4925’s measured checks.
+
+#### Scenario: A declared array keeps its control or form class
+- **GIVEN** an array declared as an intrinsic control, Form, MDIForm or a form class in the project
+- **WHEN** Set supplies an object through Object or Variant
+- **THEN** an element SHALL take a compatible reference or Nothing
+- **AND** an incompatible reference SHALL raise 13 and preserve the previous reference
+- **AND** Form takes any project form, MDIForm takes only an MDI form, and a named form takes only its own instances
+- **AND** a scalar MDIForm slot SHALL apply the same check
+
+#### Scenario: An array of control or form references is enumerable and copyable
+- **WHEN** For Each walks the declared array
+- **THEN** the loop SHALL visit its stored references and its unset elements, which are Nothing
+- **AND** an independent copy assigned to a Variant SHALL accept Set of other object classes into its elements
+
+These array and MDIForm stores follow [#9129's VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/9129).
 
 ### Requirement: A Let that reaches an intrinsic control SHALL set its default member
 

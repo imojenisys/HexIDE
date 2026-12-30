@@ -84,6 +84,13 @@ public class ModuleExecutionContext
     // Scalar slots and array elements enforce the same object type (measured, #1482).
     internal static void CheckObjectStore(Vb6Value value, string? declaredClass, ParserRuleContext? ctx = null, bool builtinUdtField = false)
     {
+        // #9129: the in-box MDIForm accepts an MDI form or Nothing.
+        if (declaredClass == "VB.MDIForm")
+        {
+            if (value.Value is not (null or VbObject { ClassDef.IsMdiForm: true }))
+                throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+            return;
+        }
         // #3924: built-in Type fields retain their kind, separately from project classes of the same name.
         if (builtinUdtField && value.Value is not null && declaredClass is not null)
         {
