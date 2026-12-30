@@ -207,7 +207,7 @@ public class ListViewMouseTests
         try
         {
             list.TrySetProperty("MultiSelect", new(true));
-            Click(window, new Point(30, 83), modifiers: shift ? KeyModifiers.Shift : Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
+            Click(window, new Point(30, 69), modifiers: shift ? KeyModifiers.Shift : Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
             recorder.Calls.Should().Equal(shift
                 ? ["MouseDown", "ItemClick", "ItemClick", "ItemClick", "MouseUp", "Click"]
                 : ["MouseDown", "ItemClick", "MouseUp", "Click"]);
@@ -277,6 +277,8 @@ public class ListViewMouseTests
             var (window, list, recorder) = await Open(view);
             try
             {
+                // Test the label edge with no neighbouring checkbox target.
+                list.TrySetProperty("Checkboxes", new(false));
                 var label = list.GetItemLabelBounds(0);
                 var point = new Point(inside ? label.Right - 0.5 : label.Right + 0.5, label.Center.Y);
                 Click(window, point);
@@ -341,7 +343,7 @@ public class ListViewMouseTests
                 Read(item, "Selected").Should().Be(false);
             recorder.Calls.Clear();
             list.TrySetProperty("FullRowSelect", new(true));
-            Click(window, new Point(180, 65));
+            Click(window, new Point(180, 55));
             recorder.Calls.Should().Equal("MouseDown", "ItemClick", "MouseUp", "Click");
             Read(list, "SelectedItem").Should().BeSameAs(list.Items.Entries[2]);
         }

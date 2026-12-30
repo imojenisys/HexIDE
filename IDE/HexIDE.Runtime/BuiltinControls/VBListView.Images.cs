@@ -168,7 +168,7 @@ public sealed partial class VBListView
         if (view == 0)
             return new Rect(new Point(cell.X + 21, cell.Y + 2), IconSize ?? new Size(16, 16));
         var size = SmallIconSize;
-        var left = view == 3 || size is null ? 2 : 0;
+        var left = view == 3 ? 2 : 0;
         return new Rect(new Point(cell.X + left + (Checkboxes ? 16 : 0), cell.Y), size ?? new Size(16, 16));
     }
 }

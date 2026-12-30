@@ -82,6 +82,12 @@ public sealed partial class VBListView
                     editor.Height = 21 + FontHeightGrowth;
             };
         }
+        if (Number("View") is 1 or 2)
+        {
+            labelEditor.Padding = new Thickness(0);
+            labelEditor.BorderThickness = new Thickness(1);
+            labelEditor.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        }
         UpdateLabelEditorFont();
         ScrollViewer.SetHorizontalScrollBarVisibility(labelEditor, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(labelEditor, ScrollBarVisibility.Disabled);
@@ -111,6 +117,8 @@ public sealed partial class VBListView
             Avalonia.Controls.Documents.Inline.SetTextDecorations(editor, LabelTextDecorations);
             if (Number("View") == 3)
                 editor.Height = (editor.Text == originalLabel ? 17 : 21) + FontHeightGrowth;
+            else if (Number("View") is 1 or 2)
+                editor.Height = FontPixelHeight + 4;
         }
         InvalidateMeasure();
         UpdateScrollExtent();
@@ -165,10 +173,17 @@ public sealed partial class VBListView
         }
         if (labelEditor is { } editor)
         {
-            var centered = SmallIconSize is not null && Number("View") is 2 or 3;
+            var view = Number("View");
+            var centered = view is 1 or 2 || SmallIconSize is not null && view == 3;
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
-            var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
+            var width = Math.Max(editor.DesiredSize.Width, editorBounds.Width);
+            if (view is 1 or 2 && DrawingFont.FontFamilyName.Equals("MS Sans Serif", StringComparison.OrdinalIgnoreCase))
+            {
+                width = Math.Max(editor.DesiredSize.Width, Math.Max(36, TextWidth(originalLabel) + 18));
+                position -= new Vector(1, 0);
+            }
+            var bounds = new Rect(position, new Size(width, height));
             labelHost.Arrange(bounds);
             var arranged = editor.Bounds.Translate(new Vector(labelHost.Bounds.X, labelHost.Bounds.Y));
             editor.Clip = new Avalonia.Media.RectangleGeometry(editorVisible

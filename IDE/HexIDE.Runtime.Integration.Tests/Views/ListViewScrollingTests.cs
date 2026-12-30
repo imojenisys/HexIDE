@@ -23,6 +23,7 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 
 // #9272, Report table and supervisor comment, VB6 SP6 native and p-code. Use the existing 18-DIP
 // text-only row and header from #9271, with 3-D bordered client edges (3 DIPs per side, #2730).
+// #9308/#9316 correct the text-only row and header to 14 and 17 DIPs.
 public class ListViewScrollingTests
 {
     private sealed class NullSink : IDeserializeErrorSink
@@ -49,7 +50,7 @@ public class ListViewScrollingTests
 
     private static async Task<VBListView> Report(int count, int rows = 5, bool header = true, int remainder = 9)
     {
-        var list = new VBListView { Width = 300, Height = 6 + (rows + (header ? 1 : 0)) * 18 + remainder };
+        var list = new VBListView { Width = 300, Height = 6 + rows * 14 + (header ? 17 : 0) + remainder };
         list.TrySetProperty("View", new(3L));
         VBProps.SetName(list, "ListView1");
         if (header)
@@ -284,7 +285,7 @@ public class ListViewScrollingTests
             recorder.Calls.Should().Contain(("ListView1_ColumnClick", rows[3].Caption, rows[0].Caption));
             Click(window, list.TranslatePoint(new Point(200, 30), window)!.Value);
             list.SelectedItem.Should().BeSameAs(rows[3]);
-            Click(window, list.TranslatePoint(new Point(200, 114), window)!.Value);
+            Click(window, list.TranslatePoint(new Point(200, 94), window)!.Value);
             list.SelectedItem.Should().BeSameAs(rows[8]);
             First(list).Should().BeSameAs(rows[3]);
         }
@@ -340,7 +341,7 @@ public class ListViewScrollingTests
             window.UpdateLayout();
             First(list).Should().BeSameAs(rows[^5]);
 
-            list.Height += 18;
+            list.Height += 14;
             window.UpdateLayout();
             First(list).Should().BeSameAs(rows[^6]);
             list.TrySetProperty("HideColumnHeaders", new(true));
@@ -379,7 +380,7 @@ public class ListViewScrollingTests
             First(list).Should().BeSameAs(list.Items.Entries[^5]);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Should().ContainSingle().Which;
             editor.Text.Should().Be(item.Caption);
-            editor.TranslatePoint(default, list)!.Value.Y.Should().Be(94);
+            editor.TranslatePoint(default, list)!.Value.Y.Should().Be(77);
         }
         finally { window.Close(); }
     }
@@ -452,7 +453,7 @@ public class ListViewScrollingTests
             First(list).Should().BeSameAs(rows[89]);
             var origin = list.TranslatePoint(default, window)!.Value;
             PixelAt(start!, origin + new Point(288, 10)).Should().NotBe(PixelAt(start!, origin + new Point(299, 10)));
-            for (var y = 3; y < 39; y++)
+            for (var y = 3; y < 34; y++)
                 for (var x = 3; x < 280; x++)
                     PixelAt(scrolled!, origin + new Point(x, y)).Should().Be(PixelAt(start!, origin + new Point(x, y)));
         }
@@ -493,9 +494,9 @@ public class ListViewScrollingTests
     [InlineData(297, true)]
     public async Task Report_overflow_couples_the_two_bars(int width, bool overflow)
     {
-        var list = await Report(5, header: true, remainder: 0);
+        var list = await Report(5, header: true, remainder: 3);
         list.TrySetProperty("HideColumnHeaders", new(true));
-        list.Height -= 18;
+        list.Height -= 17;
         list.Columns.Entries[0].TrySetProperty("Width", new(width * 15));
         var window = Open(list);
         try
@@ -505,8 +506,8 @@ public class ListViewScrollingTests
             Bar(list).IsVisible.Should().Be(overflow);
             if (overflow)
             {
-                bottom!.Bounds.Should().Be(new Rect(3, 76, 277, 17));
-                Bar(list).Bounds.Should().Be(new Rect(280, 3, 17, 73));
+                bottom!.Bounds.Should().Be(new Rect(3, 59, 277, 17));
+                Bar(list).Bounds.Should().Be(new Rect(280, 3, 17, 56));
                 bottom.Maximum.Should().Be(20);
                 Bar(list).ViewportSize.Should().Be(4);
             }
@@ -656,14 +657,15 @@ public class ListViewScrollingTests
     [InlineData(Key.PageDown, 97, 99, 72, 0)]
     [InlineData(Key.End, 25, 99, 72, 0)]
     [InlineData(Key.Home, 49, 0, 0, 0)]
-    [InlineData(Key.Up, 27, 25, 0, 1)]
-    [InlineData(Key.Down, 27, 29, 2, 1)]
-    [InlineData(Key.Left, 27, 26, 0, 1)]
-    [InlineData(Key.Right, 26, 27, 0, 1)]
-    [InlineData(Key.PageDown, 1, 27, 0, 1)]
-    [InlineData(Key.PageUp, 27, 1, 0, 1)]
-    [InlineData(Key.PageDown, 97, 99, 72, 1)]
-    [InlineData(Key.End, 27, 99, 72, 1)]
+    // #9308: three small icons across before Show, and 12 whole rows above the lower bar.
+    [InlineData(Key.Up, 28, 25, 0, 1)]
+    [InlineData(Key.Down, 28, 31, 0, 1)]
+    [InlineData(Key.Left, 28, 27, 0, 1)]
+    [InlineData(Key.Right, 27, 28, 0, 1)]
+    [InlineData(Key.PageDown, 1, 37, 0, 1)]
+    [InlineData(Key.PageUp, 37, 1, 0, 1)]
+    [InlineData(Key.PageDown, 97, 99, 63, 1)]
+    [InlineData(Key.End, 28, 99, 63, 1)]
     [InlineData(Key.Home, 49, 0, 0, 1)]
     public async Task Other_views_use_their_own_arrow_and_page_targets(Key key, int select, int selected, int after, int view)
     {
@@ -706,9 +708,9 @@ public class ListViewScrollingTests
     {
         var list = await Report(5, header: false);
         (list.Width, list.Height) = (2800 / 15d, 160);
-        list.TrySetProperty("View", new(0L));
         if (pictures)
             list.TrySetProperty("Icons", new Vb6Value((Control)ToolbarImageListTests.Images()));
+        list.TrySetProperty("View", new(0L));
         list.TrySetProperty("SelectedItem", new(list.Items.Entries[select]));
         var window = Open(list);
         try
@@ -724,9 +726,11 @@ public class ListViewScrollingTests
     [AvaloniaFact]
     public async Task The_bar_at_the_right_takes_no_icon_out_of_the_line()
     {
-        var list = await OverflowingView(0, 40);
+        var list = await Report(40, header: false);
         list.Width = 5 * 59 + 1 + 2 * VBProps.GetClientInset(list);
+        list.Height = 200;
         list.TrySetProperty("Icons", new Vb6Value((Control)ToolbarImageListTests.Images()));
+        list.TrySetProperty("View", new(0L));
         var window = Open(list);
         try
         {
@@ -742,7 +746,7 @@ public class ListViewScrollingTests
 
     [AvaloniaTheory]
     [InlineData(0, 6)]
-    [InlineData(1, 8)]
+    [InlineData(1, 12)]
     public async Task Icon_bars_and_wheel_scroll_by_pixels_and_find_the_half_visible_line(int view, int first)
     {
         var list = await OverflowingView(view);
@@ -751,8 +755,8 @@ public class ListViewScrollingTests
         {
             var bar = Bar(list);
             bar.IsVisible.Should().BeTrue();
-            Bar(list, Orientation.Horizontal).IsVisible.Should().BeFalse();
-            bar.LargeChange.Should().Be(196);
+            Bar(list, Orientation.Horizontal).IsVisible.Should().Be(view == 1);
+            bar.LargeChange.Should().Be(view == 1 ? 179 : 196);
             PressBar(window, bar, "PART_LineDownButton");
             bar.Value.Should().Be(21);
             PressBar(window, bar, "PART_LineUpButton");
@@ -764,10 +768,11 @@ public class ListViewScrollingTests
             if (view == 1)
             {
                 bar.Value = 65;
-                First(list).Should().BeSameAs(list.Items.Entries[10]);
+                First(list).Should().BeSameAs(list.Items.Entries[15]);
             }
-            var added = await Add(list, "New first", new(1));
-            First(list).Should().BeSameAs(added);
+            var firstPlaced = list.Items.Entries[0];
+            await Add(list, "New first", new(1));
+            First(list).Should().BeSameAs(firstPlaced);
         }
         finally { window.Close(); }
     }
@@ -803,7 +808,7 @@ public class ListViewScrollingTests
         try
         {
             (await Ensure(items[^1])).Should().BeTrue();
-            First(list).Should().BeSameAs(items[72]);
+            First(list).Should().BeSameAs(items[view == 1 ? 63 : 72]);
             list.SelectedItem.Should().BeSameAs(items[0]);
             (await Ensure(items[0])).Should().BeTrue();
             First(list).Should().BeSameAs(items[0]);
@@ -997,14 +1002,14 @@ public class ListViewScrollingTests
             Dispatcher.UIThread.RunJobs();
             errors.Should().BeEmpty();
             window.Should().NotBeNull();
-            printed.Should().Equal("Row 92");
+            printed.Should().Equal("Row 89");
             var list = window!.GetVisualDescendants().OfType<VBListView>().Single();
-            First(list)!.Caption.Should().Be("Row 92");
+            First(list)!.Caption.Should().Be("Row 89");
             list.SelectedItem!.Caption.Should().Be("Row 1");
             list.Focus().Should().BeTrue();
             KeyStroke(window, Key.Down);
             errors.Should().BeEmpty();
-            printed.Should().Equal("Row 92", "down Row 92", "Row 2 clicked with Row 92 first", "up Row 2");
+            printed.Should().Equal("Row 89", "down Row 89", "Row 2 clicked with Row 89 first", "up Row 2");
         }
         finally
         {

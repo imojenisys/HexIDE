@@ -15,18 +15,10 @@ public sealed partial class VBListView
     private bool secondPress;
     private ListViewItem? anchor;
 
-    private double RowHeight
-    {
-        get
-        {
-            var growth = Number("View") == 3 ? FontHeightGrowth : 0;
-            return SmallIconSize is { } size ? Math.Max(14 + growth, size.Height + 1)
-                : Number("View") == 3 ? 18 + growth : 14;
-        }
-    }
+    private double RowHeight => Math.Max(FontPixelHeight, SmallIconSize?.Height ?? 0) + 1;
 
-    private double HeaderHeight => (ImageSize("ColumnHeaderIcons") is { } size
-        ? size.Height + 4 : SmallIconSize is not null ? 17 : 18) + FontHeightGrowth;
+    private double HeaderHeight => ImageSize("ColumnHeaderIcons") is { } size
+        ? size.Height + 4 + FontHeightGrowth : FontPixelHeight + 4;
 
     private readonly record struct ItemGrid(Size Size, int Across, int Down, bool ColumnsFirst)
     {
@@ -39,8 +31,6 @@ public sealed partial class VBListView
             var (column, row) = Place(index);
             return new Rect(column * Size.Width, row * Size.Height, Size.Width, Size.Height);
         }
-
-        public int LineCount(int count) => ColumnsFirst ? Math.Min(count, Down) : (int)Math.Ceiling((double)count / Across);
     }
 
     private Size ItemCellSize(long view, double rowHeight)
@@ -52,12 +42,11 @@ public sealed partial class VBListView
         }
 
         var smallWidth = SmallIconSize?.Width ?? 0;
-        if (view == 2 && smallWidth == 0)
-            return new Size(96, rowHeight);
+        if (view == 2)
+            return new Size(listColumnWidth ?? DefaultListColumnWidth, rowHeight);
         // VB6's small-icon cell is the picture's width + 96 (#9272), with room for longer labels.
-        var minimum = view == 1 ? smallWidth + 96 : 40;
-        var width = Items.Entries.Count == 0 ? minimum : WidestLabel + (Checkboxes ? 24 : 8) + smallWidth;
-        return new Size(Math.Max(minimum, Math.Ceiling(width)), rowHeight);
+        // #9308 measures the font's contribution and the narrower spacing when SmallIcons precedes View.
+        return new Size(smallWidth + (compactSmallIcons ? 8 : 16 * ZeroWidth), rowHeight);
     }
 
     private ItemGrid GetItemGrid(long view, Size cell, double width, double height)
@@ -83,51 +72,47 @@ public sealed partial class VBListView
         {
             if (Columns.Entries.Count == 0)
                 yield break;
-            var x = viewport.ColumnLeft;
-            var main = Columns.Entries[0];
-            foreach (var column in Columns.DisplayOrder)
-            {
-                if (ReferenceEquals(column, main))
-                    break;
-                x += ColumnPixelWidth(column);
-            }
+            var x = ReportMainLeft(viewport);
             var first = viewport.FirstRow;
             var visible = (int)Math.Ceiling(content.Height / rowHeight);
             for (var index = first; index < Math.Min(Items.Entries.Count, first + visible); index++)
             {
-                var y = content.Y + (index - first) * rowHeight;
-                yield return (Items.Entries[index], new Rect(x, y, ColumnPixelWidth(main), rowHeight),
-                    new Rect(content.X, y, content.Width, rowHeight));
+                var cell = ReportItemCell(viewport, x, index);
+                yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, rowHeight));
             }
             yield break;
         }
         var grid = viewport.Grid;
-        var offset = view == 2
-            ? new Vector(content.X - viewport.Position.X * grid.Size.Width, content.Y)
-            : new Vector(content.X - viewport.Position.X, content.Y - viewport.Position.Y);
+        var offset = ItemGridOffset(viewport);
         for (var index = 0; index < Items.Entries.Count; index++)
         {
-            var cell = grid.Cell(index).Translate(offset);
-            if (cell.Intersects(content))
-                yield return (Items.Entries[index], cell, cell);
+            var cell = ItemGridCell(grid, index).Translate(offset);
+            var item = Items.Entries[index];
+            var labelMayBeVisible = view == 1 && cell.Right <= content.Left && cell.Bottom > content.Top && cell.Top < content.Bottom;
+            if (cell.Intersects(content) || labelMayBeVisible && ItemLabelBounds(item, cell).Intersects(content))
+                yield return (item, cell, cell);
         }
     }
 
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {
-        var icon = Number("View") == 0;
-        var labelTop = (IconSize?.Height ?? 0) + 6;
-        var size = SmallIconSize;
-        var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop)
-            : cell.Deflate(new Thickness(size is not null && Number("View") != 3 ? 0 : 2, 1));
-        if (Number("View") is 0 or 1)
-            label = label.WithHeight(Math.Max(0, label.Height + FontHeightGrowth));
-        if (!icon && size is { } small)
-            label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
-        if (icon && !Flag("LabelWrap"))
+        var view = Number("View");
+        if (view == 0)
         {
-            var width = Math.Max(label.Width, TextWidth(item.Caption) + 4);
-            label = new Rect(cell.Center.X - width / 2, label.Y, width, label.Height);
+            var textWidth = TextWidth(item.Caption);
+            var wrap = Flag("LabelWrap");
+            var width = wrap ? cell.Width : Math.Max(cell.Width, textWidth + 4);
+            var lines = wrap && textWidth > width ? 2 : 1;
+            return new Rect(cell.Center.X - width / 2, cell.Y + (IconSize?.Height ?? 0) + 6, width, lines * FontPixelHeight + 2);
+        }
+
+        var label = cell.Deflate(new Thickness(view == 3 ? 2 : 0, 1));
+        if (SmallIconSize is { } small)
+            label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
+        if (view == 1)
+        {
+            label = label.WithWidth(Math.Max(label.Width, TextWidth(item.Caption) + 4 + (Checkboxes ? 16 : 0)));
+            label = label.WithHeight(Math.Max(0, label.Height + FontPixelHeight - layoutFontHeight));
         }
         return label;
     }

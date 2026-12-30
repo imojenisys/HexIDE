@@ -292,8 +292,12 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             sorted.Add(entries[next++].Item);
         Items.Entries.Clear();
         Items.Entries.AddRange(sorted);
+        rebuildIconLayout = true;
         pendingSort = false;
-        InvalidateVisual();
+        if (Number("View") is 0 or 1)
+            SettleScroll();
+        else
+            InvalidateVisual();
     }
 
     private static readonly CompareInfo WordOrder = CultureInfo.GetCultureInfo("en-US").CompareInfo;
@@ -330,10 +334,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             // Without the program's own default members, which only FindItem as a value reads. Nothing to wait for, then.
             case "finditem": return Find(args, null).GetAwaiter().GetResult();
             case "hittest" when args.Count == 2:
-                if (InBoxValues.Long(args[0]) < 0 || InBoxValues.Long(args[1]) < 0
-                    || InBoxValues.Long(args[0]) == 100000 && InBoxValues.Long(args[1]) == 100000)
-                    return Vb6Value.Nothing;
-                throw new NotImplementedException("ListView.HitTest item geometry awaits drawing (#1085)");
+                return HitTest(args[0], args[1]);
             default: throw new NotImplementedException($"ListView.{name} is not implemented (#1085)");
         }
     }
@@ -465,6 +466,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 properties[name] = new Vb6Value(boolean);
                 if (name.Equals("HideColumnHeaders", StringComparison.OrdinalIgnoreCase))
                     UpdateScrollExtent();
+                if (name.Equals("LabelWrap", StringComparison.OrdinalIgnoreCase) && boolean != (bool)previous.Value!)
+                    UpdateIconLabelReservations(boolean);
                 if (name.Equals("TabStop", StringComparison.OrdinalIgnoreCase))
                     Avalonia.Input.KeyboardNavigation.SetIsTabStop(this, boolean);
                 if (name.Equals("Sorted", StringComparison.OrdinalIgnoreCase))
@@ -488,15 +491,26 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 var sortKey = property == "sortkey";
                 var number = InBoxValues.Within(value, maximum, asInteger: sortKey);
                 properties[name] = sortKey ? new Vb6Value(number) : new Vb6Value((long)number);
-                if (number != (sortKey ? (int)previous.Value! : (long)previous.Value!))
+                if (property == "view" && number == 2)
+                {
+                    listWidthByCode = SmallIconSize is not null;
+                    if (Items.Entries.Count > 0 && (listWidthByCode || paintedListItems))
+                        UpdateListColumnWidth();
+                    UpdateScrollExtent();
+                }
+                if (number != (sortKey ? (int)previous.Value! : (long)previous.Value!) || property == "arrange" && number == 2)
                 {
                     if (property == "view")
                     {
-                        ResetScrollPosition();
                         SettlePaint();
+                        ChangeLayoutView((long)previous.Value!, number);
+                        ResetScrollPosition();
                     }
                     else if (property == "arrange")
+                    {
+                        rebuildIconLayout = true;
                         UpdateScrollExtent();
+                    }
                     else if (Sorted && property is "sortkey" or "sortorder")
                     {
                         if (addedSincePaint)

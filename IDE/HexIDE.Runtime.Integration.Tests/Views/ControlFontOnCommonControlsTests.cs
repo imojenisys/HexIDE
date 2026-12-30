@@ -205,6 +205,7 @@ public class ControlFontOnCommonControlsTests
     }
 
     // The heights and the 18-pixel Report baseline are the table in #9031.
+    // #9308/#9316 correct Report to line height plus four for the header and plus one for rows.
     [AvaloniaTheory]
     [MemberData(nameof(Geometry))]
     public async Task Layout_follows_the_font_and_returns_to_its_default(string kind, string name, string size, int line)
@@ -253,8 +254,8 @@ public class ControlFontOnCommonControlsTests
                     grown.Should().Equal(line switch { 18 => 4, 24 => 3, 37 => 2, _ => 6 });
                     break;
                 case "ListView":
-                    before.Should().Equal(18, 18);
-                    grown.Should().Equal(line + 5, line + 5);
+                    before.Should().Equal(17, 14);
+                    grown.Should().Equal(line + 4, line + 1);
                     break;
             }
             await Run("Dim original As New StdFont: Set Control1.Font = original");
