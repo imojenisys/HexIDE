@@ -463,9 +463,22 @@ internal static class VbRecordFormat
     }
 
     /// <summary>A descriptor's bounds, in dimension order: written from the last dimension to the first.</summary>
-    public static List<(int lowerBound, int upperBound)> ReadDescriptor(IRecordSource source)
+    public static List<(int lowerBound, int upperBound)> ReadDescriptor(IRecordSource source) =>
+        ReadDescriptorBounds(source, BitConverter.ToUInt16(source.Take(2)));
+
+    internal static List<(int lowerBound, int upperBound)> ReadRandomArrayDescriptor(IRecordSource source)
     {
         var rank = BitConverter.ToUInt16(source.Take(2));
+        try { return ReadDescriptorBounds(source, rank); }
+        catch (RecordOverflow)
+        {
+            // #9312: the wrong record's dimension count asked for bounds past the record. Error 9 leaves the array as it was.
+            throw new RecordGetFailure(VBStandardError.SubscriptOutOfRange, null);
+        }
+    }
+
+    private static List<(int lowerBound, int upperBound)> ReadDescriptorBounds(IRecordSource source, int rank)
+    {
         var bounds = new (int lowerBound, int upperBound)[rank];
         for (var d = rank - 1; d >= 0; d--)
         {

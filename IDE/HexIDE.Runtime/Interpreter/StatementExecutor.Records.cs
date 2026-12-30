@@ -91,7 +91,7 @@ public partial class StatementExecutor
                     // A Random file's dynamic array takes the bounds its descriptor gives, whatever it had (measured). The
                     // record is read before the array is checked: an array locked by a ByRef element is 10, after which
                     // the file has moved on (measured).
-                    var bounds = VbRecordFormat.ReadDescriptor(read);
+                    var bounds = VbRecordFormat.ReadRandomArrayDescriptor(read);
                     var element = array.ElementType ?? Vb6Value.ValueType.EmptyVariant;
                     VBArray replaced;
                     if (element == Vb6Value.ValueType.UserDefinedType)

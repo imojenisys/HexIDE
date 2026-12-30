@@ -128,8 +128,10 @@ internal sealed partial class VbFiles
         var step = file.Mode == VbFileMode.Random ? file.RecordLength : bytes.Length;
         if (move)
         {
-            stream.Position = start + step;
-            file.Counted = counted + step;
+            // #9312: a short Random Put brings the pointer back to where Seek counts. A full record leaves it after the bytes.
+            var next = counted + step;
+            stream.Position = file.Mode == VbFileMode.Random && bytes.Length < step ? next : start + step;
+            file.Counted = next;
         }
         else
             stream.Position = before;
