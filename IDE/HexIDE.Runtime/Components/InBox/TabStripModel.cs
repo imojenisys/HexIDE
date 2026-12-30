@@ -17,19 +17,20 @@ internal sealed class TabStripModel
     internal Func<bool>? BeforeClick { get; set; }
     internal Action? Click { get; set; }
     internal event Action? Changed;
+    internal event Action<Tab>? Selected;
     private void NotifyChanged() => Changed?.Invoke();
 
-    internal Tab Add(int? index = null, string key = "", string caption = "")
+    internal Tab Add(int? index = null, string key = "", string caption = "", Vb6Value? image = null)
     {
         var at = index ?? tabs.Count + 1;
         if (at < 1 || at > tabs.Count + 1)
             throw Error(35600, "Index out of bounds");
         CheckKey(key, null);
         var selectedIndex = SelectedItem?.Index;
-        var tab = new Tab(this, caption, key);
+        var tab = new Tab(this, caption, key, image ?? new Vb6Value(0));
         tabs.Insert(at - 1, tab);
         if (tabs.Count == 1 || selectedIndex == at)
-            SelectedItem = tab;
+            SelectAndReveal(tab);
         NotifyChanged();
         return tab;
     }
@@ -41,7 +42,10 @@ internal sealed class TabStripModel
         var removed = Item(index);
         additionalSelection.Clear();
         tabs.Remove(removed);
-        SelectedItem = tabs.Count == 0 ? null : tabs[0];
+        if (tabs.Count == 0)
+            SelectedItem = null;
+        else
+            SelectAndReveal(tabs[0]);
         NotifyChanged();
     }
 
@@ -66,7 +70,7 @@ internal sealed class TabStripModel
             throw new NotImplementedException("Selecting a foreign or removed Tab is not implemented (#1089)");
         var cancel = SelectedItem is not null && (BeforeClick?.Invoke() ?? false);
         if (!cancel)
-            SelectedItem = tab;
+            SelectAndReveal(tab);
         NotifyChanged();
         Click?.Invoke();
     }
@@ -80,9 +84,15 @@ internal sealed class TabStripModel
         else
         {
             additionalSelection.Clear();
-            SelectedItem = tab;
+            SelectAndReveal(tab);
         }
         NotifyChanged();
+    }
+
+    private void SelectAndReveal(Tab tab)
+    {
+        SelectedItem = tab;
+        Selected?.Invoke(tab);
     }
 
     internal void DeselectAll(int style)
@@ -101,9 +111,15 @@ internal sealed class TabStripModel
 
     private static VBRunTimeException Error(int number, string description) => new(new VBStandardError(number, description));
 
-    internal sealed class Tab(TabStripModel owner, string caption, string key)
+    internal sealed class Tab(TabStripModel owner, string caption, string key, Vb6Value image)
     {
         private string key = key;
+        private Vb6Value image = image;
+        internal Vb6Value Image
+        {
+            get => image;
+            set { image = value; owner.NotifyChanged(); }
+        }
 
         private string caption = caption;
         internal string Caption

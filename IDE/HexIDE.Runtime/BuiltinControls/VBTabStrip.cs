@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -6,13 +7,14 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
 // The measured single top row; additional layouts remain separate work (#1089).
-public sealed class VBTabStrip : Control, IHoldsTags
+public sealed partial class VBTabStrip : Control, IHoldsTags
 {
     IEnumerable<InBoxTag> IHoldsTags.Tags => Tabs.Tags;
 
@@ -33,6 +35,7 @@ public sealed class VBTabStrip : Control, IHoldsTags
         Tabs = new TabStripTabs(this);
         Focusable = true;
         Model.Changed += InvalidateVisual;
+        Model.Selected += tab => reveal = tab;
     }
 
     public override void Render(DrawingContext context)
@@ -61,26 +64,58 @@ public sealed class VBTabStrip : Control, IHoldsTags
             var light = VBColor.FromSystemColor(VbSystemColor.Btnhighlight).ToBrush();
             var shadow = VBColor.FromSystemColor(VbSystemColor.Btnshadow).ToBrush();
             context.FillRectangle(face, new Rect(Bounds.Size));
-            if (style == 0 && Bounds.Height > 22 && Bounds.Width > 4)
-                Edge(new Rect(2, 20, Bounds.Width - 4, Bounds.Height - 22), false, true);
-            for (var i = 0; i < Model.Tabs.Count; i++)
+            var row = LayoutHeaders();
+            var frameTop = 2 + row.Height;
+            if (style == 0 && Bounds.Height > frameTop + 2 && Bounds.Width > 4)
+                Edge(new Rect(2, frameTop, Bounds.Width - 4, Bounds.Height - frameTop - 2), false, true);
+            using (context.PushClip(new Rect(0, 0, row.HeaderClip, Bounds.Height)))
             {
-                var tab = Model.Tabs[i];
-                var rect = HeaderBounds(i);
-                var selected = tab.Selected;
-                if (style == 0 && selected)
-                    rect = rect.Inflate(new Thickness(1, 2, 1, 0));
-                if (style != 2 || selected)
-                    Edge(rect, style != 0 && selected, style != 0);
-                if (style == 2 && (bool)Values["Separators"].Value! && i > 0)
-                    context.DrawLine(new Pen(shadow), new Point(rect.Left - 5, rect.Top + 2),
-                        new Point(rect.Left - 5, rect.Bottom - 2));
-                var caption = VBCaption.Parse(tab.Caption);
-                var text = CaptionText(caption.Shown);
-                if (caption.AccessKey is { } key)
-                    text.SetTextDecorations(TextDecorations.Underline, key, 1);
-                context.DrawText(text, new Point(rect.Left + (rect.Width - text.Width) / 2,
-                    rect.Top + (rect.Height - text.Height) / 2));
+                for (var i = firstShown; i < row.Headers.Length; i++)
+                {
+                    var header = row.Headers[i];
+                    var tab = Model.Tabs[i];
+                    var rect = header.Bounds;
+                    if (rect.Left >= row.HeaderClip)
+                        break;
+                    var selected = tab.Selected;
+                    if (style == 0 && selected)
+                        rect = rect.Inflate(new Thickness(1, 2, 1, 0));
+                    if (style != 2 || selected)
+                        Edge(rect, style != 0 && selected, style != 0);
+                    if (style == 2 && (bool)Values["Separators"].Value! && i > 0)
+                        context.DrawLine(new Pen(shadow), new Point(rect.Left - 5, rect.Top + 2),
+                            new Point(rect.Left - 5, rect.Bottom - 2));
+                    var text = header.Text;
+                    var x = rect.Left + (rect.Width - text.Width - header.PictureWidth) / 2;
+                    if (header.Picture is { } picture && ImageList is { } list)
+                    {
+                        using var bitmap = DecodePicture(picture, list);
+                        if (bitmap is not null)
+                            context.DrawImage(bitmap, new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height),
+                                new Rect(x, rect.Top + (rect.Height - list.ImageHeight) / 2, list.ImageWidth, list.ImageHeight));
+                        x += header.PictureWidth;
+                    }
+                    context.DrawText(text, new Point(x, rect.Top + (rect.Height - text.Height) / 2));
+                }
+            }
+            if (row.ScrollButtons is { } buttons)
+            {
+                Arrow(new Rect(buttons.X, buttons.Y, ScrollButtonSize, ScrollButtonSize), pointsRight: false, firstShown > 0);
+                Arrow(new Rect(buttons.X + ScrollButtonSize, buttons.Y, ScrollButtonSize, ScrollButtonSize),
+                    pointsRight: true, row.CanScrollRight);
+            }
+
+            void Arrow(Rect rect, bool pointsRight, bool enabled)
+            {
+                Edge(rect, pressed: false, bottom: true);
+                var center = rect.Center;
+                var direction = pointsRight ? 1 : -1;
+                var pen = new Pen(enabled ? Brushes.Black : shadow);
+                for (var i = 0; i < 4; i++)
+                {
+                    var x = center.X + direction * (i - 1);
+                    context.DrawLine(pen, new Point(x, center.Y - (3 - i)), new Point(x, center.Y + (3 - i)));
+                }
             }
 
             void Edge(Rect rect, bool pressed, bool bottom)
@@ -101,28 +136,151 @@ public sealed class VBTabStrip : Control, IHoldsTags
     private string? DrawingRefusal => (long)Values["TabStyle"].Value! != 0 ? "TabStyle drawing"
         : (long)Values["Placement"].Value! != 0 || (bool)Values["MultiRow"].Value!
             || (long)Values["TabWidthStyle"].Value! != 0 || (int)Values["TabFixedWidth"].Value! != 0
-            || (int)Values["TabFixedHeight"].Value! != 0 ? "drawing layout"
-        : Model.Tabs.Count > 0 && HeaderBounds(Model.Tabs.Count - 1).Right > Bounds.Width ? "overflow drawing" : null;
+            || (int)Values["TabFixedHeight"].Value! != 0 ? "drawing layout" : null;
 
-    private static FormattedText CaptionText(string caption) => new(caption,
-        System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-        Typeface.Default, 11, Brushes.Black);
+    private const int ScrollButtonSize = 17;
+    private int firstShown;
+    private TabStripModel.Tab? reveal;
+
+    private FormattedText CaptionText(string caption)
+    {
+        var parsed = VBCaption.Parse(caption);
+        var font = AttachedProperties.GetFont(this);
+        var text = font is { } saved ? FontText(parsed.Shown, saved)
+            : new FormattedText(parsed.Shown, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.Black);
+        if (FontDecorationDrawing.For(font) is { } decorations)
+            text.SetTextDecorations(decorations);
+        if (parsed.AccessKey is { } key && font is not { Underline: true })
+            text.SetTextDecorations(font is { Strikethrough: true }
+                ? [TextDecorations.Underline[0], TextDecorations.Strikethrough[0]] : TextDecorations.Underline, key, 1);
+        return text;
+    }
+
+    private static FormattedText FontText(string text, VBFont font) => new(text, CultureInfo.InvariantCulture,
+        FlowDirection.LeftToRight, new Typeface(font.ToFontFamily(), font.ToFontStyle(), font.ToFontWeight()),
+        font.ToFontSize(), Brushes.Black);
+
+    // Form_Load and hidden controls have no Bounds yet. Round each saved edge, as the native window does (#9282).
+    private Rect StripBounds()
+    {
+        var x = Canvas.GetLeft(this);
+        var y = Canvas.GetTop(this);
+        if (double.IsNaN(x)) x = 0;
+        if (double.IsNaN(y)) y = 0;
+        var left = WholePixel(x);
+        var top = WholePixel(y);
+        return new Rect(left, top, WholePixel(x + (double.IsNaN(Width) ? Bounds.Width : Width)) - left,
+            WholePixel(y + (double.IsNaN(Height) ? Bounds.Height : Height)) - top);
+    }
+
+    private static double WholePixel(double pixel) => Math.Floor(pixel + 0.5);
+
+    private double HeaderHeight(long style)
+    {
+        if (Model.Tabs.Count == 0)
+            return 0;
+        var growth = AttachedProperties.GetFont(this) is { } font
+            ? Math.Ceiling(Math.Max(0, FontText("Ag", font).Height - FontText("Ag", VBFont.Default).Height)) : 0;
+        var padding = style == 0 ? 5 : 8;
+        return Math.Max(13 + growth + padding, ImageList is { } list ? (double)list.ImageHeight + padding - 2 : 0);
+    }
+
+    private readonly record struct Header(Rect Bounds, FormattedText Text, ImageListPictureObject? Picture, double PictureWidth);
+    private readonly record struct HeaderRow(Header[] Headers, double Height, double HeaderClip, Rect? ScrollButtons, bool CanScrollRight);
 
     // Drawing and hit testing share the row; dimensions beyond the oracle are not fidelity claims.
-    private Rect HeaderBounds(int index)
+    private Rect HeaderBounds(int index) => LayoutHeaders().Headers[index].Bounds;
+
+    private HeaderRow LayoutHeaders()
     {
         var style = (long)Values["Style"].Value!;
-        double left = style == 0 ? 2 : 0;
-        for (var i = 0; i <= index; i++)
+        // The original oracle places Style 1's first button at x = 0. #9282 measures x = 2 for flat buttons.
+        var start = style == 1 ? 0 : 2;
+        var top = style == 0 ? 2 : 0;
+        var gap = style == 0 ? 0 : style == 1 ? 3 : 10;
+        var height = HeaderHeight(style);
+        var minimum = WholePixel((float)Values["TabMinWidth"].Value! / VBScaleModeExtensions.PixelToTwips);
+        var width = StripBounds().Width;
+        var tabs = Model.Tabs;
+        var headers = new Header[tabs.Count];
+        double left = start;
+        for (var i = 0; i < tabs.Count; i++)
         {
-            var text = CaptionText(VBCaption.Parse(Model.Tabs[i].Caption).Shown);
-            var width = Math.Max(38, Math.Ceiling(text.Width) + 12);
-            if (i == index)
-                return new Rect(left, style == 0 ? 2 : 0, width, style == 0 ? 18 : 21);
-            left += width + (style == 0 ? 0 : style == 1 ? 3 : 10);
+            var text = CaptionText(tabs[i].Caption);
+            var picture = PictureFor(tabs[i].Image);
+            var pictureWidth = picture is null ? 0 : ImageList!.ImageWidth + 6d;
+            var tabWidth = Math.Max(minimum, Math.Ceiling(text.Width) + 12 + pictureWidth);
+            headers[i] = new Header(new Rect(left, top, tabWidth, height), text, picture, pictureWidth);
+            left += tabWidth + gap;
         }
-        return default;
+
+        var selected = reveal is { } tab && tabs.Contains(tab) ? tab.Index - 1 : -1;
+        reveal = null;
+        if (headers.Length == 0 || headers[^1].Bounds.Right <= width)
+        {
+            firstShown = 0;
+            return new HeaderRow(headers, height, width, null, false);
+        }
+
+        var arrows = new Rect(width - 2 * ScrollButtonSize, style == 0 ? 1 : 4, 2 * ScrollButtonSize, ScrollButtonSize);
+        var end = headers.Length - 1;
+        firstShown = Math.Min(firstShown, end);
+        if (selected >= 0)
+        {
+            firstShown = Math.Min(firstShown, selected);
+            while (firstShown < selected && headers[selected].Bounds.Right - Offset() > arrows.Left)
+                firstShown++;
+        }
+
+        double Offset() => headers[firstShown].Bounds.Left - start;
+        var offset = new Vector(-Offset(), 0);
+        for (var i = 0; i < headers.Length; i++)
+            headers[i] = headers[i] with { Bounds = headers[i].Bounds.Translate(offset) };
+        return new HeaderRow(headers, height, Math.Max(0, arrows.Left), arrows,
+            firstShown < end && headers[end].Bounds.Right > arrows.Left);
     }
+
+    internal Vb6Value ReadClient(string name)
+    {
+        RequireLayout(name);
+        var bounds = StripBounds();
+        var row = HeaderHeight((long)Values["Style"].Value!);
+        return name.ToLowerInvariant() switch
+        {
+            "clientleft" => Place(VBProperties.LeftProperty, bounds.Left + 4),
+            "clienttop" => Place(VBProperties.TopProperty, bounds.Top + row + 4),
+            "clientwidth" => Place(VBProperties.WidthProperty, Math.Abs(bounds.Width - 8)),
+            "clientheight" => Place(VBProperties.HeightProperty, Math.Abs(bounds.Height - row - 8)),
+            _ => throw TabStripMembers.Refused(name),
+        };
+    }
+
+    internal Vb6Value ReadTab(TabStripModel.Tab tab, string name)
+    {
+        var index = tab.Index - 1;
+        RequireLayout("Tab." + name);
+        var header = HeaderBounds(index);
+        var bounds = StripBounds();
+        return name.ToLowerInvariant() switch
+        {
+            "left" => Place(VBProperties.LeftProperty, bounds.Left + header.Left),
+            "top" => Place(VBProperties.TopProperty, bounds.Top + header.Top),
+            "width" => Place(VBProperties.WidthProperty, header.Width),
+            "height" => Place(VBProperties.HeightProperty, header.Height),
+            _ => throw TabStripMembers.Refused("Tab." + name),
+        };
+    }
+
+    private void RequireLayout(string member)
+    {
+        if (DrawingRefusal is { } reason)
+            throw TabStripMembers.Refused(member + " with " + reason);
+    }
+
+    // #9282: return a Single through whole hundredths of a millimetre without the extender's whole-twip rounding.
+    private Vb6Value Place(PropertyClass property, double pixels) =>
+        ControlPositions.ReadTwips(this, property, ToolbarItems.ReadRoundedHimetric(
+            Math.Round(pixels * 2540 / 96, MidpointRounding.AwayFromZero)));
 
     private TabStripModel.Tab? pressedTab;
 
@@ -134,17 +292,30 @@ public sealed class VBTabStrip : Control, IHoldsTags
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
             return;
-        if ((long)Values["Placement"].Value! != 0 || (bool)Values["MultiRow"].Value!
-            || (long)Values["TabWidthStyle"].Value! != 0 || (int)Values["TabFixedWidth"].Value! != 0
-            || (int)Values["TabFixedHeight"].Value! != 0)
+        if (DrawingRefusal is not null)
         {
             if (this.FindLogicalAncestorOfType<IFormView>() is { } form)
                 form.Context.ExecuteControlInput($"{VBProps.GetName(this)}_MouseInput",
                     () => Task.FromException(TabStripMembers.Refused("mouse header layout")));
             return;
         }
-        for (var i = 0; i < Model.Tabs.Count; i++)
-            if (HeaderBounds(i).Contains(point.Position))
+        var row = LayoutHeaders();
+        if (row.ScrollButtons is { } buttons && buttons.Contains(point.Position))
+        {
+            if (point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+            {
+                if (point.Position.X < buttons.X + ScrollButtonSize)
+                    firstShown = Math.Max(0, firstShown - 1);
+                else if (row.CanScrollRight)
+                    firstShown++;
+                InvalidateVisual();
+            }
+            return;
+        }
+        if (point.Position.X >= row.HeaderClip)
+            return;
+        for (var i = firstShown; i < row.Headers.Length; i++)
+            if (row.Headers[i].Bounds.Contains(point.Position))
             {
                 pressedTab = Model.Tabs[i];
                 Focus();

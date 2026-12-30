@@ -16,8 +16,11 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     internal DrawingHandles DrawingHandles { get; set; } = new();
     internal readonly List<WeakReference<VBToolbar>> BoundToolbars = [];
     internal readonly List<WeakReference<VBListView>> BoundListViews = [];
+    internal readonly List<WeakReference<VBTabStrip>> BoundTabStrips = [];
     internal void RefuseBoundShrink()
     {
+        BoundTabStrips.RemoveAll(reference => !reference.TryGetTarget(out _));
+        if (BoundTabStrips.Count != 0) throw Error(35617);
         BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out _));
         if (BoundListViews.Any(reference => reference.TryGetTarget(out var list) && list.UsesImages(this))) throw Error(35617);
         BoundToolbars.RemoveAll(reference => !reference.TryGetTarget(out _));
@@ -104,6 +107,13 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
             if (reference.TryGetTarget(out var list)) list.InvalidateVisual();
         foreach (var reference in BoundToolbars)
             if (reference.TryGetTarget(out var bar)) bar.InvalidateImages();
+        InvalidateTabStrips();
+    }
+
+    internal void InvalidateTabStrips()
+    {
+        foreach (var reference in BoundTabStrips)
+            if (reference.TryGetTarget(out var strip)) strip.InvalidateVisual();
     }
 
     private int Dimension(Vb6Value value, int current)
@@ -153,6 +163,7 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
         var key = InBoxValues.Text(value);
         CheckKey(key, image);
         image.Key = key;
+        owner.InvalidateTabStrips();
     }
 
     private void CheckKey(string key, ImageListImage? except = null) =>
@@ -190,6 +201,7 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
                 if (items.Count == 0 && owner.ImageHeight == 0) owner.ImageHeight = image.PixelHeight;
                 var added = new ImageListImage(this, owner, image, key, new InBoxTag());
                 items.Insert(at, added);
+                owner.InvalidateTabStrips();
                 result = new Vb6Value(added);
                 break;
             }

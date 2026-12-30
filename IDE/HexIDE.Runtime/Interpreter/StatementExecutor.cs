@@ -3845,6 +3845,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && toolbarTarget.Value is VBToolbar)
             return value;
 
+        // #9282: a bare TabStrip's ImageList accepts the reference through Let as well as Set.
+        if (InBoxValues.IsObject(value)
+            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } stripCall
+            && stripCall.iCS_S_VariableOrProcedureCall() is { } stripLead
+            && stripCall.iCS_S_MemberCall() is [var stripMember]
+            && !MemberHasArgs(stripMember) && TabStripMembers.IsImageListMember(UdtFieldName(stripMember))
+            && interpreter.ExecutionContext.TryGetVariable(currentEnv, stripLead.GetText(), out var stripTarget)
+            && stripTarget.Value is VBTabStrip)
+            return value;
+
         // Icons accepts a reference through Let too (#1085, Icons probe).
         if (value.Value is VBImageList
             && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } imageCall

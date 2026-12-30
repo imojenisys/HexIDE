@@ -153,9 +153,17 @@ internal static class TabStripPersistence
             for (var i = 1; i <= count; i++)
             {
                 var tab = tabs.GetValueOrDefault($"Tab{i}") as Dictionary<string, object> ?? [];
-                if (!designer && (tab.GetValueOrDefault("ImageVarType") is 8 || tab.GetValueOrDefault("ImageIndex") is int image && image != 0))
-                    throw TabStripMembers.Refused("Tab.Image");
-                var added = strip.Model.Add(caption: tab.GetValueOrDefault("Caption") as string ?? "", key: tab.GetValueOrDefault("Key") as string ?? "");
+                Vb6Value? image = null;
+                if (!designer)
+                {
+                    var selector = tab.GetValueOrDefault("ImageVarType") is 8
+                        ? new Vb6Value((string)tab["ImageKey"]) : new Vb6Value(tab.GetValueOrDefault("ImageIndex") as int? ?? 0);
+                    if (selector.Value is not 0 && !saved.Properties.ContainsKey("ImageList"))
+                        throw TabStripMembers.Refused("saved Tab.Image without ImageList");
+                    image = selector;
+                }
+                var added = strip.Model.Add(caption: tab.GetValueOrDefault("Caption") as string ?? "",
+                    key: tab.GetValueOrDefault("Key") as string ?? "", image: image);
                 var wrapper = strip.Tabs.Wrap(added);
                 if (tab.GetValueOrDefault("Object.Tag") is string tag) wrapper.OwnTag.Load(tag);
                 if (tab.GetValueOrDefault("Object.ToolTipText") is string tip) wrapper.TrySetProperty("ToolTipText", new Vb6Value(tip));

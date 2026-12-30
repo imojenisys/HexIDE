@@ -4,6 +4,7 @@ using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using HexIDE.IDE;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.BuiltinControls;
@@ -40,6 +41,168 @@ public class TabStripRuntimeTests
         return values.Select(v => Convert.ToString(v.Value, CultureInfo.InvariantCulture) ?? "").ToArray();
     }
 
+    // #9282, Places: client coordinates in container units while Form_Load runs.
+    [AvaloniaFact]
+    public void Form_Load_can_move_a_frame_to_the_clients_measured_rectangle()
+    {
+        var source = AddControl(Form, """
+               Begin VB.Frame Frame1
+                  Width = 1000
+                  Height = 1000
+               End
+            """);
+        using var run = OptionTabStopTests.Start(source + """
+
+            Private Sub Form_Load()
+                Debug.Print TypeName(TabStrip1.ClientLeft); "|"; TypeName(TabStrip1.ClientTop); "|"; TypeName(TabStrip1.ClientWidth); "|"; TypeName(TabStrip1.ClientHeight)
+                Debug.Print Round(TabStrip1.ClientLeft, 3); "|"; Round(TabStrip1.ClientTop, 3); "|"; Round(TabStrip1.ClientWidth, 3); "|"; Round(TabStrip1.ClientHeight, 3)
+                Frame1.Move TabStrip1.ClientLeft, TabStrip1.ClientTop, TabStrip1.ClientWidth, TabStrip1.ClientHeight
+                Debug.Print Frame1.Left; "|"; Frame1.Top; "|"; Frame1.Width; "|"; Frame1.Height
+            End Sub
+            """);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().HaveCount(3);
+        run.Printed[0].Should().Be("Single|Single|Single|Single");
+        NumbersIn(run.Printed[1]).Should().Equal(180.283f, 450.142f, 4875.024f, 2610.142f);
+        NumbersIn(run.Printed[2]).Should().Equal(180f, 450f, 4875f, 2610f);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("pixels", 12.0189f, 30.00945f, 325.0016f, 174.00946f)]
+    [InlineData("picture", 12.0189f, 30.00945f, 325.0016f, 174.00946f)]
+    [InlineData("frame", 180.2835f, 450.1418f, 4875.024f, 2610.142f)]
+    [InlineData("user", 12.0189f + 10, 30.00945f + 20, 325.0016f, 174.00946f)]
+    [InlineData("hidden", 180.2835f, 450.1418f, 4875.024f, 2610.142f)]
+    [InlineData("rounded edges", 60.09449f, 450.1418f, 4889.764f, 2610.142f)]
+    [InlineData("buttons", 180.2835f, 494.9291f, 4875.024f, 2564.787f)]
+    [InlineData("empty", 180.2835f, 180.2835f, 4875.024f, 2880f)]
+    [InlineData("tiny", 180.2835f, 450.1418f, 44.7874f, 315.2126f)]
+    public async Task Client_coordinates_follow_the_strip_and_its_container(string setup, float left, float top, float width, float height)
+    {
+        var source = setup switch
+        {
+            "pixels" => Form.Replace("ClientWidth = 4560", "ClientWidth = 4560\n   ScaleMode = 3"),
+            "picture" => Form.Replace("Begin MSComctlLib.TabStrip TabStrip1",
+                "Begin VB.PictureBox Picture1\n      ScaleMode = 3\n      Width = 6000\n      Height = 3200\n      Begin MSComctlLib.TabStrip TabStrip1")
+                .Replace("\nEnd", "\n   End\nEnd"),
+            "frame" => Form.Replace("Begin MSComctlLib.TabStrip TabStrip1",
+                "ScaleMode = 3\n   Begin VB.Frame Frame1\n      Width = 6000\n      Height = 3200\n      Begin MSComctlLib.TabStrip TabStrip1")
+                .Replace("\nEnd", "\n   End\nEnd"),
+            "rounded edges" => Form.Replace("Left = 120", "Left = 7"),
+            "tiny" => Form.Replace("Width = 5000", "Width = 75").Replace("Height = 3000", "Height = 75"),
+            _ => Form,
+        };
+        var code = setup switch
+        {
+            "hidden" => "TabStrip1.Visible = False",
+            "buttons" => "TabStrip1.Style = 1",
+            "empty" => "TabStrip1.Tabs.Clear",
+            _ => "",
+        };
+        if (setup == "user")
+        {
+            // Scale is a form operation, so use the running form's own canvas and event environment.
+            using var run = OptionTabStopTests.Start(source + """
+
+                Private Sub Form_Load()
+                    Scale (10, 20)-(314, 221)
+                    Debug.Print TabStrip1.ClientLeft; "|"; TabStrip1.ClientTop; "|"; TabStrip1.ClientWidth; "|"; TabStrip1.ClientHeight
+                End Sub
+                """);
+            run.Errors.Should().BeEmpty();
+            Compare(NumbersIn(run.Printed.Single()));
+            return;
+        }
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source.ReplaceLineEndings("\r\n"));
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, code + "\nDebug.Print TabStrip1.ClientLeft, TabStrip1.ClientTop, TabStrip1.ClientWidth, TabStrip1.ClientHeight");
+        Compare(printed.Select(v => v.Value.Should().BeOfType<float>().Which).ToArray());
+
+        void Compare(float[] values)
+        {
+            values.Should().HaveCount(4);
+            values[0].Should().BeApproximately(left, .001f);
+            values[1].Should().BeApproximately(top, .001f);
+            values[2].Should().BeApproximately(width, .001f);
+            values[3].Should().BeApproximately(height, .001f);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("0", 0f, 12, "0")]
+    [InlineData("100", 99.77953f, 12, "0")]
+    [InlineData("600", 599.811f, 40, "0")]
+    [InlineData("1500", 1500.095f, 100, "0")]
+    [InlineData("-1", 566.9291f, 38, "380")]
+    [InlineData("True", 566.9291f, 38, "380")]
+    [InlineData("\"abc\"", 566.9291f, 38, "13")]
+    [InlineData("Null", 566.9291f, 38, "94")]
+    public async Task Minimum_width_keeps_its_Single_value_and_sets_the_measured_pixel_floor(
+        string assignment, float stored, int pixels, string error)
+    {
+        var printed = await Run($"""
+            TabStrip1.TabMinWidth = {assignment}
+            Debug.Print Err.Number, TabStrip1.TabMinWidth
+            Debug.Print Round(TabStrip1.Tabs(1).Width / 15)
+            """);
+        printed.Should().HaveCount(3);
+        printed[0].Should().Be(error);
+        float.Parse(printed[1], CultureInfo.InvariantCulture).Should().BeApproximately(stored, .001f);
+        printed[2].Should().Be(pixels.ToString(CultureInfo.InvariantCulture));
+    }
+
+    // The oracle's default tab is at 150.2362, 150.2362, in the form's coordinates.
+    [AvaloniaFact]
+    public async Task Tab_places_use_the_form_origin_and_count_only_the_shown_caption()
+    {
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            Debug.Print TabStrip1.Tabs(1).Left, TabStrip1.Tabs(1).Top
+            TabStrip1.TabMinWidth = 0
+            TabStrip1.Tabs(1).Caption = "&File"
+            TabStrip1.Tabs.Add , , "File"
+            TabStrip1.Tabs.Add , , "&&File"
+            Debug.Print TabStrip1.Tabs(1).Width = TabStrip1.Tabs(2).Width
+            Debug.Print TabStrip1.Tabs(3).Width > TabStrip1.Tabs(2).Width
+            """);
+        values.Should().HaveCount(4);
+        values[0].Value.Should().BeOfType<float>().Which.Should().BeApproximately(150.2362f, .001f);
+        values[1].Value.Should().BeOfType<float>().Which.Should().BeApproximately(150.2362f, .001f);
+        values.Skip(2).Select(v => v.Value).Should().Equal(true, true);
+    }
+
+    [AvaloniaFact]
+    public async Task A_removed_tabs_geometry_refuses_as_its_Index_does()
+    {
+        var read = () => Run("""
+            Dim t As Object
+            Set t = TabStrip1.Tabs(1)
+            TabStrip1.Tabs.Clear
+            Debug.Print t.Left
+            """);
+        await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*Reading a removed Tab*");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Placement = 1")]
+    [InlineData("MultiRow = True")]
+    [InlineData("TabWidthStyle = 2")]
+    [InlineData("TabFixedWidth = 1500")]
+    [InlineData("TabFixedHeight = 1500")]
+    [InlineData("TabStyle = 1")]
+    public async Task Members_name_the_unsupported_layout_instead_of_returning_another_layouts_coordinates(string assignment)
+    {
+        var readClient = () => Run($"TabStrip1.{assignment}\nDebug.Print TabStrip1.ClientLeft");
+        var readTab = () => Run($"TabStrip1.{assignment}\nDebug.Print TabStrip1.Tabs(1).Left");
+        await readClient.Should().ThrowAsync<NotImplementedException>().WithMessage("*ClientLeft*drawing*");
+        await readTab.Should().ThrowAsync<NotImplementedException>().WithMessage("*Tab.Left*drawing*");
+    }
+
+    private static float[] NumbersIn(string line) =>
+        line.Split('|').Select(value => float.Parse(value, CultureInfo.CurrentCulture)).ToArray();
+
+    private static string AddControl(string form, string block) =>
+        form.ReplaceLineEndings("\n").Replace("\nEnd\n", "\n" + block + "\nEnd\n");
+
     [AvaloniaFact]
     public void Every_saved_TabStrip_opens_for_the_designer()
     {
@@ -60,11 +223,10 @@ public class TabStripRuntimeTests
         }
     }
 
-    [AvaloniaTheory]
-    [InlineData("      ImageList = \"ImageList1\"")]
-    [InlineData("      BeginProperty Font\n         Name = \"Arial\"\n         Size = 12\n      EndProperty")]
-    public void Runtime_only_properties_do_not_refuse_designer_preview(string property)
+    [AvaloniaFact]
+    public void An_incomplete_saved_font_is_carried_in_the_designer_and_refuses_at_run_time()
     {
+        const string property = "      BeginProperty Font\n         Name = \"Arial\"\n         Size = 12\n      EndProperty";
         var source = Form.Replace("   End", property + "\n   End", StringComparison.Ordinal);
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
         var form = new FormDeserializer().Deserialize(project, source, new Sink())!;
@@ -72,6 +234,45 @@ public class TabStripRuntimeTests
         TabStripComponentClass.Instance.InstantiateForDesigner(instance).Should().BeOfType<VBTabStrip>();
         Action run = () => TabStripComponentClass.Instance.Instantiate(instance);
         run.Should().Throw<NotImplementedException>();
+    }
+
+    // The measured file has both image selector types, and its ImageList comes after the strip.
+    [AvaloniaFact]
+    public async Task The_measured_saved_font_and_images_load_and_the_file_round_trips()
+    {
+        var path = Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "saved", "tabstrip", "Form1.frm");
+        var source = Vb6TextFile.ReadAllText(path);
+        var originalCompanion = File.ReadAllBytes(Path.ChangeExtension(path, ".frx"));
+        var blobs = FrxDeserializer.Read(originalCompanion, source);
+        var (root, _, ctx, env) = ContainerRuntimeHarness.Spawn(source, blobs);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            Debug.Print TypeName(TabStrip1.ImageList), TabStrip1.Tabs(1).Image, TypeName(TabStrip1.Tabs(1).Image), TabStrip1.Tabs(2).Image
+            """);
+        values.Select(v => v.Value).Should().Equal("ImageList", 1, "Integer", "blue");
+        var strip = root.GetLogicalDescendants().OfType<VBTabStrip>().Single(t => VBProps.GetName(t) == "TabStrip1");
+        var font = AttachedProperties.GetFont(strip);
+        font.Should().NotBeNull();
+        font.GetValueOrDefault().FontFamilyName.Should().Be("Arial");
+        font.GetValueOrDefault().Size.Should().Be(9.75);
+        font.GetValueOrDefault().Weight.Should().Be(700);
+
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"), source, new Sink(), blobs)!;
+        var (text, companion) = new FormSerializer().Serialize(form, "Form1.frm");
+        text.ReplaceLineEndings("\n").Should().Be(source.ReplaceLineEndings("\n"));
+        companion.Should().Equal(originalCompanion);
+    }
+
+    [AvaloniaFact]
+    public async Task A_missing_saved_ImageList_name_loads_and_reports_430_on_read()
+    {
+        var source = Form.Replace("Width = 5000", "Width = 5000\n      ImageList = \"ImageList1\"");
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source.ReplaceLineEndings("\r\n"));
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            On Error Resume Next
+            Debug.Print TabStrip1.ImageList
+            Debug.Print Err.Number
+            """);
+        values.Select(v => v.Value).Should().Equal(430L);
     }
 
     [AvaloniaFact]
@@ -178,6 +379,139 @@ public class TabStripRuntimeTests
             new ProjectDefinition(VBProjectType.EXE, "Test"),
             Form, new Sink())!;
         form.CanSaveFaithfully.Should().BeFalse();
+    }
+
+    private static string WithImageLists(string form)
+    {
+        var path = Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "saved", "tabstrip", "Form1.frm");
+        var saved = Vb6TextFile.ReadAllText(path).ReplaceLineEndings("\n");
+        var list = saved[saved.IndexOf("   Begin MSComctlLib.ImageList ImageList1", StringComparison.Ordinal)
+            ..saved.IndexOf("\nEnd\n", StringComparison.Ordinal)];
+        return AddControl(form, list + "\n" + list.Replace("ImageList1", "ImageList2")).ReplaceLineEndings("\r\n");
+    }
+
+    private static async Task<string[]> RunWithImages(string code)
+    {
+        var path = Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "saved", "tabstrip", "Form1.frm");
+        var source = WithImageLists(Form);
+        var blobs = FrxDeserializer.Read(File.ReadAllBytes(Path.ChangeExtension(path, ".frx")), source);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source, blobs);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, "On Error Resume Next\n" + code + "\n");
+        return values.Select(v => Convert.ToString(v.Value, CultureInfo.InvariantCulture) ?? "").ToArray();
+    }
+
+    // #9282, Pictures: the same selector rules apply to the setter and the fourth argument of Add.
+    [AvaloniaTheory]
+    [InlineData(false, "0", "0", "0")]
+    [InlineData(false, "Empty", "0", "0")]
+    [InlineData(false, "1", "35613", "0")]
+    [InlineData(false, "-1", "35613", "0")]
+    [InlineData(false, "Null", "35613", "0")]
+    [InlineData(false, "\"missing\"", "35613", "0")]
+    [InlineData(false, "\"\"", "35613", "0")]
+    [InlineData(false, "ImageList1", "35613", "0")]
+    [InlineData(true, "0", "0", "0")]
+    [InlineData(true, "Empty", "0", "0")]
+    [InlineData(true, "1", "0", "1")]
+    [InlineData(true, "1.5", "0", "1.5")]
+    [InlineData(true, "\"blue\"", "0", "blue")]
+    [InlineData(true, "99", "35600", "1")]
+    [InlineData(true, "-1", "35600", "1")]
+    [InlineData(true, "\"missing\"", "35601", "1")]
+    [InlineData(true, "Null", "35603", "1")]
+    [InlineData(true, "\"\"", "35603", "1")]
+    [InlineData(true, "ImageList1", "35603", "1")]
+    public async Task Pictures_validate_before_mutating_the_image_or_adding_a_tab(
+        bool bound, string selector, string error, string kept)
+    {
+        var values = await RunWithImages($"""
+            Debug.Print TypeName(TabStrip1.Tabs(1).Image)
+            {(bound ? "Set TabStrip1.ImageList = ImageList1: TabStrip1.Tabs(1).Image = 1" : "")}
+            TabStrip1.Tabs(1).Image = {selector}
+            Debug.Print Err.Number, TabStrip1.Tabs(1).Image
+            Err.Clear
+            Dim t As Object
+            Set t = TabStrip1.Tabs.Add(, , , {selector})
+            Debug.Print Err.Number, TabStrip1.Tabs.Count
+            If Err.Number = 0 Then Debug.Print t.Image
+            """);
+        if (error == "0")
+            values.Should().Equal("Integer", error, kept, error, "2", kept);
+        else
+            values.Should().Equal("Integer", error, kept, error, "1");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Null", "424")]
+    [InlineData("27", "13")]
+    [InlineData("\"ImageList1\"", "13")]
+    [InlineData("TabStrip1", "35610")]
+    [InlineData("New Collection", "35610")]
+    public async Task Invalid_ImageList_assignments_keep_the_old_binding(string value, string error)
+    {
+        var values = await RunWithImages($"""
+            Set TabStrip1.ImageList = ImageList1
+            TabStrip1.ImageList = {value}
+            Debug.Print Err.Number, TabStrip1.ImageList Is ImageList1
+            """);
+        values.Should().Equal(error, "True");
+    }
+
+    [AvaloniaFact]
+    public async Task Binding_with_Let_and_Set_keeps_the_images_until_the_list_changes()
+    {
+        var values = await RunWithImages("""
+            TabStrip1.ImageList = ImageList1
+            Debug.Print TabStrip1.ImageList Is ImageList1
+            TabStrip1.Tabs(1).Image = 1.5
+            TabStrip1.Tabs.Add , , , "blue"
+            Set TabStrip1.ImageList = ImageList1
+            Debug.Print TabStrip1.Tabs(1).Image, TypeName(TabStrip1.Tabs(1).Image), TabStrip1.Tabs(2).Image
+            ImageList1.ListImages.Remove 1
+            Debug.Print Err.Number, ImageList1.ListImages.Count
+            Err.Clear
+            ImageList1.ListImages.Clear
+            Debug.Print Err.Number, ImageList1.ListImages.Count
+            Set TabStrip1.ImageList = ImageList2
+            Debug.Print TabStrip1.Tabs(1).Image, TabStrip1.Tabs(2).Image
+            ImageList1.ListImages.Clear
+            Debug.Print ImageList1.ListImages.Count
+            TabStrip1.Tabs(1).Image = 1
+            Set TabStrip1.ImageList = Nothing
+            Debug.Print TabStrip1.ImageList Is Nothing, TabStrip1.Tabs(1).Image
+            ImageList2.ListImages.Clear
+            Debug.Print ImageList2.ListImages.Count
+            """);
+        values.Should().Equal("True", "1.5", "Double", "blue", "35617", "3", "35617", "3", "0", "0", "0", "True", "0", "0");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, 16, 19)]
+    [InlineData(0, 32, 35)]
+    [InlineData(1, 16, 22)]
+    [InlineData(1, 32, 38)]
+    public async Task Binding_changes_row_and_client_height_before_a_tab_uses_an_image(int style, int size, int row)
+    {
+        var source = AddControl(Form, """
+               Begin MSComctlLib.ImageList ImageList1
+                  ImageWidth = 16
+                  ImageHeight = 16
+                  _ExtentX = 1005
+                  _ExtentY = 1005
+                  _Version = 393216
+               End
+            """);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source.ReplaceLineEndings("\r\n"));
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            TabStrip1.Style = {style}
+            ImageList1.ImageWidth = {size}
+            ImageList1.ImageHeight = {size}
+            ImageList1.ListImages.Add , , {PictureThroughAFormTests.PictureFile("x.ico")}
+            Set TabStrip1.ImageList = ImageList1
+            Debug.Print Round(TabStrip1.Tabs(1).Height / 15), TabStrip1.Tabs(1).Image
+            Debug.Print Round(TabStrip1.ClientTop / 15), Round(TabStrip1.ClientHeight / 15)
+            """);
+        printed.Select(v => Convert.ToInt32(v.Value)).Should().Equal(row, 0, 12 + row, 192 - row);
     }
 
     private sealed class Sink : IDeserializeErrorSink

@@ -1,5 +1,6 @@
 using Antlr4.Runtime;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components.InBox;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -62,7 +63,13 @@ public partial class StatementExecutor
         var late = ReceiverIsLateBound(call, context, out var seen);
         if (seen.Value is VbUdt)
             return (HandsOverToMember(seen, members[^1], name, value), null);
-        if (!late && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
+        // A Tab's Image validates the object itself (#9282). Resolve the receiver once, including the tab index.
+        var tabImage = name.Equals("Image", StringComparison.OrdinalIgnoreCase)
+            && (seen.Value is TabStripTab or TabStripTabs or VBTabStrip
+                || call.iCS_S_VariableOrProcedureCall() is { } tabLead
+                && interpreter.ExecutionContext.TryInspectVariable(currentEnv, tabLead.GetText(), out var tabTarget)
+                && tabTarget.Value is TabStripTabs or VBTabStrip);
+        if (!late && !tabImage && !interpreter.Modules.All.Any(module => MayTakeAnObject(module, name)
             || MemberHasArgs(members[^1]) && (module.PrePass.PublicVariables.Contains(name) || module.PrePass.Procedures.ContainsKey(name))))
             return (false, null);
         var receiver = worked ?? await ReadLetReceiver(call, context);
@@ -196,6 +203,8 @@ public partial class StatementExecutor
         if (holder.Value is null && holder.Type == Vb6Value.ValueType.Object)
             return late || interpreter.ProjectClassFor(holder.DeclaredAs ?? "") is { } declared
                 && declared.PrePass.Properties.GetValueOrDefault(name) is { } its && HandsOverToProperty(its, declared, indexed, late, given);
+        if (holder.Value is TabStripTab && !indexed && name.Equals("Image", StringComparison.OrdinalIgnoreCase))
+            return true;
         if (holder.Value is not VbObject obj)
             return false;
         // No such member is 438 without the default member being read.

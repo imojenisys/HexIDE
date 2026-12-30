@@ -1,17 +1,22 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using HexIDE.IDE;
+using HexIDE.Integration.Tests;
 using HexIDE.Integration.Tests.Views;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using HexIDE.Runtime;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Serialization;
 using HexIDE.Runtime.BuiltinControls;
 
 namespace HexIDE.Runtime.Integration.Tests.Controls;
@@ -73,7 +78,6 @@ public class TabStripDrawingTests
     }
 
     [AvaloniaTheory]
-    [InlineData("overflow")]
     [InlineData("TabStyle")]
     [InlineData("Placement")]
     [InlineData("MultiRow")]
@@ -93,12 +97,8 @@ public class TabStripDrawingTests
         try
         {
             var strip = window.GetVisualDescendants().OfType<VBTabStrip>().Single();
-            if (property == "overflow")
-                for (var i = 0; i < 12; i++)
-                    strip.Model.Add(caption: "Another tab");
-            else
-                strip.Values[property] = property == "MultiRow" ? new Vb6Value(true)
-                    : property.StartsWith("TabFixed", StringComparison.Ordinal) ? new Vb6Value(100) : new Vb6Value(1L);
+            strip.Values[property] = property == "MultiRow" ? new Vb6Value(true)
+                : property.StartsWith("TabFixed", StringComparison.Ordinal) ? new Vb6Value(100) : new Vb6Value(1L);
             Draw(strip);
             Dispatcher.UIThread.RunJobs();
             fault.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("drawing");
@@ -107,6 +107,130 @@ public class TabStripDrawingTests
         {
             VBWindowContext.Faulted -= Faulted;
             window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(240)]
+    [InlineData(5)]
+    [InlineData(0)]
+    public void Overflow_paints_without_faulting_the_form_even_on_a_very_narrow_strip(int width)
+    {
+        var window = TabStripForm.Open();
+        Exception? fault = null;
+        void Faulted(VBWindowContext context, Exception error)
+        {
+            if (ReferenceEquals(context, ((IFormView)window).Context))
+                fault = error;
+        }
+        VBWindowContext.Faulted += Faulted;
+        try
+        {
+            var strip = window.GetVisualDescendants().OfType<VBTabStrip>().Single();
+            strip.Width = width;
+            for (var i = 0; i < 12; i++)
+                strip.Model.Add(caption: "Another tab");
+            Dispatcher.UIThread.RunJobs();
+            var pixels = Draw(strip);
+            Dispatcher.UIThread.RunJobs();
+            fault.Should().BeNull();
+            // #9282: the rightmost 34 pixels hold two 17-pixel buttons at y = 1.
+            if (width == 240)
+                pixels.Skip((9 * 240 + 206) * 4).Take(34 * 4).Should().Contain(b => b == 0);
+        }
+        finally
+        {
+            VBWindowContext.Faulted -= Faulted;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task The_saved_picture_is_painted_on_the_tab()
+    {
+        var path = Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "saved", "tabstrip", "Form1.frm");
+        var source = Vb6TextFile.ReadAllText(path).ReplaceLineEndings("\n");
+        // Use the measured file's pictures on its supported top row.
+        foreach (var property in new[] { "TabWidthStyle", "MultiRow", "Placement", "TabFixedWidth", "TabFixedHeight", "TabStyle" })
+            source = string.Join("\n", source.Split('\n').Where(line => !line.TrimStart().StartsWith(property + " ", StringComparison.Ordinal)));
+        var blobs = FrxDeserializer.Read(File.ReadAllBytes(Path.ChangeExtension(path, ".frx")), source);
+        var (root, canvas, ctx, env) = ContainerRuntimeHarness.Spawn(source, blobs);
+        var strip = (VBTabStrip)ContainerRuntimeHarness.Child(canvas, "TabStrip1");
+        var window = new Window { Width = 640, Height = 480, Content = root };
+        ContainerRuntimeHarness.MergeAppResources(window);
+        try
+        {
+            window.Show();
+            // Skia is enabled by TestApp. The first image in the measured save is red.
+            bool HasRed()
+            {
+                Dispatcher.UIThread.RunJobs();
+                using var frame = window.CaptureRenderedFrame();
+                frame.Should().NotBeNull();
+                var pixels = Pixels(frame!);
+                var red = frame!.Format == Avalonia.Platform.PixelFormat.Rgba8888 ? 0 : 2;
+                var at = strip.TranslatePoint(default, window)!.Value;
+                for (var y = (int)at.Y; y < at.Y + 25; y++)
+                    for (var x = (int)at.X; x < at.X + 55; x++)
+                    {
+                        var pixel = (y * frame!.PixelSize.Width + x) * 4;
+                        if (pixels[pixel + red] > 200 && pixels[pixel + 1] < 40 && pixels[pixel + 2 - red] < 40)
+                            return true;
+                    }
+                return false;
+            }
+            HasRed().Should().BeTrue();
+            await ContainerRuntimeHarness.Run(ctx, env, "TabStrip1.Tabs(1).Image = 0");
+            HasRed().Should().BeFalse();
+            var list = (VBImageList)ContainerRuntimeHarness.Child(canvas, "ImageList1");
+            var image = (ImageListImage)list.Images.Item(new Vb6Value(1)).Value!;
+            Array.Clear(image.Image.Payload);
+            await ContainerRuntimeHarness.Run(ctx, env, "TabStrip1.Tabs(1).Image = 1");
+            HasRed().Should().BeFalse();
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task A_taller_saved_font_grows_the_headers_and_changes_the_caption_drawing()
+    {
+        const string form = """
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientHeight = 1800
+               ClientWidth = 4000
+               Begin MSComctlLib.TabStrip TabStrip1
+                  Width = 3600
+                  Height = 1200
+            @Font
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """;
+        const string font = """
+                  BeginProperty Font
+                     Name = "Arial"
+                     Size = 24
+                     Weight = 700
+                     Italic = -1
+                  EndProperty
+            """;
+        var withFont = await ReadAndDraw(form.Replace("@Font", font));
+        var plain = await ReadAndDraw(form.Replace("@Font", ""));
+        withFont.Height.Should().BeGreaterThan(plain.Height);
+        withFont.Pixels.Should().NotEqual(plain.Pixels);
+
+        static async Task<(float Height, byte[] Pixels)> ReadAndDraw(string source)
+        {
+            var (_, canvas, ctx, env) = ContainerRuntimeHarness.Spawn(source.ReplaceLineEndings("\r\n"));
+            var strip = (VBTabStrip)ContainerRuntimeHarness.Child(canvas, "TabStrip1");
+            strip.Measure(new Size(240, 80));
+            strip.Arrange(new Rect(0, 0, 240, 80));
+            var values = await ContainerRuntimeHarness.Run(ctx, env, """
+                TabStrip1.Tabs(1).Caption = "Wide"
+                Debug.Print TabStrip1.Tabs(1).Height
+                """);
+            return (values.Single().Value.Should().BeOfType<float>().Which, Draw(strip));
         }
     }
 
