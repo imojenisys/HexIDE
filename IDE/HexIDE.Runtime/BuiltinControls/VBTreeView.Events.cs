@@ -23,13 +23,7 @@ internal sealed partial class VBTreeView
 
     private void Raise(string name, params Vb6Value[] arguments)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), name))
-        {
-            var args = new List<Vb6Value>();
-            if (handler.Own && VBProps.GetIndex(this) is { } index) args.Add(new(index));
-            args.AddRange(arguments);
-            handler.Root.ExecuteSub(handler.Name, args);
-        }
+        ControlEvents.Raise(this, name, () => arguments);
     }
 
     private void SelectFromInput(TreeNode node, bool labelClick = false)

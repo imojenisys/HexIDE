@@ -279,16 +279,8 @@ public sealed class VBWinsock : PendingControl
     // first one closes the connection (measured).
     private void Raise(ProgramConnection of, string eventName, params Vb6Value[] arguments)
     {
-        var taken = false;
-        foreach (var handler in Handlers(eventName))
-            handler.Root.ExecuteEvent(handler.Name, () => WithIndex(handler, arguments), when: () => taken = taken || ReferenceEquals(of, connection));
+        ControlEvents.Raise(this, eventName, () => arguments, when: () => ReferenceEquals(of, connection));
     }
-
-    private List<ControlEvents.Handler> Handlers(string eventName) =>
-        ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), eventName);
-
-    private Vb6Value[] WithIndex(ControlEvents.Handler handler, Vb6Value[] arguments) =>
-        handler.Own && VBProps.GetIndex(this) is { } index ? [new Vb6Value(index), .. arguments] : arguments;
 
     private async Task WaitForMore(ProgramConnection from)
     {
@@ -496,15 +488,12 @@ public sealed class VBWinsock : PendingControl
         // Error(Number, Description, Scode, Source, HelpFile, HelpContext, CancelDisplay): the last one comes back (measured: True as it arrives,
         // and only a handler that sets it to False gets a box).
         Vb6Value[] arguments = [new(error.ErrNo), new(error.Description), new((long)unchecked((int)(0x800A0000 + (uint)error.ErrNo))), new(Library), new(""), new(0L), new(true)];
-        foreach (var handler in Handlers("Error"))
-        {
-            var given = WithIndex(handler, arguments);
-            handler.Root.ExecuteEventByRef(handler.Name, given, given.Length - 1, cancel =>
+        ControlEvents.Raise(this, "Error", () => arguments, writableFrom: arguments.Length - 1,
+            completed: values =>
             {
-                if (cancel.Value is false)
+                if (values[^1].Value is false)
                     ShowError(error.Description);
             });
-        }
     }
 
     // VB6's title is the library's whole path.

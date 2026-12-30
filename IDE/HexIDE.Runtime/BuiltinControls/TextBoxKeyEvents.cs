@@ -152,6 +152,19 @@ internal static class TextBoxKeyEvents
             return;
         }
         var handlers = ControlEvents.Handlers(box, module.Root, ev.Name);
+        // Which module a control made at run time belongs to isn't certain in a UserControl: its handler runs, unheeded.
+        if (module.Declares || handlers.All(handler => handler.Root is not VBUserControl))
+        {
+            ControlEvents.Raise(ControlEvents.DeclaringRoot(box) ?? module.Root, handlers, VBProps.GetIndex(box),
+                () => shift is { } mask ? [new Vb6Value(code), new Vb6Value(mask)] : [new Vb6Value(code)],
+                writableFrom: 0, completed: args => completed(Convert.ToInt32(args[0].Value)), keyboard: true,
+                changed: changed is null ? null : (before, after) =>
+                {
+                    if (Convert.ToInt32(before.Value) != Convert.ToInt32(after.Value))
+                        changed();
+                });
+            return;
+        }
         Next(0, code);
 
         void Next(int i, int current)
@@ -174,7 +187,6 @@ internal static class TextBoxKeyEvents
             args.Add(new Vb6Value(current));
             if (shift is { } mask)
                 args.Add(new Vb6Value(mask));
-            // Which module a control made at run time belongs to isn't certain in a UserControl: its handler runs, unheeded.
             if (!module.Declares && handler.Root is VBUserControl)
             {
                 handler.Root.ExecuteSub(handler.Name, args);

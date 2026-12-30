@@ -52,7 +52,8 @@ public class FormListenerTests
 
     private static readonly string Spy = "Public Who As String\nPrivate WithEvents frm As Form\nPublic Sub Hear(ByVal f As Object)\nSet frm = f\nEnd Sub\n"
         + "Private Sub Class_Terminate()\nL Who & \" ends\"\nAct Who & \" ends\"\nEnd Sub\n" + Handlers("frm", "Who", Events)
-        + "Public WithEvents Box As CommandButton, WithEvents F2 As Form\nPublic Event Ev()\nPublic Sub Fire()\nRaiseEvent Ev\nEnd Sub\n";
+        + "Public WithEvents Box As CommandButton, WithEvents F2 As Form\nPublic Event Ev()\nPublic Sub Fire()\nRaiseEvent Ev\nEnd Sub\n"
+        + "Private Sub Box_Click()\nL \"class Click\"\nEnd Sub\n";
 
     // At the event On1 names, once, Act does what Do1 says.
     private const string Module = """
@@ -249,11 +250,13 @@ public class FormListenerTests
     }
 
     [AvaloniaFact]
-    public async Task A_control_given_to_a_classs_variable_from_outside_is_refused_rather_than_unheard()
+    public async Task A_control_given_to_a_classs_variable_from_outside_is_heard()
     {
-        var run = () => Run("Load Form2: Set a = New Spy: Set a.Box = Form2.Command1", "", Form("Form2", ""));
+        var printed = await Run("Load Form2: Set a = New Spy: Set a.Box = Form2.Command1: Form2.Command1.Value = True: Out\nUnload Form2",
+            "", Form("Form2", "Private Sub Command1_Click()\nL \"form Click\"\nEnd Sub\n"));
 
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#8338*");
+        // #8338's CommandButton Click row: the control's own handler, then the class.
+        printed.Should().Equal("form Click, class Click");
     }
 
     [AvaloniaFact]

@@ -18,7 +18,7 @@ public partial class BasicInterpreter
         var listens = owner.ClassDef.PrePass.WithEventsNames.Contains(name);
         if (listens)
             CheckListened(owner, name, value, context);
-        var root = listens && value.Value is Control given ? ListeningRoot(owner, name, given, context) : null;
+        var root = listens && value.Value is Control given ? ListeningRoot(owner, given, context) : null;
         AddRef(value);
         try
         {
@@ -31,14 +31,19 @@ public partial class BasicInterpreter
         }
         if (listens)
         {
+            // Unadvise the OLD source's event connection BEFORE releasing it (VB6 unadvise-then-release): a
+            // Class_Terminate triggered by the release must not still see the sink this Set is removing (else a
+            // RaiseEvent during the old source's teardown would reach the just-detached listener). A Set that is refused, above,
+            // leaves the old connection as it was (measured, #8018).
             // The old one is let go of before its reference is, so what its Terminate raises isn't heard.
             if (old.Value is VbObject oldSource)
                 oldSource.RemoveSink(owner, name);
             else if (old.Value is Control oldControl)
                 ControlEvents.Unadvise(oldControl, owner, name);
+            // Advise the new source (RaiseEvent on it now reaches this listener).
             if (value.Value is VbObject source)
                 source.AddSink(new EventSink(Vb6Value.NewObject(owner), name));
-            else if (value.Value is Control control && root is not null)
+            else if (value.Value is Control control)
                 ControlEvents.Advise(control, owner, root, name);
         }
         await ReleaseRef(old);
@@ -71,14 +76,15 @@ public partial class BasicInterpreter
     }
 
     // The form that hears the control. A control array's element can't be held (459, measured).
-    private static IModuleExecutionRoot ListeningRoot(VbObject owner, string name, Control control, ParserRuleContext? context)
+    // A class uses the control's context when the event is raised, once the control has an owner.
+    internal static IModuleExecutionRoot? ListeningRoot(VbObject owner, Control control, ParserRuleContext? context)
     {
         if (control is VBTabStrip)
             throw TabStripMembers.Refused("WithEvents");
         if (VBProps.GetIndex(control) is not null)
             throw new VBRunTimeException(context, VBStandardError.ThisComponentDoesntSupportTheSetOfEvents);
-        // Refused, as the class's own Set of it is, rather than stored and not heard.
-        return FormRoot.Execution(owner.FormWindow)
-            ?? throw new NotImplementedException($"A class's WithEvents {name} holding a control is not implemented (#8338)");
+        if (owner.ClassDef.HostedControl)
+            throw new NotImplementedException("WithEvents holding a control in a UserControl is not implemented");
+        return FormRoot.Execution(owner.FormWindow);
     }
 }

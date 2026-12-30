@@ -209,8 +209,6 @@ public sealed partial class VBStatusBar
 
     private void RaisePanel(EventClass eventClass, StatusBarPanel panel)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), eventClass.Name))
-            handler.Root.ExecuteSub(handler.Name, handler.Own && VBProps.GetIndex(this) is { } index
-                ? [new Vb6Value(index), new Vb6Value(panel)] : [new Vb6Value(panel)]);
+        ControlEvents.Raise(this, eventClass.Name, () => [new Vb6Value(panel)]);
     }
 }

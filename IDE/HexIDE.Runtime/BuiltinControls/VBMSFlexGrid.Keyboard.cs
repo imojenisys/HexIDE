@@ -104,13 +104,11 @@ public sealed partial class VBMSFlexGrid
 
     private void RaiseKey(EventClass ev, params int[] values)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), ev.Name))
-            handler.Root.ExecuteEvent(handler.Name, () =>
-            {
-                var args = new List<Vb6Value>();
-                if (handler.Own && VBProps.GetIndex(this) is { } index) args.Add(new Vb6Value(index));
-                foreach (var value in values) args.Add(new Vb6Value(value));
-                return args;
-            });
+        ControlEvents.Raise(this, ev.Name, () =>
+        {
+            var args = new List<Vb6Value>();
+            foreach (var value in values) args.Add(new Vb6Value(value));
+            return args;
+        });
     }
 }

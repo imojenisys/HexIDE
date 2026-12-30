@@ -186,14 +186,7 @@ public sealed class VBSlider : Control, IHeldControl
     {
         var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
             | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0) | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), kind.Name))
-        {
-            var args = new System.Collections.Generic.List<Vb6Value>();
-            if (handler.Own && VBProps.GetIndex(this) is { } index) args.Add(new Vb6Value(index));
-            args.Add(new Vb6Value(KeyCode(e.Key)));
-            args.Add(new Vb6Value(shift));
-            handler.Root.ExecuteSub(handler.Name, args);
-        }
+        ControlEvents.Raise(this, kind.Name, () => [new Vb6Value(KeyCode(e.Key)), new Vb6Value(shift)]);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

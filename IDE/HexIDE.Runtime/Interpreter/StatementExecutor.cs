@@ -6129,29 +6129,21 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // the actual instance field slot — NOT a procedure-local of the same name shadowing it (the shadowing
             // Dim re-allocs a distinct slot, so the locations differ). `Me` is the listener instance (WithEvents is
             // class-only). Precomputed so the unadvise can run before the release.
-            Vb6Value evtMe = default;
             VbObject? evtListener = null;
             if (currentModule.PrePass.WithEventsNames.Contains(id)
-                && interpreter.ExecutionContext.TryGetVariable(currentEnv, "Me", out evtMe)
+                && interpreter.ExecutionContext.TryGetVariable(currentEnv, "Me", out var evtMe)
                 && evtMe.Value is VbObject lst
                 && currentEnv.TryGetVariableLocation(id, out var curLoc)
                 && lst.InstanceEnv.TryGetVariableLocation(id, out var fieldLoc)
                 && curLoc == fieldLoc)
                 evtListener = lst;
             // First, as from outside the class (StoreField): one of another kind is 13 whatever else is wrong with it.
-            if (evtListener != null)
-                interpreter.CheckListened(evtListener, id, value, context);
             // A control held in a form's WithEvents variable hears its events too (#1556), but a control array element can't
-            // be held (459, measured), and a class module's variable holding one is not implemented.
-            IModuleExecutionRoot? evtRoot = null;
-            if (evtListener != null && value.Value is Control heldControl)
+            // be held (459, measured).
+            if (evtListener is not null)
             {
-                if (heldControl is VBTabStrip)
-                    throw TabStripMembers.Refused("WithEvents");
-                if (VBProps.GetIndex(heldControl) is not null)
-                    throw new VBRunTimeException(context, VBStandardError.ThisComponentDoesntSupportTheSetOfEvents);
-                evtRoot = FormRoot.Execution(evtListener.FormWindow)
-                    ?? throw new NotImplementedException($"A class's WithEvents {id} holding a control is not implemented (#1556)");
+                await interpreter.StoreField(evtListener, id, oldVal, value, context);
+                return ControlFlow.Nothing;
             }
 
             // Refcount (Phase 4.2): AddRef the new referent BEFORE releasing the slot's old one — this ordering
@@ -6173,19 +6165,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await interpreter.ReleaseRef(value);
                 throw;
             }
-            // Unadvise the OLD source's event connection BEFORE releasing it (VB6 unadvise-then-release): a
-            // Class_Terminate triggered by the release must not still see the sink this Set is removing (else a
-            // RaiseEvent during the old source's teardown would reach the just-detached listener). A Set that is refused, above,
-            // leaves the old connection as it was (measured, #8018).
-            if (evtListener != null && oldVal.Value is VbObject oldSrc)
-                oldSrc.RemoveSink(evtListener, id);
-            if (evtListener != null && oldVal.Value is Control oldControl)
-                ControlEvents.Unadvise(oldControl, evtListener, id);
-            // Advise the new source (RaiseEvent on it now reaches this listener).
-            if (evtListener != null && value.Value is VbObject newSrc)
-                newSrc.AddSink(new EventSink(evtMe, id));
-            if (evtListener != null && evtRoot != null && value.Value is Control newControl)
-                ControlEvents.Advise(newControl, evtListener, evtRoot, id);
             await interpreter.ReleaseRef(oldVal);
             return ControlFlow.Nothing;
         }

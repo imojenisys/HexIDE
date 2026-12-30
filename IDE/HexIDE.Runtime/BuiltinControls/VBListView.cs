@@ -123,9 +123,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     private void RaiseItemEvent(string name, ICSharpProxy item)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), name))
-            handler.Root.ExecuteEvent(handler.Name, () => handler.Own && VBProps.GetIndex(this) is { } index
-                ? [new Vb6Value(index), new Vb6Value(item)] : [new Vb6Value(item)]);
+        ControlEvents.Raise(this, name, () => [new Vb6Value(item)]);
     }
 
     internal ListViewItems Items { get; }

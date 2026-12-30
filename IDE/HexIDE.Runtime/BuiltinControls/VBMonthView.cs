@@ -227,19 +227,16 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
 
     private void RaiseSelection((VbDate Value, VbDate Start, VbDate End)? previous = null)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), MonthViewComponentClass.SelChangeEvent.Name))
-        {
-            Vb6Value[] args = [Read("SelStart"), Read("SelEnd"), new Vb6Value(0)];
-            if (handler.Own && VBProps.GetIndex(this) is { } index) args = [new Vb6Value(index), .. args];
-            handler.Root.ExecuteEventByRef(handler.Name, args, args.Length - 1, cancel =>
+        Vb6Value[] args = [Read("SelStart"), Read("SelEnd"), new Vb6Value(0)];
+        ControlEvents.Raise(this, MonthViewComponentClass.SelChangeEvent.Name, () => args, writableFrom: 2,
+            completed: values =>
             {
-                if (previous is { } selection && Convert.ToDouble(cancel.Value, CultureInfo.InvariantCulture) != 0)
+                if (previous is { } selection && Convert.ToDouble(values[2].Value, CultureInfo.InvariantCulture) != 0)
                 {
                     state.RestoreSelection(selection);
                     InvalidateVisual();
                 }
             });
-        }
     }
 
     private void RaiseDayBold()
@@ -251,9 +248,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
 
     private void Raise(EventClass eventClass, params Vb6Value[] args)
     {
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), eventClass.Name))
-            handler.Root.ExecuteSub(handler.Name, handler.Own && VBProps.GetIndex(this) is { } index
-                ? [new Vb6Value(index), .. args] : args);
+        ControlEvents.Raise(this, eventClass.Name, () => args);
     }
 
     private void Input(params Action[] steps)
