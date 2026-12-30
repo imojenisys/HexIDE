@@ -226,7 +226,8 @@ public class ListViewDrawingTests
             window.Show();
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
-            editor.FontFamily.Should().Be(new FontFamily(own ? "Courier New" : "Arial"));
+            // Off Windows the font comes with what stands in for it.
+            editor.FontFamily.ToString().Should().Contain(own ? "Courier New" : "Arial");
             editor.FontSize.Should().Be(own ? 19 : 11);
             editor.FontWeight.Should().Be(own ? FontWeight.Bold : FontWeight.Normal);
             editor.FontStyle.Should().Be(own ? FontStyle.Italic : FontStyle.Normal);

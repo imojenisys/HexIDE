@@ -96,8 +96,6 @@ public class OwnWorkAfterHandlersTests
         "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) -> abc Lst" => "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst",
         "Lst MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Cb0" => "Lst MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0",
         "Fil MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Hsb" => "Fil MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb",
-        // And a Toolbar that MouseDown disables still raises MouseUp and Click.
-        "Tbr MouseDown disable, mouse: MouseDown(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other" => "Tbr MouseDown disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other",
         _ => line,
     };
 

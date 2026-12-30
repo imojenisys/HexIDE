@@ -138,18 +138,14 @@ internal static class UserControlKeys
                     && e.Key is >= Key.A and <= Key.Z)
                 {
                     e.Handled = true;
-                    // #9305: these controls hear the button's own letter before it takes focus. Else only the button clicks.
+                    // A form with KeyPreview hears the letter go up again, whichever control had the focus. These four hear it go down, before the button takes the
+                    // focus, and otherwise the button only clicks (measured, #9305).
+                    var code = TextBoxKeyEvents.TextBoxKeyCode(e);
+                    taken[e.Key] = () => TextBoxKeyEvents.DeliverToForm(focused, ComponentBaseClass.KeyUpEvent, code, 4, _ => { });
                     if (focused is VBSSTab or VBRichTextBox or VBMSFlexGrid or VBMaskEdBox)
-                    {
-                        var code = TextBoxKeyEvents.TextBoxKeyCode(e);
-                        taken[e.Key] = () => TextBoxKeyEvents.DeliverToForm(focused, ComponentBaseClass.KeyUpEvent, code, 4, _ => { });
                         TextBoxKeyEvents.DeliverToControl(focused, ComponentBaseClass.KeyDownEvent, code, 4, _ => accessButton.PressAccessKey());
-                    }
                     else
-                    {
-                        taken[e.Key] = null;
                         accessButton.PressAccessKey();
-                    }
                     return true;
                 }
                 // A CommandButton or a CheckBox is clicked by it, its own letter or a Label's before it.

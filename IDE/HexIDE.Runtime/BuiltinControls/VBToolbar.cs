@@ -178,12 +178,18 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         e.Handled = suppressRelease;
         if (suppressRelease) { suppressRelease = false; return; }
         if (AttachedEvents.IsPressHeld(this)) return;
+        // A bar that the MouseDown has hidden raises MouseUp and Click, and one that it has disabled neither. The button's click comes from both (measured, #9108). Nothing
+        // hidden or disabled is found under the pointer, so its place counts.
+        var disabled = !IsEffectivelyEnabled;
+        var unseen = disabled || !IsEffectivelyVisible;
         var hit = AttachedEvents.ReleaseTarget(this, e);
-        var overBar = AttachedEvents.OwnsThePointerEvent(this, hit);
+        var overBar = !disabled && (unseen ? new Rect(Bounds.Size).Contains(e.GetPosition(this)) : AttachedEvents.OwnsThePointerEvent(this, hit));
+        var over = unseen ? targets.FirstOrDefault(t => new Rect(t.Key.Bounds.Size).Contains(e.GetPosition(t.Key))).Value
+            : overBar ? Target(e, hit as Visual).Item : null;
         // Off the button and back on it is a whole click, and let go on another button it's none (measured, #9302).
-        var place = overBar && e.InitialPressMouseButton == MouseButton.Left && Target(e, hit as Visual).Item is { } released
-            && Buttons.Items.IndexOf(released) == pressed ? pressed : -1;
-        AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+        var place = e.InitialPressMouseButton == MouseButton.Left && over is not null && Buttons.Items.IndexOf(over) == pressed ? pressed : -1;
+        if (!disabled)
+            AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
         // The button at that place once MouseUp is through, whatever the handlers have done to the bar: they can disable it, or take buttons away (measured, #9108).
         ToolbarItem? chosen = null;
         ControlTurns.Raise(this, () =>
@@ -191,7 +197,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             chosen = Buttons.Items.ElementAtOrDefault(place);
             return ValueTask.CompletedTask;
         });
-        if ((overBar || e.InitialPressMouseButton == MouseButton.Middle) && !background)
+        if ((overBar || !disabled && e.InitialPressMouseButton == MouseButton.Middle) && !background)
             this.ExecuteSub(ComponentBaseClass.ClickEvent);
         ControlTurns.Raise(this, () =>
         {

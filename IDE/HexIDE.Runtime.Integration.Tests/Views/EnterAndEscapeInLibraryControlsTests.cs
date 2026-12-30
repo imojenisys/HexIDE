@@ -215,7 +215,7 @@ public class EnterAndEscapeInLibraryControlsTests
         var expected = new List<string>();
         if (reportsKey) expected.Add("Target down 71 4");
         expected.Add("Go");
-        if (reportsKey && preview) expected.Add("Form up 71 4");
+        if (preview) expected.Add("Form up 71 4");
         Log(run).Should().Equal(expected);
         focusAtPrint[expected.IndexOf("Go")].Should().BeTrue();
     }
