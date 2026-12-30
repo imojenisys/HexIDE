@@ -11,7 +11,8 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
     private SSTabComponentClass() : base(
         [EnabledProperty, TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
         [new EventClass("Click", new EventClassArgument("PreviousTab", "Integer")),
-            MouseDownEvent, MouseUpEvent, MouseMoveEvent, DblClickEvent, GotFocusEvent, LostFocusEvent]) { }
+            MouseDownEvent, MouseUpEvent, MouseMoveEvent, DblClickEvent, GotFocusEvent, LostFocusEvent,
+            KeyDownEvent, KeyPressEvent, KeyUpEvent]) { }
 
     public static SSTabComponentClass Instance { get; } = new();
     public override bool IsContainer => true;
@@ -33,7 +34,7 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
                 .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, false)))
             .Concat(new[] { "OLEDrag", "AboutBox" }
                 .Select(n => new InBoxMember(n, MemberKind.Method, MemberOrigin.Version6, false, false)))
-            .Concat(new[] { "Click", "MouseDown", "MouseUp", "MouseMove", "DblClick", "GotFocus", "LostFocus" }
+            .Concat(new[] { "Click", "MouseDown", "MouseUp", "MouseMove", "DblClick", "GotFocus", "LostFocus", "KeyDown", "KeyPress", "KeyUp" }
                 .Select(n => new InBoxMember(n, MemberKind.Event, MemberOrigin.Version6, false, true))).ToArray();
 
     protected override Control InstantiateInternal(ComponentInstance instance)

@@ -148,10 +148,10 @@ internal sealed partial class VBTreeView
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (editor?.IsKeyboardFocusWithin == true) return;
-        CancelPendingLabelEdit();
+        if (IsEditingLabel) return;
+        if (e.Key == Key.Enter) ToggleSelectedNode();
+        else CancelPendingLabelEdit();
         var node = Nodes.SelectedItem;
-        if (e.Key == Key.Enter && node is not null) node.Expanded = !node.Expanded;
         RaiseKey("KeyDown", e);
         if (node is null) return;
         switch (e.Key)
@@ -197,10 +197,17 @@ internal sealed partial class VBTreeView
         }
     }
 
+    internal void ToggleSelectedNode()
+    {
+        CancelPendingLabelEdit();
+        if (Nodes.SelectedItem is { } node)
+            node.Expanded = !node.Expanded;
+    }
+
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
-        if (editor?.IsKeyboardFocusWithin == true) return;
+        if (IsEditingLabel) return;
         RaiseKey("KeyUp", e);
     }
 

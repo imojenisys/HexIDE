@@ -5070,8 +5070,15 @@ Label whose UseMnemonic is False, SHALL have none.
 - **AND** when Validate allows it, it SHALL be raised once, before the Click
 
 #### Scenario: The KeyDown of the letter
-- **WHEN** a control answers to the letter
+- **WHEN** a control answers to the letter outside the CommandButton case below
 - **THEN** the control that had the focus SHALL get no KeyDown for it
+
+#### Scenario: A CommandButton answers to its own letter
+- **WHEN** Alt and the button's own letter are pressed in an SSTab, RichTextBox, MSFlexGrid or MaskEdBox
+- **THEN** the focused control SHALL get the letter's KeyDown with Shift 4 before the button takes focus and clicks
+- **AND** the form SHALL receive only the letter's KeyUp with KeyPreview, as measured in [#9305](https://github.com/hexide-io/HexIDE/issues/9305)
+- **WHEN** the same chord is pressed in another ordinary control
+- **THEN** only the button's Click SHALL be raised for the letter
 
 ### Requirement: App logging SHALL implement the measured file modes
 App.StartLogging and App.LogEvent SHALL implement the file output and mode/path values measured in
@@ -5852,7 +5859,7 @@ shortcuts retain their existing KeyPress routing.
 
 CommandButton SHALL expose saved and runtime Boolean Default and Cancel properties, initially False.
 Setting either to True SHALL clear that role on the other CommandButtons of the form; the last holder
-in file order SHALL win on load. A button MAY hold both roles. An enabled, visible holder SHALL take
+in file order SHALL win on load. A button MAY hold both roles. An enabled, visible holder SHALL normally take
 plain Enter or Esc in the tunnel phase, before any control or KeyPreview key event, including KeyUp.
 Enter on a focused CommandButton SHALL click that button instead. An open ComboBox list SHALL retain
 both keys, and so SHALL an open menu (#8065, [measured](../../../docs/vb6-fidelity-oracle/a-menu-and-the-default-button.md)). A hidden or disabled holder SHALL retain True without taking keys. With no receiver, a
@@ -5877,9 +5884,32 @@ including its pixel measurements from oracle PR #4577).
 - **WHEN** a TextBox or ListBox has focus, KeyPreview is True and an eligible Default CommandButton exists
 - **THEN** Enter raises only that button's Click, with no form or control key event
 
+#### Scenario: A RichTextBox or SSTab keeps Enter
+- **WHEN** an SSTab or a multiline RichTextBox has focus and an eligible Default CommandButton exists
+- **THEN** plain Enter SHALL raise KeyDown, KeyPress and KeyUp with code 13 without clicking the button
+- **AND** a writable RichTextBox SHALL insert a CRLF, while a locked one SHALL leave its text alone
+- **AND** KeyPreview SHALL send the SSTab's events to the form before the control, while the multiline RichTextBox keeps them for itself
+  ([#9305](https://github.com/hexide-io/HexIDE/issues/9305))
+
+#### Scenario: A control reports a dialog key around the Click
+- **WHEN** an SSTab or RichTextBox has focus and Escape reaches an eligible Cancel CommandButton,
+  or Enter in a single-line RichTextBox reaches an eligible Default CommandButton
+- **THEN** the control SHALL raise KeyDown before the Click and KeyUp after it, with no KeyPress
+  ([#9305](https://github.com/hexide-io/HexIDE/issues/9305))
+
+#### Scenario: A TreeView also changes the selected node's expansion
+- **WHEN** a TreeView has focus and plain Enter reaches an eligible Default CommandButton
+- **THEN** the button SHALL click and the selected node SHALL toggle its expansion without raising Enter key events
+  ([#9305](https://github.com/hexide-io/HexIDE/issues/9305))
+
 #### Scenario: Escape leaves an open menu
 - **WHEN** a form with a Cancel button has its menu open and a person presses Escape twice, then once more
 - **THEN** the menu closes with no button clicked, and the third Escape clicks Cancel
+
+#### Scenario: Escape discards a label edit
+- **WHEN** a person presses Escape in a TreeView or ListView label editor on a form with a Cancel button
+- **THEN** the editor SHALL discard the edit without clicking the Cancel button
+  ([#9305](https://github.com/hexide-io/HexIDE/issues/9305))
 
 #### Scenario: Moving the role and disabling its holder
 - **WHEN** a program sets Command2.Default True while Command1 holds Default

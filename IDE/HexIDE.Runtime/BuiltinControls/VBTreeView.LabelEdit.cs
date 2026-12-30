@@ -13,6 +13,8 @@ internal sealed partial class VBTreeView
     private TreeNode? editOnRelease;
     private System.IDisposable? pendingLabelEdit;
 
+    internal bool IsEditingLabel => editor?.IsKeyboardFocusWithin == true;
+
     private void CancelPendingLabelEdit()
     {
         pendingLabelEdit?.Dispose();

@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.AvaloniaInterop;
@@ -36,17 +37,18 @@ internal static class UserControlKeys
                     Update(form);
             };
         Update(form);
-        Key? taken = null;
+        var taken = new Dictionary<Key, Action?>();
         root.AddHandler(InputElement.KeyUpEvent, (_, e) =>
         {
-            if (e.Key == taken)
+            if (taken.Remove(e.Key, out var released))
             {
                 e.Handled = true;
-                taken = null;
+                released?.Invoke();
             }
         }, RoutingStrategies.Tunnel);
         root.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
+            taken.Remove(e.Key);
             // An open menu has every key: Enter chooses its item, and Escape leaves it (#8065, measured,
             // docs/vb6-fidelity-oracle/a-menu-and-the-default-button.md).
             if (e.Handled || (TopLevel.GetTopLevel(root)?.FocusManager?.GetFocusedElement() as ILogical)?.FindLogicalAncestorOfType<VBMenuBar>(includeSelf: true) is not null)
@@ -71,23 +73,32 @@ internal static class UserControlKeys
                 if (focused is ComboBox { IsDropDownOpen: true })
                 {
                     if (Receivers(form, e.Key).Length == 1)
-                        taken = e.Key;
+                        taken[e.Key] = null;
                     return;
                 }
+                if (e.Key == Key.Escape && focused is VBTreeView { IsEditingLabel: true } or VBListView { IsEditingLabel: true })
+                    return;
                 if (e.Key == Key.Enter && focused is VBCommandButton button)
                 {
                     e.Handled = true;
-                    taken = e.Key;
+                    taken[e.Key] = null;
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     return;
                 }
                 var receivers = Receivers(form, e.Key);
                 if (receivers.Length == 1)
                 {
+                    if (receivers[0] is VBCommandButton dialogButton && focused is not null
+                        && RouteLibraryDialogKey(focused, dialogButton, e, taken))
+                        return;
                     e.Handled = true;
-                    taken = e.Key;
+                    taken[e.Key] = null;
                     if (receivers[0] is VBCommandButton command)
+                    {
+                        if (e.Key == Key.Enter && focused is VBTreeView { IsEditingLabel: false } tree)
+                            tree.ToggleSelectedNode();
                         command.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
                     else if (receivers[0] is VBUserControl receiver)
                         receiver.AccessKey(e.Key == Key.Enter ? 13 : 27);
                 }
@@ -118,6 +129,25 @@ internal static class UserControlKeys
                 var answer = answering.FirstOrDefault(c => !shared || order.IndexOf(c) > at) ?? answering[0];
                 // A Label and a Frame pass it to the next control the Tab key would stop at.
                 var target = answer is VBLabel or VBFrame ? After(answer, tab: true) : answer;
+                if (!shared && answer is VBCommandButton accessButton
+                    && focused is not (null or VBUserControl or ComboBox { IsDropDownOpen: true })
+                    && e.Key is >= Key.A and <= Key.Z)
+                {
+                    e.Handled = true;
+                    // #9305: these controls hear the button's own letter before it takes focus. Else only the button clicks.
+                    if (focused is VBSSTab or VBRichTextBox or VBMSFlexGrid or VBMaskEdBox)
+                    {
+                        var code = TextBoxKeyEvents.TextBoxKeyCode(e);
+                        taken[e.Key] = () => TextBoxKeyEvents.DeliverToForm(focused, ComponentBaseClass.KeyUpEvent, code, 4, _ => { });
+                        TextBoxKeyEvents.DeliverToControl(focused, ComponentBaseClass.KeyDownEvent, code, 4, _ => accessButton.PressAccessKey());
+                    }
+                    else
+                    {
+                        taken[e.Key] = null;
+                        accessButton.PressAccessKey();
+                    }
+                    return true;
+                }
                 // A CommandButton or a CheckBox is clicked by it, its own letter or a Label's before it.
                 if (!shared && Press(target, own: ReferenceEquals(target, answer)))
                     return true;
@@ -139,6 +169,37 @@ internal static class UserControlKeys
                 }
             }
         }, RoutingStrategies.Tunnel);
+    }
+
+    // #9305: only a CommandButton's dialog keys take these routes. With no button, leave the key to the control.
+    private static bool RouteLibraryDialogKey(Control focused, VBCommandButton button, KeyEventArgs e, Dictionary<Key, Action?> taken)
+    {
+        if (e.Key == Key.Enter && focused is VBRichTextBox { MultiLine: true })
+            return true;
+        if (focused is VBSSTab && e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            taken[e.Key] = () => TextBoxKeyEvents.Deliver(focused, ComponentBaseClass.KeyUpEvent, 13, 0, _ => { });
+            TextBoxKeyEvents.Deliver(focused, ComponentBaseClass.KeyDownEvent, 13, 0, code =>
+            {
+                if (code != 0)
+                    TextBoxKeyEvents.Deliver(focused, ComponentBaseClass.KeyPressEvent, 13, null, _ => { });
+            });
+            return true;
+        }
+        if (focused is VBSSTab or VBRichTextBox)
+        {
+            var code = e.Key == Key.Enter ? 13 : 27;
+            e.Handled = true;
+            taken[e.Key] = () => TextBoxKeyEvents.DeliverToControl(focused, ComponentBaseClass.KeyUpEvent, code, 0, _ => { });
+            TextBoxKeyEvents.DeliverToControl(focused, ComponentBaseClass.KeyDownEvent, code, 0, result =>
+            {
+                if (result != 0 || code == 27)
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+            return true;
+        }
+        return false;
     }
 
     // Tab goes through a UserControl's own controls, and on from the last to the form's next. Shift+Tab goes back the same way, and into a
