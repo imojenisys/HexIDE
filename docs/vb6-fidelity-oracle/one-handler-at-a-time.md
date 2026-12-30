@@ -36,7 +36,7 @@ The obvious expectation for the last two rows, a queue that replays every missed
 itself under DoEvents as any other event does, are both wrong.
 
 Not measured, and why: whether a Timer fires while a MsgBox is up in a compiled program, which needs the interactive
-desktop; and MouseMove coalescing, which synthetic messages cannot drive. Windows synthesises WM_MOUSEMOVE when
+desktop; and MouseMove coalescing, which synthetic messages cannot drive. (2026-12-30: real moves 60 ms apart, during a handler's `DoEvents`, each ran, nested: [Three handlers of one control's event](what-two-listeners-share-and-another-forms-control-in-a-withevents-variable.md). Moves with no `DoEvents` between them aren't measured.) Windows synthesises WM_MOUSEMOVE when
 nothing else is queued, so only the latest move is ever delivered. That rule is inferred, not measured here.
 
 ### HexIDE

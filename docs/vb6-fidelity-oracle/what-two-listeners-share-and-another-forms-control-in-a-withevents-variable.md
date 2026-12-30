@@ -35,3 +35,36 @@
 - **`y Is x` is False after `Set y = x`.** `x` is the control with what the form adds to it, and `y` the control's own object.
 
 **Not measured:** an element of a UserControl array; the IDE; a form of its own class as the receiver.
+
+### Three handlers of one control's event (2026-12-30, #8338, #8405)
+
+The form has handlers of its own, and a class with `Private WithEvents` variables for a TextBox, PictureBox, CommandButton, Timer, MonthView, TabStrip, TreeView and RichTextBox has two instances, A set first and B after it. Real keys and mouse, 56 steps, native and p-code alike. The order is always form, B, A.
+
+| What the handlers do | The form | B | A | And then |
+|---|---|---|---|---|
+| TextBox `KeyDown`, `KeyUp`: each adds 1 to `KeyCode` and `Shift` | 65, 0 | 66, 1 | 67, 2 | |
+| only B adds | 65, 0 | 65, 0 | 66, 1 | |
+| the form sets `KeyCode = 0` | 65 | 0 | 0 | |
+| `KeyPress`: each adds 1 to `KeyAscii` | 97 | 98 | 99 | |
+| `KeyPress`: the form sets 0 | 97 | 0 | 0 | nothing is typed, no `Change` |
+| RichTextBox `KeyDown`: each adds 1 | 65, 0 | 66, 1 | 67, 2 | `KeyPress` 100: the key counts as D |
+| PictureBox `MouseDown`, `MouseMove`, `MouseUp`: each adds 1 to `Button` and `Shift` and 15 to `X` and `Y` | 1, 0 at 8,8 | 2, 1 at 9,9 | 3, 2 at 10,10 | |
+| `Validate`: the form sets `Cancel = True` | False | True | True | the focus stays; `ValidateControls` is error 380 |
+| only B, or only A | False | False | True, or False | the same |
+| the form sets True, B or A sets it back to False | False | True | False, or True | the focus moves on; `ValidateControls` gives no error |
+| MonthView `SelChange`, a day clicked: the same six ways | | | as above | the selection goes back where `Cancel` ends as True. `DateClick` comes to all three either way |
+| TabStrip `BeforeClick` by `Set SelectedItem =`: each adds 1 | 0 | 1 | 2 | tab 2 is chosen and `Click` comes, whatever `Cancel` ends as |
+| TreeView `AfterLabelEdit`: each adds its name to `NewString` | x | xform | xformB | the node is called xformBA |
+
+- **All three always hear the event,** also after one has cancelled or set 0. **Each gets what the one before left, and the last value counts.**
+- **`MonthView.Value =` raises no `SelChange`.**
+
+**While one of them is busy** for 300 ms in a loop with `DoEvents`, whichever of the three it is:
+
+| Meanwhile | |
+|---|---|
+| a Timer of 50 ms | **no second tick, for none of them.** The rest of the three run when the busy one is done, and the next tick comes after that |
+| another press of the button | `Click` runs for all three, inside the busy handler's `DoEvents`. Then the rest of the first `Click` |
+| two more moves of the mouse, 60 ms apart | each comes to all three, inside the busy handler's `DoEvents`. Then the rest of the first move, with the place it had |
+
+So a tick, a click or a move is one event for all its handlers: a later one runs whole, or not at all.
