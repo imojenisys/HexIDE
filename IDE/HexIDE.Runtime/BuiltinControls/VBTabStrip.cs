@@ -305,7 +305,14 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         e.Handled = true;
         pressedTab = null;
         var point = e.GetCurrentPoint(this);
-        if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
+        var button = point.Properties.PointerUpdateKind switch
+        {
+            PointerUpdateKind.LeftButtonPressed => MouseButton.Left,
+            PointerUpdateKind.RightButtonPressed => MouseButton.Right,
+            PointerUpdateKind.MiddleButtonPressed => MouseButton.Middle,
+            _ => MouseButton.None,
+        };
+        if (button == MouseButton.None || AttachedEvents.IsPressHeld(this))
             return;
         if (DrawingRefusal is not null)
         {
@@ -333,10 +340,9 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
             if (row.Headers[i].Bounds.Contains(point.Position))
             {
                 pressedTab = Model.Tabs[i];
-                Focus();
+                if (button != MouseButton.Right) Focus();
                 e.Pointer.Capture(this);
-                DispatchMouse(e, pressedTab, true, e.ClickCount % 2 == 0,
-                    point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed);
+                DispatchMouse(e, pressedTab, true, e.ClickCount % 2 == 0, button);
                 break;
             }
     }
@@ -345,13 +351,13 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
     {
         base.OnPointerReleased(e);
         e.Handled = true;
-        if (pressedTab is { } tab)
-            DispatchMouse(e, tab, false, false, e.InitialPressMouseButton == MouseButton.Right);
+        if (pressedTab is { } tab && !AttachedEvents.IsPressHeld(this))
+            DispatchMouse(e, tab, false, false, e.InitialPressMouseButton, AttachedEvents.ReleasedOver(this, e));
         pressedTab = null;
         e.Pointer.Capture(null);
     }
 
-    private void DispatchMouse(PointerEventArgs e, TabStripModel.Tab tab, bool press, bool second, bool right)
+    private void DispatchMouse(PointerEventArgs e, TabStripModel.Tab tab, bool press, bool second, MouseButton button, bool click = false)
     {
         if (this.FindLogicalAncestorOfType<IFormView>() is not { } form)
             return;
@@ -359,11 +365,12 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
             | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0) | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
         var control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        CallArg[] args = [new(new Vb6Value(right ? 2 : 1), null), new(new Vb6Value(shift), null),
+        var vbButton = button == MouseButton.Middle ? 4 : button == MouseButton.Right ? 2 : 1;
+        CallArg[] args = [new(new Vb6Value(vbButton), null), new(new Vb6Value(shift), null),
             new(new Vb6Value(ControlPositions.MouseCoordinate(point.X, VBScaleMode.Twip, false)), null),
             new(new Vb6Value(ControlPositions.MouseCoordinate(point.Y, VBScaleMode.Twip, true)), null)];
         form.Context.ExecuteControlInput($"{VBProps.GetName(this)}_MouseInput",
-            () => TabStripMembers.Mouse(this, tab, form.Context, press, second, right, control, args));
+            () => TabStripMembers.Mouse(this, tab, form.Context, press, second, button == MouseButton.Left, control, args, click));
     }
 
     private TopLevel? keyRoot;

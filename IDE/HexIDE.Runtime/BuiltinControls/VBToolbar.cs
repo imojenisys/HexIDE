@@ -26,7 +26,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     // The buttons sit along the bar's top. A bar at Align 3 or 4 is taller than its row (#7378), and a stretched strip of
     // fixed height would be centred in it; at Align 1 and 2 the bar is the row's height, so this changes nothing there.
-    private readonly Canvas strip = new() { VerticalAlignment = VerticalAlignment.Top };
+    private readonly Canvas strip = new() { VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
     internal Canvas? ChildHost { get; private set; }
     Canvas? IVBContainerControl.ChildHost => ChildHost;
 
@@ -85,11 +85,13 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     }
 
     private readonly Dictionary<Control, ToolbarItem> targets = [];
+    private ToolbarItem? pressedItem;
     private bool suppressRelease;
+    private bool secondBackgroundPress;
 
-    private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e)
+    private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e, Visual? source)
     {
-        for (var visual = e.Source as Visual; visual is not null && visual != this; visual = visual.GetVisualParent())
+        for (var visual = source; visual is not null && visual != this; visual = visual.GetVisualParent())
             if (visual is Control control && targets.TryGetValue(control, out var target))
             {
                 target.TryGetProperty("Style", out var kind);
@@ -132,11 +134,20 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private void Press(object? sender, PointerPressedEventArgs e)
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
-        var (item, arrow) = Target(e);
+        if (AttachedEvents.IsPressHeld(this)) return;
+        var (item, arrow) = Target(e, e.Source as Visual);
+        pressedItem = item;
         var left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
-        suppressRelease = left && (arrow || e.ClickCount % 2 == 0);
-        e.Handled = suppressRelease;
-        if (left && e.ClickCount % 2 == 0) { Activate(item); return; }
+        var second = left && e.ClickCount % 2 == 0;
+        secondBackgroundPress = second && item is null;
+        suppressRelease = left && (arrow || second && item is not null);
+        e.Handled = suppressRelease || secondBackgroundPress;
+        if (second)
+        {
+            if (secondBackgroundPress) this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            else Activate(item);
+            return;
+        }
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseDownEvent);
         if (!left || !arrow || item is null) return;
         ItemEvent(ToolbarComponentClass.ButtonDropDownEvent, item);
@@ -159,11 +170,22 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private void Release(object? sender, PointerReleasedEventArgs e)
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
+        var (pressed, background) = (pressedItem, secondBackgroundPress);
+        pressedItem = null;
+        secondBackgroundPress = false;
         e.Handled = suppressRelease;
         if (suppressRelease) { suppressRelease = false; return; }
+        if (AttachedEvents.IsPressHeld(this)) return;
+        var hit = AttachedEvents.ReleaseTarget(this, e);
+        var overBar = AttachedEvents.OwnsThePointerEvent(this, hit);
+        var released = overBar ? Target(e, hit as Visual).Item : null;
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
-        this.ExecuteSub(ComponentBaseClass.ClickEvent);
-        if (e.InitialPressMouseButton == MouseButton.Left) Activate(Target(e).Item);
+        if ((overBar || e.InitialPressMouseButton == MouseButton.Middle) && !background)
+        {
+            this.ExecuteSub(ComponentBaseClass.ClickEvent);
+            if (e.InitialPressMouseButton == MouseButton.Left && ReferenceEquals(pressed, released))
+                Activate(pressed);
+        }
         RefreshButtons();
     }
 

@@ -75,11 +75,17 @@ public sealed class VBSlider : Control, IHeldControl
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         Focus();
-        if (Thumb.Contains(e.GetPosition(this)) && Text.Length != 0 && (Vertical || TextPosition != 0))
-            throw new NotImplementedException("Slider drag tip placement is not implemented (#1091): unmeasured.");
-        pressed = true;
         pointer = e.GetPosition(this);
-        dragging = Thumb.Contains(pointer);
+        var thumb = Thumb;
+        var onThumb = thumb.Contains(pointer);
+        if (onThumb && Text.Length != 0 && (Vertical || TextPosition != 0))
+            throw new NotImplementedException("Slider drag tip placement is not implemented (#1091): unmeasured.");
+        // #9304: a horizontal press outside the thumb and its path from Min to Max does not start paging.
+        if (!Vertical && !onThumb && (pointer.X < Position(Min) || pointer.X > Position(Max)
+            || pointer.Y < thumb.Top || pointer.Y > thumb.Bottom))
+            return;
+        pressed = true;
+        dragging = onThumb;
         e.Pointer.Capture(this);
         if (dragging)
         {

@@ -9,7 +9,7 @@ namespace HexIDE.Runtime.Components.InBox;
 /// <summary>The MSComctlLib Toolbar's runtime model, drawing, events and property-bag loading (#1088).</summary>
 public sealed class ToolbarComponentClass : InBoxComponentClass
 {
-    private ToolbarComponentClass() : base([TabIndexProperty, ToolTipTextProperty], [], [ClickEvent, MouseDownEvent, MouseUpEvent, ButtonClickEvent, ButtonDropDownEvent, ButtonMenuClickEvent]) { }
+    private ToolbarComponentClass() : base([TabIndexProperty, ToolTipTextProperty], [], [ClickEvent, DblClickEvent, MouseDownEvent, MouseUpEvent, ButtonClickEvent, ButtonDropDownEvent, ButtonMenuClickEvent]) { }
 
     public static readonly EventClass ButtonClickEvent = new("ButtonClick", new EventClassArgument("Button", "MSComctlLib.Button"));
     public static readonly EventClass ButtonDropDownEvent = new("ButtonDropDown", new EventClassArgument("Button", "MSComctlLib.Button"));

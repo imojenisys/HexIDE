@@ -132,17 +132,8 @@ public class FlexGridMouseTests
     public void Double_click_second_press_has_DblClick_and_SelChange_but_no_MouseDown_or_Click()
     {
         using var root = new Root();
-        var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
-        var point = root.At(2, 3);
-        for (var count = 1; count <= 2; count++)
-        {
-            root.Grid.RaiseEvent(new PointerPressedEventArgs(root.Grid, pointer, root, point, 0,
-                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
-                KeyModifiers.None, count));
-            root.Grid.RaiseEvent(new PointerReleasedEventArgs(root.Grid, pointer, root, point, 1,
-                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased),
-                KeyModifiers.None, MouseButton.Left));
-        }
+        // #9302: the release is hit-tested in the window, so let raw pointer input lay out and hit the grid.
+        KeepingContext(() => ClickLetGoElsewhereTests.DoubleClick(root, root.At(2, 3), MouseButton.Left));
         root.Log.Should().Equal("LeaveCell:1,1:1,1", "EnterCell:2,3:2,3", "RowColChange:2,3:2,3",
             "MouseDown:2,3:2,3:1", "SelChange:2,3:2,3", "MouseUp:2,3:2,3:1", "Click:2,3:2,3",
             "DblClick:2,3:2,3", "SelChange:2,3:2,3", "MouseUp:2,3:2,3:1");

@@ -144,20 +144,21 @@ internal static class TabStripMembers
     }
 
     internal static async Task Mouse(VBTabStrip strip, TabStripModel.Tab tab, VBWindowContext context,
-        bool press, bool second, bool right, bool control, IReadOnlyList<CallArg> args)
+        bool press, bool second, bool selectTab, bool control, IReadOnlyList<CallArg> args, bool click)
     {
         var interpreter = context.Interpreter!;
         var prefix = VBProps.GetName(strip);
         if (!press)
         {
             await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_MouseUp", WithIndex(strip, args));
-            await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_Click", WithIndex(strip, []));
+            if (click)
+                await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_Click", WithIndex(strip, []));
             return;
         }
         if (second)
             return;
         await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_MouseDown", WithIndex(strip, args));
-        if (right || !strip.Model.Tabs.Contains(tab))
+        if (!selectTab || !strip.Model.Tabs.Contains(tab))
             return;
         var multi = (long)strip.Values["Style"].Value! == 1 && (bool)strip.Values["MultiSelect"].Value!;
         if (!multi && !ReferenceEquals(strip.Model.SelectedItem, tab) && strip.Model.SelectedItem is not null)

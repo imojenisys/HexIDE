@@ -16,8 +16,8 @@ internal sealed partial class VBTreeView
     static VBTreeView()
     {
         // Expansion precedes DblClick, so the control raises it after toggling the node.
-        AttachedEvents.AttachMouse<VBTreeView>(AttachedEvents.DblClick.InPlaceOfMouseDown, raiseDoubleClick: false);
-        AttachedEvents.AttachClick<VBTreeView>();
+        AttachedEvents.AttachMouse<VBTreeView>((tree, e) => tree.ReleaseMouse(e),
+            AttachedEvents.DblClick.InPlaceOfMouseDown, raiseDoubleClick: false);
         AttachedEvents.AttachFocusEvents<VBTreeView>();
     }
 
@@ -51,7 +51,7 @@ internal sealed partial class VBTreeView
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
-        if (Nodes.SelectedItem is null && Nodes.Roots.FirstOrDefault() is { } first)
+        if (e.NavigationMethod != NavigationMethod.Pointer && Nodes.SelectedItem is null && Nodes.Roots.FirstOrDefault() is { } first)
         {
             var top = vertical.Value;
             Nodes.SelectedItem = first;
@@ -73,29 +73,33 @@ internal sealed partial class VBTreeView
         }
     }
 
+    private Point? pressAt;
+    private TreeNode? pressedLabel;
+    private bool dragged;
+
     private void HandlePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (editor is not null && (ReferenceEquals(e.Source, editor)
             || e.Source is Visual source && editor.IsVisualAncestorOf(source))) return;
         CancelPendingLabelEdit();
-        if (!ReferenceEquals(e.Source, this)) return;
+        if (!ReferenceEquals(e.Source, this) || AttachedEvents.IsPressHeld(this)) return;
         UpdateScroll();
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed)) return;
         var selected = Nodes.SelectedItem;
-        Focus();
+        Focus(NavigationMethod.Pointer);
         e.Pointer.Capture(this);
-        var secondPress = e.ClickCount % 2 == 0;
-        var position = point.Position - new Avalonia.Vector(ClientEdge, ClientEdge);
-        if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
-            || position.Y >= ClientHeight) return;
-        position += new Avalonia.Vector(horizontal.Value, vertical.Value * RowHeight);
-        var row = (int)(position.Y / RowHeight);
-        var rows = VisibleNodes().ToArray();
-        if (row >= rows.Length) return;
-        var (node, depth) = rows[row];
-        var layout = LayoutRow(depth, row);
+        pressAt = point.Position;
+        pressedLabel = null;
+        dragged = false;
         var left = point.Properties.IsLeftButtonPressed;
+        var secondPress = e.ClickCount % 2 == 0;
+        if (RowAt(point.Position) is not { } hit)
+        {
+            if (secondPress && left) this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            return;
+        }
+        var (node, depth, layout, position) = hit;
         if (left && (depth > 0 || lineStyle == 1) && (style & 2) != 0 && node.ChildNodes.Count > 0
             && position.X >= layout.Start - layout.Step && position.X < layout.Start)
         {
@@ -108,34 +112,103 @@ internal sealed partial class VBTreeView
             Raise("NodeCheck", new Vb6Value(node));
             return;
         }
+        var labelHit = HitsLabel(node, layout, position);
+        if (secondPress)
+        {
+            if (labelHit && left && node.ChildNodes.Count > 0)
+                node.Expanded = !node.Expanded;
+            if (left || labelHit)
+                this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            return;
+        }
+        if (!labelHit) return;
+        pressedLabel = node;
+        if (left && ReferenceEquals(selected, node) && labelEdit == 0) editOnRelease = node;
+    }
+
+    private (TreeNode Node, int Depth, RowLayout Layout, Point Position)? RowAt(Point point)
+    {
+        var position = point - new Vector(ClientEdge, ClientEdge);
+        if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
+            || position.Y >= ClientHeight) return null;
+        position += new Vector(horizontal.Value, vertical.Value * RowHeight);
+        var row = (int)(position.Y / RowHeight);
+        var rows = VisibleNodes().ToArray();
+        if (row >= rows.Length) return null;
+        var (node, depth) = rows[row];
+        return (node, depth, LayoutRow(depth, row), position);
+    }
+
+    private static bool HitsLabel(TreeNode node, RowLayout layout, Point position)
+    {
         var text = new FormattedText(node.Text, CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
             new Typeface(FontFamily.Default, FontStyle.Normal,
                 node.Bold ? FontWeight.Bold : FontWeight.Normal), 13, Brushes.Black);
         var label = layout.Label.WithWidth(text.Width + 4);
-        if (!layout.Picture.ContainsExclusive(position) && !label.ContainsExclusive(position)) return;
-        if (secondPress && left)
-        {
-            node.Expanded = !node.Expanded;
-            this.ExecuteSub(ComponentBaseClass.DblClickEvent);
-        }
-        else
-        {
-            SelectFromInput(node, labelClick: true);
-            if (left && ReferenceEquals(selected, node) && labelEdit == 0) editOnRelease = node;
-        }
+        return layout.Picture.ContainsExclusive(position) || label.ContainsExclusive(position);
     }
 
     internal Func<Action, TimeSpan, IDisposable> ScheduleLabelEdit { get; set; } =
         (action, delay) => Avalonia.Threading.DispatcherTimer.RunOnce(action, delay);
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerReleased(e);
-        e.Pointer.Capture(null);
-        if (editOnRelease is { } node && e.InitialPressMouseButton == MouseButton.Left)
+        base.OnPointerMoved(e);
+        dragged |= MovedAway(e.GetPosition(this));
+    }
+
+    // #9302 measured 2 pixels as a click and 6 as a drag. Use the issue's 4-pixel threshold.
+    private bool MovedAway(Point point)
+    {
+        if (pressAt is not { } start) return false;
+        var delta = point - start;
+        return Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) >= 4;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        pressAt = null;
+        pressedLabel = editOnRelease = null;
+    }
+
+    private void ReleaseMouse(PointerReleasedEventArgs e)
+    {
+        if (!AttachedEvents.OwnsThePointerEvent(this, e.Source) || AttachedEvents.IsPressHeld(this))
+            return;
+        var point = e.GetPosition(this);
+        var shortMove = !dragged && !MovedAway(point);
+        var pressed = pressedLabel;
+        var edit = editOnRelease;
+        var tracked = pressAt is not null;
+        pressAt = null;
+        pressedLabel = editOnRelease = null;
+        dragged = false;
+        if (ReferenceEquals(e.Pointer.Captured, this))
+            e.Pointer.Capture(null);
+        if (tracked)
         {
-            editOnRelease = null;
+            var hit = AttachedEvents.ReleaseTarget(this, e);
+            if (!AttachedEvents.OwnsThePointerEvent(this, hit))
+            {
+                AttachedEvents.RaiseFormMouseUp(this, e, hit);
+                return;
+            }
+            if (pressed is not null)
+            {
+                if (RowAt(point) is not { } target || !HitsLabel(target.Node, target.Layout, target.Position))
+                    return;
+                SelectFromInput(target.Node, labelClick: true);
+                if (!shortMove || !ReferenceEquals(pressed, target.Node))
+                    return;
+            }
+        }
+        AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+        if (!e.Handled && !AttachedEvents.IsSecondPress(this))
+            this.ExecuteSub(ComponentBaseClass.ClickEvent);
+        if (edit is { } node && e.InitialPressMouseButton == MouseButton.Left)
+        {
             pendingLabelEdit = ScheduleLabelEdit(async () =>
             {
                 pendingLabelEdit = null;

@@ -745,6 +745,10 @@ public class VBListBox : ListBox
             ShowPressedRow();
     }
 
+    // #9303 measured no DblClick on a right press or below the items. The file-system lists have their own events.
+    internal bool RaisesDoubleClick(PointerPressedEventArgs e) => this is VBFileSystemListBox || pressedOnItem
+        || e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed;
+
     private void PressMulti(int index, KeyModifiers modifiers, int clickCount)
     {
         // The press is handled here, so Avalonia gives nothing the keyboard focus; its items take it, not the list.
