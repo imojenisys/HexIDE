@@ -83,35 +83,48 @@ public sealed partial class VBListView
         {
             if (Columns.Entries.Count == 0)
                 yield break;
-            var x = viewport.ColumnLeft;
-            var main = Columns.Entries[0];
-            foreach (var column in Columns.DisplayOrder)
-            {
-                if (ReferenceEquals(column, main))
-                    break;
-                x += ColumnPixelWidth(column);
-            }
+            var x = ReportMainLeft(viewport);
             var first = viewport.FirstRow;
             var visible = (int)Math.Ceiling(content.Height / rowHeight);
             for (var index = first; index < Math.Min(Items.Entries.Count, first + visible); index++)
             {
-                var y = content.Y + (index - first) * rowHeight;
-                yield return (Items.Entries[index], new Rect(x, y, ColumnPixelWidth(main), rowHeight),
-                    new Rect(content.X, y, content.Width, rowHeight));
+                var cell = ReportItemCell(viewport, x, index);
+                yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, rowHeight));
             }
             yield break;
         }
-        var grid = viewport.Grid;
-        var offset = view == 2
-            ? new Vector(content.X - viewport.Position.X * grid.Size.Width, content.Y)
-            : new Vector(content.X - viewport.Position.X, content.Y - viewport.Position.Y);
         for (var index = 0; index < Items.Entries.Count; index++)
         {
-            var cell = grid.Cell(index).Translate(offset);
+            var cell = IconItemCell(viewport, index);
             if (cell.Intersects(content))
                 yield return (Items.Entries[index], cell, cell);
         }
     }
+
+    // In the three views without columns, scrolled, and also for an item out of sight.
+    private Rect IconItemCell(Viewport viewport, int index)
+    {
+        var (content, grid) = (viewport.Rows, viewport.Grid);
+        return grid.Cell(index).Translate(View == 2
+            ? new Vector(content.X - viewport.Position.X * grid.Size.Width, content.Y)
+            : new Vector(content.X - viewport.Position.X, content.Y - viewport.Position.Y));
+    }
+
+    private double ReportMainLeft(Viewport viewport)
+    {
+        var x = viewport.ColumnLeft;
+        var main = Columns.Entries[0];
+        foreach (var column in Columns.DisplayOrder)
+        {
+            if (ReferenceEquals(column, main))
+                break;
+            x += ColumnPixelWidth(column);
+        }
+        return x;
+    }
+
+    private Rect ReportItemCell(Viewport viewport, double x, int index) =>
+        new(x, viewport.Rows.Y + (index - viewport.FirstRow) * viewport.RowHeight, ColumnPixelWidth(Columns.Entries[0]), viewport.RowHeight);
 
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {

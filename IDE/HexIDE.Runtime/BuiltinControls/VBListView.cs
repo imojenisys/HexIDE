@@ -313,7 +313,9 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         throw new NotImplementedException("ListView sorting ties between two punctuated words are unmeasured (#1085)");
     }
 
-    internal Vb6Value CallMember(string name, IReadOnlyList<Vb6Value> args)
+    internal Vb6Value CallMember(string name, IReadOnlyList<Vb6Value> args) => CallMember(name, args, lateBound: false);
+
+    internal Vb6Value CallMember(string name, IReadOnlyList<Vb6Value> args, bool lateBound)
     {
         VBProps.RefuseIfRemoved(this);
         CheckSort();
@@ -329,11 +331,9 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 return Vb6Value.Nothing;
             // Without the program's own default members, which only FindItem as a value reads. Nothing to wait for, then.
             case "finditem": return Find(args, null).GetAwaiter().GetResult();
-            case "hittest" when args.Count == 2:
-                if (InBoxValues.Long(args[0]) < 0 || InBoxValues.Long(args[1]) < 0
-                    || InBoxValues.Long(args[0]) == 100000 && InBoxValues.Long(args[1]) == 100000)
-                    return Vb6Value.Nothing;
-                throw new NotImplementedException("ListView.HitTest item geometry awaits drawing (#1085)");
+            case "hittest" when args.Count == 2: return HitTest(args[0], args[1]);
+            case "hittest" when args.Count == 3 && lateBound:
+                throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
             default: throw new NotImplementedException($"ListView.{name} is not implemented (#1085)");
         }
     }
@@ -386,6 +386,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     internal bool Checkboxes { get; private set; }
     internal bool MultiSelect { get; private set; }
+    internal long View => Number("View");
     private ListViewItem? selectedItem;
     internal ListViewItem? SelectedItem
     {

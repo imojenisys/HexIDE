@@ -87,7 +87,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("hWnd", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("FindItem", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("GetFirstVisible", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
-        new("HitTest", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("HitTest", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("StartLabelEdit", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("Refresh", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),

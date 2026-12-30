@@ -66,6 +66,11 @@ internal static class ControlPositions
     internal static Vb6Value ReadTwips(Control control, PropertyClass property, double twips) =>
         new((float)(Origin(control, property) + twips / TwipsPerUnit(control, property)));
 
+    // #9282: return a Single through whole hundredths of a millimetre without the extender's whole-twip rounding.
+    internal static Vb6Value ReadHimetricPixels(Control control, PropertyClass property, double pixels) =>
+        ReadTwips(control, property, ToolbarItems.ReadRoundedHimetric(
+            Math.Truncate((pixels * 2540 + 48) / 96)));   // -16 pixels are -422 (measured)
+
     /// <summary>The position in pixels for a value a program assigns, after VB6's rounding to whole twips.</summary>
     public static double ToPixels(Control control, PropertyClass property, double value) =>
         ToPixels(control, property, value, fromMove: false);

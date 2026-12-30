@@ -116,7 +116,7 @@ public static class AvaloniaMethodsInteroperability
             return Vb6Value.Nothing;
         }
         if (c is VBListView listView && Components.InBox.ListViewComponentClass.Instance.Member(method) is not null)
-            return listView.CallMember(method, args);
+            return listView.CallMember(method, args, receiver is { } listReference && BasicInterpreter.IsLateBound(listReference));
         if (c is VBImageList or VBFlatScrollBar or VBUpDown && method.Equals("AboutBox", StringComparison.OrdinalIgnoreCase))
             throw Components.InBox.InBoxComponentClass.AboutBoxRefusal(VB6BuiltIns.ControlTypeName(c));
         if (c is VBUpDown && method.Equals("OLEDrag", StringComparison.OrdinalIgnoreCase))

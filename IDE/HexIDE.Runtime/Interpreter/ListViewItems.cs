@@ -277,6 +277,7 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
             "selected" => new Vb6Value(IsSelected),
             "checked" => new Vb6Value(check),
             "icon" => Icon, "smallicon" => SmallIcon,
+            "left" or "top" or "width" or "height" => owner.ReadItemGeometry(this, member),
             _ => throw new NotImplementedException($"ListItem.{name} is not implemented (#1085)"),
         };
         return true;
@@ -313,8 +314,11 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
             case "tooltiptext": toolTipText = InBoxValues.Text(value); break;
             case "icon": Icon = owner.ValidateImage("Icons", value); break;
             case "smallicon": SmallIcon = owner.ValidateImage("SmallIcons", value); break;
-            case "index" or "width": throw ListViewItems.Error(383);
-            case "left": break;
+            case "index" or "width" or "height": throw ListViewItems.Error(383);
+            case "left" or "top" when owner.View is 0 or 1:
+                throw new NotImplementedException($"ListItem.{name} moves the item in icon and small-icon views, which is not implemented (#9280)");
+            case "left":
+            case "top" when owner.View == 3: break;
             default: throw new NotImplementedException($"ListItem.{name} is not implemented (#1085)");
         }
         if (!Removed)

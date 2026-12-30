@@ -299,10 +299,8 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
             throw TabStripMembers.Refused(member + " with " + reason);
     }
 
-    // #9282: return a Single through whole hundredths of a millimetre without the extender's whole-twip rounding.
     private Vb6Value Place(PropertyClass property, double pixels) =>
-        ControlPositions.ReadTwips(this, property, ToolbarItems.ReadRoundedHimetric(
-            Math.Truncate((pixels * 2540 + 48) / 96)));   // -16 pixels are -422 (measured)
+        ControlPositions.ReadHimetricPixels(this, property, pixels);
 
     // The place of the tab that was pressed, counted from 1. What MouseDown does to the tabs doesn't change it (measured, #9156).
     private int? pressedPlace;
