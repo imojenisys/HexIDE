@@ -79,4 +79,19 @@ A project with Form1, on it Command1, and Module1. Form1's designer is in front 
 | Down, Up | Module1, Form1 | Module1, **Command1** |
 | **Form1 clicked in the Project window** with Command1 selected in the designer | Form1 | **Command1** |
 
-**The mark follows the designer, and the Properties window follows the mark.** For a form it shows what's selected in its designer. View Object is off for a module and on for a form. A form whose designer isn't open wasn't asked.
+**The mark follows the designer, and the Properties window follows the mark.** For a form it shows what's selected in its designer. View Object is off for a module and on for a form.
+
+**Two forms, and the other windows.** Form2 has a Text1, and it's selected; Form1 has its Command1 selected.
+
+| Step | Marked in the Project window | Properties window |
+|---|---|---|
+| Form2's designer in front, Form1's behind it. Form1 clicked in the Project window | Form1 | **Command1. Form2's designer stays in front** |
+| then Form2 clicked there | Form2 | Text1 |
+| Form1 clicked there, then F4 | Form1, in grey | Command1, still behind |
+| **Form1's designer not open,** Form1 clicked in the Project window | Form1 | **empty:** no name in the title, none in the list, no rows |
+| then Form2 clicked there | Form2 | Text1 |
+| A click into **Module1's code window** | **Module1** | Module1's one row |
+| then a click into the designer's window | Form1 | Command1 |
+| A click into **Form1's own code window,** its designer open behind it | Form1 | Command1 |
+| **F2, the Object Browser** in front, from Module1's code window | stays at Module1 | Module1's row |
+| then Ctrl+R | Module1, now with the focus | Module1's row |
