@@ -24,6 +24,7 @@ internal static class VbUdtLayout
 
     // #7577 uses the same scalar field alignment as LSet. The fixed-string width contributes to the
     // record's size and later offsets even though VarPtr of that field itself is refused.
+    // #8965 measures byte alignment for a fixed String in VarPtr's layout.
     internal static (int Size, int Offset, int FieldCount, int Alignment)? ScalarLayout(VbUdt record, string? field = null)
     {
         int size = 0, alignment = 1, offset = 0, count = 0;
@@ -36,7 +37,7 @@ internal static class VbUdtLayout
                 : VBArray.Vb6ElementBytes(type, elementDefault: null);
             if (width == 0)
                 return null;
-            var fieldAlignment = type == Vb6Value.ValueType.String ? 2 : Math.Min(width, 4);
+            var fieldAlignment = type == Vb6Value.ValueType.String ? 1 : Math.Min(width, 4);
             size = Align(size, fieldAlignment);
             if (name.Equals(field, StringComparison.OrdinalIgnoreCase))
                 offset = size;

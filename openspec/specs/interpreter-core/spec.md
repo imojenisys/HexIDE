@@ -342,6 +342,19 @@ a Double's last digits. A use of a String with an odd number of bytes that wasn'
 - **WHEN** `Len` or `LenB` has a typed variable, field or element that isn't a String
 - **THEN** the size is an Integer, where the length of a String's or a Variant's text is a Long
 
+#### Scenario: A numeric field of a Type reached through an array or parentheses
+- **WHEN** an unqualified `Len` or `LenB` reads a declared numeric Type field through an array element, a nested Type or parentheses
+- **THEN** it SHALL return the declared scalar size as an Integer, as measured in [#8965](https://github.com/hexide-io/HexIDE/issues/8965)
+- **AND** it SHALL evaluate the operand once
+
+#### Scenario: The size of a whole Type
+- **WHEN** an unqualified `LenB` reads a Type through a variable, parameter, member, array element, With or parentheses
+- **THEN** it SHALL count declared storage and round each field and the whole Type to the alignments measured in [#8965](https://github.com/hexide-io/HexIDE/issues/8965)
+- **AND** fixed arrays SHALL count their element size times their element count, whereas dynamic arrays and Variants SHALL have constant widths
+- **AND** a newly supported layout larger than 32767 bytes SHALL refuse under #8965 until the result subtype is measured
+- **AND** a Type containing LongLong SHALL continue to refuse under #1548
+- **AND** library-qualified calls of a whole Type SHALL report the measured Variant coercion error under #4933
+
 #### Scenario: A number mask
 - **WHEN** a number rounds to zero in its section of a `Format` mask
 - **THEN** it shows no sign, and goes to the zero section where there is one
@@ -1823,6 +1836,7 @@ be refused as not implemented.
 - **THEN** adjacent elements SHALL be eight bytes apart, as p-code measures
 - **WHEN** it reads elements of a Type array with a measured layout
 - **THEN** the step SHALL be the Type's padded size
+- **AND** elements of a Type containing a Byte followed by a `String * 1` SHALL be three bytes apart ([#8965](https://github.com/hexide-io/HexIDE/issues/8965))
 - **WHEN** it reads elements of the measured multidimensional Long and Integer arrays
 - **THEN** the first subscript SHALL vary fastest
 - **WHEN** it reads elements of a ParamArray

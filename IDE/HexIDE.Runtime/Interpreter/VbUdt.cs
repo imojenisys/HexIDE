@@ -205,6 +205,60 @@ public sealed class VbUdt
         return size;
     }
 
+    // #8965: LenB counts declared storage and rounds each field and the whole Type to their alignment.
+    // A Variant's contents and a dynamic array's allocation do not change their widths.
+    internal (long Size, int Alignment) MemoryLayout()
+    {
+        long size = 0;
+        int alignment = 1;
+        foreach (var (name, value) in fields)
+        {
+            var (width, start) = MemoryFieldLayout(name, value);
+            size = checked(Align(size, start) + width);
+            alignment = Math.Max(alignment, start);
+        }
+        return (Align(size, alignment), alignment);
+    }
+
+    private (long Size, int Alignment) MemoryFieldLayout(string name, Vb6Value value)
+    {
+        if (IsVariantField(name)) return (16, 4);
+        if (IsObjectField(name) || autoNewFields.ContainsKey(name)) return (4, 4);
+        if (value.Value is not VBArray array)
+            return MemoryValueLayout(value, DeclaredTypeOf(name), FixedStringWidthOf(name));
+
+        if (array.ElementType == Vb6Value.ValueType.LongLong)
+            throw new NotImplementedException("The layout of a Type containing LongLong is unmeasured (#1548)");
+        if (array.IsDynamic) return (4, 4);
+        var count = FixedElementCount(array);
+        // Every element of a fixed Type array has the same declared layout. Inspect just the first.
+        var sample = array.ElementType == Vb6Value.ValueType.UserDefinedType ? array.EnumerateElements().First() : default;
+        var (size, alignment) = MemoryValueLayout(sample, array.ElementType, array.FixedStringWidth);
+        return (checked(count * size), alignment);
+    }
+
+    private static (long Size, int Alignment) MemoryValueLayout(Vb6Value sample, Vb6Value.ValueType? type, int? fixedWidth)
+    {
+        if (fixedWidth is { } width) return (2L * width, 1);
+        if (sample.Value is VbUdt nested) return nested.MemoryLayout();
+        if (type == Vb6Value.ValueType.LongLong)
+            throw new NotImplementedException("The layout of a Type containing LongLong is unmeasured (#1548)");
+        var size = VBArray.Vb6ElementBytes(type ?? Vb6Value.ValueType.EmptyVariant, elementDefault: null);
+        if (size == 0)
+            throw new NotImplementedException("LenB of this Type field is unmeasured (#8965)");
+        return (size, Math.Min(size, 4));
+    }
+
+    private static long Align(long size, int alignment) => checked((size + alignment - 1) / alignment * alignment);
+
+    private static long FixedElementCount(VBArray array)
+    {
+        long count = 1;
+        for (int dimension = 1; dimension <= array.Rank; dimension++)
+            count = checked(count * array.Length(dimension));
+        return count;
+    }
+
     // #4925 measured LenB for records with a fixed array and scalar of the same stdole alias.
     // Their elements have the same in-memory width, so there is no padding between fields.
     internal long? ScalarAliasByteLength()
@@ -219,7 +273,7 @@ public sealed class VbUdt
         {
             if (value.Value is VBArray { IsDynamic: true })
                 return null;
-            count += value.Value is VBArray array ? array.EnumerateElements().LongCount() : 1;
+            count += value.Value is VBArray array ? FixedElementCount(array) : 1;
         }
         return count * FieldLength(default, alias.Scalar, null);
     }
