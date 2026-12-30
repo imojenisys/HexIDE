@@ -153,14 +153,22 @@ Adding nodes while already focused SHALL NOT select them.
 ### Requirement: Dispatch measured keyboard and SingleSel sequences
 
 With no label editor open, Enter SHALL toggle the selected node before KeyDown. Home and Down SHALL select with NodeClick;
-Right SHALL expand or select the first child, and Left SHALL collapse or select the parent.
-Numpad multiply/subtract SHALL expand/collapse. Space with Checkboxes SHALL toggle Checked with
-NodeCheck. These actions other than Enter SHALL follow KeyDown and precede KeyUp.
+Right SHALL expand or select the first child, and Left SHALL collapse or select the parent. Numpad plus and multiply
+SHALL expand and subtract SHALL collapse. Space with Checkboxes SHALL toggle Checked with NodeCheck.
+These actions other than Enter SHALL follow KeyDown and precede KeyUp.
 
 #### Scenario: Enter toggles the selected node
 
 - **WHEN** the user presses Enter with no label editor open
-- **THEN** Enter toggles the selected node before KeyDown
+- **THEN** Enter toggles the selected node before KeyDown, including the form's preview
+- **AND** KeyPress 13 follows KeyDown before KeyUp
+
+#### Scenario: A modifier or typed character changes selection
+- **WHEN** the user presses Ctrl+Down
+- **THEN** the selected node stays in place
+- **WHEN** the user types letters
+- **THEN** search uses the character left by KeyPress and raises NodeClick only when a visible match changes
+  the selection ([#9298](https://github.com/hexide-io/HexIDE/issues/9298))
 
 #### Scenario: Select another root with SingleSel
 

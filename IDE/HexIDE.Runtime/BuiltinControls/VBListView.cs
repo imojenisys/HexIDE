@@ -30,6 +30,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         Items = new ListViewItems(this);
         Columns = new ListViewColumns(UpdateScrollExtent, value => ValidateImage("ColumnHeaderIcons", value)) { Control = this };
         InitializeScrollBar();
+        _ = new LibraryControlKeyEvents(this, MoveFromKey, beforeDown: _ => labelTimer?.Stop(),
+            typed: TypeFromKey, editing: () => labelEditor is not null);
         Focusable = true;
         AttachedProperties.SetFont(this, VBFont.Default);
         UpdateClientInset();
@@ -67,74 +69,88 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             PaintIfOnScreen();
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private readonly KeyboardPrefixSearch keySearch = new();
+
+    private async ValueTask MoveFromKey(Key key, KeyModifiers modifiers)
     {
-        base.OnKeyDown(e);
-        if (e.Handled || labelEditor is not null)
-            return;
-        labelTimer?.Stop();
-        DispatchMouse(async () =>
-        {
-            await RaiseKeyEvent("KeyDown", e);
-            var scrollTo = Navigate(e);
-            await WaitForMouseEvents();
-            if (scrollTo is not null)
-                EnsureItemVisible(scrollTo);
-        });
+        var scrollTo = Navigate(key, modifiers);
+        await WaitForMouseEvents();
+        if (scrollTo is not null)
+            EnsureItemVisible(scrollTo);
     }
 
-    protected override void OnKeyUp(KeyEventArgs e)
-    {
-        base.OnKeyUp(e);
-        if (!e.Handled && labelEditor is null)
-            DispatchMouse(() => RaiseKeyEvent("KeyUp", e));
-    }
-
-    private ListViewItem? Navigate(KeyEventArgs e)
+    private ListViewItem? Navigate(Key key, KeyModifiers modifiers)
     {
         if (SelectedItem is not { } item || !Items.Entries.Contains(item))
             return null;
-        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None && Checkboxes)
+        if (key == Key.Space && modifiers == KeyModifiers.None && Checkboxes)
         {
             item.Checked = !item.Checked;
             RaiseItemEvent("ItemCheck", item);
-            RaiseItemEvent("ItemClick", item);
-            e.Handled = true;
+            return null;
         }
-        else if ((e.Key is Key.Up or Key.Down or Key.Home || IsReportPageOrEnd(e))
-            && (e.KeyModifiers == KeyModifiers.None
-                || MultiSelect && (e.Key is Key.Up or Key.Down) && (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)))
+        var report = Number("View") == 3;
+        if (report && modifiers == KeyModifiers.None && key is Key.Left or Key.Right)
         {
-            var current = Items.Entries.IndexOf(item);
-            var index = e.Key switch
-            {
-                Key.Home => 0,
-                Key.End => Items.Entries.Count - 1,
-                Key.PageUp or Key.PageDown => ReportPageTarget(current, e.Key == Key.PageDown),
-                Key.Up => current - 1,
-                _ => current + 1,
-            };
-            if (index < 0 || index >= Items.Entries.Count)
-                return null;
-            var next = Items.Entries[index];
-            if (index == current && e.Key is not (Key.PageUp or Key.PageDown))
-                return e.Key is Key.Home or Key.End ? item : null;
-            e.Handled = true;
-            if (e.KeyModifiers == KeyModifiers.None)
-            {
-                foreach (var other in Items.Entries)
-                    other.IsSelected = false;
-                Select(next);
-                RaiseItemEvent("ItemClick", next);
-                return next;
-            }
-            SelectedItem = next;
+            RaiseItemEvent("ItemClick", item);
+            return null;
         }
-        return null;
+        var focusOnly = MultiSelect && key is Key.Up or Key.Down && modifiers is KeyModifiers.Control or KeyModifiers.Meta;
+        var select = modifiers == KeyModifiers.None || !MultiSelect && key == Key.Down
+            && modifiers is KeyModifiers.Control or KeyModifiers.Shift;
+        if ((!select && !focusOnly) || (key is not (Key.Up or Key.Down or Key.Home)
+            && !(report && modifiers == KeyModifiers.None && key is Key.End or Key.PageUp or Key.PageDown)))
+            return null;
+
+        var current = Items.Entries.IndexOf(item);
+        if (Number("View") == 0 && key == Key.Up && modifiers == KeyModifiers.None)
+        {
+            // An icon with nothing above it stays selected (#9298).
+            var cells = ItemCells().ToArray();
+            var cell = Array.Find(cells, entry => ReferenceEquals(entry.Item, item)).Cell;
+            if (cell.Width > 0 && !cells.Any(entry => entry.Cell.X == cell.X && entry.Cell.Y < cell.Y))
+                return null;
+        }
+        var index = key switch
+        {
+            Key.Home => 0,
+            Key.End => Items.Entries.Count - 1,
+            Key.PageUp or Key.PageDown => ReportPageTarget(current, key == Key.PageDown),
+            Key.Up => current - 1,
+            _ => current + 1,
+        };
+        if (index < 0 || index >= Items.Entries.Count)
+            return null;
+        if (index == current && key is not (Key.PageUp or Key.PageDown))
+            return key is Key.Home or Key.End ? item : null;
+        var next = Items.Entries[index];
+        if (focusOnly)
+        {
+            SelectedItem = next;
+            return null;
+        }
+        SelectFromKey(next);
+        return next;
     }
 
-    private bool IsReportPageOrEnd(KeyEventArgs e) => Number("View") == 3 && e.KeyModifiers == KeyModifiers.None
-        && e.Key is Key.End or Key.PageUp or Key.PageDown;
+    private void SelectFromKey(ListViewItem item)
+    {
+        foreach (var other in Items.Entries)
+            other.IsSelected = false;
+        Select(item);
+        RaiseItemEvent("ItemClick", item);
+    }
+
+    private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
+    {
+        if (ascii == ' ' && modifiers == KeyModifiers.None && SelectedItem is { } selected && Items.Entries.Contains(selected))
+            RaiseItemEvent("ItemClick", selected);
+        else if (keySearch.Match(ascii, timestamp, Items.Entries, SelectedItem, item => item.Caption) is { } match)
+        {
+            SelectFromKey(match);
+            EnsureItemVisible(match);
+        }
+    }
 
     private void RaiseItemEvent(string name, ICSharpProxy item)
     {

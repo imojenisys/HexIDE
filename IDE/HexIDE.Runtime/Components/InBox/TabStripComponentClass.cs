@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Components.InBox;
 public sealed class TabStripComponentClass : InBoxComponentClass
 {
     private TabStripComponentClass() : base([VBProperties.TabIndexProperty, VBProperties.TabStopProperty], [],
-        [ClickEvent, BeforeClickEvent, MouseDownEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
+        [ClickEvent, BeforeClickEvent, KeyDownEvent, KeyPressEvent, KeyUpEvent, MouseDownEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass BeforeClickEvent = new("BeforeClick", new EventClassArgument("Cancel", "Integer"));
     public static TabStripComponentClass Instance { get; } = new();
@@ -56,9 +56,9 @@ public sealed class TabStripComponentClass : InBoxComponentClass
         new("Click", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
         new("GotFocus", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
         new("LostFocus", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
-        new("KeyDown", MemberKind.Event, Both, IsFrmProperty: false, Implemented: false),
-        new("KeyPress", MemberKind.Event, Both, IsFrmProperty: false, Implemented: false),
-        new("KeyUp", MemberKind.Event, Both, IsFrmProperty: false, Implemented: false),
+        new("KeyDown", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
+        new("KeyPress", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
+        new("KeyUp", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
         new("MouseDown", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),
         new("MouseMove", MemberKind.Event, Both, IsFrmProperty: false, Implemented: false),
         new("MouseUp", MemberKind.Event, Both, IsFrmProperty: false, Implemented: true),

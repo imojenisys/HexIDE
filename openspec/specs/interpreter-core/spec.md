@@ -5956,6 +5956,54 @@ preservation decision are recorded in [#7939](https://github.com/hexide-io/HexID
 - **WHEN** the user types ł on code page 1252 and KeyPress leaves KeyAscii 108 unchanged
 - **THEN** the control inserts ł
 
+### Requirement: In-box library controls deliver measured keyboard input
+
+ListView, TreeView, TabStrip, SSTab, Slider and MonthView SHALL deliver the KeyDown, KeyPress and KeyUp
+sequences measured in [#9298](https://github.com/hexide-io/HexIDE/issues/9298). A label editor and a tab's
+child control SHALL receive their own keys. Eligible Default and Cancel buttons retain Enter and Escape priority.
+
+#### Scenario: The form previews a focused control's keyboard events
+- **WHEN** KeyPreview is enabled
+- **THEN** the form's handler precedes the control's handler for each event
+- **AND** the eight navigation keys (arrows, Home, End, PageUp and PageDown) stay with the control, subject
+  to SSTab's exceptions in the container-controls spec
+- **AND** the TreeView's keypad plus and minus send only KeyPress to the form
+- **AND** Tab and Shift+Tab move focus without key events except for SSTab's KeyDown
+
+#### Scenario: A handler changes the key before its action
+- **WHEN** the form leaves KeyCode zero
+- **THEN** the control receives neither KeyDown nor KeyPress for that keystroke
+- **WHEN** the form replaces the measured Delete or letter KeyCode with Up
+- **THEN** the control receives Up and its navigation runs without the original KeyPress
+- **WHEN** a control leaves KeyCode zero
+- **THEN** its measured navigation is cancelled, with the original KeyPress still delivered
+- **AND** a replacement Up moves an item, node, slider or date after KeyDown finishes
+- **AND** a later key waits for the first key's action even when a handler yields
+
+#### Scenario: ListView selects from the keyboard
+- **WHEN** Down advances the selection, or Left or Right is pressed in Report view
+- **THEN** KeyDown precedes ItemClick, followed by KeyUp, and Report Left and Right use the current item
+- **WHEN** Shift+Down or Ctrl+Down is pressed with MultiSelect False
+- **THEN** the next item is selected
+- **WHEN** Space or a letter is typed
+- **THEN** ItemClick follows KeyPress and precedes KeyUp using the character left by the handlers
+- **AND** zero KeyAscii suppresses ItemClick from Space or a letter
+
+#### Scenario: Search ListView items or visible TreeView nodes
+- **WHEN** a letter remains after KeyPress
+- **THEN** search starts after the current item and wraps, extending a prefix with letters up to one second apart
+- **AND** repeating a single letter cycles among its matches
+- **AND** no match leaves selection in place
+- **AND** a hidden TreeView node is skipped and a TreeView match on the selected node raises no NodeClick
+
+#### Scenario: MonthView keyboard navigation
+- **WHEN** an arrow, Home, End, PageUp or PageDown moves the date in the measured single-month, single-selection cases
+- **THEN** SelChange comes after KeyDown and before KeyUp
+- **AND** Left and Right step by a day, Up and Down by a week, and PageUp and PageDown by a month
+- **AND** Ctrl+Down steps by a week and Shift leaves selection in place in the measured cases
+- **WHEN** a keyboard move is outside the supported cases
+- **THEN** the key events still run and the calendar keeps its date
+
 ### Requirement: PictureBox and scroll-bar keyboard delivery
 
 PictureBox, HScrollBar and VScrollBar SHALL declare KeyDown, KeyPress and KeyUp using the

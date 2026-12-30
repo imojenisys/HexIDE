@@ -235,16 +235,17 @@ public class TreeViewEventTests
             root.Calls.Clear();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-            Names(root).Should().Equal("Expand", "KeyDown", "KeyUp");
+            // #9298, sections 1–2: Enter and Space also raise KeyPress.
+            Names(root).Should().Equal("Expand", "KeyDown", "KeyPress", "KeyUp");
             root.Calls.Clear();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-            Names(root).Should().Equal("Collapse", "KeyDown", "KeyUp");
+            Names(root).Should().Equal("Collapse", "KeyDown", "KeyPress", "KeyUp");
             tree.Nodes.Checkboxes = true;
             root.Calls.Clear();
             window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
             window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
-            Names(root).Should().Equal("KeyDown", "NodeCheck", "KeyUp");
+            Names(root).Should().Equal("KeyDown", "NodeCheck", "KeyPress", "KeyUp");
             a.Checked.Should().BeTrue();
         }
         finally { window.Close(); }
@@ -301,8 +302,11 @@ public class TreeViewEventTests
             root.Calls.Clear();
             window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
             window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
-            Names(root).Should().Equal(expected is null
-                ? new[] { "KeyDown", "KeyUp" } : new[] { "KeyDown", expected, "KeyUp" });
+            var events = new List<string> { "KeyDown" };
+            if (expected is not null) events.Add(expected);
+            if (key is Key.Multiply or Key.Subtract) events.Add("KeyPress"); // #9298, sections 1–2.
+            events.Add("KeyUp");
+            Names(root).Should().Equal(events);
             if (expected == "NodeClick")
                 tree.Nodes.SelectedItem.Should().BeSameAs(key is Key.Down or Key.Right ? b : a);
         }

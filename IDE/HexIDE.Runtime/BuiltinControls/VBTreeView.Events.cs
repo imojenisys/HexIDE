@@ -145,16 +145,20 @@ internal sealed partial class VBTreeView
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private readonly KeyboardPrefixSearch keySearch = new();
+
+    private void BeforeKeyDown(Key key)
     {
-        base.OnKeyDown(e);
-        if (editor?.IsKeyboardFocusWithin == true) return;
         CancelPendingLabelEdit();
-        var node = Nodes.SelectedItem;
-        if (e.Key == Key.Enter && node is not null) node.Expanded = !node.Expanded;
-        RaiseKey("KeyDown", e);
-        if (node is null) return;
-        switch (e.Key)
+        if (key == Key.Enter && Nodes.SelectedItem is { } node)
+            node.Expanded = !node.Expanded;
+    }
+
+    private void MoveFromKey(Key key, KeyModifiers modifiers)
+    {
+        if (Nodes.SelectedItem is not { } node || key == Key.Down && modifiers == KeyModifiers.Control)
+            return;
+        switch (key)
         {
             case Key.Home:
                 if (Nodes.Roots.FirstOrDefault() is { } first) SelectFromInput(first);
@@ -167,7 +171,7 @@ internal sealed partial class VBTreeView
                 var visible = VisibleNodes().Select(r => r.Node).ToList();
                 var at = visible.IndexOf(node);
                 var page = Math.Max(0, (int)GetVisibleCount() - 1);
-                var target = e.Key switch
+                var target = key switch
                 {
                     Key.Up => at - 1,
                     Key.End => visible.Count - 1,
@@ -197,27 +201,13 @@ internal sealed partial class VBTreeView
         }
     }
 
-    protected override void OnKeyUp(KeyEventArgs e)
+    private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
     {
-        base.OnKeyUp(e);
-        if (editor?.IsKeyboardFocusWithin == true) return;
-        RaiseKey("KeyUp", e);
-    }
-
-    private void RaiseKey(string name, KeyEventArgs e)
-    {
-        // The measured keys, using VB's KeyCodeConstants. Other keys keep their existing behaviour.
-        var code = e.Key switch
-        {
-            Key.Enter => 13, Key.Space => 32, Key.Home => 36, Key.Left => 37, Key.Right => 39,
-            Key.Down => 40, Key.Multiply => 106, Key.Subtract => 109,
-            Key.A => 65, Key.Q => 81, Key.R => 82, Key.F2 when name == "KeyDown" => 113,
-            _ => -1,
-        };
-        if (code < 0) return;
-        var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
-            | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
-            | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        Raise(name, new((short)code), new((short)shift));
+        if (ascii is not (>= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+            return;
+        var visible = VisibleNodes().Select(row => row.Node).ToArray();
+        var selected = Nodes.SelectedItem;
+        if (keySearch.Match(ascii, timestamp, visible, selected, node => node.Text) is { } match && !ReferenceEquals(match, selected))
+            SelectFromInput(match);
     }
 }

@@ -92,6 +92,10 @@ without pinning pixel metrics. A horizontal drag SHALL show Text above the thumb
 - **WHEN** Home or End is pressed and released
 - **THEN** KeyDown, Change, KeyUp and Change fire without Scroll
 
+#### Scenario: KeyDown cancels a move
+- **WHEN** a navigation KeyDown handler leaves KeyCode zero
+- **THEN** the value stays in place and KeyUp still precedes Change, as measured in [#9298](https://github.com/hexide-io/HexIDE/issues/9298)
+
 #### Scenario: Wheel and right click
 
 - **WHEN** the wheel moves up or down one notch

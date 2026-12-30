@@ -131,7 +131,8 @@ public class ListViewKeyboardTests
         Press(list, Key.Space);
         Read((ICSharpPropertyBag)second, "Checked").Should().Be(true);
         Read((ICSharpPropertyBag)second, "Selected").Should().Be(false);
-        recorder.Calls.Should().Equal("ListView1_KeyDown", "ListView1_ItemCheck", "ListView1_ItemClick");
+        // #9298 adds KeyPress before Space's ItemClick.
+        recorder.Calls.Should().Equal("ListView1_KeyDown", "ListView1_ItemCheck", "ListView1_KeyPress", "ListView1_ItemClick");
         recorder.Items.Should().Equal(second, second);
         recorder.Checked.Should().Equal(true, true);
     }
