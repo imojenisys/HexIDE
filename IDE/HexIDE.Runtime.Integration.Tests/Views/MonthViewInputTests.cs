@@ -54,7 +54,7 @@ public class MonthViewInputTests
                 If seen <> 3 Then Err.Raise 5
                 seen = 4
             End Sub
-            Private Sub MonthView1_SelChange(StartDate As Date, EndDate As Date, Cancel As Integer)
+            Private Sub MonthView1_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
                 If seen <> 1 Then Err.Raise 5
                 If MonthView1.Value <> #6/26/2001# Then Err.Raise 5
                 If MonthView1.SelStart <> StartDate Then Err.Raise 5
@@ -233,7 +233,7 @@ public class MonthViewInputTests
                 call.Args![0].Should().Be(value);
             var selection = recorder.Calls.Last(c => c.Name == "MonthView1_SelChange").Args!;
             selection.Take(2).Should().Equal(value, value);
-            selection[2].Value.Should().Be(0);
+            selection[2].Value.Should().Be(false);
         }
         finally { window.Close(); }
     }

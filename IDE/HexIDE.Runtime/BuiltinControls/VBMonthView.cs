@@ -225,7 +225,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
 
     private void RaiseSelection((VbDate Value, VbDate Start, VbDate End)? previous = null)
     {
-        Vb6Value[] args = [Read("SelStart"), Read("SelEnd"), new Vb6Value(0)];
+        Vb6Value[] args = [Read("SelStart"), Read("SelEnd"), new Vb6Value(false)];
         ControlEvents.Raise(this, MonthViewComponentClass.SelChangeEvent.Name, () => args, writableFrom: 2,
             completed: values =>
             {

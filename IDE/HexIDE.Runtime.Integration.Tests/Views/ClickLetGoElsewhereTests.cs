@@ -400,7 +400,7 @@ public class ClickLetGoElsewhereTests
         Subject.Value = #6/4/2001#
         Subject.StartOfWeek = 1
         """, """
-        Private Sub Subject_SelChange(StartDate As Date, EndDate As Date, Cancel As Integer)
+        Private Sub Subject_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
             Debug.Print "SelChange " & Day(StartDate)
         End Sub
         Private Sub Subject_DateClick(ByVal DateClicked As Date)

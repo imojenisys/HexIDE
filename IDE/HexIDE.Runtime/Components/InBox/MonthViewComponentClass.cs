@@ -17,7 +17,7 @@ public sealed class MonthViewComponentClass : InBoxComponentClass
     public static readonly EventClass DateClickEvent = new("DateClick", new EventClassArgument("DateClicked", "Date"));
     public static readonly EventClass DateDblClickEvent = new("DateDblClick", new EventClassArgument("DateDblClicked", "Date"));
     public static readonly EventClass SelChangeEvent = new("SelChange", new EventClassArgument("StartDate", "Date"),
-        new EventClassArgument("EndDate", "Date"), new EventClassArgument("Cancel", "Integer"));
+        new EventClassArgument("EndDate", "Date"), new EventClassArgument("Cancel", "Boolean"));
     public static readonly EventClass GetDayBoldEvent = new("GetDayBold", new EventClassArgument("StartDate", "Date"),
         new EventClassArgument("Count", "Integer"), new EventClassArgument("State()", "Boolean"));
 

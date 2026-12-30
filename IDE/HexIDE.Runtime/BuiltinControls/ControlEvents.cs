@@ -62,6 +62,19 @@ internal static class ControlEvents
     }
 
     /// <summary>
+    /// A form has loaded again, with new controls in the place of the old ones, and their listeners stay (measured, #8338). Both share one list, as the variables still hold
+    /// the old ones and let go of those.
+    /// </summary>
+    internal static void GoOnHearing(FormControls before, FormControls after)
+    {
+        foreach (var old in before.All)
+            if (sinks.TryGetValue(old, out var list) && list.Count != 0 && VBProps.GetName(old) is { } name
+                && after.All.FirstOrDefault(control => control.GetType() == old.GetType() && VBProps.GetIndex(control) is null
+                    && name.Equals(VBProps.GetName(control), StringComparison.OrdinalIgnoreCase)) is { } now)
+                sinks.AddOrUpdate(now, list);
+    }
+
+    /// <summary>
     /// Every handler an event of <paramref name="control"/> reaches, in the order they run. <paramref name="own"/> is the
     /// root of the form the control is on, or null where it is on none.
     /// </summary>

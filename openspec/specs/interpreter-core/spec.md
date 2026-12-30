@@ -5011,6 +5011,7 @@ Measured on VB6 SP6, native and p-code ([#8338](https://github.com/hexide-io/Hex
 #### Scenario: A handler unloads the form
 - **WHEN** one of several handlers of a control's event unloads the control's form
 - **THEN** the handlers after it still hear that event
+- **AND** once the form has been loaded again, all of them hear the control's next event without another `Set`
 
 #### Scenario: A UserControl raises an event of its own
 - **WHEN** a placed UserControl raises an event that its form handles and several `WithEvents` variables hold it

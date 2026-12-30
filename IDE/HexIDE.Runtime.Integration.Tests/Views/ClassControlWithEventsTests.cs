@@ -543,7 +543,7 @@ public sealed class ClassControlWithEventsTests
                 MultiSelect = -1
             End
             """, $"""
-            Private Sub Control1_SelChange(StartDate As Date, EndDate As Date, Cancel As Integer)
+            Private Sub Control1_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
                 Debug.Print "form " & CBool(Cancel)
                 {(changes.Contains("form", StringComparison.Ordinal) ? "Cancel = True" : "")}
             End Sub
@@ -551,7 +551,7 @@ public sealed class ClassControlWithEventsTests
                 Debug.Print "form date"
             End Sub
             """), Listener("MonthView", $"""
-            Private Sub watched_SelChange(StartDate As Date, EndDate As Date, Cancel As Integer)
+            Private Sub watched_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
                 Debug.Print Label & " " & CBool(Cancel)
                 {ChangeCancel(changes)}
             End Sub
@@ -831,6 +831,21 @@ public sealed class ClassControlWithEventsTests
             InDoEvents(window, 1, act, tries - 1);
     }, TimeSpan.FromMilliseconds(after));
 
+    // A press finds its control only once a frame has been drawn, and the raw mouse below doesn't wait for one.
+    private static void WaitForAFrame(VBFormRuntime window)
+    {
+        window.UpdateLayout();
+        if (window.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => VBProps.GetName(c) == "Control1" && c.IsEffectivelyVisible) is not { } control
+            || control.TranslatePoint(new Point(8, 8), window) is not { } at)
+            return;
+        for (var i = 0; i < 500 && !(window.InputHitTest(at) is Visual hit && (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit))); i++)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(1);
+        }
+    }
+
     private static void FinishFrame(DispatcherFrame frame)
     {
         if (frame.Continue)
@@ -994,6 +1009,35 @@ public sealed class ClassControlWithEventsTests
 
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal("form", "B", "A", "loaded 0");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("form")]
+    [InlineData("B")]
+    [InlineData("A")]
+    public async Task Everybody_goes_on_hearing_the_form_once_it_has_been_loaded_again(string leaves)
+    {
+        const string again = "Then\nLeaves = \"\"\nUnload Form1\nLoad Form1\nEnd If\nEnd Sub\n";
+        var run = await Run($"""
+            {Pair}
+            a.Watch Form1.Control1
+            b.Watch Form1.Control1
+            Leaves = "{leaves}"
+            Form1.Show
+            Form1.Control1.Value = True
+            Debug.Print "again"
+            Form1.Show
+            Form1.Control1.Value = True
+            Set b = Nothing
+            Form1.Control1.Value = True
+            a.Watch Nothing
+            Form1.Control1.Value = True
+            Unload Form1
+            """, Form(Block("CommandButton", "Control1"), "Private Sub Control1_Click()\nDebug.Print \"form\"\nIf Leaves = \"form\" " + again),
+            Listener("CommandButton", "Private Sub watched_Click()\nDebug.Print Label\nIf Leaves = Label " + again), module: "Public Leaves As String");
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("form", "B", "A", "again", "form", "B", "A", "form", "A", "form");
     }
 
     [AvaloniaFact]
@@ -1228,7 +1272,7 @@ public sealed class ClassControlWithEventsTests
                     if (result.Errors.Count == 0)
                     {
                         window!.IsVisible.Should().BeTrue();
-                        window.UpdateLayout();
+                        WaitForAFrame(window);
                         input(window);
                     }
                 }

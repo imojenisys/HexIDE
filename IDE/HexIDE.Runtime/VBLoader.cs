@@ -580,6 +580,9 @@ public class VBLoader
             group.FormControls = controls;
         if (form is not null)
         {
+            // Whoever listened to the form's controls before it was unloaded goes on hearing them (measured, #8338).
+            if (form.Controls is { } before)
+                ControlEvents.GoOnHearing(before, controls);
             form.Controls = controls;
             if (form.FormWindow is { } formWindow)
             {

@@ -529,7 +529,7 @@ public class LibraryControlKeyTests
             End Sub
             """,
         "MonthView" => """
-            Private Sub Box1_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Integer)
+            Private Sub Box1_SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
                 Debug.Print "SelChange:" & Month(StartDate) & "-" & Day(StartDate)
             End Sub
             """,
