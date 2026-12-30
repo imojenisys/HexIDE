@@ -28,18 +28,18 @@ public sealed class TabStripComponentClass : InBoxComponentClass
         new("TabWidthStyle", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("TabFixedWidth", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("TabFixedHeight", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
-        new("TabMinWidth", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: false),
+        new("TabMinWidth", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("Placement", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("TabStyle", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("HotTracking", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("MultiSelect", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("Separators", MemberKind.Property, Version6, IsFrmProperty: true, Implemented: true),
         new("ShowTips", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
-        new("ImageList", MemberKind.Property, Both, IsFrmProperty: true, Implemented: false),
-        new("ClientLeft", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
-        new("ClientTop", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
-        new("ClientWidth", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
-        new("ClientHeight", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
+        new("ImageList", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
+        new("ClientLeft", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
+        new("ClientTop", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
+        new("ClientWidth", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
+        new("ClientHeight", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
         new("Font", MemberKind.Property, Both, IsFrmProperty: true, Implemented: false),
         new("Enabled", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("hWnd", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
@@ -81,9 +81,13 @@ public sealed class TabStripComponentClass : InBoxComponentClass
         var strip = new VBTabStrip { DesignerPreview = designer };
         if (instance.GetPropertyOrDefault(TabStripPersistence.SavedProperty) is { } saved)
         {
-            foreach (var name in new[] { "ImageList", "Font" })
-                if (!designer && saved.Properties.ContainsKey(name))
-                    throw new NotImplementedException($"Loading TabStrip {name} is not implemented (#1089)");
+            if (saved.Properties.ContainsKey("Font"))
+            {
+                if (instance.TryGetProperty(VBProperties.FontProperty, out var font))
+                    AttachedProperties.SetFont(strip, font);
+                else if (!designer)
+                    throw new NotImplementedException("Loading TabStrip Font is not implemented (#1089)");
+            }
             if (!designer || TabStripPersistence.CanWrite(saved))
                 TabStripPersistence.Load(strip, saved, designer);
         }

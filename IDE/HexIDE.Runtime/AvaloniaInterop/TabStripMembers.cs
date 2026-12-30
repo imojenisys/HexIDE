@@ -15,8 +15,11 @@ internal static class TabStripMembers
             return args.Count == 0 ? new Vb6Value(strip.Tabs) : strip.Tabs.Item(args[0]);
         if (name.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))
             return strip.Model.SelectedItem is { } selected ? new Vb6Value(strip.Tabs.Wrap(selected)) : Vb6Value.Nothing;
-        if (name.Equals("ImageList", StringComparison.OrdinalIgnoreCase))
-            return Vb6Value.Nothing;
+        if (IsImageListMember(name))
+            return strip.UnresolvedSavedImageList ? throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation)
+                : strip.ImageList is { } list ? new Vb6Value((Control)list) : Vb6Value.Nothing;
+        if (TabStripComponentClass.Instance.Member(name)?.Name is "ClientLeft" or "ClientTop" or "ClientWidth" or "ClientHeight")
+            return strip.ReadClient(name);
         if (strip.Values.TryGetValue(name, out var value))
             return value;
         if (name.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
@@ -24,6 +27,7 @@ internal static class TabStripMembers
         throw Refused(name);
     }
 
+    internal static bool IsImageListMember(string name) => name.Equals("ImageList", StringComparison.OrdinalIgnoreCase);
     internal static bool IsOwn(string name) => TabStripComponentClass.Instance.Member(name) is not null;
     internal static NotImplementedException Refused(string name) => new($"TabStrip {name} is not implemented (#1089)");
 
@@ -61,9 +65,14 @@ internal static class TabStripMembers
         }
         if (name == "ImageList")
         {
-            if (value.Type == Vb6Value.ValueType.String)
+            if (value.IsNull)
+                throw new VBRunTimeException(VBStandardError.ObjectRequired);
+            if (!InBoxValues.IsObject(value))
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            throw Refused(name);
+            if (value.Value is not null and not VBImageList)
+                throw ToolbarItems.Error(35610);
+            strip.BindImages(value.Value as VBImageList);
+            return true;
         }
         // Only read while the program runs. A value that's no Boolean is refused for that first (measured, #8913).
         if (name is "HotTracking" or "ShowTips")
@@ -77,7 +86,14 @@ internal static class TabStripMembers
             return true;
         }
         if (name == "TabMinWidth")
-            throw Refused(name);
+        {
+            var width = (float)VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.Single, null).Value!;
+            if (width < 0)
+                throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+            var metric = ControlPositions.RoundTwips(ToolbarItems.RoundToHimetric(width));
+            strip.Values[name] = new Vb6Value(ToolbarItems.ReadRoundedHimetric(metric));
+            return true;
+        }
         if (!strip.Values.TryGetValue(name, out var old))
             throw Refused(name);
         if (old.Type == Vb6Value.ValueType.Boolean)

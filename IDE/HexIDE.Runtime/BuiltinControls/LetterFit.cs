@@ -36,6 +36,10 @@ internal static class LetterFit
             Step(text, room, measure);
     }
 
+    /// <summary>What to put between the letters of a text that's one line and <paramref name="drawn"/> wide, for it to be no wider than <paramref name="room"/>.</summary>
+    internal static double Between(string text, double drawn, double room) =>
+        text.Length == 0 || drawn <= room || Joins(text) ? 0 : (Math.Max(room, drawn * (1 - Most)) - drawn) / text.Length;
+
     private static bool Step(TextBlock text, Func<int, double> room, Action measure)
     {
         var usual = text.Parent is AvaloniaObject around ? TextElement.GetLetterSpacing((Control)around) : 0;

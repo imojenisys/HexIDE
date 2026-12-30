@@ -413,13 +413,33 @@ public class VBLoader
         foreach (var toolbar in placed.Values.OfType<VBToolbar>())
         {
             if (toolbar.SavedImageListName is not { } name) continue;
-            var matches = placed.Values.Where(c => string.Equals(VBProps.GetName(c), name, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length != 1 || matches[0] is not VBImageList images || VBProps.GetIndex(images) is not null)
+            if (SavedImageList(name) is not { } images)
             {
                 toolbar.UnresolvedSavedImageList = true;
                 continue;
             }
             toolbar.TrySetProperty("ImageList", new Vb6Value((Control)images));
+        }
+
+        foreach (var (component, control) in placed)
+            if (control is VBTabStrip strip && component.GetPropertyOrDefault(TabStripPersistence.SavedProperty)
+                ?.Properties.GetValueOrDefault("ImageList") is string name)
+            {
+                if (SavedImageList(name) is { } images)
+                {
+                    strip.BindImages(images, saved: true);
+                    foreach (var tab in strip.Model.Tabs)
+                        try { _ = strip.ValidateImage(tab.Image); }
+                        catch (VBRunTimeException) { throw TabStripMembers.Refused("saved Tab.Image selector"); }
+                }
+                else
+                    strip.UnresolvedSavedImageList = true;
+            }
+
+        VBImageList? SavedImageList(string name)
+        {
+            var matches = placed.Values.Where(c => string.Equals(VBProps.GetName(c), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return matches is [VBImageList images] && VBProps.GetIndex(images) is null ? images : null;
         }
 
         foreach (var (component, control) in placed)

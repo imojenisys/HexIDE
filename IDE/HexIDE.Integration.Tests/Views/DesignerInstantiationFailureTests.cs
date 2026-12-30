@@ -32,7 +32,7 @@ public class DesignerInstantiationFailureTests
     [InlineData("TabFixedHeight = 400", false)]
     [InlineData("TabStyle = 1", false)]
     [InlineData("", true)]
-    public void Unsupported_TabStrip_layout_has_a_view_only_placeholder(string property, bool overflow)
+    public void Only_unsupported_TabStrip_layouts_have_a_view_only_placeholder(string property, bool overflow)
     {
         var tabs = string.Join("\r\n", Enumerable.Range(1, overflow ? 12 : 1).Select(i =>
             $"         BeginProperty Tab{i} {{1EFB659A-857C-11D1-B16A-00C0F0283628}}\r\n" +
@@ -62,11 +62,20 @@ public class DesignerInstantiationFailureTests
         try
         {
             var renderer = view.GetVisualDescendants().OfType<ControlRenderer>().Single(r => r.Component!.Name == "TabStrip1");
-            renderer.Child.Should().BeOfType<Border>();
-            renderer.GetVisualDescendants().OfType<TextBlock>().Single().Text.Should()
-                .Contain("TabStrip1").And.Contain("View-only in the designer").And.Contain("drawing").And.Contain("#1089");
-            renderer.Component!.HasDesignerPreview.Should().BeFalse();
-            ToolTip.GetTip(renderer).Should().NotBeNull();
+            if (overflow)
+            {
+                // #9282: an overflowing top row draws with scroll arrows in place of the placeholder.
+                renderer.Child.Should().BeOfType<Image>().Which.Source.Should().NotBeNull();
+                renderer.Component!.HasDesignerPreview.Should().BeTrue();
+            }
+            else
+            {
+                renderer.Child.Should().BeOfType<Border>();
+                renderer.GetVisualDescendants().OfType<TextBlock>().Single().Text.Should()
+                    .Contain("TabStrip1").And.Contain("View-only in the designer").And.Contain("drawing").And.Contain("#1089");
+                renderer.Component!.HasDesignerPreview.Should().BeFalse();
+                ToolTip.GetTip(renderer).Should().NotBeNull();
+            }
             window.IsVisible.Should().BeTrue();
             new FormSerializer().Serialize(form, "Form1.frm").frmText.Should().Be(original);
         }
