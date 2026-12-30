@@ -1519,7 +1519,6 @@ added afterwards.
 - [Two texts that differ only in their punctuation (2026-12-25, #8223, `/make`, native and p-code, SP6)](in-box-controls-the-listview.md#two-texts-that-differ-only-in-their-punctuation-2026-12-25-8223-make-native-and-p-code-sp6)
 - [In-box controls: the TreeView (2026-10-27, #1086)](in-box-controls-the-treeview.md#in-box-controls-the-treeview-2026-10-27-1086)
 - [A TreeView's selected node without the focus, and disabled (2026-12-26, SP6)](in-box-controls-the-treeview.md#the-selected-node-without-the-focus-and-in-a-disabled-treeview-2026-12-26-sp6)
-- [The TreeView: pictures at the nodes: which one, where, and what `Image` takes (2026-12-30, #1086, `/make`, native and p-code, SP6)](in-box-controls-the-treeview.md#pictures-at-the-nodes-which-one-where-and-what-image-takes-2026-12-30-1086-make-native-and-p-code-sp6)
 - [The TreeView: pictures at the nodes: which one, where, and what `Image` takes (2026-12-30, #9285, `/make`, native and p-code, SP6)](in-box-controls-the-treeview.md#pictures-at-the-nodes-which-one-where-and-what-image-takes-2026-12-30-9285-make-native-and-p-code-sp6)
 - [In-box controls: the CommonDialog (2026-10-27, #1084)](in-box-controls-the-commondialog.md#in-box-controls-the-commondialog-2026-10-27-1084)
 - [In-box controls: the Winsock (2026-12-26, #6394, `/make`, native and p-code, SP6)](in-box-controls-the-winsock.md#in-box-controls-the-winsock-2026-12-26-6394-make-native-and-p-code-sp6)
