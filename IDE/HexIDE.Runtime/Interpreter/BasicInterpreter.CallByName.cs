@@ -42,6 +42,14 @@ public partial class BasicInterpreter
         var kind = Convert.ToInt64(callArgs[2].Value.Value);
         // The result is a Variant, with VbGet, VbMethod and the two together alike (#7539, #7624, measured beside a Date, #8138).
         static Vb6Value GetResult(Vb6Value result) => result.AsVariant();
+        if (kind == 2 && callArgs.Count == 3 && LibraryControlObject.HasMember(receiver, name))
+            return GetResult(await ControlMembers.Read(receiver, name, null));
+        if (receiver.Value is LibraryControlObject)
+        {
+            receiver = LibraryControlObject.MemberReceiver(receiver, name);
+            if (receiver.Value is VBSlider && kind == 2 && callArgs.Count == 3 && name.Equals("Value", StringComparison.OrdinalIgnoreCase))
+                return GetResult(await ControlMembers.Read(receiver, name, null));
+        }
         // #6899: VbGet on the form's placed control reaches its public Enabled getter once.
         if (kind == 2 && callArgs.Count == 3 && name.Equals("Enabled", StringComparison.OrdinalIgnoreCase)
             && PlacedUserControlMembers.Instance(receiver) is { } placed

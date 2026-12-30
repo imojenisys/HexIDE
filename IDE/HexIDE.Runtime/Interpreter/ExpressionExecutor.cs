@@ -3110,6 +3110,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         RequireMemberReceiver(variable, ctx);
         await RequireObjectHeld(variable, MemberArgs(member), ctx, beforeLast);
+        var libraryMember = MemberName(member);
+        variable = LibraryControlObject.MemberReceiver(variable, libraryMember);
+        if (MemberArgs(member) is null && LibraryControlObject.HasMember(variable, libraryMember))
+            return await ControlMembers.Read(variable, libraryMember, null);
         if (variable.Value is VBUserControl.RootObject)
             variable = VBUserControl.RootObject.Holding(variable, MemberName(member));
         // VB6 crashed on this read (measured 2026-12-21, #7539). HexIDE raises 438.
@@ -3344,7 +3348,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             && call.ambiguousIdentifier().CachedText().Equals(name, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver)
+    internal static bool IsLateBoundMemberRead(Vb6Value receiver) => BasicInterpreter.IsLateBound(receiver) || receiver.Value is LibraryControlObject
         || string.Equals(receiver.DeclaredAs, "Control", StringComparison.OrdinalIgnoreCase)
             // An instance of a project class named Control reads as on main (#7539 round 11's review).
             && receiver.Value is not VbObject { ClassDef.Kind: InterpreterModuleKind.Class };
@@ -4392,7 +4396,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 || string.Equals(targetName, className, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(targetName, $"{library}.{className}", StringComparison.OrdinalIgnoreCase));
         }
-        if (operand.Value is ControlArrayGroup or FormControls or VbForms)
+        if (operand.Value is ControlArrayGroup or FormControls or VbForms or LibraryControlObject)
             return new Vb6Value(string.Equals(targetName, "Object", StringComparison.OrdinalIgnoreCase));
         if (operand.Value is VbObject vo)
             return new Vb6Value(string.Equals(vo.ClassName, targetName, StringComparison.OrdinalIgnoreCase)

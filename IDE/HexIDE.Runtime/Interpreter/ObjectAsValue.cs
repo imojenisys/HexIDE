@@ -54,6 +54,7 @@ internal static class ObjectAsValue
         VbObject { ClassDef.Kind: InterpreterModuleKind.Form } =>
             throw new VBRunTimeException(context, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment),
         VbObject => throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
+        LibraryControlObject obj => Scalar(obj.Reference, context),
         VBAnimation => throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
         Components.InBox.TabStripTab tab => new Vb6Value(tab.Tab.Caption),
         VBCommonDialog => throw new VBRunTimeException(new VBStandardError(394, "Property is write-only")),
@@ -129,6 +130,7 @@ internal static class ObjectAsValue
         StatusBarPanel panel => new Vb6Value(panel.Text),
         ImageComboItem item => new Vb6Value(item.Text),
         ImageComboItems => throw ImageComboItems.Unmeasured(),
+        LibraryControlObject obj => DefaultMemberIfAny(obj.Reference),
         // It reads as its zero handle: VarType is 3 and IsNumeric True (measured, #7699, oracle PR #7721).
         PanelPicture { AmbientPalette: true } => new Vb6Value(0L),
         Avalonia.Controls.Control control when !VBProps.GetRemoved(control)
