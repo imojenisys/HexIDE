@@ -86,6 +86,7 @@ public class UserControlEventsTests
             Public Sub Go()
                 List1.ListItems.Add , "a", "apple"
                 Set List1.SelectedItem = List1.ListItems(1)
+                List1.SetFocus
                 List1.StartLabelEdit
                 Debug.Print "end"
             End Sub

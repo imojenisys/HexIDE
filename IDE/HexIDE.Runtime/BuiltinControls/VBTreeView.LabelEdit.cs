@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.Documents;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Components.InBox;
 
@@ -46,7 +47,11 @@ internal sealed partial class VBTreeView
             var args = new[] { new Vb6Value((short)0), new Vb6Value(text) };
             await RaiseEditAsync("AfterLabelEdit", args);
             return Cancelled(args[0]) ? null : InBoxValues.Text(args[1]);
-        }, text => node.Text = text, () =>
+        }, text =>
+        {
+            if (node.Alive)
+                node.Text = text;
+        }, () =>
         {
             if (editor is { } current) labelHost.Children.Remove(current);
             editor = null;
@@ -54,17 +59,24 @@ internal sealed partial class VBTreeView
         });
         editor = pending;
         labelHost.Children.Add(pending);
-        var before = new[] { new Vb6Value((short)0) };
-        await RaiseEditAsync("BeforeLabelEdit", before);
-        if (Cancelled(before[0]))
+        try
         {
-            await pending.FinishAsync(discard: true);
-            return;
+            var before = new[] { new Vb6Value((short)0) };
+            await RaiseEditAsync("BeforeLabelEdit", before);
+            if (Cancelled(before[0]) || !pending.CanOpen || !node.Alive)
+                return;
+            var bounds = LabelBounds(node);
+            editingNode = node;
+            ApplyEditorFont(pending, node);
+            // An unfocused TreeView can edit before taking VB focus. Enter subsequently gives it the focus (#9306).
+            var deferOwnerFocus = !IsKeyboardFocusWithin && FocusMoves.ViewOf(this)?.Context.Program is not null;
+            pending.Open(bounds, 2, deferOwnerFocus);
         }
-        var bounds = LabelBounds(node);
-        editingNode = node;
-        ApplyEditorFont(pending, node);
-        pending.Open(bounds, 2);
+        finally
+        {
+            if (ReferenceEquals(editor, pending) && !pending.IsOpen)
+                pending.Discard();
+        }
     }
 
     private void UpdateLabelEditorFont()

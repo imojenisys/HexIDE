@@ -29,6 +29,7 @@ public class ListViewLabelEditTests
         public bool CancelBefore { get; set; }
         public bool CancelAfter { get; set; }
         public bool RewriteLabel { get; set; }
+        public Size? EditorSizeInBefore { get; private set; }
         public string? OldText { get; private set; }
         public object? NewText { get; private set; }
         // GotFocus and LostFocus are FocusOfLibraryControlsTests' (#8035).
@@ -39,6 +40,8 @@ public class ListViewLabelEditTests
         public Task ExecuteControlEventAsync(string name, IReadOnlyList<CallArg> args)
         {
             Calls.Add(name);
+            if (name.EndsWith("BeforeLabelEdit") && Editor((VBListView)Child!) is { } editor)
+                EditorSizeInBefore = new Size(editor.Width, editor.Height);
             if (name.EndsWith("AfterLabelEdit"))
             {
                 OldText = ((VBListView)Child!).SelectedItem!.Caption;
@@ -61,6 +64,7 @@ public class ListViewLabelEditTests
         var recorder = new Recorder { Child = list };
         var window = new Window { Content = recorder, Width = 320, Height = 200 };
         window.Show();
+        list.Focus().Should().BeTrue();
         return (window, list, recorder);
     }
 
@@ -157,6 +161,9 @@ public class ListViewLabelEditTests
             Attribute VB_Name = "Form1"
             Private Sub Form_Load()
                 ListView1.ListItems.Add , , "Old"
+            End Sub
+            Public Sub Edit()
+                ListView1.SetFocus
                 ListView1.StartLabelEdit
                 Debug.Print "returned"
             End Sub
@@ -186,8 +193,10 @@ public class ListViewLabelEditTests
             _ = VBLoader.RunForm(form, cancel.Token, out _);
             Dispatcher.UIThread.RunJobs();
             errors.Should().BeEmpty();
-            printed.Should().Equal("before", "returned");
             window.Should().NotBeNull();
+            window!.ExecuteSub("Edit");
+            Dispatcher.UIThread.RunJobs();
+            printed.Should().Equal("before", "returned");
             var list = window!.GetVisualDescendants().OfType<VBListView>().Single();
             if (cancelBefore)
                 Editor(list).Should().BeNull();
@@ -257,6 +266,7 @@ public class ListViewLabelEditTests
         finally { window.Close(); }
     }
 
+    // The ListView oracle's "In BeforeLabelEdit" records the box at zero size until the handler returns.
     [AvaloniaTheory]
     [InlineData(0L)]
     [InlineData(1L)]
@@ -267,6 +277,7 @@ public class ListViewLabelEditTests
         {
             await list.CallAsync("StartLabelEdit", []);
             recorder.Calls.Should().Equal("ListView1_BeforeLabelEdit");
+            recorder.EditorSizeInBefore.Should().Be(new Size(0, 0));
             var editor = Editor(list);
             editor.Should().NotBeNull();
             editor!.Text = "New";
@@ -336,24 +347,24 @@ public class ListViewLabelEditTests
         finally { window.Close(); }
     }
 
+    // The ListView oracle's "What ends an edit" table measures that the item takes the handler's NewString.
     [AvaloniaFact]
-    public async Task Unmeasured_NewString_mutation_is_refused()
+    public async Task The_item_takes_the_handlers_NewString()
     {
         var (window, list, recorder) = await Open();
         try
         {
             await list.CallAsync("StartLabelEdit", []);
             recorder.RewriteLabel = true;
-            Editor(list)!.Text = "New";
-            System.Action enter = () => Press(Editor(list)!, Key.Enter);
-            enter.Should().Throw<System.NotImplementedException>().WithMessage("*argument mutation*unmeasured*");
-            list.SelectedItem!.Caption.Should().Be("Old");
+            window.KeyTextInput("New");
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            list.SelectedItem!.Caption.Should().Be("replacement");
         }
         finally { window.Close(); }
     }
 
     [AvaloniaFact]
-    public async Task Without_focus_Start_does_nothing()
+    public async Task Without_selection_Start_does_nothing()
     {
         var (window, list, recorder) = await Open();
         try

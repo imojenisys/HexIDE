@@ -373,6 +373,7 @@ public class ListViewScrollingTests
         try
         {
             var item = list.Items.Entries[^1];
+            list.Focus().Should().BeTrue();
             list.TrySetProperty("SelectedItem", new(item));
             await list.CallAsync("StartLabelEdit", []);
             window.UpdateLayout();

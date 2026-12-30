@@ -6,6 +6,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.VisualTree;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.Utils;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -20,8 +23,14 @@ internal sealed class LabelEditor : TextBox
     private readonly Action<string> apply;
     private Rect label;
     private double leftOffset;
-    private bool ending;
+    private bool fitTreeLabel;
     private bool grown;
+
+    internal bool IsOpen { get; private set; }
+    internal bool TextHasChanged { get; private set; }
+    internal bool DeferredOwnerFocus { get; private set; }
+    internal bool CanOpen => owner.IsAttachedToVisualTree() && owner.IsEffectivelyVisible
+        && TopLevel.GetTopLevel(owner) is not Window { IsVisible: false };
 
     internal LabelEditor(Control owner, string text, Func<string, Task<string?>> commit, Action<string> apply, Action close)
     {
@@ -34,6 +43,7 @@ internal sealed class LabelEditor : TextBox
         Canvas.SetTop(this, 0);
         Text = text;
         Width = Height = MinWidth = MinHeight = 0;
+        KeyboardNavigation.SetIsTabStop(this, false);
         Padding = new Thickness(1, 0);
         // A line high, as VB6's box is, which leaves a TextBox's scroll bars no room: shown, one covered the label.
         ScrollViewer.SetVerticalScrollBarVisibility(this, ScrollBarVisibility.Disabled);
@@ -47,15 +57,25 @@ internal sealed class LabelEditor : TextBox
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        if (change.Property == TextProperty && IsOpen && Text != original)
+            TextHasChanged = true;
         base.OnPropertyChanged(change);
-        if (change.Property == TextProperty && grown) Place();
+        if (change.Property == TextProperty && fitTreeLabel && grown) Place();
     }
 
-    internal void Open(Rect bounds, double offset)
+    internal void Open(Rect bounds, double offset, bool deferOwnerFocus)
     {
+        fitTreeLabel = true;
         label = bounds;
         leftOffset = offset;
         Place();
+        Open(deferOwnerFocus);
+    }
+
+    internal void Open(bool deferOwnerFocus = false)
+    {
+        DeferredOwnerFocus = deferOwnerFocus;
+        IsOpen = true;
         Focus();
         SelectAll();
     }
@@ -76,42 +96,86 @@ internal sealed class LabelEditor : TextBox
         Height = label.Height + 1 + (grown ? 4 : 0);
     }
 
-    internal async Task FinishAsync(bool discard = false)
+    internal void Discard()
     {
-        if (ending) return;
-        ending = true;
-        try
-        {
-            var text = Text ?? "";
-            if (!discard && text != original && await commit(text) is { } accepted)
-                apply(accepted);
-        }
-        finally { close(); }
+        IsOpen = false;
+        close();
     }
 
-    protected override async void OnKeyDown(KeyEventArgs e)
+    private void Finish(bool discard = false, bool returnFocus = false, Action? then = null)
     {
-        if (!grown)
+        if (!IsOpen)
+            return;
+        IsOpen = false;
+        var text = Text ?? "";
+        // The list has the focus before its box goes, so that it neither loses nor gets it (measured, #8035).
+        if (returnFocus && IsFocused)
+            owner.Focus();
+
+        async Task Complete()
+        {
+            // The handler can open a modal box, unload the form, or start another edit of its own (#9306).
+            close();
+            if (!discard && text != original && CanOpen && await commit(text) is { } accepted && owner.IsAttachedToVisualTree())
+                apply(accepted);
+            then?.Invoke();
+        }
+
+        if (FocusMoves.ViewOf(owner) is { Context: var context })
+        {
+            // Queue the edit ahead of the focus events without resuming VB code inside Avalonia's focus change.
+            if (context.TakesControlInput)
+                PressOrder.Raise(owner, () => context.ExecuteControlInput($"{VBProps.GetName(owner)}_LabelEdit", Complete));
+            else
+                close();
+        }
+        else
+        {
+            var task = Complete();
+            if (task.IsCompleted)
+                task.GetAwaiter().GetResult();
+            else
+                task.ListenErrors();
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (fitTreeLabel && !grown)
         {
             grown = true;
             Place();
         }
+        // Editing keys belong to the child, including Enter/Escape, never to the ListView.
         if (e.Key is Key.Enter or Key.Escape or Key.Tab)
         {
             e.Handled = true;
-            await FinishAsync(e.Key == Key.Escape);
-            owner.Focus();
-            if (e.Key == Key.Tab)
-                TopLevel.GetTopLevel(owner)?.FocusManager?.TryMoveFocus(e.KeyModifiers.HasFlag(KeyModifiers.Shift)
-                    ? NavigationDirection.Previous : NavigationDirection.Next);
+            var direction = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? NavigationDirection.Previous : NavigationDirection.Next;
+            Finish(discard: e.Key == Key.Escape, returnFocus: true, then: e.Key == Key.Tab ? () =>
+            {
+                if (owner.IsFocused)
+                    TopLevel.GetTopLevel(owner)?.FocusManager?.TryMoveFocus(direction);
+            } : null);
             return;
         }
         base.OnKeyDown(e);
     }
 
-    protected override async void OnLostFocus(FocusChangedEventArgs e)
+    protected override void OnLostFocus(FocusChangedEventArgs e)
     {
-        await FinishAsync();
         base.OnLostFocus(e);
+        Finish();
+    }
+
+    internal static void FinishOnFormSwitch(Control? form)
+    {
+        // Activation can precede native LostFocus. Finish before the program queues the old form's LostFocus.
+        if (form is not null)
+            foreach (var visual in form.GetVisualDescendants())
+                if (visual is LabelEditor { IsOpen: true } editor)
+                {
+                    editor.Finish();
+                    break;
+                }
     }
 }
