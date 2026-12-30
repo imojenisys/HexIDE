@@ -2123,3 +2123,36 @@ were real. Native and p-code logged the same lines.
 **Not measured:** the keys of a MonthView and an ImageCombo in a disabled container.
 
 **In HexIDE,** by #7859, run on main at `d45c44734` on 2026-12-22: a Toolbar in either container stops the form from loading.
+
+### The bar's height by Align, Appearance and BorderStyle (2026-12-30, SP6, the console)
+
+**The question.** The table above has 6 pixels over the buttons for a bar at the top and 4 for one without an `Align`. Is that the `Align` alone?
+
+**The probe:** 48 bars, saved with no `Align`, 0, 1 and 2, with no `Appearance`, 0 and 1, no `BorderStyle` and 1, no `Style` and 1, each once with two captioned buttons and once with two bare ones, added by code. Session 1, the console. Native and p-code alike.
+
+**No. It's an edge of 2 pixels, and three properties decide whether the bar has one:**
+
+| | Pixels over the buttons |
+|---|---|
+| `Style` 0; 1 | 4; 0 |
+| `BorderStyle = 1`, with every `Align` and `Appearance` | + 2 |
+| `BorderStyle` 0, `Appearance = 1`, `Align` 1 or 2 | + 2 |
+| `BorderStyle` 0, `Appearance = 1`, `Align` 0 or no line | + 0 |
+| `BorderStyle` 0, `Appearance` 0 or no line, every `Align` | + 0 |
+
+(discriminating: `Align = 1` with `Appearance = 0`, 630; rules out the `Align` alone)
+
+- `Appearance` reads 0 when the file has no line for it. VB6 writes one always.
+- **A bar without an `Align` line stands where it was saved, as wide as it was saved, and reads `Align` 0** (45 rows more, saved at 300, 450 with 3000 × 1000). With its first button it's 630 high. Without buttons it keeps the saved 1000.
+- `Align = 1` by code moves it to 0, 0 in the form's width. `Align = 0` by code on a bar at the top or the bottom leaves it where it is.
+- **Inside a Frame or a PictureBox `Align` reads 0 whatever the file says,** the bar keeps its saved place, and setting it does nothing.
+- The buttons' sizes and `Top` are the same in all 48: 38 pixels with a caption, 22 without.
+
+**A bar saved with an empty ImageList** (48 rows more): with its first picture, given by code, it's laid out anew, as if the list had been bound at that moment. `Height` still reads the old value until the next change of the bar.
+
+| First picture | Captioned: button, bar | Bare: button, bar |
+|---|---|---|
+| 8 × 8 | 450 high, 510 | 210, 270 |
+| 16 × 16 | 570, 630 | 330, 390 |
+| 32 × 32 | 810, 870 | 570, 630 |
+| 48 × 48 | 1050, 1110 | 810, 870 |

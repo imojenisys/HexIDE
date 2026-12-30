@@ -508,7 +508,16 @@ no size, with one of the two, and with both. Each image of an icon has its own c
 | "x", 5, Null, Empty | **424** | **13** |
 | Nothing | no error, none | the same |
 
-**An UpDown's `BuddyControl = Text1`** raised nothing in the same spellings, but 380 from a Variant that holds the TextBox.
+**An UpDown's `BuddyControl = Text1`** raised nothing in the same spellings, but 380 from a Variant that holds the TextBox. It reads back as a String, the control's name (88 rows more):
+
+| After | `UpDown1.BuddyControl` |
+|---|---|
+| nothing | "" |
+| `= Text1`; `Set … = Text1`; `= "Text1"` | "Text1", `VarType` 8 |
+| `= Text1`, then `Set … = Nothing` or `= ""` | "" |
+
+- So `UpDown1.BuddyControl Is Text1` and `UpDown1.BuddyControl.Name` raise 424.
+- In all three spellings `SyncBuddy` works: with `BuddyProperty = "Text"`, `Value = 7` writes "7" into the TextBox.
 
 **A form saved with a list that has no pictures,** or that isn't on the form:
 
