@@ -317,22 +317,102 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(13L), new Vb6Value(0L)]);
     }
 
-    // #9227 keeps the qualified and bare calls alike in HexIDE, though VB6 reads once more with VBA.
+    // With `VBA.` in front, VB6 calls the library's function, whose parameter is a Variant, where it converts the argument of a bare CLng, Abs or
+    // Len itself. So the parentheses read once more, and an object As Object reads like one in a Variant (measured in 104 uses, #9227).
     [Theory]
-    [InlineData("Abs")]
-    [InlineData("Int")]
-    public async Task Qualification_keeps_the_unqualified_rule(string name)
+    [MemberData(nameof(LibraryConversions))]
+    [InlineData("VBA.CDate(o)", 2, 0)]
+    [InlineData("VBA.CDate(o)", 3, 13)]
+    [InlineData("VBA.CDate((v))", 3, 0)]
+    [InlineData("VBA.CDate((v))", 4, 13)]
+    [InlineData("VBA.Len(o)", 3, 13)]
+    [InlineData("VBA.Len((v))", 3, 0)]
+    [InlineData("VBA.LenB(o)", 3, 13)]
+    [InlineData("VBA.LenB((v))", 3, 0)]
+    [InlineData("VBA.StrComp((v), \"5\")", 3, 0)]
+    [InlineData("VBA.StrComp(\"5\", (v))", 3, 0)]
+    [InlineData("VBA.InStr((v), \"5\")", 3, 0)]
+    [InlineData("VBA.InStr(\"15\", (v))", 3, 0)]
+    [InlineData("VBA.Abs(v)", 2, 0)]
+    [InlineData("VBA.Abs(v)", 3, 13)]
+    [InlineData("VBA.Abs((v))", 3, 0)]
+    [InlineData("VBA.Abs((v))", 4, 13)]
+    [InlineData("VBA.Int(v)", 2, 0)]
+    [InlineData("VBA.Int((v))", 3, 0)]
+    [InlineData("VBA.Fix(v)", 2, 0)]
+    [InlineData("VBA.Fix((v))", 3, 0)]
+    [InlineData("VBA.Sgn(o)", 1, 0)]
+    [InlineData("VBA.Sgn(o)", 2, 13)]
+    [InlineData("VBA.Sgn(v)", 2, 13)]
+    [InlineData("VBA.Sgn((v))", 2, 0)]
+    [InlineData("VBA.Sgn((v))", 3, 13)]
+    // Declared with a type of its own there too, so nothing is read by the parentheses.
+    [InlineData("VBA.Space((v))", 2, 0)]
+    [InlineData("VBA.Space((v))", 3, 13)]
+    [InlineData("VBA.Trim$((v))", 3, 13)]
+    [InlineData("VBA.Trim((v))", 3, 0)]
+    [InlineData("String(2, v)", 3, 0)]
+    [InlineData("String(2, v)", 4, 13)]
+    [InlineData("String(2, (v))", 4, 0)]
+    // The library's module in between changes nothing.
+    [InlineData("VBA.Strings.Space((v))", 3, 13)]
+    [InlineData("VBA.Strings.Trim$((v))", 3, 13)]
+    [InlineData("VBA.Strings.Len((v))", 3, 0)]
+    [InlineData("VBA.Conversion.CLng(o)", 4, 13)]
+    [InlineData("VBA.Math.Abs(v)", 2, 0)]
+    public async Task The_library_in_front_takes_a_Variant(string expression, int length, int error)
     {
-        await ParenthesizedVariant(2, $"""
+        await ParenthesizedVariant(length, $"""
+            Dim o As Object
+            Set o = v
             On Error Resume Next
-            r = {name}((v))
-            Debug.Print Err.Number, tail.Reads
-            Err.Clear: tail.Reads = 0
-            r = VBA.{name}((v))
-            Debug.Print Err.Number, tail.Reads
+            r = {expression}
+            Debug.Print Err.Number
             """);
-        debug.Should().HaveCount(4);
-        debug.Skip(2).Should().Equal(debug.Take(2));
+        AssertDebugLog([new Vb6Value((long)error)]);
+    }
+
+    public static TheoryData<string, int, int> LibraryConversions()
+    {
+        var rows = new TheoryData<string, int, int>();
+        foreach (var name in new[] { "CBool", "CByte", "CCur", "CDbl", "CInt", "CSng", "CVErr", "CStr", "CLng" })
+        {
+            rows.Add($"VBA.{name}(o)", 3, 0);
+            rows.Add($"VBA.{name}(o)", 4, 13);
+            rows.Add($"VBA.{name}((v))", 4, 0);
+            rows.Add($"{name}(o)", 4, 0);
+            rows.Add($"{name}((v))", 4, 13);
+        }
+        return rows;
+    }
+
+    // What the parentheses read is Nothing: 91 with the library in front, and 13 for a bare Abs (measured, #9227).
+    [Theory]
+    [InlineData("VBA.Abs((v))", 91)]
+    [InlineData("VBA.Int((v))", 91)]
+    [InlineData("VBA.Fix((v))", 91)]
+    [InlineData("VBA.Sgn((v))", 91)]
+    [InlineData("VBA.CLng((v))", 91)]
+    [InlineData("VBA.Abs(v)", 13)]
+    [InlineData("VBA.Sgn(v)", 13)]
+    [InlineData("VBA.CLng(v)", 91)]
+    [InlineData("Abs((v))", 13)]
+    [InlineData("VBA.Round((v))", 13)]
+    [InlineData("FormatNumber((v))", 13)]
+    [InlineData("FormatPercent((v))", 13)]
+    [InlineData("FormatCurrency((v))", 13)]
+    [InlineData("FormatDateTime((v))", 13)]
+    [InlineData("String(2, (v))", 91)]
+    public async Task The_library_in_front_and_an_object_that_gives_Nothing(string expression, int error)
+    {
+        await RunClasses($"""
+            Dim h As New Box, v As Variant, r As Variant
+            Set h.Item = Nothing: Set v = h
+            On Error Resume Next
+            r = {expression}
+            Debug.Print Err.Number
+            """, ("Box", Box));
+        AssertDebugLog([new Vb6Value((long)error)]);
     }
 
     // #9227 row h and docs/vb6-fidelity-oracle/class_terminate-lifecycle.md: the last reference releases the object.

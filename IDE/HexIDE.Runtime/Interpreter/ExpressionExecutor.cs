@@ -51,7 +51,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public async Task<Vb6Value?> EvaluateFunction(string name, List<Vb6Value> args, bool libraryQualified = false)
     {
         if (args is VB6BuiltIns.IntrinsicArgumentValues intrinsic)
-            intrinsic.CallerFrames = stmtFrames;
+            (intrinsic.CallerFrames, intrinsic.LibraryQualified) = (stmtFrames, libraryQualified);
         if (await interpreter.CallBuiltIn(name, args, currentModule.PrePass.OptionCompareText) is not { } result)
             return null;
         // Array starts at the Option Base of the module the call is written in, and keeps those bounds wherever it goes.
@@ -4326,11 +4326,20 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             || args.Parent is not VB6Parser.ICS_S_ProcedureOrArrayCallContext call
             || (call.ambiguousIdentifier()?.CachedText() ?? call.baseType()?.GetText()) is not { } name)
             return false;
+        var libraryQualified = call.Parent is VB6Parser.ICS_S_MemberCallContext;
         if (call.Parent is VB6Parser.ICS_S_MemberCallContext member)
         {
-            if (member.Parent is not VB6Parser.ICS_S_MembersCallContext { } whole || whole.iCS_S_MemberCall().Length != 1
-                || !string.Equals(whole.iCS_S_VariableOrProcedureCall()?.GetText(), "VBA", StringComparison.OrdinalIgnoreCase))
+            if (member.Parent is not VB6Parser.ICS_S_MembersCallContext { } whole
+                || !string.Equals(whole.iCS_S_VariableOrProcedureCall()?.GetText(), "VBA", StringComparison.OrdinalIgnoreCase)
+                || env.TryGetVariableLocation("VBA", out _)
+                || !interpreter.TryResolveQualifier("VBA", currentModule, out var qualifier) || qualifier.Kind != BasicInterpreter.QualifierKind.Library)
                 return false;
+            // VBA.Strings.Trim$ too, with the library's module between them.
+            foreach (var step in whole.iCS_S_MemberCall())
+                if (ReferenceEquals(step, member))
+                    break;
+                else if (!BasicInterpreter.IsIntrinsicModuleSegment(MemberName(step)))
+                    return false;
         }
         else if (env.TryGetVariableLocation(name, out var slot))
             return call.argsCall(0) == args && interpreter.ExecutionContext.State.TryRead(slot, out var held) && held.Value is VBArray;
@@ -4355,7 +4364,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             while (index < slots.Count && !ReferenceEquals(slots[index], given))
                 index++;
         }
-        return VB6BuiltIns.ConvertedBeforeTheCall(name, index, call.typeHint()?.GetText() == "$");
+        return VB6BuiltIns.ConvertedBeforeTheCall(name, index, call.typeHint()?.GetText() == "$", libraryQualified);
     }
 
     // What the parentheses stand in, however many there are.

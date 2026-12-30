@@ -67,7 +67,7 @@ public interface IBasicStandardLibrary
 }
 
 // Who wants the value of an object, in the order of #9227's measured table.
-internal enum DefaultRead { Typed, Conversion, UntilValue, Three, VariantArgument, Single, Arithmetic, VariantStore, Unmeasured }
+internal enum DefaultRead { Typed, Conversion, UntilValue, Three, VariantArgument, Single, Arithmetic, LibraryArithmetic, VariantStore, Unmeasured }
 
 public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrErrorListener<int>
 {
@@ -266,6 +266,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             DefaultRead.VariantArgument => 2,
             DefaultRead.Single => 1,
             DefaultRead.Arithmetic => variant ? 1 : 2,
+            DefaultRead.LibraryArithmetic => 2,
             _ => throw NestedDefaultMember(),
         };
         for (var reads = 1; IsObjectResult(result); reads++)
@@ -283,7 +284,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             // or a class without a default. Never translate an error raised by a getter's own code.
             if (result.Value is null or VbObject or VbCollection or VbApp)
             {
-                if (read == DefaultRead.Arithmetic)
+                if (read is DefaultRead.Arithmetic or DefaultRead.LibraryArithmetic)
                     throw new VBRunTimeException(result.Value is null ? VBStandardError.TypeMismatch : VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
                 if (read != DefaultRead.UntilValue && reads == limit - 1)
                     throw new VBRunTimeException(VBStandardError.TypeMismatch);

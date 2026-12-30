@@ -130,11 +130,11 @@ public partial class VB6BuiltIns
                 && arg.Value is VbObject && ResolveDefaultForUse is { } resolve)
             {
                 var intrinsic = args as IntrinsicArgumentValues;
-                arg = await resolve(arg, ArgumentRead(name, i, args.Count, intrinsic?.Dollar == true),
+                arg = await resolve(arg, ArgumentRead(name, i, args.Count, intrinsic?.Dollar == true, intrinsic?.LibraryQualified == true),
                     name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"
                     : name.Equals("Abs", StringComparison.OrdinalIgnoreCase) ? "Abs" : name, intrinsic?.CallerFrames);
             }
-            arg = ArgumentAsUsed(name, i, arg);
+            arg = ArgumentAsUsed(name, i, arg, (args as IntrinsicArgumentValues)?.LibraryQualified == true);
             if (arg.IsNull && !args[i].IsNull && NullOfAnObjectRaises(name, args, i))
                 throw InvalidUseOfNull();
             args[i] = HalfCharacterAsUsed(name, i, args.Count, arg);
@@ -186,12 +186,18 @@ public partial class VB6BuiltIns
 
     // The argument's place matters: Left takes its text as a Variant and its length as a number,
     // and Left$ takes a String instead. Measured with Property Gets, #9227, rows a-g.
-    private static DefaultRead ArgumentRead(string name, int index, int count, bool dollar) => name.ToUpperInvariant() switch
+    private static DefaultRead ArgumentRead(string name, int index, int count, bool dollar, bool libraryQualified) => name.ToUpperInvariant() switch
     {
+        // VB6 converts what a bare CLng, Abs or Len is given itself. With `VBA.` in front it calls the library's function, which takes a
+        // Variant and reads an object As Object like one in a Variant (measured in 104 uses, #9227).
+        "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CVERR" when libraryQualified => DefaultRead.Three,
+        "CDATE" or "LEN" or "LENB" when libraryQualified => DefaultRead.VariantArgument,
+        "ABS" or "INT" or "FIX" when libraryQualified => DefaultRead.LibraryArithmetic,
+        "SGN" when libraryQualified => DefaultRead.Single,
         "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CVERR" => DefaultRead.Conversion,
         "HEX" or "OCT" => DefaultRead.UntilValue,
         "STR" or "ENVIRON" => DefaultRead.Three,
-        "STRING" when dollar && index == 1 => DefaultRead.Three,
+        "STRING" when index == 1 => DefaultRead.Three,
         "UCASE" or "LCASE" or "TRIM" or "LTRIM" or "RTRIM" or "LEFT" or "RIGHT" or "MID" when !dollar && index == 0 => DefaultRead.VariantArgument,
         "MID" when index == 2 => DefaultRead.VariantArgument,
         "INSTR" when count == 2 || index is 1 or 2 => DefaultRead.VariantArgument,
@@ -213,7 +219,18 @@ public partial class VB6BuiltIns
     /// Whether VBA declares the argument with a type of its own, or VB6 compiles the function as if it did (InStr), so that `(v)` is the
     /// same as `v` there (measured, #9227). Right, AscW, ChrW, CInt, CSng and CCur weren't asked and go with those like them.
     /// </summary>
-    internal static bool ConvertedBeforeTheCall(string name, int index, bool dollar) => !ParenthesesRead(name, index, dollar);
+    internal static bool ConvertedBeforeTheCall(string name, int index, bool dollar, bool libraryQualified) =>
+        !(ParenthesesRead(name, index, dollar) || libraryQualified && LibraryTakesAVariant(name, index));
+
+    // The functions VB6 converts the argument of itself, but not with `VBA.` in front: then the parentheses read there too.
+    private static bool LibraryTakesAVariant(string name, int index) => name.ToUpperInvariant() switch
+    {
+        "CSTR" or "CLNG" or "CINT" or "CDBL" or "CSNG" or "CCUR" or "CBYTE" or "CBOOL" or "CDATE" or "CVERR" => true,
+        "ABS" or "INT" or "FIX" or "SGN" or "LEN" or "LENB" => true,
+        "STRCOMP" => index < 2,
+        "INSTR" => index < 3,
+        _ => false,
+    };
 
     // #9227, round 3 measured Right too. Here the parentheses read once before the function's own reads.
     // Array, CVar and the pointer functions keep their existing handling. IIf's choices too
@@ -340,7 +357,7 @@ public partial class VB6BuiltIns
 
     private static readonly HashSet<string> RoundsItsArgument = new(StringComparer.OrdinalIgnoreCase) { "Abs", "Int", "Fix", "Round" };
 
-    private static Vb6Value ArgumentAsUsed(string name, int index, Vb6Value arg)
+    private static Vb6Value ArgumentAsUsed(string name, int index, Vb6Value arg, bool libraryQualified)
     {
         if (!ReadsArgumentValue(name, index)) return arg;
         // LoadPicture checks Nothing itself: 13 (#7942).
@@ -351,9 +368,13 @@ public partial class VB6BuiltIns
         if (ReadsADefaultMemberIfAny.Contains(name))
             return ObjectAsValue.DefaultMemberIfAny(arg);
         // In these four a Variant's object is what it is in arithmetic: Nothing is 13 and a Collection 438. In every other function they're 91
-        // and 450 (measured, #8795, and for Abs of a Collection #8155).
-        if (index == 0 && RoundsItsArgument.Contains(name))
-            return ObjectAsValue.IsNothingInAVariant(arg) ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : ObjectAsValue.Operand(arg, null);
+        // and 450 (measured, #8795, and for Abs of a Collection #8155). VBA.Abs gives 91 for a Nothing in a Variant, and the four Format functions
+        // give 13 (measured with what the parentheses read, #9227).
+        var isNothing = index == 0 && ObjectAsValue.IsNothingInAVariant(arg);
+        if (isNothing && name.ToUpperInvariant() is "FORMATNUMBER" or "FORMATPERCENT" or "FORMATCURRENCY" or "FORMATDATETIME")
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+        if (index == 0 && RoundsItsArgument.Contains(name) && !(isNothing && libraryQualified && !name.Equals("Round", StringComparison.OrdinalIgnoreCase)))
+            return isNothing ? throw new VBRunTimeException(VBStandardError.TypeMismatch) : ObjectAsValue.Operand(arg, null);
         return ObjectAsValue.Scalar(arg, null);
     }
 
