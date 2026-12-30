@@ -2189,7 +2189,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 // Only whether there is one, as a statement's qualifier asks: it must not make a form's instance (#822).
                 && (interpreter.EnumIsQualifier(leadPart.GetText(), env, currentModule)
                     || !interpreter.ExecutionContext.TryInspectVariable(env, leadPart.GetText(), out _))
-                && interpreter.TryResolveQualifier(leadPart.GetText(), currentModule, out var qualifier))
+                && interpreter.TryResolveMemberQualifier(leadPart.GetText(), currentModule, out var qualifier))
             {
                 return await ResolveQualifiedMemberValue(qualifier, membersCall.iCS_S_MemberCall(), ctx);
             }
@@ -3452,6 +3452,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
         if (qualifier.Kind == BasicInterpreter.QualifierKind.Library)
         {
+            // Information.Err.Clear acts on the program's Err object (#9255).
+            if (idx == 0 && string.Equals(qualifier.IntrinsicModule, "Information", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(member.iCS_S_VariableOrProcedureCall()?.GetText(), "Err", StringComparison.OrdinalIgnoreCase))
+                return await ThenTheRest(new Vb6Value(interpreter.Err));
+
             // A library-qualified name is an intrinsic function, or a constant IN THAT LIBRARY.
             //
             // The library level SELECTS — it is not transparent. `VBRUN.vbCancel` is 0 and `VBA.vbCancel`
@@ -4330,9 +4335,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (call.Parent is VB6Parser.ICS_S_MemberCallContext member)
         {
             if (member.Parent is not VB6Parser.ICS_S_MembersCallContext { } whole
-                || !string.Equals(whole.iCS_S_VariableOrProcedureCall()?.GetText(), "VBA", StringComparison.OrdinalIgnoreCase)
-                || env.TryGetVariableLocation("VBA", out _)
-                || !interpreter.TryResolveQualifier("VBA", currentModule, out var qualifier) || qualifier.Kind != BasicInterpreter.QualifierKind.Library)
+                || whole.iCS_S_VariableOrProcedureCall()?.GetText() is not { } lead
+                || !(lead.Equals("VBA", StringComparison.OrdinalIgnoreCase) || BasicInterpreter.IsIntrinsicModuleSegment(lead))
+                || env.TryGetVariableLocation(lead, out _)
+                || !interpreter.TryResolveMemberQualifier(lead, currentModule, out var qualifier) || qualifier.Kind != BasicInterpreter.QualifierKind.Library)
                 return false;
             // VBA.Strings.Trim$ too, with the library's module between them.
             foreach (var step in whole.iCS_S_MemberCall())

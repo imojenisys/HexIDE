@@ -201,7 +201,9 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
 
     // #9227, round 3. The last Box counts its reads even where the function would give the same
     // answer for an object as for 5. Each chain is just long enough, or one too long.
-    private Task ParenthesizedVariant(int length, string code) => RunClasses($"""
+    private Task ParenthesizedVariant(int length, string code) => RunClasses(VariantChain(length, code), ("Box", Box));
+
+    internal static string VariantChain(int length, string code) => $"""
         Dim tail As New Box, h As Box, v As Variant, i As Integer, r As Variant, a(5) As Long
         tail.Item = 5: Set v = tail
         For i = 2 To {length}
@@ -209,7 +211,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
         Next
         {code}
 
-        """, ("Box", Box));
+        """;
 
     [Theory]
     [InlineData("Trim((v))", 3)]
@@ -487,7 +489,7 @@ public class NestedDefaultMemberTests : BaseVBTestFixture
     }
 
     // #9227, round 2. Count even a read whose result the operator discards.
-    private const string Box = """
+    internal const string Box = """
         Public Item As Variant
         Public Reads As Long
         Public Property Get Value() As Variant
