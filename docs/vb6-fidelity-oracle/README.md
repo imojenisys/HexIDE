@@ -722,6 +722,7 @@ added afterwards.
 - [`Select Case` matching — the coercion rule (2026-09-03)](select-case-matching--the-coercion-rule.md#select-case-matching--the-coercion-rule-2026-09-03)
 - [When working out the value raises an error, under On Error Resume Next (2026-12-23, #8129, `/make`, native and p-code, SP6)](select-case-matching--the-coercion-rule.md#when-working-out-the-value-raises-an-error-under-on-error-resume-next-2026-12-23-8129-make-native-and-p-code-sp6)
 - [In-box constants: the library qualifier selects (2026-09-03)](in-box-constants-the-library-qualifier-selects.md#in-box-constants-the-library-qualifier-selects-2026-09-03)
+- [VBA's modules in front of a function: `Strings.Len`, `DateTime.Now` (2026-12-30, `/make`, native and p-code, SP6)](in-box-constants-the-library-qualifier-selects.md#vbas-modules-in-front-of-a-function-stringslen-datetimenow-2026-12-30-make-native-and-p-code-sp6)
 - [String literals: `""` is the only escape (2026-09-04)](string-literals--is-the-only-escape.md#string-literals--is-the-only-escape-2026-09-04)
 - [`Sub Main` as a startup object (2026-09-04, #210)](sub-main-as-a-startup-object.md#sub-main-as-a-startup-object-2026-09-04-210)
 - [What a `.vbp` tolerates, and the one key for a non-code file (2026-09-04)](what-a-vbp-tolerates-and-the-one-key-for-a-non-code-file.md#what-a-vbp-tolerates-and-the-one-key-for-a-non-code-file-2026-09-04)

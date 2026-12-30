@@ -107,10 +107,42 @@
 In `Hex`, `Hex$`, `Oct`, `Oct$`, `Select Case (v)` and comparisons, which read without a limit, it can't be told.
 
 - **So one read can be the difference between a value and 13.** Where `o` gives an object that gives an object that gives 5, with `o As Object`: `Trim$(o)` and `Trim$((o))` are "5", `Trim$(CVar(o))` is 13. In a Variant `v`: `Trim$(v)`, `Trim$((v))` and `Trim(v)` are 13, `Trim((v))` is "5". (discriminating: `Trim((v))` beside `Trim$((v))`; rules out "brackets always read".)
-- **`VBA.CStr` isn't `CStr`.** With `VBA.` in front, `CStr`, `CLng`, `Abs`, `Int` and `Len` read as functions that take a Variant: the brackets in `VBA.CStr((v))` are read, those in `CStr((v))` aren't. Without brackets there's a difference too. Where `v` gives an object that gives 5, `VBA.Abs(v)` is 5 and `Abs(v)` is 13; with one object more in the row and `b As Object`, `VBA.Len(b)` is 13 and `Len(b)` is 1. (Reasoned: without `VBA.`, VB6 compiles these itself, and so it does with `InStr`, `StrComp` and `CDate`, whose Variants aren't read in brackets either.)
+- **With `VBA.` in front twenty of these places change sides,** `CStr` and `Len` among them: the next section.
 - **`TypeName((v))` names what the first read gives,** so "Integer" for an object that gives 5, and `TypeName(v)` the class.
 - **How often a function asks:** `InStr`'s first object is asked twice, so two reads where `b` gives 5, and `Trim(b)` needs one. `DatePart` needs two, `DateAdd` and `DateDiff` three for their date.
 - **Checked:** each of the 165 places is wholly on one side in all seven chains, but for the seven that read without a limit. Where the brackets' read gives Nothing it's 91; but 13 in `Round`, `FormatNumber`, `FormatPercent`, `FormatCurrency` and `FormatDateTime`, and with `b As Object` also in `Abs`, `Int`, `Fix` and with an arithmetic or logical operator or `&`; and `IsNull`, `IsNumeric`, `VarType` and `TypeName` answer without an error, and a ByVal argument `As Variant` gets the Nothing.
+
+### With `VBA.` in front (2026-12-30, #9227)
+
+**The question.** `VBA.CStr((v))` read the brackets where `CStr((v))` doesn't. Which functions differ like that, and in what?
+
+**The probe.** 104 functions and arguments with `VBA.` in front, `b` and `(b)`, the seven chains of the section before. 3,024 rows, native and p-code the same in each, beside the same rows without `VBA.`.
+
+**The rule: with `VBA.` in front, a function reads `(v)` where the library declares that parameter as a Variant.** That's so in all 100 places where it can be told; the declared types are those in the VBA library's own type library. Without `VBA.`, VB6 has its own way for twenty of them.
+
+| `(v)` with the object in a Variant | Functions |
+|---|---|
+| **read with `VBA.`, not read without,** 20 | `CBool`, `CByte`, `CCur`, `CDate`, `CDbl`, `CInt`, `CLng`, `CSng`, `CStr`, `CVErr`, `Abs`, `Int`, `Fix`, `Sgn`, `Len`, `LenB`, both texts of `InStr` and of `StrComp` |
+| read with and without, 35 | `Trim`, `UCase`, `Year`, `CDec`, `Format`, `Round`, `IIf` and the others listed as read above |
+| not read, with or without, 45 | the parameters declared as a String, a number or a Date: `Trim$`, `Val`, `Asc`, `Replace`, `InStrRev`, `Sqr`, `Exp`, `Sin`, `Chr`, `Space`, `RGB`, `DateSerial`, `MonthName`, `Choose`, the number in `Left` and `Right`, `Split`'s text |
+| can't be told, 4 | `Hex`, `Hex$`, `Oct`, `Oct$`, which read without a limit |
+
+The 84 of the last three lines are the same with and without `VBA.` in every row, reads included. The twenty differ in 136 of their 560 rows.
+
+**Without brackets they differ too.** With `VBA.` in front, `Dim b As Object` is as `Dim b As Variant`: the same in all 55 of the first two lines. Without it, an `Object` gets one read more in sixteen of the twenty, all but `InStr` and `StrComp`. What each is like, results and reads both; "5 in two" is an object whose default member gives an object that gives 5:
+
+| Function, with `VBA.` | `b` | `(b)` |
+|---|---|---|
+| the nine: `CBool`, `CByte`, `CCur`, `CDbl`, `CInt`, `CLng`, `CSng`, `CStr`, `CVErr` | 5 in up to three; in four **13** (without `VBA.`, `As Object`: 5) | in four too |
+| `CDate` | as `Year(b)`: in up to two (without, `As Object`: three) | as `Year((b))`: in up to three |
+| `Len`, `LenB`, `StrComp` | as `Trim(b)`: in up to two (without, `Len` and `LenB` `As Object`: three) | as `Trim((b))`: in up to three |
+| `Abs`, `Int`, `Fix` | in up to two (without, in a Variant: one) | in up to three (without: two, in a Variant one) |
+| `InStr` | in up to two, as without | in up to three (without, in a Variant: two) |
+| `Sgn` | **in one only,** from two on 13 (without: three, in a Variant two) | in two |
+
+- So `VBA.CLng(b)` can be an error where `CLng(b)` is a value, and `VBA.Abs(v)` a value where `Abs(v)` is an error. (discriminating: `StrComp((v), "5")` beside `VBA.StrComp((v), "5")`, both parameters Variants; rules out "the declared type decides" without `VBA.`.)
+- **The library's module in front does the same as `VBA.`:** `Strings.Len`, `VBA.Strings.Len`, `Conversion.CLng`, `Conversion.CDate`, `Math.Abs`, `Math.Sgn`, `Strings.StrComp`, `Strings.InStr`, `Strings.Trim` and `Strings.Space`, 252 rows of each spelling, all as with `VBA.`.
+- **Two pairs of brackets are one:** `CLng(((b)))` is `CLng((b))`, in 98 rows with and without `VBA.`.
 
 ### Two such objects compared
 
