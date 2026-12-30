@@ -361,9 +361,15 @@ public sealed class VBProgram : IFormProgram
         ended.TrySetResult();
     }
 
+    // The windows of forms that were loaded again before their own was closed, which waits for the handlers to be through. The program can end before that.
+    private readonly List<VBWindowContext> replaced = [];
+
     private void Register(VBWindowContext context)
     {
         var instance = context.FormInstance!;
+        replaced.RemoveAll(before => before.IsWindowClosed);
+        if (contexts.TryGetValue(instance, out var before) && !ReferenceEquals(before, context) && !before.IsWindowClosed)
+            replaced.Add(before);
         contexts[instance] = context;
         if (!created.Contains(instance))
             created.Add(instance);
@@ -830,7 +836,7 @@ public sealed class VBProgram : IFormProgram
     public void CloseAll()
     {
         ClosingForms = true;
-        foreach (var context in contexts.Values.ToList())
+        foreach (var context in contexts.Values.Concat(replaced).ToList())
             context.CloseOnce();
     }
 }

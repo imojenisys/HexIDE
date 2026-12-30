@@ -554,6 +554,8 @@ public class VBWindowContext : IModuleExecutionRoot
     // Set once the window has been closed, so the program's end and an unload never close it twice.
     private bool windowClosed;
 
+    internal bool IsWindowClosed => windowClosed;
+
     /// <summary>Close the window once, however many times the program asks.</summary>
     internal void CloseOnce()
     {
