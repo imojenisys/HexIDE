@@ -327,5 +327,6 @@ Real keys, native code and p-code alike. Each form has a TextBox with the focus,
 - a ListView, Slider, MSFlexGrid and RichTextBox raise neither GotFocus nor LostFocus, so the first four programs do nothing (#8035). A MaskEdBox gets them with #1098;
 - a Toolbar, TabStrip, ListView, TreeView, MSFlexGrid and MonthView count a click that was let go elsewhere (#9302);
 - double clicks on an empty part, and Expand of a node without children (#9303);
-- a right click gives a TabStrip and an SSTab the focus, and a right or middle one doesn't give it to a PictureBox (#7982), a middle one not to a TreeView, TabStrip, Slider and RichTextBox;
+- a right click gives a TabStrip and an SSTab the focus, a middle one an SSTab. A right or middle one doesn't give it to a PictureBox and a RichTextBox, a middle one not to a TreeView, TabStrip and Slider (#7982);
+- a TabStrip and a MonthView raise nothing for the middle button;
 - the rest is as in VB6, in the same order, but that a TreeView's NodeClick comes before the focus moves, and an MSFlexGrid's rows as well.
