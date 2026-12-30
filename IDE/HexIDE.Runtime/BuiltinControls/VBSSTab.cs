@@ -26,6 +26,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         [new(EmptyPicture()), new(EmptyPicture()), new(EmptyPicture())];
 
     private readonly SSTabStrip strip;
+    private readonly LibraryControlKeyEvents keys;
     static VBSSTab()
     {
         AttachedEvents.AttachMouse<VBSSTab>(AttachedEvents.DblClick.InPlaceOfMouseDown);
@@ -41,6 +42,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         ClipToBounds = true;
         strip.Refresh();
         AddHandler(KeyDownEvent, HandleKey, RoutingStrategies.Tunnel);
+        keys = new LibraryControlKeyEvents(this, MoveFromKey);
         AddHandler(PointerPressedEvent, HandlePress);
     }
 
@@ -93,6 +95,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
                         && TabVisible(i) && TabEnabled(i))
                     {
                         var chosen = i;
+                        keys.Mnemonic(e.Key);
                         AvaloniaInterop.FocusMoves.ByUser(this, () =>
                         {
                             Tab = chosen;
@@ -116,15 +119,35 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
                 e.Handled = true;
             return;
         }
-        var direction = e.KeyModifiers == KeyModifiers.None
-            ? e.Key == Key.Right ? 1 : e.Key == Key.Left ? -1 : 0
-            : e.Key == Key.Tab && e.KeyModifiers == command ? 1
-            : e.Key == Key.Tab && e.KeyModifiers == (command | KeyModifiers.Shift) ? -1 : 0;
-        if (direction == 0) return;
+        if (e.Key != Key.Tab)
+            return;
+        if (e.KeyModifiers == command || e.KeyModifiers == (command | KeyModifiers.Shift))
+        {
+            SwitchTab(e.KeyModifiers == command ? 1 : -1);
+            e.Handled = true;
+        }
+    }
+
+    private void MoveFromKey(Key key, KeyModifiers modifiers)
+    {
+        if (key == Key.Tab)
+        {
+            AvaloniaInterop.UserControlKeys.MoveTab(this, modifiers == KeyModifiers.Shift);
+            return;
+        }
+        if (modifiers != KeyModifiers.None)
+            return;
+        if (key is Key.Up or Key.Down)
+            ArrowNavigation.Move(this, key == Key.Up ? -1 : 1);
+        else if (key is Key.Left or Key.Right)
+            SwitchTab(key == Key.Left ? -1 : 1);
+    }
+
+    private void SwitchTab(int direction)
+    {
         var next = (Tab + direction + Tabs) % Tabs;
         if (TabVisible(next) && TabEnabled(next))
             Tab = next;
-        e.Handled = true;
     }
 
     public Canvas ChildHost { get; }

@@ -48,38 +48,6 @@ public sealed partial class VBListView
         return Convert.ToInt32(cancel.Read().Value, System.Globalization.CultureInfo.InvariantCulture) != 0;
     }
 
-    private async Task RaiseKeyEvent(string name, KeyEventArgs e)
-    {
-        var handlers = ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), name);
-        // Key codes are the measured VBRUN KeyCodeConstants, not Avalonia's enum ordinals.
-        var code = e.Key switch
-        {
-            Key.Up => 38, Key.Down => 40, Key.Home => 36, Key.Space => 32,
-            Key.Enter => 13, Key.Escape => 27, Key.LeftCtrl or Key.RightCtrl => 17,
-            // docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md, the navigation key table.
-            Key.PageUp when IsReportPageOrEnd(e) => 33,
-            Key.PageDown when IsReportPageOrEnd(e) => 34,
-            Key.End when IsReportPageOrEnd(e) => 35,
-            _ => -1,
-        };
-        foreach (var handler in handlers)
-        {
-            if (!handler.Root.Handles(handler.Name))
-                continue;
-            if (code < 0)
-                throw new NotImplementedException("ListView key event for this key is unmeasured (#1085)");
-            var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
-                | ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 ? 2 : 0)
-                | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-            var args = new List<CallArg>();
-            if (handler.Own && VBProps.GetIndex(this) is { } index)
-                args.Add(new(new Vb6Value(index), null));
-            args.Add(new(new Vb6Value(code), null, new EventArgument(new Vb6Value(code), Vb6Value.ValueType.Integer, false)));
-            args.Add(new(new Vb6Value(shift), null, new EventArgument(new Vb6Value(shift), Vb6Value.ValueType.Integer, false)));
-            await handler.Root.ExecuteControlEventAsync(handler.Name, args);
-        }
-    }
-
     internal async Task StartLabelEdit()
     {
         labelTimer?.Stop();

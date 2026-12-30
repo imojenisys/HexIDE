@@ -110,7 +110,7 @@ public class MonthViewInputTests
     [InlineData("MissingDay")]
     [InlineData("MultiSelect")]
     [InlineData("MonthRows")]
-    public void Unmeasured_keyboard_edges_refuse_without_changing_selection(string scenario)
+    public void Unmeasured_keyboard_edges_raise_events_without_changing_selection(string scenario)
     {
         var calendar = new VBMonthView { Width = 180, Height = 158 };
         var date = scenario == "MissingDay" ? new DateTime(2001, 1, 31) : new DateTime(2001, 6, 15);
@@ -120,14 +120,19 @@ public class MonthViewInputTests
         if (scenario == "OutsideRange") calendar.TrySetProperty("MaxDate", new Vb6Value(VbDate.FromDateTime(new DateTime(2001, 6, 30))));
         if (scenario == "MultiSelect") calendar.TrySetProperty("MultiSelect", new Vb6Value(true));
         if (scenario == "MonthRows") calendar.TrySetProperty("MonthRows", new Vb6Value(12));
-        var window = new Window { Content = calendar, Width = 300, Height = 250 };
+        VBProps.SetName(calendar, "MonthView1");
+        var recorder = new ContainerRuntimeHarness.RecordingRoot { Child = calendar };
+        var window = new Window { Content = recorder, Width = 300, Height = 250 };
         try
         {
             window.Show();
             Dispatcher.UIThread.RunJobs();
             calendar.Focus();
-            Action press = () => window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
-            press.Should().Throw<NotImplementedException>();
+            recorder.Calls.Clear();
+            // #9298, task 5: an unknown keyboard move raises the key events and leaves the date.
+            window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
+            window.KeyRelease(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
+            recorder.Calls.Select(c => c.Name).Should().Equal("MonthView1_KeyDown", "MonthView1_KeyUp");
             calendar.TryGetProperty("Value", out var after);
             after.Should().Be(new Vb6Value(VbDate.FromDateTime(date)));
         }
@@ -160,6 +165,7 @@ public class MonthViewInputTests
             recorder.Calls.Clear();
             // Control is the measured VB6 modifier here, rather than a host command shortcut.
             window.KeyPress(key, (RawInputModifiers)modifiers, PhysicalKey.None, null);
+            if (key == Key.K) window.KeyTextInput("k");
             var expected = new List<string> { "KeyDown" };
             if (bold) expected.Add("GetDayBold");
             if (key is Key.K or Key.Escape) expected.Add("KeyPress");

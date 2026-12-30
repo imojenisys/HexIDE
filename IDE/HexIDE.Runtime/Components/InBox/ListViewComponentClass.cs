@@ -106,7 +106,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("ItemCheck", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("KeyDown", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("KeyUp", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
-        new("KeyPress", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("KeyPress", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("MouseDown", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("MouseMove", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("MouseUp", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),

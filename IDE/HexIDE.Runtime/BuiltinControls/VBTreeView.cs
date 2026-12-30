@@ -36,6 +36,8 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
 
     public VBTreeView()
     {
+        _ = new LibraryControlKeyEvents(this, MoveFromKey, beforeDown: BeforeKeyDown,
+            typed: TypeFromKey, editing: () => editor is not null);
         Child = labelHost;
         Focusable = true;
         PointerPressed += HandlePointerPressed;

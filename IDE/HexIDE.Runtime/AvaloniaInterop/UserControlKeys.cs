@@ -57,7 +57,7 @@ internal static class UserControlKeys
             bool Eligible(Control c) => c.Focusable && c.IsEffectivelyEnabled && Shows(c);
             Control? After(Control from, bool tab = false) => order.Skip(order.IndexOf(from) + 1).Concat(order.Take(order.IndexOf(from) + 1))
                 .FirstOrDefault(c => Eligible(c) && (!tab || TabOrder.GetTabStop(c)));
-            if (hasUserControls && e.Key == Key.Tab && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift && focused is not null
+            if (hasUserControls && e.Key == Key.Tab && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift && focused is not null and not VBSSTab { IsFocused: true }
                 && Next(form, UserControlFocus.Path(TopLevel.GetTopLevel(root)?.FocusManager?.GetFocusedElement()), back: e.KeyModifiers == KeyModifiers.Shift) is { } next)
             {
                 e.Handled = true;
@@ -139,6 +139,15 @@ internal static class UserControlKeys
                 }
             }
         }, RoutingStrategies.Tunnel);
+    }
+
+    internal static void MoveTab(Control from, bool back)
+    {
+        var focus = TopLevel.GetTopLevel(from)?.FocusManager;
+        if (FormControls.TryOf(from, out var form) && form.All.Any(UserControlMembers.IsUserControl))
+            Next(form, UserControlFocus.Path(from), back)?.Focus(NavigationMethod.Tab);
+        else
+            focus?.TryMoveFocus(back ? NavigationDirection.Previous : NavigationDirection.Next);
     }
 
     // Tab goes through a UserControl's own controls, and on from the last to the form's next. Shift+Tab goes back the same way, and into a

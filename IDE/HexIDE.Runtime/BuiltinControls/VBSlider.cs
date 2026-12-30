@@ -53,6 +53,7 @@ public sealed class VBSlider : Control, IHeldControl
 
     public VBSlider()
     {
+        _ = new LibraryControlKeyEvents(this, MoveFromKey, afterUp: FinishKey);
         Focusable = true;
         repeat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HeldScroll.SliderPage) };
         repeat.Tick += (_, _) => Page();
@@ -177,49 +178,26 @@ public sealed class VBSlider : Control, IHeldControl
         pressed = dragging = false;
     }
 
-    private static int KeyCode(Key key) => key switch
+    private void MoveFromKey(Key key, KeyModifiers modifiers)
     {
-        Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40,
-        Key.Home => 36, Key.End => 35, Key.PageUp => 33, Key.PageDown => 34, _ => 0,
-    };
-
-    private void KeyEvent(KeyEventArgs e, EventClass kind)
-    {
-        var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
-            | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0) | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), kind.Name))
-        {
-            var args = new System.Collections.Generic.List<Vb6Value>();
-            if (handler.Own && VBProps.GetIndex(this) is { } index) args.Add(new Vb6Value(index));
-            args.Add(new Vb6Value(KeyCode(e.Key)));
-            args.Add(new Vb6Value(shift));
-            handler.Root.ExecuteSub(handler.Name, args);
-        }
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        if (KeyCode(e.Key) == 0) return;
-        KeyEvent(e, ComponentBaseClass.KeyDownEvent);
-        SetValue(e.Key switch
+        var value = key switch
         {
             Key.Home => Min, Key.End => Max,
             Key.Left or Key.Up => Value - SmallChange,
             Key.Right or Key.Down => Value + SmallChange,
-            Key.PageUp => Value - LargeChange, _ => Value + LargeChange,
-        }, false);
-        if (e.Key is Key.Home or Key.End) Change(); else Scroll();
-        e.Handled = true;
+            Key.PageUp => Value - LargeChange, Key.PageDown => Value + LargeChange,
+            _ => (long?)null,
+        };
+        if (value is not { } target)
+            return;
+        SetValue(target, false);
+        if (key is Key.Home or Key.End) Change(); else Scroll();
     }
 
-    protected override void OnKeyUp(KeyEventArgs e)
+    private void FinishKey(Key key)
     {
-        base.OnKeyUp(e);
-        if (KeyCode(e.Key) == 0) return;
-        KeyEvent(e, ComponentBaseClass.KeyUpEvent);
-        Change();
-        e.Handled = true;
+        if (LibraryControlKeyEvents.Navigation(key))
+            Change();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

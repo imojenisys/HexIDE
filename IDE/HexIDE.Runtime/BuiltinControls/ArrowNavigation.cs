@@ -36,11 +36,17 @@ internal static class ArrowNavigation
             };
             if (upOnly && e.Key != Key.Up)
                 return;
-            if (step == 0 || Next(control, step) is not { } next)
-                return;
-            e.Handled = true;
-            next.Focus(NavigationMethod.Directional);
+            if (step != 0 && Move(control, step))
+                e.Handled = true;
         });
+
+    internal static bool Move(Control from, int step)
+    {
+        if (Next(from, step) is not { } next)
+            return false;
+        next.Focus(NavigationMethod.Directional);
+        return true;
+    }
 
     // The previous or next control in the container that can take the focus, by TabIndex, wrapping; null where there is no
     // other. Sorting is stable, so two controls with one TabIndex keep the order they are in.

@@ -342,6 +342,15 @@ Mnemonic focus acquisition SHALL raise GotFocus before BeforeClick and Click.
 - **THEN** the TabStrip raises GotFocus, BeforeClick and Click in that order
 - **AND** moving focus back to the TextBox raises LostFocus
 
+### Requirement: TabStrip navigation follows KeyDown
+
+The focused TabStrip SHALL raise KeyDown before processing Left, Right, Home and End and raise KeyUp
+after both BeforeClick and Click, as measured in [#9298](https://github.com/hexide-io/HexIDE/issues/9298).
+
+#### Scenario: The program cancels a keyboard move
+- **WHEN** a Right KeyDown handler leaves KeyCode zero
+- **THEN** BeforeClick and Click do not run and the tab stays selected
+
 ### Requirement: SSTab page bookkeeping preserves observable positions
 The SSTab runtime container SHALL move children by 75000 twips rather than changing their Visible or
 Enabled values. Interpreter Tab assignments SHALL use this page engine (#1090).
@@ -551,6 +560,20 @@ caption mnemonic from a child SHALL switch to its enabled visible tab and then f
 - **GIVEN** the SSTab itself has focus
 - **WHEN** Right or Ctrl+Tab is pressed on the last tab
 - **THEN** tab zero is selected if enabled and visible
+
+#### Scenario: Up or Down leaves the SSTab
+- **GIVEN** the SSTab itself has focus
+- **WHEN** the user presses and releases Up or Down
+- **THEN** the SSTab raises KeyDown before moving focus to the preceding or next control, respectively
+- **AND** the newly focused control receives the release
+
+#### Scenario: KeyPreview and Tab on the SSTab
+- **WHEN** an SSTab with focus receives Tab or Shift+Tab
+- **THEN** the SSTab raises KeyDown before focus moves
+- **WHEN** KeyPreview is enabled
+- **THEN** the form previews each key event once, before the SSTab handler, except for Left and Right
+- **AND** the SSTab retains its action when its own KeyDown handler changes KeyCode
+  ([#9298](https://github.com/hexide-io/HexIDE/issues/9298))
 
 #### Scenario: Mnemonic from a child
 - **GIVEN** a child control has focus and tab two has caption &Third

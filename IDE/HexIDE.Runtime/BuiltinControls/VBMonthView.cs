@@ -29,6 +29,8 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         AttachedEvents.AttachFocusEvents<VBMonthView>();
     }
 
+    public VBMonthView() => _ = new LibraryControlKeyEvents(this, MoveFromKey);
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -149,75 +151,50 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
             () => { if (!button) Raise(MonthViewComponentClass.DateClickEvent, Read("SelStart")); });
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private async ValueTask MoveFromKey(Key key, KeyModifiers modifiers)
     {
-        base.OnKeyDown(e);
-        if (KeyCode(e.Key) is not { } code) return;
-        e.Handled = true;
-        Input(
-            () => Raise(ComponentBaseClass.KeyDownEvent, new Vb6Value(code), new Vb6Value(Shift(e.KeyModifiers))),
-            () =>
+        if (!LibraryControlKeyEvents.Navigation(key) || modifiers.HasFlag(KeyModifiers.Shift)
+            || Convert.ToInt32(Read("MonthRows").Value) * Convert.ToInt32(Read("MonthColumns").Value) != 1
+            || (bool)Read("MultiSelect").Value!)
+            return;
+
+        var before = ((VbDate)Read("Value").Value!).Instant;
+        if (before.TimeOfDay != TimeSpan.Zero)
+            return;
+        DateTime? date;
+        try
+        {
+            date = (key, modifiers) switch
             {
-                if (e.Key is Key.K or Key.Escape)
-                {
-                    if (e.KeyModifiers != KeyModifiers.None) throw Pending(ComponentBaseClass.KeyDownEvent.Name);
-                    Raise(ComponentBaseClass.KeyPressEvent, new Vb6Value(e.Key == Key.K ? 107 : 27));
-                    return;
-                }
-                if (e.Key == Key.Right && e.KeyModifiers == KeyModifiers.Shift && (bool)Read("MultiSelect").Value!) return;
-                if (Convert.ToInt32(Read("MonthRows").Value) * Convert.ToInt32(Read("MonthColumns").Value) != 1
-                    || (bool)Read("MultiSelect").Value!) throw Pending(ComponentBaseClass.KeyDownEvent.Name);
-                var before = ((VbDate)Read("Value").Value!).Instant;
-                if (before.TimeOfDay != TimeSpan.Zero) throw Pending(ComponentBaseClass.KeyDownEvent.Name);
-                DateTime date;
-                try
-                {
-                    date = (e.Key, e.KeyModifiers) switch
-                    {
-                        (Key.Right, KeyModifiers.None) => before.AddDays(1),
-                        (Key.Down, KeyModifiers.None) => before.AddDays(7),
-                        (Key.PageDown, KeyModifiers.None) => before.AddMonths(1),
-                        (Key.PageUp, KeyModifiers.Control) => before.AddYears(-1),
-                        (Key.Home, KeyModifiers.None) => new DateTime(before.Year, before.Month, 1),
-                        (Key.End, KeyModifiers.None) => new DateTime(before.Year, before.Month, DateTime.DaysInMonth(before.Year, before.Month)),
-                        _ => throw Pending(ComponentBaseClass.KeyDownEvent.Name),
-                    };
-                }
-                catch (ArgumentOutOfRangeException) { throw Pending(ComponentBaseClass.KeyDownEvent.Name); }
-                if (e.Key is Key.PageDown or Key.PageUp && date.Day != before.Day)
-                    throw Pending(ComponentBaseClass.KeyDownEvent.Name);
-                var minimum = ((VbDate)Read("MinDate").Value!).Instant;
-                var maximum = ((VbDate)Read("MaxDate").Value!).Instant;
-                if (minimum.TimeOfDay != TimeSpan.Zero || maximum.TimeOfDay != TimeSpan.Zero || date < minimum || date > maximum)
-                    throw Pending(ComponentBaseClass.KeyDownEvent.Name);
-                SelectDate(date);
-                if (date.Year != before.Year || date.Month != before.Month) RaiseDayBold();
-            },
-            () =>
-            {
-                if (e.Key is Key.K or Key.Escape || e.KeyModifiers == KeyModifiers.Shift) return;
-                RaiseSelection();
-            });
+                (Key.Left, KeyModifiers.None) => before.AddDays(-1),
+                (Key.Right, KeyModifiers.None) => before.AddDays(1),
+                (Key.Up, KeyModifiers.None) => before.AddDays(-7),
+                (Key.Down, KeyModifiers.None or KeyModifiers.Control) => before.AddDays(7),
+                (Key.PageUp, KeyModifiers.None) => before.AddMonths(-1),
+                (Key.PageDown, KeyModifiers.None) => before.AddMonths(1),
+                (Key.PageUp, KeyModifiers.Control) => before.AddYears(-1),
+                (Key.Home, KeyModifiers.None) => new DateTime(before.Year, before.Month, 1),
+                (Key.End, KeyModifiers.None) => new DateTime(before.Year, before.Month, DateTime.DaysInMonth(before.Year, before.Month)),
+                _ => (DateTime?)null,
+            };
+        }
+        catch (ArgumentOutOfRangeException) { return; }
+        if (date is not { } target || key is Key.PageDown or Key.PageUp && target.Day != before.Day)
+            return;
+        var minimum = ((VbDate)Read("MinDate").Value!).Instant;
+        var maximum = ((VbDate)Read("MaxDate").Value!).Instant;
+        if (minimum.TimeOfDay != TimeSpan.Zero || maximum.TimeOfDay != TimeSpan.Zero || target < minimum || target > maximum)
+            return;
+
+        SelectDate(target);
+        if (target.Year != before.Year || target.Month != before.Month)
+        {
+            RaiseDayBold();
+            if (this.FindLogicalAncestorOfType<IModuleExecutionRoot>()?.Events is { } pump)
+                await pump.WaitForRaised();
+        }
+        RaiseSelection();
     }
-
-    protected override void OnKeyUp(KeyEventArgs e)
-    {
-        base.OnKeyUp(e);
-        if (KeyCode(e.Key) is not { } code) return;
-        e.Handled = true;
-        Input(() => Raise(ComponentBaseClass.KeyUpEvent, new Vb6Value(code), new Vb6Value(Shift(e.KeyModifiers))));
-    }
-
-    private static int Shift(KeyModifiers modifiers) =>
-        (modifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0) | (modifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
-        | (modifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-
-    private static int? KeyCode(Key key) => key switch
-    {
-        Key.Right => 39, Key.Down => 40, Key.PageDown => 34, Key.PageUp => 33,
-        Key.Home => 36, Key.End => 35, Key.K => 75, Key.Escape => 27,
-        _ => null,
-    };
 
     private void SelectDate(DateTime date)
     {

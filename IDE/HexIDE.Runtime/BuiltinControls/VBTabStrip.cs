@@ -30,6 +30,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         ["TabMinWidth"] = new(566.9291f), ["MultiRow"] = new(false), ["HotTracking"] = new(false), ["MultiSelect"] = new(false),
         ["Separators"] = new(false), ["ShowTips"] = new(true),
     };
+    private readonly LibraryControlKeyEvents keys;
     static VBTabStrip() => AttachedEvents.AttachFocusEvents<VBTabStrip>();
 
     public VBTabStrip()
@@ -38,6 +39,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         Focusable = true;
         Model.Changed += InvalidateVisual;
         Model.Selected += tab => reveal = tab;
+        keys = new LibraryControlKeyEvents(this, MoveFromKey);
     }
 
     public override void Render(DrawingContext context)
@@ -399,6 +401,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         }
         if (match is not null)
         {
+            keys.Mnemonic(e.Key);
             AvaloniaInterop.FocusMoves.ByUser(this, () =>
             {
                 Focus();
@@ -409,12 +412,11 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void MoveFromKey(Key key, KeyModifiers modifiers)
     {
-        base.OnKeyDown(e);
-        if (e.Handled || e.KeyModifiers != KeyModifiers.None || Model.SelectedItem is not { } selected)
+        if (modifiers != KeyModifiers.None || Model.SelectedItem is not { } selected)
             return;
-        var index = e.Key switch
+        var index = key switch
         {
             Key.Left => selected.Index - 1,
             Key.Right => selected.Index + 1,
@@ -425,8 +427,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         // End-point and no-selection navigation have not been measured.
         if (index < 1 || index > Model.Tabs.Count || index == selected.Index)
             return;
-        SelectFromKeyboard(Model.Tabs[index - 1], arrowKey: e.Key is Key.Left or Key.Right);
-        e.Handled = true;
+        SelectFromKeyboard(Model.Tabs[index - 1], arrowKey: key is Key.Left or Key.Right);
     }
 
     private void SelectFromKeyboard(TabStripModel.Tab tab, bool arrowKey = false)

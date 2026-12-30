@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Components.InBox;
 public sealed class SliderComponentClass : InBoxComponentClass
 {
     private SliderComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
-        [ChangeEvent, ScrollEvent, ClickEvent, KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
+        [ChangeEvent, ScrollEvent, ClickEvent, KeyDownEvent, KeyPressEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 
     public static readonly EventClass ChangeEvent = new("Change");
     public static readonly EventClass ScrollEvent = new("Scroll");
@@ -33,7 +33,7 @@ public sealed class SliderComponentClass : InBoxComponentClass
         .Append(new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, false, false))
         .Concat(new[] { "Change", "Scroll", "Click", "KeyDown", "KeyPress", "KeyUp", "MouseDown", "MouseMove", "MouseUp",
             "OLEStartDrag", "OLEGiveFeedback", "OLESetData", "OLECompleteDrag", "OLEDragOver", "OLEDragDrop" }
-            .Select(n => new InBoxMember(n, MemberKind.Event, MemberOrigin.Version6, false, n is "Change" or "Scroll" or "Click" or "KeyDown" or "KeyUp" or "MouseDown" or "MouseMove" or "MouseUp"))).ToArray();
+            .Select(n => new InBoxMember(n, MemberKind.Event, MemberOrigin.Version6, false, n is "Change" or "Scroll" or "Click" or "KeyDown" or "KeyPress" or "KeyUp" or "MouseDown" or "MouseMove" or "MouseUp"))).ToArray();
 
     private static IEnumerable<InBoxMember> OwnMembers(params string[] names) =>
         names.Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, n is not ("Text" or "GetNumTicks"), true));

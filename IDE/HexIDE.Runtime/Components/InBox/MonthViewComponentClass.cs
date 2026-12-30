@@ -11,7 +11,8 @@ namespace HexIDE.Runtime.Components.InBox;
 public sealed class MonthViewComponentClass : InBoxComponentClass
 {
     private MonthViewComponentClass() : base([TabIndexProperty, ToolTipTextProperty], [],
-        [GotFocusEvent, LostFocusEvent, MouseDownEvent, MouseUpEvent, ClickEvent, DblClickEvent, DateClickEvent, DateDblClickEvent, SelChangeEvent, GetDayBoldEvent]) { }
+        [GotFocusEvent, LostFocusEvent, MouseDownEvent, MouseUpEvent, ClickEvent, DblClickEvent, DateClickEvent, DateDblClickEvent, SelChangeEvent, GetDayBoldEvent,
+            KeyDownEvent, KeyPressEvent, KeyUpEvent]) { }
 
     public static readonly EventClass DateClickEvent = new("DateClick", new EventClassArgument("DateClicked", "Date"));
     public static readonly EventClass DateDblClickEvent = new("DateDblClick", new EventClassArgument("DateDblClicked", "Date"));

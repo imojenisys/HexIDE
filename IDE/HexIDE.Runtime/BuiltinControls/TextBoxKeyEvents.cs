@@ -42,50 +42,54 @@ internal static class TextBoxKeyEvents
         Deliver(box, ev, code, shift, _ => { });
     }
 
-    internal static int TextBoxKeyCode(KeyEventArgs e) => (e.KeyModifiers, e.Key) switch
+    internal static int TextBoxKeyCode(KeyEventArgs e) => TextBoxKeyCode(e.Key, e.KeyModifiers);
+
+    internal static int TextBoxKeyCode(Key key, KeyModifiers modifiers) => (modifiers, key) switch
     {
         (KeyModifiers.Control or KeyModifiers.Shift, Key.Enter) => 13,
         (KeyModifiers.Shift, Key.Escape) => 27,
         (KeyModifiers.Control, Key.Tab) => 9,
         // The #2325 TextBox sweep records these Windows key codes independently of the typed character.
-        (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt, _) => e.Key switch
+        (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt, _) => key switch
         {
             Key.OemSemicolon => 186, Key.OemPlus => 187, Key.OemComma => 188, Key.OemMinus => 189,
             Key.OemPeriod => 190, Key.OemQuestion => 191, Key.OemTilde => 192,
             Key.OemOpenBrackets => 219, Key.OemPipe => 220, Key.OemCloseBrackets => 221,
             Key.OemQuotes => 222, Key.Oem8 => 223,
-            _ => KeyCode(e),
+            _ => KeyCode(key, modifiers),
         },
-        _ => KeyCode(e),
+        _ => KeyCode(key, modifiers),
     };
 
-    internal static int KeyCode(KeyEventArgs e)
+    internal static int KeyCode(KeyEventArgs e) => KeyCode(e.Key, e.KeyModifiers);
+
+    private static int KeyCode(Key key, KeyModifiers modifiers)
     {
-        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt)
-            && e.Key is not (Key.K or Key.A or Key.X or Key.Back or Key.Delete or Key.Left or Key.F2
+        if (modifiers is not (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt)
+            && key is not (Key.K or Key.A or Key.X or Key.Back or Key.Delete or Key.Left or Key.F2
                 or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt))
             return 0;
         // #2325's console keyboard sweep (issuecomment-6454480155), native and p-code alike.
         // The form arbitrates Enter/Esc first (#4371); Tab still needs navigation arbitration.
-        return e.Key switch
+        return key switch
         {
-            >= Key.A and <= Key.Z => 65 + e.Key - Key.A,
-            >= Key.D0 and <= Key.D9 => 48 + e.Key - Key.D0,
-            >= Key.NumPad0 and <= Key.NumPad9 when e.KeyModifiers == KeyModifiers.None => 96 + e.Key - Key.NumPad0,
-            >= Key.F1 and <= Key.F12 when e.Key != Key.F10
-                && !(e.Key == Key.F4 && e.KeyModifiers.HasFlag(KeyModifiers.Alt)) => 112 + e.Key - Key.F1,
-            Key.Space when !e.KeyModifiers.HasFlag(KeyModifiers.Alt) => 32,
-            Key.Enter when e.KeyModifiers == KeyModifiers.None => 13,
-            Key.Escape when e.KeyModifiers == KeyModifiers.None => 27,
+            >= Key.A and <= Key.Z => 65 + key - Key.A,
+            >= Key.D0 and <= Key.D9 => 48 + key - Key.D0,
+            >= Key.NumPad0 and <= Key.NumPad9 when modifiers == KeyModifiers.None => 96 + key - Key.NumPad0,
+            >= Key.F1 and <= Key.F12 when key != Key.F10
+                && !(key == Key.F4 && modifiers.HasFlag(KeyModifiers.Alt)) => 112 + key - Key.F1,
+            Key.Space when !modifiers.HasFlag(KeyModifiers.Alt) => 32,
+            Key.Enter when modifiers == KeyModifiers.None => 13,
+            Key.Escape when modifiers == KeyModifiers.None => 27,
             Key.Back => 8, Key.Insert => 45, Key.Delete => 46,
             Key.Home => 36, Key.End => 35, Key.PageUp => 33, Key.PageDown => 34,
             Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40, Key.Clear => 12,
-            Key.Decimal when e.KeyModifiers == KeyModifiers.None => 110,
-            Key.Add when (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 107,
-            Key.Subtract when (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 109,
-            Key.Multiply when (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 106,
-            Key.Divide when (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 111,
-            Key.NumLock when e.KeyModifiers == KeyModifiers.None => 144,
+            Key.Decimal when modifiers == KeyModifiers.None => 110,
+            Key.Add when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 107,
+            Key.Subtract when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 109,
+            Key.Multiply when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 106,
+            Key.Divide when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 111,
+            Key.NumLock when modifiers == KeyModifiers.None => 144,
             Key.LeftShift or Key.RightShift => 16,
             Key.LeftCtrl or Key.RightCtrl => 17,
             Key.LeftAlt or Key.RightAlt => 18,
