@@ -113,6 +113,23 @@ public class LabelEditFocusTests
         run.Printed.Should().Equal(changed ? "b" : "old");
     }
 
+    [AvaloniaTheory]
+    [InlineData("ListView", RawInputModifiers.None, "Go")]
+    [InlineData("TreeView", RawInputModifiers.None, "Go")]
+    [InlineData("ListView", RawInputModifiers.Shift, "Text1")]
+    [InlineData("TreeView", RawInputModifiers.Shift, "Text1")]
+    public void Tab_goes_on_from_the_list(string kind, RawInputModifiers shift, string expected)
+    {
+        using var run = Start(kind);
+        ((InputElement)Named(run.Window, "Go")).SetValue(KeyboardNavigation.IsTabStopProperty, true);
+        BeginEdit(run, changed: true);
+        run.Press(PhysicalKey.Tab, shift);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Validate", "After old|b", "Lost", expected == "Go" ? "Go Got" : "Got");
+        Named(run.Window, expected).IsFocused.Should().BeTrue();
+    }
+
     // Reasoned from Validate coming first: where it refuses, the focus stays, and so does the edit.
     [AvaloniaTheory]
     [InlineData("ListView")]

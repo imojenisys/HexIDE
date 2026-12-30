@@ -163,8 +163,15 @@ internal sealed class LabelEditor : TextBox
             e.Handled = true;
             Finish(discard: e.Key == Key.Escape, returnFocus: true);
         }
-        // Tab is the form's: it asks the list's Validate first, and the edit ends as the focus goes (measured, #9306).
-        else if (e.Key != Key.Tab)
+        else if (e.Key == Key.Tab && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            // On from the list, as the box is no stop of its own. The list's Validate is asked first, and the edit ends as the focus goes (measured, #9306).
+            e.Handled = true;
+            var direction = e.KeyModifiers == KeyModifiers.Shift ? NavigationDirection.Previous : NavigationDirection.Next;
+            if ((TopLevel.GetTopLevel(owner)?.FocusManager as FocusManager)?.FindNextElement(direction, new FindNextElementOptions { FocusedElement = owner }) is { } next)
+                next.Focus(NavigationMethod.Tab, e.KeyModifiers);
+        }
+        else
             base.OnKeyDown(e);
     }
 
