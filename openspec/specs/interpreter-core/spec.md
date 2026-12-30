@@ -5676,6 +5676,8 @@ accept TabIndex while the ImageCombo collection model's F5 refusal applies.
 Code SHALL read the saved TabIndex and be able to move a control using its TabIndex, including through an Object
 reference. Assigning a different place SHALL move intervening controls one place, and a place past the end SHALL
 move the control last. Tab navigation, access keys and initial focus SHALL keep their existing eligibility rules.
+A DTPicker SHALL participate in initial focus and Tab navigation as a TextBox does
+([#1094](https://github.com/hexide-io/HexIDE/issues/1094)).
 A control with a TabIndex created by `Controls.Add` SHALL take the next index in the same order, including
 inside a supported container. This applies to the measured `MSComctlLib.TreeCtrl.2` ProgID as well as
 the intrinsic controls. `Controls.Remove` SHALL close the vacated place.

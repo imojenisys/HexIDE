@@ -6,7 +6,7 @@ using HexIDE.Runtime.Interpreter;
 namespace HexIDE.Runtime.BuiltinControls;
 
 // VB6 SP6 native and p-code, #1094 group 1. Input and persistence follow in parts B and C.
-public sealed partial class VBDTPicker : Control, ICSharpPropertyBag
+public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldControl
 {
     private DateTime current = DateTime.Now;
     private DateTime min = new(1601, 1, 1), max = new(9999, 12, 31);
@@ -26,7 +26,11 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag
         ["calendartrailingforecolor"] = unchecked((int)0x80000011),
     };
 
-    public VBDTPicker() => AttachedProperties.SetFont(this, VBFont.Default);
+    public VBDTPicker()
+    {
+        keys = new LibraryControlKeyEvents(this, MoveFromKey);
+        AttachedProperties.SetFont(this, VBFont.Default);
+    }
 
     internal VBDTPicker(VBDTPicker template) : this()
     {
@@ -118,18 +122,45 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag
                 }
                 break;
             case "checkbox":
-                checkBox = Boolean(value);
-                if (!checkBox) isNull = false;
+                var withBox = Boolean(value);
+                if (checkBox != withBox)
+                {
+                    checkBox = withBox;
+                    if (!checkBox) isNull = false;
+                    StyleChanged(resetSelection: true);
+                }
                 break;
-            case "updown": upDown = Boolean(value); break;
+            case "updown":
+                var withSpin = Boolean(value);
+                if (upDown != withSpin)
+                {
+                    upDown = withSpin;
+                    StyleChanged(resetSelection: false);
+                }
+                break;
             case "customformat":
                 if (value.Type != Vb6Value.ValueType.String) throw Unimplemented("CustomFormat conversion");
-                customFormat = (string)value.WithoutOddBytes("VBDTPicker text use").Value!;
+                var pattern = (string)value.WithoutOddBytes("VBDTPicker text use").Value!;
+                if (customFormat != pattern)
+                {
+                    customFormat = pattern;
+                    if (format == 3)
+                    {
+                        ClearDigits();
+                        selectedOnEntry = false;
+                        selectedField = NoField;
+                        if (IsFocused) SelectOnEntry();
+                    }
+                }
                 break;
             case "format":
                 var next = Integer(value);
                 if (next is < 0 or > 3) throw Invalid();
-                format = next;
+                if (format != next)
+                {
+                    format = next;
+                    StyleChanged(resetSelection: true);
+                }
                 break;
             case "year" or "month" or "day" or "hour" or "minute" or "second" or "dayofweek":
                 SetPart(name.ToLowerInvariant(), Integer(value, part: true));
@@ -159,6 +190,7 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag
             default: return false;
         }
         InvalidateVisual();
+        calendarFace?.InvalidateVisual();
         return true;
     }
 
