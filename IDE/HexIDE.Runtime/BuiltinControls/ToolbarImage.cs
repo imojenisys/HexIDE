@@ -55,7 +55,8 @@ internal sealed class ToolbarImage(VBToolbar bar, ToolbarItem item, Button butto
             return null;
         using var stream = new MemoryStream(picture.Payload);
         var bitmap = WriteableBitmap.Decode(stream);
-        if (!list.useMaskColor) return bitmap;
+        // MaskColor leaves an icon alone, and without UseMaskColor its transparent part is white (measured, #9336).
+        if (list.useMaskColor == picture.IsIcon) return bitmap;
         using var buffer = bitmap.Lock();
         if (buffer.Format != PixelFormat.Bgra8888 && buffer.Format != PixelFormat.Rgba8888)
         {
@@ -69,7 +70,14 @@ internal sealed class ToolbarImage(VBToolbar bar, ToolbarItem item, Button butto
         for (var x = 0; x < buffer.Size.Width; x++)
         {
             var offset = y * buffer.RowBytes + x * 4;
-            if (pixels[offset + red] == (list.maskColor & 255) &&
+            if (picture.IsIcon)
+            {
+                var alpha = pixels[offset + 3];
+                for (var channel = offset; channel < offset + 3; channel++)
+                    pixels[channel] = (byte)Math.Min(255, (buffer.AlphaFormat == AlphaFormat.Premul ? pixels[channel] : pixels[channel] * alpha / 255) + 255 - alpha);
+                pixels[offset + 3] = 255;
+            }
+            else if (pixels[offset + red] == (list.maskColor & 255) &&
                 pixels[offset + 1] == ((list.maskColor >> 8) & 255) &&
                 pixels[offset + 2 - red] == ((list.maskColor >> 16) & 255))
                 Array.Clear(pixels, offset, 4);

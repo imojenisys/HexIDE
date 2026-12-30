@@ -346,12 +346,11 @@ internal sealed class ImageListImage(ImageListImages images, VBImageList owner, 
     private PanelPicture ExtractIcon()
     {
         if (images.Index(this) == 0) throw VBImageList.Error(35605);
-        var size = new PixelSize(owner.ImageWidth, owner.ImageHeight);
-        if (size.Width > 256 || size.Height > 256)
+        var (width, height) = (owner.ImageWidth, owner.ImageHeight);
+        if (width > 256)
             throw new NotImplementedException("ExtractIcon of a picture larger than 256 pixels is not implemented (#9133)");
-        // #8962 measured a square icon from a non-square entry, without recording how VB6 places the pixels.
-        if (size.Width != size.Height || size.Width <= 0)
-            throw new NotImplementedException("ExtractIcon of a non-square or empty ImageList is not implemented (#9133)");
+        if (width <= 0 || height <= 0)
+            throw new NotImplementedException("ExtractIcon of an empty ImageList is not implemented (#9133)");
         if (PanelPicture.SkiaMissing) throw PanelPicture.PicturesUnavailable();
 
         using var bitmap = ToolbarImage.Decode(picture, owner, PictureLimits.Run)
@@ -361,12 +360,32 @@ internal sealed class ImageListImage(ImageListImages images, VBImageList owner, 
             throw new NotImplementedException("ExtractIcon with this pixel format is not implemented (#9133)");
 
         // #9133: replace the program's Picture each time. The controls keep drawing the entry with the live mask.
-        return extractedIcon = PanelPicture.FromIconPixels(size, ReadPixel);
+        return extractedIcon = PanelPicture.FromIconPixels(new PixelSize(width, width), StretchedPixel);
+
+        // The icon is as high as it's wide, with the whole picture in it from top to bottom, and the colours between two rows are mixed (measured, #9133).
+        int StretchedPixel(int x, int y)
+        {
+            var at = Math.Clamp((y + 0.5) * height / width - 0.5, 0, height - 1);
+            var above = (int)at;
+            var part = at - above;
+            var near = ReadPixel(x, part < 0.5 ? above : above + 1);
+            if (part == 0)
+                return near;
+            var far = ReadPixel(x, part < 0.5 ? above + 1 : above);
+            // Beside a transparent pixel nothing is mixed: its colour isn't one that anybody sees. That's reasoned, not measured.
+            if ((uint)near >> 24 == 0 || (uint)far >> 24 == 0)
+                return near;
+            var weight = Math.Min(part, 1 - part);
+            var mixed = 0;
+            for (var shift = 0; shift < 32; shift += 8)
+                mixed |= (int)Math.Round((near >> shift & 255) * (1 - weight) + (far >> shift & 255) * weight) << shift;
+            return mixed;
+        }
 
         int ReadPixel(int x, int y)
         {
-            var sourceX = (int)((long)x * buffer.Size.Width / size.Width);
-            var sourceY = (int)((long)y * buffer.Size.Height / size.Height);
+            var sourceX = (int)((long)x * buffer.Size.Width / width);
+            var sourceY = (int)((long)y * buffer.Size.Height / height);
             var offset = (long)sourceY * buffer.RowBytes + sourceX * 4L;
             var pixel = Marshal.ReadInt32(buffer.Address + (nint)offset);
             var red = buffer.Format == PixelFormat.Bgra8888 ? (pixel >> 16) & 255 : pixel & 255;
@@ -398,6 +417,8 @@ internal sealed class ImageListPictureObject
     internal int PixelWidth { get; }
     internal int PixelHeight { get; }
     internal readonly byte[] Payload;
+    /// <summary>An icon has a mask of its own, and the list's <c>MaskColor</c> is for the others (measured, #9336).</summary>
+    internal bool IsIcon { get; }
     private PanelPicture? shown;
 
     /// <summary>What an entry's Picture gives a program: a picture like any other, and the same one each time (measured, #8962).</summary>
@@ -456,6 +477,7 @@ internal sealed class ImageListPictureObject
         else if (file.Length >= 8 && BitConverter.ToInt32(file) == 0x10000)
         {
             PixelWidth = file[6] == 0 ? 256 : file[6]; PixelHeight = file[7] == 0 ? 256 : file[7];
+            IsIcon = true;
         }
         else if (FrxImageHelper.DetectKind(Payload) is FrxImageHelper.FrxBlobKind.Gif or FrxImageHelper.FrxBlobKind.Jpeg
                  && FrxImageHelper.DecodedSize(Payload) is { } size)

@@ -218,19 +218,58 @@ public class ExtractIconTests
             """, setup: "images.ImageWidth = 24: images.ImageHeight = 24"))
         .Should().Equal("16711935", "4227327", "65280", "4227327", "16711935", "65280");
 
-    [AvaloniaFact]
-    public async Task Extracting_an_icon_preserves_its_transparent_pixels()
+    // VB6 SP6, #9336: an icon's transparent part is its own, and white without UseMaskColor. Its colours stay, whatever MaskColor is.
+    [AvaloniaTheory]
+    [InlineData("images.MaskColor = &H4080FF", "65280")]
+    [InlineData("images.UseMaskColor = False", "16777215")]
+    public async Task An_icon_has_a_mask_of_its_own(string mask, string left)
     {
-        (await Run("""
-            images.UseMaskColor = False
+        (await Run($"""
+            {mask}
             Set p = entry.ExtractIcon
             Set q = Form1.Pic
             q.BackColor = vbGreen
             q.Cls
             q.PaintPicture p, 0, 0
             Debug.Print p.Type, q.Point(0, 0), q.Point(1, 0)
-            """, TwoPixelIcon, "ico")).Should().Equal("3", "65280", "4227327");
+            Form1.Images.ListImages(1).Draw q.hDC, 600, 0, 1
+            Debug.Print q.Point(40, 0), q.Point(41, 0)
+            """, TwoPixelIcon, "ico")).Should().Equal("3", left, "4227327", left, "4227327");
     }
+
+    // VB6 SP6, #9133: 16 by 12 pixels, the two upper rows red and the rest black. The icon has two red ones and a third in dark red.
+    [AvaloniaFact]
+    public async Task The_icon_of_a_list_that_isnt_square_is_the_picture_stretched_to_a_square()
+    {
+        var picture = PictureWriter.FromPixels(new PixelSize(16, 12), (_, y) => y < 2 ? 0xff0000 : y == 11 ? 0x0000ff : 0);
+        var rows = await Run("""
+            images.UseMaskColor = False
+            Set p = entry.ExtractIcon
+            Debug.Print p.Width, p.Height
+            Set q = Form1.Pic
+            q.BackColor = vbGreen
+            q.Cls
+            q.PaintPicture p, 0, 0
+            Dim i
+            For Each i In Array(0, 1, 2, 3, 14, 15, 16)
+                Debug.Print q.Point(0, i)
+            Next
+            """, picture, setup: "images.ImageWidth = 16: images.ImageHeight = 12");
+
+        rows[..4].Should().Equal("423", "423", "255", "255");
+        // The rule for the third row is reasoned from "dark red", and any weight between is one.
+        int.Parse(rows[4], CultureInfo.InvariantCulture).Should().BeInRange(1, 254);
+        rows[5].Should().Be("0");
+        int.Parse(rows[6], CultureInfo.InvariantCulture).Should().BeGreaterThan(0x10000);
+        rows[7..].Should().Equal("16711680", "65280");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(12, 16, 318)]
+    [InlineData(40, 8, 1058)]
+    public async Task The_icon_is_as_wide_as_the_list(int width, int height, int himetric) =>
+        (await Run("Set p = entry.ExtractIcon: Debug.Print p.Width, p.Height", setup: $"images.ImageWidth = {width}: images.ImageHeight = {height}"))
+        .Should().Equal(himetric.ToString(CultureInfo.InvariantCulture), himetric.ToString(CultureInfo.InvariantCulture));
 
     [AvaloniaFact]
     public async Task A_bound_ListView_keeps_its_icon_number_and_draws_the_same_pixels()
@@ -356,7 +395,6 @@ public class ExtractIconTests
 
     [AvaloniaTheory]
     [InlineData(257, 257, "*ExtractIcon of a picture larger than 256 pixels*")]
-    [InlineData(16, 12, "*ExtractIcon*non-square*")]
     public async Task Unsupported_sizes_refuse_by_name(int width, int height, string message)
     {
         var extract = () => Run("Set p = entry.ExtractIcon", setup: $"images.ImageWidth = {width}: images.ImageHeight = {height}");
