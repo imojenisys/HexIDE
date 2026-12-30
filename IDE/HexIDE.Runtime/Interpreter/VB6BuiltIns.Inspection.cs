@@ -90,6 +90,7 @@ public partial class VB6BuiltIns
     // Measured (#840): TypeName(Err) is "ErrObject" and TypeName(App) is "App", which neither class's own name gives.
     private static string InBoxTypeName(ICSharpProxy px) => px switch
     {
+        LibraryControlObject obj => ControlTypeName(obj.Control),
         ToolbarItems items => items.TypeName,
         ToolbarItem item => item.TypeName,
         AvaloniaInterop.ControlFont => "Font",

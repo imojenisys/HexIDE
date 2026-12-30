@@ -66,6 +66,8 @@ internal static class ControlMembers
 
     internal static ValueTask<Vb6Value> ReadDefaultValue(Vb6Value value, string expression)
     {
+        if (value.Value is LibraryControlObject obj)
+            return new(ObjectAsValue.Scalar(obj.Reference, null));
         if (value.Value is not Control control)
             return new(value);
         var read = DefaultIfKnown(value);
@@ -95,6 +97,8 @@ internal static class ControlMembers
     {
         var memberName = memberIdentifier;
         var hasArgs = args is not null || evaluateArgs is not null;
+        if (!hasArgs && LibraryControlObject.HasMember(variable, memberName))
+            return LibraryControlObject.Read((Control)variable.Value!);
         // The parse-tree path evaluates indexes only once it reaches the member that consumes them.
         async Task<IReadOnlyList<Vb6Value>> Arguments()
         {

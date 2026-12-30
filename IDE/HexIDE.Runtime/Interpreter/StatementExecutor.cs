@@ -1530,6 +1530,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             : WithTargetOrError(context);   // `Call .Method(args)` inside a With
         var identifier = context.ambiguousIdentifier().CachedText();
         await expressionExecutor.RequireObjectHeld(value, context.argsCall(), context);
+        value = LibraryControlObject.MemberReceiver(value, identifier);
 
         // A user class-instance method call (`Call obj.Method(args)`) — dispatch into the interpreter on the instance
         // (Me bound, args by-ref-capable), exactly as the bare-call path (VisitICS_B_MemberProcedureCall) does. Without
@@ -3579,6 +3580,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             || oldLet.Type == Vb6Value.ValueType.CSharpProxyObject)
             value.RefuseOddBytes("Object default assignment");
         RefuseEarlyBoundLet(letView);
+        if (oldLet.Value is LibraryControlObject obj)
+            oldLet = obj.Reference;
         if (LibraryControlDefaults.TryWrite(oldLet, value, context))
             return true;
         if (oldLet.Value is ToolbarItem toolbarItem)
@@ -4426,6 +4429,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (await LetIntoItem(variable, members[0], value, context))
                 return default;
             var assignedMember = UdtFieldName(members[0]);
+            variable = LibraryControlObject.MemberReceiver(variable, assignedMember);
+            if (!MemberHasArgs(members[0]) && LibraryControlObject.HasMember(variable, assignedMember)
+                && TryLetIntoObject(LibraryControlObject.Read((Control)variable.Value!), value, null, assignedMember, context))
+                return default;
             // `f!Text1.Text = x`, with Text1 a control array: the array has no Text (measured, #8075).
             if (variable.Value is ControlArrayGroup && ExpressionExecutor.IsLateBoundMemberRead(variable))
                 throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
@@ -6237,6 +6244,24 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 VBProps.RefuseIfRemoved(removable);
             if (!objectValue)
                 throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
+            if (setLead && chainMembers.Length == 1)
+            {
+                var member = UdtFieldName(chainMembers[0]);
+                if (ownMember && LibraryControlObject.HasMember(target, member))
+                    throw new VBRunTimeException(context, BasicInterpreter.IsLateBound(target)
+                        ? new VBStandardError(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty.ErrNo, "'Object' property is read-only")
+                        : VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+                if (target.Value is LibraryControlObject)
+                {
+                    target = LibraryControlObject.MemberReceiver(target, member);
+                    if (target.Value is VBMSFlexGrid && member.Equals("DataSource", StringComparison.OrdinalIgnoreCase))
+                        throw FlexGridMembers.Refused(member);
+                }
+                // Measured for a ListView's SmallIcons, a Toolbar's and a TreeView's ImageList (#9192). The other lists go the same way.
+                if (value.Value is LibraryControlObject { Control: VBImageList images } && target.Value is Control
+                    && BuiltInObjectLetFor(member, target.Value) == BuiltInObjectLet.ImageList)
+                    value = new Vb6Value((Control)images);
+            }
             if (setLead && target.Value is Control iconTarget
                 && chainMembers is { Length: 1 } iconMembers && IsDragIcon(iconMembers[0]) && ExtenderMembers.HasShared(iconTarget, "DragIcon")
                 && ControlDragIcon.TrySet(iconTarget, value))
@@ -8067,6 +8092,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         // A user class-instance method call (`obj.Method args`) — dispatch into the interpreter on the instance
         // (Me bound, args by-ref-capable). Nothing → Error 91.
+        value = LibraryControlObject.MemberReceiver(value, identifier);
         var reference = value;
         value = PlacedUserControlMembers.Resolve(value, identifier, PlacedUserControlMembers.Access.Call);
         if (value.Type == Vb6Value.ValueType.Object)
