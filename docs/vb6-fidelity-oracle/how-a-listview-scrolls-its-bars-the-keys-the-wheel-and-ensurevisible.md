@@ -74,7 +74,40 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 
 - **`GetFirstVisible`** is the item at the top in Report and List. In the other two views it's the first one in the first line of which at least half is seen: at 63 the line from 56 to 70 counts, at 65 it doesn't. That fits all 144 positions that I read.
 - **`Left`, `Top`, `Width` and `Height` of an item** are counted from the list's inside, in the form's units, **and change when the list scrolls:** row 1 had Top 17, under the header, and -515 with row 39 at the top. Items out of sight have a place too. They're whole pixels taken through hundredths of a millimetre, so 17 reads 17.00788 and 14 reads 13.98425.
-- **`HitTest`** takes the picture and the label, not the rest of the row. It doesn't know of the header: a point on it gives the row that would be there, item 1 at the start and item 38 when 39 is the first.
+- **`HitTest` finds what is drawn,** below.
+
+### `HitTest`, and `Left`, `Top`, `Width`, `Height` in the four views
+
+**The second probe** (2026-12-30, 239 rows, native and p-code alike). A list of four items (`beta`, `Alpha`, `gamma 10`, `delta`) on a form in twips, without pictures and with ones of 16 and 32, with and without `Checkboxes` and `FullRowSelect`. `HitTest` was asked for each pixel along two lines across and four down. The numbers here are pixels.
+
+| | Item 1 is found across | and down |
+|---|---|---|
+| Report | 2 to 30, its label | 4 to 30 |
+| Report, pictures of 16 | 2 to 46 | 1 to 33 |
+| Report, pictures of 32 | 2 to 62 | 0 to 49 |
+| Report, pictures of 16, `Checkboxes` | 3 to 15, the box, and 18 to 62 | 1 to 33 |
+| Report, `FullRowSelect` | 0 to 200, the three columns | as without it |
+| List, pictures of 16 | 0 to 40 | 0 to 16 |
+| Small icon, pictures of 16 | 0 to 40 | 0 to 16 |
+| Icon, pictures of 16, at 21 to 36 | 13 to 44 beside the picture | 0 to 19 and 22 to 36 |
+| Icon, pictures of 32, at 21 to 52 | 13 to 60 beside the picture, 25 to 49 on the label | 0 to 35 and 38 to 52 |
+
+- **It takes the picture and the label, on the row's whole height, and nothing beside them,** but with `FullRowSelect` the row. In icon view the picture counts 8 pixels further to each side.
+- **It doesn't know of the header.** The rows go on upwards behind it, so a point there gives the item that would be there: 38 when 39 is the first. At the start it's item 1, up to one pixel less than a row above it.
+- **It takes twips,** on a form in pixels too. A text that's a number is taken, Empty is 0, Null is error 13, a third argument 450.
+
+| An item's | Left, Top | Width, Height |
+|---|---|---|
+| Report, pictures of 16 | 2, 17 | 45, 17: from the picture's left edge to the label's right one, and the row |
+| Report, `Checkboxes` | 18, 17 | the same |
+| Report, `FullRowSelect` | 2, 17 | 201, 17: the columns together |
+| List, pictures of 16 | 0, 0 | 112, 17: the column |
+| Small icon, pictures of 16 | 0, 0 | 41, 17 |
+| Icon, pictures of 16 | 21, 2 | 32, 37 |
+| Icon, pictures of 32 | 21, 2 | 48, 53 |
+
+- On a form in twips these read 30.04725, 255.1181, 675.2126 and so on: whole pixels through hundredths of a millimetre.
+- **In icon and small-icon view `Left =` and `Top =` move the item** to that place, and the others stay. In Report they're taken and do nothing. `Width =` and `Height =` are error 383.
 
 ### Measured, with no rule I'd defend
 
