@@ -108,7 +108,7 @@ public sealed partial class VBDTPicker
         var month = (current.Year - 1) * 12 + current.Month - 1 + direction;
         if (month < 0 || month >= LastYear * 12)
             return null;
-        // A month without that day takes its last one, as Up and Down do in the month's field (measured there, reasoned here).
+        // A month without that day takes its last one, and the next month goes on from there (measured, #1094).
         return current.AddMonths(direction);
     }
 
