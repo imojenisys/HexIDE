@@ -142,7 +142,9 @@ public class FocusOfLibraryControlsTests
                 Debug.Print "X1 Change"
             End Sub
             """);
-        Press(run, "X1", 120, 14).Should().Equal("Text1 Validate", "X1 MouseDown", "X1 Scroll", "Text1 LostFocus", "X1 GotFocus", "X1 MouseUp", "X1 Click", "X1 Change");
+        // #9302, section 6: press in the channel to test the focus order when the Slider pages.
+        var slider = run.Window.GetVisualDescendants().OfType<VBSlider>().Single();
+        Press(run, "X1", 120, (int)(slider.Bounds.Height / 2)).Should().Equal("Text1 Validate", "X1 MouseDown", "X1 Scroll", "Text1 LostFocus", "X1 GotFocus", "X1 MouseUp", "X1 Click", "X1 Change");
         Press(run, "Text2", 8, 8).Should().Equal("X1 Validate", "Text2 MouseDown", "X1 LostFocus", "Text2 GotFocus");
         run.Errors.Should().BeEmpty();
     }

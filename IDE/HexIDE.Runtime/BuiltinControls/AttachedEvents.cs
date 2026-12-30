@@ -111,6 +111,15 @@ public static class AttachedEvents
     /// attach the mouse events before its Click, so MouseUp comes first.</para>
     /// </remarks>
     public static void AttachMouse<T>(DblClick dblClick = DblClick.None, bool raiseDoubleClick = true, bool suppressSecondMouseUp = false, bool mouseMove = true) where T : Control
+        => AttachMouse<T>((control, e) =>
+        {
+            if ((!suppressSecondMouseUp || !IsSecondPress(control))
+                && (control is not VBDTPicker picker || picker.HasFieldPress(e)))
+                RaiseMouse(control, e, ComponentBaseClass.MouseUpEvent);
+        }, dblClick, raiseDoubleClick, mouseMove);
+
+    internal static void AttachMouse<T>(Action<T, PointerReleasedEventArgs> release, DblClick dblClick,
+        bool raiseDoubleClick = true, bool mouseMove = true) where T : Control
     {
         InputElement.PointerPressedEvent.AddClassHandler<T>((control, e) =>
         {
@@ -124,7 +133,7 @@ public static class AttachedEvents
                 SecondPresses.Remove(control);
             if (!second || dblClick == DblClick.AfterMouseDown)
                 RaiseMouse(control, e, ComponentBaseClass.MouseDownEvent);
-            if (second && raiseDoubleClick)
+            if (second && raiseDoubleClick && (control is not VBListBox list || list.RaisesDoubleClick(e)))
             {
                 if (control is not VBDirListBox directory)
                     control.ExecuteSub(ComponentBaseClass.DblClickEvent);
@@ -132,12 +141,7 @@ public static class AttachedEvents
                     directory.OpenFolder(directory.IndexAt(e.Source));
             }
         }, handledEventsToo: true);
-        InputElement.PointerReleasedEvent.AddClassHandler<T>((control, e) =>
-        {
-            if ((!suppressSecondMouseUp || !IsSecondPress(control))
-                && (control is not VBDTPicker picker || picker.HasFieldPress(e)))
-                RaiseMouse(control, e, ComponentBaseClass.MouseUpEvent);
-        }, handledEventsToo: true);
+        InputElement.PointerReleasedEvent.AddClassHandler<T>(release, handledEventsToo: true);
         if (!mouseMove)
             return;
         MovedOver.TryAdd(typeof(T), Marker);
@@ -161,8 +165,11 @@ public static class AttachedEvents
 
     // Whether a release is over the control it ends a press on: hit-tested where it is, since the pressed control has
     // the pointer, and through the window, so a control drawn over this one has the point.
-    private static bool ReleasedOver(Control control, PointerEventArgs e) =>
-        TopLevel.GetTopLevel(control) is { } window && OwnsThePointerEvent(control, window.InputHitTest(e.GetPosition(window)));
+    internal static bool ReleasedOver(Control control, PointerEventArgs e) =>
+        OwnsThePointerEvent(control, ReleaseTarget(control, e));
+
+    internal static IInputElement? ReleaseTarget(Control control, PointerEventArgs e) =>
+        TopLevel.GetTopLevel(control) is { } window ? window.InputHitTest(e.GetPosition(window)) : null;
 
     /// <summary>
     /// How a control's DblClick comes, measured with real input, native and p-code agreeing (the oracle's "A click with
@@ -214,19 +221,20 @@ public static class AttachedEvents
     public static void AttachFormMouse(Canvas client) => AttachFormMouse(client, null);
 
     // The client areas that raise mouse events of their own, a form's and each UserControl's, and how each raises a MouseMove.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, Action<PointerEventArgs>> Clients = new();
+    private sealed record ClientMouse(Action<PointerEventArgs> Move, Action<PointerReleasedEventArgs, object?>? Release);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, ClientMouse> Clients = new();
 
     // A UserControl raises its own under UserControl_, from its own client area and in its own coordinates (#7936, measured).
     internal static void AttachFormMouse(Canvas client, VBWindowContext? context, bool userControl = false)
     {
         string EventName(string name) => userControl ? $"UserControl_{name}" : context?.FormEventName(name) ?? $"Form_{name}";
 
-        Clients.AddOrUpdate(client, e =>
+        void Move(PointerEventArgs e)
         {
             if (client.FindLogicalAncestorOfType<IModuleExecutionRoot>() is { } root)
                 Raise(e, ComponentBaseClass.MouseMoveEvent, [new ControlEvents.Handler(root, EventName("MouseMove"), true)], null, client,
                     VBProps.GetScaleMode(client), inset: 0, when: () => client.IsEffectivelyVisible);
-        });
+        }
 
         // Whether an event comes from this client area, not from a UserControl's inside it, which has handled it already.
         bool FromHere(object? source)
@@ -251,12 +259,14 @@ public static class AttachedEvents
             }
             return false;
         }
-        void Handler(PointerEventArgs e, EventClass eventClass)
+        void Handler(PointerEventArgs e, EventClass eventClass, object? source)
         {
-            if (OverTheForm(e.Source) && client.FindLogicalAncestorOfType<IModuleExecutionRoot>() is { } root)
+            if (OverTheForm(source) && client.FindLogicalAncestorOfType<IModuleExecutionRoot>() is { } root)
                 Raise(e, eventClass, [new ControlEvents.Handler(root, EventName(eventClass.Name), true)], index: null, origin: client,
                     VBProps.GetScaleMode(client), inset: 0);
         }
+        Clients.AddOrUpdate(client, new ClientMouse(Move, userControl ? null
+            : (e, hit) => Handler(e, ComponentBaseClass.MouseUpEvent, hit)));
         // Whether the press that a release ends began on the form, and was the first click of a double click or a lone one.
         var clicking = false;
         client.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
@@ -267,7 +277,7 @@ public static class AttachedEvents
                 return;
             clicking = OverTheForm(e.Source) && e.ClickCount % 2 == 1;
             if (e.ClickCount % 2 == 1)
-                Handler(e, ComponentBaseClass.MouseDownEvent);
+                Handler(e, ComponentBaseClass.MouseDownEvent, e.Source);
             else if (OverTheForm(e.Source) && IsVbButton(e.GetCurrentPoint(client))
                      && client.FindLogicalAncestorOfType<IModuleExecutionRoot>() is { } root && root.Handles(EventName("DblClick")))
                 root.ExecuteSub(EventName("DblClick"));
@@ -287,7 +297,7 @@ public static class AttachedEvents
                         && FromHere(under) && OverTheForm(under);
             // A UserControl has its Click whatever its MouseUp does to it (measured, #7936).
             var clicked = userControl && Clicked();
-            Handler(e, ComponentBaseClass.MouseUpEvent);
+            Handler(e, ComponentBaseClass.MouseUpEvent, e.Source);
             var click = userControl ? clicked : Clicked();
             var single = clicking;
             clicking = false;
@@ -310,7 +320,21 @@ public static class AttachedEvents
                 // Once what the handlers moved, hid or made transparent has been laid out (measured, #7936).
                 Dispatcher.UIThread.Post(() => MoveUnder(over, e, anyControl: pressed is null), DispatcherPriority.Input);
         }, handledEventsToo: true);
-        client.AddHandler(InputElement.PointerMovedEvent, (_, e) => Handler(e, ComponentBaseClass.MouseMoveEvent), handledEventsToo: true);
+        client.AddHandler(InputElement.PointerMovedEvent, (_, e) => Handler(e, ComponentBaseClass.MouseMoveEvent, e.Source), handledEventsToo: true);
+    }
+
+    // #9302: some captured releases belong to the form's client area. Raise its MouseUp without starting a form click.
+    internal static void RaiseFormMouseUp(Control control, PointerReleasedEventArgs e, IInputElement? hit)
+    {
+        if (IsPressHeld(control))
+            return;
+        for (var visual = hit as Visual; visual is not null; visual = visual.GetVisualParent())
+            if (visual is Canvas client && Clients.TryGetValue(client, out var mouse))
+            {
+                if (ReferenceEquals(FocusMoves.ViewOf(control), FocusMoves.ViewOf(client)))
+                    mouse.Release?.Invoke(e, hit);
+                return;
+            }
     }
 
     // The MouseMove Windows sends after a release goes to whatever is under the pointer: a control, or a client area, which needn't
@@ -323,10 +347,10 @@ public static class AttachedEvents
         var hit = UnderNow(window, e.GetPosition(window));
         for (var visual = hit; visual is not null; visual = visual.GetVisualParent())
         {
-            if (visual is Canvas canvas && Clients.TryGetValue(canvas, out var move))
+            if (visual is Canvas canvas && Clients.TryGetValue(canvas, out var mouse))
             {
                 if (!MessageBoxFormHold.IsInputHeld(canvas))
-                    move(e);
+                    mouse.Move(e);
                 return;
             }
             if (visual is not Control control || control is VBShape || VBProps.GetName(control) is null)

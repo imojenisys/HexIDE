@@ -223,8 +223,9 @@ public class TreeViewLabelMouseTests
             }
             finally { property.SetValue(platform, input); }
             clock.Advance(DoubleClickTime + TimeSpan.FromTicks(1));
+            // #9302 comment, section 4: a leaf has no Expand on the second press.
             root.Calls.Should().Equal("TreeView1_MouseDown", "TreeView1_NodeClick", "TreeView1_MouseUp", "TreeView1_Click",
-                "TreeView1_Expand", "TreeView1_DblClick", "TreeView1_MouseUp");
+                "TreeView1_DblClick", "TreeView1_MouseUp");
             tree.GetVisualDescendants().OfType<LabelEditor>().Should().BeEmpty();
         }
         finally { window.Close(); }

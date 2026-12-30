@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -136,8 +137,18 @@ public class FlexGridSlowHandlerTests
         var cells = "";
         var log = ComboBoxSelectionTests.Run(Form(code), (window, printed) =>
         {
-            printed.Clear();
             var hand = new Hand(window);
+            // The grid's Click asks what's under the pointer, and that's known only once a frame has been drawn.
+            var middle = hand.Grid.TranslatePoint(hand.Grid.Bounds.WithX(0).WithY(0).Center, window)!.Value;
+            for (var i = 0; i < 500 && window.InputHitTest(middle) != hand.Grid; i++)
+            {
+                window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Dispatcher.UIThread.RunJobs();
+                System.Threading.Thread.Sleep(1);
+            }
+            window.InputHitTest(middle).Should().BeSameAs(hand.Grid, "a click has to find the grid");
+            printed.Clear();
             Steps[step](hand);
             for (var i = 0; i < 40; i++) Dispatcher.UIThread.RunJobs();
             cells = string.Join(' ', from r in Enumerable.Range(0, 40) from c in Enumerable.Range(0, 9)

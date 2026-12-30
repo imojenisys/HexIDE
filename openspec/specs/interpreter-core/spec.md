@@ -5495,6 +5495,27 @@ OptionButton's after them. Tab SHALL pass over the form's menu bar.
 - **WHEN** Command1 is clicked with the focus in Text1
 - **THEN** Command1_MouseDown, Text1_LostFocus, Command1_GotFocus, Command1_Click and Command1_MouseUp run in that order
 
+### Requirement: Library-control clicks follow the release point
+
+A left or right press on a Toolbar button, TabStrip tab, MSFlexGrid cell, ListView item, TreeView node or MonthView day
+SHALL raise no Click if it ends over the form. On release the Toolbar, TabStrip, MonthView and left-button MSFlexGrid
+SHALL raise their own MouseUp. The ListView, TreeView and right-button MSFlexGrid SHALL raise the form's MouseUp
+([#9302](https://github.com/hexide-io/HexIDE/issues/9302)).
+
+#### Scenario: Releasing over a different item
+
+- **WHEN** a left press starts on a Toolbar button, ListView item, TreeView node or MonthView day and ends on another item of that control
+- **THEN** the Toolbar SHALL raise Click without ButtonClick, and the ListView SHALL raise Click while keeping the item chosen on press
+- **AND** the TreeView SHALL raise NodeClick for the node under the release without MouseUp or Click
+- **AND** the MonthView SHALL raise Click and DateClick for the release day, with SelChange before DateClick if the date changed
+
+#### Scenario: Double-clicking beside the items
+
+- **WHEN** the second press of a left double-click is beside a Toolbar's buttons, below a TreeView's nodes or below a ListBox's items
+- **THEN** the Toolbar and TreeView SHALL raise DblClick followed by MouseUp, and the ListBox SHALL raise only MouseUp
+- **AND** a TreeView leaf double-click SHALL raise DblClick without Expand, and a right double-click on a node SHALL raise DblClick
+  ([#9303](https://github.com/hexide-io/HexIDE/issues/9303), measured in #9302)
+
 ### Requirement: CommonDialog uses managed colour and print dialogs
 The runtime SHALL route ShowColor and Action 3 to the host's managed colour chooser for measured Flags 0
 and 1, and ShowPrinter and Action 5 to the host's managed print dialog for measured Flags 0 with default

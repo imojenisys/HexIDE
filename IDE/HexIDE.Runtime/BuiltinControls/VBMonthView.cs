@@ -60,7 +60,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
     private void Press(PointerPressedEventArgs e)
     {
         var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
-        if (kind == PointerUpdateKind.RightButtonPressed)
+        if (kind is PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed)
         {
             AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseDownEvent);
             e.Pointer.Capture(this);
@@ -70,11 +70,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         if (kind != PointerUpdateKind.LeftButtonPressed) return;
         var (date, button) = Target(e.GetPosition(this));
         if (date is null) return;
-        var minimum = ((VbDate)Read("MinDate").Value!).Instant;
-        var maximum = ((VbDate)Read("MaxDate").Value!).Instant;
-        if (date < minimum || date > maximum || minimum.TimeOfDay != TimeSpan.Zero || maximum.TimeOfDay != TimeSpan.Zero
-            || ((VbDate)Read("Value").Value!).Instant.TimeOfDay != TimeSpan.Zero)
-            throw Pending("date input with timed values or outside date bounds");
+        CheckDateInput(date.Value);
         if ((bool)Read("MultiSelect").Value! && (button || e.KeyModifiers != KeyModifiers.None))
             throw Pending("MultiSelect input");
         var multiSelect = (bool)Read("MultiSelect").Value!;
@@ -106,6 +102,15 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
             () => { if (button) RaiseDayBold(); });
     }
 
+    private void CheckDateInput(DateTime date)
+    {
+        var minimum = ((VbDate)Read("MinDate").Value!).Instant;
+        var maximum = ((VbDate)Read("MaxDate").Value!).Instant;
+        if (date < minimum || date > maximum || minimum.TimeOfDay != TimeSpan.Zero || maximum.TimeOfDay != TimeSpan.Zero
+            || ((VbDate)Read("Value").Value!).Instant.TimeOfDay != TimeSpan.Zero)
+            throw Pending("date input with timed values or outside date bounds");
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
@@ -120,10 +125,12 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (e.InitialPressMouseButton == MouseButton.Right)
+        var overCalendar = AttachedEvents.ReleasedOver(this, e);
+        if (e.InitialPressMouseButton is MouseButton.Right or MouseButton.Middle)
         {
             AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
-            this.ExecuteSub(ComponentBaseClass.ClickEvent);
+            if (overCalendar && !AttachedEvents.IsPressHeld(this))
+                this.ExecuteSub(ComponentBaseClass.ClickEvent);
             e.Pointer.Capture(null);
             e.Handled = true;
             return;
@@ -135,20 +142,34 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         pressedDate = null;
         e.Pointer.Capture(null);
         e.Handled = true;
+        if (AttachedEvents.IsPressHeld(this)) return;
+        // #9302: a single-select day click takes its day from the release. Navigation and MultiSelect act on the press.
+        var dayClick = !button && !multiSelect && !doubleClick;
+        var point = e.GetPosition(this);
+        DateTime? target = dayClick ? null : date;
         var previous = state.Selection;
+        var changed = false;
         Input(
             () => AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent),
-            () => { if (!doubleClick) this.ExecuteSub(ComponentBaseClass.ClickEvent); },
+            () => { if (!doubleClick && (!dayClick || overCalendar)) this.ExecuteSub(ComponentBaseClass.ClickEvent); },
             () =>
             {
                 if (button || multiSelect) return;
-                var before = ((VbDate)Read("Value").Value!).Instant;
-                var movedMonth = before.Year != date.Year || before.Month != date.Month;
-                SelectDate(date);
+                if (dayClick && overCalendar)
+                {
+                    target = Target(point, navigation: false).Date;
+                    if (target is { } day) CheckDateInput(day);
+                }
+                if (target is not { } selected) return;
+                previous = state.Selection;
+                var before = previous.Value.Instant;
+                var movedMonth = before.Year != selected.Year || before.Month != selected.Month;
+                SelectDate(selected);
+                changed = previous != state.Selection;
                 if (movedMonth) RaiseDayBold();
             },
-            () => { if (!button && !multiSelect) RaiseSelection(previous); },
-            () => { if (!button) Raise(MonthViewComponentClass.DateClickEvent, Read("SelStart")); });
+            () => { if (changed || doubleClick) RaiseSelection(previous); },
+            () => { if (!button && target is not null) Raise(MonthViewComponentClass.DateClickEvent, Read("SelStart")); });
     }
 
     private async ValueTask MoveFromKey(Key key, KeyModifiers modifiers)
@@ -249,7 +270,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
             ? form.Context.DispatchInput(Work) : Work());
     }
 
-    private (DateTime? Date, bool Button) Target(Point point)
+    private (DateTime? Date, bool Button) Target(Point point, bool navigation = true)
     {
         // Input is limited to the measured single-month layout in this slice.
         if (Convert.ToInt32(Read("MonthRows").Value) * Convert.ToInt32(Read("MonthColumns").Value) != 1)
@@ -259,7 +280,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         if (line <= 0 || Bounds.Width <= 0 || !new Rect(Bounds.Size).Contains(point)) return (null, false);
         if (point.Y < line)
         {
-            if (point.X >= line && point.X < Bounds.Width - line) return (null, false);
+            if (!navigation || point.X >= line && point.X < Bounds.Width - line) return (null, false);
             var direction = point.X < line ? -1 : 1;
             if (value.TimeOfDay != TimeSpan.Zero || Convert.ToInt32(Read("ScrollRate").Value) != 0)
                 throw Pending("timed or nondefault ScrollRate navigation");

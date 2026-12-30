@@ -159,21 +159,22 @@ internal static class TabStripMembers
     }
 
     internal static async Task Mouse(VBTabStrip strip, int place, VBWindowContext context,
-        bool press, bool second, bool right, bool control, IReadOnlyList<CallArg> args)
+        bool press, bool second, bool selectTab, bool control, IReadOnlyList<CallArg> args, bool click)
     {
         var interpreter = context.Interpreter!;
         var prefix = VBProps.GetName(strip);
         if (!press)
         {
             await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_MouseUp", WithIndex(strip, args));
-            await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_Click", WithIndex(strip, []));
+            if (click)
+                await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_Click", WithIndex(strip, []));
             return;
         }
         if (second)
             return;
         await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_MouseDown", WithIndex(strip, args));
         // On purpose, where MouseDown has left fewer tabs than that: VB6 raises BeforeClick all the same, and then no tab is selected (measured, #9156).
-        if (right || place > strip.Model.Tabs.Count)
+        if (!selectTab || place > strip.Model.Tabs.Count)
             return;
         var tab = strip.Model.Tabs[place - 1];
         var removals = strip.Model.Removals;

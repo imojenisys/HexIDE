@@ -26,7 +26,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     // The buttons sit along the bar's top. A bar at Align 3 or 4 is taller than its row (#7378), and a stretched strip of
     // fixed height would be centred in it; at Align 1 and 2 the bar is the row's height, so this changes nothing there.
-    private readonly Canvas strip = new() { VerticalAlignment = VerticalAlignment.Top };
+    private readonly Canvas strip = new() { VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
     internal Canvas? ChildHost { get; private set; }
     Canvas? IVBContainerControl.ChildHost => ChildHost;
 
@@ -88,10 +88,11 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private bool suppressRelease;
     // The place among the buttons of the one that the left button went down on.
     private int pressedPlace = -1;
+    private bool secondBackgroundPress;
 
-    private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e)
+    private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e, Visual? source)
     {
-        for (var visual = e.Source as Visual; visual is not null && visual != this; visual = visual.GetVisualParent())
+        for (var visual = source; visual is not null && visual != this; visual = visual.GetVisualParent())
             if (visual is Control control && targets.TryGetValue(control, out var target))
             {
                 target.TryGetProperty("Style", out var kind);
@@ -134,12 +135,20 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private void Press(object? sender, PointerPressedEventArgs e)
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
-        var (item, arrow) = Target(e);
+        if (AttachedEvents.IsPressHeld(this)) return;
+        var (item, arrow) = Target(e, e.Source as Visual);
         var left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
-        suppressRelease = left && (arrow || e.ClickCount % 2 == 0);
+        var second = left && e.ClickCount % 2 == 0;
+        secondBackgroundPress = second && item is null;
+        suppressRelease = left && (arrow || second && item is not null);
         pressedPlace = left && item is not null ? Buttons.Items.IndexOf(item) : -1;
-        e.Handled = suppressRelease;
-        if (left && e.ClickCount % 2 == 0) { Activate(item); return; }
+        e.Handled = suppressRelease || secondBackgroundPress;
+        if (second)
+        {
+            if (secondBackgroundPress) this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            else Activate(item);
+            return;
+        }
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseDownEvent);
         if (!left || !arrow || item is null) return;
         ItemEvent(ToolbarComponentClass.ButtonDropDownEvent, item);
@@ -171,21 +180,29 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private void Release(object? sender, PointerReleasedEventArgs e)
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
+        var (pressed, background) = (pressedPlace, secondBackgroundPress);
+        (pressedPlace, secondBackgroundPress) = (-1, false);
         e.Handled = suppressRelease;
         if (suppressRelease) { suppressRelease = false; return; }
+        if (AttachedEvents.IsPressHeld(this)) return;
+        var hit = AttachedEvents.ReleaseTarget(this, e);
+        var overBar = AttachedEvents.OwnsThePointerEvent(this, hit);
+        // Off the button and back on it is a whole click, and let go on another button it's none (measured, #9302).
+        var place = overBar && e.InitialPressMouseButton == MouseButton.Left && Target(e, hit as Visual).Item is { } released
+            && Buttons.Items.IndexOf(released) == pressed ? pressed : -1;
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
         // The button at that place once MouseUp is through, whatever the handlers have done to the bar: they can disable it, or take buttons away (measured, #9108).
-        ToolbarItem? pressed = null;
-        var place = e.InitialPressMouseButton == MouseButton.Left ? pressedPlace : -1;
+        ToolbarItem? chosen = null;
         ControlTurns.Raise(this, () =>
         {
-            pressed = Buttons.Items.ElementAtOrDefault(place);
+            chosen = Buttons.Items.ElementAtOrDefault(place);
             return ValueTask.CompletedTask;
         });
-        this.ExecuteSub(ComponentBaseClass.ClickEvent);
+        if ((overBar || e.InitialPressMouseButton == MouseButton.Middle) && !background)
+            this.ExecuteSub(ComponentBaseClass.ClickEvent);
         ControlTurns.Raise(this, () =>
         {
-            if (pressed is not null && Buttons.Items.Contains(pressed)) Activate(pressed);
+            if (chosen is not null && Buttons.Items.Contains(chosen)) Activate(chosen);
             RefreshButtons();
             return ControlTurns.HandlersDone(this);
         });

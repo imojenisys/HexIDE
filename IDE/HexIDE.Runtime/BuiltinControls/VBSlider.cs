@@ -99,10 +99,15 @@ public sealed class VBSlider : Control, IHeldControl
 
     private async ValueTask Begin(Point at, ControlTurns.Hold mine)
     {
-        if (Thumb.Contains(at) && Text.Length != 0 && (Vertical || TextPosition != 0))
+        var thumb = Thumb;
+        var onThumb = thumb.Contains(at);
+        if (onThumb && Text.Length != 0 && (Vertical || TextPosition != 0))
             throw new NotImplementedException("Slider drag tip placement is not implemented (#1091): unmeasured.");
+        // #9304: a horizontal press outside the thumb and its path from Min to Max does not start paging.
+        if (!Vertical && !onThumb && (at.X < Position(Min) || at.X > Position(Max) || at.Y < thumb.Top || at.Y > thumb.Bottom))
+            return;
         pressed = true;
-        dragging = Thumb.Contains(at);
+        dragging = onThumb;
         if (dragging)
         {
             Scroll();

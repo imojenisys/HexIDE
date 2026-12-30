@@ -288,6 +288,9 @@ public sealed partial class VBListView
         base.OnPointerReleased(e);
         if (IsScrollBarInput(e))
             return;
+        var hit = AttachedEvents.ReleaseTarget(this, e);
+        var overList = AttachedEvents.OwnsThePointerEvent(this, hit);
+        var toForm = !overList && e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right;
         DispatchMouse(async () =>
         {
             if (headerPress)
@@ -295,11 +298,15 @@ public sealed partial class VBListView
                 headerPress = false;
                 return;
             }
-            AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+            if (toForm)
+                AttachedEvents.RaiseFormMouseUp(this, e, hit);
+            else
+                AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
             await WaitForMouseEvents();
-            if (!secondPress && e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right or MouseButton.Middle)
+            if (!toForm && !secondPress && e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right or MouseButton.Middle)
                 this.ExecuteSub(ComponentBaseClass.ClickEvent);
-            e.Pointer.Capture(null);
+            if (ReferenceEquals(e.Pointer.Captured, this))
+                e.Pointer.Capture(null);
         });
         e.Handled = true;
     }

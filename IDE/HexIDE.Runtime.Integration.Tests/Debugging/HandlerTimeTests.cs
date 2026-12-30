@@ -129,7 +129,7 @@ public class HandlerTimeTests
     [InlineData("", "VB.ListBox", "", "K.AddItem 1\nK.AddItem 2\nK.ListIndex = 0", Keys, "K.ListIndex", Key.Down, 0, 0, "0", "1")]
     [InlineData("", "VB.TextBox", "Text = \"abc\"", "", Keys, "K.Text", Key.Delete, 0, 0, "abc", "bc")]
     [InlineData(Common, "MSComctlLib.TreeView", "", "K.Nodes.Add , , \"a\", \"aaaa\"\nK.Nodes.Add , , \"b\", \"bbbb\"\nSet K.SelectedItem = K.Nodes(1)", Mouse, "K.SelectedItem.Key", Key.None, 12, 28, "a", "b")]
-    [InlineData(Common, "MSComctlLib.Slider", "", "K.Max = 100\nK.Value = 50", Mouse, "K.Value", Key.None, 250, 20, "50", "55")]
+    [InlineData(Common, "MSComctlLib.Slider", "", "K.Max = 100\nK.Value = 50", Mouse, "K.Value", Key.None, 250, 40, "50", "55")]
     [InlineData(Common2, "MSComCtl2.UpDown", "", "K.Max = 100\nK.Value = 50", Mouse, "K.Value", Key.None, 130, 20, "50", "51")]
     public void A_handler_sees_the_control_as_it_was_before(string ocx, string type, string props, string load, string handler, string state, Key key, int x, int y,
         string before, string after)
@@ -148,6 +148,9 @@ public class HandlerTimeTests
 
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal("handler " + before);
+        // A TreeView chooses its node when the button is let go (measured, #9302).
+        if (key == Key.None) window.MouseUp(control.TranslatePoint(new Point(x, y), window)!.Value, MouseButton.Left);
+        OptionTabStopTests.Pump();
         run.Call("Say");
         run.Printed[^1].Should().Be("now " + after, "the key or the click still does its work");
     }

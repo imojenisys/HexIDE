@@ -5,7 +5,7 @@ using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
-internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHoldsTags
+internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHoldsTags, IHeldControl
 {
     IEnumerable<InBoxTag> IHoldsTags.Tags => Nodes.Tags;
 

@@ -58,10 +58,25 @@ public sealed partial class VBMSFlexGrid : Control, ICustomHitTest
         // The selection changes before MouseDown, and SelChange tells of it when the button comes up, before MouseUp (measured, #9035).
         PointerPressedEvent.AddClassHandler<VBMSFlexGrid>((grid, e) => grid.SelectAtPress(e));
         PointerReleasedEvent.AddClassHandler<VBMSFlexGrid>((grid, e) => grid.FinishPress(e));
-        AttachedEvents.AttachMouse<VBMSFlexGrid>(AttachedEvents.DblClick.InPlaceOfMouseDown, mouseMove: false);
+        AttachedEvents.AttachMouse<VBMSFlexGrid>((grid, e) => grid.ReleaseMouse(e),
+            AttachedEvents.DblClick.InPlaceOfMouseDown, mouseMove: false);
         PointerMovedEvent.AddClassHandler<VBMSFlexGrid>((grid, e) => grid.DragTo(e));
-        AttachedEvents.AttachClick<VBMSFlexGrid>();
         ControlKeyEvents.Attach<VBMSFlexGrid>();
+    }
+
+    private void ReleaseMouse(PointerReleasedEventArgs e)
+    {
+        if (!AttachedEvents.OwnsThePointerEvent(this, e.Source) || AttachedEvents.IsPressHeld(this))
+            return;
+        var hit = AttachedEvents.ReleaseTarget(this, e);
+        var overGrid = AttachedEvents.OwnsThePointerEvent(this, hit);
+        if (e.InitialPressMouseButton == MouseButton.Right && !overGrid)
+            AttachedEvents.RaiseFormMouseUp(this, e, hit);
+        else
+            AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+        if (!e.Handled && !AttachedEvents.IsSecondPress(this)
+            && (overGrid || e.InitialPressMouseButton is not (MouseButton.Left or MouseButton.Right)))
+            this.ExecuteSub(ComponentBaseClass.ClickEvent);
     }
 
     private void SelectAtPress(PointerPressedEventArgs e)

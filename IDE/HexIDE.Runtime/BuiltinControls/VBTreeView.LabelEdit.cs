@@ -12,7 +12,6 @@ internal sealed partial class VBTreeView
 {
     private LabelEditor? editor;
     private TreeNode? editingNode;
-    private TreeNode? editOnRelease;
     private System.IDisposable? pendingLabelEdit;
 
     internal bool IsEditingLabel => editor?.IsKeyboardFocusWithin == true;
@@ -21,7 +20,7 @@ internal sealed partial class VBTreeView
     {
         pendingLabelEdit?.Dispose();
         pendingLabelEdit = null;
-        editOnRelease = null;
+        if (press is { } held) held.Edit = null;
     }
 
     protected override void OnLostFocus(Avalonia.Input.FocusChangedEventArgs e)

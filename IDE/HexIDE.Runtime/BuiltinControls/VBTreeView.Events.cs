@@ -16,8 +16,8 @@ internal sealed partial class VBTreeView
     static VBTreeView()
     {
         // Expansion precedes DblClick, so the control raises it after toggling the node.
-        AttachedEvents.AttachMouse<VBTreeView>(AttachedEvents.DblClick.InPlaceOfMouseDown, raiseDoubleClick: false);
-        AttachedEvents.AttachClick<VBTreeView>();
+        AttachedEvents.AttachMouse<VBTreeView>((tree, e) => tree.ReleaseMouse(e),
+            AttachedEvents.DblClick.InPlaceOfMouseDown, raiseDoubleClick: false);
         AttachedEvents.AttachFocusEvents<VBTreeView>();
     }
 
@@ -60,7 +60,7 @@ internal sealed partial class VBTreeView
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
-        if (Nodes.SelectedItem is null && Nodes.Roots.FirstOrDefault() is { } first)
+        if (e.NavigationMethod != NavigationMethod.Pointer && Nodes.SelectedItem is null && Nodes.Roots.FirstOrDefault() is { } first)
         {
             var top = vertical.Value;
             Nodes.SelectedItem = first;
@@ -82,35 +82,47 @@ internal sealed partial class VBTreeView
         }
     }
 
+    /// <summary>A mouse button on the tree, from its press until it's let go there, or the tree loses the pointer.</summary>
+    private sealed class MousePress(Point at, bool ended)
+    {
+        internal Point At => at;
+        internal bool Dragged;
+
+        /// <summary>A box or a modal form has opened, and the tree won't hear of the release.</summary>
+        internal bool Ended = ended;
+
+        internal TreeNode? Label;
+        internal TreeNode? Edit;
+    }
+
+    private MousePress? press;
+
     private void HandlePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (editor is not null && (ReferenceEquals(e.Source, editor)
             || e.Source is Visual source && editor.IsVisualAncestorOf(source))) return;
         CancelPendingLabelEdit();
-        if (!ReferenceEquals(e.Source, this)) return;
+        if (!ReferenceEquals(e.Source, this) || FocusMoves.IsPressRefused(this)) return;
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed)) return;
-        Focus();
+        Focus(NavigationMethod.Pointer);
         e.Pointer.Capture(this);
         var secondPress = e.ClickCount % 2 == 0;
         var left = point.Properties.IsLeftButtonPressed;
+        var mine = press = new MousePress(point.Position, FocusMoves.IsInputTaken(this));
         // After MouseDown, and on what's there once that is through (#9108).
-        ControlTurns.Raise(this, () => PressAt(point.Position, left, secondPress));
+        ControlTurns.Raise(this, () => PressAt(mine, left, secondPress));
     }
 
-    private async ValueTask PressAt(Point at, bool left, bool secondPress)
+    private async ValueTask PressAt(MousePress mine, bool left, bool secondPress)
     {
         UpdateScroll();
-        var selected = Nodes.SelectedItem;
-        var position = at - new Avalonia.Vector(ClientEdge, ClientEdge);
-        if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
-            || position.Y >= ClientHeight) return;
-        position += new Avalonia.Vector(horizontal.Value, vertical.Value * RowHeight);
-        var row = (int)(position.Y / RowHeight);
-        var rows = VisibleNodes().ToArray();
-        if (row >= rows.Length) return;
-        var (node, depth) = rows[row];
-        var layout = LayoutRow(depth, row);
+        if (RowAt(mine.At) is not { } hit)
+        {
+            if (secondPress && left) this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            return;
+        }
+        var (node, depth, layout, position) = hit;
         if (left && (depth > 0 || lineStyle == 1) && (style & 2) != 0 && node.ChildNodes.Count > 0
             && position.X >= layout.Start - layout.Step && position.X < layout.Start)
         {
@@ -123,46 +135,115 @@ internal sealed partial class VBTreeView
             Raise("NodeCheck", new Vb6Value(node));
             return;
         }
-        var label = layout.Label.WithWidth(LabelWidth(node));
-        if (!layout.Picture.ContainsExclusive(position) && !label.ContainsExclusive(position)) return;
-        if (secondPress && left)
+        var onLabel = HitsLabel(node, layout, position);
+        if (secondPress)
         {
-            node.Expanded = !node.Expanded;
-            this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            if (onLabel && left && node.ChildNodes.Count > 0)
+                node.Expanded = !node.Expanded;
+            if (left || onLabel)
+                this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+            return;
         }
-        else
-        {
+        if (!onLabel) return;
+        mine.Label = node;
+        if (mine.Ended)
             await SelectFromInput(node, labelClick: true);
-            if (left && ReferenceEquals(selected, node) && labelEdit == 0) editOnRelease = node;
-        }
+        else if (left && ReferenceEquals(Nodes.SelectedItem, node) && labelEdit == 0)
+            mine.Edit = node;
     }
+
+    private (TreeNode Node, int Depth, RowLayout Layout, Point Position)? RowAt(Point point)
+    {
+        var position = point - new Avalonia.Vector(ClientEdge, ClientEdge);
+        if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
+            || position.Y >= ClientHeight) return null;
+        position += new Avalonia.Vector(horizontal.Value, vertical.Value * RowHeight);
+        var row = (int)(position.Y / RowHeight);
+        var rows = VisibleNodes().ToArray();
+        if (row >= rows.Length) return null;
+        var (node, depth) = rows[row];
+        return (node, depth, LayoutRow(depth, row), position);
+    }
+
+    private bool HitsLabel(TreeNode node, RowLayout layout, Point position) =>
+        layout.Picture.ContainsExclusive(position) || layout.Label.WithWidth(LabelWidth(node)).ContainsExclusive(position);
 
     internal Func<Action, TimeSpan, IDisposable> ScheduleLabelEdit { get; set; } =
         (action, delay) => Avalonia.Threading.DispatcherTimer.RunOnce(action, delay);
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerReleased(e);
-        e.Pointer.Capture(null);
-        if (e.InitialPressMouseButton == MouseButton.Left)
-            ControlTurns.Raise(this, () =>
-            {
-                EditOnceReleased();
-                return ValueTask.CompletedTask;
-            });
+        base.OnPointerMoved(e);
+        if (press is { } mine) mine.Dragged |= MovedAway(mine, e.GetPosition(this));
     }
 
-    private void EditOnceReleased()
+    // #9302 measured 2 pixels as a click and 6 as a drag. 4 is Windows' own distance for one.
+    private bool MovedAway(MousePress mine, Point point)
     {
-        if (editOnRelease is not { } node) return;
-        editOnRelease = null;
+        var delta = point - mine.At;
+        return Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) >= 4;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        press = null;
+    }
+
+    // The release goes to the box, so the node is chosen without it, as where MouseDown has opened the box (#9108).
+    void IHeldControl.LetGo()
+    {
+        if (press is not { } mine) return;
+        press = null;
+        mine.Ended = true;
+        if (mine.Label is { } node)
+            ControlTurns.Raise(this, () => SelectFromInput(node, labelClick: true));
+    }
+
+    // NodeClick comes when the button is let go, for the node under it then. MouseUp and Click follow only where it's the pressed one and hardly moved (measured, #9302).
+    private void ReleaseMouse(PointerReleasedEventArgs e)
+    {
+        if (!AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
+        var mine = press;
+        press = null;
+        if (AttachedEvents.IsPressHeld(this))
+        {
+            if (mine is not null) mine.Ended = true;
+            return;
+        }
+        var at = e.GetPosition(this);
+        var moved = mine is not null && (mine.Dragged || MovedAway(mine, at));
+        var hit = mine is null ? null : AttachedEvents.ReleaseTarget(this, e);
+        var elsewhere = mine is not null && !AttachedEvents.OwnsThePointerEvent(this, hit);
+        var clicks = !e.Handled && !AttachedEvents.IsSecondPress(this);
+        if (ReferenceEquals(e.Pointer.Captured, this))
+            e.Pointer.Capture(null);
+        ControlTurns.Raise(this, async () =>
+        {
+            if (elsewhere)
+            {
+                AttachedEvents.RaiseFormMouseUp(this, e, hit);
+                return;
+            }
+            if (mine?.Label is { } pressed)
+            {
+                if (RowAt(at) is not { } target || !HitsLabel(target.Node, target.Layout, target.Position)) return;
+                await SelectFromInput(target.Node, labelClick: true);
+                if (moved || !ReferenceEquals(pressed, target.Node)) return;
+            }
+            AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+            if (clicks) this.ExecuteSub(ComponentBaseClass.ClickEvent);
+            if (mine?.Edit is { } edit) EditOnceReleased(edit);
+        });
+    }
+
+    private void EditOnceReleased(TreeNode node) =>
         pendingLabelEdit = ScheduleLabelEdit(async () =>
         {
             pendingLabelEdit = null;
             if (IsFocused && labelEdit == 0 && editor is null && ReferenceEquals(Nodes.SelectedItem, node))
                 await StartLabelEditAsync();
         }, Application.Current!.PlatformSettings!.GetDoubleTapTime(PointerType.Mouse));
-    }
 
     private readonly KeyboardPrefixSearch keySearch = new(spaceBegins: true);
 
