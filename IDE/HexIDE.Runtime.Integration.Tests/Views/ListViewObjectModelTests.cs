@@ -1315,9 +1315,6 @@ public class ListViewObjectModelTests
     [AvaloniaTheory]
     [InlineData("item.ListSubItems.Remove 1\nsubitem.ReportIcon = 1.5", "Removed ListSubItem")]
     [InlineData("ListView1.MouseIcon = 1", "MouseIcon")]
-    [InlineData("Set ListView1.Icons = Nothing", "Icons assignment")]
-    [InlineData("Set ListView1.SmallIcons = Nothing", "SmallIcons assignment")]
-    [InlineData("Set ListView1.ColumnHeaderIcons = Nothing", "ColumnHeaderIcons assignment")]
     [InlineData("ListView1.ListItems.Add , , \"co-op\"\nListView1.ListItems.Add , , \"co'op\"\nListView1.Sorted = True", "punctuated words")]
     public async Task Unmeasured_edges_refuse_explicitly(string code, string detail)
     {

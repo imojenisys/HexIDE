@@ -1692,8 +1692,9 @@ including repeated OLEDragMode/OLEDropMode lines and binary citations, while wri
 properties from the designer model. A resize SHALL recompute extents from whole pixels. Own properties
 and columns without an edit writer SHALL remain unavailable for designer editing. ImageList bindings
 SHALL be preserved; saved Icons, SmallIcons and ColHdrIcons names SHALL resolve after runtime controls
-are created, with column ImageIndex selectors validated against ColumnHeaderIcons. Unmeasured bindings
-SHALL refuse rather than silently omit images.
+are created. Loading SHALL preserve column ImageIndex selectors and validate them against a populated
+ColumnHeaderIcons list. Saved empty lists SHALL bind so the program can add pictures after loading
+([#9271](https://github.com/hexide-io/HexIDE/issues/9271)). Unresolved saved references SHALL refuse.
 
 #### Scenario: Saving a designed ListView without edits
 - **WHEN** either saved ListView corpus form is loaded and saved without edits
@@ -1703,6 +1704,11 @@ SHALL refuse rather than silently omit images.
 - **WHEN** the designer resizes a loaded ListView and changes its Tag
 - **THEN** its geometry, Tag and extents reflect the edits
 - **AND** its column blocks, image binding strings and companion records survive unchanged
+
+#### Scenario: Filling an empty saved ImageList
+- **GIVEN** a saved ListView names an empty ImageList
+- **WHEN** the form loads and Form_Load adds a picture to that ImageList
+- **THEN** the ListView uses that picture through the saved binding
 
 #### Scenario: Previewing bindings that the runtime cannot resolve
 - **WHEN** a loaded ListView is displayed in the designer

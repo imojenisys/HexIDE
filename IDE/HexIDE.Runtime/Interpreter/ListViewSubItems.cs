@@ -43,6 +43,7 @@ internal sealed class ListViewSubItem(ListViewSubItems items) : ListViewTextObje
     // Removing the parent leaves its subitems in their collection. Only their Text was measured then (#9132).
     // The second probe found the same answers as for a subitem removed on its own.
     protected override bool Removed => base.Removed || items.OwnerRemoved;
+    internal bool HasLiveImageSelector => !Removed;
     public override bool TryGetProperty(string name, out Vb6Value value)
     {
         value = OwnTag.Value;

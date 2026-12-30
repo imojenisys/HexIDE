@@ -42,7 +42,7 @@ public sealed partial class VBListView
         foreach (var from in Items.Entries)
             element.Items.Entries.Add(from.CopyFor(element, element.Items));
 
-        static bool UsesImage(Vb6Value icon) => icon.Value is not (null or 0 or 0L or "");
+        static bool UsesImage(Vb6Value icon) => !IsNoImage(icon);
     }
 
     // Keep the file reader separate from runtime setters: their conversions and defaults differ (#1085).
