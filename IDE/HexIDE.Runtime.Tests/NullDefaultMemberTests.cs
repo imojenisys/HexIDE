@@ -47,10 +47,9 @@ public class NullDefaultMemberTests : BaseVBTestFixture
     {
         var rows = Rows("functions.txt");
         rows.Should().HaveCount(116);
+        // The Format mask's Null is 94 whichever holder supplied it (functions.txt, Format(1, {a}); #9233).
         await Answer([.. from row in rows
             from holder in Enumerable.Range(0, Holders.Length)
-            // Format's own second argument as an object isn't implemented (#174), and says so.
-            where row[0] != "r = Format(1, {a})" || Holders[holder].Name == "z"
             let statement = row[0].Replace("{a}", Holders[holder].Name).Replace('|', '\n')
             select (statement, Holders[holder].Declared + (Holders[holder].Name == "z" ? "Null" : "NdOf(Null)") + "\nOn Error Resume Next\n" + statement, row[holder + 1])]);
     }

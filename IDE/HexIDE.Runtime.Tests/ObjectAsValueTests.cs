@@ -10,7 +10,7 @@ namespace HexIDE.Runtime.Tests;
 /// and each says so: <c>TypeName</c>, <c>IsObject</c> and a ByVal Variant parameter take the object itself, <c>VarType</c>
 /// and the Is functions answer about a Plain with no 438, and the array that LBound, UBound, Join and Filter take first
 /// is 13 for any object. Async default-member execution is pinned by DefaultMemberExecutionTests; synchronous
-/// Join/Filter element and argument reads retain their #174 refusal. A Plain raises VB6's 438, where several of these raised 13 or gave the type name
+/// Filter element and argument reads and Join's delimiter retain their #174 refusal. A Plain raises VB6's 438, where several of these raised 13 or gave the type name
 /// (#436). The probe is in docs/vb6-fidelity-oracle/an-object-used-as-a-value.md, "An object used as a value".
 /// </summary>
 public class ObjectAsValueTests : BaseVBTestFixture
@@ -19,7 +19,6 @@ public class ObjectAsValueTests : BaseVBTestFixture
     private const string Plain = "Public Tag As Long\n";
 
     [Theory]
-    [InlineData("c = Join(Array(\"ab\", o), \"-\")")]
     [InlineData("c = Filter(Array(\"ab\", o), \"zz\", False)")]
     [InlineData("Dim a(1) As String\nc = Join(a, o)")]
     [InlineData("Dim a(1) As String\nc = Filter(a, \"a\", o)")]
@@ -27,6 +26,15 @@ public class ObjectAsValueTests : BaseVBTestFixture
     {
         var run = () => RunWith("Widget", use);
         (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*#174*");
+    }
+
+    [Fact]
+    public async Task Join_reads_the_default_member_of_an_element()
+    {
+        // Measured in an-object-used-as-a-value.md, "Each element, round five" (#840).
+        await RunWith("Widget", "c = Join(Array(\"ab\", o), \"-\")\nDebug.Print c");
+
+        AssertDebugLog([new("ab-42"), new(0L), new(false)]);
     }
 
     private const string Helpers =

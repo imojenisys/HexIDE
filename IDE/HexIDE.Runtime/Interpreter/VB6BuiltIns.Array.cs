@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -15,7 +16,8 @@ public partial class VB6BuiltIns
         d["UBound"] = (_, a, _) => Bound(a, upper: true);
         d["Array"]  = (_, a, _) => MakeArray(Vb6Value.ValueType.EmptyVariant, a);   // from 0: EvaluateFunction applies Option Base
         d["Split"]  = (_, a, text) => Split(a, text);
-        d["Join"]   = (_, a, _) => Join(a);
+        // Constant evaluation has no interpreter and cannot run a default member.
+        d["Join"]   = (_, a, _) => Join(a).Result;
         d["Filter"] = (_, a, text) => Filter(a, text);
     }
 
@@ -102,7 +104,7 @@ public partial class VB6BuiltIns
     // in the IDE): with no element, `Join(Array(), Null)` and `Join(ds, Null)` are "" and an object delimiter is not
     // read either; with one, `Join(Array("a"), Null)` is 94, Nothing 91 and a class with no default member 438. A Null
     // or Nothing delimiter read as "".
-    private static Vb6Value Join(IReadOnlyList<Vb6Value> a)
+    private static async ValueTask<Vb6Value> Join(IReadOnlyList<Vb6Value> a, BasicInterpreter? interpreter = null)
     {
         if (a.Count < 1) throw InvalidCall();
         if (a[0].Value is not VBArray arr) throw new VBRunTimeException(VBStandardError.TypeMismatch);
@@ -113,11 +115,31 @@ public partial class VB6BuiltIns
             throw InvalidCall();
         string delim = Supplied(a, 1) ? ArgumentText(a[1]) : " ";
         var sb = new StringBuilder();
-        int lo = arr.LowerBound(1), hi = arr.UpperBound(1);
-        for (int i = lo; i <= hi; i++)
+        int count = arr.UpperBound(1) - arr.LowerBound(1) + 1;
+        var frames = (a as IntrinsicArgumentValues)?.CallerFrames;
+        Vb6Value[]? snapshot = null;
+        var start = 0;
+        for (var i = 0; i < count; i++)
         {
-            if (i > lo) sb.Append(delim);
-            sb.Append(ElementText(arr.GetValue(new[] { i })));
+            if (i > 0) sb.Append(delim);
+            var element = snapshot is null ? arr.GetValueAtOffset(i) : snapshot[i - start];
+            if (element.Value is VbObject && interpreter is not null)
+            {
+                // A getter can change the array. Hold the remaining original elements before running the first getter (#9233).
+                if (snapshot is null)
+                {
+                    start = i;
+                    snapshot = new Vb6Value[count - i];
+                    for (var j = 0; j < snapshot.Length; j++)
+                    {
+                        snapshot[j] = arr.GetValueAtOffset(start + j);
+                        if (frames is not null)
+                            interpreter.AdoptNewTemp(snapshot[j], frames);
+                    }
+                }
+                element = await interpreter.ResolveDefaultMember(element, DefaultRead.VariantArgument, callerFrames: frames);
+            }
+            sb.Append(ElementText(element));
         }
         return new Vb6Value(sb.ToString());
     }
@@ -210,7 +232,7 @@ public partial class VB6BuiltIns
 
     // Join and Filter convert each element as a store into a String does (measured, native and in the IDE, for both):
     // Null is 94, Nothing 91, an array 13, and a class with no default member 438. A Boolean, a number, a Date and Empty
-    // give their text, and a class with a default member its value (here refused, #174). A Null element gave "", and
+    // give their text, and a class with a default member its value (Filter still refuses that read, #174). A Null element gave "", and
     // an array the CLR type name, with no error. VB6 also raises 13 for an Error value and 450 for a Collection, which
     // HexIDE has neither of yet.
     private static string ElementText(Vb6Value element)

@@ -9,6 +9,12 @@ namespace HexIDE.Runtime.Interpreter;
 
 public partial class BasicInterpreter
 {
+    internal async ValueTask ReadTextMeasureArgument(List<Vb6Value> args, Stack<List<Vb6Value>>? callerFrames)
+    {
+        if (args is [{ Value: VbObject } argument])
+            args[0] = await ResolveDefaultMember(argument, DefaultRead.Typed, callerFrames: callerFrames);
+    }
+
     // #9227 measured Property Gets here. The other default-member kinds still take the control's own path.
     internal async ValueTask ReadControlArguments(string name, List<Vb6Value> args, DefaultRead read, Stack<List<Vb6Value>>? callerFrames)
     {

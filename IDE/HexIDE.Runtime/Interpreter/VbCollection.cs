@@ -89,7 +89,9 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
     void ICSharpProxy.Call(string method, List<Vb6Value> args) =>
         throw new InvalidOperationException("Collection calls must be awaited");
 
-    public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
+    public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args) => CallAsync(method, args, null);
+
+    internal async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args, Stack<List<Vb6Value>>? callerFrames)
     {
         switch (method.ToLowerInvariant())
         {
@@ -99,10 +101,10 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
                 return null;
             case "item":
                 ArgumentCount(args, 1, 1);
-                return Item(args[0]);
+                return Item(args[0].IsObject && callerFrames is not null ? await ReadIndex(args[0], callerFrames) : args[0]);
             case "remove":
                 ArgumentCount(args, 1, 1);
-                await Remove(args[0]);
+                await Remove(args[0].IsObject && callerFrames is not null ? await ReadIndex(args[0], callerFrames) : args[0]);
                 return null;
             case "[_newenum]":
             case "_newenum":
@@ -146,6 +148,38 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
     {
         ArgumentCount(args, 1, 1);
         return Item(args[0]);
+    }
+
+    internal ValueTask<Vb6Value> Default(IReadOnlyList<Vb6Value> args, Stack<List<Vb6Value>> callerFrames)
+    {
+        ArgumentCount(args, 1, 1);
+        var index = args[0];
+        return index.IsObject ? ReadIndexedItem(index, callerFrames) : new(Item(index));
+    }
+
+    private async ValueTask<Vb6Value> ReadIndexedItem(Vb6Value index, Stack<List<Vb6Value>> callerFrames) =>
+        Item(await ReadIndex(index, callerFrames));
+
+    private async ValueTask<Vb6Value> ReadIndex(Vb6Value index, Stack<List<Vb6Value>> callerFrames)
+    {
+        if (index.Value is VbObject obj && interpreter.DefaultMemberOf(index, obj) is not null)
+        {
+            var given = await interpreter.ResolveDefaultMember(index, DefaultRead.VariantStore, callerFrames: callerFrames);
+            if (given.Value is not null && BasicInterpreter.IsObjectResult(given))
+            {
+                try { return await interpreter.ReadFurther(index, given, DefaultRead.Unmeasured, callerFrames); }
+                catch (NotImplementedException error)
+                {
+                    throw new NotImplementedException("An object returned by a Collection index's default member is unmeasured (#9233)", error);
+                }
+            }
+            index = given;
+        }
+        // Null already gives 13 as an index (5 when empty). Use the same errors for objects without a value.
+        // VB6 crashes on Nothing here (#9233), so it takes the safe 13 path too.
+        return index.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false } } or VbCollection
+            || index.Type == Vb6Value.ValueType.Object && index.Value is null
+            ? Vb6Value.Null : index;
     }
 
     private Vb6Value Item(Vb6Value index) => items[Position(index) - 1].Value.FromVariant();

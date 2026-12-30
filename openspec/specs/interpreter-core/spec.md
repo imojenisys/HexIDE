@@ -979,7 +979,11 @@ SHALL keep the object itself. Measurements are recorded in
 - **THEN** the use and the original operand's declaration SHALL decide the number of reads and the error, as measured in [#9227](https://github.com/hexide-io/HexIDE/issues/9227)
 - **AND** a String assignment SHALL read up to three times, twice for an object held in a Variant, and `CStr` up to four times or three respectively
 - **AND** for a Variant variable `v`, parentheses SHALL read its default member once in `Trim((v))` and the other Variant arguments measured in #9227, and make no extra read in `Trim$((v))`, array subscripts or `AddItem (v)` on a ListBox or ComboBox
-- **AND** an `If` condition SHALL read twice at most and `Format` once, raising 13 if an object remains
+- **AND** an `If` condition SHALL read twice at most and the first argument of `Format` once, raising 13 if an object remains
+- **AND** each element of `Join` and a Property Get default in the second argument of `Format` or `Format$` SHALL read twice at most, raising 13 if an object remains. `Join` SHALL read the original elements in order, without replacing them in the array ([#9233](https://github.com/hexide-io/HexIDE/issues/9233))
+- **AND** the selectors of `On GoTo` and `On GoSub`, the position in `Seek #`, `Tab` and `Spc` counts in file, form and PictureBox `Print`, and the text in `TextWidth` and `TextHeight` SHALL read as typed arguments
+- **AND** a Collection index in `c(a)`, `c.Item(a)` or `c.Remove a` SHALL read one default member. A String selects a key. An object with no default member, a Collection or Nothing used as an index SHALL raise 13 in a Collection with items
+- **AND** when both operands supply default results, a numeric value, String or Null on the left and Nothing on the right SHALL raise 13, and Nothing on the left and a Collection on the right SHALL raise 450 in the measured comparisons
 - **AND** `Dir` and `CurDir`, with or without `$`, SHALL read the first argument once and raise 13 for any supplied value other than a String
 - **AND** beside Null, `+`, `-`, `*` and `/` SHALL read a declared object once and a Variant's object zero times, and adding an Error value to a Variant's object SHALL raise 13 without reading it
 - **AND** a Let into a Variant SHALL keep what the first read gave, even an object or Nothing
@@ -991,9 +995,10 @@ SHALL keep the object itself. Measurements are recorded in
 - **AND** `Array(0, 1, 2, 3, 4, 5)(a)` SHALL give 5 ([#9227](https://github.com/hexide-io/HexIDE/issues/9227))
 
 #### Scenario: Unmeasured default-member uses
-- **WHEN** outside the Is functions and VarType a scalar default is a Sub, requires arguments but is given none through the declared class, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
+- **WHEN** outside the Is functions and VarType a scalar default is a Sub, requires arguments but is given none through the declared class, a typed Function default reaches the first argument of Format or Abs, a default other than a Property Get reaches the Format mask, or a default reaches the third or fourth argument of Format
 - **THEN** execution refuses untrappably naming #174
 - **AND** unmeasured default writes without arguments, fixed bounds, control-array indexes and synchronous helper reads retain their refusals
+- **AND** a default member that returns an object as a Collection index SHALL be refused untrappably where that result is unmeasured, naming #9233
 
 #### Scenario: A default member that is Null
 

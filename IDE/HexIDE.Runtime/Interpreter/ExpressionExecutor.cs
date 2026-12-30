@@ -301,6 +301,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         // Two of them, each in a Variant, are 13 whatever they stand for (measured).
         if (leftNested && rightNested && ObjectAsValue.IsInAVariant(leftRaw) && ObjectAsValue.IsInAVariant(rightRaw))
             throw new VBRunTimeException(context[0], VBStandardError.TypeMismatch);
+        // #9233: these two pairs of default results have their own errors.
+        if (rightNested && rightGiven.Value is null && HasDefault(leftRaw)
+            && (NumericRank(leftGiven.Type) >= 0 || leftGiven.Type == Vb6Value.ValueType.String || leftGiven.IsNull))
+            throw new VBRunTimeException(context[1], VBStandardError.TypeMismatch);
+        if (leftNested && leftGiven.Value is null && rightNested && rightGiven.Value is VbCollection)
+            throw new VBRunTimeException(context[1], VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         if (leftNested)
             leftValue = ObjectAsValue.Scalar(rightRaw.IsObject ? await NestedDefault(leftGiven)
                 : await interpreter.ReadFurther(leftRaw, leftGiven, DefaultRead.UntilValue, stmtFrames), context[0]);
@@ -1196,6 +1202,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return CallArgumentValues.FromCallArgs(ArgSlots(context).Any(slot => slot?.valueStmt() is VB6Parser.VsAssignContext)
                 ? throw new NotImplementedException($"Named arguments to {member} are not implemented yet (#6394)") : await ResolveCallArgs(context));
         var control = ControlMethodParameters.IsTarget(target);
+        var measuresText = target is not null && RuntimeDrawing.IsMeasure(member)
+            && (target is VBPictureBox || ControlMethodParameters.IsForm(target));
         var source = target is VbClipboard && BasicInterpreter.IsLateBound(reference) ? null
             : target as INamedParameterSource ?? (control ? new ControlMethodParameters(target!) : null);
         if (source is null || await NamedCallArgs(context) is not { } args)
@@ -1214,6 +1222,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (target is VBWinsock && member.Equals("SendData", StringComparison.OrdinalIgnoreCase)
                 && positional is [{ HeldAsVariant: false, Value: VbObject or Control } sent])
                 return [await DefaultIfAny(sent)];
+            if (measuresText)
+                await interpreter.ReadTextMeasureArgument(positional, stmtFrames);
             return positional;
         }
         // A control or form held as Object/Variant takes no names, even correct or repeated ones (#1474), while one
@@ -1236,7 +1246,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 if (args[i].Omitted)
                     throw new VBCompileErrorException("Argument not optional");
         var arranged = await NamedArguments.Arrange(args, names, i => i < required);
-        return CallArgumentValues.FromCallArgs(arranged);
+        var named = CallArgumentValues.FromCallArgs(arranged);
+        if (measuresText)
+            await interpreter.ReadTextMeasureArgument(named, stmtFrames);
+        return named;
     }
 
     /// <summary>
@@ -2692,7 +2705,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (value.Value is Components.InBox.TreeNodes nodes)
             return nodes.Default(indices);
         if (value.Value is VbCollection items)
-            return items.Default(indices);
+            return await items.Default(indices, stmtFrames);
         if (value.Value is ImageListImages images)
             return images.Item(indices[0]);
         if (value.Value is ImageComboItems)
@@ -2880,7 +2893,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             if (dollar)
                 throw new NotImplementedException($"{name}$ on a Collection is not implemented (#742)");
-            return await AsBound(maybeGroup, "Item", async () => items.Default(await EvaluateMemberArgs(maybeGroup, "Item", argsCtx)));
+            return await AsBound(maybeGroup, "Item", async () => await items.Default(await EvaluateMemberArgs(maybeGroup, "Item", argsCtx), stmtFrames));
         }
         if (named && maybeGroup.Value is StatusBarPanels panels)
             return new Vb6Value(panels.Item(await EvaluateCallArgs(argsCtx)));
@@ -3260,7 +3273,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             var name = MemberName(member);
             var result = await AsBound(variable, name, async () =>
-                await interpreter.CallProxy(proxy, name, await EvaluateMemberArgs(variable, name, MemberArgs(member)))
+                await interpreter.CallProxy(proxy, name, await EvaluateMemberArgs(variable, name, MemberArgs(member)), stmtFrames)
                     ?? throw new VBSubOrFunctionNotDefinedException(name));
             return proxy is VbScreen ? FixedNumericMember(proxy, result) : result;
         }
@@ -3363,13 +3376,11 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
         var controlMember = MemberName(member);
         var controlArgs = MemberArgs(member);
-        // #7584: a late-bound control takes no names, whatever its method would refuse. PictureBox text metrics bind
-        // names even though the read still refuses as not implemented.
+        // #7584: a late-bound control takes no names, whatever its method would refuse.
         if (ControlMethodParameters.IsTarget(variable.Value)
             && ArgSlots(controlArgs).Any(arg => arg?.valueStmt() is VB6Parser.VsAssignContext)
-            && (variable.Value is VBPictureBox && controlMember.ToUpperInvariant() is ("TEXTWIDTH" or "TEXTHEIGHT")
-                || IsLateBoundMemberRead(variable)
-                    && new ControlMethodParameters(variable.Value!).TryGetParameters(controlMember, out _, out _)))
+            && IsLateBoundMemberRead(variable)
+            && new ControlMethodParameters(variable.Value!).TryGetParameters(controlMember, out _, out _))
             await EvaluateMemberArgs(variable, controlMember, controlArgs);
         // ScaleX and the other unit conversions bind named arguments, as #4750 measured. #7584 also binds Point.
         // Other members keep their positional evaluation.

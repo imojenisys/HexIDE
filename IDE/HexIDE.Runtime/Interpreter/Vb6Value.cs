@@ -1035,6 +1035,10 @@ public class VBArray
         return ((Vb6Value)arr).ViewedAs(DeclaredClass);
     }
 
+    // Join has already checked the array's rank and bounds.
+    internal Vb6Value GetValueAtOffset(int offset) =>
+        (aliases is { } refs ? refs[offset].Read() : (Vb6Value)array[offset]).ViewedAs(DeclaredClass);
+
     // Expression reads make an untouched element (#4150). Stores, enumeration and inspection use GetValue.
     internal Vb6Value ReadValue(IReadOnlyList<int> index)
     {

@@ -95,7 +95,7 @@ public partial class VB6BuiltIns
     /// <summary>The run's <c>BasicInterpreter.RDCoreAdditions</c>: <c>LoadPicture</c> then also reads PNG (#4967).</summary>
     internal bool RDCoreAdditions { get; init; }
 
-    internal Func<Vb6Value, DefaultRead, string?, Stack<List<Vb6Value>>?, ValueTask<Vb6Value>>? ResolveDefaultForUse { get; set; }
+    internal BasicInterpreter? Interpreter { get; init; }
 
     public async Task<Vb6Value?> EvaluateBuiltInFunction(string name, List<Vb6Value> args, bool compareText = false)
     {
@@ -109,6 +109,7 @@ public partial class VB6BuiltIns
         // An unknown name is not a built-in, and its callers say so loudly ("Sub or Function not defined", or not
         // implemented). Found first, so that an object argument cannot turn that into a trappable 438.
         BuiltinFn? fn = null;
+        var joins = name.Equals("Join", StringComparison.OrdinalIgnoreCase);
         var isAsync = string.Equals(name, "msgbox", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "inputbox", StringComparison.OrdinalIgnoreCase);
         if (!isAsync && !Builtins.TryGetValue(name, out fn))
@@ -122,16 +123,17 @@ public partial class VB6BuiltIns
 
         CheckOddByteArguments(name, args);
         CheckValueBeforeObject(name, args);
+        var formats = name.Equals("Format", StringComparison.OrdinalIgnoreCase);
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
-            if (ReadsArgumentValue(name, i)
-                && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
-                && arg.Value is VbObject && ResolveDefaultForUse is { } resolve)
+            // #9233 and #9227 measured Property Get defaults in the mask. Function defaults there still refuse (#174).
+            if (arg.Value is VbObject obj && Interpreter is { } interpreter && ReadsArgumentValue(name, i)
+                && (!formats || i == 0 || i == 1 && interpreter.DefaultMemberOf(arg, obj) is { Kind: PrePass.DefaultMemberKind.Property }))
             {
                 var intrinsic = args as IntrinsicArgumentValues;
-                arg = await resolve(arg, ArgumentRead(name, i, args.Count, intrinsic?.Dollar == true, intrinsic?.LibraryQualified == true),
-                    name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"
+                arg = await interpreter.ResolveDefaultMember(arg, ArgumentRead(name, i, args.Count, intrinsic?.Dollar == true, intrinsic?.LibraryQualified == true),
+                    formats ? (i == 0 ? "Format" : null)
                     : name.Equals("Abs", StringComparison.OrdinalIgnoreCase) ? "Abs" : name, intrinsic?.CallerFrames);
             }
             arg = ArgumentAsUsed(name, i, arg, (args as IntrinsicArgumentValues)?.LibraryQualified == true);
@@ -146,11 +148,13 @@ public partial class VB6BuiltIns
                 throw new NotImplementedException($"Use of LongLong by {name} in this argument is unmeasured (#1548)");
         }
 
-        // The two async builtins await the standard library; every other builtin is in the sync registry.
+        // MsgBox and InputBox await the standard library. Join can await an element's default member.
         if (string.Equals(name, "msgbox", StringComparison.OrdinalIgnoreCase))
             return await MsgBox(args);
         if (string.Equals(name, "inputbox", StringComparison.OrdinalIgnoreCase))
             return await InputBox(args);
+        if (joins)
+            return await Join(args, Interpreter);
         return fn!(this, args, compareText);
     }
 
@@ -208,6 +212,7 @@ public partial class VB6BuiltIns
         "DATEDIFF" when index is 1 or 2 => DefaultRead.VariantArgument,
         "IIF" or "SWITCH" or "CDEC" or "CVDATE" or "PARTITION" or "RND" => DefaultRead.VariantArgument,
         "ERROR" => DefaultRead.VariantArgument,
+        "FORMAT" when index == 1 => DefaultRead.VariantArgument,
         "FORMAT" or "FORMATNUMBER" or "FORMATCURRENCY" or "FORMATPERCENT" or "FORMATDATETIME" or "ROUND" when index == 0 => DefaultRead.Single,
         "DIR" or "CURDIR" or "LOADPICTURE" when index == 0 => DefaultRead.Single,
         "ABS" or "INT" or "FIX" => DefaultRead.Arithmetic,

@@ -585,7 +585,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return await window;
     }
 
-    internal async Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args)
+    internal async Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args, Stack<List<Vb6Value>>? callerFrames = null)
     {
         // A Collection keeps a String of an odd number of bytes as it is, and a key goes without its half character (measured, #8828, #8860).
         var raises = proxy is VbErr && name.Equals("Raise", StringComparison.OrdinalIgnoreCase);
@@ -596,12 +596,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 args[i] = (i < 3 ? await ResolveDefaultMember(args[i]) : args[i]).AsNumberText();
         if (proxy is VbPropertyBag && VbPropertyBag.HasNameArgument(name, args.Count))
             args[0] = await ResolveDefaultMember(args[0]);
+        if (proxy is VbPrinter { MeasuresText: true } && RuntimeDrawing.IsMeasure(name))
+            await ReadTextMeasureArgument(args, callerFrames);
         if (proxy is not ICSharpAsyncProxy asyncProxy)
         {
             proxy.Call(name, args);
             return null;
         }
-        var pending = asyncProxy.CallAsync(name, args);
+        var pending = proxy is VbCollection collection ? collection.CallAsync(name, args, callerFrames) : asyncProxy.CallAsync(name, args);
         var suspended = Events is { } events ? events.WhileSuspended(pending) : pending;
         if (Events is not null && !suspended.IsCompleted)
             walkSuspensions++;
@@ -1502,7 +1504,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             VbaBitness = VbaBitness,
             RDCoreAdditions = RDCoreAdditions,
-            ResolveDefaultForUse = ResolveDefaultMember,
+            Interpreter = this,
             AppTitle = () => App.TitleOrNull,
             ProjectResources = () => Resources,
             ErrObject = () => Err,

@@ -380,6 +380,8 @@ internal sealed class VbPrinter : ICSharpAsyncProxy, ICSharpPropertyBag, IPrinte
 
     public IPrinterFontMetrics OpenFont() => Metrics.Open(style);
 
+    internal bool MeasuresText => program is not null;
+
     private Vb6Value Measure(string name, Vb6Value value)
     {
         // TextWidth and TextHeight through a Printers(i) object weren't measured.

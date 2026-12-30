@@ -598,8 +598,11 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   Where a default gives another object, the use decides how many reads follow ([#9227](https://github.com/hexide-io/HexIDE/issues/9227)).
   A Let into a Variant keeps the first result. Both bounds of `ReDim` and subscripts on returned arrays read defaults.
   A Sub default used as a scalar, a missing required argument through the declared class, typed Function Format/Abs,
-  later Format arguments and no-argument writes through variables or class fields to Sub or typed-field defaults
-  still refuse naming #174. So do synchronous Join/Filter reads, fixed bounds and control-array indexes.
+  defaults other than Property Gets as Format masks, third and fourth Format arguments and no-argument writes through variables or class fields to Sub or typed-field defaults
+  still refuse naming #174. So do Join’s delimiter, Filter’s synchronous reads, fixed bounds and control-array indexes.
+  [#9233](https://github.com/hexide-io/HexIDE/issues/9233) adds default reads for Join elements, the second Format argument, Collection lookups and removal,
+  computed branches, Seek positions, Tab and Spc counts, and text measurement. A Collection index whose
+  default member returns another object still refuses, pending a measurement.
   The Immediate window still refuses calls into the program.
 
 - **RichTextBox document members (#1100)** — a minimal form runs with code-driven text, RTF, selection,

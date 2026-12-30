@@ -1552,14 +1552,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             await ExpressionExecutor.AsBound(value, identifier, async () =>
                 await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier,
-                    await expressionExecutor.EvaluateMemberArgs(value, identifier, context.argsCall())));
+                    await expressionExecutor.EvaluateMemberArgs(value, identifier, context.argsCall()), stmtFrames));
             return ControlFlow.Nothing;
         }
         var callArgs = await expressionExecutor.EvaluateMemberArgs(reference, identifier, context.argsCall());
         ExpressionExecutor.RequireMemberReceiver(value, context);
 
         if (value.Type == Vb6Value.ValueType.CSharpProxyObject)
-            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs);
+            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs, stmtFrames);
         else if (value.Type == Vb6Value.ValueType.Control)
         {
             await CallControl(value, identifier, callArgs, RuntimeScale.IsLateBound(reference));
@@ -5221,7 +5221,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     private async Task<ControlFlow> OnBranch(VB6Parser.ValueStmtContext[] values, ParserRuleContext context, bool gosub)
     {
-        var selector = await expressionExecutor.EvaluateValueFast(values[0]);
+        var selector = await expressionExecutor.EvaluateScalarFast(values[0]);
         int n = Convert.ToInt32(VB6BuiltIns.NumericArgument(selector, Vb6Value.ValueType.Integer).Value);
         if (n is < 0 or > 255)
             throw new VBRunTimeException(context, VBStandardError.InvalidProcedureCall);
@@ -5300,7 +5300,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         var files = interpreter.BuiltIns.Files;
         var number = await FileNumber(fileNumber);
         files.Column(number);   // 52 or 54 before anything is evaluated
-        await PrintList(context.outputList()?.children, new FileTarget(files, number), printed: null);
+        await PrintList(context.outputList()?.children, new FileTarget(files, number) { ReadPositionDefault = true }, printed: null);
         return ControlFlow.Nothing;
     }
 
@@ -5321,6 +5321,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     private sealed class FileTarget(VbFiles files, int number) : VbPrint.ITarget
     {
+        public bool ReadPositionDefault { get; init; }
         public int Column => files.Column(number);
         public int Width => files.PrintWidth(number);
         public void Write(string text) => files.Write(number, text);
@@ -5401,7 +5402,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             target.BareTab();   // a bare Tab
             return;
         }
-        var n = Convert.ToInt32(VbNumeric.CoerceOnStore(await expressionExecutor.EvaluateValueFast(count), Vb6Value.ValueType.Integer, count).Value);
+        var value = target is FileTarget { ReadPositionDefault: true } or PrintedTextLayout.Whole
+            ? await expressionExecutor.EvaluateScalarFast(count)
+            : await expressionExecutor.EvaluateValueFast(count);
+        var n = Convert.ToInt32(VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.Integer, count).Value);
         if (isSpc)
             target.Spc(n);
         else
@@ -5693,7 +5697,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     public override async Task<ControlFlow> VisitSeekStmt(VB6Parser.SeekStmtContext context)
     {
         var number = await FileNumber(context.fileNumber());
-        var position = await expressionExecutor.EvaluateValueFast(context.valueStmt());
+        var position = await expressionExecutor.EvaluateScalarFast(context.valueStmt());
         interpreter.BuiltIns.Files.Seek(number, Convert.ToInt64(
             VbNumeric.CoerceOnStore(position, Vb6Value.ValueType.Long, context.valueStmt()).Value, System.Globalization.CultureInfo.InvariantCulture));
         return ControlFlow.Nothing;
@@ -8210,7 +8214,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             await ExpressionExecutor.AsBound(value, identifier, async () =>
                 await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier,
-                    await expressionExecutor.EvaluateMemberArgs(value, identifier, context.argsCall())));
+                    await expressionExecutor.EvaluateMemberArgs(value, identifier, context.argsCall()), stmtFrames));
             return ControlFlow.Nothing;
         }
         var callArgs = await expressionExecutor.EvaluateMemberArgs(reference, identifier, context.argsCall());
@@ -8218,7 +8222,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         if (value.Type == Vb6Value.ValueType.CSharpProxyObject)
         {
-            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs);
+            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs, stmtFrames);
         }
         else if (value.Type == Vb6Value.ValueType.Control)
         {
