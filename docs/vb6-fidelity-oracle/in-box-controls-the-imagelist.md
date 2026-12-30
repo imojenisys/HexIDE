@@ -482,3 +482,41 @@ no size, with one of the two, and with both. Each image of an icon has its own c
 - **Which image of an icon is taken doesn't depend on the list's size** (discriminating: with both at 16 it's still the 32 by 32 one of three; rules out the nearest size). It's the first 32 by 32, or else the first.
 - **`ListImages(1).Picture` keeps its own size,** 32 x 32 in a list of 16 x 16. `Draw`, a ListView's `Icons` and `SmallIcons` and a Toolbar all draw it stretched to the list's size.
 - **A Toolbar's button** is 7 pixels wider and 6 higher than the list's size.
+
+## An ImageList given to a control without Set, and a saved one that is empty (2026-12-30, #8176, #9285, `/make`, native and p-code, SP6)
+
+**The question.** `Toolbar1.ImageList = ImageList1`, without `Set`, binds the list. Does it with `Me.`, a form, a `With` or an `Object` in front too? And what becomes of a form saved with a control bound to a list without pictures?
+
+**The probe:** 294 rows and 27 more, VB6 SP6 (6.00.9782), native and p-code alike. A form had a Toolbar, TabStrip, TreeView, ListView, ImageCombo and UpDown, each alone and as a control array's element. Each row assigned once and read the property back with `Is`.
+
+**All five take the list in every spelling:** `ImageList` of the Toolbar, TabStrip, TreeView and ImageCombo, `SmallIcons` of the ListView.
+
+| Where | Written |
+|---|---|
+| in the form | `X.M = L`; `Me.X.M`; `Form1.X.M`; `Me!X.M`; `Me.Controls("X").M`; `Let X.M`; `With X`, `With Me.X`; `With Me: .X.M = .L`; `X(1).M`, `Me.X(1).M` |
+| in a module | `F.X.M`; `F!X.M`; `F.Controls("X").M = F.Controls("L")`; `With F.X`; `With F`; `F.X(1).M`; `FF().X.M`, `FF` called once; `g.X.M`, `g` As Object |
+| through a variable | `o.M`, `o` As Object, As Control, As the class, in a Variant; in a `For Each` over the array |
+| the list | from a variable As Object, As ImageList, in a Variant |
+| by name | `CallByName X, "ImageList", VbLet, L` |
+| **in brackets** | **`X.M = (L)` is 438** and binds nothing |
+
+**Something else than a list,** into a control that had none:
+
+| Value | early-bound | late-bound |
+|---|---|---|
+| a Frame, a TextBox, a Collection | 35610, "Invalid object" | 35610 |
+| "x", 5, Null, Empty | **424** | **13** |
+| Nothing | no error, none | the same |
+
+**An UpDown's `BuddyControl = Text1`** raised nothing in the same spellings, but 380 from a Variant that holds the TextBox.
+
+**A form saved with a list that has no pictures,** or that isn't on the form:
+
+| Saved | Loading | Reading the property | A picture added by code, then used |
+|---|---|---|---|
+| TreeView, TabStrip, Toolbar, ImageCombo: `ImageList`; ListView: `Icons`, `SmallIcons`; an empty list | no error | the ImageList | works at once |
+| the same, a name that isn't on the form | no error | an error | |
+| Toolbar: `HotImageList`, `DisabledImageList`, empty | no error | the ImageList | 35613 for a button's picture: it goes by `ImageList` |
+| ListView: `ColumnHeaderIcons` | no error | **Nothing**, with an empty list too | 35613 |
+
+By code an empty list is refused, 35613. It's only the file that may have one.

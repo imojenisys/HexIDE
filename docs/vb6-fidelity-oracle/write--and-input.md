@@ -34,6 +34,7 @@ variable was set to a known value first, so that an error could be told from a s
 | `Write #f,` | CR LF |
 | `Write #f, "l1" & vbCrLf & "l2", 1` | `"l1` CR LF `l2",1`: a line break in a string is written as it is |
 | `Write #f, "a", Spc(2), "b"` and `Write #f, "a", Tab(6), "b"` | `"a",  ,"b"` and `"a", ,"b"` |
+| **`Write #f, "x"; Spc(4); "f"`; `Write #f, "x"; Spc(-1); "f"`; `Write #f, "x"; Tab(0); "f"`** (2026-12-30, #9295) | `"x",    "f"`; `"x","f"`; `"x",` CR LF `"f"`: **a `;` right after `Spc` or `Tab` writes no comma** |
 | `Write #f, ChrW(&H100) & ChrW(&H416), ChrW(&H141)` | `"A?","L"`: best fit, as `Print #` (#1511) |
 
 **How a number is written.** No leading zero, and a point whatever the locale. A Double is fixed while the fixed form needs

@@ -58,3 +58,26 @@ The obvious reading of `"12.5"`, "an object's default value is always in quotes"
 [The same statements with an object from nine places](print-and-write-an-object-to-a-file.md) have a page of their own.
 
 **Not measured:** `Debug.Print`, which a compiled program leaves out; a form's `Print`; a file opened For Random or Binary.
+
+### When Spc and Tab read an object's default member (2026-12-30, #9233, `/make`, native and p-code, SP6)
+
+**The question.** In `Print #1, "x"; Spc(o); f()`, with `o` an object whose default member gives 3: is that member read before `f` runs, after it, or as the spaces are written?
+
+**The probe:** 69 rows, VB6 SP6, native and p-code alike, each once as `Print #` and once as `Write #`. The functions and the default members wrote down when they ran, and the file was read back.
+
+| Statement, `o` and `p` As Object, `u` a Variant with one | Order | In the file |
+|---|---|---|
+| `Print #1, e(); Spc(o); f()` | e, **o**, f | `e   f` |
+| `Print #1, Spc(o); f(); Spc(p); g()` | o, f, p, g | |
+| `Print #1, "x"; Tab(o); f()` | **o**, f | |
+| `Print #1, "x"; Spc(u); f()` | f, **u** | `x    f` |
+| `Print #1, e(); o; f(); p` | e, f, o, p | |
+| `Print #1, o; Spc(p); f()` | p, f, o | |
+| `o`'s default member gives "a": `"x"; Spc(o); f()` | o, f, then 13 | nothing |
+| `o` without a default member: `"x"; Spc(o); f()` | 438, `f` doesn't run | nothing |
+| `"x"; Spc(v); f()`, `v` a Variant with Nothing | f, then 91 | nothing |
+| `"x"; Spc("a"); f()`; Null; 100000 | f, then 13; 94; 6 | nothing |
+
+- **An object in `Spc` or `Tab` declared As Object is read in step 1, at its place among the calls.** One in a Variant is read after the last call. (discriminating: `Spc(o)` and `Spc(u)` with the same object; rules out one rule for both)
+- **The counts are turned into numbers after the last call and before anything is written.** So an error there leaves the file empty, also for the items in front.
+- An object that's an item is read as it's written, as above.
