@@ -954,3 +954,99 @@ So did a TextBox, a text box that a program shows over an MSFlexGrid, a MaskEdBo
 Still otherwise: a RichTextBox has no input method, and the grid, the list and the form hear only the spaces (#9181).
 
 **Probe:** `sw96`.
+
+## Which keys the library controls hear (2026-12-30, #9298, `/make`, native and p-code, SP6, real keys)
+
+**The question.** The sections above have VB6's own controls. A ListView, a TreeView and the others are programs of their own inside: do they hear every key too, and does the form before them, with `KeyPreview` on?
+
+**The probe:** 36 real keys (`keybd_event`) in 17 controls, `KeyPreview` off and on, 1,224 keys, native and p-code. Each control stood on a form of its own, with a TextBox beside it. Before each key it was filled anew and got the focus. Both builds logged the same lines.
+
+**`KeyPreview` off: ListView, TreeView, TabStrip, Slider, MonthView, ImageCombo, MaskEdBox and RichTextBox raise the same events as a TextBox and a ListBox,** in each of the 36:
+
+| Key | Events |
+|---|---|
+| Delete, Insert, F2, F5, F12, Left, Up, Right, Down, Home, End, PageUp, PageDown; Shift+Down, Shift+Delete, Ctrl+Down | KeyDown, KeyUp |
+| Shift alone, Ctrl alone | KeyDown with `Shift` 1 and 2, KeyUp with 0 |
+| C, D, Z, Shift+C, 1, `+`, `-`, `*`, Space | KeyDown, KeyPress, KeyUp |
+| Backspace; Enter; Escape | with KeyPress 8; 13; 27 |
+| Ctrl+A; Ctrl+C; Ctrl+Space; Ctrl+Enter | with KeyPress 1; 3; 32; 10 |
+| Tab, Shift+Tab | none: the focus has moved on |
+
+**The exceptions:**
+
+| Control | |
+|---|---|
+| RichTextBox | Tab raises KeyDown 9, then the focus moves |
+| SSTab | the same. Up and Down raise KeyDown and move the focus to the next control, which gets the KeyUp |
+| DTPicker | no KeyPress for Enter, Ctrl+Enter and the number pad's `+` and `-` |
+| MSFlexGrid | Left, Up, Right, Down raise nothing; Home, End, PageUp, PageDown and Down with Shift or Ctrl only KeyUp |
+| UpDown | nothing. An arrow moves the focus on |
+| FlatScrollBar | it has no `SetFocus` and never got the focus |
+
+**`KeyPreview` on:** the form's event comes first and then the control's, KeyDown, KeyPress and KeyUp each.
+
+- **Left, Up, Right, Down, Home, End, PageUp and PageDown don't reach the form,** with Shift and Ctrl neither, from a ListView, TreeView, TabStrip, Slider, MonthView, ImageCombo, DTPicker, MaskEdBox and RichTextBox. From a ListBox and a TextBox they do. (discriminating: Down in a ListBox and in a ListView; rules out one rule for all)
+- From a MaskEdBox and a RichTextBox Delete and Insert don't either.
+- The RichTextBox gets its event before the form.
+- **An SSTab calls its own handler first and then the form's twice.** That's a fault. HexIDE is to call the form once.
+- The number pad's `+` and `-` in a TreeView: the control's KeyDown, no form's, then both KeyPress.
+
+**What the keys did:**
+
+| Control | |
+|---|---|
+| ListView, TreeView | a letter selects the next item that begins with it |
+| ListView, one selected | Shift+Down and Ctrl+Down select the next one |
+| TreeView | Ctrl+Down leaves the selection. Num `+` opens, `-` closes, `*` opens all below, Enter turns it round |
+| Slider | Left, Up one `SmallChange` less, PageUp a `LargeChange` |
+| TabStrip | Left, Right the tab beside, Home, End the first, the last |
+| SSTab | Left, Right |
+| MonthView | Left, Right a day, Up, Down a week, PageUp, PageDown a month, Home, End the month's first and last. With Shift nothing |
+| ListBox with one column | Left and Right as Up and Down |
+| TextBox and MaskEdBox, one line | Up and Down as Left and Right, Ctrl+Down to the word's end. Ctrl+A nothing. **Ctrl+Space writes a space** |
+
+**HexIDE** on main at `b85f8368a`, how many of the 36 raise what VB6 raises, `KeyPreview` off: ListView 8, TreeView 8, TabStrip 2, SSTab 0, Slider 12, MonthView 8, MaskEdBox 16, MSFlexGrid 34, ListBox 32, TextBox 34.
+
+### In which order, and what a changed KeyCode does there (2026-12-30, #9298, SP6, real keys)
+
+**The probe:** 640 more keys and pairs of keys in the ListView, TreeView, TabStrip, Slider, SSTab, MonthView and, beside them, a ListBox. The control's other events went into the same log. In turn, the control's or the form's handler set `KeyCode` or `KeyAscii` to 0 or to another key. Native and p-code alike. `D`, `P`, `U` are KeyDown, KeyPress, KeyUp; `f` the form's.
+
+**What the key does comes between KeyDown and what follows it:**
+
+| | |
+|---|---|
+| ListView | Down: `D40 ItemClick U40`. Left and Right in Report view: ItemClick for the item that's selected already. Space: `D32 P32 ItemClick U32` |
+| TreeView | Down: `D40 NodeClick U40`. Right: `D39 Expand U39`. Num `+`: `D107 Expand P43 U107`. **Enter: `Expand D13 P13 U13`** |
+| TabStrip | Right: `D39 BeforeClick Click U39` |
+| Slider | Down: `D40 Scroll U40 Change`. End: `D35 Change U35 Change` |
+| SSTab | Right: `D39 Click U39` |
+| MonthView | Down: `D40 SelChange U40` |
+| a letter in a ListView, a TreeView, a ListBox | `D67 P99` ItemClick, NodeClick, Click `U67` |
+
+| The handler sets | The control's own | The form's, with `KeyPreview` |
+|---|---|---|
+| `KeyCode = 0` | the arrow, Home, End, PageUp, PageDown, Num `+` do nothing. KeyPress comes, a letter still searches, a Slider still raises Change at KeyUp. In an SSTab nothing changes | **no KeyDown and no KeyPress in the control,** its KeyUp comes. **In a ListBox the KeyPress comes** |
+| `KeyCode = vbKeyUp` | an Up in the ListView, TreeView, Slider, MonthView and ListBox, whatever the key was | the control hears 38 and does an Up. No KeyPress; in a ListBox there is one |
+| `KeyAscii = 0` | no search, and Space raises no ItemClick | the control hears no KeyPress, no search |
+| `KeyAscii = 100` | searches for "d" | the control hears 100 and searches for it |
+
+(discriminating: `KeyCode = 0` in the form for a letter in a ListView, which stays, and in a ListBox, which finds its item; rules out one rule for VB6's own controls and the library's)
+
+- **HexIDE calls the form once for a key in an SSTab, and first, on purpose.** VB6's order there, the control and then the form twice, serves nobody.
+
+**Letters add up to a beginning,** in a ListView (apple, banana, cherry, coconut, date) and a TreeView (apple, banana with a hidden child berry, cherry, date, coat), banana selected:
+
+| Typed | ListView | TreeView | ListBox |
+|---|---|---|---|
+| C O, 60 to 1,000 ms between them | cherry, coconut | cherry, coat | cherry, nothing |
+| C O, from 1,110 ms on | cherry, nothing | cherry, nothing | the same |
+| C C, 60 ms or 1,300 | cherry, coconut | cherry, coat | |
+| C C C | cherry, coconut, cherry | | |
+| C O C | cherry, coconut, coconut again | | |
+| D C, 80 ms; 1,330 ms | | date, nothing; date, coat | |
+| B; A A | banana, with ItemClick; apple twice | no event; apple, once | |
+| B E | nothing for the E | nothing: berry is hidden | |
+
+- The second is two double-click times, which were 500 ms.
+- The search begins behind the selected item and goes round.
+- A ListView raises ItemClick for the item that's selected already, a TreeView no NodeClick.
