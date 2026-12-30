@@ -537,6 +537,29 @@ array* (#8114, #790).
 - **THEN** 94 is raised
 - **AND** 13 is raised through As Object, As Control, As Form or a Variant, and through an object's public variable whatever it is declared as
 
+### Requirement: Library controls SHALL use their measured default members
+
+A library control used as a value or reached by Let SHALL dispatch to its default property, including
+through a form, a With block, an object variable, an object-array element, a For Each variable or a
+form's bang lookup. The defaults measured in [#790](https://github.com/hexide-io/HexIDE/issues/790)
+are Value for ProgressBar, Slider, UpDown, FlatScrollBar, MonthView and DTPicker, Text for MSFlexGrid
+and MaskEdBox, and TextRTF for RichTextBox. A successful write raises the named property's events.
+Set, Is and ByRef Variant arguments SHALL keep the reference.
+
+#### Scenario: A default property is read or written
+- **WHEN** `Form1!Slider1 = 4` runs
+- **THEN** the Slider's Value is 4 and its Change handler runs once if Value changed
+- **AND** a ProgressBar reads as a Single, and an MSFlexGrid reads as the current cell's String
+
+#### Scenario: Null passed to a default property
+- **WHEN** Let assigns Null to one of these default properties
+- **THEN** it raises 94, or uses DTPicker.Value's own Null handling for a DTPicker
+
+#### Scenario: A control with no usable default property
+- **WHEN** a StatusBar, Toolbar, TabStrip, ListView or TreeView is used as a value or reached by Let
+- **THEN** it raises 438
+- **AND** an SSTab instead reads as Integer zero, accepts numbers without changing Tab, and raises 13 for nonnumeric text or 94 for Null
+
 ### Requirement: Let into an object target checks its declared view during execution
 
 The interpreter SHALL refuse Let into a variable declared As Collection, or as a project class whose default member's first parameter is required, with "Argument not optional" when the statement executes. It SHALL apply the same check to a module property without Let, using the Get's declared type before running the getter. These outcomes are measured in [#4675](https://github.com/hexide-io/HexIDE/issues/4675).

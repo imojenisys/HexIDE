@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Antlr4.Runtime;
 using Avalonia.Controls;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
@@ -30,9 +31,11 @@ internal static class ControlMembers
     };
 
     /// <summary>What an intrinsic control stands for where a value is wanted, or the control as it came where HexIDE doesn't have that.</summary>
-    internal static Vb6Value DefaultIfKnown(Vb6Value value)
+    internal static Vb6Value DefaultIfKnown(Vb6Value value, ParserRuleContext? context = null)
     {
         if (value.Value is Control control) VBProps.RefuseIfRemoved(control);
+        if (LibraryControlDefaults.TryRead(value, context, required: true, out var libraryDefault))
+            return libraryDefault;
         // With no picture, a PictureBox's (#5549) and an Image's (#790) picture handle is a Long zero.
         if (value.Value is VBPictureBox { PictureForProgram: not { Length: > 0 } } or VBImage { Picture: not { Length: > 0 } })
             return WrapLateBoundDefault(value, new Vb6Value(0L));
@@ -48,8 +51,8 @@ internal static class ControlMembers
     /// As <see cref="DefaultIfKnown"/>, for a caller that has to have the value. A control HexIDE has none for is refused, untrappably:
     /// converted, it would be its .NET type's name (#8112).
     /// </summary>
-    internal static Vb6Value Default(Vb6Value value) =>
-        DefaultIfKnown(value) is { Value: not Control } read ? read
+    internal static Vb6Value Default(Vb6Value value, ParserRuleContext? context = null) =>
+        DefaultIfKnown(value, context) is { Value: not Control } read ? read
             : value.Value is PendingControl pending ? pending.ReadDefault()
             : throw new NotImplementedException($"Using a {VB6BuiltIns.ControlTypeName((Control)value.Value!)} as a value reads its default "
                 + "member, which is not implemented for it yet (#790). Name the property, or use Set to keep the control.");
@@ -382,6 +385,11 @@ internal static class ControlMembers
         if (control is ICSharpPropertyBag bag && bag.TrySetProperty(memberIdentifier, value)) return true;
         VBProps.RefuseIfRemoved(control);
         VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);
+        if (control is VBMSFlexGrid textGrid && args is null && memberIdentifier.Equals("Text", StringComparison.OrdinalIgnoreCase))
+        {
+            FlexGridMembers.Write(textGrid, memberIdentifier, [], value, throughObject);
+            return true;
+        }
         if (ExpressionExecutor.IsLateBoundMemberRead(variable))
         {
             value = VB6ControlMembers.ForLateBoundLet(VB6BuiltIns.ControlTypeName(control), memberIdentifier, value);

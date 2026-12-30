@@ -303,11 +303,6 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
         return (start.AddDays(((int)(point.Y / line) - 2) * 7 + column), false);
     }
 
-    internal Vb6Value DefaultValue
-    {
-        get { state.TryGetProperty("Value", out var result); return result; }
-    }
-
     public bool TryGetProperty(string name, out Vb6Value result)
     {
         RefusePending(name);
