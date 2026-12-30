@@ -20,10 +20,37 @@ public class LsetUdtTests : BaseVBTestFixture
             "01 02 03 04 05 00 00 00 06 00 00 00 EE EE EE EE"];
         yield return ["x As InIB\ny As Byte", "s.x.N = &H201: s.x.B = 3: s.y = 4",
             "01 02 03 00 04 00 EE EE EE EE EE EE EE EE EE EE"];
+        // A String * n follows the field before it at once, and an Integer behind it goes to an even place (measured, native and p-code, #9275).
+        yield return ["b As Byte\ns As String * 2", "s.b = 1: s.s = \"AB\"", "01 41 00 42 00"];
+        yield return ["b As Byte\ns As String * 2\ni As Integer", "s.b = 1: s.s = \"AB\": s.i = &H3456", "01 41 00 42 00 00 56 34"];
+        yield return ["b As Byte\nx As InBS", "s.b = 1: s.x.B = 2: s.x.S = \"A\"", "01 02 41 00"];
+    }
+
+    // The same measurement the other way round: bytes 1 to 5 in a Byte and a String * 2.
+    [Fact]
+    public async Task A_fixed_string_behind_a_Byte_is_read_from_the_next_byte()
+    {
+        await Run("""
+            Type T
+                b As Byte
+                s As String * 2
+            End Type
+            Type Bytes
+                a(0 To 4) As Byte
+            End Type
+            Dim d As T, x As Bytes
+            For i = 0 To 4
+                x.a(i) = i + 1
+            Next
+            LSet d = x
+            Debug.Print d.b & " " & AscW(d.s) & " " & AscW(Mid$(d.s, 2))
+            """);
+        AssertDebugLog([new Vb6Value($"1 {0x0302} {0x0504}")]);
     }
 
     private const string Inner = "Type Inner\na As Integer\nb As Long\nEnd Type\n"
-        + "Type InLB\nL As Long\nB As Byte\nEnd Type\nType InIB\nN As Integer\nB As Byte\nEnd Type\n";
+        + "Type InLB\nL As Long\nB As Byte\nEnd Type\nType InIB\nN As Integer\nB As Byte\nEnd Type\n"
+        + "Type InBS\nB As Byte\nS As String * 1\nEnd Type\n";
 
     [Theory]
     [MemberData(nameof(LayoutRows))]

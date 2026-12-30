@@ -36,7 +36,7 @@ internal static class VbUdtLayout
                 : VBArray.Vb6ElementBytes(type, elementDefault: null);
             if (width == 0)
                 return null;
-            var fieldAlignment = type == Vb6Value.ValueType.String ? 2 : Math.Min(width, 4);
+            var fieldAlignment = type == Vb6Value.ValueType.String ? 1 : Math.Min(width, 4);   // a String * n follows at once (measured, #9275)
             size = Align(size, fieldAlignment);
             if (name.Equals(field, StringComparison.OrdinalIgnoreCase))
                 offset = size;
@@ -108,7 +108,8 @@ internal static class VbUdtLayout
         {
             if (width is not { } count)
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            return new Part(checked(count * 2), 2,
+            // It starts where the field before it ends: `Byte, String * 2` is 01 41 00 42 00 (measured, #9275).
+            return new Part(checked(count * 2), 1,
                 (bytes, offset) =>
                 {
                     var text = (string)value.Value!;
