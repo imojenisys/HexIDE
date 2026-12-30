@@ -21,6 +21,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
     IEnumerable<InBoxTag> IHoldsTags.Tags => Tabs.Tags;
 
     internal bool DesignerPreview { get; init; }
+    internal bool HasSavedFont { get; init; }
     internal TabStripModel Model { get; } = new();
     internal TabStripTabs Tabs { get; }
     internal Dictionary<string, Vb6Value> Values { get; } = new(StringComparer.OrdinalIgnoreCase)
@@ -31,11 +32,16 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         ["Separators"] = new(false), ["ShowTips"] = new(true),
     };
     private readonly LibraryControlKeyEvents keys;
-    static VBTabStrip() => AttachedEvents.AttachFocusEvents<VBTabStrip>();
+    static VBTabStrip()
+    {
+        AttachedEvents.AttachFocusEvents<VBTabStrip>();
+        AffectsRender<VBTabStrip>(AttachedProperties.FontProperty);
+    }
 
     public VBTabStrip()
     {
         Tabs = new TabStripTabs(this);
+        AttachedProperties.SetFont(this, VBFont.Default);
         Focusable = true;
         Model.Changed += InvalidateVisual;
         Model.Selected += tab => reveal = tab;
@@ -194,10 +200,11 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
     {
         if (Model.Tabs.Count == 0)
             return 0;
-        var growth = AttachedProperties.GetFont(this) is { } font
-            ? Math.Ceiling(Math.Max(0, FontText("Ag", font).Height - FontText("Ag", VBFont.Default).Height)) : 0;
+        var font = CaptionFont;
+        var line = FontLines.Of(font)?.Height
+            ?? 13 + Math.Ceiling(Math.Max(0, FontText("Ag", font).Height - FontText("Ag", VBFont.Default).Height));
         var padding = style == 0 ? 5 : 8;
-        return Math.Max(13 + growth + padding, ImageList is { } list ? (double)list.ImageHeight + padding - 2 : 0);
+        return Math.Max(line + padding, ImageList is { } list ? (double)list.ImageHeight + padding - 2 : 0);
     }
 
     private readonly record struct Header(Rect Bounds, double TextWidth, ImageListPictureObject? Picture, double PictureWidth);

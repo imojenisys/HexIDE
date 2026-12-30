@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using static HexIDE.Runtime.Components.VBProperties;
 
@@ -30,7 +31,8 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
         new[] { "Tab", "Tabs", "TabsPerRow", "Rows", "Caption", "TabCaption", "TabEnabled", "TabVisible",
                 "Style", "TabOrientation", "TabHeight", "TabMaxWidth", "WordWrap", "ShowFocusRect", "Enabled", "Picture", "TabPicture" }
             .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, true))
-            .Concat(new[] { "BackColor", "ForeColor", "Font", "hWnd", "MousePointer", "MouseIcon", "OLEDropMode" }
+            .Append(new InBoxMember("Font", MemberKind.Property, MemberOrigin.Version6, true, true))
+            .Concat(new[] { "BackColor", "ForeColor", "hWnd", "MousePointer", "MouseIcon", "OLEDropMode" }
                 .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, false)))
             .Concat(new[] { "OLEDrag", "AboutBox" }
                 .Select(n => new InBoxMember(n, MemberKind.Method, MemberOrigin.Version6, false, false)))
@@ -40,6 +42,7 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
     protected override Control InstantiateInternal(ComponentInstance instance)
     {
         var tab = new VBSSTab(CreateChildHost());
+        ControlFont.ApplySaved(tab, instance);
         instance.GetPropertyOrDefault(SSTabSavedState.Property)?.Apply(tab, instance);
         return tab;
     }
@@ -91,6 +94,7 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
     public override Control InstantiateForDesigner(ComponentInstance instance)
     {
         var tab = new VBSSTab(CreateChildHost());
+        ControlFont.ApplySaved(tab, instance);
         instance.GetPropertyOrDefault(SSTabSavedState.Property)?.Apply(tab, instance, forDesigner: true);
         return tab;
     }

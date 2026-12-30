@@ -114,15 +114,15 @@ public class PictureThroughAFormTests
         Printed(run).Should().Equal(">0", ">1True");
     }
 
-    // The controls that take their own members do the same through the form as by name, which today is to refuse, each in its own words.
+    // #9031: Font sharing works through the form as by name. The empty ImageList still gives the measured refusal.
     [AvaloniaTheory]
-    [InlineData("StatusBar1.Font = Text1.Font", "StatusBar1.Font.Bold", "StatusBar Font is not implemented (#4882)")]
-    [InlineData("ListView1.Font = Text1.Font", "ListView1.Font.Bold", "ListView.Font assignment is unmeasured")]
+    [InlineData("StatusBar1.Font = Text1.Font", "StatusBar1.Font.Bold", ">True")]
+    [InlineData("ListView1.Font = Text1.Font", "ListView1.Font.Bold", ">True")]
     [InlineData("ListView1.Icons = ImageList1", "(ListView1.Icons Is ImageList1)", "35613")]
-    [InlineData("TreeView1.Font = Text1.Font", "TreeView1.Font.Bold", "not implemented")]
+    [InlineData("TreeView1.Font = Text1.Font", "TreeView1.Font.Bold", ">True")]
     [InlineData("TreeView1.ImageList = ImageList1", "(TreeView1.ImageList Is ImageList1)", "35613")] // #9285: the form's ImageList is empty.
     [InlineData("Toolbar1.ImageList = ImageList1", "(Toolbar1.ImageList Is ImageList1)", "35613")]
-    public void A_common_control_through_the_form_is_the_same(string assignment, string read, string refusal)
+    public void A_common_control_through_the_form_is_the_same(string assignment, string read, string expected)
     {
         const string more = """
             Begin MSComctlLib.StatusBar StatusBar1
@@ -159,7 +159,10 @@ public class PictureThroughAFormTests
 
         var direct = Ran("Set " + assignment);
 
-        direct.Should().ContainSingle().Which.Should().Contain(refusal);
+        if (expected == ">True")
+            direct.Should().Equal(expected);
+        else
+            direct.Should().ContainSingle().Which.Should().Contain(expected);
         Ran("Set Me." + assignment).Should().Equal(direct);
         Ran("Set Form1." + assignment).Should().Equal(direct);
     }

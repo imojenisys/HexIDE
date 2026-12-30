@@ -304,6 +304,7 @@ public sealed class StatusBarPanel(StatusBarPanels panels) : ICSharpProxy, ICSha
         {
             case "text":
                 Text = InBoxValues.Shown(InBoxValues.Text(value));
+                if (autoSize == 2) collection.Owner.InvalidatePanelLayout();
                 break;
             case "key":
                 var key = InBoxValues.Text(value);
@@ -316,11 +317,9 @@ public sealed class StatusBarPanel(StatusBarPanels panels) : ICSharpProxy, ICSha
             case "bevel": bevel = StatusBarPanels.PanelChoice(value, 2); break;
             case "autosize":
                 var size = StatusBarPanels.PanelChoice(value, 2);
-                if (autoSize == 2 && Text.Length != 0) CurrentWidth();
-                if (autoSize == 1) CurrentWidth();
+                if (autoSize is 1 or 2) CurrentWidth();
                 autoSize = size;
                 collection.Owner.LayoutPanels(true);
-                if (autoSize == 2 && Text.Length == 0) width = minWidth;
                 break;
             case "enabled": enabled = InBoxValues.Boolean(value); break;
             case "visible": visible = InBoxValues.Boolean(value); collection.Owner.LayoutPanels(true); break;
@@ -334,6 +333,7 @@ public sealed class StatusBarPanel(StatusBarPanels panels) : ICSharpProxy, ICSha
                 var minimum = Length(value);
                 collection.Owner.LayoutPanels();
                 minWidth = width = minimum;
+                if (autoSize == 2) collection.Owner.InvalidatePanelLayout();
                 break;
             case "left" or "index": throw StatusBarPanels.Error(383);
             case "picture": SetPicture(value); break;
@@ -358,14 +358,8 @@ public sealed class StatusBarPanel(StatusBarPanels panels) : ICSharpProxy, ICSha
 
     internal float CurrentWidth()
     {
-        if (autoSize == 2)
-        {
-            if (Text.Length != 0)
-                throw new NotImplementedException("Nonempty Contents Width is deferred to #1087 part B");
-            width = minWidth;
-        }
         collection.Owner.LayoutPanels();
-        return width;
+        return autoSize == 2 && !visible ? collection.Owner.ContentsWidth(this) : width;
     }
 
     private void RequireAttached()

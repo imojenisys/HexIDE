@@ -194,6 +194,15 @@ internal static class ControlMembers
                 return ((VBUserControl.ContainedControls)root.Owner.ReadOwn(memberName).Value!).Item(await Arguments());
         }
 
+        if (!hasArgs && variable.Value is Control fontOwner && ControlFont.IsCommonControl(fontOwner)
+            && (memberName.Equals("Font", StringComparison.OrdinalIgnoreCase) || ControlFont.IsMissingAlias(memberName)))
+        {
+            VBProps.RefuseIfRemoved(fontOwner);
+            if (memberName.Equals("Font", StringComparison.OrdinalIgnoreCase))
+                return new Vb6Value(ControlFont.Get(fontOwner));
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        }
+
         // A CSharp property bag (e.g. Err.Number) resolves its own properties by name.
         if (variable.Value is ICSharpPropertyBag propertyBag && propertyBag.TryGetProperty(memberIdentifier, out var bagValue))
             return bagValue;
@@ -382,6 +391,17 @@ internal static class ControlMembers
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (args is null)
             RefuseErrorValue(variable, memberIdentifier, value);
+        if (args is null && ControlFont.IsCommonControl(control)
+            && (memberIdentifier.Equals("Font", StringComparison.OrdinalIgnoreCase) || ControlFont.IsMissingAlias(memberIdentifier)))
+        {
+            VBProps.RefuseIfRemoved(control);
+            if (memberIdentifier.Equals("Font", StringComparison.OrdinalIgnoreCase))
+            {
+                ControlFont.Let(control, value);
+                return true;
+            }
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        }
         if (control is ICSharpPropertyBag bag && bag.TrySetProperty(memberIdentifier, value)) return true;
         VBProps.RefuseIfRemoved(control);
         VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);

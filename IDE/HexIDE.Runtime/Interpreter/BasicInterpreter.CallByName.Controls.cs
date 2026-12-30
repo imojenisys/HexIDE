@@ -53,10 +53,13 @@ public partial class BasicInterpreter
                 throw new VBRunTimeException(new VBStandardError(ex.Error.ErrNo, VbErrorMessages.ApplicationDefined));
             }
         }
+        if (ControlFont.IsCommonControl(control) && ControlFont.IsMissingAlias(name))
+            throw CallByNameMissingMember();
         // #1094 measures the Date read through Value. The late-bound colour's unsigned Variant still has no representation.
         var pickerValue = control is VBDTPicker && kind == 2 && args.Count == 0
             && name.Equals("Value", StringComparison.OrdinalIgnoreCase);
-        if (!pickerValue && control is not (VBCommonDialog or PendingControl) && !ControlObjectType.IsIntrinsic(VB6BuiltIns.ControlTypeName(control)))
+        var fontOfItsOwn = ControlFont.IsCommonControl(control) && name.Equals("Font", StringComparison.OrdinalIgnoreCase);
+        if (!pickerValue && !fontOfItsOwn && control is not (VBCommonDialog or PendingControl) && !ControlObjectType.IsIntrinsic(VB6BuiltIns.ControlTypeName(control)))
             throw new NotImplementedException("CallByName on this control is not implemented (#7723)");
         receiver = new Vb6Value(control).ViewedAs("Object");
         var usesDefault = IsCallByNameDefault(name);
@@ -291,6 +294,13 @@ public partial class BasicInterpreter
         {
             case "FONT" when ControlFont.AppliesTo(control):
                 if (ControlFont.IsAbsent(control)) throw CallByNameMissingMember();
+                if (ControlFont.IsCommonControl(control) && kind == 4)
+                {
+                    if (value == Vb6Value.Nothing)
+                        throw new VBRunTimeException(VBStandardError.TypeMismatch);
+                    ControlFont.Let(control, value);
+                    return true;
+                }
                 // Measured (#7569): a Font is taken either way. A Set of Nothing is 380, and of anything else 13, a String naming a
                 // font included. A Let of Nothing is 13, and of anything else its value as the font's name.
                 if (value.Value is not ControlFont && value != Vb6Value.Nothing)

@@ -120,6 +120,8 @@ public sealed partial class VBListView
         var size = SmallIconSize;
         var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop)
             : cell.Deflate(new Thickness(size is not null && Number("View") != 3 ? 0 : 2, 1));
+        if (Number("View") is 0 or 1)
+            label = label.WithHeight(Math.Max(0, label.Height + FontHeightGrowth));
         if (!icon && size is { } small)
             label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
         if (icon && !Flag("LabelWrap"))

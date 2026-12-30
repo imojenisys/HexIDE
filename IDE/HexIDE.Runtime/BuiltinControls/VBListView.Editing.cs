@@ -63,8 +63,8 @@ public sealed partial class VBListView
         labelEditor = new TextBox
         {
             Text = originalLabel, AcceptsReturn = false,
-            FontFamily = LabelTypeface.FontFamily, FontSize = LabelFontSize,
-            FontWeight = LabelTypeface.Weight, FontStyle = LabelTypeface.Style,
+            FontFamily = DrawnTypeface().FontFamily, FontSize = DrawnFontSize,
+            FontWeight = DrawnTypeface().Weight, FontStyle = DrawnTypeface().Style,
         };
         if (Number("View") == 3)
         {
@@ -102,10 +102,10 @@ public sealed partial class VBListView
     {
         if (labelEditor is { } editor)
         {
-            editor.FontFamily = LabelTypeface.FontFamily;
-            editor.FontSize = LabelFontSize;
-            editor.FontWeight = LabelTypeface.Weight;
-            editor.FontStyle = LabelTypeface.Style;
+            editor.FontFamily = DrawnTypeface().FontFamily;
+            editor.FontSize = DrawnFontSize;
+            editor.FontWeight = DrawnTypeface().Weight;
+            editor.FontStyle = DrawnTypeface().Style;
             Avalonia.Controls.Documents.Inline.SetTextDecorations(editor, LabelTextDecorations);
             if (Number("View") == 3)
                 editor.Height = (editor.Text == originalLabel ? 17 : 21) + FontHeightGrowth;

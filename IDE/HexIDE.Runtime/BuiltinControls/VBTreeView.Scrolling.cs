@@ -1,9 +1,7 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
-using Avalonia.Media;
 using HexIDE.Runtime.Components.InBox;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -35,12 +33,7 @@ internal sealed partial class VBTreeView
         var rows = VisibleNodes().ToArray();
         var extent = 0.0;
         foreach (var (node, depth) in rows)
-        {
-            var text = new FormattedText(node.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface(FontFamily.Default, FontStyle.Normal, node.Bold ? FontWeight.Bold : FontWeight.Normal),
-                13, Brushes.Black);
-            extent = Math.Max(extent, LayoutRow(depth, 0).Label.X + text.Width + 4);
-        }
+            extent = Math.Max(extent, LayoutRow(depth, 0).Label.X + LabelWidth(node));
         var v = false;
         var h = false;
         for (var pass = 0; pass < 3; pass++)

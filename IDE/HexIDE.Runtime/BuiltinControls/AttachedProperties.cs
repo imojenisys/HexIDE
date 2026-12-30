@@ -92,7 +92,7 @@ public class AttachedProperties
     public static VBColor? GetForeColor(AvaloniaObject element) => element.GetValue(ForeColorProperty);
     public static void SetForeColor(AvaloniaObject element, VBColor? value) => element.SetValue(ForeColorProperty, value);
 
-    public static readonly AttachedProperty<VBFont?> FontProperty = AvaloniaProperty.RegisterAttached<VBProps, TemplatedControl, VBFont?>("Font", null);
+    public static readonly AttachedProperty<VBFont?> FontProperty = AvaloniaProperty.RegisterAttached<VBProps, Control, VBFont?>("Font", null);
     public static VBFont? GetFont(AvaloniaObject element) => element.GetValue(FontProperty);
     public static void SetFont(AvaloniaObject element, VBFont? value)
     {

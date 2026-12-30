@@ -60,6 +60,12 @@ internal sealed class LabelEditor : TextBox
         SelectAll();
     }
 
+    internal void MoveTo(Rect bounds)
+    {
+        label = bounds;
+        Place();
+    }
+
     private void Place()
     {
         var text = new FormattedText(Text ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,

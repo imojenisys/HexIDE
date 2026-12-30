@@ -46,7 +46,7 @@ public sealed class TabStripComponentClass : InBoxComponentClass
         new("ClientTop", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
         new("ClientWidth", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
         new("ClientHeight", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
-        new("Font", MemberKind.Property, Both, IsFrmProperty: true, Implemented: false),
+        new("Font", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("Enabled", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("hWnd", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
         new("MousePointer", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
@@ -84,16 +84,16 @@ public sealed class TabStripComponentClass : InBoxComponentClass
             if (!designer && property.Name is not ("_ExtentX" or "_ExtentY" or "_Version") && !TabStripPersistence.OwnLine(property.Name)
                 && !ExtenderMembers.IsNotOwn(property.Name))
                 throw new NotImplementedException($"Loading TabStrip {property.Name} is not implemented (#1089)");
-        var strip = new VBTabStrip { DesignerPreview = designer };
+        var strip = new VBTabStrip
+        {
+            DesignerPreview = designer,
+            HasSavedFont = instance.TryGetProperty(VBProperties.FontProperty, out _),
+        };
+        ControlFont.ApplySaved(strip, instance);
         if (instance.GetPropertyOrDefault(TabStripPersistence.SavedProperty) is { } saved)
         {
-            if (saved.Properties.ContainsKey("Font"))
-            {
-                if (instance.TryGetProperty(VBProperties.FontProperty, out var font))
-                    AttachedProperties.SetFont(strip, font);
-                else if (!designer)
-                    throw new NotImplementedException("Loading TabStrip Font is not implemented (#1089)");
-            }
+            if (!designer && saved.Properties.ContainsKey("Font") && !strip.HasSavedFont)
+                throw new NotImplementedException("Loading TabStrip Font is not implemented (#1089)");
             if (!designer || TabStripPersistence.CanWrite(saved))
                 TabStripPersistence.Load(strip, saved, designer);
         }

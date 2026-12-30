@@ -118,16 +118,11 @@ public sealed partial class VBListView
         IsEnabled = ReadFlag("Enabled", true);
         if (fields.TryGetValue("Font", out var font))
         {
-            var fontFields = (Dictionary<string, object>)font;
-            if (!fontFields.TryGetValue("Name", out var family) || family is not string
-                || !fontFields.TryGetValue("Size", out var size) || size is not (int or double))
+            if (!instance.TryGetProperty(VBProperties.FontProperty, out _) || font is not Dictionary<string, object> metrics)
                 throw new NotImplementedException("ListView partial file Font is unmeasured (#1085)");
-            int Metric(string name, int fallback) => fontFields.TryGetValue(name, out var value)
-                ? checked((int)Number(value)) : fallback;
-            AttachedProperties.SetFont(this, new VBFont((string)family, Convert.ToDouble(size, CultureInfo.InvariantCulture),
-                italic: Metric("Italic", 0) != 0, charset: Metric("Charset", 0),
-                underline: Metric("Underline", 0) != 0, strikethrough: Metric("Strikethrough", 0) != 0,
-                weight: Metric("Weight", VBFont.NormalWeight)));
+            foreach (var name in new[] { "Weight", "Charset", "Italic", "Underline", "Strikethrough" })
+                if (metrics.TryGetValue(name, out var value))
+                    _ = Number(value);
         }
 
         for (var index = 1; fields.TryGetValue($"ColumnHeader({index})", out var block); index++)

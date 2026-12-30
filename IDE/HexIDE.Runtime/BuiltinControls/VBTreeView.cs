@@ -45,6 +45,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
         Nodes.Changed += () => { UpdateScroll(); InvalidateArrange(); InvalidateVisual(); };
         Nodes.ScrollIntoView = EnsureNodeVisible;
         InitializeScrollBars();
+        AttachedProperties.SetFont(this, BuiltinTypes.VBFont.Default);
         Nodes.ExpansionChanged += (node, expanded) => Raise(expanded ? "Expand" : "Collapse", new Vb6Value(node));
     }
     private long style = 7;

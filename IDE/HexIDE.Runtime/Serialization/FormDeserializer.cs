@@ -796,7 +796,9 @@ public class FormDeserializer
                         && MDIFormRootClass.RuntimeProperties.TryGetValue(propertyName, out propertyClass))
                     && !(clientAxis is not null && parent is null && RootClientAxes.TryGetValue(propertyName, out propertyClass)))
                 {
-                    if (componentClass is not Components.InBox.TabStripComponentClass || !propertyName.Equals("Font", StringComparison.OrdinalIgnoreCase))
+                    if (componentClass is not (Components.InBox.TabStripComponentClass or Components.InBox.SSTabComponentClass
+                            or Components.InBox.TreeViewComponentClass or Components.InBox.ListViewComponentClass)
+                        || !propertyName.Equals("Font", StringComparison.OrdinalIgnoreCase))
                         continue; // unknown property — preserved verbatim by OrderedRawProperties loop below
 
                     // A TabStrip draws its saved font while its serializer still carries the block verbatim (#9282).
@@ -1128,8 +1130,10 @@ public class FormDeserializer
                     if (val is not Dictionary<string, object> fontProps ||
                         !fontProps.TryGetValue("Name", out var fontName) ||
                         !fontProps.TryGetValue("Size", out var fontSize) ||
-                        !fontProps.TryGetValue("Weight", out var fontWeight) ||
-                        !fontProps.TryGetValue("Italic", out var italic))
+                        componentClass is Components.InBox.ListViewComponentClass
+                            && (fontName is not string || fontSize is not (int or double)) ||
+                        componentClass is not Components.InBox.ListViewComponentClass
+                            && (!fontProps.ContainsKey("Weight") || !fontProps.ContainsKey("Italic")))
                     {
                         InvalidValue();
                         continue;
@@ -1138,8 +1142,10 @@ public class FormDeserializer
                     // A non-numeric BeginProperty Font metric (e.g. `Weight = Bold`) is malformed input — fall back to
                     // the VB6 default rather than letting Convert.ToInt32 throw a FormatException that fails the whole
                     // form load (and crashed `Standalone --check` instead of reporting the form as FAIL).
-                    static int MetricOr(object? v, int fallback)
+                    int MetricOr(object? v, int fallback)
                     {
+                        if (componentClass is Components.InBox.ListViewComponentClass && v is VBColor color)
+                            return color.ToOle();
                         if (v is string text)
                             return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : fallback;
                         try { return Convert.ToInt32(v, CultureInfo.InvariantCulture); }
@@ -1161,13 +1167,13 @@ public class FormDeserializer
                     var font = new VBFont(
                         fontNameStr,
                         sizeInPoints,
-                        italic: MetricOr(italic, 0) != 0,
+                        italic: MetricOr(fontProps.GetValueOrDefault("Italic"), 0) != 0,
                         // Absent keys keep VB6's own defaults rather than a HexIDE invention: Charset 0 is
                         // ANSI, and a font VB6 did not mark is neither underlined nor struck through.
                         charset: fontProps.TryGetValue("Charset", out var cs) ? MetricOr(cs, 0) : 0,
                         underline: fontProps.TryGetValue("Underline", out var ul) && MetricOr(ul, 0) != 0,
                         strikethrough: fontProps.TryGetValue("Strikethrough", out var st) && MetricOr(st, 0) != 0,
-                        weight: MetricOr(fontWeight, VBFont.NormalWeight));
+                        weight: MetricOr(fontProps.GetValueOrDefault("Weight", VBFont.NormalWeight), VBFont.NormalWeight));
                     instance.SetUntypedProperty(propertyClass, font);
                 }
                 if (readSuccessfully)

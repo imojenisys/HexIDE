@@ -11,6 +11,8 @@ internal static class TabStripMembers
     {
         if (args.Count > 1 || args.Count != 0 && !name.Equals("Tabs", StringComparison.OrdinalIgnoreCase))
             throw Refused(name + " indexed access");
+        if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
+            return new Vb6Value(ControlFont.Get(strip));
         if (name.Equals("Tabs", StringComparison.OrdinalIgnoreCase))
             return args.Count == 0 ? new Vb6Value(strip.Tabs) : strip.Tabs.Item(args[0]);
         if (name.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))
@@ -47,6 +49,11 @@ internal static class TabStripMembers
             return false;
         strip.InvalidateVisual();
         name = TabStripComponentClass.Instance.Member(name)!.Name;
+        if (name == "Font")
+        {
+            ControlFont.Let(strip, value);
+            return true;
+        }
         if (name.StartsWith("Client", StringComparison.Ordinal))
             throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
         if (name == "SelectedItem")

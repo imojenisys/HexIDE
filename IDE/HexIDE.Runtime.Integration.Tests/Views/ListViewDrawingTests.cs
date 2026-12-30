@@ -142,11 +142,9 @@ public class ListViewDrawingTests
             editor.FontStyle.Should().Be(FontStyle.Italic);
             Avalonia.Controls.Documents.Inline.GetTextDecorations(editor)!.Select(d => d.Location)
                 .Should().BeEquivalentTo(new[] { TextDecorationLocation.Underline, TextDecorationLocation.Strikethrough });
+            // A label is as wide as VB6's text (#9031).
+            list.GetItemLabelBounds(0).Width.Should().BeApproximately(CaptionWidths.Of(font.Value, "Alpha") + 4, .01);
             // Header-only pixels must use the same source as labels and the editor.
-            var measured = new FormattedText("Alpha", System.Globalization.CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, new Typeface(font.Value.ToFontFamily(), FontStyle.Italic, FontWeight.Bold),
-                19, Brushes.Black);
-            list.GetItemLabelBounds(0).Width.Should().BeApproximately(measured.Width + 4, .01);
             var header = HeaderInkWidth(list);
             header.Should().BeGreaterThan(0);
             AttachedProperties.SetFont(list, new VBFont("Arial", 8.25));
@@ -210,12 +208,12 @@ public class ListViewDrawingTests
         finally { window.Close(); }
     }
 
-    // Scope guard, not a VB6 measurement: #2895 measured report view only.
+    // Scope guard, not a VB6 measurement: List view hasn't been measured. The labels of the other two have (#9031), and their editor goes with them.
     [AvaloniaTheory]
-    [InlineData(0L)]
-    [InlineData(1L)]
-    [InlineData(2L)]
-    public async Task Unmeasured_views_keep_their_existing_drawing_font(long view)
+    [InlineData(0L, true)]
+    [InlineData(1L, true)]
+    [InlineData(2L, false)]
+    public async Task The_editor_has_the_font_that_its_view_draws(long view, bool own)
     {
         var list = new VBListView();
         list.TrySetProperty("View", new(view));
@@ -228,11 +226,11 @@ public class ListViewDrawingTests
             window.Show();
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
-            editor.FontFamily.Should().Be(new FontFamily("Arial"));
-            editor.FontSize.Should().Be(11);
-            editor.FontWeight.Should().Be(FontWeight.Normal);
-            editor.FontStyle.Should().Be(FontStyle.Normal);
-            Avalonia.Controls.Documents.Inline.GetTextDecorations(editor).Should().BeNull();
+            editor.FontFamily.Should().Be(new FontFamily(own ? "Courier New" : "Arial"));
+            editor.FontSize.Should().Be(own ? 19 : 11);
+            editor.FontWeight.Should().Be(own ? FontWeight.Bold : FontWeight.Normal);
+            editor.FontStyle.Should().Be(own ? FontStyle.Italic : FontStyle.Normal);
+            (Avalonia.Controls.Documents.Inline.GetTextDecorations(editor)?.Count ?? 0).Should().Be(own ? 2 : 0);
         }
         finally { window.Close(); }
     }

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.AvaloniaInterop;
@@ -58,7 +59,33 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
 
     private static bool IsIntrinsicOwner(Control control) => FormRoot.View(control) is not null
         || control is VBLabel or VBTextBox or VBCommandButton or VBCheckBox or VBOptionButton
-            or VBComboBox or VBListBox or VBFrame or VBPictureBox or VBMSFlexGrid;
+            or VBComboBox or VBListBox or VBFrame or VBPictureBox or VBMSFlexGrid || IsCommonControl(control);
+
+    internal static bool IsCommonControl(Control control) =>
+        control is VBStatusBar or VBSSTab or VBTabStrip or VBTreeView or VBListView;
+
+    internal static bool IsMissingAlias(string name) =>
+        name.ToLowerInvariant() is "fontname" or "fontsize" or "fontbold";
+
+    internal static void ApplySaved(Control control, ComponentInstance instance)
+    {
+        if (instance.TryGetProperty(VBProperties.FontProperty, out var saved))
+            AttachedProperties.SetFont(control, saved);
+    }
+
+    internal static void Let(Control control, Vb6Value value)
+    {
+        // #9031: TreeView does not compile a direct scalar put to Font.
+        if (control is VBTreeView && value.Value is not ControlFont)
+            throw new NotImplementedException("A TreeView's Font takes another Font, as in VB6, and not a value by itself (#9031)");
+        if (value.Value is ControlFont source)
+            value = source.DefaultValue;
+        var target = Get(control);
+        if (!OperatingSystem.IsWindows() && value.Value is string name && FontMembers.Takes(name))
+            AttachedProperties.SetFont(control, FontMembers.Named(target.font, value));
+        else
+            target.TrySetProperty("Name", value);
+    }
 
     internal static ControlFont Get(Control control)
     {
@@ -97,8 +124,16 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
         VBProps.RefuseIfRemoved(control);
         RefuseAbsent(control);
         if (value.Type == Vb6Value.ValueType.Object && value.Value is null)
-            throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
-        if (FormRoot.View(control) is not null && value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form })
+        {
+            // The StatusBar and ListView oracle rows record a reset. #9031 gives the other three a no-op.
+            if (control is VBStatusBar or VBListView)
+                new ControlFont(VBFont.Default, intrinsic: true).Attach(control);
+            else if (!IsCommonControl(control))
+                throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+            return;
+        }
+        if ((FormRoot.View(control) is not null || control is VBStatusBar or VBListView)
+            && value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form })
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (value.Value is not ControlFont shared)
             throw new NotImplementedException("Set Font from this object is not implemented (#7585)");
@@ -198,36 +233,26 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             "weight" => new Vb6Value(hasRealizedWeight || standalone && font.Weight is 350 or 500
                 ? font.Weight : font.Weight > 550 ? 700 : 400),
             "charset" => new Vb6Value(font.Charset),
-            "underline" when standalone || IsIntrinsicFont || HasListViewOwner => new Vb6Value(font.Underline),
-            "strikethrough" when standalone || IsIntrinsicFont || HasListViewOwner => new Vb6Value(font.Strikethrough),
+            "underline" when standalone || IsIntrinsicFont => new Vb6Value(font.Underline),
+            "strikethrough" when standalone || IsIntrinsicFont => new Vb6Value(font.Strikethrough),
             _ => throw new NotImplementedException($"Font.{name} is not implemented (#7585)"),
         };
         return true;
     }
 
-    private bool HasListViewOwner => owners.Exists(owner => owner.TryGetTarget(out var control) && control is VBListView);
+    private bool HasCommonControlOwner => owners.Exists(owner => owner.TryGetTarget(out var control) && IsCommonControl(control));
 
     public bool TrySetProperty(string name, Vb6Value value)
     {
-        // A ListView's Name and Size, the two values measured in #2895 (oracle PR #5240, Times New Roman 18). Others stay
-        // refused beyond the existing fallback below (#7585): a size VB6 would snap isn't guessed.
-        if (HasListViewOwner)
+        // The ListView oracle records Times New Roman 18 (#2895) and a shared StdFont's Size = 20
+        // keeping the bitmap face at 19.5 (a-controls-font-object.md). The common controls share that path (#9031).
+        if (standalone && !ofUserControl && HasCommonControlOwner && name.Equals("Size", StringComparison.OrdinalIgnoreCase)
+            && value.Type == Vb6Value.ValueType.Integer && value.Value is 20)
         {
-            if (name.Equals("Name", StringComparison.OrdinalIgnoreCase)
-                && value.Type == Vb6Value.ValueType.String && value.Value is "Times New Roman")
-            {
-                font = new VBFont("Times New Roman", font.Size, italic: font.Italic, charset: 0,
-                    underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
-                Publish();
-                return true;
-            }
-            if (name.Equals("Size", StringComparison.OrdinalIgnoreCase)
-                && value.Type == Vb6Value.ValueType.Integer && value.Value is 18)
-            {
-                font = FontMembers.With(font, size: 18);
-                Publish();
-                return true;
-            }
+            font = FontMembers.Snapped(FontMembers.With(font, size: 20));
+            askedSize = 20;
+            Publish();
+            return true;
         }
         if (standalone && TrySetStandalone(name, value))
         {
@@ -257,9 +282,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             {
                 var installed = FontManager.Current.SystemFonts.FirstOrDefault(f =>
                     f.Name.Equals(family, StringComparison.OrdinalIgnoreCase));
-                if (installed is null)
-                    throw UnimplementedName();
-                font = new VBFont(installed.Name, font.Size, italic: font.Italic, charset: font.Charset,
+                // Keep #2895's measured Times New Roman name when drawing needs a substitute.
+                var nameToDraw = installed?.Name ?? (family == "Times New Roman" ? family : throw UnimplementedName());
+                font = new VBFont(nameToDraw, font.Size, italic: font.Italic, charset: font.Charset,
                     underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
             }
             askedSize = null;
@@ -287,7 +312,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             Publish();
             return true;
         }
-        if (IsIntrinsicFont && !HasListViewOwner && IntrinsicAssignment(name.ToLowerInvariant(), value) is { } assigned)
+        if (IsIntrinsicFont && IntrinsicAssignment(name.ToLowerInvariant(), value) is { } assigned)
         {
             font = assigned;
             // Every other part takes the size as it is (measured with Bold and Name, #9046).
