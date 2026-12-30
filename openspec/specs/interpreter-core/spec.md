@@ -5587,10 +5587,19 @@ error 5 for 256 and -1, and error 52 for an unopened number. Zero SHALL remove t
 - **AND** numeric padding SHALL count toward the width
 
 #### Scenario: Position and statement boundaries
-- **WHEN** a comma moves beyond the width
-- **THEN** Print SHALL start a new line
+- **WHEN** `Print #` has a positive width
+- **THEN** `Tab(n)` SHALL clamp n to at least 1 and reduce it to a column in that width with `((n - 1) Mod width) + 1`,
+  starting a new line if the current line has passed that column
+- **AND** `Spc(n)` for nonnegative n SHALL reduce n modulo the width, starting a new line and writing only the excess
+  spaces if the spaces would pass the width
+- **AND** a comma or bare `Tab` SHALL write 14 spaces from column zero, even at a smaller width, and otherwise advance
+  only if all 14 characters of the next zone fit, starting a new line if they do not
+- **AND** after an overlong line a comma, bare `Tab` or statement end SHALL start a new line before doing its own work,
+  except when the comma or statement end immediately follows a printed item
 - **AND** a trailing semicolon SHALL preserve the column for the next Print
 - **AND** Write SHALL retain its existing unwrapped output
+
+Positioning and overlong line boundaries were measured in [#9314](https://github.com/hexide-io/HexIDE/issues/9314).
 
 #### Scenario: Other measured modes
 - **WHEN** Width is used on an open Binary or Input file

@@ -13,6 +13,7 @@ namespace HexIDE.Runtime.Interpreter;
 /// comma; <c>Spc(n)</c> writes n spaces;</item>
 /// <item>the line ends with CR LF unless the statement ends in a semicolon or a comma.</item>
 /// </list>
+/// <para>On a file with a positive <c>Width #</c>, positions and line endings follow the rules measured in #9314.</para>
 /// </summary>
 internal static class VbPrint
 {
@@ -25,10 +26,12 @@ internal static class VbPrint
         int Width => 0;
         void Write(string text);
         void NextZone() => VbPrint.NextZone(this);
+        void NextZone(bool afterItem) => NextZone();
         void Tab(int column) => VbPrint.Tab(this, column);
         void BareTab() => NextZone();
         void Spc(int count) => VbPrint.Spc(this, count);
         void EndLine() => VbPrint.EndLine(this);
+        void EndLine(bool afterItem) => EndLine();
     }
 
     // What printing writes of an Error value. Anywhere else it isn't read as text, in a MsgBox neither (#2520, #7995).
@@ -58,20 +61,36 @@ internal static class VbPrint
         target.Write(text);
     }
 
-    public static void NextZone(ITarget target)
+    public static void NextZone(ITarget target, bool afterItem = false)
     {
         var column = target.Column;
+        var width = target.Width;
+        if (width > 0 && column > width && !afterItem)
+        {
+            EndLine(target);
+            column = 0;
+        }
         var next = (column / Zone + 1) * Zone;
-        if (target.Width > 0 && next > target.Width)
+        if (width > 0 && column != 0 && next + Zone > width)
             EndLine(target);
         else
             target.Write(new string(' ', next - column));
+    }
+
+    // Write # keeps its existing bare Tab positioning when the file has a width.
+    internal static void NextWriteZone(ITarget target, int width)
+    {
+        var column = target.Column;
+        var next = (column / Zone + 1) * Zone;
+        target.Write(width > 0 && next > width ? "\r\n" : new string(' ', next - column));
     }
 
     /// <summary><c>Tab(column)</c>, counted from 1; one below 1 is 1, as <c>Tab(0)</c> measured.</summary>
     public static void Tab(ITarget target, int column)
     {
         column = Math.Max(1, column);
+        if (target.Width is > 0 and var width)
+            column = (column - 1) % width + 1;
         if (target.Column + 1 > column)
         {
             target.Write("\r\n");
@@ -82,9 +101,29 @@ internal static class VbPrint
     }
 
     /// <summary><c>Spc(count)</c>. A negative count is unmeasured, and writes nothing.</summary>
-    public static void Spc(ITarget target, int count) => target.Write(new string(' ', Math.Max(0, count)));
+    public static void Spc(ITarget target, int count)
+    {
+        if (count >= 0 && target.Width is > 0 and var width)
+        {
+            count %= width;
+            var remaining = width - target.Column;
+            if (count > remaining)
+            {
+                EndLine(target);
+                count -= remaining;
+            }
+        }
+        target.Write(new string(' ', Math.Max(0, count)));
+    }
 
     public static void EndLine(ITarget target) => target.Write("\r\n");
+
+    public static void EndLine(ITarget target, bool afterItem)
+    {
+        if (!afterItem && target.Width is > 0 and var width && target.Column > width)
+            EndLine(target);
+        EndLine(target);
+    }
 
     /// <summary>The column after <paramref name="text"/> is written at <paramref name="column"/>: it restarts at a line
     /// break inside the text (measured for <c>Print #</c>).</summary>
