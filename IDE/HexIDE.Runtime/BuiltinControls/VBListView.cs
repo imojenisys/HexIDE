@@ -136,13 +136,13 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
     {
-        if (ascii == ' ' && modifiers == KeyModifiers.None && SelectedItem is { } selected && Items.Entries.Contains(selected))
-            RaiseItemEvent("ItemClick", selected);
-        else if (keySearch.Match(ascii, timestamp, Items.Entries, SelectedItem, item => item.Caption) is { } match)
+        if (keySearch.Match(TextBoxKeyEvents.ReplacementText(ascii), timestamp, Items.Entries, SelectedItem, item => item.Caption) is { } match)
         {
             SelectFromKey(match);
             EnsureItemVisible(match);
         }
+        else if (ascii == ' ' && modifiers == KeyModifiers.None && SelectedItem is { } selected && Items.Entries.Contains(selected))
+            RaiseItemEvent("ItemClick", selected);
     }
 
     private bool IsScrollKey(Key key, KeyModifiers modifiers) => modifiers == KeyModifiers.None

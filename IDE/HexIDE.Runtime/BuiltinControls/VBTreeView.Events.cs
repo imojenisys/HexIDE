@@ -203,11 +203,9 @@ internal sealed partial class VBTreeView
 
     private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
     {
-        if (ascii is not (>= 'A' and <= 'Z' or >= 'a' and <= 'z'))
-            return;
         var visible = VisibleNodes().Select(row => row.Node).ToArray();
         var selected = Nodes.SelectedItem;
-        if (keySearch.Match(ascii, timestamp, visible, selected, node => node.Text) is { } match && !ReferenceEquals(match, selected))
+        if (keySearch.Match(TextBoxKeyEvents.ReplacementText(ascii), timestamp, visible, selected, node => node.Text) is { } match && !ReferenceEquals(match, selected))
             SelectFromInput(match);
     }
 }

@@ -2,35 +2,37 @@ using System.Diagnostics;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
-// #9112 and #9298: consecutive letters make one prefix. Repeating a single letter cycles its matches.
+/// <summary>
+/// Which item letters typed one after the other lead to (measured in VB6 SP6 on a ListView and a TreeView, #9298, #9112). What's typed, each
+/// within a second of the one before, is one text. One character, or the same one again and again, goes to the next item behind the selected
+/// one, and a longer text to the first that begins with it, the selected one before all others. Without one nothing moves, and the text grows on.
+/// </summary>
 internal sealed class KeyboardPrefixSearch
 {
-    private string prefix = "";
-    private long lastLetter;
+    private string typed = "";
+    private long last;
 
-    internal T? Match<T>(int ascii, long timestamp, IReadOnlyList<T> items, T? selected, Func<T, string> text) where T : class
+    internal T? Match<T>(string? character, long timestamp, IReadOnlyList<T> items, T? selected, Func<T, string> text) where T : class
     {
-        if (ascii is not (>= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+        if (string.IsNullOrEmpty(character) || character[0] < ' ')
             return null;
-        var letter = char.ToUpperInvariant((char)ascii);
-        if (Stopwatch.GetElapsedTime(lastLetter, timestamp) > TimeSpan.FromSeconds(1) || prefix == letter.ToString())
-            prefix = letter.ToString();
-        else
-            prefix += letter;
-        lastLetter = timestamp;
-        var position = -1;
+        if (Stopwatch.GetElapsedTime(last, timestamp) > TimeSpan.FromSeconds(1))
+            typed = "";
+        // A space begins no text.
+        if (typed.Length == 0 && character == " ")
+            return null;
+        typed += character;
+        last = timestamp;
+
+        var again = typed.Length == character.Length || string.Concat(Enumerable.Repeat(character, typed.Length / character.Length)).Equals(typed, StringComparison.OrdinalIgnoreCase);
+        var sought = again ? character : typed;
+        var start = 0;
         for (var i = 0; i < items.Count; i++)
             if (ReferenceEquals(items[i], selected))
-            {
-                position = i;
-                break;
-            }
-        for (var offset = 1; offset <= items.Count; offset++)
-        {
-            var item = items[(position + offset) % items.Count];
-            if (text(item).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                start = again ? i + 1 : i;
+        for (var i = 0; i < items.Count; i++)
+            if (items[(start + i) % items.Count] is var item && text(item).StartsWith(sought, StringComparison.OrdinalIgnoreCase))
                 return item;
-        }
         return null;
     }
 }

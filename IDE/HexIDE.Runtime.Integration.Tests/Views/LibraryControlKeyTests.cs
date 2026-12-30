@@ -199,6 +199,51 @@ public class LibraryControlKeyTests
             .Select(entry => entry.Split(':')[1]).Should().Equal("cherry");
     }
 
+    // What typing leads to, letter by letter, in both controls alike (VB6 SP6, native and p-code, 30 December 2026).
+    [Theory]
+    [InlineData(1, "c", "2")]
+    [InlineData(1, "ch", "2 2")]
+    [InlineData(1, "chi", "2 2 3")]
+    [InlineData(1, "cho", "2 2 4")]
+    [InlineData(1, "cc", "2 3")]
+    [InlineData(1, "ccc", "2 3 4")]
+    [InlineData(1, "ccd", "2 3 15")]
+    [InlineData(1, "cch", "2 3 3")]
+    [InlineData(1, "cherry p", "2 2 2 2 2 2 6 6")]
+    [InlineData(1, "chxc", "2 2 2 2")]
+    [InlineData(1, "a c", "7 7 8")]
+    [InlineData(1, "aa", "7 8")]
+    [InlineData(1, "x", "1")]
+    [InlineData(1, "12", "9 10")]
+    [InlineData(1, "11", "9 10")]
+    [InlineData(1, "1 ", "9 11")]
+    [InlineData(1, "-", "12")]
+    [InlineData(1, "\u00e9", "13")]
+    [InlineData(1, "\u00e4", "14")]
+    [InlineData(2, "ch", "3 3")]
+    [InlineData(2, "che", "3 3 6")]
+    [InlineData(1, " c", "1 2")]
+    public void Typing_finds_the_item_that_VB6_finds(int selected, string typed, string reached)
+    {
+        string[] items = ["apple", "cherry", "chive", "chorus", "date", "cherry pie", "a b", "a c", "10", "12", "1 x", "-5", "\u00e9clair", "\u00c4rger", "ccd"];
+        var search = new KeyboardPrefixSearch();
+        var at = items[selected - 1];
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var path = typed.Select(letter => at = search.Match(letter.ToString(), now, items, at, item => item) ?? at)
+            .Select(item => System.Array.IndexOf(items, item) + 1).ToArray();
+        path.Should().Equal(reached.Split(' ').Select(int.Parse));
+    }
+
+    [Fact]
+    public void After_a_second_typing_begins_anew()
+    {
+        string[] items = ["apple", "cherry", "chive", "hazel"];
+        var search = new KeyboardPrefixSearch();
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        search.Match("c", now, items, items[0], item => item).Should().Be("cherry");
+        search.Match("h", now + System.Diagnostics.Stopwatch.Frequency * 11 / 10, items, items[1], item => item).Should().Be("hazel");
+    }
+
     [AvaloniaTheory]
     [InlineData(Key.Up, 38)]
     [InlineData(Key.Right, 39)]
