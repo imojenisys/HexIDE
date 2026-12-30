@@ -123,18 +123,33 @@ public abstract class InBoxComponentClass : ComponentBaseClass, IComponentMember
     /// <summary>
     /// The extents to write for <paramref name="instance"/>. VB6 keeps a control's extents as they are until the control is
     /// sized, then sets them from its new size (measured). So while its size is the one it was read with, it keeps the ones
-    /// it was read with, even where a hand-edited file's disagree with its Width and Height, or the control's default where
-    /// the file had none; once sized, or for one never read, they are its size's.
+    /// it was read with, even where a hand-edited file's disagree with its Width and Height. If either is missing, HexIDE
+    /// writes the control's own size (#9241). Controls with fixed or self-managed extents keep their previous write rules.
     /// </summary>
     public virtual (int X, int Y) ExtentsToWrite(ComponentInstance instance, int? readX, int? readY)
     {
-        var width = instance.GetPropertyOrDefault(VBProperties.WidthProperty);
-        var height = instance.GetPropertyOrDefault(VBProperties.HeightProperty);
-        if (instance.GetPropertyOrDefault(ExtentBasisProperty) is { } basis
-            && Math.Abs(basis.Width - width) < 1e-9 && Math.Abs(basis.Height - height) < 1e-9)
-            return readX is { } x && readY is { } y ? (x, y) : DefaultExtent;
+        if (SizeIsUnchanged(instance))
+        {
+            if (readX is { } x && readY is { } y)
+                return (x, y);
+            if (KeepsDefaultExtentRule || !HasSize(instance)
+                && this is ProgressBarComponentClass or FlatScrollBarComponentClass or FlexGridComponentClass)
+                return DefaultExtent;
+        }
         return SizeExtents(instance);
     }
+
+    internal bool KeepsDefaultExtentRule =>
+        this is CommonDialogComponentClass or ImageListComponentClass or PendingComponentClass
+            or MaskedEdBoxComponentClass or MonthViewComponentClass or ToolbarComponentClass;
+
+    internal static bool SizeIsUnchanged(ComponentInstance instance) =>
+        instance.GetPropertyOrDefault(ExtentBasisProperty) is { } basis
+        && Math.Abs(basis.Width - instance.GetPropertyOrDefault(VBProperties.WidthProperty)) < 1e-9
+        && Math.Abs(basis.Height - instance.GetPropertyOrDefault(VBProperties.HeightProperty)) < 1e-9;
+
+    internal static bool HasSize(ComponentInstance instance) =>
+        instance.TryGetProperty(VBProperties.WidthProperty, out _) && instance.TryGetProperty(VBProperties.HeightProperty, out _);
 
     /// <summary>
     /// The extents of the size <paramref name="instance"/> has. VB6 shows a control at its extents, whatever its Width and Height are, and

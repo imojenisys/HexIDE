@@ -257,14 +257,15 @@ public class ProgressBarSerializationTests
     // Measured: a hand-written block whose extents disagreed with its Width and Height kept them through VB6's save, and
     // one with none got the control's default, 2646 and 1323.
     [Fact]
-    public void Until_it_is_sized_a_control_keeps_the_extents_it_was_read_with_or_the_default()
+    public void Until_it_is_sized_a_control_keeps_the_extents_it_was_read_with()
     {
         var disagreeing = Block("MSComctlLib", Line("Height", "211"), Line("Left", "120"), Line("TabIndex", "0"), Line("Top", "600"),
             Line("Width", "1234"), Line("_ExtentX", "2646"), Line("_ExtentY", "1323"), Line("_Version", "393216"), Line("Appearance", "1"));
         Save(Read(Head6, disagreeing).Form).Should().Contain(disagreeing);
 
         var none = Read(Head6, Block("MSComctlLib", Line("Height", "375"), Line("Left", "120"), Line("Top", "120"), Line("Width", "2655")));
-        Save(none.Form).Should().Contain(Line("_ExtentX", "2646") + Line("_ExtentY", "1323"));
+        // #9241 writes the control's own size. The ProgressBar oracle records 4683 and 661 for this geometry.
+        Save(none.Form).Should().Contain(Line("_ExtentX", "4683") + Line("_ExtentY", "661"));
 
         none.Bar.SetProperty(VBProperties.WidthProperty, 177d + 1);
         Save(none.Form).Should().Contain(Line("_ExtentX", "4710") + Line("_ExtentY", "661"));

@@ -3500,7 +3500,8 @@ of what code or a paste puts in, but for SelText with nothing but a line's end, 
 
 #### Scenario: Save a RichTextBox form
 - **WHEN** the recorded RichTextBox form is saved
-- **THEN** extents are recomputed and own properties follow the measured order, with TextRTF always written
+- **THEN** own properties follow the measured order, with TextRTF always written
+- **AND** a complete extent pair is kept until the box is resized, and missing extents are written from its size when it has one ([#9241](https://github.com/hexide-io/HexIDE/issues/9241))
 - **AND** handwritten Locked is ignored; ReadOnly is the persisted spelling
 - **AND** TextRTF is a dollar-prefixed companion citation of a four-byte little-endian length and RTF bytes without a terminator
 

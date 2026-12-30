@@ -257,10 +257,11 @@ public class RichTextBoxPersistenceTests
     }
 
     [Fact]
-    public void Handwritten_Locked_is_ignored_and_extents_are_recomputed()
+    public void Handwritten_Locked_is_ignored_and_complete_extents_are_kept()
     {
         var (text, _) = new FormSerializer().Serialize(Load(Source("      Locked = -1\n      _ExtentX = 7761\n      _ExtentY = 5292")), "Form1.frm");
         text.Should().NotContain("Locked").And.NotContain("ReadOnly");
-        text.Should().Contain("      _ExtentX        =   7752\r\n      _ExtentY        =   5292\r\n      _Version        =   393217\r\n");
+        // #9241 keeps a complete pair as read when the control has not been resized.
+        text.Should().Contain("      _ExtentX = 7761\r\n      _ExtentY = 5292\r\n      _Version        =   393217\r\n");
     }
 }

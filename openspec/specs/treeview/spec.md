@@ -202,16 +202,16 @@ and OLEDropMode SHALL each be written once.
 - **WHEN** a new TreeView is saved
 - **THEN** its block writes Style 7 and Appearance 1
 
-### Requirement: TreeView preserves unwritable values and absent extents
+### Requirement: TreeView preserves unwritable values and completes missing extents
 
 Owned values without modelled value writers SHALL remain
 carried verbatim and unavailable for designer editing, including Font and ImageList references.
-Missing extents on unchanged loaded controls SHALL retain their absence; that edge remains unmeasured.
+A complete pair of extent lines SHALL be carried verbatim while the loaded size is unchanged.
 
 #### Scenario: Save an unchanged TreeView with missing extents
 
-- **WHEN** an unchanged loaded TreeView with missing extents is saved
-- **THEN** missing extents retain their absence
+- **WHEN** a loaded TreeView with either or both extents missing is saved
+- **THEN** both extents SHALL be written from the current size before `_Version` ([#9241](https://github.com/hexide-io/HexIDE/issues/9241))
 
 ### Requirement: Scroll the runtime hierarchy
 

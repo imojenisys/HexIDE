@@ -129,7 +129,7 @@ public class FormSerializer
         // Its lines as they were read, but for any citation of the companion, which follows its record.
         void WriteVerbatimBlock(ComponentInstance.PreservedSubtree block)
         {
-            foreach (var line in block.Text.Split(["\r\n", "\n"], StringSplitOptions.None))
+            foreach (var line in CarriedControlExtents.LinesToWrite(block.Text, controlsAtRead))
                 vb.WriteVerbatimLine(citations.Cite(PlacedControlNames.AsTheyAre(line, controlsAtRead), block.Records));
         }
 
@@ -671,6 +671,53 @@ public class FormSerializer
         CompanionCitations citations) =>
         vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
 
+    internal static bool IsExtentLine(string name) =>
+        name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase) || name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase);
+
+    private static ComponentInstance.UnknownRawProperty? FindCarriedProperty(ComponentInstance instance, string name) =>
+        instance.UnknownRawProperties.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is
+            { Name: not null } raw ? raw : null;
+
+    private static bool KeepsExtentLines(ComponentInstance instance) =>
+        InBoxComponentClass.SizeIsUnchanged(instance)
+        && FindCarriedProperty(instance, "_ExtentX") is not null && FindCarriedProperty(instance, "_ExtentY") is not null;
+
+    internal static void WriteControlExtents(VbFrmFormatSerializer vb, ComponentInstance instance, InBoxComponentClass control,
+        CompanionCitations citations)
+    {
+        static int? ValueOf(ComponentInstance.UnknownRawProperty? raw)
+        {
+            if (raw is not { Lines.Count: 1 } line)
+                return null;
+            var text = line.Lines[0];
+            return int.TryParse(text[(text.IndexOf('=') + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                ? value : null;
+        }
+
+        var readX = FindCarriedProperty(instance, "_ExtentX");
+        var readY = FindCarriedProperty(instance, "_ExtentY");
+        if (!control.KeepsDefaultExtentRule && InBoxComponentClass.SizeIsUnchanged(instance)
+            && readX is { } rawX && readY is { } rawY)
+        {
+            WriteCarriedProperty(vb, rawX, citations);
+            WriteCarriedProperty(vb, rawY, citations);
+            return;
+        }
+        var x = control.KeepsDefaultExtentRule ? ValueOf(readX) : null;
+        var y = control.KeepsDefaultExtentRule ? ValueOf(readY) : null;
+        var extents = control.ExtentsToWrite(instance, x, y);
+        if (x == extents.X && y == extents.Y)
+        {
+            WriteCarriedProperty(vb, readX!.Value, citations);
+            WriteCarriedProperty(vb, readY!.Value, citations);
+        }
+        else
+        {
+            vb.WriteProperty("_ExtentX", typeof(int), extents.X);
+            vb.WriteProperty("_ExtentY", typeof(int), extents.Y);
+        }
+    }
+
     private static void WriteControlPosition(VbFrmFormatSerializer vb, ComponentInstance instance, PropertyClass property,
         double pixels)
     {
@@ -776,7 +823,7 @@ public class FormSerializer
 
     // The lines of an in-box control's second run that HexIDE carries rather than models (#1082).
     private static bool IsOwnRunLine(InBoxComponentClass inBox, string name) =>
-        name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase) || name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)
+        IsExtentLine(name)
         || name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
         || (inBox is TabStripComponentClass && TabStripPersistence.OwnLine(name))
         || (inBox is MaskedEdBoxComponentClass && MaskedEdBoxPersistence.OwnLine(name))
@@ -803,66 +850,34 @@ public class FormSerializer
             WriteListViewProperties(vb, instance, citations);
             return;
         }
-        ComponentInstance.UnknownRawProperty? Carried(string name) =>
-            instance.UnknownRawProperties.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is
-                { Name: not null } raw ? raw : null;
+        ComponentInstance.UnknownRawProperty? Carried(string name) => FindCarriedProperty(instance, name);
         void WriteCarried(ComponentInstance.UnknownRawProperty raw) =>
-            vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
+            WriteCarriedProperty(vb, raw, citations);
         void WriteAllCarried(string name)
         {
             foreach (var raw in instance.UnknownRawProperties.Where(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                 WriteCarried(raw);
         }
 
-        static int? ValueOf(ComponentInstance.UnknownRawProperty? raw)
-        {
-            if (raw is not { Lines.Count: 1 } line)
-                return null;
-            var text = line.Lines[0];
-            return int.TryParse(text[(text.IndexOf('=') + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                ? value : null;
-        }
-
-        var readX = Carried("_ExtentX");
-        var readY = Carried("_ExtentY");
         // Slider's own properties remain view-only. Preserve even file-only values that the runtime clamps or
         // ignores (#1091). Extents that the file didn't have, or not both, are written from the size (#9238).
         if (inBox is SliderComponentClass)
         {
-            var basis = instance.GetPropertyOrDefault(InBoxComponentClass.ExtentBasisProperty);
-            var unchangedSize = basis is not null
-                && basis.Width == instance.GetPropertyOrDefault(VBProperties.WidthProperty)
-                && basis.Height == instance.GetPropertyOrDefault(VBProperties.HeightProperty)
-                && ValueOf(readX) is not null && ValueOf(readY) is not null;
-            if (!unchangedSize)
-            {
-                var resized = inBox.ExtentsToWrite(instance, ValueOf(readX), ValueOf(readY));
-                vb.WriteProperty("_ExtentX", typeof(int), resized.X);
-                vb.WriteProperty("_ExtentY", typeof(int), resized.Y);
-            }
-            if (!unchangedSize && Carried("_Version") is null)
+            var keepExtents = KeepsExtentLines(instance);
+            if (!keepExtents)
+                WriteControlExtents(vb, instance, inBox, citations);
+            if (!keepExtents && Carried("_Version") is null)
                 vb.WriteProperty("_Version", typeof(int), inBox.LibraryOf(instance).PersistedVersion);
             foreach (var raw in instance.UnknownRawProperties)
                 if (raw.Name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
-                    || unchangedSize && (raw.Name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
-                        || raw.Name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)))
+                    || keepExtents && IsExtentLine(raw.Name))
                     WriteCarried(raw);
             foreach (var name in SliderComponentClass.FileProperties)
                 WriteAllCarried(name);
             return;
         }
 
-        var extents = inBox.ExtentsToWrite(instance, ValueOf(readX), ValueOf(readY));
-        if (ValueOf(readX) == extents.X && ValueOf(readY) == extents.Y)
-        {
-            WriteCarried(readX!.Value);
-            WriteCarried(readY!.Value);
-        }
-        else
-        {
-            vb.WriteProperty("_ExtentX", typeof(int), extents.X);
-            vb.WriteProperty("_ExtentY", typeof(int), extents.Y);
-        }
+        WriteControlExtents(vb, instance, inBox, citations);
         if (inBox is TabStripComponentClass)
         {
             TabStripPersistence.Write(vb, instance, citations);
@@ -987,7 +1002,7 @@ public class FormSerializer
     private static bool IsListViewOwnProperty(string name) =>
         ListViewComponentClass.Instance.Member(name) is not null
         || name.StartsWith("ColumnHeader(", StringComparison.OrdinalIgnoreCase)
-        || name is "_ExtentX" or "_ExtentY" or "_Version" or "NumItems" or "AllowReorder" or "ColHdrIcons";
+        || IsExtentLine(name) || name is "_Version" or "NumItems" or "AllowReorder" or "ColHdrIcons";
 
     // Own properties stay read-only in the designer. Carry their complete runs, including duplicate OLE lines
     // and flat column blocks; only the extender's editable properties are rendered from the model (#1085).
@@ -995,19 +1010,13 @@ public class FormSerializer
         CompanionCitations citations)
     {
         var loaded = instance.GetPropertyOrDefault(ListViewComponentClass.FilePropertiesProperty);
-        var basis = instance.GetPropertyOrDefault(InBoxComponentClass.ExtentBasisProperty);
-        var width = instance.GetPropertyOrDefault(VBProperties.WidthProperty);
-        var height = instance.GetPropertyOrDefault(VBProperties.HeightProperty);
-        var resized = basis is null || basis.Width != width || basis.Height != height;
-        if (resized)
-        {
-            vb.WriteProperty("_ExtentX", typeof(int), InBoxComponentClass.Extent((int)Math.Round(width)));
-            vb.WriteProperty("_ExtentY", typeof(int), InBoxComponentClass.Extent((int)Math.Round(height)));
-        }
+        var keepExtents = KeepsExtentLines(instance)
+            || InBoxComponentClass.SizeIsUnchanged(instance) && !InBoxComponentClass.HasSize(instance);
+        if (!keepExtents)
+            WriteControlExtents(vb, instance, ListViewComponentClass.Instance, citations);
         foreach (var raw in instance.UnknownRawProperties.Where(raw => IsListViewOwnProperty(raw.Name)))
         {
-            if (resized && (raw.Name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
-                || raw.Name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)))
+            if (!keepExtents && IsExtentLine(raw.Name))
                 continue;
             vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
         }
