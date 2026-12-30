@@ -1,17 +1,22 @@
 using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
 // VB6 SP6 native and p-code, #1094 group 1. Input and persistence follow in parts B and C.
-public sealed class VBDTPicker : Control, ICSharpPropertyBag
+public sealed partial class VBDTPicker : Control, ICSharpPropertyBag
 {
     private DateTime current = DateTime.Now;
     private DateTime min = new(1601, 1, 1), max = new(9999, 12, 31);
+    private VbDate? savedCurrent, savedMin, savedMax;
     private bool checkBox, upDown, isNull;
     private int format = 1;
     private string customFormat = "";
     private int mousePointer, oleDropMode;
+    private byte[]? savedMouseIcon;
+    private PanelPicture? mouseIcon;
     private readonly Dictionary<string, long> calendarColours = new(StringComparer.Ordinal)
     {
         ["calendarbackcolor"] = unchecked((int)0x80000005),
@@ -20,6 +25,30 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
         ["calendartitleforecolor"] = unchecked((int)0x80000012),
         ["calendartrailingforecolor"] = unchecked((int)0x80000011),
     };
+
+    public VBDTPicker() => AttachedProperties.SetFont(this, VBFont.Default);
+
+    internal VBDTPicker(VBDTPicker template) : this()
+    {
+        // Load copies the live control's own settings (#9011, the-members-every-control-has.md).
+        // Copy the date state together, since putting it through Value can reject or move a date from the file.
+        current = template.current;
+        min = template.min;
+        max = template.max;
+        savedCurrent = template.savedCurrent;
+        savedMin = template.savedMin;
+        savedMax = template.savedMax;
+        checkBox = template.checkBox;
+        isNull = template.isNull;
+        upDown = template.upDown;
+        format = template.format;
+        customFormat = template.customFormat;
+        mousePointer = template.mousePointer;
+        oleDropMode = template.oleDropMode;
+        savedMouseIcon = template.savedMouseIcon;
+        foreach (var (name, colour) in template.calendarColours)
+            calendarColours[name] = colour;
+    }
 
     public bool TryGetProperty(string name, out Vb6Value value)
     {
@@ -31,9 +60,11 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
         }
         value = member switch
         {
-            "value" => isNull ? Vb6Value.Null : new Vb6Value(VbDate.FromDateTime(current)),
-            "mindate" => new Vb6Value(VbDate.FromDateTime(min)),
-            "maxdate" => new Vb6Value(VbDate.FromDateTime(max)),
+            "value" => isNull ? Vb6Value.Null : new Vb6Value(savedCurrent ?? VbDate.FromDateTime(current)),
+            "mindate" => new Vb6Value(savedMin ?? VbDate.FromDateTime(min)),
+            "maxdate" => new Vb6Value(savedMax ?? VbDate.FromDateTime(max)),
+            "font" => new Vb6Value(ControlFont.Get(this)),
+            "mouseicon" => new Vb6Value(ReadMouseIcon(name)),
             "format" => new Vb6Value((long)format),
             "mousepointer" => new Vb6Value((short)mousePointer),
             "oledropmode" => new Vb6Value((short)oleDropMode),
@@ -44,10 +75,10 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
                 isNull ? Vb6Value.Null : new Vb6Value((short)Part(member)),
             _ => default,
         };
-        if (member.StartsWith("calendar", StringComparison.Ordinal) || member is "hwnd" or "font" or "mouseicon")
+        if (member.StartsWith("calendar", StringComparison.Ordinal) || member is "hwnd")
             throw Unimplemented(name);
         return member is "value" or "mousepointer" or "oledropmode" or "mindate" or "maxdate" or "format" or "customformat" or "checkbox" or "updown"
-            or "year" or "month" or "day" or "hour" or "minute" or "second" or "dayofweek";
+            or "year" or "month" or "day" or "hour" or "minute" or "second" or "dayofweek" or "font" or "mouseicon";
     }
 
     public bool TrySetProperty(string name, Vb6Value value)
@@ -55,7 +86,8 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
         switch (name.ToLowerInvariant())
         {
             case "value":
-                if (value.IsNull || value.Type == Vb6Value.ValueType.EmptyVariant)
+                if (value.IsNull || value.Type == Vb6Value.ValueType.EmptyVariant
+                    || !checkBox && value.Type == Vb6Value.ValueType.String && value.Value is "")
                 {
                     if (!checkBox) throw Error(35787, "Can't set Value to NULL when CheckBox property = FALSE.");
                     if (!value.IsNull) throw Unimplemented("Empty with CheckBox");
@@ -67,13 +99,23 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
                 var lower = Date(value);
                 if (lower > max) throw Error(35775, "A value was specified for the MinDate property that is higher than the current value of MaxDate.");
                 min = lower;
-                if (current < min) current = min.Date + current.TimeOfDay;
+                savedMin = null;
+                if (current < min)
+                {
+                    current = min.Date + current.TimeOfDay;
+                    savedCurrent = null;
+                }
                 break;
             case "maxdate":
                 var upper = Date(value);
                 if (upper < min) throw Error(35774, "A value was specified for the MaxDate property that is lower than the current value of MinDate.");
                 max = upper;
-                if (current > max) current = max.Date + current.TimeOfDay;
+                savedMax = null;
+                if (current > max)
+                {
+                    current = max.Date + current.TimeOfDay;
+                    savedCurrent = null;
+                }
                 break;
             case "checkbox":
                 checkBox = Boolean(value);
@@ -116,6 +158,7 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
             case "font" or "mouseicon": throw Unimplemented(name);
             default: return false;
         }
+        InvalidateVisual();
         return true;
     }
 
@@ -152,6 +195,7 @@ public sealed class VBDTPicker : Control, ICSharpPropertyBag
             throw Error(35773, "A date was specified that does not fall within the MinDate and MaxDate properties.");
         if (date < min || date > max) return;
         current = date;
+        savedCurrent = null;
         isNull = false;
     }
 

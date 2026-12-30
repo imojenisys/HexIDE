@@ -278,13 +278,14 @@ public class VBLoader
             return (host!, container);
         }
 
-        void PlaceCarriedControl((Canvas Host, Control? Owner) placement, Control control, string block, string name)
+        void PlaceCarriedControl((Canvas Host, Control? Owner) placement, Control control, string block, string name, bool bindName = true)
         {
             if (useSavedCarriedContainers)
                 RegisterSavedOwner(control, placement.Owner);
             VBEnabled.UseOwnStateForDrawing(control);
             placement.Host.Children.Add(control);
-            executionContext.AllocNamedControl(environment, name, new Vb6Value(control));
+            if (bindName)
+                executionContext.AllocNamedControl(environment, name, new Vb6Value(control));
             dialogs[block] = control;
         }
 
@@ -293,17 +294,17 @@ public class VBLoader
         var carried = element.Components.SelectMany(component => component.PreservedChildSubtrees.Select(block => (component, block)))
             .Where(entry => KeepBlock(entry.block.Text))
             .OrderBy(entry => entry.block.DocumentOrder)
-            .Select(entry => (entry.block.Text, Placement: CarriedHost(entry.component)))
+            .Select(entry => (entry.block.Text, Placement: CarriedHost(entry.component), entry.block.Records))
             .Concat(toolbarForms.Values.SelectMany(definition => definition.Components.Skip(1))
                 .SelectMany(component => component.PreservedChildSubtrees.Where(block => KeepBlock(block.Text)).Select(block =>
                 {
                     var owner = placed[component];
                     var host = ((ComponentBaseClass)component.BaseClass).TryGetChildHost(owner, out var childHost)
                         ? childHost : canvas;
-                    return (block.Text, Placement: (Host: host, Owner: ordinaryForm ? owner : null));
+                    return (block.Text, Placement: (Host: host, Owner: ordinaryForm ? owner : null), block.Records);
                 })))
             .ToArray();
-        foreach (var (block, placement) in carried)
+        foreach (var (block, placement, _) in carried)
             if (RawRuntimeControlBlock(block, "MSComCtl2.UpDown") is { } upDownBlock)
             {
                 var upDown = (VBUpDown)Components.InBox.UpDownComponentClass.Instance.Instantiate(
@@ -332,7 +333,7 @@ public class VBLoader
             }
 
         // Runtime-only until the Animation file slice (#1096); the designer keeps its block verbatim.
-        foreach (var (block, placement) in carried)
+        foreach (var (block, placement, _) in carried)
             if (RawRuntimeControlBlock(block, "MSComCtl2.Animation") is { } animationBlock)
             {
                 var animation = new VBAnimation();
@@ -342,7 +343,7 @@ public class VBLoader
                 PlaceCarriedControl(placement, animation, block, animationBlock.Name);
             }
 
-        foreach (var (block, placement) in carried)
+        foreach (var (block, placement, _) in carried)
             if (RawRuntimeControlBlock(block, "MSComCtl2.FlatScrollBar") is { } savedFlat)
             {
                 var bar = (VBFlatScrollBar)Components.InBox.FlatScrollBarComponentClass.Instance.Instantiate(
@@ -367,38 +368,32 @@ public class VBLoader
                 PlaceCarriedControl(placement, bar, block, savedFlat.Name);
             }
 
-        foreach (var (block, placement) in carried)
-            if (RawRuntimeControlBlock(block, "MSComCtl2.DTPicker") is { } pickerBlock)
+        foreach (var (block, placement, records) in carried)
+            if (ReadDTPickerBlock(block) is { } pickerBlock)
             {
-                var picker = (VBDTPicker)Components.InBox.DTPickerComponentClass.Instance.Instantiate(
-                    new ComponentInstance(Components.InBox.DTPickerComponentClass.Instance, pickerBlock.Name));
-                foreach (var (property, value) in OwnProperties(picker, pickerBlock.Properties))
-                {
-                    double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
-                    try
-                    {
-                        switch (property.ToLowerInvariant())
-                        {
-                            case "left": Canvas.SetLeft(picker, Pixels()); break;
-                            case "top": Canvas.SetTop(picker, Pixels()); break;
-                            case "width": picker.Width = Pixels(); break;
-                            case "height": picker.Height = Pixels(); break;
-                            case "visible": picker.IsVisible = Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) != 0; break;
-                            case "tabindex": Avalonia.Input.KeyboardNavigation.SetTabIndex(picker, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture)); break;
-                            default: throw new NotImplementedException($"Loading {pickerBlock.Name}'s {property} is not implemented until #1094 part C (DTPicker).");
-                        }
-                    }
-                    catch (FormatException e)
-                    {
-                        throw new NotImplementedException($"Loading {pickerBlock.Name}'s {property} requires a numeric value (DTPicker).", e);
-                    }
-                }
-                VBProps.SetName(picker, pickerBlock.Name);
+                var componentClass = Components.InBox.DTPickerComponentClass.Instance;
+                var component = new ComponentInstance(componentClass, pickerBlock.Name);
+                var picker = (VBDTPicker)componentClass.Instantiate(component);
+                LoadDTPicker(picker, pickerBlock, records);
                 VBProps.SetRunTimeId(picker);
-                PlaceCarriedControl(placement, picker, block, pickerBlock.Name);
+                if (PickerIndex(pickerBlock) is { } index)
+                {
+                    if (!arrayGroups.TryGetValue(pickerBlock.Name, out var group))
+                        arrayGroups[pickerBlock.Name] = group = new ControlArrayGroup(pickerBlock.Name) { Program = program };
+                    VBProps.SetIndex(picker, index);
+                    component.SetProperty(DTPickerArrayTemplate, picker);
+                    group.AddDesignTimeElement(index, picker, component, placement.Host);
+                    PlaceCarriedControl(placement, picker, block, pickerBlock.Name, bindName: false);
+                }
+                else
+                    PlaceCarriedControl(placement, picker, block, pickerBlock.Name);
             }
 
         PlaceRuntimeBlocks(holdsControls: false);
+        // An SSTab resolves its saved page lists against the placed children, including carried pickers.
+        foreach (var (component, control) in placed)
+            if (control is VBSSTab tab && HasCarriedDTPicker(component))
+                component.GetPropertyOrDefault(Components.InBox.SSTabSavedState.Property)?.PlacePages(tab);
         // One with no TabIndex line comes after those that have one, in file order, as a control made at run time does. At 0 it sent the others
         // up by one as soon as code set any TabIndex (#7880).
         static bool HasSavedTabIndex(ComponentInstance component) =>
@@ -491,7 +486,7 @@ public class VBLoader
             : component.GetPropertyOrDefault(VBProperties.AlignProperty) != VBAlign.vbNone
                 || component.UnknownRawProperties.Any(property => property.Lines.Any(FormPictureBoxLayout.HasSavedAlignment));
 
-        foreach (var (block, placement) in carried)
+        foreach (var (block, placement, _) in carried)
             if (ImageComboBlock(block) is { } comboBlock)
             {
                 var combo = new VBImageCombo(windowContext?.Events ?? new EventPump(), () =>
@@ -551,7 +546,7 @@ public class VBLoader
         if (ordinaryForm ? dialogs.Count > 0 : dialogs.Values.Any(control => control is VBAnimation))
         {
             var fallbackControls = new HashSet<Control>();
-            foreach (var (block, placement) in carried)
+            foreach (var (block, placement, _) in carried)
                 // RefuseUnsupportedControls refuses a saved owner with no child host, inside a Toolbar too (#7594).
                 if (placement.Host == canvas && placement.Owner is not null && dialogs.TryGetValue(block, out var control))
                     fallbackControls.Add(control);
@@ -1384,7 +1379,7 @@ public class VBLoader
 
         foreach (var child in component.ContainedControls)
             PlaceComponentTree(child, childHost, formCanvas, form, onPlaced, files, program, forRun, keep, fromFile);
-        if (control is VBSSTab tab)
+        if (control is VBSSTab tab && !(forRun && fromFile && HasCarriedDTPicker(component)))
             component.GetPropertyOrDefault(Components.InBox.SSTabSavedState.Property)?.PlacePages(tab);
     }
 
@@ -1537,7 +1532,7 @@ public class VBLoader
             if (limit is not null || !runtimeBlocks.ContainsKey(block.Text) && RuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is null
                 && RuntimeControlBlock(block.Text, "MSComCtl2.FlatScrollBar") is null
                 && RuntimeControlBlock(block.Text, "MSComCtl2.Animation") is null
-                && RuntimeControlBlock(block.Text, "MSComCtl2.DTPicker") is null)
+                && ReadDTPickerBlock(block.Text) is null)
                 DescribeUncreatable(block.Text, lines, limit, excluded, savedOwner);
             else if (savedOwner is not null && (!owner.BaseClass.IsContainer
                 || !(placeable ??= CanvasComponents(element, runtimeBlocks.Values)).Contains(owner)))
@@ -1606,6 +1601,84 @@ public class VBLoader
                 foreach (var child in component.ContainedControls)
                     pending.Push(child);
         return components;
+    }
+
+    internal static readonly PropertyClass<VBDTPicker?> DTPickerArrayTemplate =
+        new("(DTPickerArrayTemplate)", "The live picker whose own properties a new element copies.", PropertyCategory.Internal);
+
+    private static bool IsDTPickerBlock(string text) =>
+        UnmodelledControl.Read(text) is { HoldsControls: false } block
+        && block.TypeName.Equals("MSComCtl2.DTPicker", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasCarriedDTPicker(ComponentInstance parent) =>
+        parent.PreservedChildSubtrees.Any(block => IsDTPickerBlock(block.Text));
+
+    private static int? PickerIndex(VBSerializedComponent block) =>
+        block.PropertyAssignments.FindLast(p => p.Key.Equals("Index", StringComparison.OrdinalIgnoreCase)).Value as int?;
+
+    private static VBSerializedComponent? ReadDTPickerBlock(string text)
+    {
+        if (!IsDTPickerBlock(text))
+            return null;
+        var (block, _) = new VbFrmFormatDeserializer().Deserialize(text);
+        if (block.SubComponents.Count != 0 || PickerIndex(block) is null
+            && block.OrderedRawProperties.Any(p => p.Name.Equals("Index", StringComparison.OrdinalIgnoreCase)))
+            return null;
+        return block;
+    }
+
+    private static void LoadDTPicker(VBDTPicker picker, VBSerializedComponent saved, IReadOnlyDictionary<int, byte[]>? records)
+    {
+        var properties = new List<(string Property, string Text)>();
+        foreach (var (name, raw) in saved.OrderedRawProperties)
+        {
+            if (name.StartsWith('_') || name.Equals("Index", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (raw is not [var line])
+            {
+                if (!name.Equals("Font", StringComparison.OrdinalIgnoreCase))
+                    throw Unsupported(name);
+                continue;
+            }
+            if (line.IndexOf('=') is >= 0 and var equals)
+                properties.Add((name, line[(equals + 1)..].Trim()));
+        }
+        foreach (var (name, font) in saved.PropertyAssignments)
+            if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
+                picker.LoadFont(font);
+
+        foreach (var (property, text) in ExtenderMembers.Load(picker, properties))
+        {
+            var value = DesignTimeValue(text);
+            double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
+            try
+            {
+                switch (property.ToLowerInvariant())
+                {
+                    case "left": Canvas.SetLeft(picker, Pixels()); break;
+                    case "top": Canvas.SetTop(picker, Pixels()); break;
+                    case "width": picker.Width = Pixels(); break;
+                    case "height": picker.Height = Pixels(); break;
+                    case "visible": picker.IsVisible = Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) != 0; break;
+                    case "tabindex": KeyboardNavigation.SetTabIndex(picker, Convert.ToInt32(value.Value, CultureInfo.InvariantCulture)); break;
+                    case "mouseicon":
+                        if (FormDeserializer.WholeCompanionCitation(VbFrmFormatDeserializer.WithoutPropertyComment(text)) is { } citation)
+                            picker.LoadMouseIcon(records?.GetValueOrDefault(citation.Offset));
+                        break;
+                    default:
+                        if (!picker.TryLoadProperty(property, value))
+                            throw Unsupported(property);
+                        break;
+                }
+            }
+            catch (Exception e) when (e is FormatException or OverflowException)
+            {
+                throw new NotImplementedException($"Loading {saved.Name}'s {property} requires a numeric value (DTPicker).", e);
+            }
+        }
+
+        NotImplementedException Unsupported(string property) =>
+            new($"Loading {saved.Name}'s {property} is not implemented until #1094 part C (DTPicker).");
     }
 
     private static VBSerializedComponent? ImageComboBlock(string block)

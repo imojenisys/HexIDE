@@ -40,7 +40,7 @@ internal sealed class SSTabPages
         for (var tab = 0; tab < pages.Count; tab++)
             if (controlEnabled is null ? tab != showing : !controlEnabled[tab])
                 foreach (var child in pages[tab])
-                    KeyboardNavigation.SetIsTabStop(child, false);
+                    SuppressTabStop(child);
     }
 
     internal int Tab { get; private set; }
@@ -74,9 +74,16 @@ internal sealed class SSTabPages
             {
                 leaving.Add((child, KeyboardNavigation.GetIsTabStop(child)));
                 Canvas.SetLeft(child, Canvas.GetLeft(child) - OffPage);
-                KeyboardNavigation.SetIsTabStop(child, false);
+                SuppressTabStop(child);
             }
         }
+    }
+
+    private static void SuppressTabStop(Control child)
+    {
+        // A DTPicker keeps TabStop on hidden pages (in-box-controls-the-sstab.md, #7529).
+        if (child is not VBDTPicker)
+            KeyboardNavigation.SetIsTabStop(child, false);
     }
 
     internal IEnumerable<Control> RecordedChildren => pages.SelectMany(p => p.Select(c => c.Child)).Distinct();

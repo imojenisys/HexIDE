@@ -43,7 +43,10 @@ public partial class BasicInterpreter
                 throw new VBRunTimeException(new VBStandardError(ex.Error.ErrNo, VbErrorMessages.ApplicationDefined));
             }
         }
-        if (control is not (VBCommonDialog or PendingControl) && !ControlObjectType.IsIntrinsic(VB6BuiltIns.ControlTypeName(control)))
+        // #1094 measures the Date read through Value. The late-bound colour's unsigned Variant still has no representation.
+        var pickerValue = control is VBDTPicker && kind == 2 && args.Count == 0
+            && name.Equals("Value", StringComparison.OrdinalIgnoreCase);
+        if (!pickerValue && control is not (VBCommonDialog or PendingControl) && !ControlObjectType.IsIntrinsic(VB6BuiltIns.ControlTypeName(control)))
             throw new NotImplementedException("CallByName on this control is not implemented (#7723)");
         receiver = new Vb6Value(control).ViewedAs("Object");
         var usesDefault = IsCallByNameDefault(name);

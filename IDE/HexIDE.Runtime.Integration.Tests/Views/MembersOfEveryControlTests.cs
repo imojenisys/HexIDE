@@ -203,13 +203,13 @@ public class MembersOfEveryControlTests
             """, "      Index           =   0")).Should().Equal("7,8,t,g,False,False,False,False" + (name == "MSFlexGrid" ? ",11" : ""));
     }
 
-    /// <summary>Each can be in a control array, and be loaded into it, but for nine that HexIDE refuses by name there (#1081, #164).</summary>
+    /// <summary>Each can be in a control array, and be loaded into it, but for eight that HexIDE refuses by name there (#1081, #164).</summary>
     [AvaloniaTheory]
     [MemberData(nameof(Controls))]
     public async Task Each_can_be_in_an_array(string name)
     {
         var run = () => Run(name, $"    Load Form1.x{name}(1)\n    Debug.Print Form1.x{name}.Count & Form1.x{name}(0).Index & Form1.x{name}(1).Index & TypeName(Form1.x{name}(1))\n", "      Index           =   0");
-        if (name is "DirListBox" or "DriveListBox" or "FileListBox" or "DTPicker" or "MonthView" or "UpDown" or "Animation" or "FlatScrollBar" or "Toolbar")
+        if (name is "DirListBox" or "DriveListBox" or "FileListBox" or "MonthView" or "UpDown" or "Animation" or "FlatScrollBar" or "Toolbar")
             await run.Should().ThrowAsync<NotImplementedException>();
         else
             (await run()).Should().Equal($"201{name}");

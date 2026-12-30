@@ -689,6 +689,135 @@ public class ClassicRenderTests
         }
     }
 
+    // #1094, 30 December drawing measurements. The exact glyph pixels depend on the installed font.
+    [AvaloniaTheory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, false, 1)]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 1.5)]
+    public void Date_picker_paints_the_field_and_button(bool enabled, bool unticked, double scaling)
+    {
+        var picker = new VBDTPicker
+        {
+            Width = 267, Height = 25, IsEnabled = enabled,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+        };
+        picker.TrySetProperty("Format", new Vb6Value(3));
+        picker.TrySetProperty("CustomFormat", new Vb6Value("dd MMMM yyyy"));
+        picker.TrySetProperty("Value", new Vb6Value(VbDate.FromDateTime(new DateTime(2001, 2, 3))));
+        if (unticked)
+        {
+            picker.TrySetProperty("CheckBox", new Vb6Value(true));
+            picker.TrySetProperty("Value", Vb6Value.Null);
+        }
+        var window = BuildHost(new Border { Background = Brushes.Magenta, Child = picker });
+        window.Width = 290;
+        window.SetRenderScaling(scaling);
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame();
+            frame.Should().NotBeNull();
+            Color SystemColour(VbSystemColor color) => ((ISolidColorBrush)VBColor.FromSystemColor(color).ToBrush()).Color;
+            int Px(int dip) => (int)Math.Round(dip * scaling);
+            Color At(int x, int y) => Pixel(frame!, Px(x), Px(y));
+
+            var ground = SystemColour(enabled ? VbSystemColor.Window : VbSystemColor.Btnface);
+            var ink = SystemColour(enabled && !unticked ? VbSystemColor.Windowtext : VbSystemColor.Graytext);
+            using var scope = new AssertionScope();
+            At(0, 10).Should().NotBe(ground);
+            At(1, 10).Should().NotBe(ground);
+            At(2, 10).Should().Be(ground);
+            At(200, 10).Should().Be(ground);
+            At(255, 8).Should().Be(SystemColour(VbSystemColor.Btnface));
+            At(255, 12).Should().Be(SystemColour(enabled ? VbSystemColor.Windowtext : VbSystemColor.Graytext));
+            At(268, 10).Should().Be(Colors.Magenta);
+            if (unticked)
+                At(10, 10).Should().Be(SystemColour(VbSystemColor.Window));
+            var left = unticked ? 23 : 5;
+            var firstField = ReadPixels(frame!, new PixelRect(Px(left), Px(4), Px(14), Px(13)));
+            firstField.Select(argb => (uint)argb).Should().Contain(ink.ToUInt32(),
+                "the text starts near ({0}, 10) even when the control is unticked or disabled", left + 1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void Date_picker_paints_two_half_buttons(int format, bool upDown)
+    {
+        var picker = new VBDTPicker { Width = 267, Height = 25 };
+        picker.TrySetProperty("Format", new Vb6Value(format));
+        picker.TrySetProperty("UpDown", new Vb6Value(upDown));
+        var host = new Canvas { Width = 280, Children = { picker } };
+        var window = BuildHost(host);
+        window.Width = host.Width;
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame();
+            frame.Should().NotBeNull();
+            var ink = ((ISolidColorBrush)VBColor.FromSystemColor(VbSystemColor.Windowtext).ToBrush()).Color.ToUInt32();
+            foreach (var y in new[] { 6, 17 })
+                ReadPixels(frame!, new PixelRect(253, y, 7, 4)).Select(pixel => (uint)pixel).Should().Contain(ink);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Date_picker_paints_a_narrow_button_and_survives_empty_fields()
+    {
+        var narrow = new VBDTPicker { Width = 10, Height = 25 };
+        narrow.TrySetProperty("Format", new Vb6Value(3));
+        narrow.TrySetProperty("CustomFormat", new Vb6Value("'"));
+        var literal = new VBDTPicker { Width = 120, Height = 25 };
+        literal.TrySetProperty("Format", new Vb6Value(3));
+        literal.TrySetProperty("CustomFormat", new Vb6Value("'only text'"));
+        Canvas.SetLeft(literal, 20);
+        var zero = new VBDTPicker { Width = 0, Height = 25 };
+        using var frame = RenderOnce(new Canvas { Background = Brushes.Magenta, Children = { narrow, literal, zero } });
+        frame.Should().NotBeNull();
+        Pixel(frame!, 4, 8).Should().Be(((ISolidColorBrush)VBColor.FromSystemColor(VbSystemColor.Btnface).ToBrush()).Color);
+        Pixel(frame!, 12, 8).Should().Be(Colors.Magenta);
+        Pixel(frame!, 100, 10).Should().Be(((ISolidColorBrush)VBColor.FromSystemColor(VbSystemColor.Window).ToBrush()).Color);
+    }
+
+    [AvaloniaFact]
+    public void Date_picker_clips_Arial_24_without_moving_the_top_of_the_date()
+    {
+        VBDTPicker Picker(int height)
+        {
+            var picker = new VBDTPicker { Width = 125, Height = height };
+            AttachedProperties.SetFont(picker, new VBFont("Arial", 24));
+            picker.TrySetProperty("Format", new Vb6Value(3));
+            picker.TrySetProperty("CustomFormat", new Vb6Value("MMMM"));
+            picker.TrySetProperty("Value", new Vb6Value(VbDate.FromDateTime(new DateTime(2001, 2, 3))));
+            return picker;
+        }
+
+        var shortPicker = Picker(25);
+        var tallPicker = Picker(50);
+        Canvas.SetLeft(tallPicker, 135);
+        using var frame = RenderOnce(new Canvas { Background = Brushes.Magenta, Children = { shortPicker, tallPicker } });
+        frame.Should().NotBeNull();
+        ReadPixels(frame!, new PixelRect(5, 4, 85, 15)).Should()
+            .Equal(ReadPixels(frame!, new PixelRect(140, 4, 85, 15)));
+        ReadPixels(frame!, new PixelRect(5, 26, 85, 12)).Select(pixel => (uint)pixel).Should()
+            .OnlyContain(pixel => pixel == Colors.Magenta.ToUInt32());
+        var ink = ((ISolidColorBrush)VBColor.FromSystemColor(VbSystemColor.Windowtext).ToBrush()).Color.ToUInt32();
+        ReadPixels(frame!, new PixelRect(140, 26, 85, 12)).Select(pixel => (uint)pixel).Should().Contain(ink);
+    }
+
     // ── The crash ────────────────────────────────────────────────────────────────────────────────
 
     [AvaloniaTheory]

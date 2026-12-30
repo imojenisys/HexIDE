@@ -199,15 +199,16 @@ public class FormDeserializer
     /// The designer's box says it is view-only. An array element is refused, and only the Toolbar can hold controls.
     /// A top Toolbar that holds windowed controls runs (#7309). The Boolean cannot tell which held controls refuse.
     /// F5 names the control when it refuses.
+    /// A leaf DTPicker can also run as an array element (#1094).
     /// </summary>
     public static bool RunsWhenCarried(string type, bool holdsControls, bool inArray) =>
-        !inArray
+        !holdsControls && type.Equals("MSComCtl2.DTPicker", StringComparison.OrdinalIgnoreCase)
+            || !inArray
             && (componentsByTypeNames.TryGetValue(type, out var known) && known is ToolbarComponentClass
                 || !holdsControls && (known is MonthViewComponentClass
                     || type.Equals("MSComCtl2.UpDown", StringComparison.OrdinalIgnoreCase)
                     || type.Equals("MSComCtl2.Animation", StringComparison.OrdinalIgnoreCase)
-                    || type.Equals("MSComCtl2.FlatScrollBar", StringComparison.OrdinalIgnoreCase)
-                    || type.Equals("MSComCtl2.DTPicker", StringComparison.OrdinalIgnoreCase)));
+                    || type.Equals("MSComCtl2.FlatScrollBar", StringComparison.OrdinalIgnoreCase)));
 
     public FormDefinition? Deserialize(ProjectDefinition owner, string source, IDeserializeErrorSink errorSink,
         IReadOnlyDictionary<int, byte[]>? frxBlobs = null,

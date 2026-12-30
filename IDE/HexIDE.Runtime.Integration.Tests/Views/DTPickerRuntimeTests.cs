@@ -1,13 +1,17 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using HexIDE.IDE;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
+using HexIDE.Integration.Tests;
 using HexIDE.Integration.Tests.Views;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
@@ -283,11 +287,10 @@ public class DTPickerRuntimeTests
     }
 
     [AvaloniaFact]
-    public void Minimal_carried_picker_runs_but_nested_and_arrayed_pickers_do_not()
+    public void Minimal_carried_picker_runs_but_cannot_hold_controls()
     {
         HexIDE.Runtime.Serialization.FormDeserializer.RunsWhenCarried("MSComCtl2.DTPicker", false, false).Should().BeTrue();
         HexIDE.Runtime.Serialization.FormDeserializer.RunsWhenCarried("MSComCtl2.DTPicker", true, false).Should().BeFalse();
-        HexIDE.Runtime.Serialization.FormDeserializer.RunsWhenCarried("MSComCtl2.DTPicker", false, true).Should().BeFalse();
 
         var (_, canvas, _, _) = ContainerRuntimeHarness.Spawn(Form);
         var picker = canvas.Children.OfType<VBDTPicker>().Should().ContainSingle().Which;
@@ -299,14 +302,32 @@ public class DTPickerRuntimeTests
     }
 
     // #6824: exercise the saved block through the runtime loader, before any VB code runs.
-    [AvaloniaTheory]
-    [InlineData("CustomFormat", "\"dd/MM\"")]
-    public void Unsupported_saved_property_refuses_by_name(string property, string value)
+    [AvaloniaFact]
+    public async Task Saved_custom_format_reads_back()
     {
-        var load = () => ContainerRuntimeHarness.Spawn(Form.Replace("Left = 120", $"{property} = {value}", StringComparison.Ordinal));
+        var form = WithProperties("CustomFormat = \"dd/MM\"");
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(form);
+        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print Picker1.CustomFormat");
+        printed.Should().Equal(new Vb6Value("dd/MM"));
+    }
 
-        load.Should().Throw<NotImplementedException>().Which.Message.Should()
-            .Be($"Loading Picker1's {property} is not implemented until #1094 part C (DTPicker).");
+    [AvaloniaFact]
+    public async Task A_saved_calendar_system_colour_reads_as_a_decimal_Long()
+    {
+        // The DTPicker oracle's group 1 Window default and group 3 decimal Long encoding.
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(WithProperties("CalendarBackColor = -2147483643"));
+        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print Picker1.CalendarBackColor");
+        printed.Should().Equal(new Vb6Value(-2147483643L));
+    }
+
+    [AvaloniaFact]
+    public async Task Without_CurrentDate_the_picker_takes_the_load_moment()
+    {
+        var before = DateTime.Now.AddSeconds(-1);
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(Form);
+        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print Picker1.Value");
+        printed.Single().Value.Should().BeOfType<VbDate>().Which.Instant.Should()
+            .BeOnOrAfter(before).And.BeOnOrBefore(DateTime.Now.AddSeconds(1));
     }
 
     // The form opens. Only a program that reads the text, which HexIDE can't, is told so (#9011).
@@ -331,16 +352,22 @@ public class DTPickerRuntimeTests
             .Be($"Loading Picker1's {property} requires a numeric value (DTPicker).");
     }
 
-    [AvaloniaFact]
-    public void Unsupported_saved_numeric_property_refuses()
+    // Low word and the saved Date serial are independent of order (#1094, latest measurements).
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(20447233)]
+    [InlineData(110100481)]
+    [InlineData(119603201)]
+    public async Task Saved_format_low_word_and_current_date_ignore_the_range(int format)
     {
-        var load = () => ContainerRuntimeHarness.Spawn(Form.Replace("Left = 120", "Format = 1", StringComparison.Ordinal));
-
-        load.Should().Throw<NotImplementedException>();
+        var form = WithProperties($"MinDate = 47848\nCurrentDate = 40000.25\nFormat = {format}");
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(form);
+        var printed = await ContainerRuntimeHarness.Run(context, environment,
+            "Debug.Print Picker1.Format, CDbl(Picker1.Value), CDbl(Picker1.MinDate)");
+        printed.Should().Equal(new Vb6Value(1L), new Vb6Value(40000.25), new Vb6Value(47848d));
     }
 
     [AvaloniaTheory]
-    [InlineData("Debug.Print Picker1.Font")]
     [InlineData("Debug.Print Picker1.MouseIcon")]
     [InlineData("Debug.Print Picker1.hWnd")]
     [InlineData("Picker1.Value = CByte(42)")]
@@ -351,4 +378,182 @@ public class DTPickerRuntimeTests
         var act = () => Run(code);
         await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*DTPicker*not implemented*");
     }
+
+    // The saved blocks and their runtime reads are in the DTPicker oracle, group 3.
+    [AvaloniaTheory]
+    [InlineData("dtpicker", "36494,36494,40000.25,36494,37000,36494,36494")]
+    [InlineData("dtpicker-added", "36494,46322.4454861111,46322")]
+    public async Task Every_picker_in_each_VB6_save_reads_its_saved_value(string directory, string serials)
+    {
+        var source = Vb6TextFile.ReadAllText(Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "pending", directory, "Form1.frm"));
+        var (_, canvas, context, environment) = ContainerRuntimeHarness.Spawn(source);
+        var dates = serials.Split(',').Select(text => double.Parse(text, CultureInfo.InvariantCulture)).ToArray();
+        canvas.Children.OfType<VBDTPicker>().Should().HaveCount(dates.Length);
+        var printed = await ContainerRuntimeHarness.Run(context, environment,
+            string.Join("\n", dates.Select((_, i) => $"Debug.Print CDbl(DTPicker{i + 1}.Value)")));
+        printed.Select(value => (double)value.Value!).Should().Equal(dates);
+        if (directory == "dtpicker")
+        {
+            var properties = await ContainerRuntimeHarness.Run(context, environment, """
+                Debug.Print DTPicker4.Enabled, DTPicker4.CheckBox, DTPicker4.UpDown
+                Debug.Print CLng(DTPicker4.MousePointer), CLng(DTPicker4.OLEDropMode)
+                Debug.Print DTPicker4.CalendarBackColor, DTPicker4.CalendarForeColor, DTPicker4.CalendarTitleBackColor
+                Debug.Print DTPicker4.CalendarTitleForeColor, DTPicker4.CalendarTrailingForeColor
+                Debug.Print DTPicker3.CustomFormat, CDbl(DTPicker3.MaxDate)
+                Debug.Print DTPicker7.Font.Name, CDbl(DTPicker7.Font.Size), DTPicker7.Font.Bold, DTPicker7.Font.Italic
+                """);
+            properties.Should().Equal(new Vb6Value(false), new Vb6Value(true), new Vb6Value(true), new Vb6Value(11L),
+                new Vb6Value(1L), new Vb6Value(255L), new Vb6Value(65280L), new Vb6Value(16711680L),
+                new Vb6Value(65535L), new Vb6Value(8421504L), new Vb6Value("dd MMM yyyy"),
+                new Vb6Value(47848d), new Vb6Value("Arial"), new Vb6Value(12d), new Vb6Value(true), new Vb6Value(true));
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Default_font_is_the_pickers_own_MS_Sans_Serif()
+    {
+        (await Run("""
+            Dim f As Object
+            Set f = Picker1.Font
+            Debug.Print f Is Picker1.Font, f.Name, CDbl(f.Size)
+            """)).Should().Equal("True", "MS Sans Serif", "8.25");
+    }
+
+    // MouseIcon is an OCX-owned companion citation (the 27 December form-line-order oracle).
+    [AvaloniaFact]
+    public async Task Saved_mouse_icon_reads_the_cited_picture_and_preserves_the_record()
+    {
+        var file = File.ReadAllBytes(Path.Join(RepoTree.Root(), "corpus", "inbox-controls", "input", "imagelist", "pictures", "i16.ico"));
+        byte[] record = [
+            .. BitConverter.GetBytes(file.Length + 8), .. BitConverter.GetBytes(PanelPicture.PersistenceTag),
+            .. BitConverter.GetBytes(file.Length), .. file,
+        ];
+        var source = WithProperties("MousePointer = 99\nMouseIcon = \"Form1.frx\":0000");
+        var records = FrxDeserializer.Read(record, source);
+        var (_, canvas, context, environment) = ContainerRuntimeHarness.Spawn(source, records);
+        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print TypeName(Picker1.MouseIcon)");
+        printed.Should().Equal(new Vb6Value("Picture"));
+        var picker = canvas.Children.OfType<VBDTPicker>().Single();
+        picker.TryGetProperty("MouseIcon", out var picture).Should().BeTrue();
+        picture.Value.Should().BeOfType<PanelPicture>().Which.FileBytes.Should().NotBeEmpty();
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "Probe"),
+            source, Substitute.For<IDeserializeErrorSink>(), records)!;
+        var (saved, companion) = new FormSerializer().Serialize(form, "Form1.frm");
+        saved.ReplaceLineEndings("\n").Should().Contain("MousePointer = 99\nMouseIcon = \"Form1.frx\":0000");
+        companion.Should().Equal(record);
+    }
+
+    [AvaloniaFact]
+    public void Saved_format_line_keeps_its_high_word_and_spelling()
+    {
+        var source = WithProperties("      fOrMaT   = 119603201  ' kept\n      CurrentDate = 40000.25");
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "Probe"),
+            source, Substitute.For<IDeserializeErrorSink>())!;
+        var (saved, _) = new FormSerializer().Serialize(form, "Form1.frm");
+        saved.ReplaceLineEndings("\n").Should().Contain("      fOrMaT   = 119603201  ' kept\n      CurrentDate = 40000.25");
+    }
+
+    [AvaloniaFact]
+    public void Qualified_default_and_late_bound_Value_use_the_same_property()
+    {
+        var source = Form + "\n" + """
+            Private Sub Form_Load()
+                Picker1 = #2/3/2001#
+                Debug.Print Me.Picker1.Value
+                Debug.Print CallByName(Picker1, "Value", VbGet)
+            End Sub
+            """;
+        var project = new ProjectDefinition(VBProjectType.EXE, "Probe");
+        var form = new FormDeserializer().Deserialize(project, source, Substitute.For<IDeserializeErrorSink>())!;
+        project.AddForm(form);
+        using var run = new UserControlKeyTests.Run(form);
+        run.Faults.Should().BeEmpty();
+        run.CompileErrors.Should().BeEmpty();
+        run.RunTimeErrors.Should().BeEmpty();
+        var date = new Vb6Value(VbDate.FromDateTime(new DateTime(2001, 2, 3)));
+        run.Lib.Printed.Should().Equal(date, date);
+    }
+
+    [AvaloniaFact]
+    public async Task Empty_string_without_a_check_box_raises_the_Null_value_error()
+    {
+        (await Run("""
+            Picker1.Value = ""
+            Debug.Print Err.Number, Err.Description
+            """)).Should().Equal("35787", "Can't set Value to NULL when CheckBox property = FALSE.");
+    }
+
+    [AvaloniaFact]
+    public async Task The_saved_array_element_is_addressable_and_Load_can_add_an_element()
+    {
+        FormDeserializer.RunsWhenCarried("MSComCtl2.DTPicker", false, true).Should().BeTrue();
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(WithProperties("Index = 0\nCurrentDate = 40000.25"));
+        var printed = await ContainerRuntimeHarness.Run(context, environment, """
+            Debug.Print CDbl(Picker1(0).Value)
+            Load Picker1(1)
+            Debug.Print Picker1.Count, TypeName(Picker1(1))
+            """);
+        printed.Select(value => value.Value).Should().Equal(40000.25, 2, "DTPicker");
+    }
+
+    // the-members-every-control-has.md, "In a form's file, and on a new element" (#9011).
+    [AvaloniaFact]
+    public async Task Load_copies_the_live_pickers_own_properties()
+    {
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(WithProperties("Index = 0\nCurrentDate = 40000.25"));
+        var printed = await ContainerRuntimeHarness.Run(context, environment, """
+            Picker1(0).Value = 37000.75
+            Picker1(0).Format = 3
+            Picker1(0).CustomFormat = "dd MMM yyyy"
+            Picker1(0).CalendarBackColor = vbRed
+            Load Picker1(1)
+            Debug.Print CDbl(Picker1(1).Value), Picker1(1).Format, Picker1(1).CustomFormat, Picker1(1).CalendarBackColor
+            """);
+        printed.Should().Equal(new Vb6Value(37000.75), new Vb6Value(3L), new Vb6Value("dd MMM yyyy"), new Vb6Value(255L));
+    }
+
+    // Group 3's CurrentDate row, and the library controls on SSTab pages in oracle PR #7529.
+    [AvaloniaTheory]
+    [InlineData("VB.Frame", "")]
+    [InlineData("VB.PictureBox", "")]
+    [InlineData("TabDlg.SSTab", "Tabs = 2\nTab(0).ControlCount = 1\nTab(0).Control(0) = \"Picker1\"")]
+    public async Task A_saved_picker_uses_its_container(string type, string properties)
+    {
+        var source = $$"""
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin {{type}} Holder
+                  Width = 3000
+                  Height = 2000
+                  {{properties}}
+                  Begin MSComCtl2.DTPicker Picker1
+                     Left = 120
+                     Top = 500
+                     Width = 1500
+                     Height = 375
+                     CurrentDate = 40000.25
+                  End
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """;
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(source);
+        var printed = await ContainerRuntimeHarness.Run(context, environment,
+            "Debug.Print Picker1.Container Is Holder, CDbl(Picker1.Value)");
+        printed.Should().Equal(new Vb6Value(true), new Vb6Value(40000.25));
+        if (type == "TabDlg.SSTab")
+        {
+            var moved = await ContainerRuntimeHarness.Run(context, environment, """
+                Holder.Tab = 1
+                Debug.Print Picker1.Left, Picker1.TabStop
+                Holder.Tab = 0
+                Debug.Print Picker1.Left, Picker1.TabStop
+                """);
+            moved.Should().Equal(new Vb6Value(-74880f), new Vb6Value(true),
+                new Vb6Value(120f), new Vb6Value(true));
+        }
+    }
+
+    private static string WithProperties(string properties) =>
+        Form.Replace("Left = 120", "Left = 120\n" + properties, StringComparison.Ordinal);
 }

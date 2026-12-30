@@ -35,7 +35,7 @@ public sealed class DTPickerComponentClass : InBoxComponentClass
         new("Minute", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("Second", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("DayOfWeek", MemberKind.Property, MemberOrigin.Version6, false, true),
-        new("Font", MemberKind.Property, MemberOrigin.Version6, false, false),
+        new("Font", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, false, false),
         new("hWnd", MemberKind.Property, MemberOrigin.Version6, false, false),
         new("CalendarBackColor", MemberKind.Property, MemberOrigin.Version6, false, true),
@@ -53,4 +53,8 @@ public sealed class DTPickerComponentClass : InBoxComponentClass
     ];
 
     protected override Control InstantiateInternal(ComponentInstance instance) => new VBDTPicker();
+
+    internal override Control InstantiateInternalForRun(ComponentInstance instance) =>
+        instance.GetPropertyOrDefault(VBLoader.DTPickerArrayTemplate) is { } template
+            ? new VBDTPicker(template) : InstantiateInternal(instance);
 }
