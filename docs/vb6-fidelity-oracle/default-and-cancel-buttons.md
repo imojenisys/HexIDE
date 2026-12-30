@@ -105,3 +105,36 @@ by pixel. **That screenshot is 16-bit colour,** so a grey of 100 reads (99,101,9
   quantise differently: the frame to (99,101,99), the shadow inside it to (107,105,107).
 
 **Not measured:** the frame on a focused button in pixels (the section above saw it by eye), and a display above 100%.
+
+## Enter and Escape in the library's controls: a RichTextBox and an SSTab keep Enter (2026-12-30, #9305, `/make`, native and p-code, SP6)
+
+**The question.** With a Default and a Cancel button on the form, which of the library's controls hand Enter and Escape on to them, and which keep them?
+
+**The probe:** a form with the control, a TextBox, `&OK` (`Default`), `Cancel` (`Cancel`), `&Go` and a Label `&Name` in front of the control in the tab order. Real keys from the program itself, 17 controls and nine keys, once with `KeyPreview` and once without, 306 in all, and 64 more on a RichTextBox and a TextBox in eight shapes. Native code and p-code gave the same.
+
+| Key, in | VB6 |
+|---|---|
+| Enter in a ListView, TreeView, TabStrip, Slider, MSFlexGrid, MonthView, DTPicker, UpDown, ImageCombo, MaskEdBox, ListBox | **OK's Click.** No key event, neither the control's nor the form's |
+| **Enter in a RichTextBox,** `MultiLine` True or without the line | **KeyDown 13, KeyPress 13, KeyUp 13, a new line, and no Click** |
+| the same, `ReadOnly`, or `Locked` by code | the same three events, no new line, no Click |
+| Enter in a RichTextBox with `MultiLine` False | KeyDown 13, **OK's Click**, KeyUp 13 |
+| **Enter in an SSTab** | **KeyDown, KeyPress, KeyUp, and no Click** |
+| Enter in a TextBox, also with `MultiLine` True, also locked | OK's Click, no key event |
+| Escape in a RichTextBox and an SSTab | KeyDown 27, **Cancel's Click**, KeyUp 27. No KeyPress |
+| Escape in all the others | Cancel's Click, no key event |
+| Shift+Enter and Ctrl+Enter, everywhere | the control's own: KeyDown, KeyPress 13 and 10, KeyUp, no Click. A DTPicker raises no KeyPress. An UpDown has no key events, the form hears them with `KeyPreview` |
+
+- **The obvious guess, that it's about several lines, is wrong.** (discriminating: a TextBox with `MultiLine` True gives Enter away, a RichTextBox with several lines doesn't, and one with a single line does.)
+- **With `KeyPreview`** the form hears an SSTab's Enter, each event twice, and not a RichTextBox's.
+- **Enter in a TreeView also opens or closes the selected node,** besides clicking OK.
+
+**Alt and a letter:**
+
+| Pressed in | VB6 |
+|---|---|
+| a ListView, TreeView, TabStrip, Slider, MonthView, DTPicker, TextBox, ListBox, CommandButton | the button's Click, and it has the focus. The control hears nothing of the letter |
+| an SSTab, RichTextBox, MSFlexGrid, MaskEdBox | **the control's KeyDown with the letter and `Shift` 4,** then the button's Click |
+
+A Label's letter gives the focus to the control behind it in the tab order, every one of them. That control then hears the letter's KeyUp.
+
+**HexIDE** on main at `9d754067d` clicks OK for Enter in a RichTextBox and an SSTab, and raises none of their events for Enter and Escape. A TreeView's node stays as it is, and Alt with a letter raises no KeyDown in the four (#9305).

@@ -622,7 +622,7 @@ which logged the same events. Each read back its own BorderStyle and Appearance 
 | **Click the selected label, LabelEdit 1, manual** | MouseDown, ItemClick, MouseUp, and **no BeforeLabelEdit and no edit**, waited for 1.8 s. A key typed then raised the list's KeyDown |
 | LabelEdit 1: click an unselected label, then click it again | the first selects it. The second raises ItemClick again, and no edit |
 | LabelEdit 1: double-click the selected label | as with LabelEdit 0: DblClick, and no edit |
-| **F2** | **nothing but KeyDown 113**, with LabelEdit 0 or 1 |
+| **F2** | **KeyDown 113 and KeyUp 113, and no edit**, with LabelEdit 0 or 1. (This row said "nothing but KeyDown 113" until 2026-12-30, when the same key gave both in 1,860 real keys, native and p-code: it was about the edit) |
 | StartLabelEdit, LabelEdit 0 or 1 | BeforeLabelEdit before StartLabelEdit returns, then the edit box |
 | StartLabelEdit with no item selected | nothing, and no error |
 | `Cancel = True` in BeforeLabelEdit | no edit box. A key typed then raised the list's KeyDown |

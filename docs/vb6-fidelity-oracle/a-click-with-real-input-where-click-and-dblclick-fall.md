@@ -278,6 +278,18 @@ on a Label was seen raising Click, live, on 2026-11-20.
 
 **Off the item and back on it** is a click in the Toolbar, ListView, TabStrip, MSFlexGrid, MonthView and ListBox. A TreeView raises NodeClick alone, without MouseUp and Click. (discriminating: with the row before it, a Toolbar goes by where the button is let go, not by whether the mouse left.)
 
+**A TreeView's NodeClick comes when the button is let go,** not when it goes down. Both buttons alike:
+
+| | VB6 |
+|---|---|
+| pressed on a node and held | MouseDown, LostFocus, GotFocus, and nothing more |
+| let go, moved by 0 or 2 pixels | NodeClick, MouseUp, Click |
+| moved by 6 pixels, let go on the same node | NodeClick alone |
+| let go on another node | NodeClick of that one alone |
+| let go on the tree's empty part | nothing |
+
+A ListView's ItemClick, a TabStrip's BeforeClick and a grid's LeaveCell, EnterCell and RowColChange come at the press. A MonthView's date, a ListBox's Click and a Toolbar's ButtonClick wait for the release.
+
 **Two clicks:**
 
 | Where | VB6 |
