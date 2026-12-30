@@ -2016,13 +2016,13 @@ public class FormDeserializer
 
         var align = component.PropertyAssignments.Find(p => p.Key.Equals("Align", StringComparison.OrdinalIgnoreCase)).Value;
         // Align 2 is refused below. #7378's measured Align 0, 3 and 4 shapes run on ordinary forms.
-        // Check the saved #7432 restrictions here (#7467). Buttons needing a second row or an Align 0 bar
-        // shorter than its laid-out row still get their named refusal at F5.
+        // Check the saved #7432 side-bar restrictions here (#7467). Side bars needing a second row
+        // still get their named refusal at F5.
         var canRunAtAlignment = align switch
         {
             null or 1 or 2 => true,
-            int edge and (0 or 3 or 4) => rootType == "VB.Form" && !isMdiChild
-                && CanRunSavedHeldToolbar(component, edge, aligned),
+            0 => rootType == "VB.Form" && !isMdiChild,
+            3 or 4 => rootType == "VB.Form" && !isMdiChild && CanRunSavedHeldToolbar(component, aligned),
             _ => false,
         };
         return canRunAtAlignment
@@ -2051,15 +2051,13 @@ public class FormDeserializer
         }
     }
 
-    private static bool CanRunSavedHeldToolbar(VBSerializedComponent toolbar, int align, AlignedControls aligned)
+    private static bool CanRunSavedHeldToolbar(VBSerializedComponent toolbar, AlignedControls aligned)
     {
         object? Saved(string name) => toolbar.PropertyAssignments.FindLast(p => p.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
         if (Saved("Visible") is 0
             || Saved("Buttons") is not Dictionary<string, object> buttons
             || buttons.GetValueOrDefault("NumButtons") is not int count || count <= 0)
             return false;
-        if (align == 0)
-            return true;
         if (Saved("Style") is 1 || Saved("Wrappable") is 0 || aligned.AnyBut(toolbar))
             return false;
 
@@ -2104,7 +2102,8 @@ public class FormDeserializer
                     if (name.Equals("Align", StringComparison.OrdinalIgnoreCase) && lines.Count > 0
                         && VBLoader.RawNumberFromLine(lines[0]) is { } saved)
                         return saved != 0;
-                return true; // The runtime reads an omitted Toolbar Align as 1.
+                // #9300: an ordinary form's omitted Toolbar Align is 0, except for the array fallback.
+                return root.Type != "VB.Form" || HasPropertyLine(other, "Index");
             }
             if (ModelledClass(other, extraComponents) is { } known && known.Properties.Contains(VBProperties.AlignProperty))
             {

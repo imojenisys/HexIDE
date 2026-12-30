@@ -334,6 +334,8 @@ public static class AvaloniaMethodsInteroperability
                 throw new NotImplementedException($"The Move method is not implemented for {VBProps.GetName(c) ?? c.GetType().Name}");
         }
         ControlPositions.EnforceMinimumAfterMove(c);
+        if (c is VBToolbar { LoadedAlign: 0, HasHadButtons: false } bar && args.Count < 3)
+            bar.RefreshButtonLayout();
         return Vb6Value.Nothing;
     }
 

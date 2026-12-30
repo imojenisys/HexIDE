@@ -506,6 +506,16 @@ public static class AvaloniaInteroperability
                 var converted = ConvertForAssignment(property, value);
                 if (ControlPositions.IsPosition(property) && converted is double assigned)
                     converted = ControlPositions.ToPixels(control, property, assigned, fromMove);
+                if (control is VBToolbar { LoadedAlign: 0 } unalignedToolbar)
+                {
+                    if (property == VBProperties.WidthProperty)
+                    {
+                        unalignedToolbar.SetUnalignedWidth((double)converted!, fromMove);
+                        return true;
+                    }
+                    if (property == VBProperties.HeightProperty)
+                        return unalignedToolbar.TrySetProperty(property.Name, value);
+                }
                 if (control is VBPictureBox picture && (MdiFormLayout.Of(picture)?.TryAssign(picture, property, converted) == true
                     || FormPictureBoxLayout.Of(picture)?.TryAssign(picture, property, converted) == true))
                     return true;

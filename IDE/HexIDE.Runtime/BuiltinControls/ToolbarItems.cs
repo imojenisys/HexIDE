@@ -97,7 +97,7 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
                 break;
             default: throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         }
-        if (parent is null && name is "add" or "remove" or "clear") Refresh();
+        if (parent is null && name is "add" or "remove" or "clear") RefreshLayout();
         return Task.FromResult(result);
     }
 
@@ -161,6 +161,7 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
 
     internal Vb6Value ValidateImage(Vb6Value image) => toolbar.ValidateImage(image);
     internal void Refresh() => toolbar.RefreshButtons();
+    internal void RefreshLayout() => toolbar.RefreshButtonLayout();
 
     internal float ButtonWidth => toolbar.ButtonWidth;
     internal float DropdownWidth => toolbar.DropdownWidth;
@@ -178,17 +179,22 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
             throw Unmeasured(7432);
     }
 
-    private (float Left, float Top, float Height) DrawingPosition(ToolbarItem? item)
+    private (float Left, float Top, float Height) DrawingPosition(ToolbarItem? item, bool reading = false)
     {
         float left = 0, top = toolbar.ButtonTop;
+        var width = toolbar.Width * 15;
+        if (toolbar.LoadedAlign == 0)
+            width = Math.Round(width, 6);
         foreach (var button in Items)
         {
             if (!button.IsVisible) continue;
-            if (toolbar.Wrappable && !double.IsNaN(toolbar.Width) && left > 0 && left + button.LayoutWidth > toolbar.Width * 15)
+            if (toolbar.Wrappable && left > 0 && left + button.LayoutWidth > width)
             {
                 left = 0;
                 top += ButtonHeight;
             }
+            if (reading && top > toolbar.ButtonTop && button.CanBreakRow)
+                throw Unmeasured(7399);
             if (button == item) return (left, top, ButtonHeight);
             left += button.LayoutWidth;
         }
@@ -265,6 +271,7 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
 
     private (float Left, float Top, float Height) Position(ToolbarItem? item)
     {
+        if (toolbar.LoadedAlign == 0) return DrawingPosition(item, reading: true);
         if (!toolbar.ReadsWrappedRows) return DrawingPosition(item);
 
         var (ownRow, fullHeight) = MeasuredWrappedBreaks();
@@ -416,7 +423,11 @@ public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag, ITagged
     public bool TrySetProperty(string name, Vb6Value next)
     {
         var changed = SetProperty(name, next);
-        if (changed) owner.Refresh();
+        if (changed)
+        {
+            if (parent is null && name.ToLowerInvariant() is "caption" or "style" or "visible") owner.RefreshLayout();
+            else owner.Refresh();
+        }
         return changed;
     }
 
@@ -436,8 +447,7 @@ public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag, ITagged
                 visible = show; return true;
             case "text" when parent is not null: text = InBoxValues.Shown(InBoxValues.Text(next)); return true;
             case "caption" when parent is null:
-                // A caption or style changes the shared button width. A loaded bar at Align 0 keeps its saved height, so a
-                // second row there is unmeasured too (#7432).
+                // A caption or style changes the shared button width. A loaded side bar keeps its height (#7432).
                 if (owner.KeepsLoadedGeometry) throw ToolbarItems.Unmeasured(7432);
                 text = InBoxValues.Shown(InBoxValues.Text(next)); return true;
             case "description" when parent is null: description = InBoxValues.Shown(InBoxValues.Text(next)); return true;

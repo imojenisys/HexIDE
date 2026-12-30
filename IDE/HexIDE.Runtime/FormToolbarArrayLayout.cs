@@ -73,7 +73,8 @@ internal sealed class FormToolbarArrayLayout
     internal static void CheckControls(IReadOnlyList<ComponentInstance> components)
     {
         var bars = components.Where(component => component.BaseClass is ToolbarComponentClass)
-            .Select(component => (Component: component, Edge: (VBAlign)(VBLoader.RawNumber(component, "Align") ?? 1),
+            .Select(component => (Component: component, Edge: (VBAlign)(VBLoader.RawNumber(component, "Align")
+                ?? ToolbarComponentClass.DefaultLoadedAlign(component, ordinaryForm: true)),
                 Indexed: component.IsControlArrayElement)).ToArray();
         if (!bars.Any(bar => bar.Indexed))
             return;

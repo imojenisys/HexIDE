@@ -11,13 +11,14 @@ namespace HexIDE.Runtime.BuiltinControls;
 
 internal sealed class ToolbarImage(VBToolbar bar, ToolbarItem item, Button button) : Control
 {
-    internal static Rect BoundsFor(double width, int size, bool below) =>
-        new(below ? Math.Floor((width - size) / 2) : 5, 3, size, size);
+    internal static Rect BoundsFor(double width, int imageWidth, bool below, int? imageHeight = null) =>
+        new(below ? Math.Floor((width - imageWidth) / 2) : 5, 3, imageWidth, imageHeight ?? imageWidth);
     internal Rect ImageBounds
     {
         get
         {
-            var bounds = BoundsFor(button.Width, bar.ImageList!.ImageWidth, bar.TextBelow);
+            var list = bar.ImageList!;
+            var bounds = BoundsFor(button.Width, list.ImageWidth, bar.TextBelow, list.ImageHeight);
             var origin = this.TranslatePoint(default, button) ?? default;
             return new Rect(bounds.X - origin.X, bounds.Y - origin.Y, bounds.Width, bounds.Height);
         }

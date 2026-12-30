@@ -22,6 +22,7 @@ using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Serialization;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Running;
@@ -238,9 +239,10 @@ public class VBLoader
                         && !AvaloniaInterop.MenuMembers.IsMdiChild(element)))
                     {
                         // The shapes of oracle PR #7682: one bar that isn't an array element, holding nothing (#7268).
-                        var alone = !mdi && !holdsControls && !part.IsControlArrayElement
+                        var alone = toolbar.LoadedAlign is 1 or 2 && !mdi && !holdsControls && !part.IsControlArrayElement
                             && !runtimeComponents.Any(other => other != part && ((RawNumber(other, "Align")
-                                    ?? (other.BaseClass is Components.InBox.ToolbarComponentClass ? 1 : null)) == toolbar.LoadedAlign
+                                    ?? (other.BaseClass is ToolbarComponentClass
+                                        ? ToolbarComponentClass.DefaultLoadedAlign(other, ordinaryForm) : null)) == toolbar.LoadedAlign
                                 || (int)other.GetPropertyOrDefault(VBProperties.AlignProperty) == toolbar.LoadedAlign));
                         toolbar.SetLoadedEmptyHeight(alone);
                         // pb1 measured top and bottom bars. The reader refused any other Align before #7378, and a bar at
@@ -481,8 +483,8 @@ public class VBLoader
 
         static bool CanTakeAnEdge(Control control) => control is VBStatusBar || UserControlMembers.IsAlignable(control);
 
-        static bool HasAlignment(ComponentInstance component) => component.BaseClass is Components.InBox.ToolbarComponentClass
-            ? (RawNumber(component, "Align") ?? 1) != 0
+        bool HasAlignment(ComponentInstance component) => component.BaseClass is ToolbarComponentClass
+            ? (RawNumber(component, "Align") ?? ToolbarComponentClass.DefaultLoadedAlign(component, ordinaryForm)) != 0
             : component.GetPropertyOrDefault(VBProperties.AlignProperty) != VBAlign.vbNone
                 || component.UnknownRawProperties.Any(property => property.Lines.Any(FormPictureBoxLayout.HasSavedAlignment));
 

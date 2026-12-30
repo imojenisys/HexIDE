@@ -440,18 +440,20 @@ public class ToolbarImageListTests
     }
 
     [AvaloniaTheory]
-    [InlineData(24, 0, "One")]
-    [InlineData(32, 1, "One")]
-    [InlineData(32, 0, "")]
-    public async Task Unmeasured_image_geometry_refuses(int size, int alignment, string caption)
+    [InlineData(24, 0, "One", 465, 690)]
+    [InlineData(32, 1, "One", 1125, 570)]
+    [InlineData(32, 0, "", 585, 570)]
+    public async Task Measured_image_geometry_sets_button_size(int size, int alignment, string caption, int width, int height)
     {
         var bar = new VBToolbar();
         bar.TrySetProperty("TextAlignment", new Vb6Value(alignment));
         await bar.Buttons.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new Vb6Value(caption)]);
         var images = Images();
         images.ImageWidth = images.ImageHeight = size;
-        var bind = () => bar.TrySetProperty("ImageList", new Vb6Value((Control)images));
-        bind.Should().Throw<NotImplementedException>();
+        bar.TrySetProperty("ImageList", new Vb6Value((Control)images));
+        // #9300 section 3: these dimensions were measured after binding the list.
+        bar.ButtonWidth.Should().Be(width);
+        bar.ButtonHeight.Should().Be(height);
     }
 
     // Measured on vb6.exe SP6, native and p-code: hexide-io/HexIDE#4147.

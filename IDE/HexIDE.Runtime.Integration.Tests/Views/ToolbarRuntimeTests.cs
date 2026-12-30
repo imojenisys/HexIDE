@@ -37,6 +37,8 @@ public class ToolbarRuntimeTests
            ClientHeight = 4500
            ClientWidth = 6000
            Begin MSComctlLib.Toolbar Toolbar1
+              Align = 1
+              Appearance = 1
               Height = 660
               Width = 6000
            End
@@ -47,6 +49,7 @@ public class ToolbarRuntimeTests
     private const string PlainTopToolbar = """
            Begin MSComctlLib.Toolbar Toolbar1
               Align = 1
+              Appearance = 1
               Width = 4560
               Height = 420
               ButtonWidth = 609
@@ -348,18 +351,14 @@ public class ToolbarRuntimeTests
 
     // #7432 tracks the configurations outside the measured #7378 rows.
     [AvaloniaTheory]
-    [InlineData(0, "Align = 0", "Align = 0\n      Visible = 0")]
     [InlineData(3, "Align = 3", "Align = 3\n      Visible = 0")]
     [InlineData(4, "Align = 4", "Align = 4\n      Visible = 0")]
     [InlineData(3, "BeginProperty Button2", "BeginProperty Button2\n            Caption = \"Alpha\"")]
     [InlineData(4, "BeginProperty Button2", "BeginProperty Button2\n            Caption = \"Alpha\"")]
     [InlineData(3, "Align = 3", "Align = 3\n      Style = 1")]
     [InlineData(4, "Align = 4", "Align = 4\n      Wrappable = 0")]
-    [InlineData(0, "Width = 4560", "Width = 1700")]
     [InlineData(3, "Width = 4560", "Width = 1700")]
     [InlineData(4, "Width = 4560", "Width = 1450")]
-    [InlineData(0, "Height = 420", "Height = 375")]
-    [InlineData(0, "NumButtons = 2", "NumButtons = 0")]
     [InlineData(3, "NumButtons = 2", "NumButtons = 0")]
     [InlineData(4, "NumButtons = 2", "NumButtons = 0")]
     public void Unmeasured_saved_toolbar_layout_refuses_before_load(int align, string before, string after) =>
@@ -703,13 +702,10 @@ public class ToolbarRuntimeTests
 
     // The #7432 refusals leave the loaded #7378 bar and its buttons intact at the VB statement.
     [AvaloniaTheory]
-    [InlineData(0, "Visible = False")]
     [InlineData(3, "Visible = False")]
     [InlineData(4, "Visible = False")]
-    [InlineData(0, "Buttons.Add")]
     [InlineData(3, "Buttons.Remove 1")]
     [InlineData(4, "Buttons.Clear")]
-    [InlineData(0, "Buttons(1).Width = 4300")]
     [InlineData(3, "Buttons(1).Width = 4300")]
     [InlineData(4, "Buttons(1).Width = 4600")]
     [InlineData(3, "Buttons(2).Caption = \"Alpha\"")]
@@ -717,9 +713,6 @@ public class ToolbarRuntimeTests
     [InlineData(3, "Style = 1")]
     [InlineData(4, "Buttons(1).Style = 3")]
     [InlineData(4, "Wrappable = False")]
-    [InlineData(0, "Buttons(2).Caption = \"Alpha\"")]
-    [InlineData(0, "Style = 1")]
-    [InlineData(0, "Buttons(1).Style = 3")]
     public void Unmeasured_loaded_toolbar_changes_refuse_without_mutation(int align, string statement)
     {
         VBToolbar? toolbar = null;
@@ -1087,6 +1080,7 @@ public class ToolbarRuntimeTests
         return $$"""
                Begin MSComctlLib.Toolbar Toolbar1
                   Align = 1
+                  Appearance = 1
                   Width = 4560
                   Height = 660
                   ButtonWidth = 609
@@ -1103,10 +1097,12 @@ public class ToolbarRuntimeTests
     internal static string HoldingControlsToolbar(bool withTextBox = true, string extraControls = "") => $$"""
            Begin MSComctlLib.Toolbar Toolbar1
               Align = 1
+              Appearance = 1
               Left = 0
               Top = 0
               Width = 4560
               Height = 420
+              ButtonHeight = 582
               TabIndex = 0
               BeginProperty Buttons
                  NumButtons = 2
@@ -1309,6 +1305,7 @@ public class ToolbarRuntimeTests
            Begin MSComctlLib.Toolbar Toolbar1
               Index = {index}
               Align = {align}
+              Appearance = 1
               Top = {top}
               Width = 4560
               Height = 420
@@ -2138,9 +2135,8 @@ public class ToolbarRuntimeTests
                    Height = 600
                 End
                 """,
-            // A Toolbar saved with no Align line is on the top edge.
-            "second bar" => bar + "\n" + bar.Replace("Toolbar1", "Toolbar2", StringComparison.Ordinal)
-                .Replace("Align = 1", "", StringComparison.Ordinal),
+            // A second Toolbar on the same top edge is outside the measured lone-bar shape.
+            "second bar" => bar + "\n" + bar.Replace("Toolbar1", "Toolbar2", StringComparison.Ordinal),
             "held" => bar.Replace("Style = 1", """
                 Style = 1
                 Begin VB.CommandButton Command1
@@ -2389,8 +2385,9 @@ public class ToolbarRuntimeTests
             Debug.Print Toolbar1.HelpContextID, Toolbar1.MousePointer, Toolbar1.OLEDropMode, Toolbar1.HelpFile
             Debug.Print Toolbar1.Align, TypeName(Toolbar1.Align), Toolbar1.Height
             Debug.Print TypeName(Toolbar1.ButtonWidth), TypeName(Toolbar1.ButtonHeight)
-            """)).Should().Equal("Toolbar", "1", "0", "0", "0", "Long", "True", "True", "True", "True",
-                "0", "0", "0", "", "1", "Integer", "660", "Single", "Single");
+            """, Form.Replace("Align = 1", "", StringComparison.Ordinal).Replace("Appearance = 1", "", StringComparison.Ordinal)))
+            .Should().Equal("Toolbar", "0", "0", "0", "0", "Long", "True", "True", "True", "True",
+                "0", "0", "0", "", "0", "Integer", "660", "Single", "Single"); // #9300, omitted lines.
     }
 
     [AvaloniaTheory]
