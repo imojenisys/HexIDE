@@ -259,7 +259,7 @@ These are screenshots at 96 dpi, without visual styles, since a VB6 program carr
 | `03 February 2001` | 1, 17, 71 |
 | `10:20:30` | 1, 17, 33 |
 | `10:20 AM` | 3, 17, 33 |
-| `Saturday 03/02/01 10:20` | 1, 79, 97, 111, 127 |
+| `Saturday 03/02/01 10:20` | 1, then the month at 79, 97, 111, 127. **The day's own start doesn't show:** Up changes the day in both, the weekday and the day |
 | `at 10 h` | 15 |
 
 - **A field ends where the next begins:** the separator belongs to the one in front, the empty space to the last. In front of the first, on the `at`, nothing is selected.
