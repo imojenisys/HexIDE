@@ -3921,6 +3921,25 @@ refused by name: setting a `Container` (#7857) and starting a drag (#9015).
 - **WHEN** a form opens on which a ListView has the lowest `TabIndex`
 - **THEN** the ListView has the focus, and a ProgressBar in its place leaves it to the next control
 
+### Requirement: A library control's Object SHALL expose the control's own members
+
+For the 18 running controls in [#9192](https://github.com/hexide-io/HexIDE/issues/9192), each read of `X.Object`
+SHALL return the same object, distinct from X. Its own members SHALL work as through an Object holding X, including
+default reads, changes and events. Reading, setting or calling a member supplied by the form SHALL raise 438.
+The Toolbar's own `HelpContextID` and the MSFlexGrid's own `DataSource` belong to the control.
+
+#### Scenario: Changing the slider through its Object
+
+- **WHEN** `Set o = Slider1.Object` and `o.Value = 4` run with o declared As Object
+- **THEN** Slider1.Value is 4 and Slider1 raises Change
+- **AND** `o Is Slider1.Object` is True, `o Is Slider1` is False and `o.Tag` raises 438
+
+#### Scenario: A typed reference keeps its value
+
+- **WHEN** `Set l = ListView1.Object` runs with l declared As ListView or As Control
+- **THEN** error 13 is raised and l keeps its previous reference
+- **AND** passing that object to a parameter of either type raises 13
+
 ### Requirement: Measured intrinsic control minimum sizes
 
 Assignments to an existing intrinsic control's Width and Height SHALL apply the minimum sizes measured in the

@@ -38,6 +38,8 @@ public sealed partial class VBDTPicker
             };
             calendar.Closed += CalendarDismissed;
             LogicalChildren.Add(calendar);
+            // As a combo box's list: whoever looks for the open popups of a window goes through its visual tree.
+            VisualChildren.Add(calendar);
         }
         calendar.IsOpen = true;
         if (CalendarOpen)

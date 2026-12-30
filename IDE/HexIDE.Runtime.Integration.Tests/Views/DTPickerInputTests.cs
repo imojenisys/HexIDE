@@ -638,6 +638,18 @@ public class DTPickerInputTests
         run.Errors.Should().BeEmpty();
     }
 
+    [AvaloniaFact]
+    public void The_open_calendar_is_found_among_the_windows_popups()
+    {
+        using var run = Start("dd");
+        run.Tab();
+        Send(run, Key.F4);
+        TopLevel.GetTopLevel(Picker(run))!.GetVisualDescendants().OfType<Popup>().Should().ContainSingle(popup => popup.IsOpen)
+            .Which.Child.Should().BeSameAs(OpenFace(run));
+        Send(run, Key.Escape);
+        run.Errors.Should().BeEmpty();
+    }
+
     // Reasoned, not asked of VB6: in the month's own field it was (31 January goes to 28 February). Nobody's program may end over a click.
     [AvaloniaTheory]
     [InlineData("2001-01-31 10:20:30", Key.PageDown, "2001-02-28 10:20:30")]

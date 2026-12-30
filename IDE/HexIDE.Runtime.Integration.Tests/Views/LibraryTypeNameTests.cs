@@ -16,7 +16,7 @@ public class LibraryTypeNameTests
 {
     private sealed class NullSink : IDeserializeErrorSink { public void LogError(string _) { } }
 
-    private static async Task<List<string>> Run(string form, string module, params (string Name, string Code)[] classes)
+    internal static async Task<List<string>> Run(string form, string module, params (string Name, string Code)[] classes)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         project.AddForm(new FormDeserializer().Deserialize(project, form.ReplaceLineEndings("\r\n"), new NullSink())!);
