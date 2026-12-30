@@ -44,16 +44,18 @@ public static class AvaloniaInteroperability
 
         // A control's separate Picture object must retain a LoadPicture icon's original save restriction (#992).
         // It also needs the cursor's save layout even though the control draws it from an icon (#6525).
-        if (picture is not { SaveLayoutUnmeasured: true } and not { FromCursor: true }) return;
+        if (picture is not { SaveLayoutUnmeasured: true } and not { FromCursor: true } and not { IsExtractedIcon: true }) return;
         var held = controlPictures.GetOrCreateValue(control);
         if (!ReferenceEquals(held.Value.Bytes, bytes) || held.Value.Picture?.SaveLayoutUnmeasured != picture.SaveLayoutUnmeasured
             || held.Value.Picture?.FromCursor != picture.FromCursor
-            || held.Value.Picture?.HasInvertingPixels != picture.HasInvertingPixels)
+            || held.Value.Picture?.HasInvertingPixels != picture.HasInvertingPixels
+            || held.Value.Picture?.IsExtractedIcon != picture.IsExtractedIcon)
             held.Value = (bytes, new PanelPicture(picture.FileBytes)
             {
                 SaveLayoutUnmeasured = picture.SaveLayoutUnmeasured,
                 FromCursor = picture.FromCursor,
                 HasInvertingPixels = picture.HasInvertingPixels,
+                IsExtractedIcon = picture.IsExtractedIcon,
                 Limit = picture.Limit,
             });
     }

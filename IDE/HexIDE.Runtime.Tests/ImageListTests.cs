@@ -248,7 +248,6 @@ public class ImageListTests : BaseVBTestFixture
     [Theory]
     [InlineData("Debug.Print il.hImageList")]
     [InlineData("Set p = il.Overlay(1, 2)")]
-    [InlineData("Set p = il.ListImages(1).ExtractIcon")]
     public async Task Deferred_members_refuse_even_under_resume_next(string statement)
     {
         Loaded();

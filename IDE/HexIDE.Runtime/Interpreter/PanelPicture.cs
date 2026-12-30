@@ -30,6 +30,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     internal byte[] FileBytes => drawn?.File() ?? file;
 
     internal bool SaveLayoutUnmeasured { get; init; }
+    internal bool IsExtractedIcon { get; init; }
     internal bool FromCursor { get; init; }
     /// <summary>A resource group's icon, whose picture is 32 by 32 whatever its image's own size (#3969).</summary>
     /// <summary>Set by a host where SkiaSharp doesn't load, so nothing decodes (#8123).</summary>
@@ -224,7 +225,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             Limit = limit,
         };
         if (picture.bitmap.Value is not { } bitmap)
-            throw SkiaMissing ? new NotImplementedException("Pictures can't be read here, as SkiaSharp didn't load. On Linux it needs libfontconfig1 (#8123)")
+            throw SkiaMissing ? PicturesUnavailable()
                 : FrxImageHelper.DecodedSize(file) is { } decoded && PictureLimits.Exceeds(decoded, limit)
                 ? new NotImplementedException("A picture this large is not implemented here (#5461)")
                 : new NotImplementedException("HexIDE can't read this picture's file (#4882)");
@@ -233,6 +234,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             || kind == FrxImageHelper.FrxBlobKind.Gif && IsOpaqueSingleFrameGif(file, bitmap));
         return picture;
     }
+
+    internal static NotImplementedException PicturesUnavailable() =>
+        new("Pictures can't be read here, as SkiaSharp didn't load. On Linux it needs libfontconfig1 (#8123)");
 
     private static bool IsOpaqueSingleFrameGif(byte[] file, Bitmap bitmap)
     {
@@ -526,6 +530,35 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         return stream.ToArray();
     }
 
+    internal static PanelPicture FromIconPixels(PixelSize size, Func<int, int, int> read)
+    {
+        var xorLength = size.Width * size.Height * 4;
+        var maskStride = (size.Width + 31) / 32 * 4;
+        var data = new byte[40 + xorLength + maskStride * size.Height];
+        BinaryPrimitives.WriteInt32LittleEndian(data, 40);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), size.Width);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), size.Height * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), 32);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20), xorLength);
+        // ICO stores bottom-up BGRA, then a bottom-up one-bit AND mask with each row padded to four bytes.
+        for (var y = 0; y < size.Height; y++)
+        {
+            var row = size.Height - 1 - y;
+            var xor = data.AsSpan(40 + row * size.Width * 4, size.Width * 4);
+            var mask = data.AsSpan(40 + xorLength + row * maskStride, maskStride);
+            for (var x = 0; x < size.Width; x++)
+            {
+                var pixel = read(x, y);
+                if ((uint)pixel >> 24 == 0)
+                    mask[x / 8] |= (byte)(0x80 >> (x % 8));
+                else
+                    BinaryPrimitives.WriteInt32LittleEndian(xor[(x * 4)..], pixel);
+            }
+        }
+        return new PanelPicture(SingleImageIcon(data)) { IsExtractedIcon = true, Limit = PictureLimits.Run };
+    }
+
     // The one place a picture that loads but can't be drawn is refused: before it is drawn, or before an assignment that
     // would draw it replaces the old picture.
     internal void RequireDrawable()
@@ -597,6 +630,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = default;
+        if (IsExtractedIcon && (name.Equals("Handle", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("hPal", StringComparison.OrdinalIgnoreCase)))
+            throw new NotImplementedException($"ExtractIcon Picture.{name} is not implemented (#6383)");
         if (drawn is not null)
         {
             if (name.Equals("Type", StringComparison.OrdinalIgnoreCase))

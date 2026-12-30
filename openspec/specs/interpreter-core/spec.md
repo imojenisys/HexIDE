@@ -7632,7 +7632,7 @@ VB6 SP6 layouts recorded in [#992](https://github.com/hexide-io/HexIDE/issues/99
 and [oracle PR #6642](https://github.com/hexide-io/HexIDE/pull/6642).
 The picture SHALL choose the output format regardless of the destination extension. Unmeasured picture
 layouts, conversions and unmeasured write failures SHALL raise a not-implemented refusal naming #992,
-with the WMF refusal tracked under #6526.
+with the WMF refusal tracked under #6526 and the extracted icon layout specified below.
 
 #### Scenario: Saving a bitmap or JPEG
 - **WHEN** SavePicture receives an uncompressed bottom-up 8-, 24- or 32-bit BMP with a 40-byte DIB header and a full 256-entry table for 8-bit
@@ -7653,6 +7653,12 @@ with the WMF refusal tracked under #6526.
 - **AND** for a 4-bit DIB it clears the directory planes and bit count, writes Windows' measured 16-colour palette and re-indexes the pixels by exact colour
 - **AND** a 4-bit pixel using a colour outside that palette makes the save refuse before writing
 - **AND** selecting one image while loading a multi-image icon does not make that source a supported save layout
+
+#### Scenario: Saving an extracted ListImage icon
+- **WHEN** SavePicture receives the icon created by ListImage.ExtractIcon ([#9133](https://github.com/hexide-io/HexIDE/issues/9133))
+- **THEN** it writes the single-image 32-bit ICO with the original colours, alpha and a DWORD-aligned AND mask
+
+VB6 converts the colours to 4-bit and misplaces the mask in smaller files. [SP6 save probe](../../../docs/vb6-fidelity-oracle/new-stdpicture-extracticon-and-a-saved-icon.md#the-file-savepicture-writes-for-an-icon)
 
 #### Scenario: Saving a metafile
 - **WHEN** SavePicture receives an EMF loaded in the measured layout

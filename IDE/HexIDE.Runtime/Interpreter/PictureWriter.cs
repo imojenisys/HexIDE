@@ -29,7 +29,8 @@ internal static class PictureWriter
         if (picture.SaveLayoutUnmeasured) throw Unmeasured();
         byte[] bytes;
         // VB6 SP6 writes the original EMF bytes (P5, oracle PR #6643), and a cursor picture as a 4-bit icon (#6525).
-        try { bytes = picture.IsEnhancedMetafile ? picture.FileBytes
+        // #9133: an extracted icon already has an ICO file, with its full colours and the AND mask in place.
+        try { bytes = picture.IsEnhancedMetafile || picture.IsExtractedIcon ? picture.FileBytes
                 : picture.FromCursor ? SaveCursor(picture.FileBytes) : Encode(picture.FileBytes); }
         catch (EndOfStreamException) { throw Unmeasured(); }
         catch (OverflowException) { throw Unmeasured(); }

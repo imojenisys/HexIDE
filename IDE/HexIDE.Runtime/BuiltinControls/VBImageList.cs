@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform;
 using HexIDE.Imaging;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
@@ -88,6 +91,7 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     {
         35600 => "Index out of bounds", 35601 => "Element not found", 35602 => "Key is not unique in collection",
         35603 => "Invalid key", 35607 => "Required argument is missing",
+        35605 => "This item's control has been deleted",
         35617 => "ImageList cannot be modified while another control is bound to it",
         35611 => "Property is read-only if image list contains images", 35700 => "Circular object referencing is not allowed",
         383 => "Property is read-only", _ => throw new ArgumentOutOfRangeException(nameof(number)),
@@ -286,14 +290,16 @@ internal sealed class ImageListImage(ImageListImages images, VBImageList owner, 
     internal InBoxTag OwnTag { get; } = tag;
     /// <summary>The picture as the controls draw it. A program reads <see cref="ImageListPictureObject.Picture"/>.</summary>
     internal ImageListPictureObject Image => picture;
+    private PanelPicture? extractedIcon;
     InBoxTag ITagged.Tag => OwnTag;
     object? ITagged.TagOwner => owner;
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = name.ToLowerInvariant() switch
         {
-            "index" => new Vb6Value(images.Index(this)), "key" => new Vb6Value(Key), "tag" => OwnTag.Value, "picture" => new Vb6Value(picture.Picture),
-            "extracticon" => throw new NotImplementedException("ListImage.ExtractIcon is not implemented (#1081)"),
+            "index" => new Vb6Value(images.Index(this)), "key" => new Vb6Value(Key), "tag" => OwnTag.Value,
+            "picture" => new Vb6Value(extractedIcon ?? picture.Picture),
+            "extracticon" => new Vb6Value(ExtractIcon()),
             _ => throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
         };
         return true;
@@ -311,6 +317,8 @@ internal sealed class ImageListImage(ImageListImages images, VBImageList owner, 
     public void Call(string method, List<Vb6Value> args) => throw new InvalidOperationException("ListImage calls must be awaited");
     public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
+        if (method.Equals("ExtractIcon", StringComparison.OrdinalIgnoreCase) && args.Count != 0)
+            throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         if (!method.Equals("Draw", StringComparison.OrdinalIgnoreCase))
         {
             TryGetProperty(method, out var value);
@@ -333,6 +341,47 @@ internal sealed class ImageListImage(ImageListImages images, VBImageList owner, 
             throw new NotImplementedException("ListImage.Draw with this Style is unmeasured and not implemented (#4915)");
         owner.DrawingHandles.Find(handle)?.DrawImage(picture, owner, x, y, style, owner.backColor);
         return Task.FromResult<Vb6Value?>(null);
+    }
+
+    private PanelPicture ExtractIcon()
+    {
+        if (images.Index(this) == 0) throw VBImageList.Error(35605);
+        var size = new PixelSize(owner.ImageWidth, owner.ImageHeight);
+        if (size.Width > 256 || size.Height > 256)
+            throw new NotImplementedException("ExtractIcon of a picture larger than 256 pixels is not implemented (#9133)");
+        // #8962 measured a square icon from a non-square entry, without recording how VB6 places the pixels.
+        if (size.Width != size.Height || size.Width <= 0)
+            throw new NotImplementedException("ExtractIcon of a non-square or empty ImageList is not implemented (#9133)");
+        if (PanelPicture.SkiaMissing) throw PanelPicture.PicturesUnavailable();
+
+        using var bitmap = ToolbarImage.Decode(picture, owner, PictureLimits.Run)
+            ?? throw new NotImplementedException("ExtractIcon of a picture this large is not implemented (#5461)");
+        using var buffer = bitmap.Lock();
+        if (buffer.Format != PixelFormat.Bgra8888 && buffer.Format != PixelFormat.Rgba8888)
+            throw new NotImplementedException("ExtractIcon with this pixel format is not implemented (#9133)");
+
+        // #9133: replace the program's Picture each time. The controls keep drawing the entry with the live mask.
+        return extractedIcon = PanelPicture.FromIconPixels(size, ReadPixel);
+
+        int ReadPixel(int x, int y)
+        {
+            var sourceX = (int)((long)x * buffer.Size.Width / size.Width);
+            var sourceY = (int)((long)y * buffer.Size.Height / size.Height);
+            var offset = (long)sourceY * buffer.RowBytes + sourceX * 4L;
+            var pixel = Marshal.ReadInt32(buffer.Address + (nint)offset);
+            var red = buffer.Format == PixelFormat.Bgra8888 ? (pixel >> 16) & 255 : pixel & 255;
+            var green = (pixel >> 8) & 255;
+            var blue = buffer.Format == PixelFormat.Bgra8888 ? pixel & 255 : (pixel >> 16) & 255;
+            // Decode clears the alpha byte of a mask-colour pixel even when the source was opaque.
+            var alpha = (int)((uint)pixel >> 24);
+            if (buffer.AlphaFormat == AlphaFormat.Premul && alpha is > 0 and < 255)
+            {
+                red = Math.Min(255, (red * 255 + alpha / 2) / alpha);
+                green = Math.Min(255, (green * 255 + alpha / 2) / alpha);
+                blue = Math.Min(255, (blue * 255 + alpha / 2) / alpha);
+            }
+            return alpha << 24 | red << 16 | green << 8 | blue;
+        }
     }
 
     public bool TryGetParameters(string member, out IReadOnlyList<string> names, out int required)
@@ -363,8 +412,11 @@ internal sealed class ImageListPictureObject
         {
             if (picture.FileBytes.Length == 0 || picture.IsMetafile) throw new VBRunTimeException(VBStandardError.InvalidPicture);
             picture.RequireDrawable();
-            return FromIcon(picture) ?? FromBitmap(picture)
+            var image = FromIcon(picture) ?? FromBitmap(picture)
                 ?? throw new NotImplementedException("This kind of picture in an ImageList is unmeasured (#7700)");
+            // #9133 measured that Add keeps the supplied Picture's identity. A live Image still takes a snapshot.
+            if (!picture.IsDrawn) image.shown = picture;
+            return image;
         }
         // A form, a list and one of its entries are objects, but no picture. A number or a text is of the wrong type.
         throw new VBRunTimeException(InBoxValues.IsObject(value) ? VBStandardError.InvalidPicture : VBStandardError.TypeMismatch);
