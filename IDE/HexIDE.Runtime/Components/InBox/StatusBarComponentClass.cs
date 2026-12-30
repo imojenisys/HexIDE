@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using static HexIDE.Runtime.Components.VBProperties;
 
@@ -55,7 +56,7 @@ public sealed class StatusBarComponentClass : InBoxComponentClass, IDesignerAdde
         new("SimpleText", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("ShowTips", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("Enabled", MemberKind.Property, MemberOrigin.Version6, true, true),
-        new("Font", MemberKind.Property, MemberOrigin.Version6, true, false),
+        new("Font", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("MousePointer", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, true, false),
@@ -81,9 +82,9 @@ public sealed class StatusBarComponentClass : InBoxComponentClass, IDesignerAdde
             MousePointer = (long)instance.GetPropertyOrDefault(MousePointerProperty),
             OLEDropMode = (long)instance.GetPropertyOrDefault(OLEDropModeProperty),
         };
+        ControlFont.ApplySaved(bar, instance);
         if (instance.GetPropertyOrDefault(SavedPanelsProperty) is { } saved)
             bar.Panels.Load(saved.Properties, instance.GetPropertyOrDefault(PanelPicturesProperty));
-        AttachedProperties.SetFont(bar, instance.GetPropertyOrDefault(FontProperty));
         return bar;
     }
 }

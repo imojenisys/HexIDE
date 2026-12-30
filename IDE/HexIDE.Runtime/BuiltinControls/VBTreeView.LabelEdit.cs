@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls.Documents;
 using Avalonia.LogicalTree;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Components.InBox;
@@ -10,6 +11,7 @@ namespace HexIDE.Runtime.BuiltinControls;
 internal sealed partial class VBTreeView
 {
     private LabelEditor? editor;
+    private TreeNode? editingNode;
     private TreeNode? editOnRelease;
     private System.IDisposable? pendingLabelEdit;
 
@@ -47,6 +49,7 @@ internal sealed partial class VBTreeView
         {
             if (editor is { } current) labelHost.Children.Remove(current);
             editor = null;
+            editingNode = null;
         });
         editor = pending;
         labelHost.Children.Add(pending);
@@ -57,24 +60,50 @@ internal sealed partial class VBTreeView
             await pending.FinishAsync(discard: true);
             return;
         }
-        pending.Open(LabelBounds(node), 2);
+        var bounds = LabelBounds(node);
+        editingNode = node;
+        ApplyEditorFont(pending, node);
+        pending.Open(bounds, 2);
     }
 
-    private Rect LabelBounds(TreeNode node)
+    private void UpdateLabelEditorFont()
+    {
+        if (editor is not { } current || editingNode is not { } node)
+            return;
+        ApplyEditorFont(current, node);
+        EnsureNodeVisible(node);
+        if (TryLabelBounds(node) is { } bounds)
+            current.MoveTo(bounds);
+    }
+
+    private void ApplyEditorFont(LabelEditor target, TreeNode node)
+    {
+        var font = NodeFont(node);
+        var typeface = NodeTypeface(font);
+        target.FontFamily = typeface.FontFamily;
+        target.FontSize = NodeFontSize(font);
+        target.FontStyle = typeface.Style;
+        target.FontWeight = typeface.Weight;
+        Inline.SetTextDecorations(target, FontDecorationDrawing.For(font));
+    }
+
+    // Positioning an invisible selected node has not been measured.
+    private Rect LabelBounds(TreeNode node) => TryLabelBounds(node) ?? throw new System.NotImplementedException();
+
+    private Rect? TryLabelBounds(TreeNode node)
     {
         var row = 0;
         foreach (var (visible, depth) in VisibleNodes())
         {
             if (ReferenceEquals(visible, node))
             {
-                if (row >= GetVisibleCount()) throw new System.NotImplementedException();
+                if (row >= GetVisibleCount()) return null;
                 return LayoutRow(depth, row).Label.Translate(
                     new Vector(ClientEdge - horizontal.Value, ClientEdge - vertical.Value * RowHeight));
             }
             row++;
         }
-        // Positioning an invisible selected node has not been measured.
-        throw new System.NotImplementedException();
+        return null;
     }
 
     private static bool Cancelled(Vb6Value value) =>

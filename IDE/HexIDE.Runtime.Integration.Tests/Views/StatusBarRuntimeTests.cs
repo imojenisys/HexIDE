@@ -43,9 +43,14 @@ public class StatusBarRuntimeTests
             Debug.Print p.Index, p.Key, p.Text, p.Tag, p.ToolTipText, p.Width, p.MinWidth
             Debug.Print p.AutoSize, p.Alignment, p.Style, p.Bevel, p.Enabled, p.Visible
             Debug.Print p.Picture Is Nothing
-            Debug.Print StatusBar1.FontName, StatusBar1.FontSize, StatusBar1.Tag, TypeName(StatusBar1.Tag), StatusBar1.ToolTipText
+            Debug.Print StatusBar1.Font.Name, StatusBar1.Font.Size, StatusBar1.Tag, TypeName(StatusBar1.Tag), StatusBar1.ToolTipText
+            Debug.Print StatusBar1.FontName
+            Debug.Print Err.Number
+            Err.Clear
+            Debug.Print StatusBar1.FontSize
+            Debug.Print Err.Number
             """)).Should().Equal("StatusBar", "IPanels", "IPanel", "0", "Long", "", "True", "True", "0", "0", "2", "Integer",
-                "1", "", "", "", "", "1440", "1440", "0", "0", "0", "1", "True", "True", "True", "MS Sans Serif", "8.25", "", "String", "");
+                "1", "", "", "", "", "1440", "1440", "0", "0", "0", "1", "True", "True", "True", "MS Sans Serif", "8.25", "", "String", "", "438", "438");
     }
 
     [AvaloniaFact]

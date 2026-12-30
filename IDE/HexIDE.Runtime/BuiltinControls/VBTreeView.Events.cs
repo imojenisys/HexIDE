@@ -1,7 +1,5 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
@@ -108,11 +106,7 @@ internal sealed partial class VBTreeView
             Raise("NodeCheck", new Vb6Value(node));
             return;
         }
-        var text = new FormattedText(node.Text, CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface(FontFamily.Default, FontStyle.Normal,
-                node.Bold ? FontWeight.Bold : FontWeight.Normal), 13, Brushes.Black);
-        var label = layout.Label.WithWidth(text.Width + 4);
+        var label = layout.Label.WithWidth(LabelWidth(node));
         if (!layout.Picture.ContainsExclusive(position) && !label.ContainsExclusive(position)) return;
         if (secondPress && left)
         {

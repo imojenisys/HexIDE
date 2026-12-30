@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
 
@@ -31,6 +32,8 @@ internal static class ArrayElementState
             case (VBSSTab a, VBSSTab b): a.CopyTo(b); break;
             case (VBCommonDialog a, VBCommonDialog b): a.CopyTo(b); break;
         }
+        if (ControlFont.IsCommonControl(from))
+            AttachedProperties.SetFont(element, AttachedProperties.GetFont(from));
     }
 
     /// <summary>A Tag as the text a form's file can hold. An object and an array have none, and the new one's Tag is empty.</summary>

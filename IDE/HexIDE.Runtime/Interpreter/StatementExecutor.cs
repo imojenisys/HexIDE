@@ -3829,6 +3829,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && !form.ClassDef.PrePass.Properties.ContainsKey("Font") && !form.InstanceEnv.TryGetVariableLocation("Font", out _))
             throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
 
+        // A TreeView's bare Font assignment takes another Font's default member (#9031).
+        // The ListView's Let of Nothing gives 13, before the ordinary default-member read would raise 91 (#7585).
+        if ((value.Value is ControlFont || value == Vb6Value.Nothing)
+            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } controlFont
+            && controlFont.iCS_S_MemberCall().LastOrDefault() is { } memberFont && !MemberHasArgs(memberFont)
+            && UdtFieldName(memberFont).Equals("Font", StringComparison.OrdinalIgnoreCase))
+        {
+            var owner = (await expressionExecutor.HolderOfLastMember(controlFont))?.Value;
+            if (owner is VBTreeView && value.Value is ControlFont)
+                return value;
+            if (owner is VBListView && value == Vb6Value.Nothing)
+                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
+        }
+
         // SSTab picture puts accept the object through Let too (#3426 / #4297).
         if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } pictureCall
             && pictureCall.iCS_S_VariableOrProcedureCall() is { } pictureLead
@@ -6341,6 +6355,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 tagged.Tag.Set(interpreter, tagged.TagOwner, value);
                 return default;
             }
+            if (setLead && target.Value is Control fontControl && ControlFont.AppliesTo(fontControl)
+                && chainMembers.Length == 1
+                && UdtFieldName(chainMembers[0]).Equals("Font", StringComparison.OrdinalIgnoreCase))
+            {
+                ControlFont.Set(fontControl, value);
+                return default;
+            }
             if (setLead && target.Value is VBListView or ListViewItem or ListViewTextObject
                 && chainMembers.Length == 1
                 && !MemberHasArgs(chainMembers[0])
@@ -6353,13 +6374,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     return default;
                 if (target.Value is Components.InBox.TabStripTab tab && tab.TrySetProperty(tabName, value))
                     return default;
-            }
-            if (setLead && target.Value is Control fontControl && ControlFont.AppliesTo(fontControl)
-                && chainMembers.Length == 1
-                && UdtFieldName(chainMembers[0]).Equals("Font", StringComparison.OrdinalIgnoreCase))
-            {
-                ControlFont.Set(fontControl, value);
-                return default;
             }
             if (setLead && target.Value is VBTreeView treeView
                 && chainMembers.Length == 1

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Serialization;
@@ -21,9 +22,25 @@ internal sealed class TreeViewComponentClass : ComponentBaseClass
     public override string Name => "TreeView";
     public override string VBTypeName => "MSComctlLib.TreeView";
 
+    public override Control InstantiateForDesigner(ComponentInstance instance)
+    {
+        var tree = (VBTreeView)base.InstantiateForDesigner(instance);
+        if (instance.TryGetProperty(VBProperties.FontProperty, out _))
+        {
+            // The four design-time samples are measured in in-box-controls-the-treeview.md.
+            var root = tree.Nodes.Add(text: "Sample Node");
+            tree.Nodes.Add(root, 4, text: "Sample Node");
+            tree.Nodes.Add(root, 4, text: "Sample Node");
+            tree.Nodes.Add(text: "Sample Node");
+            root.Expanded = true;
+        }
+        return tree;
+    }
+
     protected override Control InstantiateInternal(ComponentInstance instance)
     {
         var tree = new VBTreeView();
+        ControlFont.ApplySaved(tree, instance);
         var (serialized, _) = new VbFrmFormatDeserializer().Deserialize(
             "Begin MSComctlLib.TreeView TreeView1\r\n" + string.Join("\r\n", instance.UnknownRawPropertyLines) + "\r\nEnd\r\n");
         // A missing Style loads 0; the new control's default is 7 (measured).

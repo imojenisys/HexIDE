@@ -3704,7 +3704,7 @@ the shared object’s `Font` spelling.
 
 #### Scenario: Assign a name to a form's or control's Font object
 
-- **WHEN** a String is assigned to a form's or control-created `Font.Name` on Windows outside the ListView case below
+- **WHEN** a String is assigned to a form's or control-created `Font.Name` on Windows
 - **THEN** the Font SHALL publish GDI's realized face, size, charset and weight to all owners, keeping Italic, Underline and Strikethrough, following [#6816](https://github.com/hexide-io/HexIDE/issues/6816) and its [oracle rows](../../../docs/vb6-fidelity-oracle/a-fonts-name-assigned-at-run-time.md)
 
 #### Scenario: Assign a number, Boolean, Date or Empty to Font.Name
@@ -3717,20 +3717,27 @@ the shared object’s `Font` spelling.
 - **WHEN** the program assigns Null or an Error value to a form's or control-created `Font.Name`
 - **THEN** the assignment SHALL raise 13 and preserve the font, following [#6873](https://github.com/hexide-io/HexIDE/issues/6873)
 
-#### Scenario: Assign Times New Roman to a ListView's Font
+#### Scenario: Draw a named Font when Times New Roman is unavailable
 
-- **WHEN** the program assigns `"Times New Roman"` to a ListView's `Font.Name`
-- **THEN** the Font SHALL take that name and charset 0, keeping the other members as measured in [#2895](https://github.com/hexide-io/HexIDE/issues/2895)
+- **WHEN** the program assigns `"Times New Roman"` to a control-created `Font.Name` off Windows and the host lacks the family
+- **THEN** the Font SHALL retain that name and draw with a substitute, keeping the other members as in the [#2895](https://github.com/hexide-io/HexIDE/issues/2895) Font assignment
 
 #### Scenario: Assign a name without the Windows font mapper
 
 - **WHEN** a String assigned to that `Font.Name` off Windows matches a host font family ignoring case
-- **THEN** the Font SHALL take the host family's spelling and keep its other members, with the ListView case still taking precedence
+- **THEN** the Font SHALL take the host family's spelling and keep its other members
 
 #### Scenario: Refuse an unsupported Font.Name assignment
 
 - **WHEN** the program assigns an object, array or other unmeasured input type to that `Font.Name`, or supplies a name off Windows that the host lacks and that has no measured exception
 - **THEN** the assignment SHALL refuse citing [#6873](https://github.com/hexide-io/HexIDE/issues/6873)
+
+#### Scenario: Run a common control with a saved or assigned Font
+
+- **WHEN** a StatusBar, SSTab, TabStrip, TreeView or ListView is loaded with a saved Font block
+- **THEN** its runtime and designer SHALL draw with that font
+- **AND** a program SHALL be able to share a Font reference with Set and change the measured members as it does on a TextBox, following [#9031](https://github.com/hexide-io/HexIDE/issues/9031)
+- **AND** FontName, FontSize and FontBold SHALL raise 438
 
 ### Requirement: A literal's sign SHALL be an operator
 The interpreter SHALL type numeric literals from their digits before applying a leading sign, and SHALL

@@ -72,16 +72,30 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
         {
             if (!owner.TabVisible(i))
                 continue;
+            var active = owner.VbStyle == 0 && i == owner.Tab;
             var caption = new TextBlock
             {
                 Text = owner.Caption(i).Replace("&&", "\0").Replace("&", "").Replace("\0", "&"),
-                FontWeight = owner.VbStyle == 0 && i == owner.Tab ? FontWeight.Bold : FontWeight.Normal,
+                FontWeight = active ? FontWeight.Bold : FontWeight.Normal,
                 TextAlignment = TextAlignment.Center,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 TextWrapping = owner.WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
                 Foreground = owner.IsEffectivelyEnabled && owner.TabEnabled(i)
                     ? VBColor.Black.ToBrush() : VBColor.FromSystemColor(VbSystemColor.Graytext).ToBrush(),
             };
+            if (AttachedProperties.GetFont(owner) is { } font && !font.IsPlainDefault())
+            {
+                caption.FontFamily = font.ToFontFamily();
+                caption.FontSize = font.ToFontSize();
+                caption.FontStyle = font.ToFontStyle();
+                caption.FontWeight = active ? FontWeight.Bold : font.ToFontWeight();
+                var captionFont = active && !font.Bold ? FontMembers.With(font, weight: VBFont.BoldWeight) : font;
+                caption.TextDecorations = FontDecorationDrawing.For(font);
+                var text = caption.Text ?? "";
+                var drawn = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface(caption.FontFamily, caption.FontStyle, caption.FontWeight), caption.FontSize, Brushes.Black);
+                caption.LetterSpacing = LetterFit.Between(text, drawn.Width, CaptionWidths.Of(captionFont, text));
+            }
             Control content = caption;
             var picture = owner.TabPicture(i);
             if (picture.SavedTabDrawRefusal is { } refusal)

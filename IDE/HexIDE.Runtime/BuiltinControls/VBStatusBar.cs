@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls.Primitives;
+using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -14,6 +16,20 @@ public sealed partial class VBStatusBar : TemplatedControl, IHoldsTags
         this.readKeyState = readKeyState ?? KeyOn;
         Panels = new StatusBarPanels(this);
         Tag = "";
+        AttachedProperties.SetFont(this, VBFont.Default);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == AttachedProperties.FontProperty)
+            InvalidatePanelLayout();
+    }
+
+    internal void InvalidatePanelLayout()
+    {
+        layoutWidth = double.NaN;
+        InvalidateVisual();
     }
 
     public StatusBarPanels Panels { get; }
@@ -38,6 +54,8 @@ public sealed partial class VBStatusBar : TemplatedControl, IHoldsTags
         var pixels = double.IsFinite(Width) ? Width : Bounds.Width;
         if (!force && pixels.Equals(layoutWidth)) return;
         var visible = Panels.Items.Where(p => p.visible).ToList();
+        foreach (var panel in visible.Where(p => p.autoSize == 2))
+            panel.width = ContentsWidth(panel);
         var springs = visible.Where(p => p.autoSize == 1).ToList();
         if (springs.Count == 0)
         {
@@ -46,17 +64,20 @@ public sealed partial class VBStatusBar : TemplatedControl, IHoldsTags
         }
         if (!double.IsFinite(pixels))
             throw new NotImplementedException("StatusBar spring layout needs a known width (#4882)");
-        foreach (var panel in visible.Where(p => p.autoSize == 2))
-        {
-            if (panel.Text.Length != 0)
-                throw new NotImplementedException("Nonempty Contents Width is deferred to #1087 part B");
-            panel.width = panel.minWidth;
-        }
         var used = visible.Sum(p => (p.autoSize == 1 ? p.minWidth : p.width) / 15.0);
         var extra = Math.Max(0, Math.Floor((pixels - 19 - visible.Count - used) / springs.Count));
         var extraTwips = Math.Round(extra * 2540 / 96) * 1440 / 2540;
         foreach (var panel in springs)
             panel.width = (float)(panel.minWidth + extraTwips);
         layoutWidth = pixels;
+    }
+
+    internal float ContentsWidth(StatusBarPanel panel)
+    {
+        if (panel.Text.Length == 0)
+            return panel.minWidth;
+        var font = AttachedProperties.GetFont(this) ?? VBFont.Default;
+        var textWidth = CaptionWidths.Of(font, panel.Text);
+        return Math.Max(panel.minWidth, (float)(Math.Round(textWidth * 2540 / 96) * 1440 / 2540));
     }
 }

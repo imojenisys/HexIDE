@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
@@ -106,7 +107,7 @@ public sealed partial class VBStatusBar
                 // Exact text inset/clipping and border metrics are unmeasured rendering (#1087).
                 if (width > 6 && rect.Height > 4)
                 {
-                    var content = rect.Deflate(new Thickness(3, 2));
+                    var content = rect.Deflate(new Thickness(panel.autoSize == 2 ? 0 : 3, 2));
                     if (panel.DrawingPicture?.Bitmap is { } bitmap)
                     {
                         // Exact picture inset and spacing are unmeasured rendering, as for text.
@@ -137,12 +138,20 @@ public sealed partial class VBStatusBar
     private void DrawText(DrawingContext context, string text, Rect rect, long alignment, bool grey)
     {
         if (text.Length == 0 || rect.Width <= 0 || rect.Height <= 0) return;
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize,
-            VBColor.FromSystemColor(grey ? VbSystemColor.Graytext : VbSystemColor.Btntext).ToBrush());
-        var x = alignment switch { 1 => (rect.Width - formatted.Width) / 2, 2 => rect.Width - formatted.Width, _ => 0 };
+        var face = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
+        var brush = VBColor.FromSystemColor(grey ? VbSystemColor.Graytext : VbSystemColor.Btntext).ToBrush();
+        var font = AttachedProperties.GetFont(this);
+        var spacing = 0.0;
+        if (font is { } descriptor && descriptor.ToFontSize() == FontSize)
+        {
+            var drawn = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, FontSize, brush);
+            spacing = LetterFit.Between(text, drawn.Width, CaptionWidths.Of(descriptor, text));
+        }
+        using var layout = new TextLayout(text, face, FontSize, brush,
+            letterSpacing: spacing, textDecorations: FontDecorationDrawing.For(font));
+        var x = alignment switch { 1 => (rect.Width - layout.Width) / 2, 2 => rect.Width - layout.Width, _ => 0 };
         using var clip = context.PushClip(rect);
-        context.DrawText(formatted, new Point(rect.X + x, rect.Y + (rect.Height - formatted.Height) / 2));
+        layout.Draw(context, new Point(rect.X + x, rect.Y + (rect.Height - layout.Height) / 2));
     }
 
     private static void DrawBorder(DrawingContext context, Rect rect, long bevel)

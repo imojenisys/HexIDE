@@ -11,7 +11,6 @@ using HexIDE.Controls;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Projects;
-using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -365,8 +364,9 @@ public class DesignerInstantiationFailureTests
     // A StatusBar's designer instance builds, and refuses only when it is drawn: the usual "Ready … NUM" bar, a spring
     // panel beside a Contents panel with text, needs the Contents width HexIDE has not measured. That took the IDE down
     // from the render after the instance was made, so the guard covers layout and drawing as well (#2405).
+    // #9031 measures Contents sizing. The spring and Contents preview now draws and preserves the file.
     [AvaloniaFact]
-    public void A_control_that_refuses_while_it_is_drawn_keeps_the_form_open_and_unchanged()
+    public void StatusBar_with_contents_and_spring_panels_draws_and_preserves_the_form()
     {
         using var log = new CapturedLog();
         var (form, original, view, window) = Open(
@@ -399,11 +399,8 @@ public class DesignerInstantiationFailureTests
         try
         {
             var renderer = view.GetVisualDescendants().OfType<ControlRenderer>().Single(r => r.Component!.Name == "StatusBar1");
-            renderer.Child.Should().BeOfType<Border>();
-            renderer.GetVisualDescendants().OfType<TextBlock>().Single().Text.Should()
-                .Contain("StatusBar1").And.Contain("Nonempty Contents Width");
-            renderer.GetVisualDescendants().OfType<VBStatusBar>().Should().BeEmpty("the refused instance is not left behind");
-            log.Events.Should().ContainSingle(e => e.Level == LogEventLevel.Error && e.Exception is NotImplementedException);
+            renderer.Child.Should().BeOfType<Image>().Which.Source.Should().NotBeNull();
+            log.Events.Should().NotContain(e => e.Level == LogEventLevel.Error && e.Exception is NotImplementedException);
             window.IsVisible.Should().BeTrue();
             Encoding.UTF8.GetBytes(new FormSerializer().Serialize(form, "Form1.frm").frmText)
                 .Should().Equal(Encoding.UTF8.GetBytes(original));

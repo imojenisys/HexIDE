@@ -12,6 +12,7 @@ public sealed partial class VBListView
 {
     private VBFont DrawingFont => AttachedProperties.GetFont(this) ?? VBFont.Default;
     // Only report view was measured in #2895; keep the other views' drawing font unchanged.
+    // #9031 adds the icon labels. The non-Report label editors still follow their earlier path.
     private bool UsesControlFont => Number("View") == 3;
     internal Typeface LabelTypeface => UsesControlFont
         ? new(DrawingFont.ToFontFamily(), DrawingFont.ToFontStyle(), DrawingFont.ToFontWeight()) : new("Arial");
@@ -22,7 +23,16 @@ public sealed partial class VBListView
         FlowDirection.LeftToRight, new Typeface(font.ToFontFamily(), font.ToFontStyle(), font.ToFontWeight()),
         font.ToFontSize(), Brushes.Black).Height;
 
-    private double FontHeightGrowth => Math.Max(0, LineHeight(DrawingFont) - LineHeight(VBFont.Default));
+    private double FontHeightGrowth => FontLines.Of(DrawingFont) is { } line ? line.Height - 13
+        : Math.Max(0, LineHeight(DrawingFont) - LineHeight(VBFont.Default));
+
+    private bool DrawsControlFont => UsesControlFont || Number("View") is 0 or 1;
+    private double DrawnFontSize => DrawsControlFont ? DrawingFont.ToFontSize() : LabelFontSize;
+
+    private Typeface DrawnTypeface(bool bold = false) => DrawsControlFont
+        ? new(DrawingFont.ToFontFamily(), DrawingFont.ToFontStyle(),
+            bold ? FontWeight.Bold : DrawingFont.ToFontWeight())
+        : new(LabelTypeface.FontFamily, LabelTypeface.Style, bold ? FontWeight.Bold : LabelTypeface.Weight);
 
     private bool Flag(string name) => (bool)properties[name].Value!;
     private long Number(string name) => (long)properties[name].Value!;
@@ -124,8 +134,9 @@ public sealed partial class VBListView
         }
     }
 
-    private double TextWidth(string text) => new FormattedText(text, CultureInfo.InvariantCulture,
-        FlowDirection.LeftToRight, LabelTypeface, LabelFontSize, Brushes.Black).Width;
+    private double TextWidth(string text) => DrawsControlFont ? CaptionWidths.Of(DrawingFont, text)
+        : new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            LabelTypeface, LabelFontSize, Brushes.Black).Width;
 
     private bool ShowSelection(ListViewItem item) => item.IsSelected && (IsFocused || !Flag("HideSelection") || !IsEnabled);
     private IBrush SelectionBrush() => SystemBrush(IsFocused || !IsEnabled ? VbSystemColor.Highlight : VbSystemColor.Btnface);
@@ -178,7 +189,7 @@ public sealed partial class VBListView
         }
         var foreground = selected && (IsFocused || !IsEnabled) ? SystemBrush(VbSystemColor.Highlighttext)
             : VBColor.FromOle(item.ForeColor).ToBrush();
-        using (context.PushClip(unwrappedIcon ? new Rect(Bounds.Size) : cell))
+        using (context.PushClip(unwrappedIcon ? new Rect(Bounds.Size) : cell.WithHeight(Math.Max(cell.Height, label.Bottom - cell.Top))))
             DrawText(context, item.Caption, label, icon ? 2 : 0, foreground, item.Bold, icon && Flag("LabelWrap"),
                 centerVertically: SmallIconSize is not null && Number("View") is 2 or 3);
         if (IsFocused && ReferenceEquals(SelectedItem, item))
@@ -191,12 +202,20 @@ public sealed partial class VBListView
         if (cell.Width <= 0 || cell.Height <= 0)
             return;
         using var clip = context.PushClip(cell);
-        using var layout = new TextLayout(text, new Typeface(LabelTypeface.FontFamily, LabelTypeface.Style, bold ? FontWeight.Bold : LabelTypeface.Weight),
-            LabelFontSize, foreground ?? SystemBrush(VbSystemColor.Windowtext),
+        var face = DrawnTypeface(bold);
+        var brush = foreground ?? SystemBrush(VbSystemColor.Windowtext);
+        var spacing = 0.0;
+        if (DrawsControlFont)
+        {
+            var font = bold ? AvaloniaInterop.FontMembers.With(DrawingFont, weight: VBFont.BoldWeight) : DrawingFont;
+            var drawn = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, DrawnFontSize, brush);
+            spacing = LetterFit.Between(text, drawn.Width, CaptionWidths.Of(font, text));
+        }
+        using var layout = new TextLayout(text, face, DrawnFontSize, brush,
             textAlignment: alignment switch { 1 => TextAlignment.Right, 2 => TextAlignment.Center, _ => TextAlignment.Left },
             textWrapping: wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, textTrimming: TextTrimming.CharacterEllipsis,
             maxWidth: cell.Width, maxHeight: cell.Height,
-            textDecorations: LabelTextDecorations);
+            letterSpacing: spacing, textDecorations: DrawsControlFont ? FontDecorationDrawing.For(DrawingFont) : null);
         var offset = centerVertically ? Math.Max(0, (cell.Height - layout.Height) / 2) : 0;
         layout.Draw(context, cell.TopLeft + new Vector(0, offset));
     }

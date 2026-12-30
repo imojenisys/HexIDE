@@ -100,11 +100,14 @@ internal static class FontMembers
         _ => null,
     };
 
+    // #9031 measures three absent aliases on the common controls. Keep the other scalar paths at their former reach.
+    private static bool HasScalarMembers(Control control) => control is not (VBSSTab or VBTabStrip { HasSavedFont: false });
+
     /// <summary>A font member, read: true with its value, false for a member this doesn't answer or a control with no font.</summary>
     public static bool TryGet(Control control, string member, out Vb6Value value)
     {
         value = default;
-        if (Of(member) is not { } which || AttachedProperties.GetFont(control) is not { } font)
+        if (!HasScalarMembers(control) || Of(member) is not { } which || AttachedProperties.GetFont(control) is not { } font)
             return false;
         var (size, family) = ControlFont.TryDescriptor(control, out var shared)
             ? (shared.Size, shared.FontFamilyName) : VbFontSizes.Snap(font.FontFamilyName, font.Size);
@@ -124,7 +127,7 @@ internal static class FontMembers
     /// <summary>A font member, written: true once set, false for a member this doesn't answer or a control with no font.</summary>
     public static bool TrySet(Control control, string member, Vb6Value value)
     {
-        if (Of(member) is not { } which || AttachedProperties.GetFont(control) is not { } font)
+        if (!HasScalarMembers(control) || Of(member) is not { } which || AttachedProperties.GetFont(control) is not { } font)
             return false;
         var set = which switch
         {

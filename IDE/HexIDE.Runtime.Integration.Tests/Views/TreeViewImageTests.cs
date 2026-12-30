@@ -506,16 +506,16 @@ public class TreeViewImageTests
         tree.Nodes.Checkboxes = true;
         tree.SetObjectProperty("ImageList", new Vb6Value((Control)Pictures(16, height)));
         var first = tree.Nodes.Add(text: "first");
-        var target = tree.Nodes.Add(text: "second target");
+        var target = tree.Nodes.Add(text: "Hello");
         target.TrySetProperty("Image", new Vb6Value(1));
         var window = new Window { Content = tree, Width = 200, Height = 150 };
         window.SetRenderScaling(scaling);
         window.Show();
         try
         {
-            var highlight = new FormattedText(target.Text, System.Globalization.CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 13, Brushes.Black).Width + 4;
-            var lastLabelPixel = (int)Math.Ceiling(35 + highlight) - 1;
+            // #9031 uses VB6's caption widths. "Hello" measures 360 twips (24 pixels) in the default font
+            // in the MS Sans Serif 8.25 table of autosize-on-a-label-and-a-picturebox.md.
+            const int lastLabelPixel = 35 + 24 + 4 - 1;
             var y = height + height / 2;
             foreach (var x in new[] { 20, 35, lastLabelPixel })
             {

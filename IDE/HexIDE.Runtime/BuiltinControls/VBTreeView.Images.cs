@@ -13,7 +13,7 @@ internal sealed partial class VBTreeView
     internal bool UnresolvedSavedImageList;
 
     private VBImageList? PopulatedImages => ImageList is { Images.Count: > 0 } list ? list : null;
-    private double RowHeight => Math.Max(16, PopulatedImages is { } list
+    private double RowHeight => Math.Max(((FontLines.Of(DrawingFont)?.Height ?? 13) + 3) & ~1, PopulatedImages is { } list
         ? (double)list.ImageHeight + (list.ImageHeight & 1) : 0);
 
     private void BindImages(Vb6Value value)

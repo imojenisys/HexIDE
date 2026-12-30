@@ -40,6 +40,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         Focusable = true;
         ClipToBounds = true;
         strip.Refresh();
+        AttachedProperties.SetFont(this, BuiltinTypes.VBFont.Default);
         AddHandler(KeyDownEvent, HandleKey, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, HandlePress);
     }
@@ -276,7 +277,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == IsEffectivelyEnabledProperty)
+        if (change.Property == IsEffectivelyEnabledProperty || change.Property == AttachedProperties.FontProperty)
             strip?.Refresh();
         else if (change.Property == IsFocusedProperty)
             strip?.RefreshFocus();

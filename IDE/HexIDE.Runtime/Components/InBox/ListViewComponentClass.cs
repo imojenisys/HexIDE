@@ -1,4 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.Components.InBox;
@@ -79,7 +82,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("BackColor", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("BorderStyle", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("Enabled", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
-        new("Font", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("Font", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: true, Implemented: true),
         new("ForeColor", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("hWnd", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("FindItem", MemberKind.Method, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
@@ -128,7 +131,17 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         Control label = fields is not null && fields.TryGetValue("Checkboxes", out var flag) && flag is -1
             ? new CheckBox { Content = name, IsChecked = false, IsHitTestVisible = false }
             : new TextBlock { Text = name };
-        return new Border { Child = label, ClipToBounds = true };
+        var border = new Border { Child = label, ClipToBounds = true };
+        ControlFont.ApplySaved(border, instance);
+        if (AttachedProperties.GetFont(border) is { } font)
+        {
+            TextElement.SetFontFamily(border, font.ToFontFamily());
+            TextElement.SetFontSize(border, font.ToFontSize());
+            TextElement.SetFontStyle(border, font.ToFontStyle());
+            TextElement.SetFontWeight(border, font.ToFontWeight());
+            Inline.SetTextDecorations(label, FontDecorationDrawing.For(font));
+        }
+        return border;
     }
 
     protected override Control InstantiateInternal(ComponentInstance instance)
@@ -136,6 +149,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         if (LibraryOf(instance) != ControlLibraries.MSComctlLib)
             throw new NotImplementedException("ComctlLib.ListView is unmeasured (#1085)");
         var control = new VBListView();
+        ControlFont.ApplySaved(control, instance);
         control.LoadProperties(instance);
         return control;
     }
