@@ -3415,7 +3415,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// <param name="RuntimeLibrary">For <see cref="QualifierKind.RuntimeLibrary"/> and
     /// <see cref="QualifierKind.ControlLibraryContainer"/>, the referenced control library (#1082).</param>
     public readonly record struct QualifierTarget(QualifierKind Kind, ModuleInfo? Module,
-        Dictionary<string, long>? EnumMembers, string? Name = null, Components.InBox.RuntimeLibrary? RuntimeLibrary = null);
+        Dictionary<string, long>? EnumMembers, string? Name = null, Components.InBox.RuntimeLibrary? RuntimeLibrary = null)
+    {
+        internal string? IntrinsicModule { get; init; }
+    }
 
     /// <summary>
     /// The module whose name <c>Project1.G</c> is: one that every module can see, so neither a local of the caller's nor its module's own Private
@@ -3468,6 +3471,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return false;
     }
 
+    // #9255: a leading intrinsic module supplies the VBA library when the program has no declaration of
+    // that name. Only callers resolving a name before a dot ask for this fallback.
+    internal bool TryResolveMemberQualifier(string name, ModuleInfo from, out QualifierTarget target)
+    {
+        if (TryResolveQualifier(name, from, out target))
+            return true;
+        if (!IsIntrinsicModuleSegment(name) || Modules.TryGet(name, out _)
+            || TryResolveProcedure(name, from, out _, out _))
+            return false;
+        target = new QualifierTarget(QualifierKind.Library, null, null, "VBA") { IntrinsicModule = name };
+        return true;
+    }
+
     private QualifierTarget? ControlLibraryQualifier(string name)
     {
         foreach (var library in BuiltIns.ControlLibraries)
@@ -3486,7 +3502,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private static bool IsLibraryName(string n) => VB6InBoxLibraries.IsLibrary(n);
 
     // The intrinsic "modules" (Math/Strings/…) inside the VBA library are transparent scoping — members promote
-    // to the library level, so `VBA.Math.Abs` ≡ `VBA.Abs`. We recognise them only to skip past them; membership
+    // to the library level, so `VBA.Math.Abs` ≡ `VBA.Abs`. A leading module supplies the same library (#9255); membership
     // is NEVER validated (that would be pre-execution analysis — see the spec's scope boundary).
     public static bool IsIntrinsicModuleSegment(string n) => n.ToLowerInvariant() switch
     {

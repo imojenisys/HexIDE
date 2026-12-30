@@ -8254,10 +8254,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         else if (!TryResolveStatementQualifier(lead, out qualifier))
         {
             // `FileSystem.Kill f`: the module goes without its library as well (measured, #8845).
-            if (!LibraryStatements.ContainsKey(memberName) || !BasicInterpreter.IsIntrinsicModuleSegment(lead)
+            if (!BasicInterpreter.IsIntrinsicModuleSegment(lead)
                 || interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead, out _))
                 return false;
-            qualifier = new BasicInterpreter.QualifierTarget(BasicInterpreter.QualifierKind.Library, null, null, "VBA");
+            if (LibraryStatements.ContainsKey(memberName))
+                qualifier = new BasicInterpreter.QualifierTarget(BasicInterpreter.QualifierKind.Library, null, null, "VBA");
+            else if (!interpreter.TryResolveMemberQualifier(lead, currentModule, out qualifier))
+                return false;
             RequireInLibrary(memberName, qualifier.Name, lead);
         }
 
