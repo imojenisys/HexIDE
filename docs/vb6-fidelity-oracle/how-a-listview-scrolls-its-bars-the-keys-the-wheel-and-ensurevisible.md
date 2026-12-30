@@ -120,6 +120,22 @@ A small icon's cell:
 - With so narrow a cell the first-free rule does all the spacing: `i1` with pictures of 16 stands every 48, `Quarterly report 1` every 120.
 - **With a name wider than the first cell's way to the edge, `Arrange` 1 and 2 in icon view push all items right,** so that it's seen whole: from 21 to 27, 39 or 61. Not in every run: one row had it natively and not in p-code. No rule I'd defend for when.
 
+### Another font: rows, columns, cells, and a label's editor
+
+Measured 2026-12-30 in all four views, native and p-code: MS Sans Serif 8.25, 12 and 18, Arial 8.25 and Arial 14 bold; no pictures, 16 and 32; short names and `Quarterly report 1` to `30`. **`H` is the font's height in pixels** (13, 20, 29; 14, 22) **and `Z` the width of its `0`** (6, 9, 13; 6, 11).
+
+| | |
+|---|---|
+| A row in Report and List, a small icon's height | the larger of `H + 1` and the picture's height + 1 |
+| A column in List without pictures | **`16 * Z`:** 96, 144, 208; 96, 176. The names don't count, a longer one is cut off |
+| A column in List with pictures | the picture's width + the widest name + 12 |
+| A small icon's cell | `16 * Z` and the picture, where it's 96 and the picture with the usual font |
+| A cell in icon view | 43 and the picture, **whatever the font** |
+
+A small icon's name takes its text + 4 pixels, in every one of these fonts.
+
+**The editor of a label has the list's font,** face, size and weight, in every view, and a TreeView's too. It's `H + 4` high: 17, 24, 33; 18, 26. In MS Sans Serif it's as wide as the text + 18, at least 36, and its left edge is 1 pixel left of the name; in Arial it's wider, 116 for `Quarterly report 1` at 8.25, with 7 pixels to the left. In List and small-icon view it's centred on the row's height.
+
 ### `GetFirstVisible`, an item's place, and `HitTest`
 
 - **`GetFirstVisible`** is the item at the top in Report and List. In the other two views it's the first one in the first line of which at least half is seen: at 63 the line from 56 to 70 counts, at 65 it doesn't. That fits all 144 positions that I read.

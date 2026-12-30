@@ -1069,3 +1069,23 @@ Still otherwise: a RichTextBox has no input method, and the grid, the list and t
 - **One character, or the same one several times,** goes to the next item behind the selected one that begins with that character. So `c c` isn't "cc". (discriminating: from `apple` it stops at 3, `chive`, and passes by 15, `ccd`.)
 - **Anything longer is looked for from the selected item on,** and that one stays where it still fits. (discriminating: `c h` stays on `cherry`, where a search behind it would reach `chive`.)
 - What finds nothing moves nothing, and stays part of the text: after `c h x` a further `c` finds nothing.
+
+### A key pressed while the KeyDown of another is busy (2026-12-30, #9298)
+
+A form with nine controls. The first key's `KeyDown` handler presses a second key and loops with `DoEvents` for 250 ms. Real keys, 45 rows, native and p-code alike. The number in brackets is the selected item, value, day or caret as the handler reads it; `*` marks what ran inside the loop.
+
+| Control | Down, and Down inside |
+|---|---|
+| ListView, item 3 | `KeyDown(3)`, `KeyDown(3)*`, `ItemClick 4*`, `KeyUp*`, end of the loop at 4, `ItemClick 5`, `KeyUp` |
+| TreeView, node 3 | the same with `NodeClick` |
+| Slider, 5 | `KeyDown(5)`, `KeyDown(5)*`, `Scroll 6*`, `KeyUp*`, `Change 6*`, end at 6, `Scroll 7`, `KeyUp`, `Change 7` |
+| MonthView, the 10th | `KeyDown(10)`, `KeyDown(10)*`, `SelChange 17*`, `KeyUp*`, end at 17, `SelChange 24`, `KeyUp` |
+| ListBox, 3 | `KeyDown(3)`, `KeyDown(3)*`, `Click 4*`, `KeyUp*`, end at 4, `Click 5`, `KeyUp` |
+| HScrollBar, 5 | the same with `Change` |
+| TextBox, caret 3 | caret 4 at the loop's end, 5 afterwards |
+| TabStrip, tab 2, with Right | `BeforeClick*`, `Click 3*`, then `BeforeClick`, `Click 4` |
+
+- **The second key does all its work inside the loop,** `KeyPress`, move, events and `KeyUp`.
+- **The first key's own move comes when its handler is done, and starts from where things stand then.** Down with Up inside, from 3: to 2 inside, and back to 3 afterwards. PageDown with Down inside, in the TreeView: to 4, then to 10.
+- A letter inside: the ListView goes to `date`, item 4, and then Down goes to 5.
+- An MSFlexGrid raises no `KeyDown` for these keys, so there's no loop.
