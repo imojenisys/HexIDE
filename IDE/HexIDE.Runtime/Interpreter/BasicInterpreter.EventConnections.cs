@@ -66,7 +66,7 @@ public partial class BasicInterpreter
         {
             if (ControlObjectType.IsControlClass(declared) ? value.Value is not Control : value.Value is not (VbObject or VBUserControl))
                 throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
-            ModuleExecutionContext.CheckObjectStore(value, declared, context);
+            ModuleExecutionContext.CheckObjectStore(value, ExecutionContext.State.ObjectStoreTypeOf(slot), context);
         }
     }
 

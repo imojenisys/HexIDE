@@ -248,6 +248,9 @@ public class TypedObjectArrayTests
     }
 
     internal static List<string> Run(string body, string moduleDeclarations = "", string procedures = "")
+        => Run(body, moduleDeclarations, procedures, _ => { });
+
+    internal static List<string> Run(string body, string moduleDeclarations, string procedures, Action<ProjectDefinition> configure)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         AddForm("Form1", "Form", """
@@ -273,6 +276,7 @@ public class TypedObjectArrayTests
         var cls = new ModuleDefinition(project, "Class1", ModuleKind.ClassModule);
         cls.UpdateCode("Public N As Integer\r\n");
         project.AddModule(cls);
+        configure(project);
 
         var printed = new List<string>();
         var errors = new List<Exception>();

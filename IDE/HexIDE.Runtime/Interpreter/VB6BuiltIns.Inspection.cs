@@ -69,7 +69,8 @@ public partial class VB6BuiltIns
         {
             if (v.Value is Control ctrl)
                 return (useProjectControlName ? PlacedUserControlMembers.Instance(v)?.ClassName : null) ?? ControlTypeName(ctrl);
-            if (v.Value is ICSharpProxy px) return InBoxTypeName(px);
+            if (v.Value is ICSharpProxy px)
+                return v.DeclaredAs == "IUnknown" && px is FormControls or VbForms ? "Unknown" : InBoxTypeName(px);
         }
         return TypeInfo(v).name;
     }

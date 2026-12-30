@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Avalonia.Headless.XUnit;
+using HexIDE.Runtime.ProjectElements;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
@@ -129,17 +131,226 @@ public class DeclaredObjectStoreTests
     }
 
     [AvaloniaFact]
-    public void Collection_still_holds_the_unmeasured_in_box_objects()
+    public void Collection_refuses_other_in_box_objects_and_keeps_its_reference()
     {
+        // #9294 measures that none of these objects can replace the Collection.
         TypedObjectArrayTests.Run("""
             Dim slot As Collection, incoming As Object, item As Variant
+            Dim original As New Collection
+            Set slot = original
+            On Error Resume Next
             For Each item In Array(Err, App, Screen, Printer, Forms, Form1.Text1.Font)
                 Set incoming = item
                 Err.Clear
                 Set slot = incoming
-                Debug.Print Err.Number & "|" & (slot Is incoming)
+                Debug.Print Err.Number & "|" & (slot Is original)
             Next
-            """).Should().Equal("0|True", "0|True", "0|True", "0|True", "0|True", "0|True");
+            """).Should().Equal("13|True", "13|True", "13|True", "13|True", "13|True", "13|True");
+    }
+
+    private const string ClassField = "class field", ModuleVariable = "module variable";
+    private const string ByValArgument = "ByVal argument", ByRefArgument = "ByRef argument", Result = "Function result";
+
+    // #9294's SP6 native/p-code table, with Clipboard from #8229 (object-parameters-and-wrong-arguments-late-bound.md).
+    private static readonly (string Expression, string TypeName, string[] Takes)[] Objects =
+    [
+        ("New Class1", "Class1", ["Class1"]),
+        ("New Disc", "Disc", ["Disc", "IShape"]),
+        ("Form1", "Form1", ["Form1", "Form"]),
+        ("Form2", "Form2", ["Form"]),
+        ("MDIForm1", "MDIForm1", ["MDIForm", "Form"]),
+        ("Form1.Text1", "TextBox", ["TextBox", "Control"]),
+        ("Form1.Command1", "CommandButton", ["CommandButton", "Control"]),
+        ("New Collection", "Collection", ["Collection"]),
+        ("App", "App", ["Control"]),
+        ("Screen", "Screen", ["Control"]),
+        ("Clipboard", "Clipboard", ["Control"]),
+        ("Printer", "Printer", ["Control"]),
+        ("Err", "ErrObject", ["ErrObject"]),
+        ("Forms", "Object", []),
+        ("Form1.Controls", "Object", []),
+        ("Form1.Text1.Font", "Font", ["StdFont", "Font"]),
+        ("LoadPicture()", "Picture", ["StdPicture"]),
+        ("Nothing", "Nothing", []),
+    ];
+
+    public static TheoryData<string, string> CompatibilityRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string>();
+            foreach (var type in new[]
+            {
+                "Class1", "Disc", "IShape", "Form1", "Form", "MDIForm", "TextBox", "CommandButton",
+                "Control", "Collection", "StdFont", "Font", "StdPicture", "ErrObject", "IUnknown", "Object",
+            })
+            foreach (var destination in new[]
+            {
+                Variable, ArrayElement, TypeField, ModuleVariable, ClassField, Given, Omitted, ByValArgument, ByRefArgument, Result,
+            })
+                rows.Add(type, destination);
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(CompatibilityRows))]
+    public void The_same_objects_fit_each_declaration(string type, string destination)
+    {
+        var (target, setup, fields) = destination switch
+        {
+            Variable => ("slot", $"Dim slot As {type}", ""),
+            ArrayElement => ("slot(0)", $"Dim slot(0) As {type}", ""),
+            TypeField => ("record.slot", "Dim record As Holder", $"Private Type Holder\nslot As {type}\nEnd Type"),
+            ModuleVariable => ("Module1.slot", "", $"Public slot As {type}"),
+            ClassField => ("box.slot", "Dim box As New BoxClass", ""),
+            Result => ("Probe", "", ""),
+            _ => ("slot", "", ""),
+        };
+        var (seedExpression, seedType, _) = System.Array.Find(Objects, item => System.Array.IndexOf(item.Takes, type) >= 0);
+        var seed = seedExpression ?? "New Collection";
+        var seedName = seedType ?? "Collection";
+        var isArgument = destination is ByValArgument or ByRefArgument;
+        var checks = new List<string>();
+        var expected = new List<string>();
+        if (!isArgument)
+        {
+            checks.Add($"Debug.Print TypeName({target})");
+            expected.Add("Nothing");
+        }
+
+        foreach (var (expression, typeName, takes) in Objects)
+        {
+            var accepted = type is "Object" or "IUnknown" || expression == "Nothing" || System.Array.IndexOf(takes, type) >= 0;
+            // The only TypeName values this issue pins for populated IUnknown slots are Forms and Controls.
+            var inspectType = type != "IUnknown" || typeName is "Nothing" or "Object";
+            var typeRead = inspectType ? $" & \"|\" & TypeName({target})" : "";
+            var storedType = type == "IUnknown" && typeName == "Object" ? "Unknown" : accepted ? typeName : seedName;
+            if (isArgument)
+            {
+                checks.Add($"""
+                    Set incoming = {expression}
+                    checkType = {inspectType}
+                    Err.Clear
+                    Probe incoming
+                    Debug.Print CStr(Err.Number)
+                    """);
+                if (accepted)
+                    expected.Add(inspectType ? $"True|{storedType}" : "True");
+                expected.Add(accepted ? "0" : "13");
+                continue;
+            }
+            checks.Add($"""
+                Set original = {seed}
+                Set {target} = original
+                Set incoming = {expression}
+                Err.Clear
+                Set {target} = incoming
+                Debug.Print Err.Number & "|" & ({target} Is {(accepted ? "incoming" : "original")}){typeRead}
+                """);
+            expected.Add((accepted ? "0|True" : "13|True") + (inspectType ? $"|{storedType}" : ""));
+        }
+
+        var stores = $"""
+            {setup}
+            Dim original As Object
+            On Error Resume Next
+            {string.Join('\n', checks)}
+            """;
+        var (body, procedures) = destination switch
+        {
+            Given or Omitted => (destination == Given ? "Probe Nothing" : "Probe", $"""
+                Private Sub Probe(Optional slot As {type})
+                    {stores}
+                End Sub
+                """),
+            ByValArgument or ByRefArgument => (stores, $"""
+                Private Sub Probe({(destination == ByValArgument ? "ByVal" : "ByRef")} slot As {type})
+                    If checkType Then
+                        Debug.Print (slot Is incoming) & "|" & TypeName(slot)
+                    Else
+                        Debug.Print slot Is incoming
+                    End If
+                End Sub
+                """),
+            Result => ("Set incoming = Probe()", $"""
+                Private Function Probe() As {type}
+                    {stores}
+                End Function
+                """),
+            _ => (stores, ""),
+        };
+
+        TypedObjectArrayTests.Run(body, $"Private incoming As Object\nPrivate checkType As Boolean\n{fields}", procedures, project =>
+        {
+            AddClass(project, "IShape", "Public Sub Draw()\nEnd Sub");
+            AddClass(project, "Disc", "Implements IShape\nPrivate Sub IShape_Draw()\nEnd Sub");
+            if (destination == ClassField)
+                AddClass(project, "BoxClass", $"Public slot As {type}");
+        }).Should().Equal(expected);
+    }
+
+    private static void AddClass(ProjectDefinition project, string name, string code)
+    {
+        var module = new ModuleDefinition(project, name, ModuleKind.ClassModule);
+        module.UpdateCode(code.ReplaceLineEndings("\r\n"));
+        project.AddModule(module);
+    }
+
+    [AvaloniaFact]
+    public void An_unread_library_type_keeps_its_existing_store()
+    {
+        // #9294 preserves HexIDE's permissive store for a declaration from an unread library.
+        TypedObjectArrayTests.Run("""
+            Dim slot As ADODB.Connection, incoming As Object
+            Set incoming = New Collection
+            Set slot = incoming
+            Debug.Print slot Is incoming
+            """).Should().Equal("True");
+    }
+
+    [AvaloniaFact]
+    public void Automatic_instantiation_and_IUnknown_enumerators_still_work()
+    {
+        // vb6-fidelity-oracle/collection.md, #435 and #4679.
+        TypedObjectArrayTests.Run("""
+            Dim items As New Collection, old As Collection, iterator As IUnknown
+            Set old = items
+            Set items = Nothing
+            Debug.Print items Is old
+            Set iterator = items.[_NewEnum]
+            Debug.Print TypeName(iterator)
+            """).Should().Equal("False", "Unknown");
+    }
+
+    [AvaloniaFact]
+    public void A_WithEvents_slot_still_accepts_its_designer_control()
+    {
+        // #8018 checks the class of the listener's target. #9294 leaves WithEvents and designer slots intact.
+        TypedObjectArrayTests.Run("Load Form1", "", "", project => project.Forms[0].UpdateCode("""
+            Private WithEvents listening As TextBox
+            Private Sub Form_Load()
+                Set listening = Text1
+                Debug.Print listening Is Text1
+            End Sub
+            """.ReplaceLineEndings("\r\n"))).Should().Equal("True");
+    }
+
+    [AvaloniaFact]
+    public void An_MDI_child_still_fits_Form_and_its_own_class()
+    {
+        // #9294 preserves the distinction between an MDI parent and a child form.
+        TypedObjectArrayTests.Run("""
+            Dim generic As Form, named As Form2, parent As MDIForm, incoming As Object
+            Set incoming = Form2
+            Set generic = incoming
+            Set named = incoming
+            Set parent = MDIForm1
+            On Error Resume Next
+            Set parent = incoming
+            Debug.Print Err.Number & "|" & (generic Is incoming) & "|" & (named Is incoming) & "|" & (parent Is MDIForm1)
+            """, "", "", project => project.Forms[1].Components[0].UnknownRawProperties.Add(new("MDIChild", ["MDIChild = -1"])))
+            .Should().Equal("13|True|True|True");
     }
 
     [AvaloniaTheory]

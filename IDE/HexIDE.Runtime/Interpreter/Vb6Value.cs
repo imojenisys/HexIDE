@@ -738,12 +738,10 @@ public class VBArray
     public Vb6Value.ValueType? ElementType => elementType;
 
     internal string? DeclaredClass { get; set; }
-    // A Type's array field As Form or As VB.Form, whose elements take only a form, as the scalar field does (measured, #3924).
-    internal bool IsFormField { get; set; }
     // #7539 measures arrays of Label, TextBox and ComboBox and gives the read rule for every control class.
     // Their store rules keep their existing scope.
     internal string? DeclaredControlView { get; set; }
-    internal ModuleRegistry? ObjectStoreModules { get; set; }
+    internal ObjectType? ElementObjectType { get; set; }
     internal string? ObjectElementView => DeclaredControlView
         ?? (ElementType == Vb6Value.ValueType.Object ? DeclaredClass ?? "Object" : null);
     internal string? DeclaredEnum { get; set; }
@@ -804,8 +802,7 @@ public class VBArray
         elementDefault = elementDefault,
         FixedStringWidth = FixedStringWidth,
         DeclaredClass = DeclaredClass,
-        ObjectStoreModules = ObjectStoreModules,
-        IsFormField = IsFormField,
+        ElementObjectType = ElementObjectType,
         DeclaredControlView = DeclaredControlView,
         DeclaredEnum = DeclaredEnum,
         ElementRecordType = ElementRecordType,
@@ -836,8 +833,7 @@ public class VBArray
             : new VBArray(elementType ?? Vb6Value.ValueType.EmptyVariant, newBounds, elementDefault);
         result.FixedStringWidth = FixedStringWidth;
         result.DeclaredClass = DeclaredClass;
-        result.ObjectStoreModules = ObjectStoreModules;
-        result.IsFormField = IsFormField;
+        result.ElementObjectType = ElementObjectType;
         result.DeclaredControlView = DeclaredControlView;
         result.DeclaredEnum = DeclaredEnum;
         result.ElementRecordType = ElementRecordType;
@@ -1080,12 +1076,7 @@ public class VBArray
             val = FixedLengthString.Store(val, width);
         // #4925: Type array fields retain the declared object constraint at Set.
         var elementClass = inVariant ? null : DeclaredClass;
-        if (elementClass is { } declared && val.Value is not null
-            && !(val.Value is VbObject incoming && VbInterface.IsAssignableTo(incoming, declared))
-            && (declared.Equals("Control", StringComparison.OrdinalIgnoreCase) && !ObjectType.AnyControl.Takes(val)
-                || ControlObjectType.IsIntrinsic(declared) && val.Value is AvaloniaInterop.ControlFont))
-            throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        ModuleExecutionContext.CheckObjectStore(val, elementClass, builtinUdtField: IsFormField, modules: ObjectStoreModules);
+        ModuleExecutionContext.CheckObjectStore(val, inVariant ? null : ElementObjectType);
 
         ((object[])arr)[index[^1] - bounds[^1].lbound] = val.KeptAs(elementClass);
     }
