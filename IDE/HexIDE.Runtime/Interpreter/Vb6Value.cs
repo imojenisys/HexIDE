@@ -738,11 +738,10 @@ public class VBArray
     public Vb6Value.ValueType? ElementType => elementType;
 
     internal string? DeclaredClass { get; set; }
-    // A Type's array field As Form or As VB.Form, whose elements take only a form, as the scalar field does (measured, #3924).
-    internal bool IsFormField { get; set; }
     // #7539 measures arrays of Label, TextBox and ComboBox and gives the read rule for every control class.
     // Their store rules keep their existing scope.
     internal string? DeclaredControlView { get; set; }
+    internal ObjectType? ElementObjectType { get; set; }
     internal string? ObjectElementView => DeclaredControlView
         ?? (ElementType == Vb6Value.ValueType.Object ? DeclaredClass ?? "Object" : null);
     internal string? DeclaredEnum { get; set; }
@@ -803,7 +802,7 @@ public class VBArray
         elementDefault = elementDefault,
         FixedStringWidth = FixedStringWidth,
         DeclaredClass = DeclaredClass,
-        IsFormField = IsFormField,
+        ElementObjectType = ElementObjectType,
         DeclaredControlView = DeclaredControlView,
         DeclaredEnum = DeclaredEnum,
         ElementRecordType = ElementRecordType,
@@ -834,7 +833,7 @@ public class VBArray
             : new VBArray(elementType ?? Vb6Value.ValueType.EmptyVariant, newBounds, elementDefault);
         result.FixedStringWidth = FixedStringWidth;
         result.DeclaredClass = DeclaredClass;
-        result.IsFormField = IsFormField;
+        result.ElementObjectType = ElementObjectType;
         result.DeclaredControlView = DeclaredControlView;
         result.DeclaredEnum = DeclaredEnum;
         result.ElementRecordType = ElementRecordType;
@@ -1041,7 +1040,11 @@ public class VBArray
         return value;
     }
 
-    public void SetValue(IReadOnlyList<int> index, Vb6Value val)
+    public void SetValue(IReadOnlyList<int> index, Vb6Value val) => SetValue(index, val, inVariant: false);
+
+    /// <summary>Stores into an element. The elements of an array that's reached through a Variant take any object, whatever class it was
+    /// declared with (measured, #9129): <c>v = boxes</c>, and then <c>Set v(1) = Command1</c>.</summary>
+    internal void SetValue(IReadOnlyList<int> index, Vb6Value val, bool inVariant)
     {
         if (index.Count != bounds.Count)
             throw new VBRunTimeException(VBStandardError.SubscriptOutOfRange);   // undimensioned/wrong-dim → Err 9 (oracle), trappable
@@ -1072,18 +1075,10 @@ public class VBArray
         if (FixedStringWidth is { } width)
             val = FixedLengthString.Store(val, width);
         // #4925: Type array fields retain the declared object constraint at Set.
-        if (DeclaredClass is { } declared && val.Value is not null
-            && !(val.Value is VbObject incoming && VbInterface.IsAssignableTo(incoming, declared))
-            && (declared.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                && val.Value is not Avalonia.Controls.Control
-                || (declared.Equals("StdFont", StringComparison.OrdinalIgnoreCase)
-                    || declared.Equals("stdole.StdFont", StringComparison.OrdinalIgnoreCase))
-                    && val.Value is not AvaloniaInterop.ControlFont
-                || ControlObjectType.IsIntrinsic(declared) && val.Value is AvaloniaInterop.ControlFont))
-            throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        ModuleExecutionContext.CheckObjectStore(val, DeclaredClass, builtinUdtField: IsFormField);
+        var elementClass = inVariant ? null : DeclaredClass;
+        ModuleExecutionContext.CheckObjectStore(val, inVariant ? null : ElementObjectType);
 
-        ((object[])arr)[index[^1] - bounds[^1].lbound] = val.KeptAs(DeclaredClass);
+        ((object[])arr)[index[^1] - bounds[^1].lbound] = val.KeptAs(elementClass);
     }
 
     // A subscript out of range falls through to the ordinary path, which raises 9 as it does for any array.

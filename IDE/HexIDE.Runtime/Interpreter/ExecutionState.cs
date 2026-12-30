@@ -92,7 +92,7 @@ public class ExecutionState
         if (declaredType != null)
             declaredTypes[loc] = declaredType;
         if (declaredClass != null)
-            declaredClasses[loc] = declaredClass;
+            DeclareClass(loc, declaredClass);
         return loc;
     }
 
@@ -100,14 +100,17 @@ public class ExecutionState
     public Vb6Value.ValueType? DeclaredTypeOf(int location) =>
         declaredTypes.TryGetValue(location, out var t) ? t : null;
 
-    internal void DeclareClass(int location, string declaredClass) => declaredClasses[location] = declaredClass;
+    internal void DeclareClass(int location, string declaredClass)
+    {
+        declaredClasses[location] = declaredClass;
+        SetObjectStoreType(location, ResolveObjectStoreType?.Invoke(declaredClass));
+    }
 
     /// <summary>The declared class/interface name of a slot, or null when the slot isn't class-typed.</summary>
     public string? DeclaredClassOf(int location) =>
         DeclaredViewOf(location) is { } name && name is not ("Object" or "Control") ? name : null;
 
     // Object/Control select named-call late binding on a read (#1435, #4737).
-    // Scalar Control stores separately check the measured non-controls (#4864).
     public string? DeclaredViewOf(int location) =>
         declaredClasses.TryGetValue(location, out var c) ? c : null;
 
@@ -135,6 +138,20 @@ public class ExecutionState
     /// <summary>The object type that a slot is declared as, however its reads find that out, or null for a Variant's and any other.</summary>
     internal string? ObjectTypeOf(int location) => DeclaredViewOf(location) ?? (objectLocations.GetValueOrDefault(location) is { } type ? type
         : ReceiverReadViewOf(location) is { } view && view != Vb6Value.UnreadType ? view : null);
+
+    internal Func<string, ObjectType?>? ResolveObjectStoreType { get; set; }
+    private readonly Dictionary<int, ObjectType> objectStoreTypes = new();
+
+    internal void SetObjectStoreType(int location, ObjectType? type)
+    {
+        if (type is { } declared)
+            objectStoreTypes[location] = declared;
+        else
+            objectStoreTypes.Remove(location);
+    }
+
+    internal ObjectType? ObjectStoreTypeOf(int location) =>
+        objectStoreTypes.TryGetValue(location, out var type) ? type : null;
 
     /// <summary>Mark a slot as never-writable. Used for Enum members, which VB6 treats as constants.</summary>
     public void MarkReadOnly(int location) => readOnlyLocations.Add(location);
@@ -318,6 +335,13 @@ public class ExecutionState
             target = argument;
         // Carry the Control view of an aliased element or field into the parameter's read (#7539).
         var loc = Alloc(target.Read(), target.DeclaredType, ObjectTypeOf(target));
+        SetObjectStoreType(loc, target switch
+        {
+            ArrayElementRef { IsVariant: false } element => element.Array.ElementObjectType,
+            UdtFieldRef field => field.Bag.ObjectStoreTypes?.GetValueOrDefault(field.Name),
+            SlotRef slot => slot.State.ObjectStoreTypeOf(slot.Location),
+            _ => null,
+        });
         env.AllocatedSlots?.Add(loc);
         // An object variable isn't one, though a store into it converts nothing.
         if (target is SlotRef variable ? IsVariant(variable.Location) : target.IsVariant)
@@ -349,6 +373,7 @@ public class ExecutionState
         declaredTypes.Remove(location);
         fixedStringWidths.Remove(location);
         declaredClasses.Remove(location);
+        objectStoreTypes.Remove(location);
         specificReadLocations.Remove(location);
         valueLocations.Remove(location);
         receiverReadViews?.Remove(location);

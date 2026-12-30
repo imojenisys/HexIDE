@@ -51,18 +51,11 @@ public class ModuleExecutionContext
                 value = VbNumeric.CoerceOnDeclaredStore(value, declared, ctx);
             if (state.FixedStringWidthOf(loc) is { } width)
                 value = FixedLengthString.Store(value, width, ctx);
-            // #4864: Control still selects late binding on reads, but these measured non-controls
-            // cannot replace a scalar's reference. Parameters and other object kinds remain unmeasured.
-            if (state.DeclaredViewOf(loc) == "Control" && !env.Parameters.Contains(name)
-                && value.Value is VbObject { ClassDef.HostedControl: false } or VbCollection
-                    or AvaloniaInterop.ControlFont or FormControls or LibraryControlObject)
-                throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
             // A class-typed slot enforces its name: the object must BE that class or implement it as an
             // interface. Anything else is Err 13 "Type mismatch" at the Set — measured, both for two unrelated
             // classes and for an interface-typed slot given a non-implementer. Nothing always stores (its Value
             // is null); measured intrinsic and common controls are checked by their runtime class too.
-            CheckObjectStore(value, value.Value is VbCollectionEnumerator
-                ? state.DeclaredViewOf(loc) : state.DeclaredClassOf(loc), ctx);
+            CheckObjectStore(value, state.ObjectStoreTypeOf(loc), ctx);
             if (value.Value is not null && !BasicInterpreter.IsNoObject(value) && env.ObjectTypeOf(name) is { } type && !type.Takes(value))
                 throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
             // A Function's own name has its class here and not in the slot, and so has a parameter that was left out. Both may be given on from inside, as an Object
@@ -82,51 +75,15 @@ public class ModuleExecutionContext
     }
 
     // Scalar slots and array elements enforce the same object type (measured, #1482).
-    internal static void CheckObjectStore(Vb6Value value, string? declaredClass, ParserRuleContext? ctx = null, bool builtinUdtField = false)
+    internal static void CheckObjectStore(Vb6Value value, ObjectType? declaredType, ParserRuleContext? ctx = null)
     {
-        // #3924: built-in Type fields retain their kind, separately from project classes of the same name.
-        if (builtinUdtField && value.Value is not null && declaredClass is not null)
-        {
-            var accepted = declaredClass.ToLowerInvariant() switch
-            {
-                "stdfont" => value.Value is AvaloniaInterop.ControlFont,
-                "stdpicture" => value.Value is PanelPicture,
-                "textbox" => value.Value is BuiltinControls.VBTextBox,
-                "control" => value.Value is Avalonia.Controls.Control,
-                "form" => value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form },
-                // A control class, or one of the project's forms. The object's own class is checked below (#7624).
-                _ => ControlObjectType.IsIntrinsic(declaredClass)
-                    ? value.Value is Avalonia.Controls.Control : value.Value is VbObject,
-            };
-            if (!accepted) throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
-        }
-        // #1563: inspect the object itself, even through Object/Variant, before replacing the old reference.
-        // ControlTypeName also distinguishes the two scroll bars. UserControl TypeName remains unmeasured (#1631).
-        if (declaredClass is not null && value.Value is Avalonia.Controls.Control control
-            && control is not BuiltinControls.VBUserControl
-            && VB6BuiltIns.ControlTypeName(control) is { } controlClass && ControlObjectType.IsIntrinsic(controlClass)
-            && !declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase)
-            && !declaredClass.Equals("Control", StringComparison.OrdinalIgnoreCase)
-            && !declaredClass.Equals(controlClass, StringComparison.OrdinalIgnoreCase))
-            throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
+        if (value.Value is null || declaredType is not { } type || type == ObjectType.LibraryClass)
+            return;
         // A placed UserControl isn't what it implements. Its Object is: `Set x = UC11` is 13 for an interface, and `Set x = UC11.Object` isn't (measured, #7865).
-        if (declaredClass is not null && value.Value is BuiltinControls.VBUserControl { Context.FormInstance: { } placed }
-            && VbInterface.Implements(placed.ClassDef, declaredClass))
+        if (value.Value is BuiltinControls.VBUserControl { Context.FormInstance: { } placed }
+            && VbInterface.Implements(placed.ClassDef, type.Name))
             throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
-        if (value.Value is VbCollectionEnumerator && declaredClass is not null
-            && !declaredClass.Equals("IUnknown", StringComparison.OrdinalIgnoreCase))
-            throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
-        if (declaredClass is not null && ControlObjectType.IsDeclared(declaredClass)
-            && value.Value is not null
-            && !declaredClass.Equals(ControlObjectType.Of(value.Value), StringComparison.OrdinalIgnoreCase))
-            throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
-        if (declaredClass is not null
-            && value.Value is VbObject incoming
-            && !VbInterface.IsAssignableTo(incoming, declaredClass))
-            throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
-        // A Collection, likewise, goes only into a Collection-typed slot of the class-typed ones (measured, #1471).
-        if (declaredClass is { } classTyped && value.Value is VbCollection
-            && !ExpressionExecutor.IsCollectionType(classTyped))
+        if (value.Value is VbCollectionEnumerator && type != ObjectType.AnyUnknown || !type.Takes(value, requireLibraryClass: true))
             throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
     }
 

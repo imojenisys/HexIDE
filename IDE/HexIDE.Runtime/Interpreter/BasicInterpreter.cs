@@ -923,7 +923,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         ?? (ExpressionExecutor.IsCollectionType(objectType) ? "Collection"
                             : objectType.Equals("Object", StringComparison.OrdinalIgnoreCase) ? null
                             : ControlClassFor(objectType) ?? UnqualifiedVbClass(objectType));
-                    array.IsFormField = "Form".Equals(array.DeclaredClass, StringComparison.OrdinalIgnoreCase) && ProjectClassFor("Form") is null;
+                    // A Type's array field As Form or As VB.Form, whose elements take only a form, as the scalar field does (measured, #3924).
+                    if (array.DeclaredClass is not null)
+                        array.ElementObjectType = NamedObjectType(objectType, def.DeclaringModule);
                     if (f.AutoNewClass is { } arrayNew)
                         array.AutoNew = new AutoNew(arrayNew, f.Name);
                 }
@@ -1019,6 +1021,15 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         (builtinObjectFields ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(f.Name);
                         continue;
                     }
+                    // #9294 measured these scalar fields in the same stores as variables and parameters.
+                    if (NamedObjectType(objectName, def.DeclaringModule) is { } objectType
+                        && (objectType == ObjectType.AnyMdiForm || objectType == ObjectType.AnyUnknown
+                            || objectType.Name == "VBA.ErrObject" || objectType == ObjectType.StdFont && name.Equals("Font", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        fields[f.Name] = Vb6Value.Nothing;
+                        objectFields[f.Name] = objectType == ObjectType.AnyUnknown ? "IUnknown" : name;
+                        continue;
+                    }
                     throw new NotImplementedException($"Object field '{f.Name}' inside Type '{typeName}' is not implemented (#3924): its VB6 behaviour is unmeasured");
                 }
             }
@@ -1047,6 +1058,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             Definition = def,
             BuiltinObjectFields = builtinObjectFields,
+            ObjectStoreTypes = objectFields.Count == 0 && autoNewFields.Count == 0 ? null
+                : def.Fields.Where(f => objectFields.TryGetValue(f.Name, out var fieldClass) && fieldClass != "Object"
+                    || autoNewFields.ContainsKey(f.Name))
+                .ToDictionary(f => f.Name, f => NamedObjectType(f.AutoNewClass ?? f.UdtTypeName, def.DeclaringModule), StringComparer.OrdinalIgnoreCase),
             ScalarAliasFields = scalarAliasFields,
             IsPrivate = def.IsPrivate,
         };
@@ -1090,6 +1105,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         var copy = source.CopyForLet(element => element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
             destination.ElementType);
         copy.DeclaredClass = destination.DeclaredClass;
+        copy.ElementObjectType = destination.ElementObjectType;
         copy.DeclaredControlView = destination.DeclaredControlView;
         return Vb6Value.NewArray(copy);
     }
@@ -1465,6 +1481,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         Err = new VbErr(() => ProjectName);
         ExecutionContext = executionContext;
+        ExecutionContext.State.ResolveObjectStoreType = name => NamedObjectType(name);
         this.compileOnDemand = compileOnDemand;
         this.compilationConstants = compilationConstants ?? CompilationConstants.Vb6;
         BuiltIns = new VB6BuiltIns(stdLib)
@@ -3202,10 +3219,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return false;
     }
 
-    private static Vb6Value ObjectArrayReturn(string? declaredClass)
+    private Vb6Value ObjectArrayReturn(string? declaredClass)
     {
         var value = new Vb6Value(new Vb6Value.ValueType(Vb6Value.ValueType.Object, true));
         ((VBArray)value.Value!).DeclaredClass = declaredClass;
+        ((VBArray)value.Value!).ElementObjectType = NamedObjectType(declaredClass);
         return value;
     }
 
@@ -3514,6 +3532,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return null;
         if (ProjectClass(name) is { } own)
             return own;
+        if (NamedIUnknown(name))
+            return "IUnknown";
         var intrinsicName = name.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
         return GenericReceiverView(name) ?? (ControlObjectType.IsIntrinsic(intrinsicName) ? intrinsicName : ControlClassFor(name));
     }
@@ -3521,7 +3541,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     // A Collection reads and stores by the same declaration as a Dim's (measured, #7955).
     private string? ParameterView(ParamInfo p) =>
         !p.IsArray && (p.DeclaredCollection || p.TypeName is { } name && ExpressionExecutor.IsCollectionType(name))
-            ? "Collection" : DeclaredReceiverView(p.TypeName);
+            ? "Collection"
+            : DeclaredReceiverView(p.TypeName) ?? (!p.IsArray && p.TypeName is { } mdi
+                && (mdi.Equals("MDIForm", StringComparison.OrdinalIgnoreCase) || mdi.Equals("VB.MDIForm", StringComparison.OrdinalIgnoreCase))
+                    ? ObjectType.AnyMdiForm.Name : null);
 
     /// <summary>A ByRef parameter's own copy of the caller's reference, the variable it goes back to, and what that is declared as.</summary>
     internal readonly record struct ConvertedCopy(int Slot, IByRefTarget Caller, string Declared);
@@ -3532,19 +3555,16 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// </summary>
     internal async Task GiveBack(Vb6Value given, ConvertedCopy copy)
     {
+        var held = copy.Caller.Read();
         try
         {
-            if (copy.Declared == "Control" && !new ObjectType("Control").Takes(given))
-                throw new VBRunTimeException(VBStandardError.TypeMismatch);
-            ModuleExecutionContext.CheckObjectStore(given, copy.Declared is "Object" or "Control" ? null : copy.Declared);
+            copy.Caller.Write(given.KeptAs(copy.Declared));
         }
         catch
         {
             await ReleaseRef(given);
             throw;
         }
-        var held = copy.Caller.Read();
-        copy.Caller.Write(given.KeptAs(copy.Declared));
         await ReleaseRef(held);
     }
 
@@ -3887,12 +3907,16 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return type;
     }
 
-    private ObjectType? NamedObjectType(string typeName, ModuleInfo? owner)
+    internal ObjectType? NamedObjectType(string? typeName, ModuleInfo? owner = null)
     {
+        if (typeName is null)
+            return null;
         var (qualifier, name) = SplitTypeName(typeName);
         if (owner is not null && (TryResolveType(name, owner, qualifier, out _) || qualifier is null && TryResolveEnum(name, owner, out _)))
             return null;
-        if (qualifier is null && Modules.TryGet(name, out var module) && module.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
+        if (qualifier is null && name.Equals("Object", StringComparison.OrdinalIgnoreCase))
+            return ObjectType.AnyObject;
+        if (ProjectClass(typeName) is { } projectClass && Modules.TryGet(projectClass, out var module))
             return new ObjectType(module.Name, module);
         if (qualifier is null && ProjectFormNames.Contains(name))
             return ObjectType.AnyForm;
@@ -3903,6 +3927,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return LibraryClassFor(typeName) is not null ? ObjectType.LibraryClass
             : VB6InBoxTypes.TryResolve(qualifier, name, out var inbox) && inbox.Scalar is null ? ObjectType.InBox(name) : null;
     }
+
+    private static bool NamedIUnknown(string name) => name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("stdole.IUnknown", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Refuses an argument that an object parameter can't take, before the procedure runs (measured, #8229). An object of another

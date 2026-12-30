@@ -4382,6 +4382,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 var previousArray = oldLet.Value as VBArray;
                 if (storedArray.ElementType == Vb6Value.ValueType.Object)
                     storedArray.DeclaredClass = previousArray?.DeclaredClass;
+                storedArray.ElementObjectType = previousArray?.ElementObjectType;
                 storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
                 storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
             }
@@ -6434,7 +6435,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         interpreter.AddRef(value);
                         try
                         {
-                            array.SetValue(indices, value);
+                            array.SetValue(indices, value, udtBag.IsVariantField(name));
                         }
                         catch
                         {
@@ -6598,7 +6599,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 interpreter.AddRef(value);
                 try
                 {
-                    arr.SetValue(indexes, value);      // slot first, then release the old occupant (see above)
+                    arr.SetValue(indexes, value, arrayVal.HeldAsVariant);      // slot first, then release the old occupant (see above)
                 }
                 catch
                 {
@@ -6738,11 +6739,34 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             var (qualifier, name) = SplitTypeName(complex.GetText());
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
-            if (name.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
-                return "Control";
+            if (interpreter.IsStandaloneFont(complex.GetText()))
+                return "stdole.StdFont";
+            return ControlOrFormClass(qualifier, name)
+                ?? (name.ToUpperInvariant() is "FONT" or "STDPICTURE" or "ERROBJECT" or "IUNKNOWN"
+                    && interpreter.NamedObjectType(complex.GetText(), currentModule) is { IsTypedInBoxStore: true } type ? type.Name : null);
         }
         return null;
+    }
+
+    // The same class is kept on the scalar slot or on the array, for Dim and ReDim (#9129).
+    private string? ControlOrFormClass(string? qualifier, string name)
+    {
+        // The program's own `Type Line` or `Enum Shape` goes before the control of that name.
+        if (qualifier is null && (IsDeclaredEnumType(null, name) || interpreter.TryResolveType(name, currentModule, null, out _)))
+            return null;
+        if (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ControlObjectType.IsIntrinsic(name))
+                return name;
+            if (name.Equals("Form", StringComparison.OrdinalIgnoreCase))
+                return "Form";
+            if (name.Equals("MDIForm", StringComparison.OrdinalIgnoreCase))
+                return "VB.MDIForm";
+            if (name.Equals("Control", StringComparison.OrdinalIgnoreCase))
+                return "Control";
+        }
+        return qualifier is null && interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form
+            ? module.Name : null;
     }
 
     private string? ControlArrayElementView(VB6Parser.AsTypeClauseContext? clause)
@@ -6751,14 +6775,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return null;
         var typeName = elementType.GetText();
         var (qualifier, name) = SplitTypeName(typeName);
-        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-            && ControlObjectType.IsIntrinsic(name))
-            return name;
-        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-            && name.Equals("Form", StringComparison.OrdinalIgnoreCase))
-            return "Form";
-        if (qualifier is null && interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form)
-            return module.Name;
+        if (ControlOrFormClass(qualifier, name) is { } intrinsic and not "Control")
+            return intrinsic;
         return interpreter.ControlClassFor(typeName);
     }
 
@@ -6909,6 +6927,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     result = bounds is null ? new Vb6Value(type) : new Vb6Value(type, bounds);
                 var array = (VBArray)result.Value!;
                 array.DeclaredClass = objectClass;
+                array.ElementObjectType = asClause is null ? previousArray?.ElementObjectType
+                    : objectClass is not null ? interpreter.NamedObjectType(asClause.type().GetText(), currentModule) : null;
                 array.DeclaredControlView = asClause is null
                     ? previousArray?.DeclaredControlView : ControlArrayElementView(asClause);
                 array.DeclaredEnum = asClause is null ? previousArray?.DeclaredEnum : enumName;
@@ -7057,14 +7077,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // Re-seed the field per instance; Set registers the sink recorded by PrePass.
                 var name = subStmt.ambiguousIdentifier().CachedText();
                 interpreter.ExecutionContext.AllocVariable(currentEnv, name, Vb6Value.Nothing);
-                var view = interpreter.DeclaredReceiverView(subStmt.asTypeClause()?.type()?.GetText());
+                var declaredType = subStmt.asTypeClause()?.type()?.GetText();
+                var view = interpreter.DeclaredReceiverView(declaredType);
                 interpreter.ExecutionContext.SetReceiverReadView(currentEnv, name, view);
                 if (currentEnv.TryGetOwnVariableLocation(name, out var slot))
                 {
                     // Only what it's declared as goes in, as into any variable: 13 for a class, a form or a control of another kind.
                     // And a procedure given it ByRef gets a copy, so it can't change what this one listens to (both measured, #8018).
                     if (view is not null)
+                    {
                         interpreter.ExecutionContext.State.DeclareClass(slot, view);
+                        interpreter.ExecutionContext.State.SetObjectStoreType(slot, interpreter.NamedObjectType(declaredType, currentModule));
+                    }
                     interpreter.ExecutionContext.State.MarkValue(slot);
                 }
             }
@@ -7178,7 +7202,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 else if (autoNew is not null)
                 {
                     value = Vb6Value.Nothing;
-                    declaredClass = autoNew;
+                    declaredClass = interpreter.IsStandaloneFont(autoNew) ? "stdole.StdFont" : autoNew;
                 }
                 else if (isArray && ArrayEnumName(asType) is { } enumName)
                 {
@@ -7229,7 +7253,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     else if (qualifier is null && typeName.Equals("ErrObject", StringComparison.OrdinalIgnoreCase))
                     {
                         value = Vb6Value.Nothing;
-                        declaredClass = "ErrObject";
+                        declaredClass = isArray ? ObjectArrayClass(asType) : "ErrObject";
                     }
                     else if (!isArray && interpreter.ControlClassFor(typeText) is { } controlClass)
                     {
@@ -7247,16 +7271,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         value = aliasScalar is { } scalar ? new Vb6Value(scalar) : Vb6Value.Nothing;
                         // Measured scalar Set constraints (#1563), bare or VB-qualified. A project's form name keeps its
                         // existing view; As Control records its late-binding view (#4737) and scalar store constraint (#4864).
-                        if (!isArray && aliasScalar is null
-                            && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-                            && (ControlObjectType.IsIntrinsic(typeName) || typeName.Equals("Form", StringComparison.OrdinalIgnoreCase)))
-                            declaredClass = typeName;
-                        else if (!isArray && qualifier is null && interpreter.Modules.TryGet(typeName, out var form)
-                            && form.Kind == InterpreterModuleKind.Form)
-                            declaredClass = form.Name;
-                        else if (typeName.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                            && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
-                            declaredClass = "Control";
+                        if (aliasScalar is null)
+                        {
+                            declaredClass = interpreter.IsStandaloneFont(typeText) ? "stdole.StdFont" : ControlOrFormClass(qualifier, typeName);
+                            if (isArray && declaredClass != "Control")
+                                receiverView = declaredClass;
+                        }
                     }
                     else
                         throw new VBCompileErrorException("User-defined type not defined: " + typeName);
@@ -7304,9 +7324,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 {
                     var arrayType = new Vb6Value.ValueType(value.Type, true);
                     value = dimensions != null ? new Vb6Value(arrayType, dimensions) : new Vb6Value(arrayType);
+                    declaredClass ??= ObjectArrayClass(asType!);
                     ((VBArray)value.Value!).DeclaredClass = declaredClass;
+                    ((VBArray)value.Value!).ElementObjectType = declaredClass is null ? null
+                        : interpreter.NamedObjectType(asType!.type().GetText(), currentModule);
+                    ((VBArray)value.Value!).DeclaredControlView = receiverView;
                     ((VBArray)value.Value!).AutoNew = autoNew is null ? null : new AutoNew(autoNew, subStmt.ambiguousIdentifier().CachedText());
                     declaredClass = null;
+                    receiverView = null;
                     if (dimensions != null) ((VBArray)value.Value!).IsDynamic = false;
                 }
 
@@ -7316,6 +7341,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // wholesale, and `Dim v` / `Dim v As Variant` must stay exactly as untyped as they read.
                 var declared = VbNumeric.IsDeclarableScalar(value.Type) ? value.Type : null;
                 interpreter.ExecutionContext.AllocVariable(currentEnv, localName, value, declared, declaredClass);
+                if (!isArray && value.Type == Vb6Value.ValueType.Object && asType?.type() is { } objectDeclaration
+                    && currentEnv.TryGetOwnVariableLocation(localName, out var objectSlot))
+                {
+                    var storeType = interpreter.NamedObjectType(objectDeclaration.GetText(), currentModule);
+                    interpreter.ExecutionContext.State.SetObjectStoreType(objectSlot, storeType);
+                    if (storeType == ObjectType.AnyUnknown)
+                        receiverView = "IUnknown";
+                }
                 interpreter.ExecutionContext.SetReceiverReadView(currentEnv, localName, receiverView);
                 if (!isArray && fixedWidth is { } widthToKeep && currentEnv.TryGetOwnVariableLocation(localName, out var stringLoc))
                     interpreter.ExecutionContext.State.MarkFixedString(stringLoc, widthToKeep);

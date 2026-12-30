@@ -511,9 +511,48 @@ following [#1563's VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/iss
 - **AND** Control SHALL retain its late-binding view on reads
 
 These scalar Control stores follow [#4864's SP6 native/p-code measurements](https://github.com/hexide-io/HexIDE/issues/4864)
-(oracle PR #4866), including stores in standard modules. Other objects, UserControls, OCX controls,
-control arrays/elements and parameters retain their existing behaviour pending measurement. Type
-fields follow #3924’s measured checks, and array fields follow #4925’s measured checks. `As Form1` remains outside this slice.
+(oracle PR #4866), including stores in standard modules. UserControls, OCX controls and
+designer control arrays/elements retain their existing behaviour. Type fields follow #3924’s measured
+checks, and array fields follow #4925’s measured checks.
+
+#### Scenario: Built-in objects and fonts in typed object storage
+- **WHEN** Set supplies Err, App, Screen, Printer, Forms or a font to a project-class, Form, named form, MDIForm, CommandButton or TextBox slot through Object or Variant
+- **THEN** the store SHALL raise 13 and keep the previous reference, including for array elements, parameters and supported Type fields
+- **AND** a Control parameter SHALL refuse Collection and StdFont with 13, whether it was given Nothing or omitted
+- **AND** a StdFont slot SHALL take a font and refuse a Collection with 13
+- **AND** Nothing SHALL still clear a typed slot, and Object and Variant SHALL take all those objects
+
+These stores follow the VB6 SP6 native and p-code measurements in [#8536](https://github.com/hexide-io/HexIDE/issues/8536)
+and [#8218](https://github.com/hexide-io/HexIDE/issues/8218).
+
+#### Scenario: Typed object stores agree with object arguments
+- **WHEN** a variable, array element, Type field, parameter or Function result is given an object of a measured class
+- **THEN** it SHALL take Nothing and the same objects that a ByVal or ByRef argument of its declared type takes
+- **AND** a mismatch SHALL raise 13 before changing the reference
+- **AND** Collection takes a Collection, Font and StdFont take a font, StdPicture takes a picture, and ErrObject takes Err
+- **AND** a Control slot takes controls, App, Screen, Clipboard and Printer, and refuses Err, Forms and pictures
+- **AND** MDIForm takes an MDI form, and Form also takes ordinary forms and MDI child forms
+- **AND** Object and IUnknown take the measured objects, including Forms and a form's Controls
+- **AND** TypeName of either collection SHALL be "Object" from an Object slot and "Unknown" from an IUnknown slot
+
+These stores follow [#9294's VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/9294).
+The Clipboard argument and result rows are recorded in the [#8229 oracle](../../../docs/vb6-fidelity-oracle/object-parameters-and-wrong-arguments-late-bound.md).
+
+#### Scenario: A declared array keeps its control or form class
+- **GIVEN** an array declared as an intrinsic control, Form, MDIForm or a form class in the project
+- **WHEN** Set supplies an object through Object or Variant
+- **THEN** an element SHALL take a compatible reference or Nothing
+- **AND** an incompatible reference SHALL raise 13 and preserve the previous reference
+- **AND** Form takes any project form, MDIForm takes only an MDI form, and a named form takes only its own instances
+- **AND** a scalar MDIForm slot SHALL apply the same check
+
+#### Scenario: An array of control or form references is enumerable and copyable
+- **WHEN** For Each walks the declared array
+- **THEN** the loop SHALL visit its stored references and its unset elements, which are Nothing
+- **AND** an array that is reached through a Variant SHALL accept Set of any object into its elements, whatever class it was declared with, while
+  the array it was copied from keeps its class
+
+These array and MDIForm stores follow [#9129's VB6 SP6 native and p-code measurements](https://github.com/hexide-io/HexIDE/issues/9129).
 
 ### Requirement: A Let that reaches an intrinsic control SHALL set its default member
 
@@ -704,6 +743,10 @@ own members count as declared in its code. These follow
 ### Requirement: Type fields hold measured object types and accept indexed Set targets
 
 Type fields declared as Object, Collection, project classes, StdFont, TextBox, Control, Form or StdPicture SHALL start as Nothing and hold references. Set SHALL check the declared object type before replacing the slot; record copies SHALL share references in independent slots. These outcomes follow [#3924's SP6 native/p-code measurements](https://github.com/hexide-io/HexIDE/issues/3924).
+
+#### Scenario: A Type field holds an MDIForm, Font, ErrObject or IUnknown reference
+- **WHEN** a Type contains a field of one of these types
+- **THEN** it SHALL start as Nothing and apply the same store check as a variable of that type ([#9294](https://github.com/hexide-io/HexIDE/issues/9294))
 
 #### Scenario: A control library's type by its short name
 - **WHEN** a variable, a parameter, a Function's result or a Type's field is declared as a type of a control library that the project references, such as MSFlexGrid, Slider, ListItem or Node, with the library's name or without

@@ -68,6 +68,7 @@ public sealed class VbUdt
     private readonly IReadOnlyDictionary<string, string> objectFields;
 
     internal IReadOnlySet<string>? BuiltinObjectFields { get; init; }
+    internal IReadOnlyDictionary<string, ObjectType?>? ObjectStoreTypes { get; init; }
     internal IReadOnlyDictionary<string, VB6InBoxTypes.InBoxType>? ScalarAliasFields { get; init; }
     internal bool IsPrivate { get; init; }
 
@@ -147,8 +148,7 @@ public sealed class VbUdt
         if (FixedStringWidthOf(field) is { } width)
             value = FixedLengthString.Store(value, width, ctx);
         var declaredClass = DeclaredObjectClassOf(field);
-        if (declaredClass is not null)
-            ModuleExecutionContext.CheckObjectStore(value, declaredClass.Equals("Object", StringComparison.OrdinalIgnoreCase) ? null : declaredClass, ctx, builtinUdtField: BuiltinObjectFields?.Contains(field) == true);
+        ModuleExecutionContext.CheckObjectStore(value, ObjectStoreTypes?.GetValueOrDefault(field), ctx);
         fields[field] = value.KeptAs(declaredClass);
         return true;
     }
@@ -290,6 +290,7 @@ public sealed class VbUdt
             Definition = Definition,
             LsetBytes = LsetBytes is null ? null : (byte[])LsetBytes.Clone(),
             BuiltinObjectFields = BuiltinObjectFields,
+            ObjectStoreTypes = ObjectStoreTypes,
             ScalarAliasFields = ScalarAliasFields,
             IsPrivate = IsPrivate,
         };

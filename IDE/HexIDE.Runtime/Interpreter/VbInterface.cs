@@ -36,6 +36,7 @@ internal static class VbInterface
         if (view == null
             || string.Equals(view, target.ClassName, StringComparison.OrdinalIgnoreCase)
             || target.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(view, "Form", StringComparison.OrdinalIgnoreCase)
+            || target.ClassDef.IsMdiForm && view == "VB.MDIForm"
             || string.Equals(view, "Object", StringComparison.OrdinalIgnoreCase)
             // `As Control` is a late-binding view like Object, not an interface (#4737).
             || string.Equals(view, "Control", StringComparison.OrdinalIgnoreCase))
