@@ -130,6 +130,68 @@ public class FlexGridKeyboardTests
             "EnterCell:1,1:1,1", "RowColChange:1,1:1,1", "KeyUp:1,1:1,1:33,0");
     }
 
+    // Rows of 16 pixels, with the bar at the bottom (VB6 SP6, #9317).
+    [AvaloniaTheory]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    public void Down_shows_the_row_with_three_pixels_to_spare(int row, int topRow)
+    {
+        using var root = new Root();
+        var grid = root.Grid;
+        grid.UseLayoutRounding = false;
+        (grid.Width, grid.Height) = (3300 / 15.0, 2000 / 15.0);
+        grid.Model.Cols = 3;
+        grid.Model.SetRowHeight(-1, 240);
+        grid.Model.SetColWidth(2, 1500);
+        grid.Model.Row = row - 1;
+        root.UpdateLayout();
+
+        root.Key(Key.Down);
+
+        (grid.Model.Row, grid.Model.TopRow).Should().Be((row, topRow));
+    }
+
+    // Columns of 64 pixels (VB6 SP6, #9317): the pixels behind the heading, and what's first in sight.
+    [AvaloniaTheory]
+    [InlineData(194, Key.Right, 3, 2)]
+    [InlineData(195, Key.Right, 3, 1)]
+    [InlineData(194, Key.End, 11, 10)]
+    [InlineData(195, Key.End, 11, 9)]
+    public void A_column_is_in_sight_with_three_pixels_to_spare(int room, Key key, int col, int leftCol)
+    {
+        using var root = new Root();
+        var grid = root.Grid;
+        grid.Model.Rows = 3;
+        grid.Model.Cols = 12;
+        grid.Model.SetColWidth(-1, 960);
+        grid.Width = room + 64 + 2 * grid.Model.Border;
+        if (key == Key.Right) grid.Model.Col = 2;
+        root.UpdateLayout();
+
+        root.Key(key);
+
+        (grid.Model.Col, grid.Model.LeftCol).Should().Be((col, leftCol));
+    }
+
+    // 40 rows of 16 pixels (VB6 SP6, #9317): to the end of a grid one pixel is enough.
+    [AvaloniaTheory]
+    [InlineData(96, 35)]
+    [InlineData(97, 34)]
+    public void The_last_row_needs_one_pixel_to_spare(int room, int topRow)
+    {
+        using var root = new Root();
+        var grid = root.Grid;
+        grid.Model.Rows = 40;
+        grid.Model.Cols = 2;
+        grid.Model.SetRowHeight(-1, 240);
+        grid.Height = room + 16 + 2 * grid.Model.Border;
+        root.UpdateLayout();
+
+        root.Key(Key.End, RawInputModifiers.Control);
+
+        (grid.Model.Row, grid.Model.TopRow).Should().Be((39, topRow));
+    }
+
     // #9317, MSFlexGrid table (VB6 SP6 native and p-code). The horizontal bar takes 17 pixels.
     [AvaloniaTheory]
     [InlineData(Key.PageDown, 1980, false, 6)]

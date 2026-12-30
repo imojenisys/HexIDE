@@ -70,12 +70,19 @@ public sealed partial class VBMSFlexGrid
         return used > room;
     }
 
+    // The room behind the headings, in whole pixels (measured, #9317).
+    private double RowRoom => Math.Round(viewport.Height) - FixedHeight;
+    private double ColRoom => Math.Round(viewport.Width) - FixedWidth;
+
+    // How far the grid scrolls: the last row needs a pixel to spare behind it, and the last column three (measured, #9041, #9317).
+    private int LastTopRow(double more = 0) => LastPage(Model.Rows, Model.FixedRows, RowRoom + more - 1, RowSize);
+    private int LastLeftCol => LastPage(Model.Cols, Model.FixedCols, ColRoom - 3, ColSize);
+
     private static int LastPage(int count, int fixedCount, double room, Func<int, double> size)
     {
         var first = count - 1;
         var used = first >= fixedCount ? size(first) : 0;
-        // One that just reaches the edge isn't whole (measured with rows, #9041).
-        while (first > fixedCount && used + size(first - 1) < room) used += size(--first);
+        while (first > fixedCount && used + size(first - 1) <= room) used += size(--first);
         return Math.Max(fixedCount, first);
     }
 
@@ -141,8 +148,8 @@ public sealed partial class VBMSFlexGrid
 
     private async ValueTask SetFirstCell(int row, int col)
     {
-        await Model.ScrollTo(Math.Min(row, LastPage(Model.Rows, Model.FixedRows, viewport.Height - FixedHeight, RowSize)),
-            Math.Min(col, LastPage(Model.Cols, Model.FixedCols, viewport.Width - FixedWidth, ColSize)));
+        await Model.ScrollTo(Math.Min(row, LastTopRow()),
+            Math.Min(col, LastLeftCol));
         UpdateBars();
         Repaint();
     }
@@ -153,13 +160,14 @@ public sealed partial class VBMSFlexGrid
         first = Math.Min(first, current);
         var used = 0.0;
         for (var i = first; i <= current; i++) used += size(i);
-        while (first < current && used >= room) used -= size(first++);
+        // It's in sight only with three pixels to spare behind it (measured, #9317).
+        while (first < current && used > room - 3) used -= size(first++);
         return first;
     }
 
     private ValueTask BringIntoView(int? row, int? col) => Model.ScrollTo(
-        row is { } r ? KeepVisible(r, Model.TopRow, Model.FixedRows, viewport.Height - FixedHeight, RowSize) : Model.TopRow,
-        col is { } c ? KeepVisible(c, Model.LeftCol, Model.FixedCols, viewport.Width - FixedWidth, ColSize) : Model.LeftCol);
+        row is { } r ? KeepVisible(r, Model.TopRow, Model.FixedRows, RowRoom, RowSize) : Model.TopRow,
+        col is { } c ? KeepVisible(c, Model.LeftCol, Model.FixedCols, ColRoom, ColSize) : Model.LeftCol);
 
     // The grid stays where it is, also when code puts Row out of sight: only a key goes to the current cell (measured, #9035).
     internal void RefreshView()
@@ -177,13 +185,13 @@ public sealed partial class VBMSFlexGrid
         // A program goes on before the next layout, also after it has set Height, and TopRow and RowIsVisible ask for the room there is now.
         FitViewport(new Size(double.IsNaN(Width) ? arranged.Width : Width, double.IsNaN(Height) ? arranged.Height : Height));
         var top = Math.Max(Model.FixedRows, Model.TopRow);
-        var last = LastPage(Model.Rows, Model.FixedRows, viewport.Height - FixedHeight, RowSize);
+        var last = LastTopRow();
         // Where the rows under the last page's first one have gone, VB6 looks for it without counting the bar at the bottom, so it can be a row before the one TopRow scrolls to
         // (measured, #9046).
-        if (top > last && Model.Rows < rowsBefore && horizontal.IsVisible) last = LastPage(Model.Rows, Model.FixedRows, viewport.Height - FixedHeight + BarSize, RowSize);
+        if (top > last && Model.Rows < rowsBefore && horizontal.IsVisible) last = LastTopRow(BarSize);
         rowsBefore = Model.Rows;
         if (viewport.Width > 0 && viewport.Height > 0 && Model.Rows > 0 && Model.Cols > 0)
-            Model.StartAt(Math.Min(top, last), Math.Min(Math.Max(Model.FixedCols, Model.LeftCol), LastPage(Model.Cols, Model.FixedCols, viewport.Width - FixedWidth, ColSize)));
+            Model.StartAt(Math.Min(top, last), Math.Min(Math.Max(Model.FixedCols, Model.LeftCol), LastLeftCol));
         UpdateBars();
     }
 
@@ -193,11 +201,11 @@ public sealed partial class VBMSFlexGrid
         try
         {
             vertical.Minimum = Model.FixedRows;
-            vertical.Maximum = Math.Max(Model.FixedRows, LastPage(Model.Rows, Model.FixedRows, viewport.Height - FixedHeight, RowSize));
+            vertical.Maximum = Math.Max(Model.FixedRows, LastTopRow());
             vertical.ViewportSize = Math.Max(1, Model.Rows - vertical.Maximum);
             vertical.Value = Model.TopRow;
             horizontal.Minimum = Model.FixedCols;
-            horizontal.Maximum = Math.Max(Model.FixedCols, LastPage(Model.Cols, Model.FixedCols, viewport.Width - FixedWidth, ColSize));
+            horizontal.Maximum = Math.Max(Model.FixedCols, LastLeftCol);
             horizontal.ViewportSize = Math.Max(1, Model.Cols - horizontal.Maximum);
             horizontal.Value = Model.LeftCol;
         }
