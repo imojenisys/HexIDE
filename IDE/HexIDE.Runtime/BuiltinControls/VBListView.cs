@@ -123,7 +123,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             return null;
         }
         SelectFromKey(next);
-        return key == Key.Home && !report ? null : next;
+        return next;
     }
 
     private void SelectFromKey(ListViewItem item)

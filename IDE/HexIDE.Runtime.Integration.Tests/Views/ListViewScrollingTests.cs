@@ -646,6 +646,7 @@ public class ListViewScrollingTests
     [InlineData(Key.PageUp, 49, 13, 12, 2)]
     [InlineData(Key.PageDown, 73, 97, 72, 2)]
     [InlineData(Key.End, 13, 99, 72, 2)]
+    [InlineData(Key.Home, 49, 0, 0, 2)]
     [InlineData(Key.Up, 25, 19, 0, 0)]
     [InlineData(Key.Down, 25, 31, 6, 0)]
     [InlineData(Key.Left, 25, 24, 0, 0)]
@@ -654,6 +655,7 @@ public class ListViewScrollingTests
     [InlineData(Key.PageUp, 25, 1, 0, 0)]
     [InlineData(Key.PageDown, 97, 99, 72, 0)]
     [InlineData(Key.End, 25, 99, 72, 0)]
+    [InlineData(Key.Home, 49, 0, 0, 0)]
     [InlineData(Key.Up, 27, 25, 0, 1)]
     [InlineData(Key.Down, 27, 29, 2, 1)]
     [InlineData(Key.Left, 27, 26, 0, 1)]
@@ -662,6 +664,7 @@ public class ListViewScrollingTests
     [InlineData(Key.PageUp, 27, 1, 0, 1)]
     [InlineData(Key.PageDown, 97, 99, 72, 1)]
     [InlineData(Key.End, 27, 99, 72, 1)]
+    [InlineData(Key.Home, 49, 0, 0, 1)]
     public async Task Other_views_use_their_own_arrow_and_page_targets(Key key, int select, int selected, int after, int view)
     {
         var list = await OverflowingView(view);
@@ -670,7 +673,7 @@ public class ListViewScrollingTests
         var window = Open(recorder);
         try
         {
-            if (key == Key.PageUp)
+            if (key is Key.PageUp or Key.Home)
                 await Ensure(items[select]);
             var before = First(list)!.Caption;
             list.TrySetProperty("SelectedItem", new(items[select]));
