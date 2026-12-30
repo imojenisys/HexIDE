@@ -117,7 +117,7 @@ public partial class StatementExecutor
                 var old = array.GetValue(at);
                 if (!copied)
                 {
-                    array.SetValue(at, isSet ? value : interpreter.CopyForStore(value));
+                    array.SetValue(at, isSet ? value : interpreter.CopyForStore(value), held.HeldAsVariant);
                     released = old;
                 }
             }

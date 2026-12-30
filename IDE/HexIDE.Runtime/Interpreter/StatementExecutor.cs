@@ -6458,7 +6458,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         interpreter.AddRef(value);
                         try
                         {
-                            array.SetValue(indices, value);
+                            array.SetValue(indices, value, udtBag.IsVariantField(name));
                         }
                         catch
                         {
@@ -6622,7 +6622,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 interpreter.AddRef(value);
                 try
                 {
-                    arr.SetValue(indexes, value);      // slot first, then release the old occupant (see above)
+                    arr.SetValue(indexes, value, arrayVal.HeldAsVariant);      // slot first, then release the old occupant (see above)
                 }
                 catch
                 {
@@ -6762,11 +6762,27 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             var (qualifier, name) = SplitTypeName(complex.GetText());
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
-            if (name.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
-                return "Control";
+            return ControlOrFormClass(qualifier, name);
         }
         return null;
+    }
+
+    // The same class is kept on the scalar slot or on the array, for Dim and ReDim (#9129).
+    private string? ControlOrFormClass(string? qualifier, string name)
+    {
+        if (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ControlObjectType.IsIntrinsic(name))
+                return name;
+            if (name.Equals("Form", StringComparison.OrdinalIgnoreCase))
+                return "Form";
+            if (name.Equals("MDIForm", StringComparison.OrdinalIgnoreCase))
+                return "VB.MDIForm";
+            if (name.Equals("Control", StringComparison.OrdinalIgnoreCase))
+                return "Control";
+        }
+        return qualifier is null && interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form
+            ? module.Name : null;
     }
 
     private string? ControlArrayElementView(VB6Parser.AsTypeClauseContext? clause)
@@ -6775,14 +6791,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return null;
         var typeName = elementType.GetText();
         var (qualifier, name) = SplitTypeName(typeName);
-        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-            && ControlObjectType.IsIntrinsic(name))
-            return name;
-        if ((qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-            && name.Equals("Form", StringComparison.OrdinalIgnoreCase))
-            return "Form";
-        if (qualifier is null && interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Form)
-            return module.Name;
+        if (ControlOrFormClass(qualifier, name) is { } intrinsic and not "Control")
+            return intrinsic;
         return interpreter.ControlClassFor(typeName);
     }
 
@@ -7271,16 +7281,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         value = aliasScalar is { } scalar ? new Vb6Value(scalar) : Vb6Value.Nothing;
                         // Measured scalar Set constraints (#1563), bare or VB-qualified. A project's form name keeps its
                         // existing view; As Control records its late-binding view (#4737) and scalar store constraint (#4864).
-                        if (!isArray && aliasScalar is null
-                            && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase))
-                            && (ControlObjectType.IsIntrinsic(typeName) || typeName.Equals("Form", StringComparison.OrdinalIgnoreCase)))
-                            declaredClass = typeName;
-                        else if (!isArray && qualifier is null && interpreter.Modules.TryGet(typeName, out var form)
-                            && form.Kind == InterpreterModuleKind.Form)
-                            declaredClass = form.Name;
-                        else if (typeName.Equals("Control", StringComparison.OrdinalIgnoreCase)
-                            && (qualifier is null || qualifier.Equals("VB", StringComparison.OrdinalIgnoreCase)))
-                            declaredClass = "Control";
+                        if (aliasScalar is null)
+                        {
+                            declaredClass = ControlOrFormClass(qualifier, typeName);
+                            if (isArray && declaredClass != "Control")
+                                receiverView = declaredClass;
+                        }
                     }
                     else
                         throw new VBCompileErrorException("User-defined type not defined: " + typeName);
@@ -7329,8 +7335,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     var arrayType = new Vb6Value.ValueType(value.Type, true);
                     value = dimensions != null ? new Vb6Value(arrayType, dimensions) : new Vb6Value(arrayType);
                     ((VBArray)value.Value!).DeclaredClass = declaredClass;
+                    ((VBArray)value.Value!).DeclaredControlView = receiverView;
                     ((VBArray)value.Value!).AutoNew = autoNew is null ? null : new AutoNew(autoNew, subStmt.ambiguousIdentifier().CachedText());
                     declaredClass = null;
+                    receiverView = null;
                     if (dimensions != null) ((VBArray)value.Value!).IsDynamic = false;
                 }
 
