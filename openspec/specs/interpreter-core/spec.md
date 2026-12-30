@@ -3303,12 +3303,29 @@ be found. ([measured](../../../docs/vb6-fidelity-oracle/a-controls-name-and-inde
 ### Requirement: A control SHALL wait for the handler it has raised before it goes on
 Where an event tells of something that the control is about to do, its handler SHALL be through before the control does it, also where the handler waits at a
 `MsgBox` or gives up the thread for the debugger. A key or a click that comes meanwhile SHALL wait its turn. This holds for an MSFlexGrid (#9106,
-[measured](../../../docs/vb6-fidelity-oracle/in-box-controls-the-msflexgrid.md#keys-at-the-edges-and-clicks-in-every-selectionmode-2026-12-26-9035-make-native-and-p-code-sp6)).
+[measured](../../../docs/vb6-fidelity-oracle/in-box-controls-the-msflexgrid.md#keys-at-the-edges-and-clicks-in-every-selectionmode-2026-12-26-9035-make-native-and-p-code-sp6)), and for a
+TreeView's, a Slider's and an UpDown's `MouseDown`, a TreeView's and a Slider's `KeyDown`, and a Toolbar's `ButtonDropDown` (#9108).
 
 #### Scenario: A program saves a cell in LeaveCell
 - **WHEN** a click, a key, or `Row` or `Col` in code leaves a cell of an MSFlexGrid, and `LeaveCell` sets `Text`
 - **THEN** the text is in the cell that was left, and `Row` and `Col` are still that cell's
 - **AND** it's the same if the handler shows a `MsgBox` first
+
+#### Scenario: MouseDown on a Slider changes its Value
+- **WHEN** the user presses the button beside a Slider's thumb, and `MouseDown` reads `Value` and then sets it
+- **THEN** it reads the `Value` from before the click
+- **AND** the Slider moves on by `LargeChange` from the `Value` that `MouseDown` has set
+- **AND** after a `MsgBox` or a modal form in `MouseDown` it takes that one step, and none more as a held control does, whether or not it hears of the release
+
+#### Scenario: A form with an aligned PictureBox is made wider
+- **WHEN** the user or the program makes the form wider, and `Form_Resize` reads the box's `Width`, at once or after a `MsgBox`
+- **THEN** it reads the old width, and the box has the new one once `Form_Resize` is through, before its own `Resize`
+  ([measured](../../../docs/vb6-fidelity-oracle/aligned-pictureboxes-on-an-ordinary-form.md#a-change-that-waits-for-its-handler-an-aligned-box-a-file-list-and-an-sstab-2026-12-28-9131-make-native-and-p-code-sp6), #9131)
+- **AND** in the same way a FileListBox selects the file that `FileName` names after `PatternChange`, and an SSTab loses its tabs after `Click`
+
+#### Scenario: A Toolbar's menu is filled as it opens
+- **WHEN** a Toolbar's `ButtonDropDown` adds a `ButtonMenu` to the button, however long it takes
+- **THEN** the menu that opens has it
 
 ### Requirement: Turning a Timer off SHALL drop its waiting tick
 A Timer that comes due while another handler runs SHALL wait for it, and SHALL NOT raise that `Timer` event if its `Enabled` has been set
@@ -5227,7 +5244,7 @@ as its OK button does, and Esc as its Cancel button does.
 ### Requirement: A modal form SHALL keep the keyboard while it's shown
 
 A click on a form that a modal form holds SHALL neither activate it nor move the focus, and what's typed next SHALL go to the modal form's control that had the
-focus ([measured](../../../docs/vb6-fidelity-oracle/several-forms-load-show-hide-modal-and-when-the-run-ends.md#a-click-on-the-form-behind-a-modal-one-and-whats-typed-next-2026-12-28-9138-make-native-sp6), #9138).
+focus, also where an X11 window manager leaves the clicked window active (#9150). With several modal forms over each other it SHALL go to the last ([measured](../../../docs/vb6-fidelity-oracle/several-forms-load-show-hide-modal-and-when-the-run-ends.md#a-click-on-the-form-behind-a-modal-one-and-whats-typed-next-2026-12-28-9138-make-native-sp6), #9138).
 
 #### Scenario: The form behind is clicked
 - **WHEN** Form1 has run `Form2.Show vbModal`, and somebody clicks Form1's client area or title bar, types a letter and presses Esc
@@ -5396,8 +5413,8 @@ ExitFocus of a form that is unloading, its ActiveControl SHALL be Nothing, and u
 
 ### Requirement: A move's own focus events come before those its handlers cause
 
-The LostFocus and GotFocus of a move by Tab, an arrow, an access key or a press SHALL wait until the move has gone through, and all of them SHALL come before any that a
-handler of theirs causes. So a LostFocus that gives the focus back with SetFocus SHALL keep it, however often Tab is pressed, and SHALL run once for each. A control that the
+The LostFocus and GotFocus of every move of the focus that no running handler has caused, by a key, a press, a tap or an assistive technology (#9096), SHALL wait until the move has gone through, and all of them SHALL come before any that a
+handler of theirs causes. The LostFocus of a form that had the focus itself SHALL be among them, and so SHALL the Deactivate and Activate of a form that the key or the press shows, behind the LostFocus of the control it leaves. So a LostFocus that gives the focus back with SetFocus SHALL keep it, however often Tab is pressed, and SHALL run once for each. A control that the
 LostFocus unloads SHALL have no GotFocus. Measured: `docs/vb6-fidelity-oracle/a-lostfocus-that-moves-the-focus.md` (#9092).
 
 #### Scenario: A check in LostFocus
@@ -5411,6 +5428,14 @@ LostFocus unloads SHALL have no GotFocus. Measured: `docs/vb6-fidelity-oracle/a-
 
 - **WHEN** Command1 is clicked while Text1 holds a letter
 - **THEN** Command1 has MouseDown and MouseUp and no Click, and Text1 has the focus
+
+#### Scenario: A combo box's Click that goes on
+- **WHEN** `Combo1_Click` runs `Text1.SetFocus` while Combo1's list is open
+- **THEN** the list closes, Combo1_LostFocus and Text1_GotFocus run once each, and Text1 keeps the focus
+
+#### Scenario: A form shown in KeyDown
+- **WHEN** `Text1_KeyDown` runs `Form2.Show`, or `Form2.Show vbModal`, and somebody types `x`
+- **THEN** Form2_Load, Text1's KeyPress and Change, Text1_LostFocus, Form1's Deactivate, Form2's Activate and the GotFocus in Form2 run in that order, and the x is in Text1
 
 ### Requirement: The focus moves on from a control that can't keep it
 
@@ -5746,7 +5771,15 @@ Activate and its controls' GotFocus once Load has ended, or at a `DoEvents` in i
 
 On showing a startup form or a form through `Show vbModal` from Sub Main, the runtime SHALL focus
 its first enabled, visible control in tab order with TabStop True, passing over Labels. Its GotFocus
-SHALL follow Form_Activate (#2436, measured on vb6.exe, native and p-code agreeing).
+SHALL follow Form_Activate (#2436, measured on vb6.exe, native and p-code agreeing). The order SHALL be the whole form's: a control
+in a Frame or a PictureBox counts by its own TabIndex, unless its container is disabled or hidden. Where no control has TabStop True, the first that can have the focus SHALL get it
+([measured](../../../docs/vb6-fidelity-oracle/the-control-a-shown-form-focuses.md#the-first-control-in-a-frame-and-a-form-without-a-tab-stop-2026-12-28-9159-make-native-sp6), #9159). Tab SHALL pass
+over a hidden container and all it holds.
+
+#### Scenario: The first text box is in a Frame
+- **GIVEN** a Frame with TabIndex 0 that holds Text1 with TabIndex 1, and Text2 with TabIndex 2 on the form
+- **WHEN** the form is shown
+- **THEN** Text1 has the focus, or Text2 if the Frame is disabled or hidden
 
 #### Scenario: The first control cannot receive initial focus
 - **GIVEN** Text1 precedes Text2 in tab order
@@ -5820,14 +5853,38 @@ the existing form-first delivery. Host-translated keypad navigation SHALL use
 the navigation key received from the host. Plain Enter/Esc SHALL deliver 13/27
 when no eligible Default/Cancel receiver takes them (#4371). The TextBox SHALL also report
 the [measured punctuation codes](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#the-whole-keyboard-on-a-textbox-2026-10-27)
-186–192 and 219–223 with no modifier or with Shift, Ctrl or Alt. The host supplies the layout's key
+186–192 and 219–223. Every key SHALL raise KeyDown and KeyUp with any of Shift, Ctrl and Alt held, two and
+all three included (#9082), and with Ctrl and Shift a letter SHALL raise the KeyPress it raises with Ctrl alone. The host supplies the layout's key
 and typed character. Ctrl with bracket keys 219 and 221 SHALL deliver KeyAscii 27 and 29, and
 Ctrl with punctuation key 220 or 222 SHALL deliver 28.
 
 For Ctrl+letters without a menu shortcut, KeyPress SHALL deliver the measured KeyAscii 1–26
-with the same writable argument as Ctrl+A. Ctrl+C, V, X, Y, Z, H, I, J and M retain their
-previous handling because the effect of swallowing those characters was unmeasured. Menu
-shortcuts retain their existing KeyPress routing.
+with a writable argument, and the box SHALL go by the character that the handlers leave, whichever key was pressed
+([measured](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#ctrl-with-a-letter-and-what-keyascii-has-a-say-in-2026-12-28-9155-8372-make-native-sp6-real-keys), #9155): 3 SHALL
+copy, 8 delete, 22 paste, 24 cut and 26 undo, and with `MultiLine` 9 SHALL type a tab and 10 and 13 a line's end. Every other character below 32 SHALL do nothing, but 1, which selects everything,
+unlike in VB6. The text of a ComboBox with style 0 or 1 SHALL do the same. On a Mac, Cmd with A, C, V, X or Z SHALL raise that KeyPress in a text box too, without a KeyDown. A menu
+item's shortcut SHALL take its key only where the item can be chosen once the Clicks of the menus above it have run
+([measured](../../../docs/vb6-fidelity-oracle/when-a-menus-click-is-raised.md#a-shortcut-whose-item-cant-be-chosen-leaves-its-key-alone-2026-12-28-9160-make-native-sp6-real-keys), #9160).
+Else the key SHALL go on to the control or the form as if there were no menu. A letter with Ctrl SHALL raise KeyDown before the menu's Click. Any other key SHALL come to the menu first, and SHALL raise no KeyDown
+where the menu takes it.
+
+#### Scenario: The Edit menu is hidden
+- **GIVEN** a hidden menu whose items have Ctrl+C, Ctrl+V and Del as their shortcuts
+- **WHEN** one of them is pressed in a TextBox
+- **THEN** it copies, pastes or deletes there
+
+#### Scenario: A function key as a shortcut
+- **WHEN** F5 is pressed, and an item that can be chosen has it as its shortcut
+- **THEN** the menu's Click, the item's Click and KeyUp are raised, and no KeyDown
+
+#### Scenario: A program keeps pasting out of its box
+- **GIVEN** a `KeyPress` that sets KeyAscii to 0 for everything but digits and Backspace
+- **WHEN** Ctrl+V is pressed
+- **THEN** KeyPress receives 22, and nothing is pasted
+
+#### Scenario: Ctrl+X in a Locked box
+- **WHEN** Ctrl+X is pressed in a Locked TextBox or ComboBox with a selection
+- **THEN** the text and the clipboard stay as they are
 
 #### Scenario: Home reaches a handler before TextBox navigation
 - **WHEN** Home is pressed and released in a TextBox with no modifier
@@ -5896,20 +5953,46 @@ including its pixel measurements from oracle PR #4577).
 
 ### Requirement: Measured keyboard events on buttons, lists and empty forms
 
-CommandButton, CheckBox, OptionButton, ListBox and ComboBox Styles 0 and 2 SHALL declare
+CommandButton, CheckBox, OptionButton, ListBox and ComboBox SHALL declare
 KeyDown, KeyPress and KeyUp and deliver the measured keys using the shared TextBox key-code
 mapping and form-first KeyPreview path. Registration SHALL preserve their existing default
-designer event. A form's zero KeyCode SHALL suppress only the
-control's KeyDown. Zero KeyAscii SHALL swallow the character. Typed text SHALL use
-the KeyPress character conversion. Nonzero replacements for synthesized button Space and
-Ctrl+A outside a TextBox SHALL refuse until their effects are measured (#8372). The authority is #2325's
+designer event. A form's zero KeyCode SHALL suppress the
+control's KeyDown and its work on the key, not a typed character. **A key SHALL be finished in the control where it was pressed,**
+a typed character included, or by the form where no control has the focus, whatever KeyDown does with the focus, `Enabled` or `Visible`, and however long it takes, and the focus events
+SHALL come after it, but in a RichTextBox before the character. No character SHALL be lost to a move of the focus, and none that an input method makes SHALL come twice ([measured](../../../docs/vb6-fidelity-oracle/setfocus-in-keydown-a-held-key-and-undo-by-the-keyboard.md), #9058). Zero KeyAscii SHALL swallow the character. Typed text SHALL use
+the KeyPress character conversion. Every letter with Ctrl SHALL raise KeyPress with 1 to 26, in every control and on a form without a focused one, and a ListBox and a Dropdown List SHALL look for
+that letter as for one typed without Ctrl ([measured](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#ctrl-with-a-letter-and-what-keyascii-has-a-say-in-2026-12-28-9155-8372-make-native-sp6-real-keys), #9155).
+What KeyPress leaves in KeyAscii for a button's Space SHALL NOT change its Click (#8372). The authority is #2325's
 [console measurements](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md).
 Enter and Esc on a form holding controls SHALL follow the CommandButton Default and Cancel requirement.
+
+#### Scenario: KeyDown gives the focus away
+- **GIVEN** `Text2.SetFocus` in `Text1_KeyDown`
+- **WHEN** `x` is typed in Text1
+- **THEN** the x goes into Text1, with Text1's KeyPress and Change
+- **AND** Text1's LostFocus, Text2's GotFocus and Text2's KeyUp follow
+- **AND** it's the same for both letters of a key that has two, as X after an accent it doesn't go with
+
+#### Scenario: Letters typed while the program loops with DoEvents
+- **WHEN** letters, digits and an input method's syllables are typed between one `DoEvents` and the next
+- **THEN** they go into the control in the order in which they were typed
+
+#### Scenario: Tab in a form's only control
+- **GIVEN** a form where no other control is enabled, visible and a tab stop
+- **WHEN** Tab is pressed
+- **THEN** the control receives KeyDown 9 and KeyPress 9 and no KeyUp, keeps the focus, and its handlers can't stop it or type a tab with it
+  ([measured](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#tab-where-theres-no-other-control-to-go-to-2026-12-28-9146-make-native-sp6-real-keys), #9146)
 
 #### Scenario: A button's Space Click follows KeyUp
 - **WHEN** Space is pressed and released on a CommandButton or CheckBox
 - **THEN** KeyDown 32, KeyPress 32 and KeyUp 32 precede Click
 - **AND** an already-selected OptionButton raises the same key events without Click
+
+#### Scenario: Space goes up before the button's KeyDown is through
+- **WHEN** Space is released while the button's KeyDown is in a `DoEvents` of its own, or while the program hasn't got to that KeyDown yet
+- **THEN** KeyPress 32 and KeyUp 32 come all the same
+- **AND** there's no Click in the first case, and in the second only if KeyDown leaves KeyCode at 32
+  ([measured](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#space-on-a-button-and-a-handler-that-hides-disables-or-leaves-it-2026-12-28-9108-make-native-and-p-code-sp6), #9108)
 
 #### Scenario: A list selection is between the key events
 - **WHEN** Down selects the first ListBox item or k selects the item beginning with k
@@ -6021,7 +6104,11 @@ child control SHALL receive their own keys. Eligible Default and Cancel buttons 
 - **WHEN** a control leaves KeyCode zero
 - **THEN** its measured navigation is cancelled, with the original KeyPress still delivered
 - **AND** a replacement Up moves an item, node, slider or date after KeyDown finishes
-- **AND** a later key waits for the first key's action even when a handler yields
+- **AND** the next key waits until the first one's work is done, but in a handler that calls DoEvents it's heard there
+
+#### Scenario: A handler waits for another key
+- **WHEN** a control's KeyDown stays in a loop with DoEvents until its KeyUp, or an Escape, ends the loop
+- **THEN** that key is heard in the loop, by the control and by a form with KeyPreview, and the loop ends
 
 #### Scenario: ListView selects from the keyboard
 - **WHEN** Down advances the selection, or Left or Right is pressed in Report view
@@ -6046,6 +6133,62 @@ child control SHALL receive their own keys. Eligible Default and Cancel buttons 
 - **AND** Ctrl+Down steps by a week and Shift leaves selection in place in the measured cases
 - **WHEN** a keyboard move is outside the supported cases
 - **THEN** the key events still run and the calendar keeps its date
+### Requirement: A control works on a key after its KeyDown, by the code it leaves
+
+A TextBox, a ListBox and a ComboBox SHALL do their own work on Delete, Insert, the arrows, Home, End, Page Up, Page Down, a ComboBox's F4 and a list's Space after the
+form's and the control's KeyDown have run, as the key whose code they leave, and do nothing for 0. A letter whose code becomes such a key's SHALL do that key's work and
+be typed as well. What's typed SHALL wait for a handler that's running. The control's KeyDown SHALL hear the code the form's leaves.
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#what-keycode-does-to-a-key-2026-12-26-9058-make-native-sp6-real-keys).
+
+#### Scenario: A guarded text
+- **WHEN** `Text1_KeyDown` sets `KeyCode = 0` for `vbKeyDelete`, and somebody presses Delete
+- **THEN** the text stays, and KeyUp follows
+
+#### Scenario: KeyDown sees the text before the key
+- **WHEN** somebody types a letter or presses Delete in a TextBox whose KeyDown takes long
+- **THEN** `Text` and `SelStart` in KeyDown are those from before the key, to its last statement
+
+### Requirement: Keys in lists and combo boxes
+
+A ListBox and a Dropdown List SHALL go to the item before on Up and Left, to the next on Down and Right, to the first and the last on Home and End, and by the rows shown
+less one on Page Up and Page Down, which is 7 in a drop-down list. A Dropdown Combo and a Simple Combo SHALL do so on Up, Down, Page Up and Page Down. With no item chosen
+they SHALL start at the item chosen last, or at the first in a list that's just been filled, and an arrow and Space SHALL choose that one. A letter SHALL look on from there. Shift and Ctrl SHALL change nothing but in a multi-select ListBox. A Dropdown List SHALL find a letter, a digit, a sign or a
+blank as a ListBox does. In a sorted list without `MultiSelect` the letters typed so far SHALL be forgotten after two seconds, after Esc, after a key that moves the item, and once the focus leaves. Each move SHALL raise one Click, and a key that finds no other item none.
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#keys-in-a-list-and-in-a-combo-box-2026-12-26-9060-9045-make-native-sp6-real-keys).
+
+#### Scenario: A letter pressed again
+- **WHEN** a Dropdown List holds `b02` and `b28`, and somebody presses B three times
+- **THEN** it goes to the one, the other and the first again, with a Click each time
+
+### Requirement: A caret goes where VB6's does
+
+Page Up and Page Down in a MultiLine TextBox SHALL turn the view by the lines it shows less one, as far as there are lines, and take the caret along by as many. Ctrl+Left and
+Ctrl+Right in a TextBox and a ComboBox's text SHALL stop at the start of a word, which follows a blank, a tab or a hyphen, at each end of a line, and at both ends of the text.
+With Shift they SHALL select to the same place. [VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#a-caret-and-a-selection-by-keys-2026-12-26-9058-9061-make-native-sp6-real-keys).
+
+#### Scenario: The next key after Page Down
+- **WHEN** a TextBox shows four of many lines with the caret in the first, and somebody presses Page Down and types a letter
+- **THEN** the letter goes into the fourth line, and the view stays
+
+### Requirement: Text typed into a combo box and its list
+
+While no item is chosen, the first arrow SHALL choose, and a page key SHALL start from, the item chosen last, or once somebody or `SelText` has changed the text the first item that begins
+with it, whatever its case, or else the first, and so once the list has opened. `Text =` from code SHALL leave that place as it is, and `Clear` SHALL set it to the first. As the list opens, or closes by a key, the text SHALL
+become the item's that begins with it, whoever put it there, with no Click and no Change. [VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md#text-typed-into-a-combo-box-and-its-list-2026-12-26-9060-make-native-sp6-real-keys).
+
+#### Scenario: One letter and Down
+- **WHEN** a Dropdown Combo holds banana, apple and zebra, and somebody types `z` and presses Down
+- **THEN** its text is zebra, and Click sees ListIndex 2
+
+### Requirement: A locked combo box, and the wheel
+
+With `Locked` nobody SHALL change a ComboBox's text or item by a key, the mouse or the wheel, and code SHALL as before. Its list SHALL still open, and stay open when an item is clicked. A notch of the wheel over a closed
+ComboBox that isn't Locked SHALL be a Down or an Up without a KeyUp: KeyDown, and unless it sets `KeyCode` to 0 the next item, or the one before, with a Click.
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/a-comboboxs-keys-and-wheel-locked-and-with-nothing-chosen.md#a-comboboxs-keys-and-wheel-locked-with-nothing-chosen-and-at-the-ends-2026-12-27-native-and-p-code-sp6).
+
+#### Scenario: A choice that somebody may only look at
+- **WHEN** a Dropdown List is Locked, and somebody opens it and clicks another item
+- **THEN** the list stays open, the item stays, and no Click is raised
 
 ### Requirement: PictureBox and scroll-bar keyboard delivery
 

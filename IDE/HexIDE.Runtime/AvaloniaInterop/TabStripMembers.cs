@@ -127,11 +127,13 @@ internal static class TabStripMembers
         return true;
     }
 
-    internal static async Task SelectFromKeyboard(VBTabStrip strip, TabStripModel.Tab tab, VBWindowContext context, bool arrowKey)
+    /// <param name="place">The tab's place, counted from 1, or 0 where there's none to select.</param>
+    internal static async Task SelectFromKeyboard(VBTabStrip strip, int place, VBWindowContext context, bool arrowKey)
     {
         var interpreter = context.Interpreter!;
-        if (!strip.Model.Tabs.Contains(tab))
-            throw Refused("removed Tab");
+        if (place == 0)
+            return;
+        var removals = strip.Model.Removals;
         if (strip.Model.SelectedItem is not null)
         {
             var state = interpreter.ExecutionContext.State;
@@ -145,12 +147,18 @@ internal static class TabStripMembers
                 return;
             }
         }
-        strip.Model.Select(null);
-        strip.Model.Select(tab);
+        SelectPlace(strip, place, removals);
         await interpreter.RaiseFormEvent(context.FormInstance!, $"{VBProps.GetName(strip)}_Click", WithIndex(strip, []));
     }
 
-    internal static async Task Mouse(VBTabStrip strip, TabStripModel.Tab tab, VBWindowContext context,
+    // The place counts, whatever BeforeClick has added there or selected. But where it has removed a tab, the selection stays as that left it (measured, #9156).
+    private static void SelectPlace(VBTabStrip strip, int place, int removals, bool multi = false, bool control = false)
+    {
+        if (strip.Model.Removals == removals)
+            strip.Model.SelectFromMouse(strip.Model.Tabs[place - 1], multi, control);
+    }
+
+    internal static async Task Mouse(VBTabStrip strip, int place, VBWindowContext context,
         bool press, bool second, bool right, bool control, IReadOnlyList<CallArg> args)
     {
         var interpreter = context.Interpreter!;
@@ -164,8 +172,11 @@ internal static class TabStripMembers
         if (second)
             return;
         await interpreter.RaiseFormEvent(context.FormInstance!, $"{prefix}_MouseDown", WithIndex(strip, args));
-        if (right || !strip.Model.Tabs.Contains(tab))
+        // On purpose, where MouseDown has left fewer tabs than that: VB6 raises BeforeClick all the same, and then no tab is selected (measured, #9156).
+        if (right || place > strip.Model.Tabs.Count)
             return;
+        var tab = strip.Model.Tabs[place - 1];
+        var removals = strip.Model.Removals;
         var multi = (long)strip.Values["Style"].Value! == 1 && (bool)strip.Values["MultiSelect"].Value!;
         if (!multi && !ReferenceEquals(strip.Model.SelectedItem, tab) && strip.Model.SelectedItem is not null)
         {
@@ -176,18 +187,19 @@ internal static class TabStripMembers
             if (Convert.ToDouble(state[location].Value, System.Globalization.CultureInfo.InvariantCulture) != 0)
                 return;
         }
-        strip.Model.SelectFromMouse(tab, multi, control);
+        SelectPlace(strip, place, removals, multi, control);
     }
 
     // A control array's element comes first in what its events are given: TabStrip1_Click(Index As Integer).
     private static IReadOnlyList<CallArg> WithIndex(VBTabStrip strip, IReadOnlyList<CallArg> args) =>
         VBProps.GetIndex(strip) is { } index ? [new CallArg(new Vb6Value(index), null), .. args] : args;
 
-    private static async Task Select(VBTabStrip strip, TabStripModel.Tab tab,
+    private static async Task Select(VBTabStrip strip, TabStripModel.Tab? tab,
         BasicInterpreter interpreter, ModuleInfo module, ExecutionEnvironment env)
     {
-        if (!strip.Model.Tabs.Contains(tab))
+        if (tab is null || !strip.Model.Tabs.Contains(tab))
             throw Refused("removed Tab");
+        var place = tab.Index;
         var cancel = false;
         if (strip.Model.SelectedItem is not null)
         {
@@ -196,9 +208,15 @@ internal static class TabStripMembers
             await Raise("BeforeClick", [new CallArg(state[location], location)]);
             cancel = Convert.ToDouble(state[location].Value, System.Globalization.CultureInfo.InvariantCulture) != 0;
         }
-        strip.Model.BeforeClick = () => cancel;
-        try { strip.Model.Select(tab); }
-        finally { strip.Model.BeforeClick = null; }
+        // Where BeforeClick has removed that very tab, the one now in its place is selected. With none there, the selection stays as it is (measured, #9156).
+        if (strip.Model.PlaceOf(tab) == 0)
+            tab = strip.Model.Tabs.ElementAtOrDefault(place - 1);
+        if (tab is not null)
+        {
+            strip.Model.BeforeClick = () => cancel;
+            try { strip.Model.Select(tab); }
+            finally { strip.Model.BeforeClick = null; }
+        }
         await Raise("Click", []);
 
         async Task Raise(string eventName, IReadOnlyList<CallArg> args)

@@ -1,0 +1,416 @@
+VERSION 5.00
+Object = "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0"; "MSCOMCTL.OCX"
+Object = "{3B7C8863-D78F-101B-B9B5-04021C009402}#1.2#0"; "RICHTX32.OCX"
+Begin VB.Form Form1 
+   Caption         =   "Own work"
+   ClientHeight    =   3600
+   ClientLeft      =   60
+   ClientTop       =   345
+   ClientWidth     =   6000
+   LinkTopic       =   "Form1"
+   ScaleHeight     =   3600
+   ScaleWidth      =   6000
+   StartUpPosition =   2  'CenterScreen
+   Begin VB.CheckBox Chk 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   0
+      Top             =   120
+      Width           =   1500
+   End
+   Begin VB.OptionButton Op1 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   1
+      Top             =   480
+      Width           =   1500
+   End
+   Begin VB.OptionButton Op2 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   2
+      Top             =   840
+      Width           =   1500
+   End
+   Begin VB.CommandButton Cmd 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   3
+      Top             =   1200
+      Width           =   1500
+   End
+   Begin VB.TextBox Txt 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   4
+      Top             =   1560
+      Width           =   1500
+   End
+   Begin VB.ListBox Lst 
+      Height          =   900
+      Left            =   120
+      TabIndex        =   5
+      Top             =   1920
+      Width           =   1500
+   End
+   Begin VB.ComboBox Cb0 
+      Height          =   315
+      Left            =   1800
+      TabIndex        =   6
+      Top             =   120
+      Width           =   1500
+   End
+   Begin VB.ComboBox Cb2 
+      Height          =   315
+      Left            =   1800
+      TabIndex        =   7
+      Top             =   480
+      Width           =   1500
+      Style           =   2
+   End
+   Begin VB.DriveListBox Drv 
+      Height          =   315
+      Left            =   1800
+      TabIndex        =   8
+      Top             =   840
+      Width           =   1500
+   End
+   Begin VB.FileListBox Fil 
+      Height          =   900
+      Left            =   1800
+      TabIndex        =   9
+      Top             =   1200
+      Width           =   1500
+   End
+   Begin VB.HScrollBar Hsb 
+      Height          =   255
+      Left            =   1800
+      TabIndex        =   10
+      Top             =   2220
+      Width           =   1500
+   End
+   Begin MSComctlLib.Slider Sld 
+      Height          =   450
+      Left            =   3500
+      TabIndex        =   11
+      Top             =   120
+      Width           =   2000
+      _ExtentX        =   3528
+      _ExtentY        =   794
+      _Version        =   393216
+   End
+   Begin RichTextLib.RichTextBox Rtf 
+      Height          =   600
+      Left            =   3500
+      TabIndex        =   12
+      Top             =   700
+      Width           =   2000
+      _ExtentX        =   3528
+      _ExtentY        =   1058
+      _Version        =   393217
+   End
+   Begin VB.TextBox Other 
+      Height          =   300
+      Left            =   3500
+      TabIndex        =   13
+      Top             =   1500
+      Width           =   1500
+   End
+   Begin MSComctlLib.Toolbar Tbr 
+      Height          =   420
+      Left            =   0
+      TabIndex        =   14
+      Top             =   2700
+      Width           =   6000
+      _ExtentX        =   10583
+      _ExtentY        =   741
+      _Version        =   393216
+   End
+   Begin VB.TextBox Ask 
+      Height          =   300
+      Left            =   3500
+      TabIndex        =   15
+      Top             =   2000
+      Width           =   1500
+   End
+End
+Attribute VB_Name = "Form1"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = False
+Private Scene As String, Where As String, Log1 As String, T As Control, Setting As Boolean
+Private Function Active() As String
+    On Error Resume Next
+    Active = "none": Active = Me.ActiveControl.Name
+End Function
+Private Function Now1() As String
+    On Error Resume Next
+    Select Case T.Name
+    Case "Chk", "Op1", "Hsb", "Sld": Now1 = T.Value
+    Case "Lst", "Cb0", "Cb2", "Drv", "Fil": Now1 = T.ListIndex
+    Case "Txt": Now1 = T.Text
+    Case "Tbr": Now1 = "?": Now1 = T.Buttons("b").Value & " of " & T.Buttons.Count
+    End Select
+End Function
+Private Sub Prepare()
+    Dim c As Control, i As Integer
+    Setting = True
+    On Error Resume Next
+    For Each c In Me.Controls: c.Visible = True: c.Enabled = True: Next
+    Chk.Value = 0: Op1.Value = False: Op2.Value = False: Txt.Text = "abc": Txt.SelStart = 3: Hsb.Max = 100: Hsb.Value = 50: Sld.Max = 100: Sld.Value = 50: Rtf.Text = "abc def"
+    Lst.Clear: Cb0.Clear: Cb2.Clear
+    For i = 1 To 3: Lst.AddItem "item" & i: Cb0.AddItem "item" & i: Cb2.AddItem "item" & i: Next
+    Lst.ListIndex = 0: Cb0.ListIndex = 0: Cb2.ListIndex = 0: Drv.ListIndex = 0: Fil.Path = "FOLDER": Fil.ListIndex = 0
+    Tbr.Buttons.Clear: Tbr.Buttons.Add , "a", "aaaa": Tbr.Buttons.Add , "b", "bbbb", 1: Tbr.Buttons.Add , "c", "cccc"
+    Other.SetFocus
+    Op1.Value = False
+    If T.Name <> "Op1" And T.Name <> "Tbr" Then T.SetFocus
+    Setting = False
+End Sub
+' "Chk KeyUp hide, Space:" sets it up. "say" writes what came of it.
+Private Sub Ask_Change()
+    Dim a As Variant
+    If Ask.Text = "say" Then Debug.Print T.Name & " " & Log1 & " -> " & Now1() & " " & Active(): Scene = "": Where = "": Exit Sub
+    a = Split(Replace(Ask.Text, ",", ""), " ")
+    Set T = Me.Controls(a(0))
+    Prepare
+    Log1 = "": Scene = a(2): Where = a(1)
+End Sub
+Private Sub Did(ByVal who As Control, ByVal e As String)
+    If Setting Or Scene = "" Then Exit Sub
+    If Not who Is T Then Exit Sub
+    Log1 = Log1 & " " & e & "(" & Now1() & ")"
+    If e <> Where Then Exit Sub
+    Where = ""
+    On Error Resume Next
+    Err.Clear
+    Select Case Scene
+    Case "hide": T.Visible = False
+    Case "disable": T.Enabled = False
+    Case "leave": Other.SetFocus
+    Case "off": If T.Name = "Op1" Then T.Value = False Else If T.Name = "Chk" Then T.Value = 0
+    Case "on": If T.Name = "Op1" Then T.Value = True Else If T.Name = "Chk" Then T.Value = 1
+    Case "other": Op2.Value = True
+    Case "refill": If T.Name = "Txt" Then T.Text = "xyz" Else If T.Name = "Hsb" Then T.Value = 20 Else If T.Name = "Drv" Or T.Name = "Fil" Then T.Refresh Else T.Clear: T.AddItem "x": T.AddItem "y"
+    Case "remove1": T.Buttons.Remove 1
+    Case "removelast": T.Buttons.Remove T.Buttons.Count
+    End Select
+    If Err.Number <> 0 Then Log1 = Log1 & "!" & Err.Number
+End Sub
+Private Sub Chk_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Chk, "KeyDown"
+End Sub
+Private Sub Chk_KeyPress(KeyAscii As Integer)
+    Did Chk, "KeyPress"
+End Sub
+Private Sub Chk_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Chk, "KeyUp"
+End Sub
+Private Sub Chk_Click()
+    Did Chk, "Click"
+End Sub
+Private Sub Chk_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Chk, "MouseDown"
+End Sub
+Private Sub Chk_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Chk, "MouseUp"
+End Sub
+Private Sub Op1_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Op1, "KeyDown"
+End Sub
+Private Sub Op1_KeyPress(KeyAscii As Integer)
+    Did Op1, "KeyPress"
+End Sub
+Private Sub Op1_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Op1, "KeyUp"
+End Sub
+Private Sub Op1_Click()
+    Did Op1, "Click"
+End Sub
+Private Sub Op1_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Op1, "MouseDown"
+End Sub
+Private Sub Op1_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Op1, "MouseUp"
+End Sub
+Private Sub Cmd_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Cmd, "KeyDown"
+End Sub
+Private Sub Cmd_KeyPress(KeyAscii As Integer)
+    Did Cmd, "KeyPress"
+End Sub
+Private Sub Cmd_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Cmd, "KeyUp"
+End Sub
+Private Sub Cmd_Click()
+    Did Cmd, "Click"
+End Sub
+Private Sub Cmd_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Cmd, "MouseDown"
+End Sub
+Private Sub Cmd_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Cmd, "MouseUp"
+End Sub
+Private Sub Lst_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Lst, "KeyDown"
+End Sub
+Private Sub Lst_KeyPress(KeyAscii As Integer)
+    Did Lst, "KeyPress"
+End Sub
+Private Sub Lst_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Lst, "KeyUp"
+End Sub
+Private Sub Lst_Click()
+    Did Lst, "Click"
+End Sub
+Private Sub Lst_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Lst, "MouseDown"
+End Sub
+Private Sub Lst_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Lst, "MouseUp"
+End Sub
+Private Sub Cb0_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Cb0, "KeyDown"
+End Sub
+Private Sub Cb0_KeyPress(KeyAscii As Integer)
+    Did Cb0, "KeyPress"
+End Sub
+Private Sub Cb0_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Cb0, "KeyUp"
+End Sub
+Private Sub Cb0_Click()
+    Did Cb0, "Click"
+End Sub
+Private Sub Cb0_Change()
+    Did Cb0, "Change"
+End Sub
+Private Sub Cb2_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Cb2, "KeyDown"
+End Sub
+Private Sub Cb2_KeyPress(KeyAscii As Integer)
+    Did Cb2, "KeyPress"
+End Sub
+Private Sub Cb2_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Cb2, "KeyUp"
+End Sub
+Private Sub Cb2_Click()
+    Did Cb2, "Click"
+End Sub
+Private Sub Drv_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Drv, "KeyDown"
+End Sub
+Private Sub Drv_KeyPress(KeyAscii As Integer)
+    Did Drv, "KeyPress"
+End Sub
+Private Sub Drv_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Drv, "KeyUp"
+End Sub
+Private Sub Drv_Change()
+    Did Drv, "Change"
+End Sub
+Private Sub Fil_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Fil, "KeyDown"
+End Sub
+Private Sub Fil_KeyPress(KeyAscii As Integer)
+    Did Fil, "KeyPress"
+End Sub
+Private Sub Fil_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Fil, "KeyUp"
+End Sub
+Private Sub Fil_Click()
+    Did Fil, "Click"
+End Sub
+Private Sub Fil_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Fil, "MouseDown"
+End Sub
+Private Sub Fil_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Fil, "MouseUp"
+End Sub
+Private Sub Hsb_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Hsb, "KeyDown"
+End Sub
+Private Sub Hsb_KeyPress(KeyAscii As Integer)
+    Did Hsb, "KeyPress"
+End Sub
+Private Sub Hsb_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Hsb, "KeyUp"
+End Sub
+Private Sub Hsb_Change()
+    Did Hsb, "Change"
+End Sub
+Private Sub Txt_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Txt, "KeyDown"
+End Sub
+Private Sub Txt_KeyPress(KeyAscii As Integer)
+    Did Txt, "KeyPress"
+End Sub
+Private Sub Txt_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Txt, "KeyUp"
+End Sub
+Private Sub Txt_Click()
+    Did Txt, "Click"
+End Sub
+Private Sub Txt_Change()
+    Did Txt, "Change"
+End Sub
+Private Sub Txt_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Txt, "MouseDown"
+End Sub
+Private Sub Txt_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Txt, "MouseUp"
+End Sub
+Private Sub Sld_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Sld, "KeyDown"
+End Sub
+Private Sub Sld_KeyPress(KeyAscii As Integer)
+    Did Sld, "KeyPress"
+End Sub
+Private Sub Sld_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Sld, "KeyUp"
+End Sub
+Private Sub Sld_Click()
+    Did Sld, "Click"
+End Sub
+Private Sub Sld_Change()
+    Did Sld, "Change"
+End Sub
+Private Sub Sld_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Sld, "MouseDown"
+End Sub
+Private Sub Sld_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Sld, "MouseUp"
+End Sub
+Private Sub Rtf_KeyDown(KeyCode As Integer, Shift As Integer)
+    Did Rtf, "KeyDown"
+End Sub
+Private Sub Rtf_KeyPress(KeyAscii As Integer)
+    Did Rtf, "KeyPress"
+End Sub
+Private Sub Rtf_KeyUp(KeyCode As Integer, Shift As Integer)
+    Did Rtf, "KeyUp"
+End Sub
+Private Sub Rtf_Click()
+    Did Rtf, "Click"
+End Sub
+Private Sub Rtf_Change()
+    Did Rtf, "Change"
+End Sub
+Private Sub Rtf_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Rtf, "MouseDown"
+End Sub
+Private Sub Rtf_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Rtf, "MouseUp"
+End Sub
+Private Sub Tbr_Click()
+    Did Tbr, "Click"
+End Sub
+Private Sub Tbr_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Tbr, "MouseDown"
+End Sub
+Private Sub Tbr_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    Did Tbr, "MouseUp"
+End Sub
+Private Sub Tbr_ButtonClick(ByVal Button As MSComctlLib.Button)
+    Did Tbr, "ButtonClick"
+End Sub

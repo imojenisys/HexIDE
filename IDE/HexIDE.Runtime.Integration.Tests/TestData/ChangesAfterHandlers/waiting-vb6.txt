@@ -1,0 +1,16 @@
+1 before: 6000
+1 Resize: 6000
+1 Resize waited: 6000
+1 Picture1_Resize: 7500
+1 after: 7500
+2 before: 3,-1
+2 PatternChange: b.txt 1,-1
+2 PatternChange waited: -1
+2 after: 1,0
+3 Click from 0: 3 of 4 in 2
+3 Click waited: 3 of 4 in 2
+3 before: 3 of 4 in 2
+3 Click from 3: 0 of 4 in 2
+3 Click waited: 0 of 4 in 2
+3 after: 0 of 2 in 1
+end

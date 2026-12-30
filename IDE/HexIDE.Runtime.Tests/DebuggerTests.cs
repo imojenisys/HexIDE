@@ -388,6 +388,37 @@ public class DebuggerTests : BaseVBTestFixture
         }
     }
 
+    // The clock ran on from the last yield, so the first statement after any pause gave way (#9108).
+    [Fact]
+    public void A_handler_has_its_whole_time_and_one_it_sets_off_none_of_its_own()
+    {
+        var dbg = new DebugController { TimeSliceMs = 200 };
+        dbg.Reset();
+        bool GaveWay(int line) => !dbg.OnStatementAsync(line, "M", null).IsCompletedSuccessfully;
+        Thread.Sleep(250);
+
+        dbg.NotifyDispatchStarted();
+        dbg.NotifyDispatcherHandler();
+        GaveWay(1).Should().BeFalse("nothing ran before it");
+        Thread.Sleep(250);
+        dbg.NotifyDispatchStarted();
+        GaveWay(2).Should().BeTrue("its time counts from the handler that set it off");
+        dbg.NotifyDispatchIdle();
+        Thread.Sleep(250);
+        GaveWay(3).Should().BeTrue();
+        dbg.NotifyDispatchIdle();
+
+        Thread.Sleep(250);
+        dbg.NotifyDispatchStarted();
+        GaveWay(4).Should().BeTrue("one that waited behind it goes on with the time as it stands");
+        dbg.NotifyDispatchIdle();
+        Thread.Sleep(250);
+        dbg.NotifyDispatchStarted();
+        dbg.NotifyDispatcherHandler();
+        GaveWay(5).Should().BeFalse("the next one that the dispatcher starts begins anew");
+        dbg.NotifyDispatchIdle();
+    }
+
     [Fact]
     public void Pause_at_dispatch_idle_has_no_statement_and_continue_clears_the_request()
     {

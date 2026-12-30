@@ -724,14 +724,16 @@ public sealed class VBProgram : IFormProgram
         // Posted: they wait for the handler that is running, the form's own Load included (measured, #8066), or for its DoEvents.
         // Win32 activates the window inside Show, and without this the pair ran there, before the statement after the Show;
         // headless, the activation comes after the handler anyway.
-        using var posting = Events.Posting();
         // The focus is where it's going before the first of these events runs, and a handler that moves it on cuts none of them short (measured, #8063).
+        // The first runs as this scope closes, after the other: what its handler raises itself isn't posted.
         using var together = Events.Together();
+        using var posting = Events.PostingWithFocus();
         // A UserControl the focus comes back to is entered before anything else (measured, #8063).
         if (context.Window is IRuntimeFormView returning)
             AvaloniaInterop.UserControlFocus.Entering(returning);
         // Own both ends of the control focus switch: native focus can arrive before or after activation (#3932).
         (previous?.Window as IRuntimeFormView)?.BlurControl();
+        previous?.MdiWorkspace?.ActiveChild?.BlurControl();
         previous?.BlurForm();
         previous?.ExecuteFormEvent("Deactivate");
         context.ShowControls();

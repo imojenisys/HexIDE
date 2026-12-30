@@ -77,6 +77,8 @@ public class ComboBoxComponentClass : ComponentBaseClass, IComponentMemberTable
             Cursor = instance.GetPropertyOrDefault(MousePointerProperty).ToCursor(),
             FlowDirection = instance.GetPropertyOrDefault(RightToLeftProperty) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             LoadedAppearance = instance.GetPropertyOrDefault(AppearanceProperty),
+            // Not on the designer's own, which is drawn and never typed into.
+            Locked = forRun && instance.GetPropertyOrDefault(LockedProperty),
             Sorted = VBLoader.RawDouble(instance, "Sorted") is { } sorted && sorted != 0
         };
         AvaloniaInterop.ListItemState.Load(control, instance, forRun);

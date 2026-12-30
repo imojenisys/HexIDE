@@ -13,6 +13,13 @@ internal sealed class TabStripModel
     internal TabStripModel() => Add();
 
     internal IReadOnlyList<Tab> Tabs => tabs.AsReadOnly();
+
+    /// <summary>How often tabs have been taken away.</summary>
+    internal int Removals { get; private set; }
+
+    /// <summary>Its place, counted from 1, or 0 for a tab that was removed.</summary>
+    internal int PlaceOf(Tab tab) => tabs.IndexOf(tab) + 1;
+
     internal Tab? SelectedItem { get; private set; }
     internal Func<bool>? BeforeClick { get; set; }
     internal Action? Click { get; set; }
@@ -42,6 +49,7 @@ internal sealed class TabStripModel
         var removed = Item(index);
         additionalSelection.Clear();
         tabs.Remove(removed);
+        Removals++;
         if (tabs.Count == 0)
             SelectedItem = null;
         else
@@ -53,6 +61,7 @@ internal sealed class TabStripModel
     {
         additionalSelection.Clear();
         tabs.Clear();
+        Removals++;
         SelectedItem = null;
         NotifyChanged();
     }

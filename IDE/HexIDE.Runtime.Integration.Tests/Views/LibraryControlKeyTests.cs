@@ -309,39 +309,63 @@ public class LibraryControlKeyTests
         log.Should().Equal("fD67:0", "D67:0", "wD67:0", "fP99", "P99", "wP99", "fU67:0", "U67:0", "wU67:0");
     }
 
+    public static IEnumerable<TheoryDataRow<string, string>> Waiting() =>
+        from control in Controls from end in new[] { "KeyUp", "Escape", "Escape to the form" } select new TheoryDataRow<string, string>(control, end);
+
+    // hexide-read's programs. TextBox, ListBox, PictureBox and CommandButton hear the key there too.
     [AvaloniaTheory]
-    [InlineData("ListView", Key.Down, Key.Home, "banana", "cherry", "ItemClick:cherry", "ItemClick:apple")]
-    [InlineData("Slider", Key.Right, Key.Down, "0", "1", "Scroll", "Scroll")]
-    public void A_second_key_waits_for_a_KeyDown_that_calls_DoEvents(string control, Key first, Key second,
-        string before, string after, string firstEffect, string secondEffect)
+    [MemberData(nameof(Waiting))]
+    public void A_KeyDown_that_waits_in_a_loop_with_DoEvents_hears_the_next_key(string control, string end)
     {
-        var log = Run(control, false, (window, _) =>
+        var form = end == "Escape to the form";
+        var log = Run(control, form, (window, box) =>
         {
-            var posted = false;
-            void PostSecondKey(string line)
+            var sent = false;
+            void SendTheNext(string line)
             {
-                if (posted || line.Trim() != $"start:{before}")
+                if (sent || line.Trim() != "waits")
                     return;
-                posted = true;
+                sent = true;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    window.KeyPress(second, RawInputModifiers.None, PhysicalKey.None, null);
-                    window.KeyRelease(second, RawInputModifiers.None, PhysicalKey.None, null);
+                    // The window's own KeyPress and KeyRelease run all that waits first, the loop to its end included.
+                    if (end != "KeyUp")
+                        Raise(InputElement.KeyDownEvent, Key.Escape);
+                    Raise(InputElement.KeyUpEvent, end == "KeyUp" ? Key.Delete : Key.Escape);
                 }, DispatcherPriority.Input);
             }
 
-            VBDebugConsole.Output += PostSecondKey;
-            try { Send(window, first); }
-            finally { VBDebugConsole.Output -= PostSecondKey; }
-        }, actions: true, change: "Box1 D yield", configure: control == "Slider"
-            ? source => source.Replace("Box1.SelectedItem.Text", "Box1.Value") : null);
-        var firstCode = first == Key.Down ? 40 : 39;
-        var secondCode = second == Key.Home ? 36 : 40;
-        log.Where(entry => !entry.StartsWith('U') && entry != "Change").Should().Equal(
-            $"D{firstCode}:0", $"start:{before}", $"end:{before}", firstEffect,
-            $"D{secondCode}:0", $"start:{after}", $"end:{after}", secondEffect);
-        log.IndexOf($"U{firstCode}:0").Should().BeGreaterThan(log.IndexOf(firstEffect));
-        log.IndexOf($"U{secondCode}:0").Should().BeGreaterThan(log.LastIndexOf(secondEffect));
+            void Raise(Avalonia.Interactivity.RoutedEvent routed, Key key) =>
+                box.RaiseEvent(new KeyEventArgs { RoutedEvent = routed, Key = key, Source = box });
+
+            VBDebugConsole.Output += SendTheNext;
+            try
+            {
+                window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.None, null);
+                for (var i = 0; i < 200; i++)
+                    Dispatcher.UIThread.RunJobs();
+            }
+            finally { VBDebugConsole.Output -= SendTheNext; }
+        }, configure: source => source
+            .Replace("Attribute VB_Name = \"Form1\"", "Attribute VB_Name = \"Form1\"\nPrivate waiting As Boolean")
+            .Replace("Debug.Print \"D\" & KeyCode & \":\" & Shift", $"""
+                Debug.Print "D" & KeyCode & ":" & Shift
+                If KeyCode = 27 And {!form} Then waiting = False
+                If KeyCode = 46 Then
+                    Dim n As Long
+                    waiting = True
+                    Debug.Print "waits"
+                    Do While waiting And n < 1500
+                        DoEvents
+                        n = n + 1
+                    Loop
+                    Debug.Print "goes on, waiting: " & waiting
+                End If
+                """)
+            .Replace("Debug.Print \"fD\" & KeyCode & \":\" & Shift", "Debug.Print \"fD\" & KeyCode & \":\" & Shift\nIf KeyCode = 27 Then waiting = False")
+            .Replace("Debug.Print \"U\" & KeyCode & \":\" & Shift", "Debug.Print \"U\" & KeyCode & \":\" & Shift\nwaiting = False"));
+        log.Should().Contain("goes on, waiting: False");
+        log.IndexOf(end switch { "KeyUp" => "U46:0", "Escape" => "D27:0", _ => "fD27:0" }).Should().BePositive().And.BeLessThan(log.IndexOf("goes on, waiting: False"));
     }
 
     private static void Send(VBFormRuntime window, Key key, RawInputModifiers modifiers = 0, string? text = null)

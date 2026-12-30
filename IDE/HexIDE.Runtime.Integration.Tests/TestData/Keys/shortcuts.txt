@@ -1,0 +1,86 @@
+# VB6 SP6, /make, native, real keys on Windows 10, 2026-12-28 (#9160). Tabs between: name, the control with the focus and its properties, the shortcut, the key's code and the one
+# held with it (17 Ctrl, 16 Shift, 18 Alt), Enabled and Visible of the item and of its menu, whether the form has KeyPreview or no control that can take the focus, what the
+# control's KeyDown and KeyPress and the menu's Click do, and VB6's log. A box has abc with the b selected, and clp on the clipboard. Made from the probes sw74 and sw75.
+dis_V	TextBox	^V	86	17	0 -1 -1 -1					KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+dis_C	TextBox	^C	67	17	0 -1 -1 -1					KeyDown 67 [abc,1+1] ~ Edit ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+dis_X	TextBox	^X	88	17	0 -1 -1 -1					KeyDown 88 [abc,1+1] ~ Edit ~ KeyPress 24 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 88 [ac,1+0] ~ clipboard b
+dis_Z	TextBox	^Z	90	17	0 -1 -1 -1					KeyDown 90 [abc,1+1] ~ Edit ~ KeyPress 26 [abc,1+1] ~ KeyUp 90 [abc,1+1] ~ clipboard clp
+dis_Del	TextBox	{DEL}	46	0	0 -1 -1 -1					Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+dis_SIns	TextBox	+{INSERT}	45	16	0 -1 -1 -1					Edit ~ KeyDown 45 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 45 [aclpc,4+0] ~ clipboard clp
+dis_CIns	TextBox	^{INSERT}	45	17	0 -1 -1 -1					Edit ~ KeyDown 45 [abc,1+1] ~ KeyUp 45 [abc,1+1] ~ clipboard b
+dis_SDel	TextBox	+{DEL}	46	16	0 -1 -1 -1					Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard b
+dis_B	TextBox	^B	66	17	0 -1 -1 -1					KeyDown 66 [abc,1+1] ~ Edit ~ KeyPress 2 [abc,1+1] ~ KeyUp 66 [abc,1+1] ~ clipboard clp
+dis_F2	TextBox	{F2}	113	0	0 -1 -1 -1					Edit ~ KeyDown 113 [abc,1+1] ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+hid_V	TextBox	^V	86	17	-1 0 -1 -1					KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+hid_C	TextBox	^C	67	17	-1 0 -1 -1					KeyDown 67 [abc,1+1] ~ Edit ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+hid_X	TextBox	^X	88	17	-1 0 -1 -1					KeyDown 88 [abc,1+1] ~ Edit ~ KeyPress 24 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 88 [ac,1+0] ~ clipboard b
+hid_Z	TextBox	^Z	90	17	-1 0 -1 -1					KeyDown 90 [abc,1+1] ~ Edit ~ KeyPress 26 [abc,1+1] ~ KeyUp 90 [abc,1+1] ~ clipboard clp
+hid_Del	TextBox	{DEL}	46	0	-1 0 -1 -1					Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+hid_SIns	TextBox	+{INSERT}	45	16	-1 0 -1 -1					Edit ~ KeyDown 45 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 45 [aclpc,4+0] ~ clipboard clp
+hid_CIns	TextBox	^{INSERT}	45	17	-1 0 -1 -1					Edit ~ KeyDown 45 [abc,1+1] ~ KeyUp 45 [abc,1+1] ~ clipboard b
+hid_SDel	TextBox	+{DEL}	46	16	-1 0 -1 -1					Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard b
+hid_B	TextBox	^B	66	17	-1 0 -1 -1					KeyDown 66 [abc,1+1] ~ Edit ~ KeyPress 2 [abc,1+1] ~ KeyUp 66 [abc,1+1] ~ clipboard clp
+hid_F2	TextBox	{F2}	113	0	-1 0 -1 -1					Edit ~ KeyDown 113 [abc,1+1] ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+pdis_V	TextBox	^V	86	17	-1 -1 0 -1					KeyDown 86 [abc,1+1] ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+pdis_Del	TextBox	{DEL}	46	0	-1 -1 0 -1					KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+pdis_C	TextBox	^C	67	17	-1 -1 0 -1					KeyDown 67 [abc,1+1] ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+phid_V	TextBox	^V	86	17	-1 -1 -1 0					KeyDown 86 [abc,1+1] ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+phid_Del	TextBox	{DEL}	46	0	-1 -1 -1 0					KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+phid_C	TextBox	^C	67	17	-1 -1 -1 0					KeyDown 67 [abc,1+1] ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+late_V	TextBox	^V	86	17	-1 -1 -1 -1				mA.Enabled = False	KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+late_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1				mA.Enabled = False	Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+late_C	TextBox	^C	67	17	-1 -1 -1 -1				mA.Enabled = False	KeyDown 67 [abc,1+1] ~ Edit ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+lateh_V	TextBox	^V	86	17	-1 -1 -1 -1				mA.Visible = False	KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+lateh_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1				mA.Visible = False	Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+lateh_C	TextBox	^C	67	17	-1 -1 -1 -1				mA.Visible = False	KeyDown 67 [abc,1+1] ~ Edit ~ KeyPress 3 [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard b
+ok_V	TextBox	^V	86	17	-1 -1 -1 -1					KeyDown 86 [abc,1+1] ~ Edit ~ Click [abc,1+1] ~ KeyUp 86 [abc,1+1] ~ clipboard clp
+down_V	TextBox	^V	86	17	-1 -1 -1 -1		If KeyCode > 20 Then mA.Enabled = False			KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+up_V	TextBox	^V	86	17	0 -1 -1 -1		If KeyCode > 20 Then mA.Enabled = True			KeyDown 86 [abc,1+1] ~ Edit ~ Click [abc,1+1] ~ KeyUp 86 [abc,1+1] ~ clipboard clp
+dis_V_down0	TextBox	^V	86	17	0 -1 -1 -1		If KeyCode > 20 Then KeyCode = 0			KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+dis_V_0	TextBox	^V	86	17	0 -1 -1 -1			KeyAscii = 0		KeyDown 86 [abc,1+1] ~ Edit ~ KeyPress 22 [abc,1+1] ~ KeyUp 86 [abc,1+1] ~ clipboard clp
+ok_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 46 [abc,1+1] ~ clipboard clp
+down_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1		If KeyCode > 20 Then mA.Enabled = False			Edit ~ Click [abc,1+1] ~ KeyUp 46 [abc,1+1] ~ clipboard clp
+up_Del	TextBox	{DEL}	46	0	0 -1 -1 -1		If KeyCode > 20 Then mA.Enabled = True			Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+dis_Del_down0	TextBox	{DEL}	46	0	0 -1 -1 -1		If KeyCode > 20 Then KeyCode = 0			Edit ~ KeyDown 46 [abc,1+1] ~ KeyUp 46 [abc,1+1] ~ clipboard clp
+dis_Del_0	TextBox	{DEL}	46	0	0 -1 -1 -1			KeyAscii = 0		Edit ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+dis_V_combo	ComboBox Style=0	^V	86	17	0 -1 -1 -1					KeyDown 86 [abc,0+3] ~ Edit ~ KeyPress 22 [abc,0+3] ~ Change [clp,3+0] ~ KeyUp 86 [clp,3+0] ~ clipboard clp
+dis_Del_combo	ComboBox Style=0	{DEL}	46	0	0 -1 -1 -1					Edit ~ KeyDown 46 [abc,0+3] ~ Change [,0+0] ~ KeyUp 46 [,0+0] ~ clipboard clp
+dis_B_list	ListBox	^B	66	17	0 -1 -1 -1					KeyDown 66 [-1] ~ Edit ~ KeyPress 2 [-1] ~ Click [1] ~ KeyUp 66 [1]
+hid_B_list	ListBox	^B	66	17	-1 0 -1 -1					KeyDown 66 [-1] ~ Edit ~ KeyPress 2 [-1] ~ Click [1] ~ KeyUp 66 [1]
+ok_F2	TextBox	{F2}	113	0	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+ok_F5	TextBox	{F5}	116	0	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+ok_CF5	TextBox	^{F5}	116	17	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+ok_SF5	TextBox	+{F5}	116	16	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+ok_F12	TextBox	{F12}	123	0	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 123 [abc,1+1] ~ clipboard clp
+ok_SIns	TextBox	+{INSERT}	45	16	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 45 [abc,1+1] ~ clipboard clp
+ok_CIns	TextBox	^{INSERT}	45	17	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 45 [abc,1+1] ~ clipboard clp
+ok_SDel	TextBox	+{DEL}	46	16	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 46 [abc,1+1] ~ clipboard clp
+ok_ABk	TextBox	%{BKSP}	8	18	-1 -1 -1 -1					Edit ~ Click [abc,1+1] ~ KeyUp 8 [abc,1+1] ~ clipboard clp
+ok_C	TextBox	^C	67	17	-1 -1 -1 -1					KeyDown 67 [abc,1+1] ~ Edit ~ Click [abc,1+1] ~ KeyUp 67 [abc,1+1] ~ clipboard clp
+ok_B	TextBox	^B	66	17	-1 -1 -1 -1					KeyDown 66 [abc,1+1] ~ Edit ~ Click [abc,1+1] ~ KeyUp 66 [abc,1+1] ~ clipboard clp
+dis_F5	TextBox	{F5}	116	0	0 -1 -1 -1					Edit ~ KeyDown 116 [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+phid_F5	TextBox	{F5}	116	0	-1 -1 -1 0					KeyDown 116 [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+dis_CF5	TextBox	^{F5}	116	17	0 -1 -1 -1					Edit ~ KeyDown 116 [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+phid_CF5	TextBox	^{F5}	116	17	-1 -1 -1 0					KeyDown 116 [abc,1+1] ~ KeyUp 116 [abc,1+1] ~ clipboard clp
+dis_ABk	TextBox	%{BKSP}	8	18	0 -1 -1 -1					Edit ~ KeyDown 8 [abc,1+1] ~ KeyUp 8 [abc,1+1] ~ clipboard clp
+phid_ABk	TextBox	%{BKSP}	8	18	-1 -1 -1 0					KeyDown 8 [abc,1+1] ~ KeyUp 8 [abc,1+1] ~ clipboard clp
+prev_ok_V	TextBox	^V	86	17	-1 -1 -1 -1	keypreview				Form.KeyDown 86 ~ KeyDown 86 [abc,1+1] ~ Edit ~ Click [abc,1+1] ~ Form.KeyUp 86 ~ KeyUp 86 [abc,1+1] ~ clipboard clp
+none_ok_V	TextBox	^V	86	17	-1 -1 -1 -1	nofocus				Form.KeyDown 86 ~ Edit ~ Click [abc,1+1] ~ Form.KeyUp 86
+prev_ok_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1	keypreview				Edit ~ Click [abc,1+1] ~ Form.KeyUp 46 ~ KeyUp 46 [abc,1+1] ~ clipboard clp
+none_ok_Del	TextBox	{DEL}	46	0	-1 -1 -1 -1	nofocus				Edit ~ Click [abc,1+1] ~ Form.KeyUp 46
+prev_ok_F2	TextBox	{F2}	113	0	-1 -1 -1 -1	keypreview				Edit ~ Click [abc,1+1] ~ Form.KeyUp 113 ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+none_ok_F2	TextBox	{F2}	113	0	-1 -1 -1 -1	nofocus				Edit ~ Click [abc,1+1] ~ Form.KeyUp 113
+prev_dis_V	TextBox	^V	86	17	0 -1 -1 -1	keypreview				Form.KeyDown 86 ~ KeyDown 86 [abc,1+1] ~ Edit ~ Form.KeyPress 22 ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ Form.KeyUp 86 ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+none_dis_V	TextBox	^V	86	17	0 -1 -1 -1	nofocus				Form.KeyDown 86 ~ Edit ~ Form.KeyPress 22 ~ Form.KeyUp 86
+prev_dis_Del	TextBox	{DEL}	46	0	0 -1 -1 -1	keypreview				Edit ~ Form.KeyDown 46 ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ Form.KeyUp 46 ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+none_dis_Del	TextBox	{DEL}	46	0	0 -1 -1 -1	nofocus				Edit ~ Form.KeyDown 46 ~ Form.KeyUp 46
+prev_dis_F2	TextBox	{F2}	113	0	0 -1 -1 -1	keypreview				Edit ~ Form.KeyDown 113 ~ KeyDown 113 [abc,1+1] ~ Form.KeyUp 113 ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+none_dis_F2	TextBox	{F2}	113	0	0 -1 -1 -1	nofocus				Edit ~ Form.KeyDown 113 ~ Form.KeyUp 113
+prev_phid_V	TextBox	^V	86	17	-1 -1 -1 0	keypreview				Form.KeyDown 86 ~ KeyDown 86 [abc,1+1] ~ Form.KeyPress 22 ~ KeyPress 22 [abc,1+1] ~ Change [aclpc,4+0] ~ Form.KeyUp 86 ~ KeyUp 86 [aclpc,4+0] ~ clipboard clp
+none_phid_V	TextBox	^V	86	17	-1 -1 -1 0	nofocus				Form.KeyDown 86 ~ Form.KeyPress 22 ~ Form.KeyUp 86
+prev_phid_Del	TextBox	{DEL}	46	0	-1 -1 -1 0	keypreview				Form.KeyDown 46 ~ KeyDown 46 [abc,1+1] ~ Change [ac,1+0] ~ Form.KeyUp 46 ~ KeyUp 46 [ac,1+0] ~ clipboard clp
+none_phid_Del	TextBox	{DEL}	46	0	-1 -1 -1 0	nofocus				Form.KeyDown 46 ~ Form.KeyUp 46
+prev_phid_F2	TextBox	{F2}	113	0	-1 -1 -1 0	keypreview				Form.KeyDown 113 ~ KeyDown 113 [abc,1+1] ~ Form.KeyUp 113 ~ KeyUp 113 [abc,1+1] ~ clipboard clp
+none_phid_F2	TextBox	{F2}	113	0	-1 -1 -1 0	nofocus				Form.KeyDown 113 ~ Form.KeyUp 113
+dis_Del_list	ListBox	{DEL}	46	0	0 -1 -1 -1					Edit ~ KeyDown 46 [-1] ~ KeyUp 46 [-1]
+phid_V_combo	ComboBox Style=0	^V	86	17	-1 -1 -1 0					KeyDown 86 [abc,0+3] ~ KeyPress 22 [abc,0+3] ~ Change [clp,3+0] ~ KeyUp 86 [clp,3+0] ~ clipboard clp

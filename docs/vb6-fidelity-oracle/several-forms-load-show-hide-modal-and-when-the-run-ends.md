@@ -555,4 +555,10 @@ The key, focus and Click events of the controls and the Activate and Deactivate 
 - **The click raises none of the events that were logged:** no Activate or Deactivate on either form, no LostFocus on Form2 and no Click on Form1. A MouseDown wasn't logged.
 - **For comparison:** with `Form2.Show`, the same click activates Form1, and the keys go to its button. A `MsgBox` in Form2's place takes the next keys, as Form2 does.
 
-**Not measured:** p-code, Form1's mouse events, a click on Form1's close box or its taskbar button, a second modal form over the first, and an MDI form behind a modal one.
+**Several modal forms** (sw64, the same day): Form3 is modal over Form2, and Form2 over Form1. After a click on Form1, on Form2 or on both, what's typed goes to Form3's text box. Esc closes it, and the next key
+is Form2's.
+
+**In HexIDE on Linux (#9150)** some window managers don't let the modal form come forward again once a key has been typed in it: xfwm4 and Metacity refuse, Openbox doesn't. The form behind keeps the window
+manager's focus then, and the keys go to the modal form all the same.
+
+**Not measured:** p-code, Form1's mouse events, a click on Form1's close box or its taskbar button, and an MDI form behind a modal one.

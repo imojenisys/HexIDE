@@ -1,0 +1,72 @@
+BeforeClick nothing, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick nothing, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick nothing, code: BeforeClick(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick nothing, last: BeforeClick(b/2 of 3) Click(c/3 of 3) -> c/3 of 3, err 0
+BeforeClick clear, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(none of 0) -> none of 0, err 0
+BeforeClick clear, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(none of 0) Click(none of 0) -> none of 0, err 0
+BeforeClick clear, code: BeforeClick(a/1 of 3) Click(none of 0) -> none of 0, err 0
+BeforeClick clear, last: BeforeClick(b/2 of 3) Click(none of 0) -> none of 0, err 0
+BeforeClick remove1, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(b/1 of 2) -> b/1 of 2, err 0
+BeforeClick remove1, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(b/1 of 2) Click(b/1 of 2) -> b/1 of 2, err 0
+BeforeClick remove1, code: BeforeClick(a/1 of 3) Click(b/1 of 2) -> b/1 of 2, err 0
+BeforeClick remove1, last: BeforeClick(b/2 of 3) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick remove2, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 2) -> a/1 of 2, err 0
+BeforeClick remove2, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(a/1 of 2) Click(a/1 of 2) -> a/1 of 2, err 0
+BeforeClick remove2, code: BeforeClick(a/1 of 3) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick remove2, last: BeforeClick(b/2 of 3) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick removelast, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 2) -> a/1 of 2, err 0
+BeforeClick removelast, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(a/1 of 2) Click(a/1 of 2) -> a/1 of 2, err 0
+BeforeClick removelast, code: BeforeClick(a/1 of 3) Click(b/2 of 2) -> b/2 of 2, err 0
+BeforeClick removelast, last: BeforeClick(b/2 of 3) Click(a/1 of 2) -> a/1 of 2, err 0
+BeforeClick refill, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(x/1 of 1) -> x/1 of 1, err 0
+BeforeClick refill, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(x/1 of 1) Click(x/1 of 1) -> x/1 of 1, err 0
+BeforeClick refill, code: BeforeClick(a/1 of 3) Click(x/1 of 1) -> x/1 of 1, err 0
+BeforeClick refill, last: BeforeClick(b/2 of 3) Click(x/1 of 1) -> x/1 of 1, err 0
+MouseDown nothing, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+MouseDown clear, mouse: MouseDown(a/1 of 3) BeforeClick(none of 0) MouseUp(none of 0) Click(none of 0) -> none of 0, err 0
+MouseDown remove1, mouse: MouseDown(a/1 of 3) BeforeClick(b/1 of 2) MouseUp(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+MouseDown remove2, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 2) MouseUp(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+MouseDown removelast, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 2) MouseUp(b/2 of 2) Click(b/2 of 2) -> b/2 of 2, err 0
+MouseDown refill, mouse: MouseDown(a/1 of 3) BeforeClick(x/1 of 1) MouseUp(none of 1) Click(none of 1) -> none of 1, err 0
+KeyDown nothing, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+KeyDown clear, key: KeyDown(a/1 of 3) BeforeClick(none of 0) Click(none of 0) -> none of 0, err 0
+KeyDown remove1, key: KeyDown(a/1 of 3) BeforeClick(b/1 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+KeyDown remove2, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+KeyDown removelast, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 2) Click(b/2 of 2) -> b/2 of 2, err 0
+KeyDown refill, key: KeyDown(a/1 of 3) BeforeClick(x/1 of 1) Click(none of 1) -> none of 1, err 0
+BeforeClick add1, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(a/2 of 4) -> a/2 of 4, err 0
+BeforeClick add1, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(a/2 of 4) Click(a/2 of 4) -> a/2 of 4, err 0
+BeforeClick add1, code: BeforeClick(a/1 of 3) Click(b/3 of 4) -> b/3 of 4, err 0
+BeforeClick add1, last: BeforeClick(b/2 of 3) Click(c/4 of 4) -> c/4 of 4, err 0
+BeforeClick addlast, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(b/2 of 4) -> b/2 of 4, err 0
+BeforeClick addlast, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(b/2 of 4) Click(b/2 of 4) -> b/2 of 4, err 0
+BeforeClick addlast, code: BeforeClick(a/1 of 3) Click(b/2 of 4) -> b/2 of 4, err 0
+BeforeClick addlast, last: BeforeClick(b/2 of 3) Click(c/3 of 4) -> c/3 of 4, err 0
+BeforeClick select1, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select1, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select1, code: BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select1, last: BeforeClick(b/2 of 3) BeforeClick(b/2 of 3) Click(a/1 of 3) Click(c/3 of 3) -> c/3 of 3, err 0
+BeforeClick select3, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(c/3 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select3, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(c/3 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select3, code: BeforeClick(a/1 of 3) BeforeClick(a/1 of 3) Click(c/3 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick select3, last: BeforeClick(b/2 of 3) BeforeClick(b/2 of 3) Click(c/3 of 3) Click(c/3 of 3) -> c/3 of 3, err 0
+BeforeClick cancel, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) -> a/1 of 3, err 0
+BeforeClick cancel, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(a/1 of 3) Click(a/1 of 3) -> a/1 of 3, err 0
+BeforeClick cancel, code: BeforeClick(a/1 of 3) Click(a/1 of 3) -> a/1 of 3, err 0
+BeforeClick cancel, last: BeforeClick(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+BeforeClick removeselect, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick removeselect, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) MouseUp(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick removeselect, code: BeforeClick(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+BeforeClick removeselect, last: BeforeClick(b/2 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+MouseDown add1, mouse: MouseDown(a/1 of 3) BeforeClick(n/1 of 4) MouseUp(a/2 of 4) Click(a/2 of 4) -> a/2 of 4, err 0
+MouseDown addlast, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 4) MouseUp(b/2 of 4) Click(b/2 of 4) -> b/2 of 4, err 0
+MouseDown select1, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+MouseDown select3, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) Click(c/3 of 3) BeforeClick(c/3 of 3) MouseUp(b/2 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+MouseDown cancel, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 3) MouseUp(a/1 of 3) Click(a/1 of 3) -> a/1 of 3, err 0
+MouseDown removeselect, mouse: MouseDown(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) MouseUp(c/2 of 2) Click(c/2 of 2) -> c/2 of 2, err 0
+KeyDown add1, key: KeyDown(a/1 of 3) BeforeClick(n/1 of 4) Click(a/2 of 4) -> a/2 of 4, err 0
+KeyDown addlast, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 4) Click(b/2 of 4) -> b/2 of 4, err 0
+KeyDown select1, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(a/1 of 3) BeforeClick(a/1 of 3) Click(b/2 of 3) -> b/2 of 3, err 0
+KeyDown select3, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) Click(c/3 of 3) -> c/3 of 3, err 0
+KeyDown cancel, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 3) -> a/1 of 3, err 0
+KeyDown removeselect, key: KeyDown(a/1 of 3) BeforeClick(a/1 of 2) Click(c/2 of 2) -> c/2 of 2, err 0

@@ -111,6 +111,38 @@ public class FocusFrameTests
         }
     }
 
+    // A tap moves the focus as the finger goes up, when its press is over, and a screen reader's move has no press at all. Neither is one of Tab's (#9096).
+    [AvaloniaTheory]
+    [InlineData("TextBox", NavigationMethod.Pointer)]
+    [InlineData("ComboBox", NavigationMethod.Pointer)]
+    [InlineData("CommandButton", NavigationMethod.Unspecified)]
+    [InlineData("ComboBox", NavigationMethod.Unspecified)]
+    public void A_move_that_is_no_key_and_no_press_waits_for_its_events_too(string next, NavigationMethod way)
+    {
+        using var run = OptionTabStopTests.Start(Form(next, """
+            Private Sub Text1_LostFocus()
+            Debug.Print "Text1.Lost " & ActiveControl.Name
+            Text1.SetFocus
+            End Sub
+            Private Sub Text1_GotFocus()
+            Debug.Print "Text1.Got " & ActiveControl.Name
+            End Sub
+            Private Sub Next1_GotFocus()
+            Debug.Print "Next1.Got " & ActiveControl.Name
+            End Sub
+            Private Sub Next1_LostFocus()
+            Debug.Print "Next1.Lost " & ActiveControl.Name
+            End Sub
+            """));
+        run.Printed.Clear();
+
+        run.Window.GetVisualDescendants().OfType<Control>().First(control => VBProps.GetName(control) == "Next1").Focus(way);
+        OptionTabStopTests.Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Text1.Lost Next1", "Next1.Got Text1", "Next1.Lost Text1", "Text1.Got Text1");
+    }
+
     // Two keys that were waiting while the program was busy may be dealt with one right after the other: the move's events come before the letter's.
     [AvaloniaFact]
     public void The_next_key_waits_for_the_moves_events()
@@ -222,6 +254,61 @@ public class FocusFrameTests
 
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal("Next1.Lost", "Form1.Deactivate", "Form2.Activate", "Text9.Got");
+        ((VBFormRuntime)run.Window).ExecuteSub("Finish");
+        OptionTabStopTests.Pump();
+    }
+
+    // The access key of a button or a check box raises Click while the focus events wait. The form shown there waits behind them, as in VB6 (measured, #9096).
+    [AvaloniaTheory]
+    [InlineData("CommandButton")]
+    [InlineData("CheckBox")]
+    public void A_form_shown_by_an_access_keys_Click_comes_after_LostFocus(string type)
+    {
+        using var run = OptionTabStopTests.Start(Form(type, """
+            Private Sub Form_Activate()
+            Debug.Print "Form1.Activate"
+            End Sub
+            Private Sub Form_Deactivate()
+            Debug.Print "Form1.Deactivate"
+            End Sub
+            Private Sub Form_Load()
+            Next1.Caption = "&Go"
+            End Sub
+            Private Sub Text1_LostFocus()
+            Debug.Print "Text1.Lost"
+            End Sub
+            Private Sub Next1_GotFocus()
+            Debug.Print "Next1.Got"
+            End Sub
+            Private Sub Next1_LostFocus()
+            Debug.Print "Next1.Lost"
+            End Sub
+            Private Sub Next1_Click()
+            Debug.Print "Click"
+            Form2.Show
+            End Sub
+            Sub Finish()
+            Unload Form2
+            End Sub
+            """), second: """
+            VERSION 5.00
+            Begin VB.Form Form2
+               ClientHeight    =   2000
+               ClientWidth     =   2000
+            End
+            Attribute VB_Name = "Form2"
+            Private Sub Form_Activate()
+            Debug.Print "Form2.Activate"
+            End Sub
+            """);
+        run.Printed.Clear();
+
+        run.Window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+        run.Window.KeyPress(Key.G, RawInputModifiers.Alt, PhysicalKey.G, "g");
+        OptionTabStopTests.Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Click", "Text1.Lost", "Next1.Got", "Next1.Lost", "Form1.Deactivate", "Form2.Activate");
         ((VBFormRuntime)run.Window).ExecuteSub("Finish");
         OptionTabStopTests.Pump();
     }

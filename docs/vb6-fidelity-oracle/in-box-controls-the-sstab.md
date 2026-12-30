@@ -78,7 +78,7 @@
 | Tabs up to 99 | taken. New tabs are captioned `Tab n`, n being the index |
 | Tabs 100 | **380** |
 | Tabs 0, -1 | **380**. Tab 0 held a control in that test, so whether 0 is refused for itself wasn't separated |
-| Tabs reduced, the removed tabs empty | taken. **If the showing tab is removed, Tab becomes 0,** not the new last tab |
+| Tabs reduced, the removed tabs empty | taken. **If the showing tab is removed, Tab becomes 0,** not the new last tab. `Click` comes before the tabs go, and [can leave another one in front](aligned-pictureboxes-on-an-ordinary-form.md#a-change-that-waits-for-its-handler-an-aligned-box-a-file-list-and-an-sstab-2026-12-28-9131-make-native-and-p-code-sp6) |
 | Tabs reduced past a tab holding a control | **380**, see below |
 | TabsPerRow 1 to 99 | taken |
 | TabsPerRow 0, -1, 100 | **380** |
@@ -1988,3 +1988,22 @@ first page holds `Inner`, another SSTab of three, and a TextBox. `Inner`'s first
 **Not measured:** Ctrl+Page Up; an inner SSTab with one tab; the inner one on the last tab, or the wrap in either.
 
 **In HexIDE,** by #8175, on 2026-12-23: the outer one takes Ctrl+Tab before the inner one, which never changes its page, and Ctrl+Shift+Tab in a TextBox on a page raises no key event.
+
+## A handler that changes the tabs during the click (2026-12-28, #9156, `/make`, native and p-code, SP6)
+
+Three tabs in one row, the first in front. A press on the second or the third, sent as messages. The handler named does this once:
+
+| Handler | What it does | Press on the second | Press on the third |
+|---|---|---|---|
+| MouseDown | `Tabs = 1` | the first stays, no Click | the same |
+| | `Tabs = 2` | the second, with its Click | the first stays, no Click |
+| | `Tabs = 5`, a second row | **the fifth**, which is there now | the first stays: nothing is there |
+| | `Tab = 2` | the third with its Click, then the second with its own | the third, one Click |
+| | disables the second and the third | the first stays, no Click | the same |
+| | hides the second | **the third**, which is there now | the first stays |
+| Click | `Tabs = 1` | the first, with a second Click from 1 | the same, from 2 |
+| | `Tabs = 2` | the second | the first, with a second Click from 2 |
+| | hides the second | the first, with a second Click from 1 | the third |
+| | disables them | the pressed one stays in front | the same |
+
+**An SSTab looks for the tab under the mouse once MouseDown is through,** among the tabs as they are then. MouseUp comes in every row.

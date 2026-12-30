@@ -39,3 +39,37 @@ So:
 5. `ActiveControl` is Nothing only where step 2 leaves nothing: nine forms.
 
 In seven forms the control was inside a Frame, in one inside a PictureBox.
+
+## The first control in a Frame, and a form without a tab stop (2026-12-28, #9159, `/make`, native, SP6)
+
+**The question.** Do the controls in a Frame or a PictureBox count for the first focus, and who gets it if no control has TabStop True?
+
+**The probes.**
+- **60 forms made at random,** 20 of them MDI children: TextBoxes, CheckBoxes, CommandButtons, OptionButtons, ListBoxes and Labels, on the form and in Frames and PictureBoxes, some disabled, hidden or with
+  TabStop False. A module shows each and writes down its ActiveControl. The rows are in `IDE/HexIDE.Runtime.Integration.Tests/TestData/FirstFocus/forms.txt`.
+- **21 forms made for the purpose** (sw76), with real keys on Windows 10: X, Tab, Y, Tab, Z, and a log of every event. The rows are in `keys.txt` beside it.
+
+| The form, by TabIndex | Has the focus first | Tab goes on to |
+|---|---|---|
+| Frame, Text1 in it, Text2 | Text1 | Text2, then Text1 |
+| the same with the Frame disabled, hidden, or disabled in `Form_Load` | Text2 | nowhere: Text2 hears KeyDown 9 and KeyPress 9 |
+| only the disabled Frame with Text1 | the form, with its GotFocus | the form hears 9 |
+| Text1 in Picture1, Picture1, Text2 | Text1 | Picture1, then Text2 |
+| Picture1 disabled with Text1 in it, Text2 | Text2 | nowhere |
+| Text1 and Text2, both TabStop False | **Text1** | nowhere: Text1 hears 9 |
+| the same with Text1 disabled | Text2 | nowhere |
+| Text1 TabStop False, Text2, Text3 | Text2 | Text3, then Text2 |
+| Option1 and Option2 in a Frame, Text3 | Option1, GotFocus and then Click: it's selected | Text3, then Option1 |
+| the same with Option2 selected | Option2, no Click | Text3, then Option2 |
+| Option1 and Option2, both TabStop False | Option1, GotFocus and Click | nowhere |
+| Text1, Text2, and `Text2.TabIndex = 0` in `Form_Load` | Text2 | Text1 |
+
+**`SetFocus` from another text box** (sw80): 5, and nothing moves, to Picture1 hidden or disabled, and to a text box in a Frame or a PictureBox that is. 0, and it has the focus, where the box is shown and
+enabled.
+
+**So:**
+- **The order is the whole form's.** What's in a Frame or a PictureBox counts by its own TabIndex, before the box itself if that comes later. A Frame never gets the focus, a PictureBox does.
+- **What's disabled or hidden doesn't count, nor what's in something that is.**
+- **If no control has TabStop True, the first that can have the focus gets it all the same.** This overturns "with TabStop True" above, which only holds while there is one.
+
+**In HexIDE (#9159)** all 81 do as VB6 does. Before, what was in a Frame or a PictureBox never came first, 12 of the 60 forms had another control or none, and Tab went into a hidden Frame.

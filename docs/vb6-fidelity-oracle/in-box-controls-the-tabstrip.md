@@ -413,3 +413,29 @@ slices. The measured save now round-trips byte for byte, with mandatory Tabs/Ima
 property order. ImageVarType 8 without ImageKey refuses the whole form. Saved scalar properties and plain tabs load,
 with tab sizes converted from HIMETRIC and selection starting on tab 1. Runtime loading of saved ImageList/Font and
 tab images remains refused. Unsupported tab fields and missing extents keep the designer read-only. COMCTL32 is still refused.
+
+## A handler that changes the tabs during the click (2026-12-28, #9156, `/make`, native and p-code, SP6)
+
+Three tabs, `a`, `b` and `c`. The Right arrow or a press on the second tab, sent as messages, or code that selects a tab. The handler named does this once:
+
+| Handler | What it does | Right arrow, press | `Set SelectedItem = Tabs(2)` | `Set SelectedItem = Tabs(3)`, from `b` |
+|---|---|---|---|---|
+| BeforeClick | adds one in front | `a`, now the second | `b`, now the third | `c`, now the fourth |
+| | adds one at the end | `b` | `b` | `c` |
+| | selects another one | `b`, after that one's BeforeClick and Click | the same | the same, `c` |
+| | removes the first | **`b`**, now the first | `b` | `c` |
+| | removes the second | **`a`** | `c`, now the second | `c` |
+| | removes the last | **`a`** | `b` | `a` |
+| | clears them | none | none | none |
+| | clears them and adds `x` | `x` | `x` | `x` |
+| KeyDown, MouseDown | adds one in front | `a`, now the second | | |
+| | removes the first | `c`, now the second | | |
+| | removes the second | `c` | | |
+| | clears them, or clears them and adds `x` | **none, after a BeforeClick** | | |
+
+- **A key and a press go by the place.** Where BeforeClick has removed a tab, the selection stays as the removal has left it, which is the first tab.
+- **Code goes by the tab.** Where BeforeClick has removed that very one, the tab in its place is selected, if there is one.
+- **Click comes in every row,** with no tab left as well. After a Cancel it doesn't come with a key, as measured before.
+- In a KeyDown that selects the last tab, the Right arrow then finds no further one: no second BeforeClick.
+
+HexIDE leaves out the BeforeClick for a place that MouseDown has left empty, and the selection as it is.

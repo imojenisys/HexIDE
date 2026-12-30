@@ -146,7 +146,8 @@ public class TextBoxLimitsTests
     [InlineData("paste", false, "abPQR", 1, "PQRSTUV")]
     [InlineData("paste", true, "abc", 0, "PQRSTUV")]
     [InlineData("copy", true, "abc", 0, "abc")]
-    [InlineData("cut", true, "abc", 0, "abc")]
+    // The first measurement had the same text on the clipboard already, so it couldn't tell (#8372).
+    [InlineData("cut", true, "abc", 0, "PQRSTUV")]
     public async Task Clipboard_shortcuts(string action, bool locked, string after, int changes, string clipboard)
     {
         using var probe = new Probe(locked ? Setup("abc", 0, true, 0, 3) : Setup("ab", 5, false, 2, 0));

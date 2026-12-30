@@ -72,6 +72,9 @@ internal static class FocusMoves
     internal static bool IsPressRefused(Control control) =>
         ViewOf(control) is Control view && Views.TryGetValue(view, out var moves) && moves.Refused;
 
+    /// <summary>Whether a box or a modal form has the input of <paramref name="control"/>'s form now, as after a MouseDown that opened one.</summary>
+    internal static bool IsInputTaken(Control control) => ViewOf(control) is { } view && (view.HeldBy is not null || view.Context.Events.IsAwaitingWindow);
+
     /// <summary>A box or a modal form has taken the input of <paramref name="view"/>: a button still down is let go there.</summary>
     internal static void InputTaken(Control view)
     {
@@ -111,8 +114,9 @@ internal static class FocusMoves
         {
             if (Owner(root, e) is { Allowed: false } moves)
                 Leaving(moves, e);
+            // Whichever way it came, by a key, a tap, a screen reader or HexIDE itself, but not by a handler: SetFocus posts its events (#9096).
             // A move inside one control has no events, and what it does cause, as an arrow in a ComboBox's open list its Click, isn't to be held.
-            if (e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional
+            if (ViewOf(root)?.Context.Events is { Current: null }
                 && !ReferenceEquals(ControlAt(e.OldFocusedElement), ControlAt(e.NewFocusedElement)))
                 PressOrder.HoldMove();
         }, RoutingStrategies.Bubble);
@@ -313,10 +317,7 @@ internal static class FocusMoves
             var made = change();
             if (!unload && form.ActiveControl is null && Focused(form) is null && Order(form.Context, c => c == changed || changed.IsLogicalAncestorOf(c)).FirstOrDefault() is { } able)
                 using (context.Events.Posting())
-                {
-                    context.BlurForm();
                     able.Focus();
-                }
             return made;
         }
         if (from != changed && !changed.IsLogicalAncestorOf(from) || from is VBUserControl || !ReferenceEquals(Focused(from), from)

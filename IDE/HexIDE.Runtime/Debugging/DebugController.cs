@@ -492,7 +492,24 @@ public sealed class DebugController : IDebugGate
     /// </remarks>
     internal long? TimeSliceMs { get; set; } = YieldIntervalMs;
 
-    private bool YieldDue() => TimeSliceMs is { } slice && Environment.TickCount64 - _lastYieldTick > slice;
+    private bool YieldDue()
+    {
+        if (TimeSliceMs is not { } slice)
+            return false;
+        var now = Environment.TickCount64;
+        if (_handlerBegins)
+        {
+            _handlerBegins = false;
+            _lastYieldTick = now;
+        }
+        return now - _lastYieldTick > slice;
+    }
+
+    // A handler that the dispatcher itself starts has its whole time from its first statement on. The clock used to run on from the last yield, so after any pause
+    // that first statement gave way, and the control that had raised KeyDown or MouseDown acted before the handler had looked at it (#9108). One that running code
+    // sets off gets no time of its own, nor one that has waited behind another: a loop that raises Change at every turn would never give way, and neither
+    // would two boxes that give each other the focus.
+    private bool _handlerBegins;
 
     private bool CanResume()
     {
@@ -647,6 +664,8 @@ public sealed class DebugController : IDebugGate
         _dispatchDepth++;
         _dispatchIdle = false;
     }
+
+    public void NotifyDispatcherHandler() => _handlerBegins = true;
 
     public void NotifyDispatchIdle(bool carryStep = true) => NotifyDispatchIdle(carryStep, carryOver: true);
 

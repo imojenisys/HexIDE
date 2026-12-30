@@ -38,6 +38,7 @@ public class CaptionAccessKeyRunTests
                     ? $"Private Sub {name}_{ev}()\nDebug.Print \"{name}_{ev}\"\nEnd Sub\n" : "")));
         var run = new Run("", blocks: blocks, formCode: code + validate);
         run.Named(Start).Focus();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Clear();
         return run;
     }
@@ -158,6 +159,7 @@ public class CaptionAccessKeyRunTests
             foreach (var (key, to) in new[] { (AvaloniaKey.N, "T1"), (AvaloniaKey.S, Start), (AvaloniaKey.O, "T2"), (AvaloniaKey.R, "T1") })
             {
                 run.Named(from).Focus();
+                OptionTabStopTests.Pump();
                 run.Key(key, KeyModifiers.Alt);
                 Focused(run).Should().Be(to, "Alt+{0} from {1}", key, from);
             }
@@ -171,6 +173,7 @@ public class CaptionAccessKeyRunTests
         foreach (var key in new[] { AvaloniaKey.N, AvaloniaKey.W })
         {
             run.Named(Start).Focus();
+            OptionTabStopTests.Pump();
             run.Lib.Printed.Clear();
             run.Key(key, KeyModifiers.Alt);
             Focused(run).Should().Be("Cmd");
@@ -195,6 +198,7 @@ public class CaptionAccessKeyRunTests
                 foreach (var (key, modifiers) in new[] { (AvaloniaKey.Tab, KeyModifiers.None), (AvaloniaKey.Tab, KeyModifiers.Shift), (AvaloniaKey.Q, KeyModifiers.Alt) })
                 {
                     run.Named(from).Focus();
+                    OptionTabStopTests.Pump();
                     run.Key(key, modifiers);
                     walked.Add(Focused(run));
                 }
@@ -267,6 +271,7 @@ public class CaptionAccessKeyRunTests
         using var run = new Run("", blocks: Text(Start, 0) + Label(1) + Text("T1", 2),
             formCode: "Private Sub Start_KeyDown(KeyCode As Integer, Shift As Integer)\nDebug.Print CStr(KeyCode)\nEnd Sub\n");
         run.Named(Start).Focus();
+        OptionTabStopTests.Pump();
         run.Key(AvaloniaKey.B, KeyModifiers.Alt);
         run.Key(AvaloniaKey.N, KeyModifiers.Alt);
         Log(run).Should().Equal("66");

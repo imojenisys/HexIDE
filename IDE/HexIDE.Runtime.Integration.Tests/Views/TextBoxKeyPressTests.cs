@@ -329,42 +329,18 @@ public class TextBoxKeyPressTests
     // docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md, "The whole keyboard on a TextBox".
     public static IEnumerable<object[]> KeyboardSweep()
     {
-        (Key Key, int Ascii)[] letters =
-        [
-            (Key.A, 1), (Key.B, 2), (Key.D, 4), (Key.E, 5), (Key.F, 6), (Key.G, 7),
-            (Key.K, 11), (Key.L, 12), (Key.N, 14), (Key.O, 15), (Key.P, 16), (Key.Q, 17),
-            (Key.R, 18), (Key.S, 19), (Key.T, 20), (Key.U, 21), (Key.W, 23),
-        ];
-        foreach (var (key, ascii) in letters)
+        for (var ascii = 1; ascii <= 26; ascii++)
             foreach (var preview in new[] { false, true })
-                yield return [preview, key, ascii];
+                yield return [preview, Key.A + (ascii - 1), ascii];
     }
 
     [AvaloniaTheory]
     [MemberData(nameof(KeyboardSweep))]
-    public void Keyboard_sweep_delivers_control_letters(bool preview, Key key, int ascii) =>
-        Run(preview, key, KeyModifiers.Control, null, "", KeyTrace(preview, 64 + ascii, 2, ascii));
-
-    // #2325 leaves these chords on their existing path until the effect of KeyAscii = 0 is measured.
-    public static IEnumerable<object[]> ControlLettersWithUnmeasuredCancellation()
+    public void Keyboard_sweep_delivers_control_letters(bool preview, Key key, int ascii)
     {
-        (Key Key, int Code)[] keys =
-        [
-            (Key.C, 67), (Key.V, 86), (Key.X, 88), (Key.Y, 89), (Key.Z, 90),
-            (Key.H, 72), (Key.I, 73), (Key.J, 74), (Key.M, 77),
-        ];
-        foreach (var (key, code) in keys)
-            foreach (var preview in new[] { false, true })
-                yield return [preview, key, code];
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(ControlLettersWithUnmeasuredCancellation))]
-    public void Excluded_control_letters_keep_their_existing_key_events(bool preview, Key key, int code)
-    {
-        var events = KeyTrace(preview, code, 2, ascii: 0);
+        var events = KeyTrace(preview, 64 + ascii, 2, ascii);
         if (preview && key == Key.X)
-            events.Remove("D88/2"); // This fixture's Form_KeyDown sets KeyCode to 0 for X.
+            events.Remove("D88/2"); // This fixture's Form_KeyDown sets KeyCode to 0 for X, and its KeyPress comes all the same.
         Run(preview, key, KeyModifiers.Control, null, "", events);
     }
 

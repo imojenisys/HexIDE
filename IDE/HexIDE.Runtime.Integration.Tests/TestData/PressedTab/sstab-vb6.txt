@@ -1,0 +1,40 @@
+MouseDown nothing, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 3) -> 1 of 3, err 0
+MouseDown nothing, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+MouseDown tabs1, mouse: MouseDown(0 of 3) MouseUp(0 of 1) -> 0 of 1, err 0
+MouseDown tabs1, last: MouseDown(0 of 3) MouseUp(0 of 1) -> 0 of 1, err 0
+MouseDown tabs2, mouse: MouseDown(0 of 3) from 0 Click(1 of 2) MouseUp(1 of 2) -> 1 of 2, err 0
+MouseDown tabs2, last: MouseDown(0 of 3) MouseUp(0 of 2) -> 0 of 2, err 0
+MouseDown tabs5, mouse: MouseDown(0 of 3) from 0 Click(4 of 5) MouseUp(4 of 5) -> 4 of 5, err 0
+MouseDown tabs5, last: MouseDown(0 of 3) MouseUp(0 of 5) -> 0 of 5, err 0
+MouseDown tab0, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 3) -> 1 of 3, err 0
+MouseDown tab0, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+MouseDown tab2, mouse: MouseDown(0 of 3) from 0 Click(2 of 3) from 2 Click(1 of 3) MouseUp(1 of 3) -> 1 of 3, err 0
+MouseDown tab2, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+MouseDown disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+MouseDown disable, last: MouseDown(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+MouseDown hide1, mouse: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+MouseDown hide1, last: MouseDown(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+Click nothing, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 3) -> 1 of 3, err 0
+Click nothing, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+Click nothing, code: from 0 Click(1 of 3) -> 1 of 3, err 0
+Click tabs1, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) from 1 Click(0 of 3) MouseUp(0 of 1) -> 0 of 1, err 0
+Click tabs1, last: MouseDown(0 of 3) from 0 Click(2 of 3) from 2 Click(0 of 3) MouseUp(0 of 1) -> 0 of 1, err 0
+Click tabs1, code: from 0 Click(1 of 3) from 1 Click(0 of 3) -> 0 of 1, err 0
+Click tabs2, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 2) -> 1 of 2, err 0
+Click tabs2, last: MouseDown(0 of 3) from 0 Click(2 of 3) from 2 Click(0 of 3) MouseUp(0 of 2) -> 0 of 2, err 0
+Click tabs2, code: from 0 Click(1 of 3) -> 1 of 2, err 0
+Click tabs5, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 5) -> 1 of 5, err 0
+Click tabs5, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 5) -> 2 of 5, err 0
+Click tabs5, code: from 0 Click(1 of 3) -> 1 of 5, err 0
+Click tab0, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) from 1 Click(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+Click tab0, last: MouseDown(0 of 3) from 0 Click(2 of 3) from 2 Click(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+Click tab0, code: from 0 Click(1 of 3) from 1 Click(0 of 3) -> 0 of 3, err 0
+Click tab2, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) from 1 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+Click tab2, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+Click tab2, code: from 0 Click(1 of 3) from 1 Click(2 of 3) -> 2 of 3, err 0
+Click disable, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) MouseUp(1 of 3) -> 1 of 3, err 0
+Click disable, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+Click disable, code: from 0 Click(1 of 3) -> 1 of 3, err 0
+Click hide1, mouse: MouseDown(0 of 3) from 0 Click(1 of 3) from 1 Click(0 of 3) MouseUp(0 of 3) -> 0 of 3, err 0
+Click hide1, last: MouseDown(0 of 3) from 0 Click(2 of 3) MouseUp(2 of 3) -> 2 of 3, err 0
+Click hide1, code: from 0 Click(1 of 3) from 1 Click(0 of 3) -> 0 of 3, err 0

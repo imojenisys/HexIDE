@@ -50,7 +50,7 @@ public class TextBoxKeyEventTests
             ("Text1_KeyUp", code, upModifiers == KeyModifiers.None ? 0 : shift));
     }
 
-    // Keyboard sweep: #2325 issuecomment-6454480155, native and p-code, 372 steps.
+    // Keyboard sweep: #2325 issuecomment-6454480155, native and p-code, 372 steps. With two and three modifiers: #9082, 688 steps, native and p-code.
     public static IEnumerable<object[]> KeyboardSweep()
     {
         (Key Key, int Code)[] keys =
@@ -73,14 +73,19 @@ public class TextBoxKeyEventTests
             (Key.Multiply, 106), (Key.Divide, 111), (Key.NumLock, 144),
         ];
         foreach (var (key, code) in keys)
-            foreach (var modifiers in new[] { KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Control, KeyModifiers.Alt })
-                if (!(key == Key.F4 && modifiers == KeyModifiers.Alt)
-                    && !(key == Key.Space && modifiers == KeyModifiers.Alt)
-                    && !(key >= Key.NumPad0 && key <= Key.NumPad9 && modifiers != KeyModifiers.None)
-                    && !(key is Key.NumLock or Key.Decimal && modifiers != KeyModifiers.None)
-                    && !(key is Key.Add or Key.Subtract or Key.Multiply or Key.Divide
-                        && modifiers is KeyModifiers.Control or KeyModifiers.Alt))
+            foreach (var modifiers in new[]
+                     {
+                         KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Control, KeyModifiers.Alt, KeyModifiers.Shift | KeyModifiers.Control,
+                         KeyModifiers.Control | KeyModifiers.Alt, KeyModifiers.Shift | KeyModifiers.Alt, KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Alt,
+                     })
+                if (!(key is Key.F4 or Key.Space && modifiers.HasFlag(KeyModifiers.Alt)) && !(key == Key.NumLock && modifiers != KeyModifiers.None))
                     yield return [key, modifiers, code];
+        // #9080, with what was measured of them.
+        foreach (var (key, code) in new[] { (Key.F10, 121), (Key.F13, 124), (Key.F16, 127), (Key.F24, 135), (Key.CapsLock, 20), (Key.Scroll, 145), (Key.Pause, 19), (Key.Help, 47) })
+            yield return [key, KeyModifiers.None, code];
+        yield return [Key.CapsLock, KeyModifiers.Shift, 20];
+        yield return [Key.F13, KeyModifiers.Shift, 124];
+        yield return [Key.Scroll, KeyModifiers.Control, 145];
     }
 
     [AvaloniaTheory]

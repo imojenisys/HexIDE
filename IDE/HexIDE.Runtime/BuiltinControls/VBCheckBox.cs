@@ -96,6 +96,14 @@ public class VBCheckBox : CheckBox, IPictureButton
     /// <summary>Alt and a letter its caption marks (<see cref="AvaloniaInterop.UserControlKeys"/>).</summary>
     internal void PressAccessKey() => OnAccessKey(new Avalonia.Interactivity.RoutedEventArgs());
 
+    /// <summary>The Click of a Space that was held on it, which comes even where a handler has disabled the box since.</summary>
+    internal void ClickByKey()
+    {
+        // Not through OnClick: Avalonia doesn't toggle a disabled one.
+        Value = Value == VBCheckValue.Unchecked ? VBCheckValue.Checked : VBCheckValue.Unchecked;
+        this.ExecuteSub(ComponentBaseClass.ClickEvent);
+    }
+
     protected override void OnClick()
     {
         base.OnClick();   // toggles IsChecked (user interaction only — a programmatic IsChecked/Value set skips this)

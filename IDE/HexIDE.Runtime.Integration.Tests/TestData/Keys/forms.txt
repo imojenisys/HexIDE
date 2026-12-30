@@ -1,0 +1,26 @@
+# VB6 SP6, /make, native, real keys on Windows 10, 2026-12-27 (#9058). Tabs between: the control with the focus, the event that moves on, what it does the first time, the key, and
+# VB6's events. A key pressed in the second form's Text9 after it, Esc, closes a modal one. Where KeyPress moves on, KeyUp is left out: VB6 has it before the focus events. Made from
+# the probes sw41 and sw50.
+Text1	Text1_KeyDown	Form2.Show	114	Text1.KeyDown 114 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 114
+Text1	Text1_KeyDown	Form2.Show	88	Text1.KeyDown 88 ~ Form2.Load ~ Text1.KeyPress 120 ~ Text1.Change ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 88
+Text1	Text1_KeyDown	Form2.Show vbModal: Debug.Print "back"	114	Text1.KeyDown 114 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 114 ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ Text1.GotFocus ~ Text1.KeyUp 27
+Text1	Text1_KeyDown	Form2.Show vbModal: Debug.Print "back"	88	Text1.KeyDown 88 ~ Form2.Load ~ Text1.KeyPress 120 ~ Text1.Change ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 88 ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ Text1.GotFocus ~ Text1.KeyUp 27
+Text1	Text1_KeyDown	Form2.Show: Me.Hide	114	Text1.KeyDown 114 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 114
+Text1	Text1_KeyDown	Form2.Show: Me.Hide	88	Text1.KeyDown 88 ~ Form2.Load ~ Text1.KeyPress 120 ~ Text1.Change ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 88
+Text1	Text1_KeyPress	Form2.Show	13	Text1.KeyDown 13 ~ Text1.KeyPress 13 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus
+Text1	Text1_KeyPress	Form2.Show	88	Text1.KeyDown 88 ~ Text1.KeyPress 120 ~ Form2.Load ~ Text1.Change ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus
+Text1	Text1_KeyPress	Form2.Show vbModal: Debug.Print "back"	13	Text1.KeyDown 13 ~ Text1.KeyPress 13 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ Text1.GotFocus
+Text1	Text1_KeyPress	Form2.Show vbModal: Debug.Print "back"	88	Text1.KeyDown 88 ~ Text1.KeyPress 120 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyDown 27 ~ back ~ Text1.Change ~ Form1.Activate ~ Text1.GotFocus
+Text1	Text1_KeyPress	Form2.Show: Me.Hide	13	Text1.KeyDown 13 ~ Text1.KeyPress 13 ~ Form2.Load ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus
+Text1	Text1_KeyPress	Form2.Show: Me.Hide	88	Text1.KeyDown 88 ~ Text1.KeyPress 120 ~ Form2.Load ~ Text1.Change ~ Text1.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus
+B	B_Click	Form2.Show	40	B.KeyDown 40 ~ B.Click ~ Form2.Load ~ B.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 40
+B	B_Click	Form2.Show vbModal: Debug.Print "back"	40	B.KeyDown 40 ~ B.Click ~ Form2.Load ~ B.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 40 ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ B.GotFocus ~ B.KeyUp 27
+B	B_Click	Form2.Show: Me.Hide	40	B.KeyDown 40 ~ B.Click ~ Form2.Load ~ B.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 40
+Form	Form_KeyDown	Form2.Show	114	Form.KeyDown 114 ~ Form2.Load ~ Form.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 114
+Form	Form_KeyDown	Form2.Show	88	Form.KeyDown 88 ~ Form2.Load ~ Form.KeyPress 120 ~ Form.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 88
+Form	Form_KeyDown	Form2.Show vbModal: Debug.Print "back"	114	Form.KeyDown 114 ~ Form2.Load ~ Form.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 114 ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ Form.GotFocus ~ Form.KeyUp 27
+Form	Form_KeyDown	Form2.Show vbModal: Debug.Print "back"	88	Form.KeyDown 88 ~ Form2.Load ~ Form.KeyPress 120 ~ Form.LostFocus ~ Form1.Deactivate ~ Form2.Activate ~ Text9.GotFocus ~ Text9.KeyUp 88 ~ Text9.KeyDown 27 ~ back ~ Form1.Activate ~ Form.GotFocus ~ Form.KeyUp 27
+Text1	Text1_KeyPress	B.SetFocus	13	Text1.KeyDown 13 ~ Text1.KeyPress 13 ~ Text1.LostFocus ~ B.GotFocus ~ B.LostFocus ~ Text1.GotFocus
+Text1	Text1_KeyDown	B.SetFocus	40	Text1.KeyDown 40 ~ Text1.LostFocus ~ B.GotFocus ~ B.LostFocus ~ Text1.GotFocus ~ Text1.KeyUp 40
+Form	Form_KeyDown	Text1.Enabled = True: Text1.SetFocus	114	Form.KeyDown 114 ~ Form.LostFocus ~ Text1.GotFocus ~ Text1.KeyUp 114
+Form	Form_KeyDown	Text1.Enabled = True: Text1.SetFocus	88	Form.KeyDown 88 ~ Form.KeyPress 120 ~ Form.LostFocus ~ Text1.GotFocus ~ Text1.KeyUp 88

@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -54,21 +55,29 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         if (!AttachedEvents.OwnsThePointerEvent(this, e.Source))
             return;
         e.Pointer.Capture(this);
-        if (strip.TabAt(e.GetPosition(strip)) is { } index)
+        var at = e.GetPosition(strip);
+        if (strip.TabAt(at) is not null)
         {
             Focus();
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount % 2 == 1 && TabEnabled(index))
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount % 2 == 1)
             {
                 // MouseDown may yield in the interpreter. Switch on its queue, before the later MouseUp (#2358).
                 if (this.FindLogicalAncestorOfType<IModuleExecutionRoot>()?.Events is { } events)
                     events.Raise("SSTab select", () =>
                     {
-                        Tab = index;
+                        Select();
                         return Task.CompletedTask;
                     });
                 else
-                    Tab = index;
+                    Select();
             }
+        }
+
+        // The tab that is there once MouseDown is through, which can have added, hidden or removed some (measured, #9156).
+        void Select()
+        {
+            if (strip.TabNowAt(at) is { } index && TabEnabled(index))
+                Tab = index;
         }
     }
 
@@ -81,7 +90,8 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
 
     private void HandleKey(object? sender, KeyEventArgs e)
     {
-        if (e.Handled)
+        // A held key belongs to a control on the page, whose KeyDown may have given the focus to the tabs.
+        if (e.Handled || HeldKey.IsGoing(e))
             return;
         if (e.KeyModifiers == KeyModifiers.Alt)
         {
@@ -170,14 +180,19 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         pages!.Changed += previous =>
         {
             strip.Refresh();
-            foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), "Click"))
-            {
-                var args = handler.Own && VBProps.GetIndex(this) is { } index
-                    ? new[] { new Vb6Value(index), new Vb6Value((short)previous) }
-                    : new[] { new Vb6Value((short)previous) };
-                handler.Root.ExecuteSub(handler.Name, args);
-            }
+            RaiseClick(previous);
         };
+    }
+
+    private void RaiseClick(int previous)
+    {
+        foreach (var handler in ControlEvents.Handlers(this, this.FindLogicalAncestorOfType<IModuleExecutionRoot>(), "Click"))
+        {
+            var args = handler.Own && VBProps.GetIndex(this) is { } index
+                ? new[] { new Vb6Value(index), new Vb6Value((short)previous) }
+                : new[] { new Vb6Value((short)previous) };
+            handler.Root.ExecuteSub(handler.Name, args);
+        }
     }
 
     internal void LoadPages(int showing, IReadOnlyList<IReadOnlyList<Control>> lists, IReadOnlyList<bool> flags)
@@ -203,26 +218,44 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         get => Pages.Tabs;
         set
         {
-            var oldRows = Rows;
-            Pages.Resize(value);
-            while (captions.Count < value)
+            // Where the tab in front goes, the first one comes to the front, and the Click for it still finds every tab (measured, #9131). A refusal comes after it too.
+            if (value > 0 && value <= Tab && Pages.CanDrop(value))
             {
-                captions.Add($"Tab {captions.Count}");
-                enabled.Add(true);
-                visible.Add(true);
-                pictures.Add(new(EmptyPicture()));
+                Pages.Select(0);
+                ControlTurns.OnceHandled(this, "Click", () => SetTabs(value));
             }
-            if (captions.Count > value)
-            {
-                captions.RemoveRange(value, captions.Count - value);
-                enabled.RemoveRange(value, enabled.Count - value);
-                visible.RemoveRange(value, visible.Count - value);
-                pictures.RemoveRange(value, pictures.Count - value);
-            }
-            MoveChildren(Pages.RecordedChildren.Where(c => ChildHost.Children.Contains(c)),
-                (Rows - oldRows) * Math.Round(TabHeight), TabOrientation);
-            strip.Refresh();
+            else
+                SetTabs(value);
         }
+    }
+
+    private void SetTabs(int value)
+    {
+        // Click has gone back to a tab that goes. VB6 leaves it in front of the tabs that are left; here the first one comes again, and its Click finds those.
+        int? gone = value > 0 && value <= Tab && Pages.CanDrop(value) ? Tab : null;
+        if (gone is not null)
+            Pages.Show(0);
+        var oldRows = Rows;
+        Pages.Resize(value);
+        while (captions.Count < value)
+        {
+            captions.Add($"Tab {captions.Count}");
+            enabled.Add(true);
+            visible.Add(true);
+            pictures.Add(new(EmptyPicture()));
+        }
+        if (captions.Count > value)
+        {
+            captions.RemoveRange(value, captions.Count - value);
+            enabled.RemoveRange(value, enabled.Count - value);
+            visible.RemoveRange(value, visible.Count - value);
+            pictures.RemoveRange(value, pictures.Count - value);
+        }
+        MoveChildren(Pages.RecordedChildren.Where(c => ChildHost.Children.Contains(c)),
+            (Rows - oldRows) * Math.Round(TabHeight), TabOrientation);
+        strip.Refresh();
+        if (gone is { } previous)
+            RaiseClick(previous);
     }
 
     private int tabsPerRow = 3;

@@ -59,6 +59,17 @@ public class BreakKeyTests
                   Enabled = 0
                   Interval = 50
                End
+               Begin VB.TextBox Text1
+                  Height = 300
+                  Left = 100
+                  TabIndex = 1
+                  Top = 600
+                  Width = 1000
+               End
+               Begin VB.Timer Timer2
+                  Enabled = 0
+                  Interval = 1
+               End
 
             """, $"""
             Private Sub Form_Load()
@@ -68,6 +79,15 @@ public class BreakKeyTests
             Private Sub Timer1_Timer()
                 Timer1.Enabled = False
                 {In("timer")}
+            End Sub
+            Private Sub Text1_Change()
+                Static n As Long
+                n = n + 1
+                n = n + 1
+            End Sub
+            Private Sub Timer2_Timer()
+                Static n As Long
+                n = n + 1
             End Sub
             Private Sub Command1_Click()
                 {In("button")}
@@ -111,7 +131,8 @@ public class BreakKeyTests
         internal void LetGo() => down = false;
     }
 
-    private static async Task With(ProjectDefinition project, bool click, bool press, Func<DebugController, Key, List<string>, Task> test, bool shows = true)
+    private static async Task With(ProjectDefinition project, bool click, bool press, Func<DebugController, Key, List<string>, Task> test, bool shows = true,
+        long? slice = null)
     {
         var opened = new List<VBFormRuntime>();
         using var watch = Window.WindowOpenedEvent.AddClassHandler<VBFormRuntime>((w, _) => opened.Add(w));
@@ -126,6 +147,7 @@ public class BreakKeyTests
         }
         VBDebugConsole.Output += Print;
         var debug = new DebugController { BreakKeyDown = key.IsDown };
+        debug.TimeSliceMs = slice ?? debug.TimeSliceMs;
         debug.Reset();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var run = project.StartsAtSubMain
@@ -207,6 +229,27 @@ public class BreakKeyTests
         debug.CurrentStop!.Value.Reason.Should().Be(StopReason.Pause);
         (await debug.EvaluateAsync(stillLooping)).Should().Be("True");
     }, shows: false);
+
+    // An event that the loop sets off, or one that waits beside it, gets no time of its own: the loop would never ask for the key (#9108).
+    [AvaloniaTheory]
+    [InlineData("button", "Text1.Text = i")]
+    [InlineData("load", "Text1.Text = i")]
+    [InlineData("main", "Form1.Text1.Text = i")]
+    [InlineData("timer", "Text1.Text = i")]
+    [InlineData("button", "If i = 1 Then Timer2.Enabled = True")]
+    [InlineData("button", "Timer2.Enabled = True: DoEvents")]
+    [InlineData("button", "Text1.Text = i: DoEvents")]
+    // The time is long enough that no turn of the loop lasts as long by itself, as one does now and then on a busy machine.
+    public async Task It_pauses_a_loop_that_sets_off_events(string place, string sets) =>
+        await With(Program(place, Spin(8).Replace("i = i + 1", "i = i + 1: " + sets)), place is "button", press: true, async (debug, _, printed) =>
+    {
+        await WaitUntil(() => debug.State == DebugState.Paused || printed.Count > 1, "something happens");
+        printed.Should().Equal("loop");
+        debug.CurrentStop!.Value.Reason.Should().Be(StopReason.Pause);
+        await debug.EvaluateAsync("Halt = True");
+        debug.Continue();
+        await WaitUntil(() => printed.Count > 1, "the loop ends");
+    }, slice: 300);
 
     // The key's message arrives once the program is paused, and asks for a Break as it always did.
     [AvaloniaFact]

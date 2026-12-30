@@ -42,6 +42,7 @@ public class NativeInteropTests
     [InlineData("HexIDE", "IDE/WindowRaiser.cs", 7)]
     [InlineData("HexIDE.Runtime", "BuiltinControls/ToolbarCaptionMetrics.cs", 7)]
     [InlineData("HexIDE.Runtime", "BuiltinControls/GdiCaptionMetrics.cs", 2)]
+    [InlineData("HexIDE.Runtime", "BuiltinControls/DroppedLetters.cs", 2)]
     [InlineData("HexIDE.Runtime", "AvaloniaInterop/WindowsFontMapper.cs", 10)]
     [InlineData("HexIDE.Runtime", "Printing/NoReplaceRename.cs", 4)]
     [InlineData("HexIDE.Runtime", "Making/PreviousInstance.cs", 2)]

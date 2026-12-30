@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -17,25 +16,17 @@ internal sealed class LibraryControlKeyEvents
         public bool ReceivesText { get; set; } = receivesText;
     }
 
-    private sealed class InputQueue
-    {
-        public readonly Queue<Func<Task>> Pending = new();
-        public bool Running;
-    }
-
-    private static readonly ConditionalWeakTable<IModuleExecutionRoot, InputQueue> Queues = new();
-
     private readonly Control control;
     private readonly Func<Key, KeyModifiers, ValueTask> move;
     private readonly Action<Key>? beforeDown;
     private readonly Action<Key>? afterUp;
-    private readonly Action<int, KeyModifiers, long>? typed;
+    private readonly Func<int, KeyModifiers, long, ValueTask>? typed;
     private readonly Func<bool>? editing;
     private KeyStroke? stroke;
     private Key? mnemonic;
 
     internal LibraryControlKeyEvents(Control control, Action<Key, KeyModifiers> move, Action<Key>? beforeDown = null,
-        Action<Key>? afterUp = null, Action<int, KeyModifiers, long>? typed = null, Func<bool>? editing = null)
+        Action<Key>? afterUp = null, Func<int, KeyModifiers, long, ValueTask>? typed = null, Func<bool>? editing = null)
         : this(control, (key, modifiers) =>
         {
             move(key, modifiers);
@@ -43,7 +34,7 @@ internal sealed class LibraryControlKeyEvents
         }, beforeDown, afterUp, typed, editing) { }
 
     internal LibraryControlKeyEvents(Control control, Func<Key, KeyModifiers, ValueTask> move, Action<Key>? beforeDown = null,
-        Action<Key>? afterUp = null, Action<int, KeyModifiers, long>? typed = null, Func<bool>? editing = null)
+        Action<Key>? afterUp = null, Func<int, KeyModifiers, long, ValueTask>? typed = null, Func<bool>? editing = null)
     {
         this.control = control;
         this.move = move;
@@ -51,6 +42,7 @@ internal sealed class LibraryControlKeyEvents
         this.afterUp = afterUp;
         this.typed = typed;
         this.editing = editing;
+        LetterOfKey.Attach();
         control.AddHandler(InputElement.KeyDownEvent, Down, RoutingStrategies.Tunnel);
         control.AddHandler(InputElement.KeyUpEvent, Up, RoutingStrategies.Tunnel);
         control.AddHandler(InputElement.TextInputEvent, Text, RoutingStrategies.Tunnel);
@@ -58,7 +50,8 @@ internal sealed class LibraryControlKeyEvents
 
     internal void Mnemonic(Key key) => mnemonic = key;
 
-    private bool Owns(RoutedEventArgs e) => !e.Handled && ReferenceEquals(control, e.Source) && editing?.Invoke() != true;
+    private bool Owns(RoutedEventArgs e) =>
+        !e.Handled && ReferenceEquals(control, e.Source) && editing?.Invoke() != true && !(e is KeyEventArgs key && HeldKey.IsGoing(key));
 
     internal static bool Navigation(Key key) =>
         key is Key.Left or Key.Up or Key.Right or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown;
@@ -128,6 +121,11 @@ internal sealed class LibraryControlKeyEvents
                 Dispatch(pump => Move(key, modifiers, pump));
             return;
         }
+        // The key's letter stays its own, where KeyDown gives the focus away (#9112).
+        LetterOfKey.IsPressed(control, e);
+        var stopLetter = LetterOfKey.Stopper();
+        if (!one.ReceivesText)
+            stopLetter();
         if (Navigation(key) || ascii is not null || key == Key.Tab)
             e.Handled = true;
 
@@ -146,7 +144,7 @@ internal sealed class LibraryControlKeyEvents
                 await WaitForRaised(pump);
             }
             if (previewed != code)
-                one.ReceivesText = false;
+                DropLetter();
             if (previewed is null or 0)
                 return;
 
@@ -155,7 +153,7 @@ internal sealed class LibraryControlKeyEvents
             await WaitForRaised(pump);
             if (result is null)
             {
-                one.ReceivesText = false;
+                DropLetter();
                 return;
             }
 
@@ -167,6 +165,12 @@ internal sealed class LibraryControlKeyEvents
             if (previewed == code && ascii is { } character)
                 await Press(character, modifiers, timestamp, pump);
         });
+
+        void DropLetter()
+        {
+            one.ReceivesText = false;
+            stopLetter();
+        }
     }
 
     private async Task Move(Key key, KeyModifiers modifiers, EventPump? pump)
@@ -213,7 +217,8 @@ internal sealed class LibraryControlKeyEvents
         if (!Owns(e) || string.IsNullOrEmpty(e.Text))
             return;
         e.Handled = true;
-        var one = stroke;
+        // One that has waited for its KeyDown has been asked for already, and another key may be down by now.
+        var one = LetterOfKey.GoingTo(e) is null ? stroke : null;
         var text = e.Text;
         var timestamp = Stopwatch.GetTimestamp();
         Dispatch(async pump =>
@@ -232,49 +237,22 @@ internal sealed class LibraryControlKeyEvents
         var result = 0;
         TextBoxKeyEvents.Deliver(control, ComponentBaseClass.KeyPressEvent, ascii, null, value => result = value);
         await WaitForRaised(pump);
-        if (result != 0)
-            typed?.Invoke(result, modifiers, timestamp);
+        if (result != 0 && typed is not null)
+            await typed(result, modifiers, timestamp);
         await WaitForRaised(pump);
     }
 
     private static ValueTask WaitForRaised(EventPump? pump) => pump?.WaitForRaised() ?? ValueTask.CompletedTask;
 
+    // In its turn among the program's events. So a handler that calls DoEvents hears the next key there, as one does that waits for a key to be let go.
     private void Dispatch(Func<EventPump?, Task> work)
     {
         var root = control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         if (root?.Events is not { } pump)
-        {
             work(null).GetAwaiter().GetResult();
-            return;
-        }
-
-        if (pump.IsClosed)
-            return;
-        var form = control.FindLogicalAncestorOfType<IFormView>();
-        var queue = Queues.GetOrCreateValue(form as IModuleExecutionRoot ?? root);
-        var instance = form?.Context.FormInstance;
-        var unloads = instance?.FormUnloads;
-        queue.Pending.Enqueue(() => form is null ? work(pump) : form.Context.DispatchInput(() =>
-            instance is { FormUnloaded: false } && instance.FormUnloads == unloads ? work(pump) : Task.CompletedTask));
-        if (queue.Running)
-            return;
-
-        // DoEvents may admit more routed input during KeyDown. Its work stays behind this key's effects.
-        queue.Running = true;
-        using var posting = pump.Posting();
-        pump.Raise("Library control input", async () =>
-        {
-            posting.Dispose();
-            try
-            {
-                while (!pump.IsClosed && queue.Pending.TryDequeue(out var next))
-                    await next();
-            }
-            finally
-            {
-                queue.Running = false;
-                queue.Pending.Clear();
-            }
-        });
+        else if (control.FindLogicalAncestorOfType<IFormView>() is { } form)
+            form.Context.ExecuteControlInput($"{VBProps.GetName(control)}_Key", () => work(pump));
+        else
+            pump.Raise($"{VBProps.GetName(control)}_Key", () => work(pump));
     }
 }

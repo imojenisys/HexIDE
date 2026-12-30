@@ -566,6 +566,9 @@ position, and so does a refused step. What VB6 does with the caret there hasn't 
   `EventOrderTests` and `RunFaultTests` run with `TimeSliceMs` = -1, which yields at every statement. What remains is
   the granularity: a nested handler finishes before the raiser's next statement, the end of its block, or the return
   of a call, rather than inside the very expression that raised it.
+  **Since [#9108](https://github.com/hexide-io/HexIDE/issues/9108) the 15 ms count from the first statement of a handler that the
+  dispatcher itself starts,** not one that running code sets off or that waited behind another. They ran on from the last yield, so after any pause that statement gave way, and a control that doesn't wait for its
+  handler did a key's or a click's work first. A handler that takes longer, or shows a `MsgBox`, still gives way before it's through.
 
 ### D31. An error unwinding a deep recursion gives up the thread every 32 procedures
 - **VB6:** an error, Stop or End unwinds the stack without giving up the thread. It isn't a place where VB6 runs

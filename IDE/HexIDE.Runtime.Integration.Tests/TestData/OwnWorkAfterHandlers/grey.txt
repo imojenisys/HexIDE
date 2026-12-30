@@ -1,0 +1,13 @@
+Chk KeyDown nothing, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk
+Chk KeyDown hide, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk
+Chk KeyDown disable, Space: KeyDown(2) KeyPress(2) -> 2 Cmd
+Chk KeyDown leave, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk
+Chk KeyPress nothing, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk
+Chk KeyPress hide, Space: KeyDown(2) KeyPress(2) Click(0) -> 0 Cmd
+Chk KeyPress disable, Space: KeyDown(2) KeyPress(2) Click(0) -> 0 Cmd
+Chk KeyPress leave, Space: KeyDown(2) KeyPress(2) Click(0) -> 0 Other
+Chk KeyUp nothing, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk
+Chk KeyUp hide, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Cmd
+Chk KeyUp disable, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Cmd
+Chk KeyUp leave, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Other
+Chk MouseDown nothing, mouse: MouseDown(2) Click(0) MouseUp(0) -> 0 Chk

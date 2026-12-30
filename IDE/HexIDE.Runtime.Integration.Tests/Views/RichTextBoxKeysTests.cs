@@ -160,9 +160,7 @@ public class RichTextBoxKeysTests
             run.Window.KeyReleaseQwerty(physical, held);
             run.Call("Report");
             var seen = $"{run.Printed[^1].Trim()} {box.Document.Text.Replace(' ', '_').Replace("\r\n", "|")}";
-            // With Ctrl and Shift held most keys raise no KeyDown and KeyUp yet, in any control (#9082).
-            var vb6 = held == (RawInputModifiers.Shift | RawInputModifiers.Control) ? Regex.Replace(head[3], @"(Down|Up)\d+/3 ", "") : head[3];
-            if (seen != vb6) wrong.Add($"{string.Join(' ', head[..3])}\n  VB6 {vb6}\n  is  {seen}");
+            if (seen != head[3]) wrong.Add($"{string.Join(' ', head[..3])}\n  VB6 {head[3]}\n  is  {seen}");
         }
         run.Errors.Should().BeEmpty();
         string.Join("\n", wrong).Should().BeEmpty();

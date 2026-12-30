@@ -42,6 +42,9 @@ public interface IDebugGate : IDebugController
     /// <summary>A dispatch begins, including one nested in the running handler chain.</summary>
     void NotifyDispatchStarted() { }
 
+    /// <summary>The dispatch that begins is the first since the dispatcher had its turn, so its first statement needn't give the thread back (#9108).</summary>
+    void NotifyDispatcherHandler() { }
+
     /// <summary>A dispatch returned. Event handlers carry Into/Over/Out to the next event's declaration.</summary>
     void NotifyDispatchIdle(bool carryStep = true);
 

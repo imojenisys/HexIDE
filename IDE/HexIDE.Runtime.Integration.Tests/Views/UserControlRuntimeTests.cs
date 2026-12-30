@@ -88,11 +88,14 @@ public class UserControlRuntimeTests
             formCode: "Private Sub uc1_GotFocus()\nDebug.Print \"form\"\nEnd Sub\nPrivate Sub uc1_LostFocus()\nDebug.Print \"formlost\"\nEnd Sub\n",
             controlCode: "Private Sub UserControl_EnterFocus()\nDebug.Print \"enter\"\nEnd Sub\nPrivate Sub UserControl_GotFocus()\nDebug.Print \"got\"\nEnd Sub\nPrivate Sub UserControl_LostFocus()\nDebug.Print \"lost\"\nEnd Sub\nPrivate Sub UserControl_ExitFocus()\nDebug.Print \"exit\"\nEnd Sub\n");
         run.Named("Text1").Focus().Should().BeTrue();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Clear();
         run.Named("uc1").Focus().Should().BeTrue();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Select(v => v.Value).Should().Equal(order.Split(','));
         run.Lib.Printed.Clear();
         run.Named("Text1").Focus().Should().BeTrue();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Select(v => v.Value).Should().Equal("lost", "exit", "formlost");
     }
     // #1631 part C: vb6.exe SP6 native/p-code, issuecomment-6425849231.
@@ -116,8 +119,10 @@ public class UserControlRuntimeTests
             formCode: "Private Sub uc1_LostFocus()\nDebug.Print \"formlost\"\nEnd Sub\nPrivate Sub ucPlain_GotFocus()\nDebug.Print \"formgot\"\nEnd Sub\n",
             controlCode: "Private Sub UserControl_EnterFocus()\nDebug.Print \"enter\"\nEnd Sub\nPrivate Sub UserControl_GotFocus()\nDebug.Print \"got\"\nEnd Sub\nPrivate Sub UserControl_LostFocus()\nDebug.Print \"lost\"\nEnd Sub\nPrivate Sub UserControl_ExitFocus()\nDebug.Print \"exit\"\nEnd Sub\n");
         run.Named("uc1").Focus().Should().BeTrue();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Clear();
         run.Named("ucPlain").Focus().Should().BeTrue();
+        OptionTabStopTests.Pump();
         run.Lib.Printed.Select(v => v.Value).Should().Equal("enter", "lost", "exit", "formlost", "formgot", "got");
     }
 

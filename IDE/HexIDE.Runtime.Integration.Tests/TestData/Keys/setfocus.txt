@@ -1,0 +1,52 @@
+# VB6 SP6, p-code, real keys on Windows 10, 2026-12-27 (#9058). Tabs between: the control the key is pressed in, what its KeyDown does, or its KeyPress where that stands in
+# front, the key, the events, and who has the focus then. With KeyPress the focus events and KeyUp are left out: VB6 has KeyUp before them. T1 has abc with the caret at 1, and
+# the others have the second of ten items chosen. LC is a list with three columns, CB a button.
+T1	T2.SetFocus	88	T1.D88 T1.P120 T1.Change T1.Lost T2.Got T2.U88	T2
+T1	T2.SetFocus	39	T1.D39 T1.Lost T2.Got T2.U39	T2
+T1	T2.SetFocus	8	T1.D8 T1.P8 T1.Change T1.Lost T2.Got T2.U8	T2
+T1	T2.SetFocus	46	T1.D46 T1.Change T1.Lost T2.Got T2.U46	T2
+L1	T2.SetFocus	40	L1.D40 L1.Click L1.Lost T2.Got T2.U40	T2
+L1	L2.SetFocus	40	L1.D40 L1.Click L1.Lost L2.Got L2.U40	L2
+L1	T2.SetFocus	67	L1.D67 L1.P99 L1.Click L1.Lost T2.Got T2.U67	T2
+L1	L2.SetFocus	67	L1.D67 L1.P99 L1.Click L1.Lost L2.Got L2.U67	L2
+L1	T2.SetFocus	39	L1.D39 L1.Click L1.Lost T2.Got T2.U39	T2
+L1	L2.SetFocus	39	L1.D39 L1.Click L1.Lost L2.Got L2.U39	L2
+L1	T2.SetFocus	34	L1.D34 L1.Click L1.Lost T2.Got T2.U34	T2
+L1	L2.SetFocus	34	L1.D34 L1.Click L1.Lost L2.Got L2.U34	L2
+C1	T2.SetFocus	40	C1.D40 C1.Click C1.Lost T2.Got T2.U40	T2
+C1	T2.SetFocus	38	C1.D38 C1.Click C1.Lost T2.Got T2.U38	T2
+C1	T2.SetFocus	34	C1.D34 C1.Click C1.Lost T2.Got T2.U34	T2
+C1	T2.SetFocus	88	C1.D88 C1.P120 C1.Change C1.Lost T2.Got T2.U88	T2
+C0	T2.SetFocus	40	C0.D40 C0.Click C0.Lost T2.Got T2.U40	T2
+C0	T2.SetFocus	88	C0.D88 C0.P120 C0.Change C0.Lost T2.Got T2.U88	T2
+C2	T2.SetFocus	40	C2.D40 C2.Click C2.Lost T2.Got T2.U40	T2
+C2	T2.SetFocus	67	C2.D67 C2.P99 C2.Click C2.Lost T2.Got T2.U67	T2
+LC	L2.SetFocus	39	LC.D39 LC.Click LC.Lost L2.Got L2.U39	L2
+CB	T2.SetFocus	88	CB.D88 CB.P120 CB.Lost T2.Got T2.U88	T2
+T1	T1.Enabled = False	88	T1.D88 T1.P120 T1.Change T1.Lost T2.Got T2.U88	T2
+T1	T1.Enabled = False	8	T1.D8 T1.P8 T1.Change T1.Lost T2.Got T2.U8	T2
+L1	L1.Enabled = False	40	L1.D40 L1.Click L1.Lost L2.Got L2.U40	L2
+L1	L1.Enabled = False	67	L1.D67 L1.P99 L1.Click L1.Lost L2.Got L2.U67	L2
+C1	C1.Enabled = False	40	C1.D40 C1.Click C1.Lost C2.Got C2.U40	C2
+C1	C1.Enabled = False	88	C1.D88 C1.P120 C1.Change C1.Lost C2.Got C2.U88	C2
+C0	C0.Enabled = False	40	C0.D40 C0.Click C0.Lost C1.Got C1.U40	C1
+C0	C0.Enabled = False	88	C0.D88 C0.P120 C0.Change C0.Lost C1.Got C1.U88	C1
+C2	C2.Enabled = False	40	C2.D40 C2.Click C2.Lost CB.Got	CB
+C2	C2.Enabled = False	67	C2.D67 C2.P99 C2.Click C2.Lost CB.Got CB.U67	CB
+T1	T1.Visible = False	88	T1.D88 T1.P120 T1.Change T1.Lost T2.Got T2.U88	T2
+T1	T1.Visible = False	8	T1.D8 T1.P8 T1.Change T1.Lost T2.Got T2.U8	T2
+L1	L1.Visible = False	40	L1.D40 L1.Click L1.Lost L2.Got L2.U40	L2
+L1	L1.Visible = False	67	L1.D67 L1.P99 L1.Click L1.Lost L2.Got L2.U67	L2
+C1	C1.Visible = False	40	C1.D40 C1.Click C1.Lost C2.Got C2.U40	C2
+C1	C1.Visible = False	88	C1.D88 C1.P120 C1.Change C1.Lost C2.Got C2.U88	C2
+C0	C0.Visible = False	40	C0.D40 C0.Click C0.Lost C1.Got C1.U40	C1
+C0	C0.Visible = False	88	C0.D88 C0.P120 C0.Change C0.Lost C1.Got C1.U88	C1
+C2	C2.Visible = False	40	C2.D40 C2.Click C2.Lost CB.Got	CB
+C2	C2.Visible = False	67	C2.D67 C2.P99 C2.Click C2.Lost CB.Got CB.U67	CB
+T1	KeyPress T2.SetFocus	88	T1.D88 T1.P120 T1.Change	T2
+L1	KeyPress T2.SetFocus	67	L1.D67 L1.P99 L1.Click	T2
+C0	KeyPress T2.SetFocus	88	C0.D88 C0.P120 C0.Change	T2
+C2	KeyPress T2.SetFocus	67	C2.D67 C2.P99 C2.Click	T2
+T1	MsgBox "stop"	88	T1.D88 T1.P120 T1.Change	T1
+L1	MsgBox "stop"	40	L1.D40 L1.Click	L1
+C2	MsgBox "stop"	40	C2.D40 C2.Click	C2

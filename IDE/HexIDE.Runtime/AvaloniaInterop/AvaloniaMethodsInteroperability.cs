@@ -35,6 +35,7 @@ public static class AvaloniaMethodsInteroperability
                 combo.ClearFromCode();
             else
                 ((ItemsControl)c).Items.Clear();
+            (c as VBListBox)?.ShowTheTop();
             return Vb6Value.Nothing;
         }),
     };
@@ -60,7 +61,7 @@ public static class AvaloniaMethodsInteroperability
             && ListMethods.TryGetValue(name, out var listMethod)) return listMethod;
         if (CommonMethods.TryGetValue(name, out var method)
             && !(name.Equals("ZOrder", StringComparison.OrdinalIgnoreCase) && control is Window)
-            && !(name.Equals("SetFocus", StringComparison.OrdinalIgnoreCase) && FormRoot.View(control) is null && !control.Focusable))
+            && !(name.Equals("SetFocus", StringComparison.OrdinalIgnoreCase) && FormRoot.View(control) is null && !VBVisibility.CanFocus(control)))
             return method;
         return null;
     }
@@ -239,7 +240,7 @@ public static class AvaloniaMethodsInteroperability
     /// <list type="bullet">
     /// <item>on a form that isn't shown it is 5, Invalid procedure call: in its Form_Load, on a control or on the form
     /// itself, and on a control of a form loaded but not shown;</item>
-    /// <item>on a disabled or invisible control it is 5, and nothing changes;</item>
+    /// <item>on a disabled or invisible control, or one inside such a container, it is 5, and nothing changes;</item>
     /// <item>otherwise the control has the focus at once, and its form is activated if another one had it. The old
     /// control's LostFocus and the new one's GotFocus come after the handler that called SetFocus has returned, as
     /// messages Windows posts, or after Form_Load where Load called Me.Show first (#8066);</item>
@@ -253,7 +254,7 @@ public static class AvaloniaMethodsInteroperability
     {
         var form = FormRoot.View(c);
         var view = form ?? c.GetLogicalAncestors().OfType<IFormView>().FirstOrDefault();
-        if (view is not { IsShown: true } || form is null && (!c.IsEffectivelyVisible || !c.IsEffectivelyEnabled))
+        if (view is not { IsShown: true } || form is null && (!UserControlKeys.Shows(c) || !c.IsEffectivelyEnabled))
             throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
         if (form is null && !c.Focusable)
             throw new NotImplementedException($"{VB6BuiltIns.ControlTypeName(c)}.SetFocus is not implemented (#1094)");

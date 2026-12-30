@@ -85,9 +85,9 @@ public class ButtonListKeyEventsTests
             var expected = run.Event("D", code, shift)
                 .Concat(run.Event("D", key == Key.K ? 75 : key == Key.A ? 65 : 88, shift));
             if (ascii != 0) expected = expected.Concat(run.Event("P", ascii));
-            // The effect of Ctrl+A and Alt+X is not pinned; Shift+K types only in the editable combo.
+            // The effect of Alt+X is not pinned; Shift+K types only in the editable combo. Ctrl+A finds the apple in a list (#8372).
             if (kind == "Combo0" && text is not null) expected = expected.Append("Change");
-            if (kind == "ListBox" && text is not null) expected = expected.Append("Click");
+            if (kind == "ListBox" && text is not null || kind is "ListBox" or "Combo2" && key == Key.A) expected = expected.Append("Click");
             expected = expected.Concat(run.Event("U", key == Key.K ? 75 : key == Key.A ? 65 : 88, shift))
                 .Concat(run.Event("U", code, 0));
             run.Log.Should().Equal(expected);
@@ -110,19 +110,25 @@ public class ButtonListKeyEventsTests
     }
 
     [AvaloniaTheory]
-    [InlineData("CommandButton", false)]
-    [InlineData("CommandButton", true)]
-    [InlineData("CheckBox", false)]
-    [InlineData("CheckBox", true)]
-    [InlineData("OptionButton", false)]
-    [InlineData("OptionButton", true)]
-    public void KeyAscii_zero_filters_button_Space_before_its_effect(string kind, bool preview)
+    [InlineData("CommandButton", 0, true)]
+    [InlineData("CommandButton", 8, true)]
+    [InlineData("CommandButton", 13, true)]
+    [InlineData("CommandButton", 65, true)]
+    [InlineData("CheckBox", 0, true)]
+    [InlineData("CheckBox", 65, true)]
+    // The one that's selected already: Space raises no Click.
+    [InlineData("OptionButton", 0, false)]
+    [InlineData("OptionButton", 65, false)]
+    public void KeyAscii_has_no_say_in_a_buttons_Space(string kind, int ascii, bool click)
     {
-        using var run = new Run(kind, preview, swallowSpace: true);
-        run.Key(Key.Space, " ");
-        run.Log.Should().Equal(preview
-            ? new[] { "FD32/0", "D32/0", "FP32", "FU32/0", "U32/0" }
-            : new[] { "D32/0", "P32", "U32/0" });
+        // Measured in the control's KeyPress and in the form's with KeyPreview (sw64, sw65, #8372).
+        foreach (var preview in new[] { false, true })
+        {
+            using var run = new Run(kind, preview, keyPress: preview ? "" : $"KeyAscii = {ascii}", formKeyPress: preview ? $"KeyAscii = {ascii}" : "");
+            run.Key(Key.Space, " ");
+            string[] pressed = !preview ? ["D32/0", "P32", "U32/0"] : ascii == 0 ? ["FD32/0", "D32/0", "FP32", "FU32/0", "U32/0"] : ["FD32/0", "D32/0", "FP32", $"P{ascii}", "FU32/0", "U32/0"];
+            run.Log.Should().Equal(click ? [.. pressed, "Click"] : pressed);
+        }
     }
 
     [AvaloniaTheory]
@@ -334,21 +340,23 @@ public class ButtonListKeyEventsTests
         {
             using var run = new Run("Combo1", false, keyPress: $"KeyAscii = {replacement}");
             run.Key(Key.Space, " ");
-            run.Log.Should().Equal("P32", "Change");
+            run.Log.Should().Equal("D32/0", "P32", "Change", "U32/0");
             ((VBComboBox)run.Control!).VBText.Should().Be(expected);
         });
 
-    // Multibyte KeyAscii isn't measured, so a double-byte machine keeps typing the space without a KeyPress.
+    // Multibyte KeyAscii isn't measured, and refused in every control (#8372). Until #9045 a Simple Combo raised no KeyPress there.
     [AvaloniaFact]
-    public void Simple_combo_types_a_space_as_before_on_a_double_byte_machine()
+    public void Simple_combo_refuses_a_double_byte_replacement_as_the_others_do()
     {
         try
         {
             Vb6TextEncoding.SimulateHostCodePage(932);
             using var run = new Run("Combo1", false, keyPress: "KeyAscii = 128");
-            run.Key(Key.Space, " ");
-            run.Faults.Should().BeEmpty();
-            ((VBComboBox)run.Control!).VBText.Should().Be(" ");
+            run.Down(Key.Space, KeyModifiers.None);
+            run.Window.KeyTextInput(" ");
+            Dispatcher.UIThread.RunJobs();
+            run.Faults.Should().ContainSingle().Which.Message.Should().Contain("#8372");
+            run.Faults.Clear();
         }
         finally
         {
@@ -367,21 +375,6 @@ public class ButtonListKeyEventsTests
             if (kind == "Combo0") ((VBComboBox)run.Control!).Text.Should().Be("€");
         });
 
-    [AvaloniaTheory]
-    [MemberData(nameof(SynthesizedReplacements))]
-    public void ANSI_replacement_for_a_synthesized_key_uses_the_same_refusal(string kind, bool preview, Key key) =>
-        With1252(() =>
-        {
-            using var run = new Run(kind, preview, keyPress: "KeyAscii = 128");
-            var modifiers = key == Key.A ? KeyModifiers.Control : KeyModifiers.None;
-            run.Down(key, modifiers);
-            if (key == Key.Space) run.Window.KeyTextInput(" ");
-            run.Up(key, modifiers);
-            Dispatcher.UIThread.RunJobs();
-            run.Faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-                .Which.Message.Should().Be("Changing KeyAscii for a synthesized Space or Ctrl+A is not implemented (#8372)");
-        });
-
     private static void With1252(Action test)
     {
         try
@@ -395,42 +388,19 @@ public class ButtonListKeyEventsTests
         }
     }
 
-    public static IEnumerable<object[]> SynthesizedReplacements =>
-        from row in Controls
-        from key in (string)row[0] is "CommandButton" or "CheckBox" or "OptionButton" ? new[] { Key.A, Key.Space } : new[] { Key.A }
-        select new[] { row[0], row[1], key };
-
-    [AvaloniaTheory]
-    [MemberData(nameof(SynthesizedReplacements))]
-    public void Unmeasured_synthesized_KeyAscii_replacement_effect_is_refused(string kind, bool preview, Key key)
-    {
-        using var run = new Run(kind, preview, substituteControlCharacter: true);
-        var modifiers = key == Key.A ? KeyModifiers.Control : KeyModifiers.None;
-        run.Down(key, modifiers);
-        if (key == Key.Space) run.Window.KeyTextInput(" ");
-        run.Up(key, modifiers);
-        Dispatcher.UIThread.RunJobs();
-        run.Faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-            .Which.Message.Should().Be("Changing KeyAscii for a synthesized Space or Ctrl+A is not implemented (#8372)");
-        run.Log.Should().NotContain("Click");
-    }
-
     [AvaloniaTheory]
     [InlineData("Combo0")]
     [InlineData("Combo1")]
-    public void Unmeasured_combo_input_keeps_raising_no_key_events(string kind)
+    public void A_combo_with_a_text_of_its_own_raises_all_its_key_events(string kind)
     {
         using var run = new Run(kind, true);
         run.Key(Key.K, "k");
         run.Log.Clear();
         run.Key(Key.Down);
-        run.Log.Where(value => value.Any(char.IsDigit)).Should().BeEmpty();
-        if (kind == "Combo1")
-        {
-            run.Log.Clear();
-            run.Key(Key.B, "b");
-            run.Log.Where(value => value.Any(char.IsDigit)).Should().BeEmpty();
-        }
+        run.Log.Where(value => value.Any(char.IsDigit)).Should().Equal("FD40/0", "D40/0", "FU40/0", "U40/0");
+        run.Log.Clear();
+        run.Key(Key.B, "b");
+        run.Log.Where(value => value.Any(char.IsDigit)).Should().Equal("FD66/0", "D66/0", "FP98", "P98", "FU66/0", "U66/0");
     }
 
     [Theory]
@@ -847,8 +817,7 @@ public class ButtonListKeyEventsTests
         public readonly Control? Control;
         private readonly bool preview;
 
-        public Run(string kind, bool preview, bool filtering = false, bool optionPair = true, bool swallowSpace = false,
-            bool substituteControlCharacter = false, string? blocks = null, string formCode = "", string keyPress = "", string[]? items = null)
+        public Run(string kind, bool preview, bool filtering = false, bool optionPair = true, string? blocks = null, string formCode = "", string keyPress = "", string formKeyPress = "", string[]? items = null)
         {
             this.preview = preview;
             var type = kind.StartsWith("Combo", StringComparison.Ordinal) ? "ComboBox" : kind == "ListBoxMulti" ? "ListBox" : kind;
@@ -884,8 +853,7 @@ public class ButtonListKeyEventsTests
                 End Sub
                 Private Sub Form_KeyPress(KeyAscii As Integer)
                     Debug.Print "FP" & KeyAscii
-                    {(substituteControlCharacter && preview ? "If KeyAscii = 1 Or KeyAscii = 32 Then KeyAscii = 98" : "")}
-                    {(swallowSpace && preview ? "If KeyAscii = 32 Then KeyAscii = 0" : "")}
+                    {formKeyPress}
                     {(filtering ? "If KeyAscii = 113 Then KeyAscii = 0\r\nIf KeyAscii = 101 Then KeyAscii = 69" : "")}
                 End Sub
                 Private Sub Form_KeyUp(KeyCode As Integer, Shift As Integer)
@@ -897,8 +865,7 @@ public class ButtonListKeyEventsTests
                 End Sub
                 Private Sub Target_KeyPress(KeyAscii As Integer)
                     Debug.Print "P" & KeyAscii
-                    {(swallowSpace && !preview ? "If KeyAscii = 32 Then KeyAscii = 0" : "")}
-                    {(substituteControlCharacter && !preview ? "KeyAscii = 98" : filtering ? "If KeyAscii = 113 Or KeyAscii = 120 Then KeyAscii = 0" : "")}
+                    {(filtering ? "If KeyAscii = 113 Or KeyAscii = 120 Then KeyAscii = 0" : "")}
                     {keyPress}
                 End Sub
                 Private Sub Target_KeyUp(KeyCode As Integer, Shift As Integer)

@@ -3,11 +3,10 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.LogicalTree;
 using Avalonia.Rendering;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
-using HexIDE.Runtime.Utils;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -41,21 +40,12 @@ public sealed partial class VBMSFlexGrid : Control, ICustomHitTest
             if (name == "RowColChange") RefreshView();
             this.ExecuteSub(new EventClass(name));
         };
-        Model.HandlersDone = () => Events?.WaitForRaised() ?? ValueTask.CompletedTask;
+        Model.HandlersDone = () => ControlTurns.HandlersDone(this);
         InitializeDrawing();
     }
 
-    private EventPump? Events => this.FindLogicalAncestorOfType<IModuleExecutionRoot>()?.Events;
-
-    /// <summary>
-    /// What the mouse or a key does to the grid, as a handler of its own among the program's: after the one that is running, and before whatever comes
-    /// after it, such as the MouseDown of the same press. In it the grid can wait for the handlers it raises (#9106).
-    /// </summary>
-    private void InTurn(Func<ValueTask> work)
-    {
-        if (this.FindLogicalAncestorOfType<IFormView>() is { } form) form.Context.ExecuteControlInput($"{VBProps.GetName(this)}_Input", () => work().AsTask());
-        else work().AsTask().ListenErrors();
-    }
+    // The grid acts before the MouseDown of the same press, and can wait for the handlers it raises (#9106).
+    private void InTurn(Func<ValueTask> work) => ControlTurns.Raise(this, work);
 
     static VBMSFlexGrid()
     {

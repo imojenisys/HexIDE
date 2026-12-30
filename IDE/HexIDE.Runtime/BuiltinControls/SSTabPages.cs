@@ -54,14 +54,19 @@ internal sealed class SSTabPages
         if (tab == Tab)
             return;
         var previous = Tab;
-        Leave(previous);
+        Show(tab);
+        Changed?.Invoke(previous);
+    }
+
+    internal void Show(int tab)
+    {
+        Leave(Tab);
         foreach (var (child, tabStop) in pages[tab])
         {
             Canvas.SetLeft(child, Canvas.GetLeft(child) + OffPage);
             KeyboardNavigation.SetIsTabStop(child, tabStop);
         }
         Tab = tab;
-        Changed?.Invoke(previous);
     }
 
     private void Leave(int previous)
@@ -70,7 +75,7 @@ internal sealed class SSTabPages
         leaving.Clear();
         foreach (var child in host.Children)
         {
-            if (Canvas.GetLeft(child) + child.Width >= 0 && Canvas.GetTop(child) + child.Height >= 0)
+            if (InView(child))
             {
                 leaving.Add((child, KeyboardNavigation.GetIsTabStop(child)));
                 Canvas.SetLeft(child, Canvas.GetLeft(child) - OffPage);
@@ -87,6 +92,12 @@ internal sealed class SSTabPages
     }
 
     internal IEnumerable<Control> RecordedChildren => pages.SelectMany(p => p.Select(c => c.Child)).Distinct();
+
+    /// <summary>Whether no tab from <paramref name="tabs"/> on has a control on it.</summary>
+    internal bool CanDrop(int tabs) =>
+        pages.Where((_, tab) => tab >= tabs && tab != Tab).All(page => page.Count == 0) && !(Tab >= tabs && host.Children.Any(InView));
+
+    private static bool InView(Control child) => Canvas.GetLeft(child) + child.Width >= 0 && Canvas.GetTop(child) + child.Height >= 0;
 
     internal void Resize(int tabs)
     {

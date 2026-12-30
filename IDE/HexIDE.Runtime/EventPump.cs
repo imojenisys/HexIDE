@@ -105,6 +105,7 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     private readonly HashSet<Walk> live = [];
     private int posting;
     private int together;
+    private int withFocus;
     private bool closed;
 
     // Completed when an event is queued, a pause is requested or the run ends, for a modal form's wait to wake on.
@@ -113,8 +114,25 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     /// <summary>The walk running now, or null when none is.</summary>
     internal Walk? Current { get; private set; }
 
+    // The walk that is starting is the first since the dispatcher had its turn, and not one that waited behind another.
+    private bool fromDispatcher;
+
+    /// <summary>
+    /// Whether the dispatcher itself has started the handler that begins now. True once for each time it does. Handlers out of the queue follow one another
+    /// without the dispatcher, for ever if each queues the next, as two boxes that give each other the focus do (#9108).
+    /// </summary>
+    internal bool TakeDispatcherStart()
+    {
+        var taken = fromDispatcher;
+        fromDispatcher = false;
+        return taken;
+    }
+
     /// <summary>Whether the run is over, and the pump takes no more events.</summary>
     internal bool IsClosed => closed;
+
+    /// <summary>Whether what somebody types now waits for a handler: one is running, and has given the thread back in the middle.</summary>
+    internal bool MakesInputWait => !closed && topLevel > 0 && Current is null;
 
     /// <summary>How many events are waiting. For tests.</summary>
     internal int WaitingCount => queue.Count;
@@ -205,6 +223,9 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     internal void Raise(string name, Func<Task> work, EventCoalescing coalescing, object? scope)
     {
         if (closed)
+            return;
+        // Among the focus events of the same change, where those wait for the key or the press that caused it.
+        if (withFocus > 0 && AvaloniaInterop.PressOrder.Holds(this, () => Raise(name, work, coalescing, scope)))
             return;
         // Posted: it waits its turn behind the running walk, as a message Windows posts waits for the message loop.
         if (posting > 0 && (topLevel > 0 || Current is not null) || together > 0 && topLevel == 0 && Current is null)
@@ -317,7 +338,17 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         }
     }
 
-    private sealed class PostingScope(EventPump pump) : IDisposable
+    /// <summary>
+    /// <see cref="Posting"/>, for what a change of form raises: its Deactivate and Activate, and the Show of its UserControls. Where a key or a press holds the focus
+    /// events of that change, these are held with them, in the order in which they were raised (measured, #9058).
+    /// </summary>
+    internal IDisposable PostingWithFocus()
+    {
+        withFocus++;
+        return new PostingScope(this, Posting());
+    }
+
+    private sealed class PostingScope(EventPump pump, IDisposable? withFocus = null) : IDisposable
     {
         private bool disposed;
 
@@ -326,7 +357,13 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
             if (disposed)
                 return;
             disposed = true;
-            pump.posting--;
+            if (withFocus is null)
+                pump.posting--;
+            else
+            {
+                pump.withFocus--;
+                withFocus.Dispose();
+            }
         }
     }
 
@@ -545,12 +582,14 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         for (var next = first; next is not null; next = topLevel == 0 ? Dequeue() : null)
         {
             topLevel++;
+            fromDispatcher = ReferenceEquals(next, first);
             try
             {
                 await Start(next.Name, next.Work, next.Coalescing == EventCoalescing.Timer, next.Scope);
             }
             finally
             {
+                fromDispatcher = false;
                 topLevel--;
             }
         }

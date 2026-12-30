@@ -134,7 +134,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         RaiseItemEvent("ItemClick", item);
     }
 
-    private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
+    private ValueTask TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
     {
         if (keySearch.Match(TextBoxKeyEvents.ReplacementText(ascii), timestamp, Items.Entries, SelectedItem, item => item.Caption) is { } match)
         {
@@ -143,6 +143,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         }
         else if (ascii == ' ' && modifiers == KeyModifiers.None && SelectedItem is { } selected && Items.Entries.Contains(selected))
             RaiseItemEvent("ItemClick", selected);
+        return ValueTask.CompletedTask;
     }
 
     private bool IsScrollKey(Key key, KeyModifiers modifiers) => modifiers == KeyModifiers.None

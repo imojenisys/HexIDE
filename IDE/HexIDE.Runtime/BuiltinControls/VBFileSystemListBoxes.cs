@@ -361,17 +361,32 @@ internal sealed class VBFileListBox : VBFileSystemListBox
                 this.ExecuteSub(ComponentBaseClass.DblClickEvent);
             return;
         }
-        if (filters)
-            ChangePattern(pattern, ReadNames(directory, pattern, Hidden, SystemFiles));
-        if (selectFile)
-            SelectName(pattern);
-        // A file that's there is chosen as with a double click, once the filter has said that it changed (measured, #9119).
-        if (filters && selectFile && SelectedIndex >= 0)
-            this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+        if (!filters)
+        {
+            if (selectFile)
+                SelectName(pattern);
+            return;
+        }
+        var listed = ReadNames(directory, pattern, Hidden, SystemFiles);
+        ChangePattern(pattern, listed);
+        if (!selectFile)
+            return;
+        // The file's place in this list counts, whatever list PatternChange leaves (measured, #9131).
+        var place = PlaceOf(pattern, listed);
+        ControlTurns.OnceHandled(this, FileListBoxComponentClass.PatternChangeEvent.Name, () =>
+        {
+            if (place >= ItemCount)
+                return;
+            SelectFromCode(place);
+            // A file that's there is chosen as with a double click (measured, #9119).
+            if (place >= 0)
+                this.ExecuteSub(ComponentBaseClass.DblClickEvent);
+        });
     }
 
-    private void SelectName(string name) =>
-        SelectFromCode(Array.FindIndex((string[])ItemsSource!, listed => listed.Equals(name, StringComparison.OrdinalIgnoreCase)));
+    private void SelectName(string name) => SelectFromCode(PlaceOf(name, (string[])ItemsSource!));
+
+    private static int PlaceOf(string name, string[] names) => Array.FindIndex(names, listed => listed.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     internal void SetAttributes(bool hidden, bool system)
     {

@@ -284,6 +284,9 @@ public class VBWindowContext : IModuleExecutionRoot
         }
     }
 
+    /// <summary>The form's menus look at a key, where the form itself hears it because no control has the focus (#9160).</summary>
+    internal Action<Avalonia.Input.KeyEventArgs>? MenuShortcut { get; set; }
+
     private bool initiallyFocused;
 
     internal void FocusFirstControl()
@@ -298,14 +301,22 @@ public class VBWindowContext : IModuleExecutionRoot
         FirstFocusableControl()?.Focus();
     }
 
-    // With a UserControl on the form, not one inside it: its TabIndex is its own (#8063).
-    internal Control? FirstFocusableControl() =>
-        Window is null ? null
-        : EnsureInstance().Controls is { } own && own.All.Any(UserControlMembers.IsUserControl) ? UserControlFocus.Stops(own).FirstOrDefault()
-        : Window.GetLogicalDescendants().OfType<Control>()
-            .Where(c => TabOrder.HasTabStop(c) && TabOrder.GetTabStop(c)
-                && c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
-            .OrderBy(TabOrder.Get).FirstOrDefault();
+    /// <summary>
+    /// The control that has the focus once the form is shown (measured, #9159): the first by TabIndex that's a stop for Tab, over the whole form, those in a Frame or a PictureBox
+    /// among them. If none is a stop, the first that can have the focus.
+    /// </summary>
+    internal Control? FirstFocusableControl() => FirstTabStop() ?? Focusables().FirstOrDefault();
+
+    /// <summary>The first stop for Tab on the form, or null if there's none.</summary>
+    internal Control? FirstTabStop() => Focusables().FirstOrDefault(TabOrder.GetTabStop);
+
+    // The form's own, in the order of TabIndex, and none that's inside a UserControl: its TabIndex is its own (#8063). A child has the focus instead of its MDI form.
+    private IEnumerable<Control> Focusables() =>
+        Window is null ? []
+        : IsMdiForm && MdiWorkspace?.ActiveChild is { } child ? child.Context.Focusables()
+        : (EnsureInstance().Controls?.All ?? [])
+            .Where(c => TabOrder.HasTabStop(c) && c is { Focusable: true, IsEffectivelyEnabled: true } && UserControlKeys.Shows(c))
+            .OrderBy(TabOrder.Get);
 
     /// <summary>The form is shown for the first time: a UserControl that is to have its focus is entered before Activate (measured, #8063).</summary>
     internal void EnterFirstControl()
@@ -320,9 +331,7 @@ public class VBWindowContext : IModuleExecutionRoot
 
     internal void FocusFormWithoutControl(bool raiseEvent = true)
     {
-        if (IsMdiForm || Window is null || Window.GetLogicalDescendants().OfType<Control>().Any(c =>
-                c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true }
-                && FormControls.TryOf(c, out _)))
+        if (IsMdiForm || Window is null || Focusables().Any())
             return;
         formFocused = true;
         if (raiseEvent)
@@ -334,7 +343,7 @@ public class VBWindowContext : IModuleExecutionRoot
         if (!formFocused)
             return;
         formFocused = false;
-        ExecuteSub("Form_LostFocus");
+        PressOrder.Raise(Window as Control, () => ExecuteSub("Form_LostFocus"));
     }
 
     internal async Task ControlEvent(string name, IReadOnlyList<Vb6Value>? args = null)
@@ -521,7 +530,18 @@ public class VBWindowContext : IModuleExecutionRoot
         RaiseFormResize();
         if (alignedResized is not null)
             MdiFormLayout.RaiseResize(alignedResized);
-        PictureBoxLayout?.ResizeClient(raiseEvents: true);
+        if (PictureBoxLayout is not { } pictures)
+            return;
+        // Form_Resize finds the boxes as they were: VB6 lays them out once it's through (measured, #9131).
+        var resize = FormEventName("Resize");
+        if (TakesControlInput && Handles(resize))
+            ExecuteControlInput(resize, async () =>
+            {
+                pictures.ResizeClient(raiseEvents: true);
+                await Events.WaitForRaised();
+            });
+        else
+            pictures.ResizeClient(raiseEvents: true);
     }
 
     // #7861: Form_Resize reads the previous bar bounds, even if the handler has to resume on a later turn.
@@ -1166,6 +1186,10 @@ public class VBWindowContext : IModuleExecutionRoot
         Raise(name, () => argList, EventCoalescing.Timer, key, when);
     }
 
+    /// <summary>Whether <see cref="ExecuteControlInput"/> does its work, now or in its turn. It doesn't before the form has loaded, and a statement typed while the
+    /// program is paused can't wait for the paused handler.</summary>
+    internal bool TakesControlInput => interpreter is { SuppressUserProcedureCalls: false } && instance is { FormUnloaded: false } form && (Program is null || form.FormLoaded);
+
     internal void ExecuteControlInput(string name, Func<Task> work)
     {
         if (interpreter is null)
@@ -1306,6 +1330,8 @@ public class VBWindowContext : IModuleExecutionRoot
     {
         var session = interpreter?.DebugController?.Session;
         interpreter?.DebugController?.NotifyDispatchStarted();
+        if (Events.TakeDispatcherStart())
+            interpreter?.DebugController?.NotifyDispatcherHandler();
         try
         {
             return await Report(work) != Outcome.Over;

@@ -56,7 +56,8 @@ handler's change to KeyCode or KeyAscii, and a Default or Cancel button do to th
 - **`KeyAscii = 0` in KeyPress swallows the character.** `q` raised KeyDown, KeyPress and KeyUp, with no Change and no
   `q` typed.
 - **Changing KeyAscii changes what is typed.** `a` set to 98 typed `b`.
-- **`KeyCode = 0` in the control's own KeyDown does not stop the key.** `w` still raised KeyPress and was typed.
+- **`KeyCode = 0` in the control's own KeyDown does not stop a letter.** `w` still raised KeyPress and was typed. It does stop Delete, the arrows and the
+  other keys that type nothing: [what KeyCode does to a key](#what-keycode-does-to-a-key-2026-12-26-9058-make-native-sp6-real-keys), which was measured later.
 
 ### KeyPreview True: the form first
 
@@ -64,7 +65,7 @@ handler's change to KeyCode or KeyAscii, and a Default or Cancel button do to th
 KeyPress, control KeyPress, then Change, Form KeyUp, control KeyUp. That held for Text1, List1 and Command1.
 
 **What the form's handler does to the control:**
-- **`KeyCode = 0` in `Form_KeyDown` stops the control's KeyDown, and only that.** For `x`, Text1 got no KeyDown, but it
+- **`KeyCode = 0` in `Form_KeyDown` stops the control's KeyDown, and for a letter only that.** For `x`, Text1 got no KeyDown, but it
   still got KeyPress and KeyUp, and `x` was typed. For Alt+X, Text1 got no KeyDown for the X.
 - **`KeyAscii = 0` in `Form_KeyPress` stops the control's KeyPress and the character.** `z` was not typed, and Text1 still
   got KeyDown and KeyUp.
@@ -275,8 +276,7 @@ Every row held on both bars. A horizontal bar takes Up and Down, and a vertical 
 - **A key at the end of the range raised no Change:** PageUp at Min raised its KeyDown and KeyUp alone.
 
 **`KeyCode = 0` in a bar's own KeyDown stops the move** (mode C). Left, Right, Up, Down, Home, End, PageUp and
-PageDown, on both bars: KeyDown, then KeyUp, with no Change. On a TextBox it is the other way: `KeyCode = 0` in the
-control's own KeyDown does not stop the key (above).
+PageDown, on both bars: KeyDown, then KeyUp, with no Change. The other controls do the same with such keys (below).
 
 **KeyPreview (mode B): the form first,** as with the TextBox. For Right on HScroll1: Form KeyDown, HScroll1 KeyDown,
 HScroll1 Change, Form KeyUp, HScroll1 KeyUp. For `a`, Form KeyPress came before the control's.
@@ -373,7 +373,7 @@ leaves it out, and a key's KeyUp reports what is held when it is released.
 
 **Not run.** Each of these enters the window's menu loop, opens a menu or leaves the form, and the probe's own code
 cannot get past that:
-- F10, with or without a modifier;
+- F10 with a modifier (alone it was run on 2026-12-27, see [the keys that were left](#the-keys-that-were-left-2026-12-27-9080-make-native-sp6-real-keys));
 - Alt pressed and released alone;
 - Alt+Space, Alt+F4, Alt+Tab, Alt+Esc, Ctrl+Esc and Shift+F10.
 
@@ -883,8 +883,8 @@ A TextBox with one line, one with `MultiLine` and a Dropdown Combo, each with `a
 
 - **Shift+Delete cuts, and with nothing selected it takes the letter before the caret,** where Delete takes the one behind it.
 - **At the start of a line in a box with `MultiLine`** it takes the whole line break: `ab`, `cd` with the caret before `c` became `abcd`, the caret at 2.
-- **In a TextBox with `Locked`** it does nothing, with a selection or without. The clipboard stays `clp`, while Ctrl+X copies there (#5300). A ComboBox with `Locked` is
-  the same.
+- **In a TextBox with `Locked`** it does nothing, with a selection or without. The clipboard stays `clp`, and so it does with
+  [Ctrl+X](#ctrl-with-a-letter-and-what-keyascii-has-a-say-in-2026-12-28-9155-8372-make-native-sp6-real-keys). A ComboBox with `Locked` is the same.
 - **In a TextBox with `PasswordChar`,** `bc` selected, Shift+Delete, Ctrl+X, Ctrl+C and Ctrl+Insert do nothing at all: the text, the selection and the clipboard stay.
   With nothing selected Shift+Delete takes the letter before the caret there too. Delete and Shift+Insert work as in any box. That's the keys' side of
   [what `WM_CUT` and `WM_COPY` did there](a-textboxs-passwordchar-alignment-and-borderstyle.md) (#8898).
@@ -954,3 +954,344 @@ So did a TextBox, a text box that a program shows over an MSFlexGrid, a MaskEdBo
 Still otherwise: a RichTextBox has no input method, and the grid, the list and the form hear only the spaces (#9181).
 
 **Probe:** `sw96`.
+
+## What KeyCode does to a key (2026-12-26, #9058, `/make`, native, SP6, real keys)
+
+**A control does its own work on a key after KeyDown, and by the code KeyDown leaves.** In a TextBox with one line or several, a ListBox and the three kinds
+of combo box:
+
+| In KeyDown | The key | What happens |
+|---|---|---|
+| `KeyCode = 0` | Delete, the arrows, Home, End, Page Up, Page Down, Insert, F4 in a combo box, with Shift, Ctrl or Alt as well | nothing, only KeyUp |
+| `KeyCode = 0` | a letter, Space in a text, Backspace | KeyPress and its effect, as without it |
+| `KeyCode = 0` | Space on a CommandButton or a CheckBox | KeyPress 32 and KeyUp, no Click |
+| `If KeyCode = 37 Then KeyCode = 39` | Left | the caret goes right, or a list to its next item |
+| `If KeyCode = 65 Then KeyCode = 37` | `a` | the caret goes left, and then the `a` is typed there |
+| `If KeyCode = 8 Then KeyCode = 46` | Backspace, the caret at the end | Delete finds nothing, and then the letter before the caret goes |
+
+- **`Text`, `SelStart` and `ListIndex` in KeyDown are as they were before the key,** and in KeyPress as well but for what a changed code did.
+- **With KeyPreview the form's KeyDown counts the same.** At 0 the control hears no KeyDown and does nothing on the key; a letter is still typed. The code
+  it's changed to is what the control's own KeyDown hears, and what the control does. KeyUp has the key's own code in both.
+
+**A KeyDown that does more than answer.** Delete, `x`, Left and Backspace, typed into a TextBox and a Dropdown Combo with `abcdef` and the caret at 3, whose KeyDown
+does this the first time:
+
+| In KeyDown | What becomes of the key |
+|---|---|
+| `other.SetFocus`, `Enabled = False` or `Visible = False` | the control it was typed into still does its work, and KeyPress and Change are its own; KeyUp and the next key go to the control that has the focus now, or to the form where no other can have it. The form's KeyDown doesn't come for the first key. A combo box whose focus has gone has its caret at 0 by then |
+| `Unload Me` | nothing more |
+| `MsgBox` | the work is done once the box is answered; KeyUp never comes |
+| `Text = "new text": SelStart = 2` | the work is done in the new text |
+| `SSTab1.SetFocus`, the box standing on its page | Right moves the box's caret and leaves the tab; the next Right goes to the next tab |
+
+The same for lists, the other combo boxes and a button, and with a handler that takes long or doesn't: [SetFocus in KeyDown](setfocus-in-keydown-a-held-key-and-undo-by-the-keyboard.md).
+
+**Probes:** `sw31`, `sw36`, and `sw19`, `sw21` and `sw27`: nine controls, up to 19 keys each, with KeyDown empty, setting 0, changing codes, and the form's doing the same.
+
+## The keys that were left (2026-12-27, #9080, `/make`, native, SP6, real keys)
+
+In a TextBox, a CommandButton, a ListBox and on a form without controls, all alike. With `KeyPreview` the form hears each of them first. None raises KeyPress.
+
+| Key | Events |
+|---|---|
+| F10 | KeyDown 121, KeyUp 121 |
+| F10 again | KeyUp 121 only: the first one has taken the window into its menu, and the second takes it out |
+| F13, F16, F24 | KeyDown and KeyUp 124, 127, 135 |
+| Caps Lock, Scroll Lock, Pause, Help | KeyDown and KeyUp 20, 145, 19, 47 |
+| Print Screen | KeyUp 44, and no KeyDown |
+| Clear, the 5 of the numeric keypad with NumLock off | KeyDown and KeyUp 12 |
+| Caps Lock and F13 with Shift, Scroll Lock with Ctrl | the same, Shift 1 and 2 |
+
+HexIDE raises both events for the second F10 as well, on a form without a menu.
+
+**Probe:** `sw38`.
+
+## Ctrl with a letter, and what KeyAscii has a say in (2026-12-28, #9155, #8372, `/make`, native, SP6, real keys)
+
+**Each letter with Ctrl, one after the other,** in a box with `abc`, the `b` selected and `clp` on the clipboard, set up anew for each key; in a list with twelve items and none chosen; and with
+`KeyPress` leaving `KeyAscii` alone, setting it to 0, or to 98, a `b`.
+
+**Every letter raises KeyPress with 1 to 26** in a TextBox, with one line and with several, a ListBox, the three combo boxes, a CommandButton, a CheckBox, an OptionButton, a PictureBox, both scroll
+bars, a DirListBox, a DriveListBox, a FileListBox and on a form. With Shift as well.
+
+**A text box goes by the character that KeyPress leaves, whichever key it came from:**
+
+| KeyAscii after KeyPress | TextBox, and a combo box's text | TextBox with `MultiLine` |
+|---|---|---|
+| 0 | nothing: no copy, no cut, no paste, no undo | the same |
+| 3 | copies | copies |
+| 8 | deletes the selection, or the letter before the caret. So does Ctrl+H | the same |
+| 9 | nothing | a tab. So does Ctrl+I |
+| 10, 13 | nothing | a line's end. So do Ctrl+J and Ctrl+M |
+| 22 | pastes | pastes |
+| 24 | cuts | cuts |
+| 26 | takes back what was typed, and brings it back the second time | the same |
+| another one up to 27 | nothing, 1 among them: Ctrl+A selects nothing | the same |
+| 98 | types `b`, whichever letter was pressed | the same |
+
+- **So `KeyAscii = 0` keeps a box from being pasted into,** and the usual line that lets only digits and Backspace through does it by itself. `Form_KeyPress` with KeyPreview does it too.
+- **And `KeyAscii = 22` for a typed `a`, or for Enter, pastes.** 3 for a typed `a` copies, 24 cuts, 26 takes back.
+- **Odd, and not explained:** in a box with `MultiLine`, Ctrl+Z after `xy` raised KeyPress 26 and then KeyPress 8, and after them one Change. The next Ctrl+Z, which brought `xy` back, raised only
+  26, and the third both again. A box with one line raises 26 alone each time. HexIDE raises no 8.
+- **What's pasted is what the clipboard has after KeyPress:** a handler that puts `CLP` there for `clp` gets `CLP`.
+- **`KeyCode = 0` in KeyDown changes nothing** about Ctrl+C, Ctrl+V and Ctrl+X.
+- **With nothing to paste, Ctrl+V deletes the selection** in a box with one line and in a combo box, with a Change: with an empty clipboard, with a picture on it, and while another program holds it open
+  (sw72, sw78). A box with `MultiLine` stays as it is.
+- **While another program holds the clipboard** Ctrl+C and Ctrl+X do nothing, no error comes, and the box takes the next key at once.
+- **With `MaxLength`** a paste brings what still fits, one Change for all of it, and a `Change` that sets `Text` again gets one Change for that. Into a full box with one line it raises Change though
+  nothing goes in, and with `MultiLine` none.
+- **A box with `Locked`** copies on Ctrl+C and does nothing on Ctrl+X, Ctrl+V, Ctrl+H, Ctrl+Z, and in one with several lines Ctrl+I, Ctrl+J and Ctrl+M. The same in a combo box. **Ctrl+X was
+  thought to [copy there](a-textboxs-maxlength-and-locked.md).** With another text on the clipboard than the box's it's plain that it doesn't.
+- **With `PasswordChar`** Ctrl+C and Ctrl+X do nothing, and Ctrl+V and Ctrl+H work.
+- **With `SetFocus` to another box in KeyPress** the text still goes into the box where the key was pressed.
+
+**A ListBox and a Dropdown List look for the letter,** as without Ctrl: Ctrl+A chooses `apple`, Ctrl+B `banana`, with a Click after the KeyPress. The same as for a letter without Ctrl:
+
+- With 98 for any of them it's `banana`, with 2 as well, and with 0 nothing.
+- In a sorted list with abbey, ant, bat and cat, Ctrl+A and then Ctrl+B look for `AB` and stay at abbey, with a second Click. So does `a` and then Ctrl+B.
+- With `MultiSelect` 1 the item with the focus moves and nothing is chosen, and with 2 the item is chosen alone.
+- A DirListBox and a FileListBox find a name by it too, and **they look as a list with `Sorted` does** (sw77): letters within two seconds of each other make one beginning, so `a`, `p`, `r` goes to apricot,
+  one that finds nothing is forgotten, the same letter twice goes on to the next item, and each one that finds something raises Click, for the item that's chosen already too. In a DirListBox the folders
+  above the list's own count as well.
+- **Only with Ctrl down is 1 an A:** `KeyAscii = 1` for a typed `b` finds nothing.
+
+**In a CommandButton, a CheckBox, an OptionButton, a PictureBox and the scroll bars** the letters do nothing but raise their events, and 98 doesn't either.
+
+**`KeyAscii` has no say in a button's Space.** With 0, 8, 13 or 65 left in KeyPress, the control's or the form's, a CommandButton and a CheckBox raise their Click after KeyUp all the same.
+
+**The obvious guess was the other one,** and HexIDE had it: 0 swallowed the Click.
+
+**HexIDE** does all that, but for a few things: Ctrl+A in a text box selects everything, Ctrl+Y brings back what was taken back, Ctrl+Z takes back
+[one letter at a time](https://github.com/hexide-io/HexIDE/issues/7850), a paste into a full box raises no Change, and Ctrl+V with nothing to paste leaves the selection where it is, on purpose: in VB6 a
+word is gone because somebody had copied a picture. On a Mac, Cmd with A, C, V, X and Z raises the KeyPress of Ctrl with that letter in a text box, but no KeyDown, so that a
+program can keep pasting out there too.
+
+**Not measured:** p-code, the layouts of other countries, and AltGr. In a box with `MultiLine` and an untouched `KeyAscii` only A, B, C, H, I, J, M, V, X and Z were asked.
+
+**Probes:** `sw64`, `sw65`, `sw67` to `sw73`, `sw78`.
+
+## Tab where there's no other control to go to (2026-12-28, #9146, `/make`, native, SP6, real keys)
+
+**In a form's only control Tab raises KeyDown 9 and KeyPress 9, and no KeyUp.** The focus stays, and no LostFocus is raised.
+
+| Pressed | Events |
+|---|---|
+| Tab | KeyDown 9, KeyPress 9 |
+| Shift+Tab | KeyDown 16 with Shift 1, KeyDown 9 with Shift 1, KeyPress 9, KeyUp 16 |
+| Ctrl+Tab, in a TextBox | KeyDown 9 with Shift 2, KeyUp 9 |
+
+- **The same in** a TextBox with one line and with several, a ListBox, a ComboBox of style 0 and 2, a CheckBox, a CommandButton and an OptionButton.
+- **Others don't count** where they're disabled, hidden or have `TabStop = False`.
+- **`KeyCode = 0`, `KeyAscii = 0` and `KeyAscii = 90` change nothing.** No tab is typed, in a box with several lines neither.
+- With another control to go to, Tab raises none of these, as [measured before](#key-events-keydown-keypress-and-keyup-2026-10-27-2325).
+
+A form without any control that can take the focus hears them [itself](#a-form-whose-controls-cant-take-the-focus-2026-12-18-7352-make-native-and-p-code-sp6).
+
+**Probe:** `sw62`.
+
+## Typing with the Korean input method (2026-12-28, #9181, `/make`, native, SP6, real keys)
+
+Windows 10 set to Korean (code page 949), with Microsoft's input method on. `R` `K` make 가, `S` `K` 나, `E` `K` 다, and the next consonant, a space, a digit, Tab or Enter ends a syllable. One text box:
+
+| Key | What it hears |
+|---|---|
+| `R` | KeyDown 229, Change with ㄱ in Text, KeyUp 82 |
+| `K` | KeyDown 229, Change with 가, KeyUp 75 |
+| `S`, which could still belong to it | KeyDown 229, Change with 간, KeyUp 83 |
+| `K`, which shows that it doesn't | KeyDown 229, Change without the syllable, **KeyPress -20319**, Change with 가, Change with 가나, KeyUp 75 |
+| `1` | KeyDown 229, Change without the syllable, KeyPress -19542, Change with 가나, and then the digit's own KeyDown 49, KeyPress 49, Change and KeyUp 49 |
+| Tab | KeyDown 229, Change without the syllable, its KeyPress, Change with it, LostFocus, the next box's GotFocus |
+
+- **KeyDown is 229 for every key that the input method takes,** and KeyUp has the key itself.
+- **KeyPress comes once for a finished syllable,** with its two bytes in code page 949 as an Integer: 가 is `B0A1`, so -20319.
+- **Text has the unfinished syllable,** and Change comes for each step.
+- **A KeyDown that sends the focus on for each letter leaves nothing of it:** Change with ㄱ, Change with nothing, LostFocus. So does a Change that does.
+- **A space, a digit or Enter whose KeyDown sends the focus on** ends the syllable first, and goes into the same box, as without an input method. So 24 programs that were typed into fast, at 35, 60 and 90 ms a key and
+  with a busy timer.
+
+HexIDE has no KeyDown and no KeyPress for these keys, and Text has the syllable once it's finished (#9181). The texts are VB6's in all 24. 0.12.0 lost nearly every space and digit whose KeyDown sent the focus on.
+Japanese isn't measured: Windows' input method for it wants a dictionary that has to be downloaded.
+
+## Keys in a list and in a combo box (2026-12-26, #9060, #9045, `/make`, native, SP6, real keys)
+
+**30 items, the chosen one 14 (counted from 0), or none.** Each move raises one Click, and a key that finds no other item raises none.
+
+| Key | ListBox | Dropdown List (Style 2) | Dropdown Combo (0) and Simple Combo (1) |
+|---|---|---|---|
+| Up, Down | the item before, the next | the same | the same |
+| Left, Right | the item before, the next | the same | the caret in the text |
+| Home, End | the first, the last | the same | the caret in the text |
+| Page Up, Page Down | as many as are shown less one | 7 | 7, and in a Simple Combo as many as are shown less one |
+| Space | looks for an item that starts with a blank; the first item if none is chosen | the same | typed |
+| a letter, a digit or a sign | the next item that starts with it, and round | the same | typed |
+| Backspace | nothing | nothing | the letter before the caret |
+| Delete, Insert | nothing | nothing | the text's own |
+
+- **None chosen in a list that's just been filled counts as the first:** Up, Down, Left, Right, Home, Page Up and Space choose item 0, and Page Down item 7 in a combo box and
+  item 5 in a list that shows six. Where an item was chosen before, it's [that one](#text-typed-into-a-combo-box-and-its-list-2026-12-26-9060-make-native-sp6-real-keys) (`sw39`).
+- **A letter goes on from there too** (`sw40`): in apple, banana, avocado, apricot, just filled and none chosen, `a` finds avocado, not apple. With `MultiSelect` as well.
+- **Shift and Ctrl change nothing** in a ListBox without `MultiSelect` and in a combo box. Alt+Down opens a combo box's list and does nothing in a ListBox.
+- **Every key raises KeyDown and KeyUp, and Backspace and Space a KeyPress** (8 and 32), in a Simple Combo too and in an empty list. The Click of a move comes
+  between KeyDown and KeyUp, that of Space before its KeyPress, and a letter's after it.
+- **In a combo box with a text, Click sees the new item's text with the caret at 0,** after a pick with the mouse too. After Click all of it is selected.
+
+**Letters in a sorted list** (`sw26`, `sw29`), added to [what was measured before](a-listboxs-scroll-event.md#what-letters-and-digits-typed-into-a-list-find-sorted-or-not-2026-12-23-8139-make-native-and-p-code-sp6):
+
+- **A letter that finds nothing is forgotten, and the ones before it stay.** With Apex, apple and avocado, `a`, `z`, `v` finds Apex, nothing, avocado: `v` is looked
+  for as `av`. So is it after `a`, `z`, `z`.
+- **The same letter again goes on only where it's the only one so far.** With aardvark in the list `a`, `a`, `a` finds aardvark, aardvark, and nothing: `aa` was found,
+  so the third looks for `aaa`.
+- **Backspace** looks once more for what's typed so far, with a Click, and then takes its last letter back.
+- **The search ends** after two seconds, after Esc, after a key that moves the item, and when the focus leaves, for a moment too. `a`, Down, `v` finds nothing, and so does `a`, Down, Up, `v`.
+- **Nothing else ends it** (`sw36`, `sw37`): not Up or Home on the first item, which move nothing, nor Insert, Delete, Enter, F9, Caps Lock, Ctrl+R or a blank; not `ListIndex = 3`,
+  `AddItem`, `RemoveItem` or `Clear` and a new list from code; not a click on another item. In a list with `MultiSelect` Down doesn't end it either. The obvious guess, that
+  each key which isn't a letter starts afresh, was ours too.
+- These fit all 49 of the random cases with a sorted list whose KeyPress takes no letter away.
+- **A blank and a sign are letters like the others:** `-` finds `-dash`, a blank ` space`, `.` `.net`.
+
+**In a list with `MultiSelect = 2`** Space chooses the item with the focus where none is chosen. Shift with a move, and none chosen, chooses none, and still raises Click.
+
+**Signs** (`sw29`): the twelve keys 186 to 192 and 219 to 223, alone, `>` and `_` with Shift, and Ctrl with `[`, `]` and a backslash, raise KeyDown, KeyPress and KeyUp in a CommandButton,
+a CheckBox, an OptionButton, a PictureBox, a scroll bar, a ListBox, the three combo boxes and on a form without controls, all as in a TextBox. KeyAscii is 27, 29 and 28 for
+the last three. Ctrl with a dot raises no KeyPress.
+
+**Ctrl and Shift together** (`sw32`) raise KeyDown and KeyUp with Shift 3 in a TextBox with one line and with several, a ListBox and a Dropdown Combo, for 44 of the 45 keys tried. `0` raised only KeyUp; Windows
+may take that one for itself. Letters raise KeyPress 1 to 26 too. Ctrl+Shift+Delete and Ctrl+Shift+Backspace do nothing, and the latter raises no KeyPress.
+
+**Every key with two and with all three of Shift, Ctrl and Alt** (#9082, 688 steps in a TextBox with `abc` and the caret at 1, sent with `keybd_event`, native and p-code alike, British
+keyboard): letters, digits, F1 to F9, F11 and F12, the arrows and their neighbours, the number pad and the signs.
+
+| Held | KeyDown and KeyUp | KeyPress |
+|---|---|---|
+| Ctrl+Shift, 3 | all, but for `0`: only KeyUp | letters 1 to 26, Ctrl+Shift+6 30, with `-` 31, and with the key beside Enter 0. None for Enter, Backspace, Space and the other signs |
+| Ctrl+Alt, 6 | all | what AltGr types: 225, 233, 237, 243 and 250 for a, e, i, o and u, 128 for 4 |
+| Shift+Alt, 5 | all | none; with the number pad 63 after KeyUp, from Windows' own Alt codes |
+| all three, 7 | all | AltGr's capitals |
+
+F10, NumLock and Esc weren't asked, nor Tab, Space and F4 with Alt, which Windows takes. HexIDE raises no KeyPress 0 and leaves Alt codes to the system.
+
+## Text typed into a combo box, and its list (2026-12-26, #9060, `/make`, native, SP6, real keys)
+
+**Nothing chosen, or an item chosen before the typing; either way typed text makes `ListIndex` -1.** The items: banana, apple, avocado, Apex, cherry, zebra, 42, apple pie, kiwi.
+
+| Typed | Then | Click | Text, ListIndex |
+|---|---|---|---|
+| `z` | Down, or Up | 5 | zebra, 5. The next Down goes to 6, the next Up to 4 |
+| `z` | Page Down | 8 | kiwi, 8 |
+| `apple` | Down, or Up | 1 | apple, 1 |
+| `q`, which begins no item | Down, or Up | 0 | banana, 0 |
+| `z` | F4 | none, only DropDown | zebra, 5, all selected |
+| `q` | F4 | none, only DropDown | `q`, -1, the caret after it |
+| F4, then `z` | Down | 5 | zebra, 5 |
+| F4, then `z` | Enter, Esc or Tab | none | zebra, and the ListIndex from before, 4 or -1 |
+| F4, then `bb`, which begins none | Enter | none | `bb`, and the ListIndex from before, 4 |
+| F4, then `z` | F4, or Alt+Up | -1 | **nothing, -1** |
+| `z`, the list closed | Enter, or Tab | none | `z`, -1 |
+
+**A combo box has a place in its list, also while no item is chosen** (`sw36`, `sw37`, `sw39`). The first arrow chooses the item at that place, up or down, and a page key and a letter
+start from it. A ListBox without `MultiSelect` has one too, sorted or not, and Space chooses its item.
+
+| What happens | The place |
+|---|---|
+| an item is chosen, by hand or by `ListIndex = 3` | that item. It stays there after `ListIndex = -1` |
+| somebody changes the text, or `SelText` does | the first item that begins with it, whatever its case, or item 0 |
+| `Text = "cherry"` from code, or in the form file | **stays where it was.** So Down goes to item 0 in a box that was just filled, and to `z`'s item after somebody typed `z` |
+| `Change` changes the text or the list | what fits the text after `Change`, as with a list filled there |
+| `RemoveItem` of an item above it, or of its own, while that's chosen | one less |
+| `RemoveItem` of an item above it while none is chosen | stays, so it's another item now |
+| `AddItem` above it | stays, so it's another item now |
+| `Clear` | 0 |
+| the list opens | the first item that begins with the text, or item 0; in a Dropdown List with none chosen item 0 |
+
+- **The list's opening looks for the text itself,** whoever put it there: `Text = "che"` from code and then F4 or a click on the button makes it `cherry`, all selected. So it does as a key closes
+  the list, and in a [Locked](a-comboboxs-keys-and-wheel-locked-and-with-nothing-chosen.md) box too.
+- **A click on the button leaves what's selected in the text** where the box has the focus.
+- **Closing the list by a key selects all of an item's text,** wherever the caret was.
+- **Measured, but not explained:** a Dropdown List with `ListIndex = 3: ListIndex = -1`, opened with F4, and then Down. It chose item 0 in one run (`sw39`) and item 2 in another (`sw37`). The mouse
+  pointer may have lain over the list in one of them.
+- **Once a Dropdown List has opened with none chosen, a letter looks from its start:** in apple, Banana, cherry, apricot F4, Enter and `a` choose apple, where `a` alone, in a list just filled, chooses
+  apricot (one of the random cases).
+- **Not copied:** the ListIndex that stays at another item than the text's, and the text that F4 empties. HexIDE's ListIndex goes with the text, and F4 closes the list as
+  Enter does.
+
+**Probes:** `sw26`, `sw29`, `sw30`, `sw36`, `sw37`, `sw39`, `sw40`.
+
+## A caret and a selection by keys (2026-12-26, #9058, #9061, `/make`, native, SP6, real keys)
+
+- **With one line, Up goes a letter to the left and Down one to the right,** with Shift and Ctrl as Left and Right do. Page Up and Page Down do nothing, and what's
+  selected stays selected.
+- **Left and Right go on from the caret, not from the selection's edge.** `abc`, Shift+Home and then Right: the caret is at 1. Shift+Right twice from the start and
+  then Left: at 1. `SelStart = 4`, `SelLength = 3` and then Left: at 6.
+- **After Home or End the next arrow starts there,** whatever was selected before.
+- **Ctrl+A selects nothing.** HexIDE selects all, and keeps that.
+- **Alt with an arrow** does nothing in a TextBox.
+
+**Ctrl+Left and Ctrl+Right** (#9066). `foo.bar, baz  qux-1 (a) x_y`, from the start: 9, 14, 18, 20, 24, 27, and back over the same places.
+
+- **They stop at the start of a word, at each end of a line and at both ends of the text.** A word begins after a blank or a tab, and after a hyphen: `a-b` is two. A dot, a comma, a
+  colon, a bracket, an underscore, an apostrophe and most other signs are part of the word.
+- **A few signs part words:** before `\` and `+`, before and after an em dash, after an en dash, and after `!`, `?` and `|` where a letter follows. A hyphen between two digits has a stop before it as
+  well: `1-2` stops at 1 and 2.
+- **From among blanks Ctrl+Right passes the next word by:** from the start of `  two  lead` it goes to `lead`. HexIDE stops at the next word.
+- **With Shift** the same places, and the selection goes there from where it began.
+- **Ctrl+Up and Ctrl+Down** do nothing in a box with `MultiLine`, with Shift too.
+- **Ctrl+Delete** deletes to the end of the line, and at the end of a line nothing. HexIDE deletes a word. **Ctrl+Backspace** puts a character 127 in the text; HexIDE deletes a word.
+
+**Page Up and Page Down in a box with `MultiLine`** (#9066). The view goes on by the lines it shows less one, as far as there are lines, and the caret goes along by as many, to the
+same place in its line. 13 lines, four shown, the caret in line 2: lines 5, 8, 11, and then it stays; back up 8, 5, 2 and it stays. With the caret in the last line and the view at the end,
+Page Down does nothing. With Shift the selection goes along. With Ctrl they do nothing.
+
+**Up and Down in a box with `MultiLine`** go to the place nearest below or above the caret, each time anew: down over a short line and on, the caret stays that far left. HexIDE goes back to the
+column it came from.
+
+**Probes:** `sw25`, 11 rows of keys each in a TextBox with one line, one with several, and a Dropdown Combo; `sw28`, `sw30`, `sw31` and `sw35`.
+
+## Space on a button, and a handler that hides, disables or leaves it (2026-12-28, #9108, `/make`, native and p-code, SP6)
+
+A CheckBox and a CommandButton with the focus, Space down and up. First with posted messages, native and p-code, then with real keys, native: tapped, held for 60 ms and held for
+250 ms. All alike.
+
+| Handler | `Visible = False` | `Enabled = False` | `other.SetFocus` |
+|---|---|---|---|
+| KeyDown | KeyPress, KeyUp, **Click** | KeyPress, **no Click**; the next control hears the KeyUp | KeyPress, KeyUp, **Click, and the focus is back on the button** |
+| KeyPress | **Click at once**; the next control hears the KeyUp | the same | the same |
+| KeyUp | Click after it | the same | the same |
+
+- **The CheckBox is ticked wherever a Click comes.**
+- KeyDown with SetFocus, in full: KeyDown, KeyPress, LostFocus, the other's GotFocus and LostFocus, GotFocus, KeyUp, Click.
+- With `Visible = False` in KeyDown the focus goes to the next control and back again too, before the KeyUp.
+- An OptionButton that isn't chosen yet does the same. One that is chosen has no Click.
+
+**Space held down, and then something else,** with real keys:
+
+| Then | |
+|---|---|
+| Tab, or an arrow key | Click at once, then LostFocus. The next control hears the KeyUp |
+| Shift+Tab | no Click, the focus goes back. The Shift key alone ends it |
+| a click into another control | no Click, and the focus stays: the mouse click is lost |
+| a click on the form, Escape, a letter | no Click |
+| Enter | a CheckBox: no Click. A CommandButton: Click at once, and another when Space goes up |
+| held until it repeats | KeyDown and KeyPress each time, one Click at the end |
+
+**Space tapped, and up again before its KeyDown is through** (2026-12-29, with real keys, native). The same for a CommandButton, a CheckBox and an OptionButton that isn't chosen.
+
+| KeyDown | The key goes up | |
+|---|---|---|
+| 0.3 s of `DoEvents`, with or without `KeyCode = 0` after it | inside it | KeyPress, KeyUp, **no Click** |
+| 0.2 s of `DoEvents` | after it | KeyPress, KeyUp, Click |
+| `KeyCode = 0` | before it begins: a loop of the program's own works for 0.4 s between one `DoEvents` and the next | KeyPress, KeyUp, **no Click** |
+| nothing | the same | KeyPress, KeyUp, Click |
+| `other.SetFocus` | the same | KeyPress, the button's LostFocus, the other's GotFocus and LostFocus, the button's GotFocus, KeyUp, Click |
+
+In KeyUp, `DoEvents` or 200 ms of waiting changes nothing. HexIDE does the same as the table, but in the last row the four focus events come after the KeyUp.
+
+HexIDE raises no KeyUp for a button that KeyDown has hidden, since a control that can't be seen can't have the focus there. The second table isn't built.
+
+**The other controls,** with posted messages: a ListBox, a FileListBox, a combo box, a scroll bar and a TextBox do their own work on the key wherever KeyDown hides, disables or leaves them,
+and KeyUp then goes to the control that has the focus.
+
+**F4 on a combo box** raises DropDown even so, but the list is closed at the end. The same where DropDown itself hides, disables or leaves the box; after a `Clear` or an `AddItem` there it
+stays open. A program without the focus, run in the background, had said that the list stays open: that holds only where no window has the focus. A DriveListBox leaves its list open in all of these.
+HexIDE raises no DropDown for a box that KeyDown has disabled or hidden, and closes a DriveListBox's list as a combo box's.
+
+The 210 rows are in `TestData/OwnWorkAfterHandlers/vb6.txt`.

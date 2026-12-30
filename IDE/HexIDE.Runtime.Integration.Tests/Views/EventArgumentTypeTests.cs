@@ -49,11 +49,7 @@ public class EventArgumentTypeTests
             .Should().BeEmpty();
     }
 
-    // KeyAscii at 5 or 6 types nothing in VB6, as most control characters do. HexIDE puts the character in, which is a fault of its own:
-    // the parameter holds the right number.
-    private static string Expected(Row row) => row.Event == "press" && (row.Reads.Split(' ')[^1] is "5" or "6")
-        ? $"{row.Reads} | in the box: {row.Reads.Split(' ')[^1]}"
-        : $"{row.Reads} | {row.Then}";
+    private static string Expected(Row row) => $"{row.Reads} | {row.Then}";
 
     // The procedure the parameter is handed on to writes to the event's own.
     [AvaloniaTheory]

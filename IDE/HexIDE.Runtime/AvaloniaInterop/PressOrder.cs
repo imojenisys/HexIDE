@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Reactive;
 using Avalonia.Threading;
 
 namespace HexIDE.Runtime.AvaloniaInterop;
@@ -28,6 +29,15 @@ internal static class PressOrder
     [ThreadStatic] private static Dispatcher? dispatcher;
     // The events of the program that the held ones belong to.
     [ThreadStatic] private static EventPump? events;
+    // The key whose KeyDown is being raised.
+    [ThreadStatic] private static object? key;
+
+    // A tap and a pen give the focus as they're lifted, on the release's way down, and the control's Click and MouseUp come on its way up (#9096).
+    static PressOrder() => InputElement.PointerReleasedEvent.RouteFinished.Subscribe(new AnonymousObserver<RoutedEventArgs>(e =>
+    {
+        if (e.Route == RoutingStrategies.Tunnel)
+            EndMove();
+    }));
 
     /// <summary>Watches the presses that pass through a form's or a UserControl's contents. The outermost one a press meets
     /// holds its events.</summary>
@@ -38,6 +48,7 @@ internal static class PressOrder
             if (ReferenceEquals(press, e))
                 return;
             EndMove();
+            EndKey();
             // A press whose way back never came, its window gone say, gives up what it held.
             if (press is not null)
                 EndPress();
@@ -61,7 +72,7 @@ internal static class PressOrder
     }
 
     /// <summary>
-    /// Holds the focus events of a move that Tab, an arrow or an access key has begun (#9092). Avalonia raises LostFocus and then GotFocus on its way, and
+    /// Holds the focus events of a move that no handler of the program's has begun (#9092). Avalonia raises LostFocus and then GotFocus on its way, and
     /// a SetFocus in the program's LostFocus would begin a second move inside the first: the keys went to one control and the form took another for the
     /// active one, and with a ComboBox next to it the two moves called each other without end. The move has gone through, or come to nothing,
     /// once its input has been dealt with.
@@ -69,7 +80,8 @@ internal static class PressOrder
     internal static void HoldMove()
     {
         DropWhatWasLeft();
-        if (moving)
+        // What is holding already, a press or a key, holds this move too, and ends it.
+        if (moving || holds > 0)
             return;
         moving = true;
         holds++;
@@ -90,8 +102,40 @@ internal static class PressOrder
         if (ReferenceEquals(dispatcher, Dispatcher.UIThread))
             return;
         dispatcher = Dispatcher.UIThread;
-        (holds, held, moving, press, owner, events) = (0, null, false, null, null, null);
+        (holds, held, moving, press, owner, events, key) = (0, null, false, null, null, null, null);
     }
+
+    /// <summary>
+    /// A control is about to raise KeyDown. Where that moves the focus, VB6 raises the focus events once the key has done its work in the first control, a letter's
+    /// KeyPress and Change among it (measured, docs/vb6-fidelity-oracle/setfocus-in-keydown-a-held-key-and-undo-by-the-keyboard.md).
+    /// </summary>
+    internal static void HoldForKey()
+    {
+        DropWhatWasLeft();
+        EndKey();
+        var held = key = new object();
+        holds++;
+        // A letter is on its way already and comes before this: on a Mac Avalonia runs every job above Input first. A key without one, and a handler that gives
+        // the thread back, end here.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(key, held))
+                EndKey();
+        }, DispatcherPriority.Input);
+    }
+
+    /// <summary>The key has done its work.</summary>
+    internal static void EndKey()
+    {
+        DropWhatWasLeft();
+        if (key is null)
+            return;
+        key = null;
+        Release();
+    }
+
+    /// <summary>Whether events are being held. For tests.</summary>
+    internal static bool IsHolding => holds > 0 || held?.Count > 0;
 
     /// <summary>Holds the focus events raised from here until the scope is disposed, or the one around it is.</summary>
     internal static IDisposable Hold()
@@ -122,14 +166,19 @@ internal static class PressOrder
     /// <summary>Raises a focus event of <paramref name="control"/>'s now, or once the action that caused it has gone through.</summary>
     internal static void Raise(Control? control, Action focusEvent)
     {
+        if (!Holds(control is null ? null : FocusMoves.ViewOf(control)?.Context.Events, focusEvent))
+            focusEvent();
+    }
+
+    /// <summary>Takes in <paramref name="raise"/> behind the events held so far, if any are being held.</summary>
+    internal static bool Holds(EventPump? program, Action raise)
+    {
         DropWhatWasLeft();
         if (holds == 0)
-        {
-            focusEvent();
-            return;
-        }
-        (held ??= new Queue<Action>()).Enqueue(focusEvent);
-        events ??= control is null ? null : FocusMoves.ViewOf(control)?.Context.Events;
+            return false;
+        (held ??= new Queue<Action>()).Enqueue(raise);
+        events ??= program;
+        return true;
     }
 
     private static void EndPress()
@@ -143,7 +192,9 @@ internal static class PressOrder
         if (--holds > 0)
             return;
         // All of them wait before the first handler starts, so what a LostFocus causes with its SetFocus comes behind the GotFocus of the move it answers.
+        // Those of a letter wait for the letter's own handlers too: started inside them, one that calls DoEvents kept the next from coming (#9096).
         using var together = events?.Together();
+        using var posting = events?.Posting();
         events = null;
         while (holds == 0 && held?.TryDequeue(out var focusEvent) == true)
             focusEvent();

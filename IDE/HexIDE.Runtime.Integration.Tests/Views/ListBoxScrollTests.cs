@@ -32,6 +32,20 @@ public class ListBoxScrollTests : WindowTestFixture
         HexIDE.Runtime.Components.ListBoxComponentClass.Instance.Events.Should().Contain(e => e.Name == "Scroll");
     }
 
+    [AvaloniaFact]
+    public async Task After_Clear_a_new_list_shows_its_first_item_and_raises_no_Scroll()
+    {
+        var (recorder, ctx, env) = await Loaded(SixtyItems);
+        await After(recorder, ctx, env, "List1.TopIndex = 12");
+        recorder.List!.TopIndex.Should().Be(12);
+        recorder.Calls.Clear();
+
+        await ContainerRuntimeHarness.Run(ctx, env, "List1.Clear: " + SixtyItems);
+
+        recorder.List.TopIndex.Should().Be(0);
+        recorder.Calls.Should().BeEmpty();
+    }
+
     private const string FormWithList = """
         VERSION 5.00
         Begin VB.Form Form1
@@ -350,7 +364,12 @@ public class ListBoxScrollTests : WindowTestFixture
         Dispatcher.UIThread.RunJobs();
         recorder.States.Clear();
         // Observe the real input route around the VB handlers, including handled presses.
-        recorder.AddHandler(InputElement.KeyDownEvent, (_, _) => recorder.States.Add($"KeyDown index={list.ListIndex} top={list.TopIndex}"), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        recorder.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            // The key comes by again once its KeyDown has been answered (#9058).
+            if (!HeldKey.IsGoing(e))
+                recorder.States.Add($"KeyDown index={list.ListIndex} top={list.TopIndex}");
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         recorder.AddHandler(InputElement.KeyUpEvent, (_, _) => recorder.States.Add($"KeyUp index={list.ListIndex} top={list.TopIndex}"), handledEventsToo: true);
         var window = (Window)TopLevel.GetTopLevel(list)!;
         window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);

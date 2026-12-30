@@ -529,11 +529,11 @@ public sealed class LeavingAControlTests : IDisposable
         run.Errors.Should().BeEmpty();
     }
 
-    // The open list is over the form, not in it. Its handler has sent the focus back to Text1, so a press on an item is a move from there.
+    // VB6 closes an open list when the focus goes on, from its own DropDown too (measured, #9096). So there's no item to press, and Validate isn't asked.
     [AvaloniaTheory]
     [InlineData(0)]
     [InlineData(2)]
-    public void An_item_of_a_combos_open_list_asks_first(int style)
+    public void A_combos_list_closes_when_its_DropDown_gives_the_focus_away(int style)
     {
         using var run = OptionTabStopTests.Start($"""
             VERSION 5.00
@@ -563,11 +563,13 @@ public sealed class LeavingAControlTests : IDisposable
         run.Window.UpdateLayout();
         run.Call("Shows");
         var combo = run.Window.GetVisualDescendants().OfType<VBComboBox>().Single();
+        run.Printed.Clear();
         combo.IsDropDownOpen = true;
         OptionTabStopTests.Pump();
-        run.Printed.Clear();
-        Press(combo.ContainerFromIndex(1)!);
-        run.Printed.Should().Equal("Validate");
+
+        combo.IsDropDownOpen.Should().BeFalse();
+        run.Window.GetVisualDescendants().OfType<VBTextBox>().Single(box => VBProps.GetName(box) == "Text1").IsKeyboardFocusWithin.Should().BeTrue();
+        run.Printed.Should().BeEmpty();
         combo.SelectedIndex.Should().Be(-1);
         run.Errors.Should().BeEmpty();
     }

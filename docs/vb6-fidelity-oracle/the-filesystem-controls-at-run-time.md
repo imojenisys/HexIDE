@@ -317,6 +317,8 @@ A file that the `PathChange` handler adds isn't listed, though the filter fits i
 selects nothing. A folder whose own name has one is still a folder. **Overturned:** rule 9 was first written down here, from the order of the events alone, as the filter
 and the selection following `PathChange`.
 
+**A `PatternChange` that waits, or changes the list itself:** [measured on 2026-12-28](aligned-pictureboxes-on-an-ordinary-form.md#a-change-that-waits-for-its-handler-an-aligned-box-a-file-list-and-an-sstab-2026-12-28-9131-make-native-and-p-code-sp6). The file is selected once the handler is through, by its place in the list.
+
 **Not measured:** where between an ordinary name and 255 letters `FileName` starts to refuse. The folder's own path was 26
 characters long.
 

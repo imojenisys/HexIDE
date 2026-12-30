@@ -63,6 +63,7 @@ public partial class VBComboBox
         var text = VBText;
         PutText(text[..start] + insert + text[(start + length)..], start + insert.Length);
         this.ExecuteSub(TextBoxComponentClass.ChangeEvent);
+        TextBoxKeyEvents.AfterItsEvents(this, FindPlace);
     }
 
     // Puts a text of code's in the edit box, with the caret at a place in it.

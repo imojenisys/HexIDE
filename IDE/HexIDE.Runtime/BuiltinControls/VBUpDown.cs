@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -25,6 +26,8 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
     private readonly DispatcherTimer repeat = new();
     private bool? pressedUp;
     private bool? letGoUp;      // a box ended the hold, and the button may still be down
+    private ControlTurns.Hold? hold;
+    private bool stepWaits;
     internal bool Horizontal { get; set; }
 
     static VBUpDown()
@@ -49,8 +52,16 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
         repeat.Tick += (_, _) =>
         {
             repeat.Interval = TimeSpan.FromSeconds(0.11);
-            if (pressedUp is { } up && IsEffectivelyEnabled) Step(up);
-            else repeat.Stop();
+            // One waits at most, however long the program stands at a breakpoint.
+            if (stepWaits) return;
+            stepWaits = true;
+            ControlTurns.Raise(this, () =>
+            {
+                stepWaits = false;
+                if (pressedUp is { } up && IsEffectivelyEnabled) Step(up);
+                else repeat.Stop();
+                return ControlTurns.HandlersDone(this);
+            });
         };
     }
 
@@ -58,22 +69,38 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
     {
         if (!IsEffectivelyEnabled || e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
         var point = e.GetPosition(this);
-        pressedUp = Horizontal ? point.X >= Bounds.Width / 2 : point.Y < Bounds.Height / 2;
-        letGoUp = null;
+        var up = Horizontal ? point.X >= Bounds.Width / 2 : point.Y < Bounds.Height / 2;
         e.Pointer.Capture(this);
-        Step(pressedUp.Value);
-        // Its Change can have opened a box, which ends the hold.
-        if (pressedUp is not null)
+        var mine = hold = new ControlTurns.Hold(this);
+        // After MouseDown, and from the Value that one leaves (#9108).
+        ControlTurns.Raise(this, () => Begin(up, mine));
+    }
+
+    private ValueTask Begin(bool up, ControlTurns.Hold mine)
+    {
+        pressedUp = up;
+        letGoUp = null;
+        InvalidateVisual();
+        Step(up);
+        if (mine.Lost)
+            pressedUp = letGoUp = null;
+        // MouseDown, or its Change, can have opened a box, which ends the hold.
+        else if (mine.Ended)
+            LetGo();
+        else
         {
             repeat.Interval = TimeSpan.FromSeconds(0.53);
             repeat.Start();
         }
         InvalidateVisual();
+        return ValueTask.CompletedTask;
     }
 
     // It steps no more. Let go over it once the box has gone, it still raises its UpClick or DownClick (measured, #8932).
     public void LetGo()
     {
+        if (hold is not null)
+            hold.Ended = true;
         repeat.Stop();
         (letGoUp, pressedUp) = (pressedUp ?? letGoUp, null);
         InvalidateVisual();
@@ -81,20 +108,30 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
 
     private void Release(PointerReleasedEventArgs e)
     {
-        if (e.InitialPressMouseButton != MouseButton.Left || (pressedUp ?? letGoUp) is not { } up) return;
-        repeat.Stop();
-        pressedUp = letGoUp = null;
+        if (e.InitialPressMouseButton != MouseButton.Left || hold is null) return;
+        hold = null;
         e.Pointer.Capture(null);
-        InvalidateVisual();
-        this.ExecuteSub(up ? UpDownComponentClass.UpClickEvent : UpDownComponentClass.DownClickEvent);
+        ControlTurns.Raise(this, () =>
+        {
+            if ((pressedUp ?? letGoUp) is not { } up) return ValueTask.CompletedTask;
+            repeat.Stop();
+            pressedUp = letGoUp = null;
+            InvalidateVisual();
+            this.ExecuteSub(up ? UpDownComponentClass.UpClickEvent : UpDownComponentClass.DownClickEvent);
+            return ValueTask.CompletedTask;
+        });
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        base.OnPointerCaptureLost(e);
+        // After a release there's nothing left to give up, and its own turn may still be to come.
+        if (hold is not { } lost) return;
+        lost.Lost = true;
+        hold = null;
         repeat.Stop();
         pressedUp = letGoUp = null;
         InvalidateVisual();
-        base.OnPointerCaptureLost(e);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

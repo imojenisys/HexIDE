@@ -140,6 +140,8 @@ public class VBListBox : ListBox
         if (change.Property == IsEnabledProperty || change.Property == IsKeyboardFocusWithinProperty || change.Property == BackgroundProperty
             || change.Property == ForegroundProperty)
             RefreshRows();
+        if (change.Property == IsKeyboardFocusWithinProperty && !IsKeyboardFocusWithin)
+            Letters.Forget();
     }
 
     private sealed class RuntimeItem : ListBoxItem
@@ -289,6 +291,13 @@ public class VBListBox : ListBox
 
     private int LineOf(int index) => HasColumns && ColumnLayout is { } panel ? index / panel.Rows : index;
 
+    /// <summary>What's added after Clear is shown from the first item, wherever the list was scrolled to (measured, #9060).</summary>
+    internal void ShowTheTop()
+    {
+        if (Scroll is { } scroll)
+            scroll.Offset = default;
+    }
+
     private void ScrollToLine(double line)
     {
         var (size, _, last) = Lines();
@@ -425,6 +434,12 @@ public class VBListBox : ListBox
         KeyDownEvent.AddClassHandler<VBListBox>((list, e) =>
         {
             list.lastKeyModifiers = e.KeyModifiers;
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            {
+                // Alt+Down does nothing in a list (measured, #9060), and Alt with a letter is an access key.
+                e.Handled |= HeldKey.KeyOf(list, TextBoxKeyEvents.KeyCode(e)) is not null;
+                return;
+            }
             var top = list.IsMultiSelect ? list.TopIndexNow() : null;
             // What it takes raises Click, changed or not (measured).
             if (list.IsMultiSelect && list.KeyMulti(e.Key, e.KeyModifiers))
@@ -432,8 +447,8 @@ public class VBListBox : ListBox
                 e.Handled = true;
                 list.RaiseClickAndScroll(top);
             }
-            else if (!list.IsMultiSelect && (e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp or Key.Home or Key.End
-                || list.HasColumns && e.Key == Key.Right || list.HasChecks && e.Key == Key.Space))
+            else if (!list.IsMultiSelect && e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp or Key.Home or Key.End or Key.Right or Key.Space
+                || !list.IsMultiSelect && e.Key == Key.Left && !list.HasColumns)
             {
                 // An item keeps the focus after a click. Take navigation before its ScrollViewer takes paging.
                 list.OnKeyDown(e);
@@ -460,6 +475,7 @@ public class VBListBox : ListBox
 
     public VBListBox()
     {
+        place = new ListPlace(this);
         // Code and keys scroll synchronously; a queued anchor scroll would undo a later TopIndex (#4229).
         AutoScrollToSelectedItem = false;
         LayoutUpdated += (_, _) =>
@@ -852,7 +868,7 @@ public class VBListBox : ListBox
             // there, key-events-keydown-keypress-and-keyup.md, #2325): KeyAscii = 0 cancels it, and Alt+letter, which
             // types nothing, stays an access key (#1424).
             var topBefore = TopIndexNow();
-            if (e.Text is { Length: 1 } text && char.IsAsciiLetterOrDigit(text[0]) && LetterMulti(text[0]))
+            if (e.Text is { Length: 1 } text && text[0] != ' ' && LetterSearch.Takes(text[0]) && LetterMulti(text[0]))
             {
                 e.Handled = true;
                 RaiseClickAndScroll(topBefore);
@@ -861,13 +877,16 @@ public class VBListBox : ListBox
         }
         var before = SelectedIndex;
         var top = TopIndexNow();
-        // A file or directory list, and any other character, wasn't measured, and keeps Avalonia's search.
-        var searched = this is not VBFileSystemListBox && e.Text is { Length: 1 } typed && char.IsAsciiLetterOrDigit(typed[0]);
+        // A character that isn't ASCII wasn't measured, and keeps Avalonia's search. Space checks a box in a list with boxes.
+        var searched = e.Text is { Length: 1 } typed && LetterSearch.Takes(typed[0]);
+        if (HasChecks && e.Text == " ")
+            return;
         int? found = null;
         if (searched)
         {
             e.Handled = true;
-            found = Sorted ? NextInASortedList(e.Text![0]) : NextStartingWith(e.Text![0], SelectedIndex);
+            // A file or a folder list looks as a sorted one does (measured, #9155).
+            found = Letters.Find(e.Text![0], place.ForLetters, Sorted || this is VBFileSystemListBox);
             if (found is { } index)
                 SelectedIndex = index;
         }
@@ -878,7 +897,7 @@ public class VBListBox : ListBox
             return;
         BringSelectionIntoView(SelectedIndex);
         UpdateLayout();
-        ContainerFromIndex(SelectedIndex)?.Focus(NavigationMethod.Unspecified);
+        FocusItem(SelectedIndex);
         RaiseClickAndScroll(top);
     }
 
@@ -896,20 +915,35 @@ public class VBListBox : ListBox
             e.Handled = true;
             return;
         }
+        if (!HasColumns && e.Key is Key.Left or Key.Right)
+            // A list with one column has no way to the side: Left is Up and Right is Down (measured, #9060).
+            e = new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = e.Key == Key.Left ? Key.Up : Key.Down, KeyModifiers = e.KeyModifiers, Source = e.Source };
         var before = SelectedIndex;
-        var scrollKey = e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp or Key.Home or Key.End
-            || HasColumns && e.Key == Key.Right;
+        var scrollKey = e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp or Key.Home or Key.End or Key.Space
+            || HasColumns && e.Key is Key.Left or Key.Right;
         var top = scrollKey && RowHeight() > 0 ? TopIndex : (int?)null;
         if (HasColumns && scrollKey && ItemCount > 0)
         {
             var rows = ColumnLayout!.Rows;
-            var delta = e.Key switch
+            // With none chosen it starts at the item chosen last, which Up and Down choose themselves, as in a list with one column.
+            SelectedIndex = e.Key switch
             {
-                Key.Down => 1, Key.Up => -1, Key.Right => rows,
-                Key.PageDown => rows * columns - 1, Key.PageUp => 1 - rows * columns,
-                Key.Home => -ItemCount, Key.End => ItemCount, _ => 0
+                Key.Left or Key.Right => ColumnOver(place.Now, e.Key == Key.Right),
+                Key.Down or Key.Up when before < 0 => place.Now,
+                Key.Home => 0,
+                Key.End => ItemCount - 1,
+                _ => Math.Clamp(place.Now + e.Key switch
+                {
+                    Key.Down => 1, Key.Up => -1, Key.PageDown => rows * columns - 1, Key.PageUp => 1 - rows * columns, _ => 0
+                }, 0, ItemCount - 1),
             };
-            SelectedIndex = Math.Clamp(SelectedIndex + delta, 0, ItemCount - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space)
+        {
+            // It chooses the item chosen last when none is, and nothing otherwise (measured, #9060).
+            if (before < 0 && ItemCount > 0)
+                SelectedIndex = place.Now;
             e.Handled = true;
         }
         else if (e.Key is Key.PageDown or Key.PageUp && top is not null && ItemCount > 0)
@@ -917,15 +951,23 @@ public class VBListBox : ListBox
             var page = Math.Max(1, RowsShown() - 1);
             // Both keys move the selection a page, the rows shown less one, from wherever it is; the view then scrolls
             // the least it can to show it. The top row plays no part (measured, #3986).
+            // With none chosen it starts at the one chosen last (measured, #9060).
             SelectedIndex = e.Key == Key.PageUp
-                ? Math.Max(0, SelectedIndex - page)
-                : Math.Min(ItemCount - 1, SelectedIndex + page);
+                ? Math.Max(0, place.Now - page)
+                : Math.Min(ItemCount - 1, place.Now + page);
             e.Handled = true;
         }
-        else if (e.Key is Key.Down or Key.Up && e.KeyModifiers == KeyModifiers.None && top is not null && SelectedIndex >= 0)
+        else if (e.Key is Key.Down or Key.Up or Key.Home or Key.End && ItemCount > 0 && (top is not null || e.KeyModifiers != KeyModifiers.None))
         {
+            // Shift and Ctrl change nothing here (measured, #9060).
             // From ListIndex, which a handler may have set, not from the item that has Avalonia's focus.
-            SelectedIndex = Math.Clamp(SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, ItemCount - 1);
+            SelectedIndex = e.Key switch
+            {
+                Key.Home => 0,
+                Key.End => ItemCount - 1,
+                _ when SelectedIndex < 0 => place.Now,
+                _ => Math.Clamp(SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, ItemCount - 1),
+            };
             e.Handled = true;
         }
         else
@@ -934,21 +976,45 @@ public class VBListBox : ListBox
         {
             BringSelectionIntoView(SelectedIndex);
             UpdateLayout();
-            if (HasColumns || e.Key is Key.PageDown or Key.PageUp or Key.Down or Key.Up)
-                ContainerFromIndex(SelectedIndex)?.Focus(NavigationMethod.Unspecified);
+            if (HasColumns || e.Key is Key.PageDown or Key.PageUp or Key.Down or Key.Up or Key.Home or Key.End or Key.Space)
+                FocusItem(SelectedIndex);
         }
+        if (SelectedIndex != before)
+            Letters.Forget();
         // An arrow that moves the selection raises Click; one that can go no further does not.
         RaiseClickAndScroll(top, click: SelectedIndex != before);
+    }
+
+    // Left and Right go to the item beside, a column over, and stay where there's none (measured, #9060).
+    private int ColumnOver(int from, bool right)
+    {
+        var to = from + (right ? 1 : -1) * ColumnLayout!.Rows;
+        return to >= 0 && to < ItemCount ? to : Math.Max(0, from);
+    }
+
+    // The item takes the focus with the choice, but not from a control that the program's KeyDown or KeyPress has given it to (measured, #9058).
+    private void FocusItem(int index)
+    {
+        if (IsKeyboardFocusWithin)
+            ContainerFromIndex(index)?.Focus(NavigationMethod.Unspecified);
     }
 
     // Navigation measured on Simple and Extended lists (#1413, #1424). Letters come through OnTextInput.
     private bool KeyMulti(Key key, KeyModifiers modifiers)
     {
-        if (ItemCount == 0 || key is not (Key.Up or Key.Down or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown))
+        if (!HasColumns)
+            key = key switch { Key.Left => Key.Up, Key.Right => Key.Down, _ => key };
+        if (ItemCount == 0 || key is not (Key.Left or Key.Right or Key.Up or Key.Down or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown))
             return false;
         if (key == Key.Space)
         {
-            // Simple toggles the focused item, and Extended changes nothing, with Ctrl or without (measured).
+            // Simple toggles the focused item, and Extended chooses it when none is, with Ctrl or without (measured).
+            if (multiSelect == VBMultiSelect.Extended && Selection.Count == 0)
+            {
+                focusIndex = Math.Max(0, focusIndex);
+                SelectOnly(focusIndex);
+                anchorIndex = focusIndex;
+            }
             if (multiSelect == VBMultiSelect.Simple && focusIndex >= 0 && focusIndex < ItemCount)
             {
                 Toggle(focusIndex);
@@ -957,13 +1023,14 @@ public class VBListBox : ListBox
             return true;
         }
         shiftSelection = null;
-        var page = Math.Max(1, RowsShown() - 1);
+        var page = Math.Max(1, (HasColumns ? ColumnLayout!.Rows * columns : RowsShown()) - 1);
         focusIndex = key switch
         {
             Key.Home => 0,
             Key.End => ItemCount - 1,
             Key.PageUp => Math.Max(0, focusIndex - page),
             Key.PageDown => Math.Min(ItemCount - 1, focusIndex + page),
+            Key.Left or Key.Right => ColumnOver(focusIndex, key == Key.Right),
             _ => Math.Clamp(focusIndex + (key == Key.Down ? 1 : -1), 0, ItemCount - 1)
         };
         MoveFocusMulti(modifiers);
@@ -974,7 +1041,7 @@ public class VBListBox : ListBox
     private bool LetterMulti(char letter)
     {
         // Unmatched letters were not measured; retain the existing no-op.
-        if ((Sorted ? NextInASortedList(letter) : NextStartingWith(letter, focusIndex)) is not { } index)
+        if (Letters.Find(letter, focusIndex, Sorted) is not { } index)
             return false;
         shiftSelection = null;
         focusIndex = index;
@@ -982,43 +1049,9 @@ public class VBListBox : ListBox
         return true;
     }
 
-    // A sorted list finds the first item that starts with everything typed, where each letter follows the last within two
-    // seconds: v found avocado after a at 2.0 s, and nothing at 2.5 s. One letter typed again and again goes on to the next item,
-    // and one that finds nothing leaves the selection (measured, #8139).
-    private string typedSoFar = "";
-    private long lastTyped;
-    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
-
-    private int? NextInASortedList(char letter)
-    {
-        if (Clock() - lastTyped > 2000)
-            typedSoFar = "";
-        lastTyped = Clock();
-        var typed = typedSoFar + letter;
-        for (var index = 0; index < ItemCount; index++)
-            if (Items[index] is string text && text.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
-            {
-                typedSoFar = typed;
-                return index;
-            }
-        // The first letter typed starts again when it finds nothing: a after z found the first a.
-        if (typedSoFar.Length > 0)
-            typedSoFar = typed;
-        return typed.Length > 1 && typed.All(c => char.ToUpperInvariant(c) == char.ToUpperInvariant(letter)) ? NextStartingWith(letter, ListIndex) : null;
-    }
-
-    // Each letter or digit is a search of its own in a list that isn't sorted, so one pressed again goes on to the next item.
-    private int? NextStartingWith(char letter, int from)
-    {
-        var prefix = letter.ToString();
-        for (var step = 1; step <= ItemCount; step++)
-        {
-            var index = (Math.Max(-1, from) + step) % ItemCount;
-            if (Items[index] is string text && text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return index;
-        }
-        return null;
-    }
+    private readonly ListPlace place;
+    private LetterSearch? letters;
+    internal LetterSearch Letters => letters ??= new LetterSearch(this);
 
     private void MoveFocusMulti(KeyModifiers modifiers)
     {
@@ -1026,11 +1059,15 @@ public class VBListBox : ListBox
         // which would have Avalonia select it.
         BringSelectionIntoView(focusIndex);
         UpdateLayout();
-        ContainerFromIndex(focusIndex)?.Focus(NavigationMethod.Unspecified);
+        FocusItem(focusIndex);
         if (multiSelect == VBMultiSelect.Simple)
             return;
         if (modifiers.HasFlag(KeyModifiers.Shift))
-            SelectRange(focusIndex);
+        {
+            // With none selected a key selects none (measured, #9060). A click does (#1424).
+            if (Selection.Count > 0)
+                SelectRange(focusIndex);
+        }
         else
         {
             // With Ctrl too: Ctrl+Up selected the item alone, as Up does (measured).

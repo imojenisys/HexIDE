@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.BuiltinControls;
@@ -62,6 +63,8 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
             || ReferenceEquals(focusedControl, control))
             return;
         windowContext.MdiWorkspace?.ActiveChild?.BlurControl();
+        // The form had the focus itself, with no control that could (measured, #9058).
+        windowContext.BlurForm();
         BlurControl();
         focusedControl = control;
         // Nor has one that the LostFocus before it has unloaded a GotFocus (measured, #9092).
@@ -134,8 +137,11 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
     public VBFormRuntime()
     {
         MessageBoxFormHold.HoldInput(this);
+        DroppedLetters.Watch(this);
         AddHandler(GotFocusEvent, (_, e) =>
         {
+            if (e.Source is InputElement element)
+                keyboardAt = new WeakReference<InputElement>(element);
             // #7387 (oracle PR #7396, kmt and kmn): menu navigation leaves the remembered control alone by inference.
             if (e is FocusChangedEventArgs moved
                 && FindControl(this, moved.NewFocusedElement as ILogical) is { } control and not VBMenu
@@ -147,7 +153,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         // Held by a modal form, the window takes no input of its own (#822): what reaches it is stopped on the way down, and
         // activating it brings the modal form forward instead.
         foreach (var input in new RoutedEvent[] { KeyDownEvent, KeyUpEvent, TextInputEvent, PointerPressedEvent, PointerReleasedEvent, PointerWheelChangedEvent })
-            AddHandler(input, new EventHandler<RoutedEventArgs>((_, e) => e.Handled |= heldBy is not null), RoutingStrategies.Tunnel);
+            AddHandler(input, new EventHandler<RoutedEventArgs>((_, e) => e.Handled |= heldBy is not null && LetterOfKey.GoingTo(e) is null), RoutingStrategies.Tunnel);
         ControlKeyEvents.AttachFormKeys(this, windowContext);
         // Activating a form tells the program, which raises Activate and Deactivate (#994). A held form is never active: Windows
         // doesn't activate a disabled window, and activating it brings the modal form forward.
@@ -156,7 +162,7 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
             // Once this activation is through. Windows gives this window the keyboard at the end of it, and took it from the modal form that had come forward
             // meanwhile (measured, #9138).
             if (heldBy is not null)
-                Dispatcher.UIThread.Post(() => heldBy?.ActivateForm(), DispatcherPriority.Send);
+                Dispatcher.UIThread.Post(() => InFront()?.ActivateForm(), DispatcherPriority.Send);
             else
                 windowContext.Program?.Activated(windowContext);
         };
@@ -176,7 +182,26 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
         }
     }
 
-    public void ActivateForm() => Activate();
+    // The form that holds this one, or the one that holds that one in turn.
+    private IFormView? InFront()
+    {
+        var front = heldBy;
+        while (front?.HeldBy is { } next)
+            front = next;
+        return front;
+    }
+
+    // What has the keyboard in this window, or had it last.
+    private WeakReference<InputElement>? keyboardAt;
+
+    public void ActivateForm()
+    {
+        Activate();
+        // On X11 a window manager may refuse that, and leave the keyboard with the form behind this one (#9150). Avalonia sends a key to the control that has its
+        // focus, whichever window the key came to, so what's typed still goes into this one.
+        if (!IsActive && keyboardAt?.TryGetTarget(out var at) == true && at is { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } && at.IsAttachedToVisualTree())
+            at.Focus();
+    }
 
     // Form_Load is not raised here: the program raises Initialize and Load before the window is shown (#822, #994).
 

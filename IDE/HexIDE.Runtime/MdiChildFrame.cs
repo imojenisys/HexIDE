@@ -297,6 +297,8 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         if (!IsActive || ReferenceEquals(focusedControl, control))
             return;
         workspace?.ParentForm.BlurControl();
+        // The form had the focus itself, with no control that could (measured, #9058).
+        Context.BlurForm();
         BlurControl();
         focusedControl = control;
         var member = FormControls.TryOf(control, out _);
@@ -344,13 +346,16 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
 
     public void RestoreControlFocus()
     {
-        if (ActiveControl is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } control)
-            control.Focus();
-        else
+        if (ActiveControl is not { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } control)
             Focus();
+        // The click that has brought this child forward gave it the focus already, and nothing more would come of it (measured, #9096).
+        else if (control is not VBUserControl && control.IsKeyboardFocusWithin)
+            ControlFocused(control);
+        else
+            control.Focus();
     }
 
-    private void BlockHeldInput(object? sender, RoutedEventArgs e) => e.Handled |= HeldBy is not null;
+    private void BlockHeldInput(object? sender, RoutedEventArgs e) => e.Handled |= HeldBy is not null && LetterOfKey.GoingTo(e) is null;
 
     private void OnFramePressed(object? sender, PointerPressedEventArgs e)
     {

@@ -48,7 +48,7 @@
 | G4 | `SelText = "Q"` from code | **`abcQ`** | 1 |
 | G5 | `Text = "zz"` from code | **`zz`** | 1 |
 | G6 | select all, Ctrl+C | clipboard `abc`, text `abc` | 0 |
-| G7 | select all, Ctrl+X | **clipboard `abc`, text `abc`**: copied, not removed | 0 |
+| G7 | select all, Ctrl+X | clipboard `abc`, text `abc`. **Overturned, see below:** G6 had put the same `abc` there | 0 |
 | H1 | `Text2`, saved `Locked`, type `x` | `abcdefg` | |
 
 **What it shows:**
@@ -56,7 +56,9 @@
 - **But text already past the limit stays.** Lowering `MaxLength` below the text's length cuts nothing, nor does loading a `.frm` whose `Text` is longer than its `MaxLength`. Typing into such a box added nothing.
 - **0 means no limit.** -1 and 70000 are 380, and a fraction rounds. Where between them 380 starts wasn't searched.
 - **`Locked` stops only the user.** Typing, Backspace, Delete and paste change nothing and raise no `Change`. `Text =` and `SelText =` from code still work and raise `Change`.
-- **Cut in a `Locked` box copies and keeps the text,** where an unlocked box would remove it (reasoned, not checked: Ctrl+X on an unlocked box wasn't run here).
+- **Cut in a `Locked` box does nothing** (measured again on 2026-12-28, `sw68` to `sw71`, nine programs, #9155). This page said that it copies, from row G7. But G7 came right after Ctrl+C had put
+  the same text on the clipboard, so copying and doing nothing looked alike. With `clp` on the clipboard it stays `clp`, in a box with one line and with several, a part of the text selected or all
+  of it. In an unlocked box Ctrl+X cuts.
 
 **The obvious guess,** from a Windows edit control, whose limit applies only to typing, was that text set from code isn't cut. VB6 cuts it, for `Text =` and `SelText =` alike.
 

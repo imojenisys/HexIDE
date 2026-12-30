@@ -2123,3 +2123,19 @@ were real. Native and p-code logged the same lines.
 **Not measured:** the keys of a MonthView and an ImageCombo in a disabled container.
 
 **In HexIDE,** by #7859, run on main at `d45c44734` on 2026-12-22: a Toolbar in either container stops the form from loading.
+
+## A handler that changes the bar during the click (2026-12-28, #9108, `/make`, native and p-code, SP6)
+
+Three buttons, the second a check button. A press on the second, sent as messages on the desktop. The handler named does this once:
+
+| Handler | `Enabled = False` | `Buttons.Remove 1` | `Buttons.Remove Buttons.Count` | `Visible = False`, or the focus to another control |
+|---|---|---|---|---|
+| MouseDown | no MouseUp, no Click, **but ButtonClick, and the button is down** | ButtonClick, and the check button stays up: the press counts for the third button, which has moved into the second place | ButtonClick, down | as without it |
+| MouseUp | Click, ButtonClick, down | the same | ButtonClick, down | as without it |
+| Click | ButtonClick, down | **ButtonClick, and the check button is down**, though it's the first now | ButtonClick, down | as without it |
+| ButtonClick | down already | down already | down already | down already |
+
+- **Which button it is, is settled between MouseUp and Click,** by its place on the bar.
+- **A disabled bar still does what the press began.**
+
+The rows are in `TestData/OwnWorkAfterHandlers/vb6.txt`, beside those of the other controls.

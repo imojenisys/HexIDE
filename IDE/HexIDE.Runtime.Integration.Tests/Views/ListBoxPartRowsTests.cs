@@ -103,7 +103,7 @@ public class ListBoxPartRowsTests : WindowTestFixture
         using var run = StartSorted(settings, "List1.Clear\nList1.AddItem \"alpha\"\nList1.AddItem \"blue\"\nList1.ListIndex = 0\n");
         var list = List(run);
         var now = 100_000L;
-        list.Clock = () => now;
+        list.Letters.Clock = () => now;
         Do(run, list, "type av");
         run.Call("Code");
         run.Printed.Clear();

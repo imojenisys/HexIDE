@@ -1,0 +1,46 @@
+Form_Resize height: 6000 x 500 at 7500
+Picture1_Resize height: 7500 x 900 at 7500
+Picture1_Resize height: 7500 x 900 at 7500
+ set: 7500 x 900 at 7500
+after height: 7500 x 900 at 7500
+Form_Resize again: 7500 x 900 at 9000
+Form_Resize again2: 7500 x 900 at 9300
+Picture1_Resize again2: 9300 x 900 at 9300
+ set: 9300 x 900 at 9300
+after again: 9300 x 900 at 9300
+Form_Resize hide: 9300 x 900 at 10800
+Picture1_Resize hide: 10800 x 900 at 10800
+ set: 10800 x 900 at 10800
+after hide: 10800 x 900 at 10800 False
+PatternChange none: b.txt 1,-1 ''
+after none: b.txt 1,0 'b.txt' files
+PatternChange pattern: b.txt 1,-1 ''
+PatternChange pattern: *.* 3,-1 ''
+ set: *.* 3,-1 ''
+after pattern: *.* 3,0 'a.txt' files
+PatternChange index: b.txt 1,-1 ''
+File1_Click index: b.txt 1,0 'b.txt'
+ set: b.txt 1,0 'b.txt'
+after index: b.txt 1,0 'b.txt' files
+PatternChange path: b.txt 1,-1 ''
+PathChange path: b.txt 0,-1 ''
+ set: b.txt 0,-1 ''
+after path: b.txt 0,-1 '' 64513
+PatternChange filename: b.txt 1,-1 ''
+PatternChange filename: a.txt 1,-1 ''
+ set: a.txt 1,0 'a.txt'
+after filename: a.txt 1,0 'a.txt' files
+Tab1_Click tabback from 3: 0 of 4 in 2
+Tab1_Click tabback from 0: 3 of 4 in 2
+ set: 3 of 4 in 2
+after tabback: 3 of 2 in 1
+Tab1_Click tabs from 3: 0 of 4 in 2
+ set: 0 of 6 in 3
+after tabs: 0 of 2 in 1
+Tab1_Click caption from 3: 0 of 4 in 2
+ set: new
+after caption: Tab 3,Tab 2
+Tab2_Click refused from 3: 0 of 4 in 2
+after refused: 380 0 of 4 in 2
+after refused behind: 380 0 of 4 in 2
+end

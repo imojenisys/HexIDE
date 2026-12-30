@@ -382,7 +382,7 @@ public class ListBoxWholeRowsTests : WindowTestFixture
         ContainerRuntimeHarness.MergeAppResources(window);
         window.Show();
         var now = 100_000L;
-        list.Clock = () => now;
+        list.Letters.Clock = () => now;
         await ContainerRuntimeHarness.Run(ctx, env, string.Concat("apple,apricot,banana,avocado,blue,x40,cherry,apt,42,x41,Apex"
             .Split(',').Select(item => $"List1.AddItem \"{item}\"\r\n")));
         var logged = new List<string>();

@@ -16,7 +16,12 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
 
     internal Task ClipboardOperation { get; private set; } = Task.CompletedTask;
 
-    static VBMaskEdBox() => VBTextBox.KeepSelection<VBMaskEdBox>();
+    static VBMaskEdBox()
+    {
+        VBTextBox.KeepSelection<VBMaskEdBox>();
+        LetterOfKey.Attach();
+        AttachedEvents.AttachFocusEvents<VBMaskEdBox>();
+    }
 
     protected override void OnGotFocus(FocusChangedEventArgs e) => VBTextBox.KeepCaret(this, e, base.OnGotFocus);
 
@@ -78,7 +83,8 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
             | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
         TextBoxKeyEvents.Deliver(this, ev, code, shift, result =>
         {
-            if (result != code) throw Refused("KeyCode modification");
+            // Another code from the form's KeyPreview is let go, as before #9058, and the key stays what it was.
+            if (result == 0 || result != code && TextBoxKeyEvents.HasHandler(this, ev)) throw Refused("KeyCode modification");
         });
     }
 
@@ -96,6 +102,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
             || e.KeyModifiers.HasFlag(KeyModifiers.Alt)) throw Refused("modified key input");
         // Delete changes the entry before KeyDown; Backspace changes it after KeyPress.
         if (e.Key == Key.Delete) Model.Remove(false);
+        LetterOfKey.IsPressed(this, e);
         RaiseKey(e, ComponentBaseClass.KeyDownEvent);
         if (e.Key == Key.Back)
             TextBoxKeyEvents.Deliver(this, ComponentBaseClass.KeyPressEvent, 8, null, ascii =>
@@ -117,7 +124,8 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
             };
         }
         RefreshText();
-        e.Handled = true;
+        // Not a letter's: Windows' letter comes after it, and Avalonia drops the one of a handled key. Nor Tab, Enter and Esc, which are the form's.
+        e.Handled = e.Key is Key.Back or Key.Delete or Key.Left or Key.Right or Key.Home or Key.End;
     }
 
     private async void ClipboardKey(KeyEventArgs e)

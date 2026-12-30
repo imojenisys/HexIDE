@@ -1,0 +1,63 @@
+# VB6 SP6, /make, native, Windows 10, 2026-12-28 (#9159): which control has the focus once a form is shown. 60 forms made at random, the last 20 of them MDI children. Tabs between:
+# name, form or child, the controls and what each holds in brackets, and the one with the focus, or -. A control is its kind, name and TabIndex, then e for Enabled False, h for Visible False and
+# s for TabStop False.
+F00	form	OptionButton O0 0 e, CommandButton B1 1	B1
+F01	form	PictureBox C0 0, PictureBox C1 1, (, OptionButton O0 2, ), TextBox T1 3 h, Frame C3 4, (, CommandButton B2 5 h, ), PictureBox C4 6, TextBox T3 7 s	C0
+F02	form	CommandButton B0 0, PictureBox C1 1, (, ListBox L1 2, CheckBox K2 3, )	B0
+F03	form	TextBox T0 0 s, ListBox L1 1, TextBox T2 2, Frame C3 3, (, CheckBox K3 4 h, ), PictureBox C4 5 s	L1
+F04	form	PictureBox C0 0 s, (, OptionButton O0 1, TextBox T1 2 e, ), PictureBox C1 3, (, ListBox L2 4, ), OptionButton O3 5, PictureBox C3 6 s, OptionButton O4 7 e	O0
+F05	form	Label L0 0, PictureBox C1 1, (, TextBox T1 2, OptionButton O2 3, ), CommandButton B3 4 s, Frame C3 5, (, OptionButton O4 6 e, TextBox T5 7 e, ), Label L6 8 h, CheckBox K7 9	C1
+F06	form	Label L0 0 h, OptionButton O1 1	O1
+F07	form	ListBox L0 0, TextBox T1 1, CheckBox K2 2	L0
+F08	form	TextBox T0 0 e, Frame C1 1, (, Label L1 2 e, ListBox L2 3 h, ), Frame C2 4, (, TextBox T3 5, ), OptionButton O4 6, PictureBox C4 7 s, (, Label L5 8, )	T3
+F09	form		-
+F10	form	CommandButton B0 0, PictureBox C1 1, (, CheckBox K1 2 s, )	B0
+F11	form	CheckBox K0 0	K0
+F12	form	Frame C0 0, (, CheckBox K0 1 e, ), Label L1 2, TextBox T2 3, PictureBox C3 4, (, TextBox T3 5 e, ), PictureBox C4 6 s, (, OptionButton O4 7, )	T2
+F13	form	PictureBox C0 0, (, Label L0 1 h, ), Label L1 2, TextBox T2 3, Label L3 4 e, Label L4 5 h	C0
+F14	form	OptionButton O0 0, PictureBox C1 1, (, OptionButton O1 2, CommandButton B2 3, ), Frame C2 4, (, Label L3 5, CommandButton B4 6, ), Frame C3 7, (, CheckBox K5 8 e, TextBox T6 9 e, ), OptionButton O7 10 s, Label L8 11	O0
+F15	form	PictureBox C0 0, (, OptionButton O0 1 s, ), OptionButton O1 2 s, CommandButton B2 3 e, Frame C3 4, (, CheckBox K3 5, )	C0
+F16	form	PictureBox C0 0 s, (, CommandButton B0 1 e, ), Label L1 2 h, TextBox T2 3 e	C0
+F17	form	PictureBox C0 0, (, OptionButton O0 1, OptionButton O1 2, ), CommandButton B2 3, Frame C2 4, (, Label L3 5, ), PictureBox C3 6 s, (, Label L4 7 h, )	C0
+F18	form	CheckBox K0 0 e	-
+F19	form	CheckBox K0 0 h, PictureBox C1 1, OptionButton O1 2	C1
+F20	form	PictureBox C0 0, CommandButton B0 1, CommandButton B1 2 e, CheckBox K2 3 h, TextBox T3 4 s, CommandButton B4 5	C0
+F21	form	Label L0 0, Frame C1 1, (, TextBox T1 2, ), Label L2 3 e, CommandButton B3 4 s	T1
+F22	form	CheckBox K0 0 h, Frame C1 1, (, OptionButton O1 2 e, ), OptionButton O2 3 e, TextBox T3 4, ListBox L4 5, Frame C5 6, (, CheckBox K5 7, TextBox T6 8, )	T3
+F23	form	TextBox T0 0 s, PictureBox C1 1	C1
+F24	form	OptionButton O0 0, Label L1 1, CommandButton B2 2, Frame C3 3, (, CommandButton B3 4, TextBox T4 5, ), ListBox L5 6 e, CheckBox K6 7 h	O0
+F25	form		-
+F26	form		-
+F27	form	PictureBox C0 0 s, OptionButton O0 1, PictureBox C2 2, CheckBox K1 3 s, CheckBox K2 4, PictureBox C5 5 s, (, CheckBox K3 6 s, )	O0
+F28	form	PictureBox C0 0 s, (, OptionButton O0 1 s, )	C0
+F29	form	Frame C0 0, Label L0 1, PictureBox C2 2, (, CheckBox K1 3 h, ), CheckBox K2 4, PictureBox C4 5 s, OptionButton O3 6 h	C2
+F30	form	Frame C0 0, (, CommandButton B0 1, ), PictureBox C1 2, CheckBox K1 3, TextBox T2 4 h, Frame C4 5, (, CommandButton B3 6 s, ), ListBox L4 7	B0
+F31	form	Frame C0 0, ListBox L0 1, OptionButton O1 2, ListBox L2 3, TextBox T3 4, Frame C5 5, (, Label L4 6, )	L0
+F32	form	ListBox L0 0 s, CheckBox K1 1 s, OptionButton O2 2 s	L0
+F33	form		-
+F34	form	Frame C0 0, ListBox L0 1, CommandButton B1 2, TextBox T2 3	L0
+F35	form	PictureBox C0 0 s, PictureBox C1 1, (, ListBox L0 2 s, ), ListBox L1 3, CommandButton B2 4 e	C1
+F36	form	OptionButton O0 0	O0
+F37	form		-
+F38	form	CheckBox K0 0, ListBox L1 1 h	K0
+F39	form	TextBox T0 0	T0
+F40	child	Label L0 0, Label L1 1, Frame C2 2, (, CommandButton B2 3, )	B2
+F41	child	PictureBox C0 0, (, TextBox T0 1, ListBox L1 2, ), TextBox T2 3 e, ListBox L3 4 e, ListBox L4 5, PictureBox C4 6 s, (, ListBox L5 7 h, ), Frame C5 8, (, CheckBox K6 9, CheckBox K7 10 e, )	C0
+F42	child	CheckBox K0 0, OptionButton O1 1, PictureBox C2 2, (, OptionButton O2 3 s, CommandButton B3 4, ), OptionButton O4 5 e, OptionButton O5 6	K0
+F43	child	CommandButton B0 0	B0
+F44	child		-
+F45	child	Label L0 0 h, CheckBox K1 1	K1
+F46	child	CommandButton B0 0, Frame C1 1, OptionButton O1 2, Frame C3 3, (, CheckBox K2 4, ), OptionButton O3 5, Frame C5 6	B0
+F47	child	Frame C0 0, (, CheckBox K0 1, ), TextBox T1 2, PictureBox C2 3, (, ListBox L2 4, ), CommandButton B3 5, Label L4 6	K0
+F48	child	ListBox L0 0, PictureBox C1 1, ListBox L1 2 e, Frame C3 3, CommandButton B2 4	L0
+F49	child	CommandButton B0 0, TextBox T1 1 h, CheckBox K2 2, CommandButton B3 3 s	B0
+F50	child	CheckBox K0 0, OptionButton O1 1 e, CheckBox K2 2, TextBox T3 3	K0
+F51	child	ListBox L0 0, CommandButton B1 1	L0
+F52	child	Label L0 0, TextBox T1 1 h, ListBox L2 2 s	L2
+F53	child		-
+F54	child	OptionButton O0 0, Frame C1 1, (, CheckBox K1 2, ), Frame C2 3, PictureBox C3 4, (, ListBox L2 5 h, CommandButton B3 6 e, ), OptionButton O4 7	O0
+F55	child	Frame C0 0, (, OptionButton O0 1, ), ListBox L1 2, ListBox L2 3, OptionButton O3 4	O0
+F56	child	OptionButton O0 0, CommandButton B1 1, OptionButton O2 2 h	O0
+F57	child	ListBox L0 0 h, Label L1 1	-
+F58	child	Frame C0 0, (, CheckBox K0 1, ), OptionButton O1 2, Frame C2 3, Label L2 4, ListBox L3 5 e	K0
+F59	child	TextBox T0 0, ListBox L1 1, CheckBox K2 2 h, CheckBox K3 3 h, ListBox L4 4, CheckBox K5 5	T0

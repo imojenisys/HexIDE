@@ -26,7 +26,7 @@ public class MenuShortcutKeyEventsTests
     [InlineData(true, false, false, false)]
     [InlineData(true, true, false, false)]
     [InlineData(false, false, false, false)]
-    // #1344: a parent's Click can enable the item. Hidden-item KeyPress remains unchanged/unmeasured.
+    // #1344: a parent's Click can enable the item. A hidden item's key goes on, as a disabled one's (#9160).
     [InlineData(true, true, true, false)]
     [InlineData(true, false, false, true)]
     public void Shortcut_delivers_keys_before_clicks(bool preview, bool disabled, bool enableInTop, bool hidden)
@@ -118,7 +118,7 @@ public class MenuShortcutKeyEventsTests
             Pair($"FD{code}/2", $"D{code}/2");
             expected.Add("Top");
             if (!hidden && (!disabled || enableInTop)) expected.Add("Item");
-            if (disabled && !enableInTop) Pair("FP5", "P5");
+            if (hidden || disabled && !enableInTop) Pair(disabled ? "FP5" : "FP17", disabled ? "P5" : "P17");
             Pair($"FU{code}/2", $"U{code}/2");
             Pair("FU17/0", "U17/0");
             printed.Should().Equal(expected);

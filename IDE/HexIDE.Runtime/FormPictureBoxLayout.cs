@@ -176,6 +176,8 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         var entries = new AlignedControlLayout.Entry[pictures.Length];
         var bounds = new Rect[pictures.Length];
         var resized = new bool[pictures.Length];
+        // The box that's assigned to raises one Resize where the form gives it another length, in its turn, and one at the end for its new thickness (measured, #9131).
+        bool relaid = false, thicker = false;
         for (var i = 0; i < pictures.Length; i++)
         {
             var (control, edge) = pictures[i];
@@ -190,6 +192,10 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         {
             var control = pictures[i].Control;
             resized[i] = bounds[i].Width != control.Width || bounds[i].Height != control.Height;
+            if (i == assigned)
+                (thicker, relaid) = ThicknessProperty(pictures[i].Edge) == VBProperties.WidthProperty
+                    ? (bounds[i].Width != control.Width, bounds[i].Height != control.Height)
+                    : (bounds[i].Height != control.Height, bounds[i].Width != control.Width);
             control.SetAlignedBounds(bounds[i]);
         }
 
@@ -210,13 +216,13 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
             start = end;
         }
 
-        if (assigned >= 0 && resized[assigned])
+        if (thicker)
             entries[assigned].Control.ExecuteSub(RuntimePaint.ResizeEvent);
 
         void RaiseResize(int start, int end, bool visible)
         {
             for (var i = start; i < end; i++)
-                if (entries[i].Visible == visible && (initialResize || (i != assigned && resized[i])))
+                if (entries[i].Visible == visible && (initialResize || (i == assigned ? relaid : resized[i])))
                     entries[i].Control.ExecuteSub(RuntimePaint.ResizeEvent);
         }
     }

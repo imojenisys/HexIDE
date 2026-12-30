@@ -20,6 +20,7 @@ public class HeldFormActivationTests
     {
         var form = new VBFormRuntime();
         var modal = Substitute.For<IFormView>();
+        modal.HeldBy.Returns((IFormView?)null);
         form.HeldBy = modal;
         form.Show();
         OptionTabStopTests.Pump();
@@ -33,6 +34,61 @@ public class HeldFormActivationTests
         modal.Received(1).ActivateForm();
         form.HeldBy = null;
         form.Close();
+    }
+
+    // Three forms, each modal over the last, and a click on the lowest: the last one has the keyboard (measured, sw64).
+    [AvaloniaFact]
+    public void The_last_of_several_modal_forms_comes_forward()
+    {
+        var form = new VBFormRuntime();
+        var middle = Substitute.For<IFormView>();
+        var last = Substitute.For<IFormView>();
+        last.HeldBy.Returns((IFormView?)null);
+        middle.HeldBy.Returns(last);
+        form.HeldBy = middle;
+        form.Show();
+        OptionTabStopTests.Pump();
+        last.ClearReceivedCalls();
+        middle.ClearReceivedCalls();
+
+        ((Action)typeof(IWindowBaseImpl).GetProperty("Activated")!.GetValue(form.PlatformImpl)!)();
+        OptionTabStopTests.Pump();
+
+        last.Received(1).ActivateForm();
+        middle.DidNotReceive().ActivateForm();
+        form.HeldBy = null;
+        form.Close();
+    }
+
+    // An X11 window manager may refuse to bring it forward. What's typed goes to the control with Avalonia's focus, whichever window the key comes to (#9150).
+    [AvaloniaFact]
+    public void The_modal_form_takes_the_keys_though_its_window_does_not_come_forward()
+    {
+        var (form, behind) = WithABox();
+        var (modal, box) = WithABox();
+        box.Focus();
+        behind.Focus();
+        ((Action)typeof(IWindowBaseImpl).GetProperty("Deactivated")!.GetValue(modal.PlatformImpl)!)();
+
+        // Asked before the platform has had a turn to bring it forward.
+        modal.ActivateForm();
+        modal.IsActive.Should().BeFalse();
+        box.IsKeyboardFocusWithin.Should().BeTrue();
+        form.KeyTextInput("y");
+
+        box.Text.Should().Be("y");
+        behind.Text.Should().BeNullOrEmpty();
+        modal.Close();
+        form.Close();
+
+        static (VBFormRuntime Form, TextBox Box) WithABox()
+        {
+            var box = new TextBox();
+            var form = new VBFormRuntime { Content = box };
+            form.Show();
+            OptionTabStopTests.Pump();
+            return (form, box);
+        }
     }
 
     [AvaloniaTheory]

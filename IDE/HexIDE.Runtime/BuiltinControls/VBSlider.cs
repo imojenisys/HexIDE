@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -21,6 +22,8 @@ public sealed class VBSlider : Control, IHeldControl
     internal string Text = "";
 
     private bool pressed, dragging;
+    private bool pageWaits, moveWaits;
+    private ControlTurns.Hold? hold;
     private Point pointer;
     private int pageDirection;
     private object? restingTip;
@@ -56,7 +59,18 @@ public sealed class VBSlider : Control, IHeldControl
         _ = new LibraryControlKeyEvents(this, MoveFromKey, afterUp: FinishKey);
         Focusable = true;
         repeat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HeldScroll.SliderPage) };
-        repeat.Tick += (_, _) => Page();
+        repeat.Tick += (_, _) =>
+        {
+            // One waits at most, however long the program stands at a breakpoint.
+            if (pageWaits) return;
+            pageWaits = true;
+            ControlTurns.Raise(this, () =>
+            {
+                pageWaits = false;
+                if (pressed) Page();
+                return ValueTask.CompletedTask;
+            });
+        };
         DetachedFromVisualTree += (_, _) => CancelGesture();
     }
 
@@ -75,27 +89,38 @@ public sealed class VBSlider : Control, IHeldControl
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         Focus();
-        if (Thumb.Contains(e.GetPosition(this)) && Text.Length != 0 && (Vertical || TextPosition != 0))
+        pointer = e.GetPosition(this);
+        e.Pointer.Capture(this);
+        e.Handled = true;
+        var (at, mine) = (pointer, hold = new ControlTurns.Hold(this));
+        // After MouseDown, and by the Value that one leaves (#9108).
+        ControlTurns.Raise(this, () => Begin(at, mine));
+    }
+
+    private async ValueTask Begin(Point at, ControlTurns.Hold mine)
+    {
+        if (Thumb.Contains(at) && Text.Length != 0 && (Vertical || TextPosition != 0))
             throw new NotImplementedException("Slider drag tip placement is not implemented (#1091): unmeasured.");
         pressed = true;
-        pointer = e.GetPosition(this);
-        dragging = Thumb.Contains(pointer);
-        e.Pointer.Capture(this);
+        dragging = Thumb.Contains(at);
         if (dragging)
         {
             Scroll();
+            await ControlTurns.HandlersDone(this);
             if (dragging)
                 ShowDragTip();
         }
         else
         {
-            pageDirection = Math.Sign(Along(pointer) - Position(Value));
+            pageDirection = Math.Sign(Along(at) - Position(Value));
             Page();
             // Its Scroll can have opened a box, which ends the hold.
             if (pressed)
                 repeat.Start();
         }
-        e.Handled = true;
+        if (mine.Lost) CancelGesture();
+        // MouseDown can have opened one as well.
+        else if (mine.Ended) LetGo();
     }
 
     private void ShowDragTip()
@@ -123,6 +148,18 @@ public sealed class VBSlider : Control, IHeldControl
     private void Move(PointerEventArgs e)
     {
         pointer = e.GetPosition(this);
+        // One waits at most, and goes to where the pointer is by then.
+        if (hold is null || moveWaits) return;
+        moveWaits = true;
+        ControlTurns.Raise(this, () =>
+        {
+            moveWaits = false;
+            return Drag();
+        });
+    }
+
+    private async ValueTask Drag()
+    {
         if (!pressed || !dragging || Length <= 20) return;
         // A move far outside the perpendicular bounds leaves the thumb where it was (#1091 oracle).
         var across = Vertical ? pointer.X : pointer.Y;
@@ -132,6 +169,7 @@ public sealed class VBSlider : Control, IHeldControl
         {
             SetValue(Value + Math.Sign(target - Value), false);
             Scroll();
+            await ControlTurns.HandlersDone(this);
             // Its Scroll can have opened a box, which ends the drag there.
             if (!dragging) return;
         }
@@ -141,24 +179,35 @@ public sealed class VBSlider : Control, IHeldControl
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        // After a release there's nothing left to give up, and its own turn may still be to come.
+        if (hold is not { } lost) return;
+        lost.Lost = true;
+        hold = null;
         CancelGesture();
     }
 
     private void Release(PointerReleasedEventArgs e)
     {
-        if (!pressed || e.InitialPressMouseButton != MouseButton.Left) return;
-        var wasDragging = dragging;
-        CancelGesture();
+        if (hold is null || e.InitialPressMouseButton != MouseButton.Left) return;
+        hold = null;
         e.Pointer.Capture(null);
-        if (wasDragging) Scroll();
-        Change();
         e.Handled = true;
+        ControlTurns.Raise(this, () =>
+        {
+            if (!pressed) return ValueTask.CompletedTask;
+            var wasDragging = dragging;
+            CancelGesture();
+            if (wasDragging) Scroll();
+            Change();
+            return ValueTask.CompletedTask;
+        });
     }
 
     // Its Change comes as the box opens, and not with the release (measured, #8932). VB6's thumb raises a second Scroll before it, which
     // opens the box of a Scroll twice. That's left out.
     public void LetGo()
     {
+        if (hold is not null) hold.Ended = true;
         if (!pressed) return;
         CancelGesture();
         Change();

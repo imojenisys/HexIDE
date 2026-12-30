@@ -81,10 +81,8 @@ Text1 was still empty at the end.
 **The obvious guess was that a shortcut hides its key from the program entirely,** since the menu takes it. It is wrong
 for KeyDown and KeyUp.
 
-**Not measured:**
-- whether a KeyDown handler that sets KeyCode to 0 stops the shortcut;
-- an item made unreachable another way: Visible False, or Top disabled or hidden. Those raise fewer Clicks (#1344's
-  table), and whether they then raise KeyPress is unknown.
+**Not measured then:** an item made unreachable another way, Visible False, or Top disabled or hidden; and keys that aren't a
+letter with Ctrl. Both are in the next section, and the second overturns "a shortcut's key still raises KeyDown".
 
 **In HexIDE** (a Windows Debug build of `ef65c5d96`, 2026-11-23): the same form, with the user32 call the probe used
 for its foreground check taken out and the keys pressed with `press_key`, since HexIDE has no SendKeys:
@@ -96,3 +94,45 @@ for its foreground check taken out and the keys pressed with `press_key`, since 
 Reading the code: the runtime matches shortcuts in the tunnel phase on the form's content and marks the key handled
 (`IDE/HexIDE.Runtime/VBLoader.cs:365-385`). The handlers that raise a control's KeyDown skip a handled key
 (`IDE/HexIDE.Runtime/BuiltinControls/TextBoxKeyEvents.cs:22-25`).
+
+## A shortcut whose item can't be chosen leaves its key alone (2026-12-28, #9160, `/make`, native, SP6, real keys)
+
+**The question.** A form has an Edit menu with Cut, Copy, Paste and Delete on Ctrl+X, Ctrl+C, Ctrl+V and Del, and it's hidden, for `PopupMenu` alone. Do the keys still work in a text box?
+
+**The probe.** 84 programs (sw74 and sw75), run on Windows 10 with real keys. Each has a control with the focus, nearly always a TextBox with `abc` in it and the `b` selected, `clp` on the
+clipboard, a menu Edit with one item that has the shortcut, and a handler for everything. The rows are in `IDE/HexIDE.Runtime.Integration.Tests/TestData/Keys/shortcuts.txt`.
+
+**A letter with Ctrl:**
+
+| The item, or its menu | Ctrl+V |
+|---|---|
+| can be chosen | KeyDown 86, Edit Click, Item Click, KeyUp 86 |
+| the item disabled, or hidden | KeyDown 86, Edit Click, **KeyPress 22, pasted**, KeyUp 86 |
+| Edit disabled, or hidden | KeyDown 86, **KeyPress 22, pasted**, KeyUp 86 |
+| Edit's Click disables the item, or hides it | KeyDown 86, Edit Click, **KeyPress 22, pasted**, KeyUp 86 |
+| `KeyDown` disables the item | the same |
+| the item disabled, and `KeyDown` enables it | as one that can be chosen |
+| the item disabled, `KeyCode = 0` in `KeyDown` | pasted all the same |
+| the item disabled, `KeyAscii = 0` in `KeyPress` | not pasted |
+
+**Any other key,** Del here, and also F2, F5, F12, Ctrl+F5, Shift+F5, Ctrl+Insert, Shift+Insert, Shift+Del and Alt+Backspace:
+
+| The item, or its menu | Del |
+|---|---|
+| can be chosen | Edit Click, Item Click, KeyUp 46. **No KeyDown** |
+| the item disabled, or hidden | Edit Click, **then KeyDown 46**, the `b` deleted, KeyUp 46 |
+| Edit disabled, or hidden | KeyDown 46, the `b` deleted, KeyUp 46 |
+| Edit's Click disables the item, or hides it | Edit Click, KeyDown 46, the `b` deleted, KeyUp 46 |
+| the item can be chosen, and `KeyDown` disables it | as one that can be chosen: there's no KeyDown to do it |
+| the item disabled, and `KeyDown` enables it | Edit Click, KeyDown 46, the `b` deleted, KeyUp 46. No Item Click |
+| the item disabled, `KeyCode = 0` in `KeyDown` | Edit Click, KeyDown 46, KeyUp 46, nothing deleted |
+
+**So:**
+- **A shortcut takes its key only where its item can be chosen.** Else the key does all it does without a menu: it copies, cuts, pastes and deletes, in a ComboBox too, and chooses an item in a ListBox.
+  Edit's Click comes first, if Edit itself can be opened.
+- **There are two orders.** For a letter with Ctrl VB6 looks at the menu after `KeyDown`, and for every other key before it. With KeyPreview the form's events stand in the same places.
+- **Without any control that has the focus the same holds,** with the form's own `KeyDown`, `KeyPress` and `KeyUp`.
+
+**The obvious guess was one order for every shortcut,** the one the section above measured with letters only.
+
+**In HexIDE (#9160)** all 84 do as VB6 does, but for one known thing: a text box with several lines raises Change twice for a paste over a selection in VB6, and once in HexIDE (#9029).

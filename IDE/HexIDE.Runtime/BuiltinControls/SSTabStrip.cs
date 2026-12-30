@@ -47,6 +47,14 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
         return null;
     }
 
+    /// <summary>The tab there now, where a change to the tabs hasn't been laid out yet.</summary>
+    internal int? TabNowAt(Point point)
+    {
+        if (refreshPending)
+            UpdateLayout();
+        return TabAt(point);
+    }
+
     internal void RefreshFocus()
     {
         focus.IsVisible = owner.IsFocused && owner.ShowFocusRect && headers.Any(h => h.Tab == owner.Tab);

@@ -1,0 +1,29 @@
+# VB6 SP6, /make, native, real keys on Windows 10, 2026-12-28 (#9155). Tabs between: the control and its properties, what its KeyPress does, and for each letter pressed with
+# Ctrl the KeyAscii and what came of it. A box has abc with the b selected, and clp on the clipboard: the text, SelStart+SelLength and the clipboard after it, "=" for nothing. A
+# list has apple, banana, cherry, hat, ink, jam, mint, very, xylo, yes, zoo and 1one with none chosen: ListIndex, with "!" where Click came. T is a tab, RN a line's end. Made from
+# the probes sw68 to sw71. Letters that aren't there weren't measured: the run ended before them.
+TextBox		A:1:= B:2:= C:3:abc,1+1,b D:4:= E:5:= F:6:= G:7:= H:8:ac,1+0,clp I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:aclpc,4+0,clp W:23:= X:24:ac,1+0,b Y:25:= Z:26:=
+TextBox MultiLine=-1		A:1:= B:2:= C:3:abc,1+1,b H:8:ac,1+0,clp I:9:aTc,2+0,clp J:10:aRNc,3+0,clp M:13:aRNc,3+0,clp V:22:aclpc,4+0,clp X:24:ac,1+0,b Z:26:=
+ComboBox Style=0		B:2:= C:3:abc,1+1,b D:4:= E:5:= F:6:= G:7:= H:8:ac,1+0,clp I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:aclpc,4+0,clp W:23:= X:24:ac,1+0,b Y:25:= Z:26:=
+ComboBox Style=1		B:2:= C:3:abc,1+1,b D:4:= E:5:= F:6:= G:7:= H:8:ac,1+0,clp I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:aclpc,4+0,clp W:23:= X:24:ac,1+0,b Y:25:= Z:26:=
+TextBox	KeyAscii = 0	A:1:= B:2:= C:3:= D:4:= E:5:= F:6:= G:7:= H:8:= I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:=
+TextBox MultiLine=-1	KeyAscii = 0	A:1:= B:2:= C:3:= D:4:= E:5:= F:6:= G:7:= H:8:= I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:= W:23:= X:24:= Y:25:= Z:26:=
+ComboBox Style=0	KeyAscii = 0	B:2:= C:3:= D:4:= E:5:= F:6:= G:7:= H:8:= I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:= W:23:= X:24:= Y:25:= Z:26:=
+ComboBox Style=1	KeyAscii = 0	B:2:= C:3:= D:4:= E:5:= F:6:= G:7:= H:8:= I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:= W:23:= X:24:= Y:25:= Z:26:=
+TextBox	KeyAscii = 98	A:1:abc,2+0,clp B:2:abc,2+0,clp C:3:abc,2+0,clp D:4:abc,2+0,clp E:5:abc,2+0,clp F:6:abc,2+0,clp G:7:abc,2+0,clp H:8:abc,2+0,clp I:9:abc,2+0,clp J:10:abc,2+0,clp K:11:abc,2+0,clp L:12:abc,2+0,clp M:13:abc,2+0,clp N:14:abc,2+0,clp O:15:abc,2+0,clp P:16:abc,2+0,clp Q:17:abc,2+0,clp R:18:abc,2+0,clp S:19:abc,2+0,clp T:20:abc,2+0,clp U:21:abc,2+0,clp V:22:abc,2+0,clp W:23:abc,2+0,clp X:24:abc,2+0,clp Y:25:abc,2+0,clp Z:26:abc,2+0,clp
+TextBox MultiLine=-1	KeyAscii = 98	A:1:abc,2+0,clp B:2:abc,2+0,clp C:3:abc,2+0,clp D:4:abc,2+0,clp E:5:abc,2+0,clp F:6:abc,2+0,clp G:7:abc,2+0,clp H:8:abc,2+0,clp I:9:abc,2+0,clp J:10:abc,2+0,clp M:13:abc,2+0,clp V:22:abc,2+0,clp X:24:abc,2+0,clp Y:25:abc,2+0,clp Z:26:abc,2+0,clp
+ComboBox Style=0	KeyAscii = 98	B:2:abc,2+0,clp C:3:abc,2+0,clp D:4:abc,2+0,clp E:5:abc,2+0,clp
+ComboBox Style=1	KeyAscii = 98	B:2:abc,2+0,clp C:3:abc,2+0,clp D:4:abc,2+0,clp E:5:abc,2+0,clp F:6:abc,2+0,clp G:7:abc,2+0,clp H:8:abc,2+0,clp I:9:abc,2+0,clp J:10:abc,2+0,clp K:11:abc,2+0,clp L:12:abc,2+0,clp M:13:abc,2+0,clp N:14:abc,2+0,clp O:15:abc,2+0,clp P:16:abc,2+0,clp Q:17:abc,2+0,clp R:18:abc,2+0,clp S:19:abc,2+0,clp T:20:abc,2+0,clp U:21:abc,2+0,clp V:22:abc,2+0,clp W:23:abc,2+0,clp X:24:abc,2+0,clp Y:25:abc,2+0,clp Z:26:abc,2+0,clp
+TextBox Locked=-1		A:1:= B:2:= C:3:abc,1+1,b D:4:= E:5:= F:6:= G:7:= H:8:= I:9:= J:10:= K:11:= L:12:= M:13:= N:14:= O:15:= P:16:= Q:17:= R:18:= S:19:= T:20:= U:21:= V:22:= W:23:= X:24:= Y:25:= Z:26:=
+TextBox MultiLine=-1|Locked=-1		C:3:abc,1+1,b H:8:= I:9:= J:10:= M:13:= V:22:= X:24:= Z:26:=
+ComboBox Style=0|Locked=-1		C:3:abc,1+1,b H:8:= X:24:= Z:26:=
+ComboBox Style=1|Locked=-1		C:3:abc,1+1,b H:8:= X:24:= Z:26:=
+ListBox		A:1:0! B:2:1! C:3:2! D:4:-1 E:5:-1 F:6:-1 G:7:-1 H:8:-1 I:9:4! J:10:5! K:11:-1 L:12:-1 M:13:6! N:14:-1 O:15:-1 P:16:-1 Q:17:-1 R:18:-1 S:19:-1 T:20:-1 U:21:-1 V:22:7! W:23:-1 X:24:8! Y:25:9! Z:26:10!
+ListBox	KeyAscii = 0	A:1:-1 B:2:-1 C:3:-1 D:4:-1 E:5:-1 F:6:-1 G:7:-1 H:8:-1 I:9:-1 J:10:-1 K:11:-1 L:12:-1 M:13:-1 N:14:-1 O:15:-1 P:16:-1 Q:17:-1 R:18:-1 S:19:-1 T:20:-1 U:21:-1 V:22:-1 W:23:-1 X:24:-1 Y:25:-1 Z:26:-1
+ListBox	KeyAscii = 98	A:1:1! B:2:1! C:3:1! D:4:1! E:5:1! F:6:1! G:7:1! H:8:1! I:9:1! J:10:1! K:11:1! L:12:1! M:13:1! N:14:1! O:15:1! P:16:1! Q:17:1! R:18:1! S:19:1! T:20:1! U:21:1! V:22:1! W:23:1! X:24:1! Y:25:1! Z:26:1!
+ComboBox Style=2		A:1:0! B:2:1! C:3:2! D:4:-1 E:5:-1 F:6:-1 G:7:-1 H:8:-1 I:9:4! J:10:5! K:11:-1 L:12:-1 M:13:6! N:14:-1 O:15:-1 P:16:-1 Q:17:-1 R:18:-1 S:19:-1 T:20:-1 U:21:-1 V:22:7! W:23:-1 X:24:8! Y:25:9! Z:26:10!
+ComboBox Style=2	KeyAscii = 0	A:1:-1 B:2:-1 C:3:-1 D:4:-1 E:5:-1 F:6:-1 G:7:-1 H:8:-1 I:9:-1 J:10:-1 K:11:-1 L:12:-1 M:13:-1 N:14:-1 O:15:-1 P:16:-1 Q:17:-1 R:18:-1 S:19:-1 T:20:-1 U:21:-1 V:22:-1 W:23:-1 X:24:-1 Y:25:-1 Z:26:-1
+ComboBox Style=2	KeyAscii = 98	A:1:1! B:2:1! C:3:1! D:4:1! E:5:1! F:6:1! G:7:1! H:8:1! I:9:1! J:10:1! K:11:1! L:12:1! M:13:1! N:14:1! O:15:1! P:16:1! Q:17:1! R:18:1! S:19:1! T:20:1! U:21:1! V:22:1! W:23:1! X:24:1! Y:25:1! Z:26:1!
+CommandButton		A:1: B:2: C:3: D:4: E:5: F:6: G:7: H:8: I:9: J:10: K:11: L:12: M:13: N:14: O:15: P:16: Q:17: R:18: S:19: T:20: U:21: V:22: W:23: X:24: Y:25: Z:26:
+CommandButton	KeyAscii = 0	A:1: B:2: C:3: D:4: E:5: F:6: G:7: H:8: I:9: J:10: K:11: L:12: M:13: N:14: O:15: P:16: Q:17: R:18: S:19: T:20: U:21: V:22: W:23: X:24: Y:25: Z:26:
+CommandButton	KeyAscii = 98	A:1: B:2: C:3: D:4: E:5: F:6: G:7: H:8: I:9: J:10: K:11: L:12: M:13: N:14: O:15: P:16: Q:17: R:18: S:19: T:20: U:21: V:22: W:23: X:24: Y:25: Z:26:

@@ -1,0 +1,101 @@
+VERSION 5.00
+Object = "{BDC217C8-ED16-11CD-956C-0000C04E4C0A}#1.1#0"; "TABCTL32.OCX"
+Begin VB.Form Form1
+   Caption         =   "Three"
+   ClientHeight    =   4000
+   ClientLeft      =   60
+   ClientTop       =   345
+   ClientWidth     =   6000
+   LinkTopic       =   "Form1"
+   ScaleHeight     =   4000
+   ScaleWidth      =   6000
+   Begin VB.PictureBox Picture1
+      Align           =   1  'Align Top
+      Height          =   500
+      Left            =   0
+      ScaleHeight     =   440
+      ScaleWidth      =   5940
+      TabIndex        =   0
+      Top             =   0
+      Width           =   6000
+   End
+   Begin VB.FileListBox File1
+      Height          =   1200
+      Left            =   120
+      TabIndex        =   1
+      Top             =   700
+      Width           =   2000
+   End
+   Begin TabDlg.SSTab Tab1
+      Height          =   1500
+      Left            =   2400
+      TabIndex        =   2
+      Top             =   700
+      Width           =   3300
+      _ExtentX        =   5821
+      _ExtentY        =   2646
+      _Version        =   393216
+      Tabs            =   4
+      TabsPerRow      =   2
+      TabHeight       =   520
+      TabCaption(0)   =   "A"
+      TabCaption(1)   =   "B"
+      TabCaption(2)   =   "C"
+      TabCaption(3)   =   "D"
+   End
+   Begin VB.CommandButton Command1
+      Caption         =   "Go"
+      Height          =   400
+      Left            =   120
+      TabIndex        =   3
+      Top             =   2600
+      Width           =   1200
+   End
+End
+Attribute VB_Name = "Form1"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = False
+Private Going As Boolean
+Private Sub Say(ByVal s As String)
+    Debug.Print s
+End Sub
+Private Sub Command1_Click()
+    Going = True
+    Say "1 before: " & Picture1.Width
+    Me.Width = Me.Width + 1500
+    Say "1 after: " & Picture1.Width
+    File1.Path = App.Path & "\files"
+    File1.Pattern = "*.*"
+    Say "2 before: " & File1.ListCount & "," & File1.ListIndex
+    File1.FileName = "b.txt"
+    Say "2 after: " & File1.ListCount & "," & File1.ListIndex
+    Tab1.Tab = 3
+    Say "3 before: " & Tab1.Tab & " of " & Tab1.Tabs & " in " & Tab1.Rows
+    Tab1.Tabs = 2
+    Say "3 after: " & Tab1.Tab & " of " & Tab1.Tabs & " in " & Tab1.Rows
+    Going = False
+    Say "end"
+End Sub
+Private Sub Form_Resize()
+    If Not Going Then Exit Sub
+    Say "1 Resize: " & Picture1.Width
+    Dim t As Single: t = Timer: Do While Timer - t < 0.1 And Timer >= t: DoEvents: Loop
+    Say "1 Resize waited: " & Picture1.Width
+End Sub
+Private Sub Picture1_Resize()
+    If Going Then Say "1 Picture1_Resize: " & Picture1.Width
+End Sub
+Private Sub File1_PatternChange()
+    If Not Going Then Exit Sub
+    Say "2 PatternChange: " & File1.Pattern & " " & File1.ListCount & "," & File1.ListIndex
+    Dim t As Single: t = Timer: Do While Timer - t < 0.1 And Timer >= t: DoEvents: Loop
+    Say "2 PatternChange waited: " & File1.ListIndex
+End Sub
+Private Sub Tab1_Click(PreviousTab As Integer)
+    If Not Going Then Exit Sub
+    Say "3 Click from " & PreviousTab & ": " & Tab1.Tab & " of " & Tab1.Tabs & " in " & Tab1.Rows
+    Dim t As Single: t = Timer: Do While Timer - t < 0.1 And Timer >= t: DoEvents: Loop
+    Say "3 Click waited: " & Tab1.Tab & " of " & Tab1.Tabs & " in " & Tab1.Rows
+End Sub

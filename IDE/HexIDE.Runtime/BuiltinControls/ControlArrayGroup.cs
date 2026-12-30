@@ -162,6 +162,8 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             box.VbAlignment = firstBox.VbAlignment;
             box.VbBorderStyle = firstBox.VbBorderStyle;
         }
+        if (control is VBComboBox combo && templateControl is VBComboBox firstCombo)
+            combo.Locked = firstCombo.Locked;
         // Nor is a Shape's DrawMode, which its form file keeps as text (#8351).
         if (control is VBShape shape && templateControl is VBShape firstShape)
             shape.DrawMode = firstShape.DrawMode;

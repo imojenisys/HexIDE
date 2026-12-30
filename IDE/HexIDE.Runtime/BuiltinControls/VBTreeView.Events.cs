@@ -1,8 +1,10 @@
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
@@ -30,7 +32,7 @@ internal sealed partial class VBTreeView
         }
     }
 
-    private void SelectFromInput(TreeNode node, bool labelClick = false)
+    private async ValueTask SelectFromInput(TreeNode node, bool labelClick = false)
     {
         if (singleSel && labelClick)
         {
@@ -39,9 +41,18 @@ internal sealed partial class VBTreeView
             for (var parent = node.ParentNode; parent is not null; parent = parent.ParentNode)
                 if (ReferenceEquals(parent, old)) ancestor = true;
             if (old is not null && !ReferenceEquals(old, node) && !ancestor && old.Expanded)
+            {
                 old.Expanded = false;
-            if (!node.Expanded) node.Expanded = true;
+                await ControlTurns.HandlersDone(this);
+            }
+            if (node.Alive && !node.Expanded)
+            {
+                node.Expanded = true;
+                await ControlTurns.HandlersDone(this);
+            }
         }
+        // The program's Collapse or Expand can have taken it away.
+        if (!node.Alive) return;
         Nodes.SelectedItem = node;
         Raise("NodeClick", new Vb6Value(node));
     }
@@ -77,14 +88,21 @@ internal sealed partial class VBTreeView
             || e.Source is Visual source && editor.IsVisualAncestorOf(source))) return;
         CancelPendingLabelEdit();
         if (!ReferenceEquals(e.Source, this)) return;
-        UpdateScroll();
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed)) return;
-        var selected = Nodes.SelectedItem;
         Focus();
         e.Pointer.Capture(this);
         var secondPress = e.ClickCount % 2 == 0;
-        var position = point.Position - new Avalonia.Vector(ClientEdge, ClientEdge);
+        var left = point.Properties.IsLeftButtonPressed;
+        // After MouseDown, and on what's there once that is through (#9108).
+        ControlTurns.Raise(this, () => PressAt(point.Position, left, secondPress));
+    }
+
+    private async ValueTask PressAt(Point at, bool left, bool secondPress)
+    {
+        UpdateScroll();
+        var selected = Nodes.SelectedItem;
+        var position = at - new Avalonia.Vector(ClientEdge, ClientEdge);
         if (position.X < 0 || position.Y < 0 || position.X >= ClientWidth
             || position.Y >= ClientHeight) return;
         position += new Avalonia.Vector(horizontal.Value, vertical.Value * RowHeight);
@@ -93,7 +111,6 @@ internal sealed partial class VBTreeView
         if (row >= rows.Length) return;
         var (node, depth) = rows[row];
         var layout = LayoutRow(depth, row);
-        var left = point.Properties.IsLeftButtonPressed;
         if (left && (depth > 0 || lineStyle == 1) && (style & 2) != 0 && node.ChildNodes.Count > 0
             && position.X >= layout.Start - layout.Step && position.X < layout.Start)
         {
@@ -115,7 +132,7 @@ internal sealed partial class VBTreeView
         }
         else
         {
-            SelectFromInput(node, labelClick: true);
+            await SelectFromInput(node, labelClick: true);
             if (left && ReferenceEquals(selected, node) && labelEdit == 0) editOnRelease = node;
         }
     }
@@ -127,16 +144,24 @@ internal sealed partial class VBTreeView
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
-        if (editOnRelease is { } node && e.InitialPressMouseButton == MouseButton.Left)
-        {
-            editOnRelease = null;
-            pendingLabelEdit = ScheduleLabelEdit(async () =>
+        if (e.InitialPressMouseButton == MouseButton.Left)
+            ControlTurns.Raise(this, () =>
             {
-                pendingLabelEdit = null;
-                if (IsFocused && labelEdit == 0 && editor is null && ReferenceEquals(Nodes.SelectedItem, node))
-                    await StartLabelEditAsync();
-            }, Application.Current!.PlatformSettings!.GetDoubleTapTime(PointerType.Mouse));
-        }
+                EditOnceReleased();
+                return ValueTask.CompletedTask;
+            });
+    }
+
+    private void EditOnceReleased()
+    {
+        if (editOnRelease is not { } node) return;
+        editOnRelease = null;
+        pendingLabelEdit = ScheduleLabelEdit(async () =>
+        {
+            pendingLabelEdit = null;
+            if (IsFocused && labelEdit == 0 && editor is null && ReferenceEquals(Nodes.SelectedItem, node))
+                await StartLabelEditAsync();
+        }, Application.Current!.PlatformSettings!.GetDoubleTapTime(PointerType.Mouse));
     }
 
     private readonly KeyboardPrefixSearch keySearch = new(spaceBegins: true);
@@ -148,14 +173,15 @@ internal sealed partial class VBTreeView
             node.Expanded = !node.Expanded;
     }
 
-    private void MoveFromKey(Key key, KeyModifiers modifiers)
+    // From the node that is selected once KeyDown is through (#9108).
+    private async ValueTask MoveFromKey(Key key, KeyModifiers modifiers)
     {
         if (Nodes.SelectedItem is not { } node || key == Key.Down && modifiers == KeyModifiers.Control)
             return;
         switch (key)
         {
             case Key.Home:
-                if (Nodes.Roots.FirstOrDefault() is { } first) SelectFromInput(first);
+                if (Nodes.Roots.FirstOrDefault() is { } first) await SelectFromInput(first);
                 break;
             case Key.Up:
             case Key.End:
@@ -174,16 +200,16 @@ internal sealed partial class VBTreeView
                     _ => at + 1,
                 };
                 target = Math.Clamp(target, 0, visible.Count - 1);
-                if (at >= 0 && target != at) SelectFromInput(visible[target]);
+                if (at >= 0 && target != at) await SelectFromInput(visible[target]);
                 break;
             case Key.Right:
                 if (node.ChildNodes.Count == 0) break;
                 if (!node.Expanded) node.Expanded = true;
-                else if (node.Child is { } child) SelectFromInput(child);
+                else if (node.Child is { } child) await SelectFromInput(child);
                 break;
             case Key.Left:
                 if (node.Expanded) node.Expanded = false;
-                else if (node.Parent is { } parent) SelectFromInput(parent);
+                else if (node.Parent is { } parent) await SelectFromInput(parent);
                 break;
             case Key.Add:
             case Key.Multiply: node.Expanded = true; break;
@@ -195,11 +221,11 @@ internal sealed partial class VBTreeView
         }
     }
 
-    private void TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
+    private async ValueTask TypeFromKey(int ascii, KeyModifiers modifiers, long timestamp)
     {
         var visible = VisibleNodes().Select(row => row.Node).ToArray();
         var selected = Nodes.SelectedItem;
         if (keySearch.Match(TextBoxKeyEvents.ReplacementText(ascii), timestamp, visible, selected, node => node.Text) is { } match && !ReferenceEquals(match, selected))
-            SelectFromInput(match);
+            await SelectFromInput(match);
     }
 }

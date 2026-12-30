@@ -18,6 +18,10 @@ public partial class VBComboBox
 {
     private const int RowsShown = 8;
 
+    // The rows in sight, closed too: a Simple Combo's list has as many as fit, and a drop-down list eight.
+    private int RowsInList() => IsSimpleCombo && (Presenter as Visual)?.FindAncestorOfType<ScrollViewer>() is { } scroll
+        ? Math.Max(1, (int)Math.Floor((scroll.Viewport.Height + 0.5) / RowPixels(CaptionLine.Height(this)))) : RowsShown;
+
     // A Dropdown List's chosen item, and the text of an edit box that's disabled, which Avalonia's would fade.
     private Decorator? fieldPlace;
     private ListRowPanel? field;

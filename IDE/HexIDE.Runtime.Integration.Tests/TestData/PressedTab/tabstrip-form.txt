@@ -1,0 +1,98 @@
+VERSION 5.00
+Object = "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0"; "MSCOMCTL.OCX"
+Begin VB.Form Form1
+   Caption         =   "Tabs"
+   ClientHeight    =   3000
+   ClientLeft      =   60
+   ClientTop       =   345
+   ClientWidth     =   6000
+   LinkTopic       =   "Form1"
+   ScaleHeight     =   3000
+   ScaleWidth      =   6000
+   Begin MSComctlLib.TabStrip K
+      Height          =   1500
+      Left            =   120
+      TabIndex        =   0
+      Top             =   120
+      Width           =   5500
+      _ExtentX        =   9701
+      _ExtentY        =   2646
+      _Version        =   393216
+      BeginProperty Tabs {1EFB6598-857C-11D1-B16A-00C0F0283628} 
+         NumTabs         =   1
+         BeginProperty Tab1 {1EFB659A-857C-11D1-B16A-00C0F0283628} 
+            ImageVarType    =   2
+         EndProperty
+      EndProperty
+   End
+   Begin VB.TextBox Ask
+      Height          =   300
+      Left            =   120
+      TabIndex        =   1
+      Top             =   2400
+      Width           =   5500
+   End
+End
+Attribute VB_Name = "Form1"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = False
+Private Scene As String, Where As String, Log1 As String
+Private Function Sel() As String
+    On Error Resume Next
+    If K.SelectedItem Is Nothing Then Sel = "none" Else Sel = K.SelectedItem.Key & "/" & K.SelectedItem.Index
+    If Err.Number <> 0 Then Sel = "error " & Err.Number
+    Sel = Sel & " of " & K.Tabs.Count
+End Function
+Private Sub Fill(ByVal selected As Integer)
+    K.Tabs.Clear
+    K.Tabs.Add , "a", "aaaa": K.Tabs.Add , "b", "bbbb": K.Tabs.Add , "c", "cccc"
+    Set K.SelectedItem = K.Tabs(selected)
+End Sub
+' "BeforeClick clear, key" sets it up, and does it where code does. "say" writes what came of it.
+Private Sub Ask_Change()
+    Dim a As Variant
+    If Ask.Text = "say" Then Debug.Print Log1 & " -> " & Sel(): Exit Sub
+    a = Split(Replace(Ask.Text, ",", ""), " ")
+    Scene = "": Where = "": Fill IIf(a(2) = "last", 2, 1)
+    Log1 = "": Scene = a(1): Where = a(0)
+    If a(2) = "code" Then Set K.SelectedItem = K.Tabs(2)
+    If a(2) = "last" Then Set K.SelectedItem = K.Tabs(3)
+End Sub
+Private Sub Act(ByVal h As String)
+    Log1 = Log1 & " " & h & "(" & Sel() & ")"
+    If h <> Where Then Exit Sub
+    On Error Resume Next
+    Select Case Scene
+    Case "clear": K.Tabs.Clear
+    Case "remove2": K.Tabs.Remove 2
+    Case "refill": K.Tabs.Clear: K.Tabs.Add , "x", "xxxx"
+    Case "add1": K.Tabs.Add 1, "n", "nnnn"
+    Case "addlast": K.Tabs.Add , "n", "nnnn"
+    Case "select1": Where = "": Set K.SelectedItem = K.Tabs(1)
+    Case "select3": Where = "": Set K.SelectedItem = K.Tabs(3)
+    Case "removeselect": Where = "": K.Tabs.Remove 2: Set K.SelectedItem = K.Tabs(2)
+    Case "remove1": K.Tabs.Remove 1
+    Case "remove2": K.Tabs.Remove 2
+    Case "removelast": K.Tabs.Remove K.Tabs.Count
+    Case "refill": K.Tabs.Clear: K.Tabs.Add , "x", "xxxx"
+    End Select
+    If Err.Number <> 0 Then Log1 = Log1 & "!" & Err.Number
+End Sub
+Private Sub K_BeforeClick(Cancel As Integer)
+    If Scene <> "" Then Act "BeforeClick"
+    If Scene = "cancel" Then Cancel = 1
+End Sub
+Private Sub K_Click()
+    If Scene <> "" Then Act "Click"
+End Sub
+Private Sub K_KeyDown(KeyCode As Integer, Shift As Integer)
+    If Scene <> "" Then Act "KeyDown"
+End Sub
+Private Sub K_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    If Scene <> "" Then Act "MouseDown"
+End Sub
+Private Sub K_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    If Scene <> "" Then Act "MouseUp"
+End Sub

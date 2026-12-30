@@ -923,6 +923,7 @@ MSComctlLib (no type library)	TreeView	MouseDown	Event	Event MouseDown	-
 MSComctlLib (no type library)	TreeView	MouseUp	Event	Event MouseUp	-
 MSComctlLib (no type library)	TreeView	MouseMove	Event	Event MouseMove	-
 MSComctlLib (no type library)	TreeView	KeyDown	Event	Event KeyDown	-
+MSComctlLib (no type library)	TreeView	KeyPress	Event	Event KeyPress	-
 MSComctlLib (no type library)	TreeView	KeyUp	Event	Event KeyUp	-
 MSComctlLib (no type library)	TreeView	BeforeLabelEdit	Event	Event BeforeLabelEdit	-
 MSComctlLib (no type library)	TreeView	AfterLabelEdit	Event	Event AfterLabelEdit	-
@@ -1025,6 +1026,7 @@ ComctlLib (no type library)	TreeView	MouseDown	Event	Event MouseDown	-
 ComctlLib (no type library)	TreeView	MouseUp	Event	Event MouseUp	-
 ComctlLib (no type library)	TreeView	MouseMove	Event	Event MouseMove	-
 ComctlLib (no type library)	TreeView	KeyDown	Event	Event KeyDown	-
+ComctlLib (no type library)	TreeView	KeyPress	Event	Event KeyPress	-
 ComctlLib (no type library)	TreeView	KeyUp	Event	Event KeyUp	-
 ComctlLib (no type library)	TreeView	BeforeLabelEdit	Event	Event BeforeLabelEdit	-
 ComctlLib (no type library)	TreeView	AfterLabelEdit	Event	Event AfterLabelEdit	-
@@ -1160,9 +1162,9 @@ TabDlg (no type library)	SSTab	ShowFocusRect	Property	Property ShowFocusRect	-
 TabDlg (no type library)	SSTab	Enabled	Property	Property Enabled	-
 TabDlg (no type library)	SSTab	Picture	Property	Property Picture	-
 TabDlg (no type library)	SSTab	TabPicture	Property	Property TabPicture	-
+TabDlg (no type library)	SSTab	Font	Property	Property Font	-
 TabDlg (no type library)	SSTab	BackColor	Property	Property BackColor	-
 TabDlg (no type library)	SSTab	ForeColor	Property	Property ForeColor	-
-TabDlg (no type library)	SSTab	Font	Property	Property Font	-
 TabDlg (no type library)	SSTab	hWnd	Property	Property hWnd	-
 TabDlg (no type library)	SSTab	MousePointer	Property	Property MousePointer	-
 TabDlg (no type library)	SSTab	MouseIcon	Property	Property MouseIcon	-
@@ -1176,6 +1178,9 @@ TabDlg (no type library)	SSTab	MouseMove	Event	Event MouseMove	-
 TabDlg (no type library)	SSTab	DblClick	Event	Event DblClick	-
 TabDlg (no type library)	SSTab	GotFocus	Event	Event GotFocus	-
 TabDlg (no type library)	SSTab	LostFocus	Event	Event LostFocus	-
+TabDlg (no type library)	SSTab	KeyDown	Event	Event KeyDown	-
+TabDlg (no type library)	SSTab	KeyPress	Event	Event KeyPress	-
+TabDlg (no type library)	SSTab	KeyUp	Event	Event KeyUp	-
 MSComDlg (no type library)	CommonDialog	CancelError	Property	Property CancelError	-
 MSComDlg (no type library)	CommonDialog	Color	Property	Property Color	-
 MSComDlg (no type library)	CommonDialog	Copies	Property	Property Copies	-

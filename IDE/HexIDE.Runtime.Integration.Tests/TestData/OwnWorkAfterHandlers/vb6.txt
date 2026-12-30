@@ -1,0 +1,210 @@
+Chk KeyDown nothing, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyDown hide, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyDown disable, Space: KeyDown(0) KeyPress(0) -> 0 Cmd
+Chk KeyDown leave, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyDown off, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyDown on, Space: KeyDown(0) Click(1) KeyPress(1) KeyUp(1) Click(0) -> 0 Chk
+Chk KeyDown other, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyPress nothing, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyPress hide, Space: KeyDown(0) KeyPress(0) Click(1) -> 1 Cmd
+Chk KeyPress disable, Space: KeyDown(0) KeyPress(0) Click(1) -> 1 Cmd
+Chk KeyPress leave, Space: KeyDown(0) KeyPress(0) Click(1) -> 1 Other
+Chk KeyPress off, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyPress on, Space: KeyDown(0) KeyPress(0) Click(1) KeyUp(1) Click(0) -> 0 Chk
+Chk KeyPress other, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyUp nothing, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyUp hide, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Cmd
+Chk KeyUp disable, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Cmd
+Chk KeyUp leave, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Other
+Chk KeyUp off, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Chk KeyUp on, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) Click(0) -> 0 Chk
+Chk KeyUp other, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk
+Cmd KeyDown nothing, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyDown hide, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyDown disable, Space: KeyDown() KeyPress() -> Txt
+Cmd KeyDown leave, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyDown off, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyDown on, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyDown other, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyPress nothing, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyPress hide, Space: KeyDown() KeyPress() Click() -> Txt
+Cmd KeyPress disable, Space: KeyDown() KeyPress() Click() -> Txt
+Cmd KeyPress leave, Space: KeyDown() KeyPress() Click() -> Other
+Cmd KeyPress off, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyPress on, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyPress other, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyUp nothing, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyUp hide, Space: KeyDown() KeyPress() KeyUp() Click() -> Txt
+Cmd KeyUp disable, Space: KeyDown() KeyPress() KeyUp() Click() -> Txt
+Cmd KeyUp leave, Space: KeyDown() KeyPress() KeyUp() Click() -> Other
+Cmd KeyUp off, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyUp on, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Cmd KeyUp other, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd
+Lst KeyDown nothing, Down: KeyDown(0) Click(1) KeyUp(1) -> 1 Lst
+Lst KeyDown nothing, End: KeyDown(0) Click(2) KeyUp(2) -> 2 Lst
+Lst KeyDown hide, Down: KeyDown(0) Click(1) -> 1 Cb0
+Lst KeyDown hide, End: KeyDown(0) Click(2) -> 2 Cb0
+Lst KeyDown disable, Down: KeyDown(0) Click(1) -> 1 Cb0
+Lst KeyDown disable, End: KeyDown(0) Click(2) -> 2 Cb0
+Lst KeyDown leave, Down: KeyDown(0) Click(1) -> 1 Other
+Lst KeyDown leave, End: KeyDown(0) Click(2) -> 2 Other
+Lst KeyDown refill, Down: KeyDown(0) Click(0) KeyUp(0) -> 0 Lst
+Lst KeyDown refill, End: KeyDown(0) Click(1) KeyUp(1) -> 1 Lst
+Cb0 KeyDown nothing, Down: KeyDown(0) Click(1) KeyUp(1) -> 1 Cb0
+Cb0 KeyDown nothing, End: KeyDown(0) KeyUp(0) -> 0 Cb0
+Cb0 KeyDown nothing, A: KeyDown(0) KeyPress(0) Change(-1) KeyUp(-1) -> -1 Cb0
+Cb0 KeyDown nothing, Back: KeyDown(0) KeyPress(0) Change(-1) KeyUp(-1) -> -1 Cb0
+Cb0 KeyDown hide, Down: KeyDown(0) Click(1) -> 1 Cb2
+Cb0 KeyDown hide, End: KeyDown(0) -> 0 Cb2
+Cb0 KeyDown hide, A: KeyDown(0) KeyPress(0) Change(-1) -> -1 Cb2
+Cb0 KeyDown hide, Back: KeyDown(0) KeyPress(0) -> 0 Cb2
+Cb0 KeyDown disable, Down: KeyDown(0) Click(1) -> 1 Cb2
+Cb0 KeyDown disable, End: KeyDown(0) -> 0 Cb2
+Cb0 KeyDown disable, A: KeyDown(0) KeyPress(0) Change(-1) -> -1 Cb2
+Cb0 KeyDown disable, Back: KeyDown(0) KeyPress(0) -> 0 Cb2
+Cb0 KeyDown leave, Down: KeyDown(0) Click(1) -> 1 Other
+Cb0 KeyDown leave, End: KeyDown(0) -> 0 Other
+Cb0 KeyDown leave, A: KeyDown(0) KeyPress(0) Change(-1) -> -1 Other
+Cb0 KeyDown leave, Back: KeyDown(0) KeyPress(0) -> 0 Other
+Cb0 KeyDown refill, Down: KeyDown(0) Click(0) KeyUp(0) -> 0 Cb0
+Cb0 KeyDown refill, End: KeyDown(0) KeyUp(-1) -> -1 Cb0
+Cb0 KeyDown refill, A: KeyDown(0) KeyPress(-1) Change(-1) KeyUp(-1) -> -1 Cb0
+Cb0 KeyDown refill, Back: KeyDown(0) KeyPress(-1) KeyUp(-1) -> -1 Cb0
+Cb2 KeyDown nothing, Down: KeyDown(0) Click(1) KeyUp(1) -> 1 Cb2
+Cb2 KeyDown nothing, End: KeyDown(0) Click(2) KeyUp(2) -> 2 Cb2
+Cb2 KeyDown nothing, F4: KeyDown(0) KeyUp(0) -> 0 Cb2 open
+Cb2 KeyDown hide, Down: KeyDown(0) Click(1) -> 1 Drv
+Cb2 KeyDown hide, End: KeyDown(0) Click(2) -> 2 Drv
+Cb2 KeyDown hide, F4: KeyDown(0) -> 0 Drv
+Cb2 KeyDown disable, Down: KeyDown(0) Click(1) -> 1 Drv
+Cb2 KeyDown disable, End: KeyDown(0) Click(2) -> 2 Drv
+Cb2 KeyDown disable, F4: KeyDown(0) -> 0 Drv
+Cb2 KeyDown leave, Down: KeyDown(0) Click(1) -> 1 Other
+Cb2 KeyDown leave, End: KeyDown(0) Click(2) -> 2 Other
+Cb2 KeyDown leave, F4: KeyDown(0) -> 0 Other
+Cb2 KeyDown refill, Down: KeyDown(0) Click(0) KeyUp(0) -> 0 Cb2
+Cb2 KeyDown refill, End: KeyDown(0) Click(1) KeyUp(1) -> 1 Cb2
+Cb2 KeyDown refill, F4: KeyDown(0) KeyUp(-1) -> -1 Cb2 open
+Drv KeyDown nothing, F4: KeyDown(0) KeyUp(0) -> 0 Drv open
+Drv KeyDown hide, F4: KeyDown(0) -> 0 Fil open
+Drv KeyDown disable, F4: KeyDown(0) -> 0 Fil open
+Drv KeyDown leave, F4: KeyDown(0) -> 0 Other open
+Drv KeyDown refill, F4: KeyDown(0) KeyUp(0) -> 0 Drv open
+Fil KeyDown nothing, Down: KeyDown(0) Click(1) KeyUp(1) -> 1 Fil
+Fil KeyDown nothing, End: KeyDown(0) Click(6) KeyUp(6) -> 6 Fil
+Fil KeyDown hide, Down: KeyDown(0) Click(1) -> 1 Hsb
+Fil KeyDown hide, End: KeyDown(0) Click(6) -> 6 Hsb
+Fil KeyDown disable, Down: KeyDown(0) Click(1) -> 1 Hsb
+Fil KeyDown disable, End: KeyDown(0) Click(6) -> 6 Hsb
+Fil KeyDown leave, Down: KeyDown(0) Click(1) -> 1 Other
+Fil KeyDown leave, End: KeyDown(0) Click(6) -> 6 Other
+Fil KeyDown refill, Down: KeyDown(0) Click(0) KeyUp(0) -> 0 Fil
+Fil KeyDown refill, End: KeyDown(0) Click(6) KeyUp(6) -> 6 Fil
+Hsb KeyDown nothing, Down: KeyDown(50) Change(51) KeyUp(51) -> 51 Hsb
+Hsb KeyDown nothing, End: KeyDown(50) Change(100) KeyUp(100) -> 100 Hsb
+Hsb KeyDown hide, Down: KeyDown(50) Change(51) -> 51 Sld
+Hsb KeyDown hide, End: KeyDown(50) Change(100) -> 100 Sld
+Hsb KeyDown disable, Down: KeyDown(50) Change(51) -> 51 Sld
+Hsb KeyDown disable, End: KeyDown(50) Change(100) -> 100 Sld
+Hsb KeyDown leave, Down: KeyDown(50) Change(51) -> 51 Other
+Hsb KeyDown leave, End: KeyDown(50) Change(100) -> 100 Other
+Hsb KeyDown refill, Down: KeyDown(50) Change(20) Change(21) KeyUp(21) -> 21 Hsb
+Hsb KeyDown refill, End: KeyDown(50) Change(20) Change(100) KeyUp(100) -> 100 Hsb
+Txt KeyDown nothing, A: KeyDown(abc) KeyPress(abc) Change(abca) KeyUp(abca) -> abca Txt
+Txt KeyDown nothing, Back: KeyDown(abc) KeyPress(abc) Change(ab) KeyUp(ab) -> ab Txt
+Txt KeyDown hide, A: KeyDown(abc) KeyPress(abc) Change(abca) -> abca Lst
+Txt KeyDown hide, Back: KeyDown(abc) KeyPress(abc) Change(ab) -> ab Lst
+Txt KeyDown disable, A: KeyDown(abc) KeyPress(abc) Change(abca) -> abca Lst
+Txt KeyDown disable, Back: KeyDown(abc) KeyPress(abc) Change(ab) -> ab Lst
+Txt KeyDown leave, A: KeyDown(abc) KeyPress(abc) Change(abca) -> abca Other
+Txt KeyDown leave, Back: KeyDown(abc) KeyPress(abc) Change(ab) -> ab Other
+Txt KeyDown refill, A: KeyDown(abc) Change(xyz) KeyPress(xyz) Change(axyz) KeyUp(axyz) -> axyz Txt
+Txt KeyDown refill, Back: KeyDown(abc) Change(xyz) KeyPress(xyz) KeyUp(xyz) -> xyz Txt
+Tbr MouseDown nothing, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseDown hide, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseDown disable, mouse: MouseDown(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseDown leave, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseDown remove1, mouse: MouseDown(0 of 3) MouseUp(0 of 2) Click(0 of 2) ButtonClick(0 of 2) -> 0 of 2 Other
+Tbr MouseDown removelast, mouse: MouseDown(0 of 3) MouseUp(0 of 2) Click(0 of 2) ButtonClick(1 of 2) -> 1 of 2 Other
+Tbr MouseUp nothing, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseUp hide, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseUp disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseUp leave, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr MouseUp remove1, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 2) ButtonClick(0 of 2) -> 0 of 2 Other
+Tbr MouseUp removelast, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 2) ButtonClick(1 of 2) -> 1 of 2 Other
+Tbr Click nothing, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr Click hide, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr Click disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr Click leave, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr Click remove1, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 2) -> 1 of 2 Other
+Tbr Click removelast, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 2) -> 1 of 2 Other
+Tbr ButtonClick nothing, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr ButtonClick hide, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr ButtonClick disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr ButtonClick leave, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other
+Tbr ButtonClick remove1, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 2 Other
+Tbr ButtonClick removelast, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 2 Other
+Chk MouseDown nothing, mouse: MouseDown(0) Click(1) MouseUp(1) -> 1 Chk
+Chk MouseDown hide, mouse: MouseDown(0) MouseUp(0) -> 0 Cmd
+Chk MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Cmd
+Chk MouseDown leave, mouse: MouseDown(0) MouseUp(0) -> 0 Other
+Chk MouseUp nothing, mouse: MouseDown(0) Click(1) MouseUp(1) -> 1 Chk
+Chk MouseUp hide, mouse: MouseDown(0) Click(1) MouseUp(1) -> 1 Cmd
+Chk MouseUp disable, mouse: MouseDown(0) Click(1) MouseUp(1) -> 1 Cmd
+Chk MouseUp leave, mouse: MouseDown(0) Click(1) MouseUp(1) -> 1 Other
+Op1 MouseDown nothing, mouse: MouseDown(False) Click(True) MouseUp(True) -> True Op1
+Op1 MouseDown hide, mouse: MouseDown(False) MouseUp(False) -> False Op2
+Op1 MouseDown disable, mouse: MouseDown(False) MouseUp(False) -> False Op2
+Op1 MouseDown leave, mouse: MouseDown(False) MouseUp(False) -> False Other
+Op1 MouseUp nothing, mouse: MouseDown(False) Click(True) MouseUp(True) -> True Op1
+Op1 MouseUp hide, mouse: MouseDown(False) Click(True) MouseUp(True) -> False Op2
+Op1 MouseUp disable, mouse: MouseDown(False) Click(True) MouseUp(True) -> False Op2
+Op1 MouseUp leave, mouse: MouseDown(False) Click(True) MouseUp(True) -> True Other
+Cmd MouseDown nothing, mouse: MouseDown() Click() MouseUp() -> Cmd
+Cmd MouseDown hide, mouse: MouseDown() MouseUp() -> Txt
+Cmd MouseDown disable, mouse: MouseDown() MouseUp() -> Txt
+Cmd MouseDown leave, mouse: MouseDown() MouseUp() -> Other
+Cmd MouseUp nothing, mouse: MouseDown() Click() MouseUp() -> Cmd
+Cmd MouseUp hide, mouse: MouseDown() Click() MouseUp() -> Txt
+Cmd MouseUp disable, mouse: MouseDown() Click() MouseUp() -> Txt
+Cmd MouseUp leave, mouse: MouseDown() Click() MouseUp() -> Other
+Txt MouseDown nothing, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Txt
+Txt MouseDown hide, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst
+Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) -> abc Lst
+Txt MouseDown leave, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Other
+Txt MouseUp nothing, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Txt
+Txt MouseUp hide, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst
+Txt MouseUp disable, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst
+Txt MouseUp leave, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Other
+Lst MouseDown nothing, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Lst
+Lst MouseDown hide, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0
+Lst MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Cb0
+Lst MouseDown leave, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Other
+Lst MouseUp nothing, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Lst
+Lst MouseUp hide, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0
+Lst MouseUp disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0
+Lst MouseUp leave, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Other
+Fil MouseDown nothing, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Fil
+Fil MouseDown hide, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb
+Fil MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Hsb
+Fil MouseDown leave, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Other
+Fil MouseUp nothing, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Fil
+Fil MouseUp hide, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb
+Fil MouseUp disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb
+Fil MouseUp leave, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Other
+Sld MouseDown nothing, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Sld
+Sld MouseDown hide, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Sld
+Sld MouseDown disable, mouse: MouseDown(50) -> 50 Rtf
+Sld MouseDown leave, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Sld
+Sld MouseUp nothing, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Sld
+Sld MouseUp hide, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Rtf
+Sld MouseUp disable, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Rtf
+Sld MouseUp leave, mouse: MouseDown(50) MouseUp(50) Click(50) -> 50 Other
+Rtf MouseDown nothing, mouse: MouseDown() MouseUp() Click() -> Rtf
+Rtf MouseDown hide, mouse: MouseDown() MouseUp() Click() -> Rtf
+Rtf MouseDown disable, mouse: MouseDown() MouseUp() Click() -> Other
+Rtf MouseDown leave, mouse: MouseDown() MouseUp() Click() -> Rtf
+Rtf MouseUp nothing, mouse: MouseDown() MouseUp() Click() -> Rtf
+Rtf MouseUp hide, mouse: MouseDown() MouseUp() Click() -> Other
+Rtf MouseUp disable, mouse: MouseDown() MouseUp() Click() -> Other
+Rtf MouseUp leave, mouse: MouseDown() MouseUp() Click() -> Other

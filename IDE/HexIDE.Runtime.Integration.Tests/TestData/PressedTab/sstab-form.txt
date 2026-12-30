@@ -1,0 +1,76 @@
+VERSION 5.00
+Object = "{BDC217C8-ED16-11CD-956C-0000C04E4C0A}#1.1#0"; "TABCTL32.OCX"
+Begin VB.Form Form1
+   Caption         =   "Tabs"
+   ClientHeight    =   3000
+   ClientLeft      =   60
+   ClientTop       =   345
+   ClientWidth     =   6000
+   LinkTopic       =   "Form1"
+   ScaleHeight     =   3000
+   ScaleWidth      =   6000
+   Begin TabDlg.SSTab K
+      Height          =   1500
+      Left            =   120
+      TabIndex        =   0
+      Top             =   120
+      Width           =   5500
+      _ExtentX        =   9701
+      _ExtentY        =   2646
+      _Version        =   393216
+   End
+   Begin VB.TextBox Ask
+      Height          =   300
+      Left            =   120
+      TabIndex        =   1
+      Top             =   2400
+      Width           =   5500
+   End
+End
+Attribute VB_Name = "Form1"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = False
+Private Scene As String, Where As String, Log1 As String
+Private Function Sel() As String
+    Sel = K.Tab & " of " & K.Tabs
+End Function
+' "MouseDown tabs1, mouse" sets it up, and does it where code does. "say" writes what came of it.
+Private Sub Ask_Change()
+    Dim a As Variant
+    If Ask.Text = "say" Then Debug.Print Log1 & " -> " & Sel(): Exit Sub
+    a = Split(Replace(Ask.Text, ",", ""), " ")
+    Scene = "": Where = ""
+    K.Tabs = 3: K.TabEnabled(0) = True: K.TabEnabled(1) = True: K.TabVisible(1) = True: K.TabEnabled(2) = True: K.Tab = 0
+    Log1 = "": Scene = a(1): Where = a(0)
+    If a(2) = "code" Then K.Tab = 1
+End Sub
+Private Sub Act(ByVal h As String)
+    Log1 = Log1 & " " & h & "(" & Sel() & ")"
+    If h <> Where Then Exit Sub
+    Where = ""
+    On Error Resume Next
+    Select Case Scene
+    Case "tabs1": K.Tabs = 1
+    Case "tabs2": K.Tabs = 2
+    Case "tabs5": K.Tabs = 5
+    Case "tab0": K.Tab = 0
+    Case "tab2": K.Tab = 2
+    Case "disable": K.TabEnabled(1) = False: K.TabEnabled(2) = False
+    Case "hide1": K.TabVisible(1) = False
+    End Select
+    If Err.Number <> 0 Then Log1 = Log1 & "!" & Err.Number
+End Sub
+Private Sub K_Click(PreviousTab As Integer)
+    If Scene <> "" Then Log1 = Log1 & " from " & PreviousTab: Act "Click"
+End Sub
+Private Sub K_KeyDown(KeyCode As Integer, Shift As Integer)
+    If Scene <> "" Then Act "KeyDown"
+End Sub
+Private Sub K_MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+    If Scene <> "" Then Act "MouseDown"
+End Sub
+Private Sub K_MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+    If Scene <> "" Then Act "MouseUp"
+End Sub

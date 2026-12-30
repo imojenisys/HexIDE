@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 
@@ -16,6 +18,7 @@ internal static class TextBoxKeyEvents
 {
     internal static void Attach()
     {
+        LetterOfKey.Attach();
         InputElement.KeyDownEvent.AddClassHandler<VBTextBox>(
             (box, e) => Raise(box, e, ComponentBaseClass.KeyDownEvent), RoutingStrategies.Tunnel);
         InputElement.KeyUpEvent.AddClassHandler<VBTextBox>(
@@ -24,7 +27,7 @@ internal static class TextBoxKeyEvents
 
     private static void Raise(VBTextBox box, KeyEventArgs e, EventClass ev)
     {
-        if (e.Handled || !AttachedEvents.OwnsThePointerEvent(box, e.Source))
+        if (e.Handled || HeldKey.IsGoing(e) || !AttachedEvents.OwnsThePointerEvent(box, e.Source))
             return;
         var code = TextBoxKeyCode(e);
         if (e.Key == Key.Tab)
@@ -39,25 +42,60 @@ internal static class TextBoxKeyEvents
         var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
                     | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
                     | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        Deliver(box, ev, code, shift, _ => { });
+        if (ev == ComponentBaseClass.KeyDownEvent)
+        {
+            LetterOfKey.IsPressed(box, e);
+            DeliverKeyDown(box, e, code, shift);
+        }
+        else
+            Deliver(box, ev, code, shift, _ => { });
     }
+
+    /// <summary>Raises KeyDown, and has the control do its own work on the key after it, as the code the handler leaves says (#9058).</summary>
+    internal static void DeliverKeyDown(Control box, KeyEventArgs e, int code, int shift, Action<int>? answered = null)
+    {
+        // Copy, cut, paste and undo come after what was typed before them, and KeyDown has no say in them.
+        var clipboard = box is VBTextBox && e.Key is Key.C or Key.V or Key.X or Key.Y or Key.Z
+            && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        var holds = (clipboard || HeldKey.KeyOf(box, code) is not null) && IsHeardOrWaits(box, ComponentBaseClass.KeyDownEvent);
+        if (holds)
+            e.Handled = true;
+        Deliver(box, ComponentBaseClass.KeyDownEvent, code, shift, result =>
+        {
+            answered?.Invoke(result);
+            if (clipboard)
+            {
+                if (holds)
+                    HeldKey.Go(box, e, e.Key);
+            }
+            else if (holds || result != code)
+                HeldKey.Go(box, e, result);
+        });
+    }
+
+    // Whether a handler runs for it, the control's own, a WithEvents variable's, or the form's with KeyPreview, or another one is running still.
+    private static bool IsHeardOrWaits(Control box, EventClass ev)
+    {
+        var (root, _) = ModuleOf(box);
+        return root?.Events is { MakesInputWait: true }
+            || root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing) && root.Handles($"Form_{ev.Name}")
+            || HasHandler(box, ev);
+    }
+
+    /// <summary>Whether a handler of the program's is running and has given the thread back in the middle.</summary>
+    internal static bool IsWaiting(Control box) => ModuleOf(box).Root?.Events is { MakesInputWait: true };
+
+    /// <summary>Whether a handler of the control's own runs for it, or a WithEvents variable's.</summary>
+    internal static bool HasHandler(Control box, EventClass ev) =>
+        ControlEvents.Handlers(box, ModuleOf(box).Root, ev.Name).Any(handler => handler.Root.Handles(handler.Name));
 
     internal static int TextBoxKeyCode(KeyEventArgs e) => TextBoxKeyCode(e.Key, e.KeyModifiers);
 
     internal static int TextBoxKeyCode(Key key, KeyModifiers modifiers) => (modifiers, key) switch
     {
-        (KeyModifiers.Control or KeyModifiers.Shift, Key.Enter) => 13,
+        (not KeyModifiers.None, Key.Enter) when !modifiers.HasFlag(KeyModifiers.Meta) => 13,
         (KeyModifiers.Shift, Key.Escape) => 27,
         (KeyModifiers.Control, Key.Tab) => 9,
-        // The #2325 TextBox sweep records these Windows key codes independently of the typed character.
-        (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt, _) => key switch
-        {
-            Key.OemSemicolon => 186, Key.OemPlus => 187, Key.OemComma => 188, Key.OemMinus => 189,
-            Key.OemPeriod => 190, Key.OemQuestion => 191, Key.OemTilde => 192,
-            Key.OemOpenBrackets => 219, Key.OemPipe => 220, Key.OemCloseBrackets => 221,
-            Key.OemQuotes => 222, Key.Oem8 => 223,
-            _ => KeyCode(key, modifiers),
-        },
         _ => KeyCode(key, modifiers),
     };
 
@@ -65,17 +103,17 @@ internal static class TextBoxKeyEvents
 
     private static int KeyCode(Key key, KeyModifiers modifiers)
     {
-        if (modifiers is not (KeyModifiers.None or KeyModifiers.Shift or KeyModifiers.Control or KeyModifiers.Alt)
-            && key is not (Key.K or Key.A or Key.X or Key.Back or Key.Delete or Key.Left or Key.F2
-                or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt))
+        // VB6 hasn't heard of a Mac's Cmd, and in Windows the key belongs to the system.
+        if (modifiers.HasFlag(KeyModifiers.Meta)
+            && key is not (Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt))
             return 0;
-        // #2325's console keyboard sweep (issuecomment-6454480155), native and p-code alike.
+        // #2325's console keyboard sweep (issuecomment-6454480155), native and p-code alike, and #9082's with two and three of Shift, Ctrl and Alt.
         // The form arbitrates Enter/Esc first (#4371); Tab still needs navigation arbitration.
         return key switch
         {
             >= Key.A and <= Key.Z => 65 + key - Key.A,
             >= Key.D0 and <= Key.D9 => 48 + key - Key.D0,
-            >= Key.NumPad0 and <= Key.NumPad9 when modifiers == KeyModifiers.None => 96 + key - Key.NumPad0,
+            >= Key.NumPad0 and <= Key.NumPad9 => 96 + key - Key.NumPad0,
             >= Key.F1 and <= Key.F12 when key != Key.F10
                 && !(key == Key.F4 && modifiers.HasFlag(KeyModifiers.Alt)) => 112 + key - Key.F1,
             Key.Space when !modifiers.HasFlag(KeyModifiers.Alt) => 32,
@@ -84,18 +122,30 @@ internal static class TextBoxKeyEvents
             Key.Back => 8, Key.Insert => 45, Key.Delete => 46,
             Key.Home => 36, Key.End => 35, Key.PageUp => 33, Key.PageDown => 34,
             Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40, Key.Clear => 12,
-            Key.Decimal when modifiers == KeyModifiers.None => 110,
-            Key.Add when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 107,
-            Key.Subtract when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 109,
-            Key.Multiply when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 106,
-            Key.Divide when (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => 111,
+            Key.Decimal => 110, Key.Add => 107, Key.Subtract => 109, Key.Multiply => 106, Key.Divide => 111,
             Key.NumLock when modifiers == KeyModifiers.None => 144,
+            // Measured on a TextBox, a ListBox, a button and a form (#9080). Windows sends only the release of Print Screen.
+            Key.F10 when modifiers == KeyModifiers.None => 121,
+            >= Key.F13 and <= Key.F24 => 124 + key - Key.F13,
+            Key.CapsLock => 20, Key.Scroll => 145, Key.Pause => 19, Key.Help => 47, Key.PrintScreen => 44,
+            // Windows' codes for these keys, whatever they type (#2325 for a TextBox, #9060 for every other control and a form).
+            Key.OemSemicolon => 186, Key.OemPlus => 187, Key.OemComma => 188, Key.OemMinus => 189,
+            Key.OemPeriod => 190, Key.OemQuestion => 191, Key.OemTilde => 192,
+            Key.OemOpenBrackets => 219, Key.OemPipe => 220, Key.OemCloseBrackets => 221,
+            Key.OemQuotes => 222, Key.Oem8 => 223,
             Key.LeftShift or Key.RightShift => 16,
             Key.LeftCtrl or Key.RightCtrl => 17,
             Key.LeftAlt or Key.RightAlt => 18,
             _ => 0,
         };
     }
+
+    /// <summary>Does <paramref name="work"/> once the handlers <paramref name="box"/> has raised are through.</summary>
+    internal static void AfterItsEvents(Control box, Action work) => ControlTurns.Raise(box, () =>
+    {
+        work();
+        return ValueTask.CompletedTask;
+    });
 
     // The module that declares the control, whose handlers and KeyPreview hear its keys. One placed in a UserControl belongs to the
     // form, or the UserControl, that UserControl is on (#7939). Where none declares it, the nearest.
@@ -119,50 +169,73 @@ internal static class TextBoxKeyEvents
     internal static void Deliver(Control box, EventClass ev, int code, int? shift, Action<int> completed, Action? changed = null)
     {
         var module = ModuleOf(box);
-        DeliverToForm(module.Root, ev, code, shift, result =>
+        DeliverToForm(module.Root, ev, code, shift, (result, formHeard) =>
         {
-            var next = ev == ComponentBaseClass.KeyPressEvent || ev == ComponentBaseClass.KeyDownEvent && result == 0 ? result : code;
+            // The control hears the code the form's handler leaves (measured, #9058). A KeyUp keeps its own.
+            var next = ev == ComponentBaseClass.KeyUpEvent ? code : result;
             if (next != code)
                 changed?.Invoke();
-            DeliverToControl(box, module, ev, next, shift, completed, changed);
+            DeliverToControl(box, module, ev, next, shift, (last, heard) => Answered(module.Root, ev, last, formHeard || heard, completed), changed);
         });
     }
 
     /// <summary>The control's own handlers alone, and those of a WithEvents variable.</summary>
-    internal static void DeliverToControl(Control box, EventClass ev, int code, int? shift, Action<int> completed) =>
-        DeliverToControl(box, ModuleOf(box), ev, code, shift, completed, null);
+    internal static void DeliverToControl(Control box, EventClass ev, int code, int? shift, Action<int> completed)
+    {
+        var module = ModuleOf(box);
+        DeliverToControl(box, module, ev, code, shift, (result, heard) => Answered(module.Root, ev, result, heard, completed), null);
+    }
 
     /// <summary>The form's handler alone, and nobody where it hasn't got KeyPreview.</summary>
-    internal static void DeliverToForm(Control box, EventClass ev, int code, int? shift, Action<int> completed) =>
-        DeliverToForm(ModuleOf(box).Root, ev, code, shift, completed);
+    internal static void DeliverToForm(Control box, EventClass ev, int code, int? shift, Action<int> completed)
+    {
+        var root = ModuleOf(box).Root;
+        DeliverToForm(root, ev, code, shift, (result, heard) => Answered(root, ev, result, heard, completed));
+    }
 
-    private static void DeliverToForm(IModuleExecutionRoot? root, EventClass ev, int code, int? shift, Action<int> completed)
+    // Where nothing heard it, the control still does its work after a handler that's running, its own KeyDown above all, which gives the thread back now and
+    // then. In VB6 the input waits for it (#9058).
+    private static void Answered(IModuleExecutionRoot? root, EventClass ev, int result, bool heard, Action<int> completed)
+    {
+        if (heard || ev == ComponentBaseClass.KeyUpEvent || root?.Events is not { MakesInputWait: true } events)
+            completed(result);
+        else
+            events.Raise(ev.Name, () =>
+            {
+                completed(result);
+                return Task.CompletedTask;
+            });
+    }
+
+    // Both say with the code whether a handler has run for it.
+    private static void DeliverToForm(IModuleExecutionRoot? root, EventClass ev, int code, int? shift, Action<int, bool> completed)
     {
         if (root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing))
         {
             IReadOnlyList<Vb6Value> args = shift is { } mask
                 ? [new Vb6Value(code), new Vb6Value(mask)] : [new Vb6Value(code)];
-            root.ExecuteKeyboardEvent($"Form_{ev.Name}", args, 0, completed);
+            root.ExecuteKeyboardEvent($"Form_{ev.Name}", args, 0, result => completed(result, true));
         }
         else
-            completed(code);
+            completed(code, false);
     }
 
-    private static void DeliverToControl(Control box, (IModuleExecutionRoot? Root, bool Declares) module, EventClass ev, int code, int? shift, Action<int> completed, Action? changed)
+    private static void DeliverToControl(Control box, (IModuleExecutionRoot? Root, bool Declares) module, EventClass ev, int code, int? shift, Action<int, bool> completed, Action? changed)
     {
         if (code == 0)
         {
-            completed(0);
+            completed(0, false);
             return;
         }
         var handlers = ControlEvents.Handlers(box, module.Root, ev.Name);
+        var heard = false;
         Next(0, code);
 
         void Next(int i, int current)
         {
             if (i == handlers.Count)
             {
-                completed(current);
+                completed(current, heard);
                 return;
             }
             var handler = handlers[i];
@@ -185,6 +258,7 @@ internal static class TextBoxKeyEvents
                 Next(i + 1, current);
                 return;
             }
+            heard = true;
             handler.Root.ExecuteKeyboardEvent(handler.Name, args, writable, result =>
             {
                 if (result != current)
@@ -215,9 +289,16 @@ internal static class TextBoxKeyEvents
         firstHalf = null;
         if (type is not null)
         {
-            // #1509: multibyte KeyAscii is unmeasured. Leave the entire input to the host as before.
+            // #1509: multibyte KeyAscii is unmeasured. Leave the entire input to the host as before, behind the letters that wait for a handler.
             if (!ansi.IsSingleByte && HasNonAscii(text))
+            {
+                if (IsWaiting(target))
+                {
+                    e.Handled = true;
+                    Answered(ModuleOf(target).Root, ComponentBaseClass.KeyPressEvent, 0, false, _ => type(text));
+                }
                 return;
+            }
             e.Handled = true;
         }
         if (text is [var half] && char.IsSurrogate(half))

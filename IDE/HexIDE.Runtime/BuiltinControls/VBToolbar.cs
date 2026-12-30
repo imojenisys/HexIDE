@@ -86,6 +86,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     private readonly Dictionary<Control, ToolbarItem> targets = [];
     private bool suppressRelease;
+    // The place among the buttons of the one that the left button went down on.
+    private int pressedPlace = -1;
 
     private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e)
     {
@@ -135,11 +137,22 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         var (item, arrow) = Target(e);
         var left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
         suppressRelease = left && (arrow || e.ClickCount % 2 == 0);
+        pressedPlace = left && item is not null ? Buttons.Items.IndexOf(item) : -1;
         e.Handled = suppressRelease;
         if (left && e.ClickCount % 2 == 0) { Activate(item); return; }
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseDownEvent);
         if (!left || !arrow || item is null) return;
         ItemEvent(ToolbarComponentClass.ButtonDropDownEvent, item);
+        // The handler can fill the menu, or take the button away (#9108).
+        ControlTurns.Raise(this, () =>
+        {
+            if (targets.FirstOrDefault(t => t.Value == item).Key is { } anchor) OpenMenu(item, anchor);
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    private void OpenMenu(ToolbarItem item, Control anchor)
+    {
         item.TryGetProperty("ButtonMenus", out var menus);
         var flyout = new MenuFlyout();
         foreach (var menu in ((ToolbarItems)menus.Value!).Items)
@@ -151,7 +164,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             entry.Click += (_, _) => ItemEvent(ToolbarComponentClass.ButtonMenuClickEvent, menu);
             flyout.Items.Add(entry);
         }
-        var anchor = targets.First(t => t.Value == item).Key;
         FlyoutBase.SetAttachedFlyout(anchor, flyout);
         flyout.ShowAt(anchor);
     }
@@ -162,9 +174,21 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         e.Handled = suppressRelease;
         if (suppressRelease) { suppressRelease = false; return; }
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
+        // The button at that place once MouseUp is through, whatever the handlers have done to the bar: they can disable it, or take buttons away (measured, #9108).
+        ToolbarItem? pressed = null;
+        var place = e.InitialPressMouseButton == MouseButton.Left ? pressedPlace : -1;
+        ControlTurns.Raise(this, () =>
+        {
+            pressed = Buttons.Items.ElementAtOrDefault(place);
+            return ValueTask.CompletedTask;
+        });
         this.ExecuteSub(ComponentBaseClass.ClickEvent);
-        if (e.InitialPressMouseButton == MouseButton.Left) Activate(Target(e).Item);
-        RefreshButtons();
+        ControlTurns.Raise(this, () =>
+        {
+            if (pressed is not null && Buttons.Items.Contains(pressed)) Activate(pressed);
+            RefreshButtons();
+            return ControlTurns.HandlersDone(this);
+        });
     }
 
     internal void InvalidateImages()

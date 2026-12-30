@@ -387,3 +387,44 @@ with its own Resize, and keeps its `Left` until it's shown, when it moves to the
 
 **HexIDE.** #7261, open for #7168, lays out a hidden right box this way, as an inference from the hidden left box.
 These rows measure it.
+
+## A change that waits for its handler: an aligned box, a file list and an SSTab (2026-12-28, #9131, `/make`, native and p-code, SP6)
+
+**The question.** Three statements raise an event for a change that they make. Has the control changed already when the handler looks? And who has the last word if the
+handler changes the same control?
+
+**The probe.** One form with a PictureBox of `Align = 1`, a FileListBox and an SSTab of four tabs, built both ways and run on Windows 10. Each handler writes what it reads
+to a file, waits 0.1 s in a `DoEvents` loop, and writes it again. Native and p-code wrote the same lines, 16 in the first program and 46 in the second.
+
+| Statement | In the handler, at once and after waiting | After the statement |
+|---|---|---|
+| `Me.Width = Me.Width + 1500`, the box 6000 wide | `Form_Resize`: the box is 6000 wide. Then `Picture1_Resize`: 7500 | 7500 |
+| `File1.FileName = "b.txt"`, from `*.*` | `File1_PatternChange`: Pattern `b.txt`, ListCount 1, ListIndex -1 | ListIndex 0 |
+| `Tab1.Tabs = 2`, tab 3 showing | `Tab1_Click(3)`: Tab 0, **Tabs 4, Rows 2** | Tabs 2, Rows 1 |
+
+**So the change is made once the handler is through,** however long that takes.
+
+**A handler that changes the control itself:**
+
+| In the handler | What it reads there | After the statement |
+|---|---|---|
+| `Form_Resize`: `Picture1.Height = 900` | 7500 by 900: the assignment lays the box out for the new width too | the same |
+| `Form_Resize`: `Me.Width = Me.Width + 300` | 9300: the inner `Form_Resize` came, then the layout | the same |
+| `Form_Resize`: `Picture1.Visible = False` | 10800 wide, and hidden | the same |
+| `PatternChange`: `File1.Pattern = "*.*"` | 3 files, ListIndex -1 | **ListIndex 0, which is `a.txt` and not `b.txt`** |
+| `PatternChange`: `File1.ListIndex = 0` | 0, and its `Click` came | 0, with no second `Click` |
+| `PatternChange`: `File1.Path` to a folder without `b.txt` | no file | no file, ListIndex -1 |
+| `PatternChange`: `File1.FileName = "a.txt"` | `a.txt`, selected | the same |
+| `Click`: `Tab1.Tabs = 6` | Tabs 6, Rows 3 | **Tabs 2** |
+| `Click`: `Tab1.Tab = 3` | Tab 3 of 4, after a second `Click` | **Tab 3 of 2** |
+
+- **The statement has the last word.** The file list selects by the file's place in the list, not by its name. The SSTab gets the number it was given.
+- **An SSTab can be left with a tab in front that it no longer has.** Overturned: the page of [the SSTab](in-box-controls-the-sstab.md) says that `Tab` becomes 0, which holds
+  where `Click` leaves it alone.
+- **`Picture1_Resize` comes twice for `Picture1.Height = 900` in `Form_Resize`,** once for the width that the form gives the box and once for its own new height, both times
+  with both sizes in place. With `Visible = False` it comes once.
+- **A refusal comes after the handler too.** With a Label on tab 3 and that tab showing, `Tabs = 2` raised `Click(3)`, which read Tab 0 of 4, and then 380. With tab 0 showing
+  it was 380 and no `Click`.
+
+**In HexIDE** (#9131): the same, but an SSTab goes to its first tab again, with its `Click`, where the handler has gone back to one that is taken away. The two programs and
+their lines are in `TestData/ChangesAfterHandlers`.

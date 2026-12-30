@@ -281,11 +281,12 @@ MultiSelect list, and before the form is shown, while its rows have never been d
 - **With `Sorted`, letters typed within two seconds of each other make one prefix,** and it finds the first item in the list that starts with it, not the next. At 2.0 seconds `v` still joined the `a` before it. At 2.5 it didn't.
 - **The same letter again,** where nothing starts with it doubled, goes to the next item.
 - **A sorted list raises Click whenever it finds an item,** the selected one too: "ap" from 0 raised it twice at 1.
-- **A letter that finds nothing** raises nothing and leaves the selection. As the first letter it's forgotten, so "za" finds the first `a`. After another it isn't: "azb" didn't find banana.
+- **A letter that finds nothing** raises nothing and leaves the selection. It's forgotten, so "za" finds the first `a`. The letters before it stay: "azb" looked for `ab`, and didn't find banana. (Until 2026-12-26
+  this said that a later letter isn't forgotten. [`sw29`](key-events-keydown-keypress-and-keyup.md#keys-in-a-list-and-in-a-combo-box-2026-12-26-9060-9045-make-native-sp6-real-keys) has the row that tells the two apart.)
 
 A first run sent the sorted list's steps a second apart, so each step's letters joined the ones before. Those rows are left out.
 
-**Not measured:** a sorted list with `MultiSelect`; other characters, a space included; whether the two seconds run from the last letter or the first.
+**Not measured:** a sorted list with `MultiSelect`; whether the two seconds run from the last letter or the first.
 
 ### A list with a row shown in part, and a letter that finds the selected item (2026-12-23, #8139, `/make`, native and p-code, SP6)
 

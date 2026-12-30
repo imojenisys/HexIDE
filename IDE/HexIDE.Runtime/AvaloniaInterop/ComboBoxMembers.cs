@@ -7,7 +7,7 @@ using HexIDE.Runtime.Interpreter;
 namespace HexIDE.Runtime.AvaloniaInterop;
 
 /// <summary>
-/// A combo box's SelStart, SelLength and SelText, which exist only at run time (#9028). Measured on vb6.exe, native and p-code agreeing (the
+/// A combo box's Locked (#9068), and its SelStart, SelLength and SelText, which exist only at run time (#9028). Measured on vb6.exe, native and p-code agreeing (the
 /// oracle's "A combo box's selection"): as a TextBox's, but that SelText raises Change even where the text stays the same. A Dropdown List has no
 /// text to select in, and gives 380 for each, read or set.
 /// </summary>
@@ -16,6 +16,11 @@ internal static class ComboBoxMembers
     public static bool TryGet(Control control, string member, out Vb6Value value)
     {
         value = default;
+        if (control is VBComboBox { } box and not VBDriveListBox && IsLocked(member))
+        {
+            value = new Vb6Value(box.Locked);
+            return true;
+        }
         if (control is not VBComboBox combo || combo is VBDriveListBox || !IsSelection(member))
             return false;
         RefuseDropdownList(combo);
@@ -31,6 +36,11 @@ internal static class ComboBoxMembers
 
     public static bool TrySet(Control control, string member, Vb6Value value)
     {
+        if (control is VBComboBox { } box and not VBDriveListBox && IsLocked(member))
+        {
+            box.Locked = (bool)VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.Boolean, null).Value!;
+            return true;
+        }
         if (control is not VBComboBox combo || combo is VBDriveListBox || !IsSelection(member))
             return false;
         // What's wrong with the value comes first: a text is 13 on a Dropdown List too (measured).
@@ -53,6 +63,8 @@ internal static class ComboBoxMembers
             combo.SelectText(combo.TextSelection.Start, number);
         return true;
     }
+
+    private static bool IsLocked(string member) => member.Equals("Locked", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSelection(string member) => member.ToUpperInvariant() is "SELSTART" or "SELLENGTH" or "SELTEXT";
 

@@ -183,6 +183,11 @@ public class VBTextBox : TextBox
 
     private void TypeKeyText(string text)
     {
+        if (text is [< ' ' and var character])
+        {
+            TakeCharacter(character);
+            return;
+        }
         // Avalonia truncates input at MaxLength in UTF-16 units. A preserved pair must fit as a whole (#7939).
         if (text.Length == 2 && char.IsSurrogatePair(text, 0) && MaxLength > 0
             && (Text?.Length ?? 0) - Math.Abs(SelectionEnd - SelectionStart) > MaxLength - text.Length)
@@ -190,22 +195,46 @@ public class VBTextBox : TextBox
         held.Edit(() => base.OnTextInput(new TextInputEventArgs { Text = text }));
     }
 
+    // What the box does with a character below 32, whichever key it came from (measured, #8372).
+    private void TakeCharacter(int character)
+    {
+        if (character is 9 or 10 or 13)
+        {
+            if (!MultiLine)
+                return;
+            if (character == 9)
+                held.Edit(() => base.OnTextInput(new TextInputEventArgs { Text = "\t" }));
+            else
+                held.Edit(() => base.OnKeyDown(new KeyEventArgs { Key = Key.Enter, RoutedEvent = KeyDownEvent }));
+        }
+        else if (ControlCharacter.EventFor(this, character) is { } key)
+            held.Edit(() => base.OnKeyDown(key));
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        // VB6 copies the selection on Cut in a locked TextBox (#5300).
-        if (!e.Handled && IsReadOnly && Application.Current?.PlatformSettings?.HotkeyConfiguration.Cut
-                .Any(gesture => gesture.Matches(e)) == true)
-        {
-            if (CanCopy)
-                Copy();
-            e.Handled = true;
-            return;
-        }
         if (ShiftDelete.Is(e))
         {
             held.Edit(() => ShiftDelete.Do(this, e));
             return;
         }
+        if (!e.Handled && !MultiLine && e.Key is Key.Up or Key.Down)
+        {
+            // With one line, Up goes a letter to the left and Down one to the right (measured, #9058).
+            e.Handled = true;
+            e = new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = e.Key == Key.Up ? Key.Left : Key.Right, KeyModifiers = e.KeyModifiers, Source = e.Source };
+        }
+        if (!e.Handled && e.Key == Key.Back && e.KeyModifiers == KeyModifiers.Alt && CaretPlace.Words != KeyModifiers.Alt)
+        {
+            // Undo, as Ctrl+Z, but not in a box with several lines (measured, #9058).
+            e.Handled = true;
+            if (!MultiLine && !IsReadOnly)
+                TextBoxKeyEvents.AfterItsEvents(this, () => held.Edit(Undo));
+            return;
+        }
+        CaretPlace.Take(this, e, MultiLine);
+        if (e.Handled)
+            return;
         var dialogAscii = (e.KeyModifiers, e.Key) switch
         {
             (KeyModifiers.None or KeyModifiers.Shift, Key.Enter) => 13,
@@ -218,12 +247,7 @@ public class VBTextBox : TextBox
             e.Handled = true;
             TextBoxKeyEvents.Deliver(this, ComponentBaseClass.KeyPressEvent, dialogAscii, null, ascii =>
             {
-                if (ascii == 13 || ascii == 10 && dialogAscii == 10)
-                {
-                    if (MultiLine)
-                        held.Edit(() => base.OnKeyDown(new KeyEventArgs { Key = Key.Enter, RoutedEvent = KeyDownEvent }));
-                }
-                else if (ascii != 27 && TextBoxKeyEvents.ReplacementText(ascii) is { } text)
+                if (TextBoxKeyEvents.ReplacementText(ascii) is { } text)
                     TypeKeyText(text);
             });
             return;
@@ -237,22 +261,19 @@ public class VBTextBox : TextBox
         {
             // Avalonia's ClearSelection returns to the old anchor when End leaves CaretIndex unchanged (#2423).
             var position = e.Key == Key.Home ? 0 : Text?.Length ?? 0;
-            SetCurrentValue(CaretIndexProperty, position);
-            SetCurrentValue(SelectionStartProperty, position);
-            SetCurrentValue(SelectionEndProperty, position);
+            CaretPlace.Put(this, position);
             e.Handled = true;
             return;
         }
-        var keyAscii = (e.KeyModifiers, e.Key) switch
+        var keyAscii = ControlCharacter.OfLetter(e) ?? ControlCharacter.OfCommand(e) ?? (e.KeyModifiers, e.Key) switch
         {
-            (KeyModifiers.Control, Key.Back) => 127,
-            (_, Key.Back) => 8,
+            (var with, Key.Back) when with == KeyModifiers.Control || with == CaretPlace.Words => 127,
+            (KeyModifiers.None or KeyModifiers.Shift, Key.Back) => 8,
+            (KeyModifiers.Control | KeyModifiers.Shift, Key.D6) => 30,
+            (KeyModifiers.Control | KeyModifiers.Shift, Key.OemMinus) => 31,
             (KeyModifiers.Control, Key.OemOpenBrackets) => 27,
             (KeyModifiers.Control, Key.OemPipe or Key.OemQuotes) => 28,
             (KeyModifiers.Control, Key.OemCloseBrackets) => 29,
-            // Keep Ctrl+C/V/X/Y/Z/H/I/J/M as they were. The effect of swallowing them was not measured (#2325).
-            (KeyModifiers.Control, >= Key.A and <= Key.Z
-                and not (Key.C or Key.V or Key.X or Key.Y or Key.Z or Key.H or Key.I or Key.J or Key.M)) => 1 + e.Key - Key.A,
             _ => 0,
         };
         if (!e.Handled && keyAscii != 0)
@@ -260,9 +281,9 @@ public class VBTextBox : TextBox
             e.Handled = true;
             TextBoxKeyEvents.Deliver(this, ComponentBaseClass.KeyPressEvent, keyAscii, null, ascii =>
             {
-                if (ascii == 0)
-                    return;
-                if (ascii == 8 || ascii == 1 || ascii == keyAscii)
+                // Avalonia takes a word away with Ctrl+Backspace, and redoes with Ctrl+Y, and with Ctrl+Shift+Z, which is a second Ctrl+Z in VB6. The other
+                // letters do nothing in the box, and go on to the window.
+                if (ascii == keyAscii && ascii is not (0 or 1 or 3 or 8 or 9 or 10 or 13 or 22 or 24))
                 {
                     e.Handled = false;
                     held.Edit(() => base.OnKeyDown(e));

@@ -304,13 +304,14 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         ControlPositions.ReadTwips(this, property, ToolbarItems.ReadRoundedHimetric(
             Math.Truncate((pixels * 2540 + 48) / 96)));   // -16 pixels are -422 (measured)
 
-    private TabStripModel.Tab? pressedTab;
+    // The place of the tab that was pressed, counted from 1. What MouseDown does to the tabs doesn't change it (measured, #9156).
+    private int? pressedPlace;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
         e.Handled = true;
-        pressedTab = null;
+        pressedPlace = null;
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
             return;
@@ -339,10 +340,10 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
         for (var i = firstShown; i < row.Headers.Length; i++)
             if (row.Headers[i].Bounds.Contains(point.Position))
             {
-                pressedTab = Model.Tabs[i];
+                pressedPlace = i + 1;
                 Focus();
                 e.Pointer.Capture(this);
-                DispatchMouse(e, pressedTab, true, e.ClickCount % 2 == 0,
+                DispatchMouse(e, i + 1, true, e.ClickCount % 2 == 0,
                     point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed);
                 break;
             }
@@ -352,13 +353,13 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
     {
         base.OnPointerReleased(e);
         e.Handled = true;
-        if (pressedTab is { } tab)
-            DispatchMouse(e, tab, false, false, e.InitialPressMouseButton == MouseButton.Right);
-        pressedTab = null;
+        if (pressedPlace is { } place)
+            DispatchMouse(e, place, false, false, e.InitialPressMouseButton == MouseButton.Right);
+        pressedPlace = null;
         e.Pointer.Capture(null);
     }
 
-    private void DispatchMouse(PointerEventArgs e, TabStripModel.Tab tab, bool press, bool second, bool right)
+    private void DispatchMouse(PointerEventArgs e, int place, bool press, bool second, bool right)
     {
         if (this.FindLogicalAncestorOfType<IFormView>() is not { } form)
             return;
@@ -370,7 +371,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
             new(new Vb6Value(ControlPositions.MouseCoordinate(point.X, VBScaleMode.Twip, false)), null),
             new(new Vb6Value(ControlPositions.MouseCoordinate(point.Y, VBScaleMode.Twip, true)), null)];
         form.Context.ExecuteControlInput($"{VBProps.GetName(this)}_MouseInput",
-            () => TabStripMembers.Mouse(this, tab, form.Context, press, second, right, control, args));
+            () => TabStripMembers.Mouse(this, place, form.Context, press, second, right, control, args));
     }
 
     private TopLevel? keyRoot;
@@ -413,7 +414,7 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
             {
                 Focus();
                 // Behind the focus events, where a button's and an SSTab's access key has its Click first (measured, #7948).
-                AvaloniaInterop.PressOrder.Raise(this, () => SelectFromKeyboard(match));
+                AvaloniaInterop.PressOrder.Raise(this, () => SelectFromKeyboard(() => Model.PlaceOf(match)));
             });
             e.Handled = true;
         }
@@ -421,9 +422,17 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
 
     private void MoveFromKey(Key key, KeyModifiers modifiers)
     {
-        if (modifiers != KeyModifiers.None || Model.SelectedItem is not { } selected)
-            return;
-        var index = key switch
+        // From the tab that KeyDown leaves selected (measured, #9156).
+        if (modifiers == KeyModifiers.None && Aim(key) != 0)
+            SelectFromKeyboard(() => Aim(key), arrowKey: key is Key.Left or Key.Right);
+    }
+
+    /// <summary>The place of the tab a key selects from the one selected now, or 0 for none. End-point and no-selection navigation have not been measured.</summary>
+    private int Aim(Key key)
+    {
+        if (Model.SelectedItem is not { } selected)
+            return 0;
+        var place = key switch
         {
             Key.Left => selected.Index - 1,
             Key.Right => selected.Index + 1,
@@ -431,16 +440,13 @@ public sealed partial class VBTabStrip : Control, IHoldsTags
             Key.End => Model.Tabs.Count,
             _ => 0,
         };
-        // End-point and no-selection navigation have not been measured.
-        if (index < 1 || index > Model.Tabs.Count || index == selected.Index)
-            return;
-        SelectFromKeyboard(Model.Tabs[index - 1], arrowKey: key is Key.Left or Key.Right);
+        return place > Model.Tabs.Count || place == selected.Index ? 0 : place;
     }
 
-    private void SelectFromKeyboard(TabStripModel.Tab tab, bool arrowKey = false)
+    private void SelectFromKeyboard(Func<int> aim, bool arrowKey = false)
     {
         if (this.FindLogicalAncestorOfType<IFormView>() is { } form)
             form.Context.ExecuteControlInput($"{VBProps.GetName(this)}_KeyboardSelection",
-                () => TabStripMembers.SelectFromKeyboard(this, tab, form.Context, arrowKey));
+                () => TabStripMembers.SelectFromKeyboard(this, aim(), form.Context, arrowKey));
     }
 }

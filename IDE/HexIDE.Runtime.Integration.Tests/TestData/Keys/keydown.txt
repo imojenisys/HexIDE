@@ -1,0 +1,48 @@
+# VB6 SP6, /make, native, real keys on Windows 10, 2026-12-26 (#9058). Tabs between: name, control, what its KeyDown does after its line, the keys by code (13 answers the
+# MsgBox), and VB6's log, " ~ " between its lines. Made from the probe sw31.
+c_dis_arr	ComboBox	B.Enabled = False	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 0+0 other xyz ~ other kd46,0 [abcdef] 0+0 other xyz ~ other Change [abcdef] 0+0 other yz ~ other ku46,0 [abcdef] 0+0 other yz ~ end [abcdef] 0+0 other yz other
+c_dis_bck	ComboBox	B.Enabled = False	8,0	B kp8 [abcdef] 0+0 other xyz ~ end [abcdef] 0+0 other xyz other
+c_dis_del	ComboBox	B.Enabled = False	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [bcdef] 0+0 other xyz ~ other ku46,0 [bcdef] 0+0 other xyz ~ end [bcdef] 0+0 other xyz other
+c_dis_let	ComboBox	B.Enabled = False	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 0+0 other xyz ~ B Change [xabcdef] 1+0 other xyz ~ other ku88,0 [xabcdef] 1+0 other xyz ~ end [xabcdef] 1+0 other xyz other
+c_foc_arr	ComboBox	If Not once Then once = True: other.SetFocus	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 0+0 other xyz ~ other kd46,0 [abcdef] 0+0 other xyz ~ other Change [abcdef] 0+0 other yz ~ other ku46,0 [abcdef] 0+0 other yz ~ end [abcdef] 0+0 other yz other
+c_foc_bck	ComboBox	If Not once Then once = True: other.SetFocus	8,0	B kp8 [abcdef] 0+0 other xyz ~ end [abcdef] 0+0 other xyz other
+c_foc_del	ComboBox	If Not once Then once = True: other.SetFocus	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [bcdef] 0+0 other xyz ~ other ku46,0 [bcdef] 0+0 other xyz ~ end [bcdef] 0+0 other xyz other
+c_foc_let	ComboBox	If Not once Then once = True: other.SetFocus	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 0+0 other xyz ~ B Change [xabcdef] 1+0 other xyz ~ other ku88,0 [xabcdef] 1+0 other xyz ~ end [xabcdef] 1+0 other xyz other
+c_hid_arr	ComboBox	B.Visible = False	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 0+0 other xyz ~ other kd46,0 [abcdef] 0+0 other xyz ~ other Change [abcdef] 0+0 other yz ~ other ku46,0 [abcdef] 0+0 other yz ~ end [abcdef] 0+0 other yz other
+c_hid_bck	ComboBox	B.Visible = False	8,0	B kp8 [abcdef] 0+0 other xyz ~ end [abcdef] 0+0 other xyz other
+c_hid_del	ComboBox	B.Visible = False	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [bcdef] 0+0 other xyz ~ other ku46,0 [bcdef] 0+0 other xyz ~ end [bcdef] 0+0 other xyz other
+c_hid_let	ComboBox	B.Visible = False	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 0+0 other xyz ~ B Change [xabcdef] 1+0 other xyz ~ other ku88,0 [xabcdef] 1+0 other xyz ~ end [xabcdef] 1+0 other xyz other
+c_msg_bck	ComboBox	If Not once Then once = True: MsgBox "stop"	8,0 13,0	B kp8 [abcdef] 0+0 other xyz ~ end [abcdef] 0+6 other xyz B
+c_msg_let	ComboBox	If Not once Then once = True: MsgBox "stop"	88,0 13,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 0+0 other xyz ~ B Change [xabcdef] 1+0 other xyz ~ end [xabcdef] 0+7 other xyz B
+c_txt_arr	ComboBox	B.Text = "new text": B.SelStart = 2	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B ku37,0 [new text] 1+0 other xyz ~ B kd46,0 [new text] 1+0 other xyz ~ B Change [ne text] 2+0 other xyz ~ B ku46,0 [ne text] 2+0 other xyz ~ end [ne text] 2+0 other xyz B
+c_txt_bck	ComboBox	B.Text = "new text": B.SelStart = 2	8,0	B Change [new text] 0+0 other xyz ~ B kp8 [new text] 2+0 other xyz ~ B Change [nw text] 1+0 other xyz ~ end [nw text] 1+0 other xyz B
+c_txt_del	ComboBox	B.Text = "new text": B.SelStart = 2	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B Change [ne text] 2+0 other xyz ~ B ku46,0 [ne text] 2+0 other xyz ~ end [ne text] 2+0 other xyz B
+c_txt_let	ComboBox	B.Text = "new text": B.SelStart = 2	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B kp120 [new text] 2+0 other xyz ~ B Change [nexw text] 3+0 other xyz ~ B ku88,0 [nexw text] 3+0 other xyz ~ end [nexw text] 3+0 other xyz B
+c_unl_arr	ComboBox	If Not once Then once = True: Unload Me	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz
+c_unl_bck	ComboBox	If Not once Then once = True: Unload Me	8,0	
+c_unl_del	ComboBox	If Not once Then once = True: Unload Me	46,0	B kd46,0 [abcdef] 3+0 other xyz
+c_unl_let	ComboBox	If Not once Then once = True: Unload Me	88,0	B kd88,0 [abcdef] 3+0 other xyz
+t_dis_arr	TextBox	B.Enabled = False	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 2+0 other xyz ~ other kd46,0 [abcdef] 2+0 other xyz ~ other Change [abcdef] 2+0 other yz ~ other ku46,0 [abcdef] 2+0 other yz ~ end [abcdef] 2+0 other yz other
+t_dis_bck	TextBox	B.Enabled = False	8,0	B kp8 [abcdef] 3+0 other xyz ~ B Change [abdef] 2+0 other xyz ~ end [abdef] 2+0 other xyz other
+t_dis_del	TextBox	B.Enabled = False	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [abcef] 3+0 other xyz ~ other ku46,0 [abcef] 3+0 other xyz ~ end [abcef] 3+0 other xyz other
+t_dis_let	TextBox	B.Enabled = False	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 3+0 other xyz ~ B Change [abcxdef] 4+0 other xyz ~ other ku88,0 [abcxdef] 4+0 other xyz ~ end [abcxdef] 4+0 other xyz other
+t_foc_arr	TextBox	If Not once Then once = True: other.SetFocus	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 2+0 other xyz ~ other kd46,0 [abcdef] 2+0 other xyz ~ other Change [abcdef] 2+0 other yz ~ other ku46,0 [abcdef] 2+0 other yz ~ end [abcdef] 2+0 other yz other
+t_foc_bck	TextBox	If Not once Then once = True: other.SetFocus	8,0	B kp8 [abcdef] 3+0 other xyz ~ B Change [abdef] 2+0 other xyz ~ end [abdef] 2+0 other xyz other
+t_foc_del	TextBox	If Not once Then once = True: other.SetFocus	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [abcef] 3+0 other xyz ~ other ku46,0 [abcef] 3+0 other xyz ~ end [abcef] 3+0 other xyz other
+t_foc_let	TextBox	If Not once Then once = True: other.SetFocus	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 3+0 other xyz ~ B Change [abcxdef] 4+0 other xyz ~ other ku88,0 [abcxdef] 4+0 other xyz ~ end [abcxdef] 4+0 other xyz other
+t_hid_arr	TextBox	B.Visible = False	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ other ku37,0 [abcdef] 2+0 other xyz ~ other kd46,0 [abcdef] 2+0 other xyz ~ other Change [abcdef] 2+0 other yz ~ other ku46,0 [abcdef] 2+0 other yz ~ end [abcdef] 2+0 other yz other
+t_hid_bck	TextBox	B.Visible = False	8,0	B kp8 [abcdef] 3+0 other xyz ~ B Change [abdef] 2+0 other xyz ~ end [abdef] 2+0 other xyz other
+t_hid_del	TextBox	B.Visible = False	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [abcef] 3+0 other xyz ~ other ku46,0 [abcef] 3+0 other xyz ~ end [abcef] 3+0 other xyz other
+t_hid_let	TextBox	B.Visible = False	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 3+0 other xyz ~ B Change [abcxdef] 4+0 other xyz ~ other ku88,0 [abcxdef] 4+0 other xyz ~ end [abcxdef] 4+0 other xyz other
+t_msg_arr	TextBox	If Not once Then once = True: MsgBox "stop"	37,0 13,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ B kd46,0 [abcdef] 2+0 other xyz ~ B Change [abdef] 2+0 other xyz ~ B ku46,0 [abdef] 2+0 other xyz ~ end [abdef] 2+0 other xyz B
+t_msg_bck	TextBox	If Not once Then once = True: MsgBox "stop"	8,0 13,0	B kp8 [abcdef] 3+0 other xyz ~ B Change [abdef] 2+0 other xyz ~ end [abdef] 2+0 other xyz B
+t_msg_del	TextBox	If Not once Then once = True: MsgBox "stop"	46,0 13,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [abcef] 3+0 other xyz ~ end [abcef] 3+0 other xyz B
+t_msg_let	TextBox	If Not once Then once = True: MsgBox "stop"	88,0 13,0	B kd88,0 [abcdef] 3+0 other xyz ~ B kp120 [abcdef] 3+0 other xyz ~ B Change [abcxdef] 4+0 other xyz ~ end [abcxdef] 4+0 other xyz B
+t_txt_arr	TextBox	B.Text = "new text": B.SelStart = 2	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B ku37,0 [new text] 1+0 other xyz ~ B kd46,0 [new text] 1+0 other xyz ~ B Change [ne text] 2+0 other xyz ~ B ku46,0 [ne text] 2+0 other xyz ~ end [ne text] 2+0 other xyz B
+t_txt_bck	TextBox	B.Text = "new text": B.SelStart = 2	8,0	B Change [new text] 0+0 other xyz ~ B kp8 [new text] 2+0 other xyz ~ B Change [nw text] 1+0 other xyz ~ end [nw text] 1+0 other xyz B
+t_txt_del	TextBox	B.Text = "new text": B.SelStart = 2	46,0	B kd46,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B Change [ne text] 2+0 other xyz ~ B ku46,0 [ne text] 2+0 other xyz ~ end [ne text] 2+0 other xyz B
+t_txt_let	TextBox	B.Text = "new text": B.SelStart = 2	88,0	B kd88,0 [abcdef] 3+0 other xyz ~ B Change [new text] 0+0 other xyz ~ B kp120 [new text] 2+0 other xyz ~ B Change [nexw text] 3+0 other xyz ~ B ku88,0 [nexw text] 3+0 other xyz ~ end [nexw text] 3+0 other xyz B
+t_unl_arr	TextBox	If Not once Then once = True: Unload Me	37,0 46,0	B kd37,0 [abcdef] 3+0 other xyz
+t_unl_bck	TextBox	If Not once Then once = True: Unload Me	8,0	
+t_unl_del	TextBox	If Not once Then once = True: Unload Me	46,0	B kd46,0 [abcdef] 3+0 other xyz
+t_unl_let	TextBox	If Not once Then once = True: Unload Me	88,0	B kd88,0 [abcdef] 3+0 other xyz

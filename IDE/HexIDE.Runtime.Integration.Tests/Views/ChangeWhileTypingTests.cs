@@ -309,7 +309,7 @@ public class ChangeWhileTypingTests
                     Dispatcher.UIThread.RunJobs();
                 }, sliced);
 
-                var compared = printed.Where(line => !(combo ? line.StartsWith("kp") : line.StartsWith("kp22 ") || line.StartsWith("kp24 ")));
+                var compared = printed.Where(line => !(combo ? line.StartsWith("kp") : line.StartsWith("kp22 ") || line.StartsWith("kp24 ") || line.StartsWith("kp26 ")));
                 string.Join(" | ", compared.Select(line => line.TrimEnd())).Should().Be(vb6, "in a {0}, sliced {1}", kind, sliced);
             }
     }

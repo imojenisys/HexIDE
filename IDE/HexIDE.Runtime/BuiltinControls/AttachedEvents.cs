@@ -37,9 +37,11 @@ public static class AttachedEvents
         }, handledEventsToo: true);
         InputElement.LostFocusEvent.AddClassHandler<T>((control, e) =>
         {
-            if (e is FocusChangedEventArgs moved && !UserControlFocus.Takes(moved)
-                && OwnsTheFocus(control, moved.OldFocusedElement) && !OwnsTheFocus(control, moved.NewFocusedElement))
+            if (e is FocusChangedEventArgs moved && OwnsTheFocus(control, moved.OldFocusedElement) && !OwnsTheFocus(control, moved.NewFocusedElement))
             {
+                (control as VBComboBox)?.CloseLeftList();
+                if (UserControlFocus.Takes(moved))
+                    return;
                 if (control.GetLogicalAncestors().OfType<IRuntimeFormView>().FirstOrDefault()
                     is { Context: { Program: not null, Window: { } controlRoot } } form)
                 {

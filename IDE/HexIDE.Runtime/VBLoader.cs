@@ -599,7 +599,8 @@ public class VBLoader
         {
             void HandleShortcut(KeyEventArgs e)
             {
-                if (e.Handled)
+                // A key on its way to its control after its KeyDown has been here before (#9058), and so has one that the menu let go on.
+                if (e.Handled || HeldKey.IsGoing(e) || ReferenceEquals(passedByTheMenu, e))
                     return;
                 foreach (var (gesture, invoke) in shortcuts)
                 {
@@ -621,10 +622,17 @@ public class VBLoader
                         else
                             completed(code);
                     }
-                    void Disabled()
+                    // Where the item can't be chosen, its key goes on as if there were no menu (measured, #9160). One that isn't a letter with Ctrl comes to the menu
+                    // first, and the program hears no KeyDown if the menu takes it.
+                    if (ControlCharacter.OfLetter(e) is not { } character)
                     {
-                        if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z)
-                            Deliver(ComponentBaseClass.KeyPressEvent, 1 + e.Key - Key.A, null, _ => { });
+                        invoke(() => LetGoOn(focused as InputElement ?? root, e));
+                        return;
+                    }
+                    void GoOn()
+                    {
+                        if (!ControlKeyEvents.GoOnWithCtrl(e))
+                            Deliver(ComponentBaseClass.KeyPressEvent, character, null, _ => { });
                     }
                     var code = TextBoxKeyEvents.KeyCode(e);
                     var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0)
@@ -632,9 +640,9 @@ public class VBLoader
                         | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
                     // #5371: KeyDown completes before the menu chain; KeyCode = 0 still runs the shortcut.
                     if (code != 0)
-                        Deliver(ComponentBaseClass.KeyDownEvent, code, shift, _ => invoke(Disabled));
+                        Deliver(ComponentBaseClass.KeyDownEvent, code, shift, _ => invoke(GoOn));
                     else
-                        invoke(Disabled);
+                        invoke(GoOn);
                     return;
                 }
             }
@@ -644,6 +652,9 @@ public class VBLoader
             else
             {
                 InputElement shortcutHost = mdiWindow is null ? root : mdiWindow;
+                // Without a focused control a key comes to the window alone, and never to what's in it.
+                if (mdiWindow is null && windowContext is not null)
+                    windowContext.MenuShortcut = HandleShortcut;
                 shortcutHost.AddHandler(InputElement.KeyDownEvent, (_, e) =>
                 {
                     if (windowContext?.MdiWorkspace?.ActiveChild is { Menus: not null } child)
@@ -1018,7 +1029,7 @@ public class VBLoader
             {
                 // Displays right-aligned in the item, as VB6 draws it.
                 item.InputGesture = gesture;
-                shortcuts.Add((gesture, disabled => RaiseShortcut(item, name, menu, disabled)));
+                shortcuts.Add((gesture, goOn => RaiseShortcut(item, name, menu, goOn)));
             }
         }
 
@@ -1054,6 +1065,35 @@ public class VBLoader
 
     private static Vb6Value[]? MenuArgs(Control item) => VBProps.GetIndex(item) is { } index ? [new Vb6Value(index)] : null;
 
+    // The key that the menu has let go on, on its way to its control.
+    private static KeyEventArgs? passedByTheMenu;
+
+    // The whole key once more, KeyDown and all, to where it was pressed.
+    private static void LetGoOn(InputElement to, KeyEventArgs e)
+    {
+        if (!to.IsAttachedToVisualTree())
+            return;
+        var outer = passedByTheMenu;
+        passedByTheMenu = new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = e.Key,
+            KeyModifiers = e.KeyModifiers,
+            KeySymbol = e.KeySymbol,
+            PhysicalKey = e.PhysicalKey,
+            KeyDeviceType = e.KeyDeviceType,
+            Source = to,
+        };
+        try
+        {
+            to.RaiseEvent(passedByTheMenu);
+        }
+        finally
+        {
+            passedByTheMenu = outer;
+        }
+    }
+
     /// <summary>
     /// A menu shortcut, as vb6.exe raises it (measured, #1344): the Click of each menu from the top-level one down to the
     /// item, stopping at the first that is disabled or hidden, whose Click is not raised. So nothing is raised under a
@@ -1063,7 +1103,8 @@ public class VBLoader
     /// Each is asked at its turn, after the Clicks above it have run: vb6.exe raised an item a parent's Click had just
     /// enabled. That a menu between the two is asked late as well is assumed rather than measured.
     /// </remarks>
-    private static void RaiseShortcut(VBMenu item, string name, Menu menu, Action disabled)
+    /// <param name="goOn">Lets the key go on to its control: called once the Clicks above the item have run, where it can't be chosen.</param>
+    private static void RaiseShortcut(VBMenu item, string name, Menu menu, Action goOn)
     {
         var owner = MenuMembers.MdiOwner(item);
         if (owner?.Window is MdiChildFrame { IsActive: false }
@@ -1072,27 +1113,31 @@ public class VBLoader
         var chain = new List<VBMenu> { item };
         for (var parent = item.Parent as VBMenu; parent is not null; parent = parent.Parent as VBMenu)
             chain.Insert(0, parent);
+        // Once the key has gone on, its own KeyDown can enable the item, too late for a Click (measured, #9160).
+        var gone = false;
         for (var i = 0; i < chain.Count; i++)
         {
             var reached = chain.GetRange(0, i + 1);
             var linkName = i == chain.Count - 1 ? name : VBProps.GetName(chain[i]);
             if (ReferenceEquals(chain[i], item))
             {
-                Task CheckDisabled()
+                Task CheckChoosable()
                 {
-                    if (item.IsVisible && !item.IsEnabled
-                        && chain.Take(chain.Count - 1).All(m => m.IsEnabled && m.IsVisible))
-                        disabled();
+                    if (!chain.TrueForAll(m => m.IsEnabled && m.IsVisible))
+                    {
+                        gone = true;
+                        goOn();
+                    }
                     return Task.CompletedTask;
                 }
-                // Even an item without a Click handler passes its Ctrl character on (#5371).
+                // Even an item without a Click handler passes its key on (#5371).
                 if (root.Events is { } events)
-                    events.Raise("MenuShortcut", CheckDisabled);
+                    events.Raise("MenuShortcut", CheckChoosable);
                 else
-                    _ = CheckDisabled();
+                    _ = CheckChoosable();
             }
             if (linkName is not null)
-                root.ExecuteSubIf($"{linkName}_Click", MenuArgs(chain[i]), () => reached.TrueForAll(m => m.IsEnabled && m.IsVisible));
+                root.ExecuteSubIf($"{linkName}_Click", MenuArgs(chain[i]), () => !gone && reached.TrueForAll(m => m.IsEnabled && m.IsVisible));
         }
     }
 

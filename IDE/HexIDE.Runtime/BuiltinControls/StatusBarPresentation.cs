@@ -59,7 +59,8 @@ public sealed partial class VBStatusBar
 
     private void KeyPressed(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.CapsLock or Key.NumLock or Key.Insert or Key.Scroll)) return;
+        // A held key was here before, or is one that the program made of another.
+        if (HeldKey.IsGoing(e) || e.Key is not (Key.CapsLock or Key.NumLock or Key.Insert or Key.Scroll)) return;
         if (heldKeys.Add(e.Key) && !toggledKeys.Remove(e.Key)) toggledKeys.Add(e.Key);
         InvalidateVisual();
     }

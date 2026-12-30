@@ -293,7 +293,10 @@ internal sealed class MdiWorkspace : Canvas
         UpdateMenuBar();
         if (Unloading)
             return;
-        using var posting = (next ?? previous)?.Context.Events.Posting();
+        // As from one form to another: a LostFocus that gives the focus back comes once the other child has it, and not in the middle.
+        var events = (next ?? previous)?.Context.Events;
+        using var together = events?.Together();
+        using var posting = events?.PostingWithFocus();
         if (next is not null)
             UserControlFocus.Entering(next);
         Action? leaving = null;

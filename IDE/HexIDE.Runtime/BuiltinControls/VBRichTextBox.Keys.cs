@@ -45,18 +45,33 @@ public sealed partial class VBRichTextBox
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled) return;
+        if (e.Handled || HeldKey.IsGoing(e)) return;
         Guarded(e, () =>
         {
-            if (CodeOf(e) is var code && code == 0) e.Handled = Act(e.Key, e.KeyModifiers);
-            else
-                RaiseKey(ComponentBaseClass.KeyDownEvent, code, e.KeyModifiers, result =>
+            if (CodeOf(e) is var code && code == 0)
+            {
+                e.Handled = Act(e.Key, e.KeyModifiers);
+                return;
+            }
+            LetterOfKey.IsPressed(this, e);
+            var stop = LetterOfKey.Stopper();
+            bool answered = false, held = false;
+            RaiseKey(ComponentBaseClass.KeyDownEvent, code, e.KeyModifiers, result =>
+            {
+                answered = true;
+                if (result == code)
                 {
-                    // 0 stops the key. Another code makes it that key, with the same Shift and Ctrl.
-                    if (result != code) e.Handled = true;
-                    if (result == code) e.Handled |= Act(e.Key, e.KeyModifiers);
-                    else if (KeyOf(result) is { } other && !Act(other, e.KeyModifiers) && LetterOf(result, e.KeyModifiers) is { } letter) PressLetter(letter);
-                });
+                    if (Act(e.Key, e.KeyModifiers)) e.Handled = true;
+                    else if (held) HeldKey.Go(this, e, e.Key);
+                    return;
+                }
+                // 0 stops the key. Another code makes it that key, with the same Shift and Ctrl.
+                e.Handled = true;
+                stop();
+                if (KeyOf(result) is { } other && !Act(other, e.KeyModifiers) && LetterOf(result, e.KeyModifiers) is { } letter) PressLetter(letter);
+            });
+            // What the form does with these waits for a handler that takes its time, as a letter does.
+            if (!answered && e.Key is Key.Tab or Key.Enter or Key.Escape) e.Handled = held = true;
         });
     }
 
@@ -124,6 +139,9 @@ public sealed partial class VBRichTextBox
                 return false;
         }
     }
+
+    /// <summary>What a letter with Ctrl does after its KeyDown, where a menu's item that can't be chosen had it as its shortcut (#9160).</summary>
+    internal void GoOn(KeyEventArgs e) => Guarded(e, () => Act(e.Key, e.KeyModifiers));
 
     private void PressLetter(char letter)
     {

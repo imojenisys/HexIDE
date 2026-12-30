@@ -261,12 +261,12 @@ public class FlexGridKeyboardTests
         run.Log.Should().Equal($"D{code}/2", $"P{ascii}", $"U{code}/2");
     }
 
-    // The ListBox expectations pin upstream/main's input path. The grid codes are reasoned from
-    // the keyboard sweep in key-events-keydown-keypress-and-keyup.md (#7866).
+    // The grid codes are reasoned from the keyboard sweep in key-events-keydown-keypress-and-keyup.md (#7866). A ListBox's KeyPress for Backspace is
+    // measured (#9045).
     [AvaloniaTheory]
-    [InlineData(Key.OemMinus, "-", 189, 45, "P45")]
-    [InlineData(Key.Back, null, 8, 8, "D8/0", "U8/0")]
-    public void Minus_and_Backspace_keep_the_grid_events_and_the_ListBoxs_original_events(Key key, string? text,
+    [InlineData(Key.OemMinus, "-", 189, 45, "D189/0", "P45", "U189/0")]
+    [InlineData(Key.Back, null, 8, 8, "D8/0", "P8", "U8/0")]
+    public void Minus_and_Backspace_raise_the_grids_events_and_the_ListBoxs(Key key, string? text,
         int code, int ascii, params string[] listEvents)
     {
         using var run = new FormRun();

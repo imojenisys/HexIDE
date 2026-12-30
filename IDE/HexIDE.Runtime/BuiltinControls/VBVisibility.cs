@@ -1,6 +1,10 @@
+using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
 using HexIDE.Runtime.AvaloniaInterop;
 
@@ -75,6 +79,33 @@ internal static class VBVisibility
         control.SetValue(HiddenProperty, !visible);
         RefreshOpacity(control);
         control.IsHitTestVisible = visible;
+        CloseToTab(control, !visible);
+    }
+
+    private sealed record Closed(bool Focusable, IDisposable?[] Values);
+
+    private static readonly ConditionalWeakTable<Control, Closed> ClosedToTab = new();
+
+    /// <summary>Whether the control is one that can have the focus, though not while it's hidden.</summary>
+    internal static bool CanFocus(Control control) => ClosedToTab.TryGetValue(control, out var closed) ? closed.Focusable : control.Focusable;
+
+    // Tab passes a hidden container and all that's in it (measured, #9159). Above the values the program sets, so its TabStop reads as it was.
+    private static void CloseToTab(Control container, bool closed)
+    {
+        if (ClosedToTab.TryGetValue(container, out var open) == closed)
+            return;
+        if (closed)
+        {
+            ClosedToTab.Add(container, new Closed(container.Focusable,
+            [
+                container.SetValue(KeyboardNavigation.TabNavigationProperty, KeyboardNavigationMode.None, BindingPriority.Animation),
+                container.SetValue(InputElement.FocusableProperty, false, BindingPriority.Animation),
+            ]));
+            return;
+        }
+        ClosedToTab.Remove(container);
+        foreach (var value in open!.Values)
+            value?.Dispose();
     }
 
     public static bool Get(Control control)
