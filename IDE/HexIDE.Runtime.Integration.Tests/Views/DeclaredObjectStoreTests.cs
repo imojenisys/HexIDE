@@ -148,7 +148,7 @@ public class DeclaredObjectStoreTests
             """).Should().Equal("13|True", "13|True", "13|True", "13|True", "13|True", "13|True");
     }
 
-    private const string ClassField = "class field", ModuleVariable = "module variable";
+    private const string ClassField = "class field", ModuleVariable = "module variable", ArrayField = "array in a Type";
     private const string ByValArgument = "ByVal argument", ByRefArgument = "ByRef argument", Result = "Function result";
 
     // #9294's SP6 native/p-code table, with Clipboard from #8229 (object-parameters-and-wrong-arguments-late-bound.md).
@@ -186,7 +186,7 @@ public class DeclaredObjectStoreTests
             })
             foreach (var destination in new[]
             {
-                Variable, ArrayElement, TypeField, ModuleVariable, ClassField, Given, Omitted, ByValArgument, ByRefArgument, Result,
+                Variable, ArrayElement, TypeField, ArrayField, ModuleVariable, ClassField, Given, Omitted, ByValArgument, ByRefArgument, Result,
             })
                 rows.Add(type, destination);
             return rows;
@@ -202,6 +202,7 @@ public class DeclaredObjectStoreTests
             Variable => ("slot", $"Dim slot As {type}", ""),
             ArrayElement => ("slot(0)", $"Dim slot(0) As {type}", ""),
             TypeField => ("record.slot", "Dim record As Holder", $"Private Type Holder\nslot As {type}\nEnd Type"),
+            ArrayField => ("record.slot(1)", "Dim record As Holder", $"Private Type Holder\nslot(2) As {type}\nEnd Type"),
             ModuleVariable => ("Module1.slot", "", $"Public slot As {type}"),
             ClassField => ("box.slot", "Dim box As New BoxClass", ""),
             Result => ("Probe", "", ""),
