@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -7,6 +8,13 @@ namespace HexIDE.Tools;
 public partial class ImmediateToolView : UserControl
 {
     private bool evaluating;
+
+    // Whether the window stands at its end, and whether there's something there that hasn't come into view yet.
+    private bool follows = true, printed;
+
+    // How far down its text went when it was last laid out. What's printed after that isn't on the screen yet.
+    private double end;
+
     public ImmediateToolView()
     {
         InitializeComponent();
@@ -16,6 +24,25 @@ public partial class ImmediateToolView : UserControl
         // A new view's caret is in front of what was printed before it was made. VB6's stays after the output (#8443).
         Editor.DocumentChanged += (_, _) => Editor.CaretOffset = Editor.Document?.TextLength ?? 0;
         Loaded += ShowCaret;
+        // What's printed comes into view, as long as the window stands at its end (#9266). Whoever has scrolled up to read something stays there.
+        var view = Editor.TextArea.TextView;
+        view.ScrollOffsetChanged += (_, _) => follows = StandsAtItsEnd();
+        Editor.TextChanged += (_, _) => printed = true;
+        // Only then does the editor know how long its text is.
+        Editor.LayoutUpdated += (_, _) =>
+        {
+            end = LastLinesEnd();
+            // The end comes into view without any scrolling too, where the window is made higher or its text is deleted.
+            follows |= StandsAtItsEnd();
+            // Up and down alone: a long line isn't followed to its end.
+            if (printed && follows)
+                view.MakeVisible(new Rect(view.ScrollOffset.X, end - view.DefaultLineHeight, 0, view.DefaultLineHeight));
+            printed = false;
+        };
+
+        bool StandsAtItsEnd() => end <= view.ScrollOffset.Y + view.Bounds.Height + 1;
+
+        double LastLinesEnd() => Editor.Document is { } document ? view.GetVisualTopByDocumentLine(document.LineCount) + view.DefaultLineHeight : 0;
 
         // Once: coming back to the window's tab later leaves it scrolled as it was.
         void ShowCaret(object? sender, RoutedEventArgs e)
