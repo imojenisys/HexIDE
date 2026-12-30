@@ -203,14 +203,15 @@ public class ImageListRuntimeTests
     }
 
     // A PictureBox's Image goes on changing after it was added, and the entry doesn't.
+    // #9133 measured that an ordinary picture keeps its identity, independently of the list's drawing bytes.
     [AvaloniaFact]
-    public void An_entry_has_a_picture_of_its_own()
+    public void An_entry_draws_from_a_copy_of_its_picture_bytes()
     {
         var picture = PanelPicture.FromFile(Bitmap(16, 12));
 
         var entry = ImageListPictureObject.From(new Vb6Value(picture));
 
-        entry.Picture.Should().NotBeSameAs(picture);
-        entry.Picture.FileBytes.Should().Equal(picture.FileBytes).And.NotBeSameAs(picture.FileBytes);
+        entry.Picture.Should().BeSameAs(picture);
+        entry.Payload.Should().Equal(picture.FileBytes).And.NotBeSameAs(picture.FileBytes);
     }
 }
