@@ -239,9 +239,10 @@ public class EmptyHandlerTests
         var run = Run(source, window =>
         {
             var list = window.Context.FormInstance!.Controls!.All.OfType<VBListView>().Single();
+            // The two icons share a line. Right reaches the next item (ListView scrolling oracle, #9272).
             list.RaiseEvent(new Avalonia.Input.KeyEventArgs
             {
-                RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down,
+                RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Right,
             });
         });
 

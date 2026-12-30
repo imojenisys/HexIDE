@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -32,8 +33,17 @@ public class ListViewScrollingTests
     private sealed class Recorder(VBListView list) : Decorator, IModuleExecutionRoot
     {
         public List<(string Event, string? First, string? Selected)> Calls { get; } = [];
-        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null) =>
+        public string? ClickedColumn { get; private set; }
+        public List<int> KeyCodes { get; } = [];
+
+        public void ExecuteSub(string name, IReadOnlyList<Vb6Value>? args = null)
+        {
             Calls.Add((name, First(list)?.Caption, list.SelectedItem?.Caption));
+            if (name == "ListView1_ColumnClick" && args?[0].Value is ListViewColumn column)
+                ClickedColumn = column.Text;
+            if (name is "ListView1_KeyDown" or "ListView1_KeyUp")
+                KeyCodes.Add(Convert.ToInt32(args![0].Value));
+        }
     }
 
     private static async Task<VBListView> Report(int count, int rows = 5, bool header = true, int remainder = 9)
@@ -49,7 +59,7 @@ public class ListViewScrollingTests
     }
 
     private static Task<Vb6Value?> AddColumn(VBListView list) =>
-        list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Name"), new(4500)]);
+        list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Name"), new(4050)]);
 
     private static async Task<ListViewItem> Add(VBListView list, string text, Vb6Value? at = null) =>
         (ListViewItem)(await list.Items.CallAsync("Add", [at ?? Vb6Value.Missing, Vb6Value.Missing, new(text)]))!.Value.Value!;
@@ -58,7 +68,8 @@ public class ListViewScrollingTests
 
     private static async Task<bool> Ensure(ListViewItem item) => (bool)(await item.CallAsync("EnsureVisible", []))!.Value.Value!;
 
-    private static ScrollBar Bar(VBListView list) => list.GetVisualChildren().OfType<ScrollBar>().Single();
+    private static ScrollBar Bar(VBListView list, Orientation orientation = Orientation.Vertical) =>
+        list.GetVisualChildren().OfType<ScrollBar>().Single(bar => bar.Orientation == orientation);
 
     private static Window Open(Control content, double scaling = 1)
     {
@@ -365,9 +376,9 @@ public class ListViewScrollingTests
             await list.CallAsync("StartLabelEdit", []);
             window.UpdateLayout();
             First(list).Should().BeSameAs(list.Items.Entries[^5]);
-            var editor = list.Child.Should().BeOfType<TextBox>().Subject;
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Should().ContainSingle().Which;
             editor.Text.Should().Be(item.Caption);
-            editor.Bounds.Top.Should().Be(94);
+            editor.TranslatePoint(default, list)!.Value.Y.Should().Be(94);
         }
         finally { window.Close(); }
     }
@@ -474,11 +485,240 @@ public class ListViewScrollingTests
         finally { window.Close(); }
     }
 
+    // docs/vb6-fidelity-oracle/how-a-listview-scrolls-its-bars-the-keys-the-wheel-and-ensurevisible.md
+    // Report has a two-pixel tolerance. The bottom bar can make the right one necessary.
+    [AvaloniaTheory]
+    [InlineData(296, false)]
+    [InlineData(297, true)]
+    public async Task Report_overflow_couples_the_two_bars(int width, bool overflow)
+    {
+        var list = await Report(5, header: true, remainder: 0);
+        list.TrySetProperty("HideColumnHeaders", new(true));
+        list.Height -= 18;
+        list.Columns.Entries[0].TrySetProperty("Width", new(width * 15));
+        var window = Open(list);
+        try
+        {
+            var bottom = list.GetVisualChildren().OfType<ScrollBar>().SingleOrDefault(bar => bar.Orientation == Orientation.Horizontal);
+            (bottom?.IsVisible == true).Should().Be(overflow);
+            Bar(list).IsVisible.Should().Be(overflow);
+            if (overflow)
+            {
+                bottom!.Bounds.Should().Be(new Rect(3, 76, 277, 17));
+                Bar(list).Bounds.Should().Be(new Rect(280, 3, 17, 73));
+                bottom.Maximum.Should().Be(20);
+                Bar(list).ViewportSize.Should().Be(4);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1.0)]
+    [InlineData(1.5)]
+    public async Task Report_horizontal_steps_move_headers_and_keep_selection(double scaling)
+    {
+        var list = await Report(20);
+        list.Columns.Entries[0].TrySetProperty("Width", new(1500));
+        await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Second"), new(7500)]);
+        var recorder = new Recorder(list) { Child = list };
+        var window = Open(recorder, scaling);
+        try
+        {
+            var first = list.Items.Entries[0];
+            var label = list.GetItemLabelBounds(0);
+            var bar = Bar(list, Orientation.Horizontal);
+            bar.IsVisible.Should().BeTrue();
+            PressBar(window, bar, "PART_LineDownButton");
+            bar.Value.Should().Be(6);
+            list.GetItemLabelBounds(0).X.Should().Be(label.X - 6);
+            recorder.Calls.Should().BeEmpty();
+            Click(window, list.TranslatePoint(new Point(100, 10), window)!.Value);
+            recorder.ClickedColumn.Should().Be("Second");
+            recorder.Calls.Clear();
+
+            list.Focus().Should().BeTrue();
+            KeyStroke(window, Key.Right);
+            bar.Value.Should().Be(12);
+            KeyStroke(window, Key.Left);
+            bar.Value.Should().Be(6);
+            recorder.KeyCodes.Should().Equal(39, 39, 37, 37);
+            recorder.Calls.Should().Equal(
+                ("ListView1_KeyDown", first.Caption, first.Caption), ("ListView1_ItemClick", first.Caption, first.Caption),
+                ("ListView1_KeyUp", first.Caption, first.Caption), ("ListView1_KeyDown", first.Caption, first.Caption),
+                ("ListView1_ItemClick", first.Caption, first.Caption), ("ListView1_KeyUp", first.Caption, first.Caption));
+            await list.CallAsync("StartLabelEdit", []);
+            window.UpdateLayout();
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Should().ContainSingle().Which;
+            var editorLeft = editor.TranslatePoint(default, list)!.Value.X;
+            editorLeft.Should().BeApproximately(list.GetItemLabelBounds(0).X, 0.5 / scaling);
+            editor.Clip!.Bounds.Left.Should().BeApproximately(3 - editorLeft, .001);
+            KeyStroke(window, Key.Escape);
+            list.GetVisualDescendants().OfType<TextBox>().Should().BeEmpty();
+            using var afterEditing = window.CaptureRenderedFrame();
+            afterEditing.Should().NotBeNull();
+
+            recorder.Calls.Clear();
+            PressBar(window, bar, "PART_PageDownButton");
+            bar.Value.Should().Be(283);
+            recorder.Calls.Should().BeEmpty();
+            await Ensure(list.Items.Entries[^1]);
+            bar.Value.Should().Be(283);
+            list.SelectedItem.Should().BeSameAs(first);
+
+            list.Columns.Entries[1].TrySetProperty("Width", new(3000));
+            window.UpdateLayout();
+            bar.Value.Should().Be(23);
+            await list.Columns.CallAsync("Remove", [new(2)]);
+            window.UpdateLayout();
+            bar.Value.Should().Be(0);
+            bar.IsVisible.Should().BeFalse();
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(10, false)]
+    [InlineData(20, true)]
+    public async Task Report_wheel_uses_the_available_axis_after_a_whole_notch(int count, bool vertical)
+    {
+        var list = await Report(count, rows: 12);
+        list.Columns.Entries[0].TrySetProperty("Width", new(6000));
+        var window = Open(list);
+        try
+        {
+            var bar = Bar(list, Orientation.Horizontal);
+            bar.IsVisible.Should().BeTrue();
+            Bar(list).IsVisible.Should().Be(vertical);
+            var point = list.TranslatePoint(new Point(8, 30), window)!.Value;
+            window.MouseWheel(point, new Vector(0, -.5));
+            bar.Value.Should().Be(0);
+            First(list).Should().BeSameAs(list.Items.Entries[0]);
+            window.MouseWheel(point, new Vector(0, -.5));
+            bar.Value.Should().Be(vertical ? 0 : 18); // #9272 supervisor comment chooses 18 for bottom-only.
+            First(list).Should().BeSameAs(list.Items.Entries[vertical ? 3 : 0]);
+        }
+        finally { window.Close(); }
+    }
+
+    // List fits 12 items per column and 3 whole columns in the 294 by 194 inside with the lower bar.
+    [AvaloniaFact]
+    public async Task List_scrolls_by_columns_and_preserves_the_column_on_resize()
+    {
+        var list = await OverflowingView(2, 29);
+        var window = Open(list);
+        try
+        {
+            var bar = Bar(list, Orientation.Horizontal);
+            bar.IsVisible.Should().BeFalse();
+            for (var i = 30; i <= 100; i++)
+                await Add(list, $"Row {i:000}");
+            window.UpdateLayout();
+            bar.IsVisible.Should().BeTrue();
+            Bar(list).IsVisible.Should().BeFalse();
+            bar.ViewportSize.Should().Be(3);
+            bar.Maximum.Should().Be(6);
+
+            PressBar(window, bar, "PART_LineDownButton");
+            First(list).Should().BeSameAs(list.Items.Entries[12]);
+            PressBar(window, bar, "PART_PageDownButton");
+            First(list).Should().BeSameAs(list.Items.Entries[48]);
+            window.MouseWheel(list.TranslatePoint(new Point(8, 25), window)!.Value, new Vector(0, 1));
+            First(list).Should().BeSameAs(list.Items.Entries[24]);
+            list.Height += 14;
+            window.UpdateLayout();
+            First(list).Should().BeSameAs(list.Items.Entries[26]);
+            var original = list.Items.Entries[0];
+            var added = await Add(list, "New first", new(1));
+            First(list).Should().BeSameAs(added);
+            list.SelectedItem.Should().BeSameAs(original);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.Up, 13, 12, 0, 2)]
+    [InlineData(Key.Down, 11, 12, 0, 2)]
+    [InlineData(Key.Left, 13, 1, 0, 2)]
+    [InlineData(Key.Right, 25, 37, 12, 2)]
+    [InlineData(Key.PageDown, 13, 49, 24, 2)]
+    [InlineData(Key.PageUp, 49, 13, 12, 2)]
+    [InlineData(Key.PageDown, 73, 97, 72, 2)]
+    [InlineData(Key.Up, 25, 19, 0, 0)]
+    [InlineData(Key.Down, 25, 31, 6, 0)]
+    [InlineData(Key.Left, 25, 24, 0, 0)]
+    [InlineData(Key.Right, 25, 26, 0, 0)]
+    [InlineData(Key.PageDown, 1, 25, 0, 0)]
+    [InlineData(Key.PageUp, 25, 1, 0, 0)]
+    [InlineData(Key.PageDown, 97, 99, 72, 0)]
+    [InlineData(Key.Up, 27, 25, 0, 1)]
+    [InlineData(Key.Down, 27, 29, 2, 1)]
+    [InlineData(Key.Left, 27, 26, 0, 1)]
+    [InlineData(Key.Right, 27, 28, 2, 1)]
+    [InlineData(Key.PageDown, 1, 27, 0, 1)]
+    [InlineData(Key.PageUp, 27, 1, 0, 1)]
+    [InlineData(Key.PageDown, 97, 99, 72, 1)]
+    public async Task Other_views_use_their_own_arrow_and_page_targets(Key key, int select, int selected, int after, int view)
+    {
+        var list = await OverflowingView(view);
+        var items = list.Items.Entries;
+        var recorder = new Recorder(list) { Child = list };
+        var window = Open(recorder);
+        try
+        {
+            if (key == Key.PageUp)
+                await Ensure(items[select]);
+            var before = First(list)!.Caption;
+            list.TrySetProperty("SelectedItem", new(items[select]));
+            list.Focus().Should().BeTrue();
+            KeyStroke(window, key);
+            recorder.Calls.Should().Equal(
+                ("ListView1_KeyDown", before, items[select].Caption),
+                ("ListView1_ItemClick", before, items[selected].Caption),
+                ("ListView1_KeyUp", items[after].Caption, items[selected].Caption));
+            First(list).Should().BeSameAs(items[after]);
+            list.SelectedItem.Should().BeSameAs(items[selected]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, 6)]
+    [InlineData(1, 8)]
+    public async Task Icon_bars_and_wheel_scroll_by_pixels_and_find_the_half_visible_line(int view, int first)
+    {
+        var list = await OverflowingView(view);
+        var window = Open(list);
+        try
+        {
+            var bar = Bar(list);
+            bar.IsVisible.Should().BeTrue();
+            Bar(list, Orientation.Horizontal).IsVisible.Should().BeFalse();
+            bar.LargeChange.Should().Be(196);
+            PressBar(window, bar, "PART_LineDownButton");
+            bar.Value.Should().Be(21);
+            PressBar(window, bar, "PART_LineUpButton");
+            var point = list.TranslatePoint(new Point(8, 30), window)!.Value;
+            window.MouseWheel(point, new Vector(0, -1));
+            bar.Value.Should().Be(63);
+            First(list).Should().BeSameAs(list.Items.Entries[first]);
+            list.SelectedItem.Should().BeSameAs(list.Items.Entries[0]);
+            if (view == 1)
+            {
+                bar.Value = 65;
+                First(list).Should().BeSameAs(list.Items.Entries[10]);
+            }
+            var added = await Add(list, "New first", new(1));
+            First(list).Should().BeSameAs(added);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(0L)]
     [InlineData(1L)]
     [InlineData(2L)]
-    public async Task Other_views_keep_their_current_EnsureVisible_and_GetFirstVisible_behavior(long view)
+    public async Task EnsureVisible_leaves_views_that_fit_at_the_start(long view)
     {
         var list = await Report(12);
         list.TrySetProperty("View", new(view));
@@ -491,6 +731,158 @@ public class ListViewScrollingTests
             list.GetVisualChildren().OfType<ScrollBar>().Should().NotContain(bar => bar.IsVisible);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task EnsureVisible_goes_to_the_end_and_back_and_view_changes_reset_both_axes(int view)
+    {
+        var list = await OverflowingView(view);
+        var items = list.Items.Entries;
+        var window = Open(list);
+        try
+        {
+            (await Ensure(items[^1])).Should().BeTrue();
+            First(list).Should().BeSameAs(items[72]);
+            list.SelectedItem.Should().BeSameAs(items[0]);
+            (await Ensure(items[0])).Should().BeTrue();
+            First(list).Should().BeSameAs(items[0]);
+            await Ensure(items[^1]);
+            list.TrySetProperty("View", new(3L));
+            list.TrySetProperty("View", new((long)view));
+            First(list).Should().BeSameAs(items[0]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Small_icon_with_sixteen_pixel_images_places_two_across_and_the_last_one_can_be_clicked()
+    {
+        var list = await OverflowingView(1);
+        list.Width = 302;
+        var images = ToolbarImageListTests.Images();
+        images.ImageWidth = images.ImageHeight = 16;
+        list.TrySetProperty("SmallIcons", new((Control)images));
+        var window = Open(list, 1.5);
+        try
+        {
+            (list.GetItemLabelBounds(1).X - list.GetItemLabelBounds(0).X).Should().Be(112);
+            (list.GetItemLabelBounds(2).Y - list.GetItemLabelBounds(0).Y).Should().Be(17);
+            var last = list.Items.Entries[^1];
+            await Ensure(last);
+            var label = list.GetItemLabelBounds(99);
+            label.Bottom.Should().BeLessThanOrEqualTo(197);
+            label.Top.Should().BeGreaterThan(3);
+            Click(window, list.TranslatePoint(label.Center, window)!.Value);
+            list.SelectedItem.Should().BeSameAs(last);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, 0)]
+    [InlineData(0, 5)]
+    [InlineData(1, 0)]
+    [InlineData(1, 5)]
+    [InlineData(2, 0)]
+    [InlineData(2, 5)]
+    public async Task Empty_and_short_views_can_render_after_removing_items_at_the_end(int view, int height)
+    {
+        var list = await OverflowingView(view);
+        var window = Open(list);
+        try
+        {
+            await Ensure(list.Items.Entries[^1]);
+            var bar = Bar(list, view == 2 ? Orientation.Horizontal : Orientation.Vertical);
+            bar.Value.Should().BeGreaterThan(0);
+            list.Height = height;
+            window.UpdateLayout();
+            using var shortFrame = window.CaptureRenderedFrame();
+            shortFrame.Should().NotBeNull();
+            while (list.Items.Entries.Count > 0)
+                await list.Items.CallAsync("Remove", [new(list.Items.Entries.Count)]);
+            window.UpdateLayout();
+            using var empty = window.CaptureRenderedFrame();
+            empty.Should().NotBeNull();
+            First(list).Should().BeNull();
+            list.GetVisualChildren().OfType<ScrollBar>().Should().NotContain(b => b.IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    // Space without check boxes, #9272's second supervisor comment.
+    [AvaloniaFact]
+    public async Task Space_raises_ItemClick_without_moving_or_toggling_the_item()
+    {
+        var list = await OverflowingView(2);
+        var recorder = new Recorder(list) { Child = list };
+        var window = Open(recorder);
+        try
+        {
+            await Ensure(list.Items.Entries[^1]);
+            var first = First(list)!.Caption;
+            var selected = list.SelectedItem!;
+            var wasChecked = selected.Checked;
+            list.Focus().Should().BeTrue();
+            KeyStroke(window, Key.Space);
+            recorder.Calls.Should().Equal(("ListView1_KeyDown", first, selected.Caption),
+                ("ListView1_ItemClick", first, selected.Caption), ("ListView1_KeyUp", first, selected.Caption));
+            selected.Checked.Should().Be(wasChecked);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, Orientation.Vertical)]
+    [InlineData(1, Orientation.Vertical)]
+    [InlineData(2, Orientation.Horizontal)]
+    [InlineData(3, Orientation.Horizontal)]
+    public async Task Each_overflowing_view_draws_its_bar_and_moving_items_without_invalidating_layout(int view, Orientation orientation)
+    {
+        var list = await OverflowingView(view);
+        if (view == 3)
+            await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Name"), new(9000)]);
+        var window = Open(list);
+        try
+        {
+            var bar = Bar(list, orientation);
+            bar.IsVisible.Should().BeTrue();
+            using var start = window.CaptureRenderedFrame();
+            var origin = list.TranslatePoint(default, window)!.Value;
+            var point = orientation == Orientation.Horizontal ? new Point(10, 185) : new Point(288, 10);
+            PixelAt(start!, origin + point).Should().NotBe(PixelAt(start!, origin + new Point(299, 199)));
+            var first = First(list);
+            await Ensure(list.Items.Entries[^1]);
+            if (view == 3)
+                PressBar(window, bar, "PART_PageDownButton");
+            using var end = window.CaptureRenderedFrame();
+            var rowsChanged = Enumerable.Range(25, 65).Any(y => Enumerable.Range(4, 120).Any(x =>
+                PixelAt(start!, origin + new Point(x, y)) != PixelAt(end!, origin + new Point(x, y))));
+            rowsChanged.Should().BeTrue();
+            First(list).Should().NotBeSameAs(first);
+            list.IsMeasureValid.Should().BeTrue();
+            list.IsArrangeValid.Should().BeTrue();
+            bar.Value.Should().BeGreaterThan(0);
+            PixelAt(end!, origin + point).Should().NotBe(PixelAt(end!, origin + new Point(299, 199)));
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<VBListView> OverflowingView(int view, int count = 100)
+    {
+        var list = await Report(count, header: false);
+        list.Height = 200;
+        list.TrySetProperty("View", new((long)view));
+        return list;
+    }
+
+    private static void PressBar(Window window, ScrollBar bar, string part)
+    {
+        window.UpdateLayout();
+        var button = bar.GetVisualDescendants().OfType<RepeatButton>().Single(b => b.Name == part);
+        Click(window, button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value);
     }
 
     [AvaloniaFact]

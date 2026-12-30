@@ -27,6 +27,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     public VBListView()
     {
+        Child = labelHost;
         Items = new ListViewItems(this);
         Columns = new ListViewColumns(UpdateScrollExtent, value => ValidateImage("ColumnHeaderIcons", value)) { Control = this };
         InitializeScrollBar();
@@ -80,6 +81,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             await WaitForMouseEvents();
             if (scrollTo is not null)
                 EnsureItemVisible(scrollTo);
+            else if (e.Handled && Number("View") == 3 && e.Key is (Key.Left or Key.Right))
+            {
+                var viewport = GetViewport(ScrollSize);
+                ScrollTo(viewport.Position + new Vector(e.Key == Key.Left ? -6 : 6, 0), viewport);
+            }
         });
     }
 
@@ -94,31 +100,33 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     {
         if (SelectedItem is not { } item || !Items.Entries.Contains(item))
             return null;
-        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None && Checkboxes)
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None)
         {
-            item.Checked = !item.Checked;
-            RaiseItemEvent("ItemCheck", item);
+            if (Checkboxes)
+            {
+                item.Checked = !item.Checked;
+                RaiseItemEvent("ItemCheck", item);
+            }
             RaiseItemEvent("ItemClick", item);
             e.Handled = true;
         }
-        else if ((e.Key is Key.Up or Key.Down or Key.Home || IsReportPageOrEnd(e))
+        else if (Number("View") == 3 && IsScrollKey(e) && e.Key is (Key.Left or Key.Right))
+        {
+            RaiseItemEvent("ItemClick", item);
+            e.Handled = true;
+        }
+        else if ((e.Key is Key.Up or Key.Down or Key.Home || IsScrollKey(e))
             && (e.KeyModifiers == KeyModifiers.None
                 || MultiSelect && (e.Key is Key.Up or Key.Down) && (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)))
         {
             var current = Items.Entries.IndexOf(item);
-            var index = e.Key switch
-            {
-                Key.Home => 0,
-                Key.End => Items.Entries.Count - 1,
-                Key.PageUp or Key.PageDown => ReportPageTarget(current, e.Key == Key.PageDown),
-                Key.Up => current - 1,
-                _ => current + 1,
-            };
+            var index = e.KeyModifiers == KeyModifiers.None ? NavigationTarget(e.Key, current)
+                : current + (e.Key == Key.Up ? -1 : 1);
             if (index < 0 || index >= Items.Entries.Count)
                 return null;
             var next = Items.Entries[index];
             if (index == current && e.Key is not (Key.PageUp or Key.PageDown))
-                return e.Key is Key.Home or Key.End ? item : null;
+                return Number("View") == 3 && e.Key is (Key.Home or Key.End) ? item : null;
             e.Handled = true;
             if (e.KeyModifiers == KeyModifiers.None)
             {
@@ -126,15 +134,39 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                     other.IsSelected = false;
                 Select(next);
                 RaiseItemEvent("ItemClick", next);
-                return next;
+                return e.Key == Key.Home && Number("View") != 3 ? null : next;
             }
             SelectedItem = next;
         }
         return null;
     }
 
-    private bool IsReportPageOrEnd(KeyEventArgs e) => Number("View") == 3 && e.KeyModifiers == KeyModifiers.None
-        && e.Key is Key.End or Key.PageUp or Key.PageDown;
+    private bool IsScrollKey(KeyEventArgs e) => e.KeyModifiers == KeyModifiers.None
+        && (e.Key is Key.Left or Key.Right or Key.PageUp or Key.PageDown || e.Key == Key.End && Number("View") == 3);
+
+    private int NavigationTarget(Key key, int current)
+    {
+        if (key == Key.Home)
+            return 0;
+        if (key == Key.End)
+            return Items.Entries.Count - 1;
+        var view = Number("View");
+        if (view == 3)
+            return key is Key.PageUp or Key.PageDown ? ReportPageTarget(current, key == Key.PageDown)
+                : current + (key == Key.Up ? -1 : 1);
+        var viewport = GetViewport(ScrollSize);
+        var grid = viewport.Grid;
+        if (view != 2)
+            return IconKeyTarget(current, key, grid, viewport.Rows.Height);
+        return key switch
+        {
+            Key.Up => current - 1,
+            Key.Down => current + 1,
+            Key.Left => current - grid.Down,
+            Key.Right => current + grid.Down,
+            _ => ListPageTarget(current, key == Key.PageDown, grid),
+        };
+    }
 
     private void RaiseItemEvent(string name, ICSharpProxy item)
     {
@@ -452,10 +484,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 {
                     if (property == "view")
                     {
-                        firstReportRow = 0;
-                        UpdateScrollExtent();
+                        ResetScrollPosition();
                         SettlePaint();
                     }
+                    else if (property == "arrange")
+                        UpdateScrollExtent();
                     else if (Sorted && property is "sortkey" or "sortorder")
                     {
                         if (addedSincePaint)
@@ -484,7 +517,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                         SettlePaint();
                 }
                 return true;
-            case "checkboxes": Checkboxes = InBoxValues.Boolean(value); return true;
+            case "checkboxes":
+                Checkboxes = InBoxValues.Boolean(value);
+                if (Number("View") is 1 or 2)
+                    UpdateScrollExtent();
+                return true;
             case "multiselect": MultiSelect = InBoxValues.Boolean(value); return true;
             case "selecteditem":
                 if (value.Value is null)

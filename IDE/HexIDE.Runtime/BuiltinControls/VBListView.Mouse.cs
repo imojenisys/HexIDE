@@ -20,12 +20,56 @@ public sealed partial class VBListView
         get
         {
             var growth = Number("View") == 3 ? FontHeightGrowth : 0;
-            return SmallIconSize is { } size ? Math.Max(14 + growth, size.Height + 1) : 18 + growth;
+            return SmallIconSize is { } size ? Math.Max(14 + growth, size.Height + 1)
+                : Number("View") == 3 ? 18 + growth : 14;
         }
     }
 
     private double HeaderHeight => (ImageSize("ColumnHeaderIcons") is { } size
         ? size.Height + 4 : SmallIconSize is not null ? 17 : 18) + FontHeightGrowth;
+
+    private readonly record struct ItemGrid(Size Size, int Across, int Down, bool ColumnsFirst)
+    {
+        public (int Column, int Row) Place(int index) => ColumnsFirst
+            ? (index / Down, index % Down)
+            : (index % Across, index / Across);
+
+        public Rect Cell(int index)
+        {
+            var (column, row) = Place(index);
+            return new Rect(column * Size.Width, row * Size.Height, Size.Width, Size.Height);
+        }
+
+        public int LineCount(int count) => ColumnsFirst ? Math.Min(count, Down) : (int)Math.Ceiling((double)count / Across);
+    }
+
+    private Size ItemCellSize(long view, double rowHeight)
+    {
+        if (view == 0)
+        {
+            var size = IconSize ?? default;
+            return new Size(size.Width + 43, size.Height + 43);
+        }
+
+        var smallWidth = SmallIconSize?.Width ?? 0;
+        if (view == 2 && smallWidth == 0)
+            return new Size(96, rowHeight);
+        // VB6's small-icon cell is the picture's width + 96 (#9272), with room for longer labels.
+        var minimum = view == 1 ? smallWidth + 96 : 40;
+        var width = Items.Entries.Select(item => TextWidth(item.Caption) + (Checkboxes ? 24 : 8) + smallWidth)
+            .DefaultIfEmpty(minimum).Max();
+        return new Size(Math.Max(minimum, Math.Ceiling(width)), rowHeight);
+    }
+
+    private ItemGrid GetItemGrid(long view, Size cell, double width, double height)
+    {
+        var across = Math.Max(1, (int)(width / cell.Width));
+        var down = Math.Max(1, (int)(height / cell.Height));
+        var columnsFirst = view == 2 || Number("Arrange") == 1;
+        if (view != 2 && columnsFirst)
+            down = Math.Max(down, (int)Math.Ceiling((double)Items.Entries.Count / across));
+        return new(cell, across, down, columnsFirst);
+    }
 
     private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells() => ItemCells(GetViewport(Bounds.Size));
 
@@ -40,46 +84,40 @@ public sealed partial class VBListView
         {
             if (Columns.Entries.Count == 0)
                 yield break;
-            var x = content.X;
+            var x = viewport.ColumnLeft;
             var main = Columns.Entries[0];
             foreach (var column in Columns.DisplayOrder)
             {
                 if (ReferenceEquals(column, main))
                     break;
-                x += column.Width / 15d;
+                x += ColumnPixelWidth(column);
             }
             var first = viewport.FirstRow;
             var visible = (int)Math.Ceiling(content.Height / rowHeight);
             for (var index = first; index < Math.Min(Items.Entries.Count, first + visible); index++)
             {
                 var y = content.Y + (index - first) * rowHeight;
-                yield return (Items.Entries[index], new Rect(x, y, main.Width / 15d, rowHeight),
+                yield return (Items.Entries[index], new Rect(x, y, ColumnPixelWidth(main), rowHeight),
                     new Rect(content.X, y, content.Width, rowHeight));
             }
             yield break;
         }
-        var icon = view == 0;
-        var size = icon ? IconSize : SmallIconSize;
-        var width = icon ? (size?.Width + 43 ?? 76)
-            : Math.Max(40, Items.Entries.Select(i => TextWidth(i.Caption) + (Checkboxes ? 24 : 8) + (size?.Width ?? 0)).DefaultIfEmpty(40).Max());
-        // VB6's small-icon cell is the picture's width + 96. That waits until this view scrolls: it would put items out of reach (#9272).
-        var height = icon ? (size?.Height + 43 ?? 64) : rowHeight;
-        var across = Math.Max(1, (int)(content.Width / (view == 1 && size is not null ? Math.Max(59, width) : width)));
-        var down = Math.Max(1, (int)(content.Height / height));
-        var columnsFirst = view == 2 || Number("Arrange") == 1;
+        var grid = viewport.Grid;
+        var offset = view == 2
+            ? new Vector(content.X - viewport.Position.X * grid.Size.Width, content.Y)
+            : new Vector(content.X, content.Y - viewport.Position.Y);
         for (var index = 0; index < Items.Entries.Count; index++)
         {
-            var col = columnsFirst ? index / down : index % across;
-            var row = columnsFirst ? index % down : index / across;
-            var cell = new Rect(content.X + col * width, content.Y + row * height, width, height);
-            yield return (Items.Entries[index], cell, cell);
+            var cell = grid.Cell(index).Translate(offset);
+            if (cell.Intersects(content))
+                yield return (Items.Entries[index], cell, cell);
         }
     }
 
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {
         var icon = Number("View") == 0;
-        var labelTop = IconSize?.Height + 6 ?? 32;
+        var labelTop = (IconSize?.Height ?? 0) + 6;
         var size = SmallIconSize;
         var label = icon ? new Rect(cell.X, cell.Y + labelTop, cell.Width, cell.Height - labelTop)
             : cell.Deflate(new Thickness(size is not null && Number("View") != 3 ? 0 : 2, 1));
@@ -141,10 +179,10 @@ public sealed partial class VBListView
         var viewport = GetViewport(Bounds.Size);
         if (HasReportHeader && viewport.Content.Contains(point) && point.Y < viewport.Rows.Y)
         {
-            var x = viewport.Content.X;
+            var x = viewport.ColumnLeft;
             foreach (var column in Columns.DisplayOrder)
             {
-                var cell = new Rect(x, viewport.Content.Y, column.Width / 15d, HeaderHeight);
+                var cell = new Rect(x, viewport.Content.Y, ColumnPixelWidth(column), HeaderHeight);
                 if (cell.Contains(point))
                 {
                     headerPress = true;
@@ -167,7 +205,7 @@ public sealed partial class VBListView
             var hit = false;
             var report = Number("View") == 3;
             viewport = GetViewport(Bounds.Size);
-            var rows = !report || viewport.Rows.Contains(point) ? ItemCells(viewport) : [];
+            var rows = viewport.Rows.Contains(point) ? ItemCells(viewport) : [];
             foreach (var (item, cell, row) in rows)
             {
                 var box = CheckboxBounds(item, cell);

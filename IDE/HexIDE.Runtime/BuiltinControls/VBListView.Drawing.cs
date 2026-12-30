@@ -48,10 +48,10 @@ public sealed partial class VBListView
         var report = Number("View") == 3;
         if (HasReportHeader)
         {
-            var x = content.X;
+            var x = viewport.ColumnLeft;
             foreach (var column in Columns.DisplayOrder)
             {
-                var cell = new Rect(x, content.Y, column.Width / 15d, HeaderHeight);
+                var cell = new Rect(x, content.Y, ColumnPixelWidth(column), HeaderHeight);
                 context.FillRectangle(SystemBrush(VbSystemColor.Btnface), cell);
                 context.DrawRectangle(null, frame, cell);
                 var textCell = cell.Deflate(new Thickness(3, 1));
@@ -75,10 +75,10 @@ public sealed partial class VBListView
             var grid = new Pen(SystemBrush(VbSystemColor.Btnface));
             for (var y = rows.Y + rowHeight; y < content.Bottom; y += rowHeight)
                 context.DrawLine(grid, new Point(content.X, y), new Point(content.Right, y));
-            var x = content.X;
+            var x = viewport.ColumnLeft;
             foreach (var column in Columns.DisplayOrder)
             {
-                x += column.Width / 15d;
+                x += ColumnPixelWidth(column);
                 context.DrawLine(grid, new Point(x, rows.Y), new Point(x, content.Bottom));
             }
         }
@@ -92,15 +92,15 @@ public sealed partial class VBListView
             }
             if (!IsEnabled)
             {
-                var width = Columns.DisplayOrder.Sum(column => column.Width / 15d);
-                context.FillRectangle(SystemBrush(VbSystemColor.Btnface), new Rect(row.X, row.Y, width, row.Height));
+                var width = Columns.DisplayOrder.Sum(ColumnPixelWidth);
+                context.FillRectangle(SystemBrush(VbSystemColor.Btnface), new Rect(viewport.ColumnLeft, row.Y, width, row.Height));
             }
             if (Flag("FullRowSelect") && ShowSelection(item))
                 context.FillRectangle(SelectionBrush(), row);
-            var x = content.X;
+            var x = viewport.ColumnLeft;
             foreach (var column in Columns.DisplayOrder)
             {
-                var columnCell = new Rect(x, row.Y, column.Width / 15d, rowHeight);
+                var columnCell = new Rect(x, row.Y, ColumnPixelWidth(column), rowHeight);
                 var subIndex = Columns.Entries.IndexOf(column);
                 if (subIndex == 0)
                     DrawItem(context, item, columnCell, row, false);

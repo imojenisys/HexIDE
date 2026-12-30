@@ -13,6 +13,8 @@ namespace HexIDE.Runtime.BuiltinControls;
 
 public sealed partial class VBListView
 {
+    // Keep the scrollbars as siblings of a permanent host when the editor opens and closes.
+    private readonly Decorator labelHost = new();
     private TextBox? labelEditor;
     private ListViewItem? editingItem;
     private string originalLabel = "";
@@ -57,9 +59,11 @@ public sealed partial class VBListView
             Key.Up => 38, Key.Down => 40, Key.Home => 36, Key.Space => 32,
             Key.Enter => 13, Key.Escape => 27, Key.LeftCtrl or Key.RightCtrl => 17,
             // docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md, the navigation key table.
-            Key.PageUp when IsReportPageOrEnd(e) => 33,
-            Key.PageDown when IsReportPageOrEnd(e) => 34,
-            Key.End when IsReportPageOrEnd(e) => 35,
+            Key.PageUp when IsScrollKey(e) => 33,
+            Key.PageDown when IsScrollKey(e) => 34,
+            Key.End when IsScrollKey(e) => 35,
+            Key.Left when IsScrollKey(e) => 37,
+            Key.Right when IsScrollKey(e) => 39,
             _ => -1,
         };
         foreach (var handler in handlers)
@@ -122,7 +126,7 @@ public sealed partial class VBListView
                 DispatchMouse(() => FinishLabelEdit(e.Key == Key.Enter));
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Child = labelEditor;
+        labelHost.Child = labelEditor;
         InvalidateMeasure();
         labelEditor.Focus();
         labelEditor.SelectAll();
@@ -151,7 +155,7 @@ public sealed partial class VBListView
         var text = editor.Text ?? "";
         if (commit && text != originalLabel && !await LabelEvent("AfterLabelEdit", text) && Items.Entries.Contains(item))
             ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
-        Child = null;
+        labelHost.Child = null;
         labelEditor = null;
         editingItem = null;
         Focus();
@@ -173,14 +177,14 @@ public sealed partial class VBListView
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        labelEditor?.Measure(Size.Infinity);
+        labelHost.Measure(Size.Infinity);
         return default;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         var viewport = GetViewport(finalSize);
-        ArrangeVerticalBar(viewport);
+        ArrangeScrollBars(viewport);
         var editorVisible = true;
         if (editingItem is { } item)
         {
@@ -196,12 +200,11 @@ public sealed partial class VBListView
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
             var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
-            editor.Clip = Number("View") == 3
-                ? new Avalonia.Media.RectangleGeometry(editorVisible
-                    ? bounds.Intersect(viewport.Rows).Translate(new Vector(-position.X, -position.Y))
-                    : default)
-                : null;
-            editor.Arrange(bounds);
+            labelHost.Arrange(bounds);
+            var arranged = editor.Bounds.Translate(new Vector(labelHost.Bounds.X, labelHost.Bounds.Y));
+            editor.Clip = new Avalonia.Media.RectangleGeometry(editorVisible
+                ? arranged.Intersect(viewport.Rows).Translate(new Vector(-arranged.X, -arranged.Y))
+                : default);
         }
         return finalSize;
     }
