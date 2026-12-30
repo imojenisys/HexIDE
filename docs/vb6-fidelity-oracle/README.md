@@ -1119,6 +1119,7 @@ added afterwards.
 - [An object given to a Property Let, without Set (2026-12-25, #8946, SP6)](an-object-given-to-a-property-let.md#an-object-given-to-a-property-let-without-set-2026-12-25-8946-sp6)
 - [A variable declared As Control (2026-11-19, #4864, SP6)](a-variable-declared-as-control.md#a-variable-declared-as-control-2026-11-19-4864-sp6)
 - [Beyond a local, New StdFont, and For Each (2026-11-19, #4864, #4878)](a-variable-declared-as-control.md#beyond-a-local-new-stdfont-and-for-each-2026-11-19-4864-4878)
+- [What a variable, a field, a parameter and a result of each class take (2026-12-30, #8536, #8218, `/make`, native and p-code, SP6)](a-variable-declared-as-control.md#what-a-variable-a-field-a-parameter-and-a-result-of-each-class-take-2026-12-30-8536-8218-make-native-and-p-code-sp6)
 - [The size of a control added from the toolbox (2026-10-23, #1473, design-time, IDE, release build)](the-size-of-a-control-added-from-the-toolbox.md#the-size-of-a-control-added-from-the-toolbox-2026-10-23-1473-design-time-ide-release-build)
 - [What the toolbox's tooltips read (2026-11-18, #2751, SP6, IDE)](the-size-of-a-control-added-from-the-toolbox.md#what-the-toolboxs-tooltips-read-2026-11-18-2751-sp6-ide)
 - [An undeclared variable passed ByRef (2026-10-23, #1505)](an-undeclared-variable-passed-byref.md#an-undeclared-variable-passed-byref-2026-10-23-1505)

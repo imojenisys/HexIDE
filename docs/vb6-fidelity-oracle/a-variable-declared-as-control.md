@@ -34,7 +34,8 @@ respect, and stores anything in it.
 | In a standard module: `Set c = Form1.Text1` | ok |
 | In a standard module: `Set c = Form1`, `c` holding `Form1.Text1` | **13**, and `c` still holds `Form1.Text1` |
 
-- **`Control` acts as a class that every intrinsic control belongs to,** and nothing else does. A form isn't one, as
+- **`Control` acts as a class that every intrinsic control belongs to,** and nothing of this table else does (`App`,
+  `Screen` and `Printer` go in too: the last section, 2026-12-30). A form isn't one, as
   `TypeOf Me Is Control` being False already said (#1060).
 - **The check is made at the `Set`, on the object itself.** Through `As Object` or a Variant, a form or class
   instance is 13 and a control is accepted, as #1563 measured for `As TextBox`.
@@ -104,3 +105,34 @@ HexIDE refuses `New StdFont` before any store (#4781).
 - a loop variable that held an object before its first element failed;
 - a later element that isn't an object at all;
 - the same failures with an error handler in place of Resume Next.
+
+## What a variable, a field, a parameter and a result of each class take (2026-12-30, #8536, #8218, `/make`, native and p-code, SP6)
+
+**The question.** Which objects go into something declared `As` a class, a form, a control's class, `Control`, `StdFont`, `Collection` and so on? And does it matter where it's declared?
+
+**The probe:** 3,168 rows, VB6 SP6 (6.00.9782), native and p-code alike. 16 declared names, 18 objects given through an `As Object`, 11 places. Each row did the `Set` under `On Error Resume Next` and read `Err.Number` and `TypeName` of what was held.
+
+- **The objects:** `Err`, `App`, `Screen`, `Printer`, `Forms`, `Form1.Controls`, `Text1.Font`, `New StdFont`, `LoadPicture()`, a new Collection, a class `K1`, a class `K2` that implements `I1`, a `Form1`, a `Form2`, an MDI form `MD`, a TextBox, a CommandButton, Nothing.
+- **The places:** a local variable, given from an Object and from a Variant; one that held something fitting already; an array's element; a Type's field; a module's `Public`; a class's `Public`; an Optional parameter, left out and given as Nothing, `Set` inside; a ByVal parameter given the object; a Function's own name.
+
+**All 11 places gave the same,** for every name and object. What doesn't fit is 13, "Type mismatch", and what was there stays: Nothing, or the object it held. A ByVal parameter raises it at the call.
+
+| Declared `As` | takes, besides Nothing |
+|---|---|
+| `K1` | a `K1` |
+| `I1`, an interface | a `K2` |
+| `Form` | every form, the MDI form too |
+| `Form1` | a `Form1` |
+| `MDIForm`; `MD` | the MDI form |
+| `CommandButton`; `TextBox` | its own |
+| **`Control`** | the TextBox and the CommandButton, **and `App`, `Screen` and `Printer`.** Not `Err`, `Forms`, `Controls`, a font, a picture, a form |
+| `StdFont`; `Font` | both fonts |
+| `StdPicture` | the picture |
+| `Collection` | a Collection. Not `Forms` and not `Controls` |
+| `ErrObject` | `Err` |
+| `IUnknown`; `Object` | everything |
+
+- **`Control` isn't quite "a control and nothing else",** as the first section on this page says: that one never asked about `App`, `Screen` and `Printer`.
+- `TypeName` of `Forms` and of `Controls` is "Object" in an `As Object` and **"Unknown" in an `As IUnknown`.** Of all the others it's the same in both.
+
+**HexIDE** on main at `b85f8368a` has 2,071 of the 3,168 rows. All that differ store what VB6 refuses, but for these: an array's element and a Type's field `As Control` refuse `App`, `Screen` and `Printer`, and a Type with a field `As MDIForm`, `Font`, `ErrObject` or `IUnknown` ends the program (#8536, #8218).
