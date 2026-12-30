@@ -541,6 +541,31 @@ public class ListBoxScrollTests : WindowTestFixture
         recorder.Calls.Should().BeEmpty();
     }
 
+    // Emptied, or never filled on a form that isn't shown: 0 is where it is, and anything else is no place (#9191).
+    [AvaloniaTheory]
+    [InlineData(true, 0, "0")]
+    [InlineData(true, 1, "380")]
+    [InlineData(true, -1, "380")]
+    [InlineData(true, 32767, "380")]
+    [InlineData(false, 0, "0")]
+    [InlineData(false, 1, "380")]
+    public async Task TopIndex_of_an_empty_list_takes_only_the_0_it_reads(bool emptied, int target, string error)
+    {
+        ModuleExecutionContext ctx;
+        ExecutionEnvironment env;
+        Recorder? recorder = null;
+        if (emptied)
+            (recorder, ctx, env) = await Loaded(SixtyItems);
+        else
+            (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(FormWithList);
+
+        var printed = await ContainerRuntimeHarness.Run(ctx, env, "List1.Clear\r\nOn Error Resume Next\r\nDebug.Print List1.TopIndex\r\n"
+            + $"List1.TopIndex = {target}\r\nDebug.Print Err.Number\r\nDebug.Print List1.TopIndex\r\n");
+
+        printed.Select(v => VbDisplay.ToText(v, System.Globalization.CultureInfo.InvariantCulture)).Should().Equal("0", error, "0");
+        recorder?.Calls.Should().BeEmpty();
+    }
+
     [AvaloniaFact]
     public async Task TopIndex_assignment_source_last_item_clamps_to_last_page_and_repeat_raises_none()
     {

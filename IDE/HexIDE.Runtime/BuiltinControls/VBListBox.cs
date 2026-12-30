@@ -562,6 +562,9 @@ public class VBListBox : ListBox
     {
         get
         {
+            // There are no rows to measure in an empty list, and it reads 0 (measured, #9191).
+            if (ItemCount == 0)
+                return 0;
             EnsureTopIndexLayout();
             var height = RowHeight();
             if (height <= 0 || Scroll is not { } scroll)
@@ -626,6 +629,9 @@ public class VBListBox : ListBox
 
     internal void SetTopIndexFromCode(int index)
     {
+        // An empty list is at its top already, and takes the 0 it reads (measured, #9191).
+        if (index == 0 && ItemCount == 0)
+            return;
         if (index < 0 || index >= ItemCount)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
         scrollIntoViewOnLayout = false;
