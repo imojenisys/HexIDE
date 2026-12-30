@@ -377,3 +377,29 @@ first, and couldn't load the second. Other code pages, and a NUL.
 - **So `Pattern` follows the rule of the other texts** (131 characters, or a line break), and ends at 259. The Labels' three texts went to the `.frx` at the same length.
 
 **Not measured:** a Pattern with accents in a record, one written by hand with 260 or more characters, and `Pattern` at run time.
+
+## Library controls' texts in the .frx, once more: Tag, ToolTipText, SimpleText, RemoteHost, a NUL, no `$`, over 65,535 bytes (2026-12-30, #6731, #9330, IDE and `/make`, native and p-code, SP6)
+
+**The question.** The section on the in-box OCXs left out a library control's own `Tag` and `ToolTipText`, a StatusBar's `SimpleText`, a Winsock's `RemoteHost`, a NUL, a citation without the `$` and very long texts.
+
+**The probe.** One form with 14 library controls, a TextBox and a CommandButton, 66 texts in all, each cited from the `.frx` with a four-byte length: 140 letters; two lines; a short text; `é`, CR LF, `ü`; a text with a NUL inside. VB6's IDE opened each form and saved it, and programs built from both versions read every text back.
+
+**Every one of the 66 is read whole,** from the first form and from the one VB6 saved. **`SimpleText`, `RemoteHost`, and the `Tag` and `ToolTipText` of a library control follow the same rule as the others:** a `$` record from 131 characters on, or with a line break; a short one goes back into its line.
+
+**A NUL ends the text, but not in a `Tag`:**
+
+| | A program reads | The IDE saves |
+|---|---|---|
+| the `Tag` of a control, VB6's own or a library's (15) | the whole text, NUL and all | up to the NUL, in its line |
+| everything else (51), the `Tag` of a Panel, a Tab and a Button among them | up to the NUL | the same |
+
+**A citation without the `$`** on a string gives an empty text in a program, without an error, in all 13 properties tried one by one. With all 66 cited so, `/make` gave no EXE, and VB6's IDE closed without a word as the designer opened.
+
+**Very long texts,** 65,535, 65,536 and 70,000 bytes in a record:
+
+| | 65,535 | 65,536 | 70,000 |
+|---|---|---|---|
+| a library control's own: `Filter`, a Panel's `Text`, `SimpleText`, a Tab's `Caption`, `FormatString`, `CustomFormat`, `RemoteHost` | whole | whole | whole; `RemoteHost` ended the program |
+| `Tag`, a ListView's and a TextBox's | whole | **empty** | **the first 4,464:** the length counts in 16 bits |
+| `ToolTipText`, a ListView's and a CommandButton's | error 321, "Invalid file format", at load | 4 characters of rubbish | 4,468, the last four rubbish |
+| a TextBox's `Text`, a CommandButton's `Caption` | the first 28,000 | the first 28,000 | the first 28,000 |
