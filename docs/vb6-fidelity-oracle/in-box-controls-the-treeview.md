@@ -754,3 +754,27 @@ Indentation, LabelEdit, HideSelection, Checkboxes, Sorted, SelectedItem and Path
 now follows visible hierarchy order, Style/LineStyle decorations, Indentation, checkboxes, Bold and label
 selection. Measured mouse, focus and keyboard events are bound. The measured native file writer now preserves the saved form and companion byte for byte; owned values without modelled writers stay unavailable for designer editing. Remaining runtime members, ImageList binding, label editing and the sample-node designer preview are later slices (#1086). The 5.0 control
 remains refused; its behaviour has not been measured here.
+
+### What ends a label's edit, in a ListView and a TreeView (2026-12-30, #9306, #9337)
+
+`StartLabelEdit` on the first item, "one", a `b` typed with a real key or nothing, then one thing. 70 rows. A second letter and Enter afterwards show whether the box was still there.
+
+| What happens | ListView | TreeView |
+|---|---|---|
+| Enter; `SetFocus` on another control or on the list itself | `AfterLabelEdit("b")`, the text is kept | the same |
+| Tab | the list's `Validate`, `AfterLabelEdit`, `LostFocus`, the next control's `GotFocus` | the same |
+| Alt+G for a button `&Go` | `Validate`, `AfterLabelEdit`, **`Click`**, `LostFocus`, `GotFocus` | the same |
+| `Enabled = False` | `Validate`, `AfterLabelEdit`, and the focus goes to the next control | the same |
+| `Visible = False` | `AfterLabelEdit` without `Validate`, then as above | the same |
+| the item removed, `Clear` | `AfterLabelEdit("b")`, no error | the same |
+| `StartLabelEdit` again | `AfterLabelEdit("b")`, `BeforeLabelEdit`, a new edit | the same |
+| Escape, `Me.Hide` | no event, the old text | the same |
+| `Sorted = True` | **no event, the old text** | goes on |
+| `LabelEdit = 1` | goes on | **`AfterLabelEdit("b")`** |
+| an item added | goes on | **`AfterLabelEdit("b")`** |
+| the item's `Text =` by code | goes on, with the box as it was; Enter then writes the box's text | the same |
+| another item selected by code, `Refresh`, `Move`, another control's `Text =`, a button's `Value = True` | goes on | the same |
+
+- **In `AfterLabelEdit` the item still has its old text.** With `Cancel = True` it keeps it.
+- **With nothing typed there's no `AfterLabelEdit`,** whatever ends the edit.
+- `StartLabelEdit` in the other list while this one is being edited: the other's `BeforeLabelEdit`, then this one's `AfterLabelEdit`. The `LostFocus` and `GotFocus` come only as the second edit ends.
