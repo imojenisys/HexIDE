@@ -572,6 +572,39 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     }
 
     /// <summary>
+    /// Runs a control's own Paint handler. Something in it that HexIDE can't do yet ends that handler alone, and comes back as the answer:
+    /// the program isn't over, so what it lets go of afterwards still terminates (#9245).
+    /// </summary>
+    internal async Task<NotImplementedException?> PaintAsFarAsItGoes(Func<Task> handler)
+    {
+        var (over, outside) = (unimplementedFault, painting);
+        painting = true;
+        try
+        {
+            await handler();
+            return null;
+        }
+        catch (NotImplementedException missing)
+        {
+            unimplementedFault = over;
+            return missing;
+        }
+        finally { painting = outside; }
+    }
+
+    // A control's own Paint is what runs, and not an event that came up inside it.
+    private bool painting;
+
+    /// <summary>Runs any other event's handler, which can come up while a Paint runs: at a DoEvents, or as the Paint gives a new size.</summary>
+    internal async Task RunOutsidePaint(Func<Task> handler)
+    {
+        var outside = painting;
+        painting = false;
+        try { await handler(); }
+        finally { painting = outside; }
+    }
+
+    /// <summary>
     /// Raised when a program reaches <c>End</c>, so whoever owns the run ends it: closes its forms, and stops the walks
     /// of any other interpreter in the run. Static, as <see cref="VBWindowContext.Faulted"/> is, because a run's
     /// interpreters are built in more than one place; an owner listens only while its run is live.
@@ -2763,7 +2796,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             if (NamedArguments.Any(args))
                 await ArrangeProcedureArguments(proc, args);
             // ResolveCallArgs has already evaluated positional arguments, retaining their ByRef targets (#4820).
-            if (!proc.HasMissingDeclareLibrary)
+            // Off Windows it's error 53, for the program to handle. In a control's own Paint one that nothing handles is the same as on
+            // Windows: said here, before the debugger halts at it, it leaves the control unpainted and the program running (#9245).
+            if (!proc.HasMissingDeclareLibrary || painting && !StatementExecutor.AnyTraps(activationStack))
             {
                 var name = proc.DeclareAlias is { } alias ? $"{proc.Name} (Alias {alias})" : proc.Name;
                 throw new NotImplementedException($"Calling {name} in {library} isn't implemented yet: HexIDE doesn't call native code (#6383)");
@@ -3386,7 +3421,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (IsLibraryName(name)) { target = new QualifierTarget(QualifierKind.Library, null, null, name); return true; }
         // An in-box enum or constant module used as the leading qualifier: `DragConstants.vbCancel`.
         // Measured: the container selects on its own, and `DragConstants.vbYes` is refused.
-        if (VB6InBoxLibraries.IsContainer(name))
+        if (VB6InBoxLibraries.IsContainer(name) && !IsProgramsOwn(name, from))
         { target = new QualifierTarget(QualifierKind.InBoxContainer, null, null, name); return true; }
         // A control library the project references, and its enums (#1082): `MSComctlLib.ccOrientationVertical` and
         // `ScrollingConstants.ccScrollingStandard`, measured. After the four in-box libraries, as an Object= reference comes
@@ -3401,6 +3436,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         target = default;
         return false;
     }
+
+    /// <summary>Whether the program has something of that name where <paramref name="from"/> can see it: it goes before what the library calls so, as with <c>Function FileSystem() As Disk</c>
+    /// and <c>FileSystem.Kill f</c>, also where it can't be asked for a member. Only the name of a class or a Type doesn't (measured, #8845). Variables are the caller's to look for.</summary>
+    internal bool IsProgramsOwn(string name, ModuleInfo from) =>
+        Modules.TryGet(name, out var module) && module.Kind != InterpreterModuleKind.Class || TryResolveProcedure(name, from, out _, out _) || TryResolveProperty(name, from, out _, out _);
 
     private QualifierTarget? ControlLibraryQualifier(string name)
     {

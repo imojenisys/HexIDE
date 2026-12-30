@@ -14,7 +14,6 @@ using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
-using VTP = HexIDE.Runtime.Interpreter.Vb6Value.ValueTypePrimitive;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -361,19 +360,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
 
     internal static bool IsImageListMember(string name) =>
         name.ToLowerInvariant() is "imagelist" or "hotimagelist" or "disabledimagelist";
-
-    internal static void CheckListLet(Vb6Value receiver, string member, Vb6Value value)
-    {
-        // #4407, oracle PR #7065: a Variant holding a scalar takes the error for its receiver's binding.
-        if (!value.HeldAsVariant || !IsImageListMember(member) || value.Type.IsArray || !value.Type.Type.Match(
-                _ => false, type => type is VTP.Byte or VTP.Integer or VTP.Long or VTP.Single or VTP.Double
-                    or VTP.Currency or VTP.Decimal or VTP.Boolean or VTP.EmptyVariant or VTP.Null or VTP.String))
-            return;
-        if (receiver is { HeldAsVariant: true, DeclaredAs: null } || string.Equals(receiver.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase))
-            throw new VBRunTimeException(VBStandardError.TypeMismatch);
-        if (receiver is { ReadFromControlSlot: true, DeclaredAs: null })
-            throw new VBRunTimeException(VBStandardError.ObjectRequired);
-    }
 
     // The list a form's file names, while there's no picture in it. The bar is as without a list until the program adds the first one.
     private VBImageList? emptySavedImageList;

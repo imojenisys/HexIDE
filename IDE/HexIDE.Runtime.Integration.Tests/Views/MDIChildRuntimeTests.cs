@@ -1689,6 +1689,12 @@ public class MDIChildRuntimeTests
         foreach (var extraForm in extraForms)
             project.AddForm(new FormDeserializer().Deserialize(project, extraForm.ReplaceLineEndings("\r\n"), new Sink())!);
 
+        return RunProject(project, ordinaryForm, scaling, input, afterInput, onOutput);
+    }
+
+    internal static Result RunProject(ProjectDefinition project, bool ordinaryForm, double scaling = 1,
+        Action<VBFormRuntime>? input = null, Action<VBProgram>? afterInput = null, Action<VBFormRuntime, string>? onOutput = null)
+    {
         var run = new Result([], []);
         var owner = new Window();
         VBFormRuntime? window = null;

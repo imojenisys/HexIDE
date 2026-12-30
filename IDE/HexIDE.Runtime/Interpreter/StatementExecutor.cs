@@ -80,6 +80,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // whatever On Error the handler has said since: the error goes to the caller (measured, #877).
     private bool Traps => errorMode != ErrorMode.None && !inHandler;
 
+    /// <summary>
+    /// Whether a run-time error raised now would be handled: by the innermost activation of <paramref name="stack"/>, or by a caller of
+    /// it as far down as the activation the program was entered at.
+    /// </summary>
+    internal static bool AnyTraps(IReadOnlyList<StatementExecutor> stack)
+    {
+        for (var i = stack.Count - 1; i >= 0; i--)
+        {
+            if (stack[i].Traps) return true;
+            if (stack[i].IsEntry) return false;
+        }
+        return false;
+    }
+
     // Whether an error raised now continues with the next statement: On Error Resume Next, and no handler running.
     private bool ResumesNext => errorMode == ErrorMode.ResumeNext && !inHandler && !OverriddenByAllErrors();
 
@@ -3793,59 +3807,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && pictureTarget.Value is VBSSTab)
             return value;
 
-        // BuddyControl is a Variant which accepts a control reference even through Let (#1093).
-        if (value.Value is Control
-            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } buddyCall
-            && buddyCall.iCS_S_VariableOrProcedureCall() is { } buddyLead
-            && buddyCall.iCS_S_MemberCall() is [var buddyMember]
-            && UdtFieldName(buddyMember).Equals("BuddyControl", StringComparison.OrdinalIgnoreCase)
-            && interpreter.ExecutionContext.TryGetVariable(currentEnv, buddyLead.GetText(), out var buddyTarget)
-            && buddyTarget.Value is VBUpDown)
-            return value;
-
-        // #9285: the unqualified TreeView control's ImageList takes the reference through Let as well as Set.
-        if (IsObjectReference(value)
-            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } treeCall
-            && treeCall.iCS_S_VariableOrProcedureCall() is { } treeLead
-            && treeCall.iCS_S_MemberCall() is [var treeMember]
-            && !MemberHasArgs(treeMember)
-            && UdtFieldName(treeMember).Equals("ImageList", StringComparison.OrdinalIgnoreCase)
-            && interpreter.ExecutionContext.TryGetVariable(currentEnv, treeLead.GetText(), out var treeTarget)
-            && treeTarget.Value is VBTreeView)
-            return value;
-
-        // #4407: Toolbar list properties accept the reference through Let as well as Set.
-        if (value.Value is VBImageList
-            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } toolbarCall
-            && toolbarCall.iCS_S_VariableOrProcedureCall() is { } toolbarLead
-            && toolbarCall.iCS_S_MemberCall() is [var toolbarMember]
-            && !MemberHasArgs(toolbarMember)
-            && VBToolbar.IsImageListMember(UdtFieldName(toolbarMember))
-            && interpreter.ExecutionContext.TryGetVariable(currentEnv, toolbarLead.GetText(), out var toolbarTarget)
-            && toolbarTarget.Value is VBToolbar)
-            return value;
-
-        // #9282: a bare TabStrip's ImageList accepts the reference through Let as well as Set.
-        if (InBoxValues.IsObject(value)
-            && context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } stripCall
-            && stripCall.iCS_S_VariableOrProcedureCall() is { } stripLead
-            && stripCall.iCS_S_MemberCall() is [var stripMember]
-            && !MemberHasArgs(stripMember) && TabStripMembers.IsImageListMember(UdtFieldName(stripMember))
-            && interpreter.ExecutionContext.TryGetVariable(currentEnv, stripLead.GetText(), out var stripTarget)
-            && stripTarget.Value is VBTabStrip)
-            return value;
-
-        // Icons accepts a reference through Let too (#1085, Icons probe).
-        // SmallIcons and ColumnHeaderIcons take the same path (#9271).
-        if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } imageCall
-            && imageCall.iCS_S_VariableOrProcedureCall() is { } imageLead
-            && imageCall.iCS_S_MemberCall() is [var imageMember]
-            && !MemberHasArgs(imageMember)
-            && VBListView.IsImageListMember(UdtFieldName(imageMember))
-            && interpreter.ExecutionContext.TryGetVariable(currentEnv, imageLead.GetText(), out var imageTarget)
-            && imageTarget.Value is VBListView)
-            return value;
-
         if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } selectionTarget
             && selectionTarget.iCS_S_MemberCall().LastOrDefault() is { } lastSelection
             && UdtFieldName(lastSelection).Equals("SelectedItem", StringComparison.OrdinalIgnoreCase)
@@ -4669,6 +4630,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 viewItem.SetSubItem(await expressionExecutor.EvaluateCallArgs(subCall.argsCall(0)), value);
                 return default;
             }
+            if ((value.HeldAsVariant || variable.Value is VBUpDown && IsObjectReference(value)) && !MemberHasArgs(members[0]))
+                CheckBuiltInObjectLet(variable, memberIdentifier, value);
             if (variable.Value is VBTabStrip)
                 ControlMembers.RefuseErrorValue(variable, memberIdentifier, value);
             if (await TabStripMembers.Set(variable.Value, memberIdentifier, value, interpreter, currentModule, currentEnv))
@@ -4711,9 +4674,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 throw new VBRunTimeException(context, VBStandardError.MethodOrDataMemberNotFound, $"Variable {identifier} doesn't have member {memberIdentifier}");
             // Every member of a control Controls.Remove took out is 735 (measured, #1556).
             VBProps.RefuseIfRemoved(control);
-
-            if (control is VBToolbar && membersCall.iCS_S_VariableOrProcedureCall() is not null)
-                VBToolbar.CheckListLet(variable, memberIdentifier, value);
 
             if (control is VBMSFlexGrid grid && !ExtenderMembers.HasProperty(grid, memberIdentifier) && !memberIdentifier.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
             {
@@ -8211,9 +8171,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return false;
         else if (!TryResolveStatementQualifier(lead, out qualifier))
         {
-            // `FileSystem.Kill f`: the module goes without its library as well (measured, #8845).
+            // `FileSystem.Kill f`: the module goes without its library as well, unless the program has something of that name (measured, #8845).
             if (!LibraryStatements.ContainsKey(memberName) || !BasicInterpreter.IsIntrinsicModuleSegment(lead)
-                || interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead, out _))
+                || interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead, out _) || interpreter.IsProgramsOwn(lead, currentModule))
                 return false;
             qualifier = new BasicInterpreter.QualifierTarget(BasicInterpreter.QualifierKind.Library, null, null, "VBA");
             RequireInLibrary(memberName, qualifier.Name, lead);

@@ -14,7 +14,8 @@ internal static class LibraryControlDefaults
         VBMSFlexGrid or VBMaskEdBox => new("Text"),
         VBRichTextBox => new("TextRTF"),
         VBSSTab => new(null),
-        VBStatusBar or VBToolbar or VBTabStrip or VBListView or VBTreeView => new(null, Exists: false),
+        // An ImageList as a value is 438 in #8176's rows, `x.ImageList = (ImageList1)`.
+        VBStatusBar or VBToolbar or VBTabStrip or VBListView or VBTreeView or VBImageList => new(null, Exists: false),
         _ => null,
     };
 

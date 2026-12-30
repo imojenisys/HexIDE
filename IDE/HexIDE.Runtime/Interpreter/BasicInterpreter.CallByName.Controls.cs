@@ -23,6 +23,16 @@ public partial class BasicInterpreter
             return await CallFormByName(form, receiver, name, kind, callArgs, args, callerFrames);
 
         var control = (Control)receiver.Value!;
+        // #8176 measured VbLet with an ImageList reference on these common controls.
+        if (kind == 4 && args.Count == 1 && args[0].Value is VBImageList images
+            && StatementExecutor.BuiltInObjectLetFor(name, control) == StatementExecutor.BuiltInObjectLet.ImageList)
+        {
+            if (control is VBTabStrip strip)
+                strip.BindImages(images);
+            else if (!ControlMembers.TryWrite(receiver, name, null, args[0]))
+                throw CallByNameMissingMember();
+            return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
+        }
         if (control is VBUserControl && kind == 2 && args.Count == 0 && UserControlMembers.LacksExtenderProperty(name)
             && PlacedUserControlMembers.IsUnexposed(receiver, name))
             UserControlMembers.Check(receiver.ViewedAs("Object"), name, reading: true);

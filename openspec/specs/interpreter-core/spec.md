@@ -630,6 +630,19 @@ class's Public variable reads the default member first, whatever the variable ho
 - **WHEN** the program runs `x.P = h`
 - **THEN** `TypeName(v)` is the object's class, and the default member isn't read
 
+#### Scenario: A common control takes an object without Set
+- **WHEN** Let assigns an ImageList to a Toolbar's ImageList, HotImageList or DisabledImageList, a ListView's Icons, SmallIcons or ColumnHeaderIcons, or a TabStrip's or TreeView's ImageList
+- **THEN** the setter SHALL receive the object itself through a direct or form-qualified control name, a With block, Controls, a control-array element, a control variable, or CallByName with VbLet
+- **AND** a function used to find the receiver SHALL run once
+- **AND** a parenthesized ImageList expression SHALL read the list's default member and raise 438
+
+#### Scenario: An UpDown takes a TextBox as its buddy
+- **WHEN** Let assigns a TextBox to BuddyControl on a running UpDown
+- **THEN** the setter SHALL receive the control itself
+- **AND** BuddyControl SHALL read back as the buddy's name
+
+Measurements: [#8176](https://github.com/hexide-io/HexIDE/issues/8176) and [the UpDown oracle](../../../docs/vb6-fidelity-oracle/in-box-controls-the-updown.md#the-buddy).
+
 #### Scenario: A plain parameter
 - **GIVEN** the same with `Property Let P(ByVal v As Long)`
 - **WHEN** the program runs `x.P = h`
@@ -5297,6 +5310,8 @@ variable. Its own Width and Height SHALL be in twips whatever the form's ScaleMo
 they gave. Placed or moved, each of its edges SHALL go to a whole pixel, and given a Width or a Height alone, its size SHALL be rounded instead. A changed
 size in pixels, by `Size` or `Move` too, SHALL raise UserControl_Resize once, before the next statement, and UserControl_Paint later if the control grew
 and AutoRedraw is False. A new size of less than a pixel SHALL raise neither.
+Where UserControl_Paint reaches something HexIDE can't do yet, the handler SHALL end there and the program SHALL go on. The Immediate window SHALL say so
+once for each class of control and run (#9245). A run-time error in it SHALL be reported as in any other event.
 Its Tag SHALL be its own, first the one in its `.ctl`, and apart from the one the form gives it, which is `Extender.Tag`. `Print` SHALL print on it, behind
 `Me.` too. `UserControl.` SHALL also reach a control or a control array placed on it by its name.
 Measured: `docs/vb6-fidelity-oracle/a-usercontrols-own-members.md` (#7123, #8207, #9085).
@@ -5305,6 +5320,11 @@ Measured: `docs/vb6-fidelity-oracle/a-usercontrols-own-members.md` (#7123, #8207
 
 - **WHEN** a UserControl with a Label1 on it runs `UserControl.Label1.Caption = "a"`
 - **THEN** `Label1.Caption` reads "a"
+
+#### Scenario: A control that paints itself with an API call
+
+- **WHEN** a form shows two controls of a project's own class, whose UserControl_Paint calls a function in user32
+- **THEN** the form shows, both stay unpainted, the program goes on, and one line in the Immediate window names the class, the line and the function
 
 #### Scenario: A colour with nothing in front
 
