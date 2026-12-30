@@ -76,12 +76,7 @@ public sealed partial class VBListView
         ImageListChanged();
     }
 
-    internal void ImageListChanged()
-    {
-        InvalidateVisual();
-        if (labelEditor is not null)
-            InvalidateArrange();
-    }
+    internal void ImageListChanged() => UpdateScrollExtent();
 
     private void ResetImageSelectors(string member)
     {

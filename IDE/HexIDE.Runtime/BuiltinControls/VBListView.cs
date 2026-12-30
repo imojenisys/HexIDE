@@ -28,7 +28,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     public VBListView()
     {
         Items = new ListViewItems(this);
-        Columns = new ListViewColumns(InvalidateVisual, value => ValidateImage("ColumnHeaderIcons", value)) { Control = this };
+        Columns = new ListViewColumns(UpdateScrollExtent, value => ValidateImage("ColumnHeaderIcons", value)) { Control = this };
+        InitializeScrollBar();
         Focusable = true;
         AttachedProperties.SetFont(this, VBFont.Default);
         UpdateClientInset();
@@ -75,8 +76,10 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         DispatchMouse(async () =>
         {
             await RaiseKeyEvent("KeyDown", e);
-            Navigate(e);
+            var scrollTo = Navigate(e);
             await WaitForMouseEvents();
+            if (scrollTo is not null)
+                EnsureItemVisible(scrollTo);
         });
     }
 
@@ -87,10 +90,10 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             DispatchMouse(() => RaiseKeyEvent("KeyUp", e));
     }
 
-    private void Navigate(KeyEventArgs e)
+    private ListViewItem? Navigate(KeyEventArgs e)
     {
         if (SelectedItem is not { } item || !Items.Entries.Contains(item))
-            return;
+            return null;
         if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None && Checkboxes)
         {
             item.Checked = !item.Checked;
@@ -98,28 +101,40 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             RaiseItemEvent("ItemClick", item);
             e.Handled = true;
         }
-        else if (e.Key is Key.Up or Key.Down or Key.Home
+        else if ((e.Key is Key.Up or Key.Down or Key.Home || IsReportPageOrEnd(e))
             && (e.KeyModifiers == KeyModifiers.None
                 || MultiSelect && (e.Key is Key.Up or Key.Down) && (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)))
         {
-            var index = e.Key == Key.Home ? 0 : Items.Entries.IndexOf(item) + (e.Key == Key.Up ? -1 : 1);
+            var current = Items.Entries.IndexOf(item);
+            var index = e.Key switch
+            {
+                Key.Home => 0,
+                Key.End => Items.Entries.Count - 1,
+                Key.PageUp or Key.PageDown => ReportPageTarget(current, e.Key == Key.PageDown),
+                Key.Up => current - 1,
+                _ => current + 1,
+            };
             if (index < 0 || index >= Items.Entries.Count)
-                return;
+                return null;
             var next = Items.Entries[index];
-            if (ReferenceEquals(next, item))
-                return;
+            if (index == current && e.Key is not (Key.PageUp or Key.PageDown))
+                return e.Key is Key.Home or Key.End ? item : null;
+            e.Handled = true;
             if (e.KeyModifiers == KeyModifiers.None)
             {
                 foreach (var other in Items.Entries)
                     other.IsSelected = false;
                 Select(next);
                 RaiseItemEvent("ItemClick", next);
+                return next;
             }
-            else
-                SelectedItem = next;
-            e.Handled = true;
+            SelectedItem = next;
         }
+        return null;
     }
+
+    private bool IsReportPageOrEnd(KeyEventArgs e) => Number("View") == 3 && e.KeyModifiers == KeyModifiers.None
+        && e.Key is Key.End or Key.PageUp or Key.PageDown;
 
     private void RaiseItemEvent(string name, ICSharpProxy item)
     {
@@ -269,7 +284,7 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             case "columnheaders": return Columns.Item(args);
             case "listitems": return Items.Item(args);
             case "getfirstvisible" when args.Count == 0:
-                return Items.Entries.FirstOrDefault() is { } first ? new Vb6Value(first) : Vb6Value.Nothing;
+                return FirstVisibleItem() is { } first ? new Vb6Value(first) : Vb6Value.Nothing;
             case "refresh" when args.Count == 0:
                 SettlePaint();
                 InvalidateVisual();
@@ -408,6 +423,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             {
                 var boolean = InBoxValues.Boolean(value);
                 properties[name] = new Vb6Value(boolean);
+                if (name.Equals("HideColumnHeaders", StringComparison.OrdinalIgnoreCase))
+                    UpdateScrollExtent();
                 if (name.Equals("TabStop", StringComparison.OrdinalIgnoreCase))
                     Avalonia.Input.KeyboardNavigation.SetIsTabStop(this, boolean);
                 if (name.Equals("Sorted", StringComparison.OrdinalIgnoreCase))
@@ -434,7 +451,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 if (number != (sortKey ? (int)previous.Value! : (long)previous.Value!))
                 {
                     if (property == "view")
+                    {
+                        firstReportRow = 0;
+                        UpdateScrollExtent();
                         SettlePaint();
+                    }
                     else if (Sorted && property is "sortkey" or "sortorder")
                     {
                         if (addedSincePaint)

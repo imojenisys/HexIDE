@@ -91,6 +91,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 changes++;
                 if (first)
                     owner.Select(item);
+                owner.UpdateScrollExtent();
                 result = new Vb6Value(item);
                 break;
             }
@@ -103,6 +104,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 changes++;
                 if (wasSelectedItem)
                     owner.SelectedItem = Entries.Count == 0 ? null : Entries[System.Math.Min(at, Entries.Count - 1)];
+                owner.UpdateScrollExtent();
                 break;
             }
             case "clear":
@@ -110,6 +112,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                     entry.LeaveWithTags();
                 Entries.Clear();
                 owner.SelectedItem = null;
+                owner.UpdateScrollExtent();
                 break;
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
         }
@@ -329,6 +332,8 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
         if (method.Equals("EnsureVisible", StringComparison.OrdinalIgnoreCase))
         {
             Alive(kept: true);
+            if (!Removed)
+                owner.EnsureItemVisible(this);
             return Task.FromResult<Vb6Value?>(new Vb6Value(!Removed));
         }
         if (args.Count != 0)

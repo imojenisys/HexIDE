@@ -56,6 +56,10 @@ public sealed partial class VBListView
         {
             Key.Up => 38, Key.Down => 40, Key.Home => 36, Key.Space => 32,
             Key.Enter => 13, Key.Escape => 27, Key.LeftCtrl or Key.RightCtrl => 17,
+            // docs/vb6-fidelity-oracle/key-events-keydown-keypress-and-keyup.md, the navigation key table.
+            Key.PageUp when IsReportPageOrEnd(e) => 33,
+            Key.PageDown when IsReportPageOrEnd(e) => 34,
+            Key.End when IsReportPageOrEnd(e) => 35,
             _ => -1,
         };
         foreach (var handler in handlers)
@@ -83,6 +87,7 @@ public sealed partial class VBListView
             return;
         if (await LabelEvent("BeforeLabelEdit"))
             return;
+        EnsureItemVisible(item);
         editingItem = item;
         originalLabel = item.Caption;
         labelEditor = new TextBox
@@ -136,7 +141,7 @@ public sealed partial class VBListView
                 editor.Height = (editor.Text == originalLabel ? 17 : 21) + FontHeightGrowth;
         }
         InvalidateMeasure();
-        InvalidateVisual();
+        UpdateScrollExtent();
     }
 
     private async Task FinishLabelEdit(bool commit)
@@ -174,9 +179,13 @@ public sealed partial class VBListView
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        var viewport = GetViewport(finalSize);
+        ArrangeVerticalBar(viewport);
+        var editorVisible = true;
         if (editingItem is { } item)
         {
-            var cell = ItemCells().FirstOrDefault(entry => ReferenceEquals(entry.Item, item)).Cell;
+            var cell = ItemCells(viewport).FirstOrDefault(entry => ReferenceEquals(entry.Item, item)).Cell;
+            editorVisible = cell.Height > 0 || Columns.Entries.Count == 0;
             editorBounds = ItemLabel(item, cell);
             if (Checkboxes)
                 editorBounds = new Rect(editorBounds.X + 16, editorBounds.Y, Math.Max(0, editorBounds.Width - 16), editorBounds.Height);
@@ -186,7 +195,13 @@ public sealed partial class VBListView
             var centered = SmallIconSize is not null && Number("View") is 2 or 3;
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
-            editor.Arrange(new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height)));
+            var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
+            editor.Clip = Number("View") == 3
+                ? new Avalonia.Media.RectangleGeometry(editorVisible
+                    ? bounds.Intersect(viewport.Rows).Translate(new Vector(-position.X, -position.Y))
+                    : default)
+                : null;
+            editor.Arrange(bounds);
         }
         return finalSize;
     }

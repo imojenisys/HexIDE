@@ -38,20 +38,20 @@ public sealed partial class VBListView
         context.FillRectangle(VBColor.FromOle(Number("BackColor")).ToBrush(), area);
         var frame = new Pen(SystemBrush(VbSystemColor.Btnshadow));
         VBClientEdge.Draw(context, Bounds.Size, Number("Appearance") == 1, Number("BorderStyle") == 1);
-        var content = area.Deflate(VBProps.GetClientInset(this));
+        var viewport = GetViewport(Bounds.Size);
+        var content = viewport.Content;
         if (content.Width <= 0 || content.Height <= 0)
             return;
         using var contentClip = context.PushClip(content);
 
-        var rowHeight = RowHeight;
+        var rowHeight = viewport.RowHeight;
         var report = Number("View") == 3;
-        var top = content.Y;
-        if (report && !Flag("HideColumnHeaders") && Columns.Entries.Count > 0)
+        if (HasReportHeader)
         {
             var x = content.X;
             foreach (var column in Columns.DisplayOrder)
             {
-                var cell = new Rect(x, top, column.Width / 15d, HeaderHeight);
+                var cell = new Rect(x, content.Y, column.Width / 15d, HeaderHeight);
                 context.FillRectangle(SystemBrush(VbSystemColor.Btnface), cell);
                 context.DrawRectangle(null, frame, cell);
                 var textCell = cell.Deflate(new Thickness(3, 1));
@@ -65,22 +65,25 @@ public sealed partial class VBListView
                 DrawText(context, column.Text, textCell, column.Alignment, centerVertically: ImageSize("ColumnHeaderIcons") is not null);
                 x += cell.Width;
             }
-            top += HeaderHeight;
         }
+        var rows = viewport.Rows;
+        if (rows.Height <= 0)
+            return;
+        using var rowsClip = report ? context.PushClip(rows) : default;
         if (report && Flag("GridLines"))
         {
             var grid = new Pen(SystemBrush(VbSystemColor.Btnface));
-            for (var y = top + rowHeight; y < content.Bottom; y += rowHeight)
+            for (var y = rows.Y + rowHeight; y < content.Bottom; y += rowHeight)
                 context.DrawLine(grid, new Point(content.X, y), new Point(content.Right, y));
             var x = content.X;
             foreach (var column in Columns.DisplayOrder)
             {
                 x += column.Width / 15d;
-                context.DrawLine(grid, new Point(x, top), new Point(x, content.Bottom));
+                context.DrawLine(grid, new Point(x, rows.Y), new Point(x, content.Bottom));
             }
         }
 
-        foreach (var (item, cell, row) in ItemCells())
+        foreach (var (item, cell, row) in ItemCells(viewport))
         {
             if (!report)
             {
