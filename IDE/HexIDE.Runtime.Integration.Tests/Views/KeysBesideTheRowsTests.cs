@@ -201,10 +201,9 @@ public class KeysBesideTheRowsTests
         run.Printed.Should().Equal("a", "x/a");
     }
 
-    // With a RichTextBox the focus events come right behind the KeyDown that gives the focus away, and then the letter, which is its own still (measured, #9058). Its
-    // own LostFocus isn't raised yet (#8035).
+    // With a RichTextBox the focus events come right behind the KeyDown that gives the focus away, and then the letter, which is its own still (measured, #9058).
     [AvaloniaTheory]
-    [InlineData("RichTextLib.RichTextBox", "T1.SetFocus", "R.KeyDown T1.GotFocus R.KeyPress [x][]")]
+    [InlineData("RichTextLib.RichTextBox", "T1.SetFocus", "R.KeyDown R.LostFocus T1.GotFocus R.KeyPress [x][]")]
     [InlineData("VB.TextBox", "T1.SetFocus", "R.KeyDown R.KeyPress R.LostFocus T1.GotFocus [x][]")]
     public void A_letter_whose_KeyDown_gives_the_focus_away(string type, string does, string expected)
     {

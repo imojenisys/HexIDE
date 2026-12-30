@@ -37,6 +37,7 @@ public class HandlersThatGiveWayTests
             K.Nodes.Add "a", 4, "e", "eeee"
             K.Nodes.Add , , "c", "cccc"
             K.Nodes.Add "c", 4, "d", "dddd"
+            K.Style = 7
             K.LineStyle = 1
             Set K.SelectedItem = K.Nodes(1)
             """, "K.SelectedItem.Key & K.Nodes(1).Expanded & K.Nodes(4).Expanded", $"{Keys}|{Mouse}|DblClick()|NodeClick{Node}|Expand{Node}|Collapse{Node}"),

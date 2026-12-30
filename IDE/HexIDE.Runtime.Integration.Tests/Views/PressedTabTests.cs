@@ -57,11 +57,13 @@ public class PressedTabTests
             }
         }, sliced);
 
-    // On purpose: where MouseDown leaves no tab at the place that was pressed, VB6 raises BeforeClick all the same and then shows no tab as selected.
+    // On purpose: where MouseDown leaves no tab at the place that was pressed, or KeyDown none to go to, VB6 raises BeforeClick all the same and then shows no tab as selected.
     private static readonly Dictionary<string, string> OnPurpose = new()
     {
         ["MouseDown clear, mouse"] = " MouseDown(a/1 of 3) MouseUp(none of 0) Click(none of 0) -> none of 0",
         ["MouseDown refill, mouse"] = " MouseDown(a/1 of 3) MouseUp(x/1 of 1) Click(x/1 of 1) -> x/1 of 1",
+        ["KeyDown clear, key"] = " KeyDown(a/1 of 3) -> none of 0",
+        ["KeyDown refill, key"] = " KeyDown(a/1 of 3) -> x/1 of 1",
     };
 
     [AvaloniaTheory]
@@ -71,9 +73,8 @@ public class PressedTabTests
     [InlineData("sstab", true)]
     public void The_tab_is_VB6s_whatever_a_handler_does_to_the_tabs(string control, bool sliced)
     {
-        // A TabStrip raises no KeyDown yet (#1089).
-        var expected = Read(control + "-vb6.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => !line.StartsWith("KeyDown", StringComparison.Ordinal))
-            .Select(line => line.Replace(", err 0", "").Replace(" KeyDown(a/1 of 3)", "").Split(':', 2))
+        var expected = Read(control + "-vb6.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Replace(", err 0", "").Split(':', 2))
             .Select(parts => (Row: parts[0], Line: parts[0] + ":" + (control == "tabstrip" ? OnPurpose.GetValueOrDefault(parts[0], parts[1]) : parts[1]))).ToList();
 
         var did = Did(control, expected.Select(row => row.Row), sliced);

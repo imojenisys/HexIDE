@@ -121,7 +121,7 @@ HexIDE does the same but for the last row but one, where the x waits for the mes
 ### What HexIDE does otherwise
 
 - A MaskEdBox keeps the letter, whatever its KeyDown does. A letter that's lost is no use to anybody.
-- A RichTextBox has its letter's KeyPress before the focus events if its KeyDown takes longer than a few milliseconds, and while a modal form is open. It raises no GotFocus and LostFocus of its own yet (#8035).
+- A RichTextBox has its letter's KeyPress before the focus events if its KeyDown takes longer than a few milliseconds, and while a modal form is open.
 
 - After `SetFocus` in KeyPress, LostFocus and GotFocus come before the KeyUp.
 - After a `MsgBox` in KeyDown, the KeyUp of the Enter that closed it doesn't come. A combo box selects its text again only after an arrow or Delete has done its work; in VB6 it's
