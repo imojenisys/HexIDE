@@ -184,6 +184,7 @@ public class ListViewRuntimeTests
             Debug.Print a.Index, b.Index, a.EnsureVisible
             a.Key = "new"
             a.Tag = "tag"
+            ListView1.View = 3
             a.Left = 5
             Debug.Print Err.Number, ListView1.ListItems.Item("new").Text, a.Tag
             ListView1.ListItems.Count = 5

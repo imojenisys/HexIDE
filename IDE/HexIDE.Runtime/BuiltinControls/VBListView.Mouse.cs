@@ -40,21 +40,13 @@ public sealed partial class VBListView
         {
             if (Columns.Entries.Count == 0)
                 yield break;
-            var x = content.X;
-            var main = Columns.Entries[0];
-            foreach (var column in Columns.DisplayOrder)
-            {
-                if (ReferenceEquals(column, main))
-                    break;
-                x += column.Width / 15d;
-            }
+            var x = ReportMainLeft(viewport);
             var first = viewport.FirstRow;
             var visible = (int)Math.Ceiling(content.Height / rowHeight);
             for (var index = first; index < Math.Min(Items.Entries.Count, first + visible); index++)
             {
-                var y = content.Y + (index - first) * rowHeight;
-                yield return (Items.Entries[index], new Rect(x, y, main.Width / 15d, rowHeight),
-                    new Rect(content.X, y, content.Width, rowHeight));
+                var cell = ReportItemCell(viewport, x, index);
+                yield return (Items.Entries[index], cell, new Rect(content.X, cell.Y, content.Width, rowHeight));
             }
             yield break;
         }
@@ -75,6 +67,22 @@ public sealed partial class VBListView
             yield return (Items.Entries[index], cell, cell);
         }
     }
+
+    private double ReportMainLeft(Viewport viewport)
+    {
+        var x = viewport.Rows.X;
+        var main = Columns.Entries[0];
+        foreach (var column in Columns.DisplayOrder)
+        {
+            if (ReferenceEquals(column, main))
+                break;
+            x += column.Width / 15d;
+        }
+        return x;
+    }
+
+    private Rect ReportItemCell(Viewport viewport, double x, int index) =>
+        new(x, viewport.Rows.Y + (index - viewport.FirstRow) * viewport.RowHeight, Columns.Entries[0].Width / 15d, viewport.RowHeight);
 
     private Rect ItemLabel(ListViewItem item, Rect cell)
     {

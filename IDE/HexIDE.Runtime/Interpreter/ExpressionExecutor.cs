@@ -3154,7 +3154,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (name.Equals("FindItem", StringComparison.OrdinalIgnoreCase))
                 return await listView.FindItem(await EvaluateMemberArgs(variable, name, MemberArgs(member)), interpreter);
             if (Components.InBox.ListViewComponentClass.Instance.Member(name) is { Kind: Components.InBox.MemberKind.Method })
-                return listView.CallMember(name, await EvaluateMemberArgs(variable, name, MemberArgs(member)));
+                return listView.CallMember(name, await EvaluateMemberArgs(variable, name, MemberArgs(member)), BasicInterpreter.IsLateBound(variable));
         }
         if (variable.Value is BuiltinControls.VBStatusBar statusBar && MemberName(member).Equals("Panels", StringComparison.OrdinalIgnoreCase))
             return MemberArgs(member) is { } panelArgs
