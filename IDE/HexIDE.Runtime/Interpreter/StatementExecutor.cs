@@ -3565,14 +3565,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             || oldLet.Type == Vb6Value.ValueType.CSharpProxyObject)
             value.RefuseOddBytes("Object default assignment");
         RefuseEarlyBoundLet(letView);
-        if (TrySetInBoxDefaultValue(oldLet, value))
+        if (LibraryControlDefaults.TryWrite(oldLet, value, context))
             return true;
-        if (oldLet.Value is VBRichTextBox richTextBox)
-        {
-            VBProps.RefuseIfRemoved(richTextBox);
-            RichTextBoxMembers.TrySet(richTextBox, "TextRTF", value);
-            return true;
-        }
         if (oldLet.Value is ToolbarItem toolbarItem)
         {
             toolbarItem.SetDefault(value);
@@ -3583,35 +3577,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             panel.SetText(value);
             return true;
         }
-        if (oldLet.Value is VBDTPicker picker)
-        {
-            picker.TrySetProperty("Value", value);
-            return true;
-        }
-        if (oldLet.Value is VBUpDown upDown)
-        {
-            upDown.TrySetProperty("Value", value);
-            return true;
-        }
         if (ControlMembers.DefaultMember(oldLet) is { } defaultMember
             && ControlMembers.TryWrite(oldLet, defaultMember, null, value))
             return true;
         RefuseLetIntoObject(oldLet, identifier, context, letView);
-        return false;
-    }
-
-    private static bool TrySetInBoxDefaultValue(Vb6Value target, Vb6Value value)
-    {
-        if (target.Value is VBMonthView monthView)
-        {
-            monthView.TrySetProperty("Value", value);
-            return true;
-        }
-        if (target.Value is VBFlatScrollBar flat)
-        {
-            flat.TrySetProperty("Value", value);
-            return true;
-        }
         return false;
     }
 
@@ -4352,16 +4321,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             if (wholeHint is { } hint && scope.TryGetVariableLocation(identifier, out var hintedSlot))
                 expressionExecutor.RefuseMismatchedVariableCharacter(hintedSlot, oldLet, hint);
-            if (oldLet.Value is VBSSTab)
-                return default;
-
-            if (oldLet.Value is VBSlider sliderTarget
-                && scope.TryGetVariableLocation(identifier, out var sliderSlot)
-                && IsObjectVariable(scope, identifier, sliderSlot))
-            {
-                SliderMembers.TrySet(sliderTarget, "Value", value);
-                return default;
-            }
             // A Let into a variable declared As Collection assigns its default member, which needs an index: VB6's "Argument
             // not optional" (measured, #1471). Into any other object variable it is the held object's default member, and a
             // Variant simply takes the value (#1493).
@@ -4374,6 +4333,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         || TryLetIntoObject(oldLet, value, letView, identifier, context)))
                     return default;
             }
+            // A Variant holding an SSTab kept the reference here. Only object targets were measured for #790.
+            if (oldLet.Value is VBSSTab)
+                return default;
             // Whatever takes a plain value from here on gets one: an object stored here wouldn't be counted.
             if (handsOver && IsObjectReference(value))
                 value = await LetValue(context, intoArray, value);
@@ -4902,8 +4864,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         var element = await expressionExecutor.EvaluateValueFast(target);
         value.RefuseOddBytes("Object default assignment");
-        if (ControlMembers.DefaultMember(element) is { } member
-            && ControlMembers.TryWrite(element, member, null, value))
+        if (LibraryControlDefaults.TryWrite(element, value, target)
+            || ControlMembers.DefaultMember(element) is { } member && ControlMembers.TryWrite(element, member, null, value))
             return default;
         throw new NotImplementedException($"The default assignment to `{target.GetText()}` is not implemented (#6965)");
     }
