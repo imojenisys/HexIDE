@@ -259,6 +259,45 @@ public class TreeViewImageTests
         PictureThroughAFormTests.Printed(run).Should().Equal(">True", ">k1");
     }
 
+    // VB6 loads the form in each case, and only reading the list of the second is an error (measured, 27 rows).
+    [AvaloniaTheory]
+    [InlineData("TreeView", "ImageList", "ImageList")]
+    [InlineData("ListView", "SmallIcons", "SmallIcons")]
+    [InlineData("ListView", "ColumnHeaderIcons", "ColHdrIcons")]
+    [InlineData("Toolbar", "ImageList", "ImageList")]
+    [InlineData("TabStrip", "ImageList", "ImageList")]
+    public void A_form_loads_with_a_list_that_is_empty_or_not_there(string control, string member, string saved)
+    {
+        var picture = PictureThroughAFormTests.PictureFile("x.ico");
+        var run = PictureThroughAFormTests.Run($"""
+            Debug.Print ">" & (X.{member} Is ImageList1)
+            ImageList1.ListImages.Add , "k1", {picture}
+            Debug.Print ">" & (X.{member} Is ImageList1) & ImageList1.ListImages.Count
+            On Error Resume Next
+            Debug.Print ">" & (Y.{member} Is Nothing)
+            Debug.Print ">" & Err.Number
+            Err.Clear
+            Set Y.{member} = ImageList1
+            Debug.Print ">" & Err.Number & (Y.{member} Is ImageList1)
+            """, inForm: true, more: $"""
+            Begin MSComctlLib.{control} X
+               Height = 1500
+               Width = 1500
+               {saved} = "ImageList1"
+            End
+            Begin MSComctlLib.{control} Y
+               Height = 1500
+               Width = 1500
+               {saved} = "NoSuchList"
+            End
+            Begin MSComctlLib.ImageList ImageList1
+            End
+            """);
+
+        run.Errors.Should().BeEmpty();
+        PictureThroughAFormTests.Printed(run).Should().Equal(">True", ">True1", ">430", ">0True");
+    }
+
     [AvaloniaFact]
     public void Load_copies_the_list_and_all_three_variants()
     {

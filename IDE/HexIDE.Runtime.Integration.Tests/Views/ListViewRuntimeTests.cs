@@ -58,13 +58,6 @@ public class ListViewRuntimeTests
     }
 
     [AvaloniaFact]
-    public void Unresolved_saved_ImageList_binding_refuses()
-    {
-        Action load = () => ContainerRuntimeHarness.Spawn(Form.Replace("Height = 3000", "Height = 3000\nIcons = \"ImageList1\""));
-        load.Should().Throw<NotImplementedException>().WithMessage("*ListView saved ImageList reference*#1085*");
-    }
-
-    [AvaloniaFact]
     public async Task Items_have_Long_counts_indexes_and_Text_defaults()
     {
         (await Run("""

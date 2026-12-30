@@ -13,6 +13,8 @@ namespace HexIDE.Runtime.BuiltinControls;
 public sealed partial class VBListView
 {
     internal readonly Dictionary<string, string> SavedImageLists = new();
+    // Those the form's file names that aren't on the form. Only reading one is an error (measured, #9285).
+    internal readonly HashSet<string> UnresolvedImageLists = new(StringComparer.OrdinalIgnoreCase);
     internal static bool IsImageListMember(string name) => name.Equals("Icons", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SmallIcons", StringComparison.OrdinalIgnoreCase) || name.Equals("ColumnHeaderIcons", StringComparison.OrdinalIgnoreCase);
     private VBImageList? Images(string member) => properties[member].Value as VBImageList;
@@ -54,7 +56,7 @@ public sealed partial class VBListView
 
     internal void ValidateSavedColumnImage(Vb6Value value)
     {
-        if (Images("ColumnHeaderIcons") is not { Images.Count: 0 })
+        if (Images("ColumnHeaderIcons") is not { Images.Count: 0 } && !UnresolvedImageLists.Contains("ColumnHeaderIcons"))
             ValidateImage("ColumnHeaderIcons", value);
     }
 
@@ -69,6 +71,7 @@ public sealed partial class VBListView
                 lastSmallIconSize = size;
         }
         properties[member] = images is null ? Vb6Value.Nothing : new Vb6Value((Control)images);
+        UnresolvedImageLists.Remove(member);
         if (previous is not null && !UsesImages(previous))
             previous.BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out var list) || list == this);
         if (images is not null && !images.BoundListViews.Any(reference => reference.TryGetTarget(out var list) && list == this))

@@ -15,6 +15,7 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     IEnumerable<InBoxTag> IHoldsTags.Tags => Images.Tags;
     internal DrawingHandles DrawingHandles { get; set; } = new();
     internal readonly List<WeakReference<VBToolbar>> BoundToolbars = [];
+    internal readonly List<WeakReference<VBToolbar>> WaitingToolbars = [];
     internal readonly List<WeakReference<VBListView>> BoundListViews = [];
     internal readonly List<WeakReference<VBTabStrip>> BoundTabStrips = [];
     private readonly List<WeakReference<VBTreeView>> boundTrees = [];
@@ -32,6 +33,14 @@ public sealed class VBImageList : Control, ICSharpAsyncProxy, ICSharpPropertyBag
     {
         foreach (var reference in boundTrees)
             if (reference.TryGetTarget(out var tree)) tree.InvalidateImages();
+    }
+
+    internal void FirstPictureAdded()
+    {
+        var waiting = WaitingToolbars.ToArray();
+        WaitingToolbars.Clear();
+        foreach (var reference in waiting)
+            if (reference.TryGetTarget(out var bar)) bar.FirstPictureAdded(this);
     }
 
     internal void RefuseBoundShrink()
@@ -250,6 +259,8 @@ internal sealed class ImageListImages(VBImageList owner) : ICSharpAsyncProxy, IC
                 owner.InvalidateListViews();
                 owner.InvalidateTabStrips();
                 owner.InvalidateTreeImages();
+                if (items.Count == 1)
+                    owner.FirstPictureAdded();
                 result = new Vb6Value(added);
                 break;
             }

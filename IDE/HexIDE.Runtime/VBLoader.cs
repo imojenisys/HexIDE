@@ -418,7 +418,7 @@ public class VBLoader
                 toolbar.UnresolvedSavedImageList = true;
                 continue;
             }
-            toolbar.TrySetProperty("ImageList", new Vb6Value((Control)images));
+            toolbar.BindSavedImages(images);
         }
 
         foreach (var tree in placed.Values.OfType<VBTreeView>())
@@ -508,10 +508,10 @@ public class VBLoader
         {
             foreach (var (member, name) in list.SavedImageLists)
             {
-                var matches = placed.Values.Where(c => VBProps.GetName(c) == name).ToArray();
-                if (matches.Length != 1 || matches[0] is not VBImageList images)
-                    throw new NotImplementedException("ListView saved ImageList reference is unmeasured (#1085)");
-                list.LoadImageList(member, images);
+                if (SavedImageList(name) is { } images)
+                    list.LoadImageList(member, images);
+                else
+                    list.UnresolvedImageLists.Add(member);
             }
             foreach (var column in list.Columns.Entries)
                 if (column.Icon.Value is int index && index != 0)

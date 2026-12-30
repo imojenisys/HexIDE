@@ -372,6 +372,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             value = new Vb6Value(ControlFont.Get(this));
             return true;
         }
+        if (UnresolvedImageLists.Contains(name))
+            throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation);
         if (properties.TryGetValue(name, out value))
             return true;
         if (name.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
