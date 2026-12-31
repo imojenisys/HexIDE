@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Running;
 
 namespace HexIDE.Runtime;
@@ -186,13 +187,63 @@ internal sealed class MdiWorkspace : Canvas
 
     internal void Add(MdiChildFrame child)
     {
-        var size = ClientSize;
         // Oracle PR #7076 fitted this size and the first three positions. Wrapping is reasoned.
-        var k = (int)(size.Height / (3 * CascadeStep));
-        var offset = created++ % (k + 1) * CascadeStep;
-        child.Place(this, new Rect(offset, offset,
-            Math.Max(0, size.Width - k * CascadeStep), Math.Max(0, size.Height - k * CascadeStep)));
+        child.Place(this, CascadeBounds(ClientSize, created++));
         Children.Add(child);
+    }
+
+    private static Rect CascadeBounds(Size size, int index)
+    {
+        var k = (int)(size.Height / (3 * CascadeStep));
+        var offset = index % (k + 1) * CascadeStep;
+        return new Rect(offset, offset, Math.Max(0, size.Width - k * CascadeStep), Math.Max(0, size.Height - k * CascadeStep));
+    }
+
+    internal void ArrangeChildren(int mode)
+    {
+        const int cascade = 0, tileHorizontal = 1, tileVertical = 2, arrangeIcons = 3;
+        if (mode is not (cascade or tileHorizontal or tileVertical or arrangeIcons))
+            throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
+        if (horizontalBar || verticalBar)
+            throw MDIFormRunRefusal.For("MDIForm.Arrange (workspace scroll bars)", 7850);
+
+        // #7850 excludes hidden children by design. SP6 measured the shown normal and minimized children.
+        var shown = Children.OfType<MdiChildFrame>().Where(child => child.IsShown).ToArray();
+        if (shown.Any(child => child.State == WindowState.Maximized))
+            throw MDIFormRunRefusal.For("MDIForm.Arrange (maximized child)", 7850);
+        var minimized = shown.Where(child => child.State == WindowState.Minimized).ToArray();
+        if (mode == arrangeIcons)
+        {
+            if (minimized.Length > 1)
+                throw MDIFormRunRefusal.For("MDIForm.Arrange (multiple minimized icons)", 7850);
+            return; // The measured single icon already sits at the bottom left.
+        }
+
+        // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md, "Arrange": cascade in creation order,
+        // or tile with the last activated child first. The icons keep their places below the normal children.
+        var size = new Size(Math.Round(ClientSize.Width), Math.Round(minimized.Length == 0
+            ? ClientSize.Height : Math.Max(0, minimized.Min(GetTop))));
+        var normal = shown.Where(child => child.State == WindowState.Normal);
+        var children = (mode == cascade ? normal : normal.OrderByDescending(child => child.ZIndex)).ToArray();
+        const double twips = VBScaleModeExtensions.PixelToTwips;
+        for (var i = 0; i < children.Length; i++)
+        {
+            var child = children[i];
+            // A preceding Resize handler can close, hide or minimize a child.
+            if (child.Workspace != this || !child.IsShown || child.State != WindowState.Normal)
+                continue;
+            var bounds = mode == cascade ? CascadeBounds(size, i) : TileBounds(size, mode == tileHorizontal, i, children.Length);
+            child.SetGeometry(bounds.X * twips, bounds.Y * twips, bounds.Width * twips, bounds.Height * twips);
+        }
+    }
+
+    private static Rect TileBounds(Size size, bool horizontal, int index, int count)
+    {
+        var extent = horizontal ? size.Height : size.Width;
+        // The measured vertical tile gives three 198-pixel strips in a 596-pixel workspace. Leave the remainder at the far edge.
+        var length = Math.Floor(extent / count);
+        var start = length * index;
+        return horizontal ? new Rect(0, start, size.Width, length) : new Rect(start, 0, length, size.Height);
     }
 
     internal void Activate(MdiChildFrame next)
@@ -286,6 +337,13 @@ internal sealed class MdiWorkspace : Canvas
 
     private MdiChildFrame? NextChild(MdiChildFrame leaving) => activationOrder.LastOrDefault(child =>
         !ReferenceEquals(child, leaving) && child.IsShown && child.State != WindowState.Minimized);
+
+    internal void ActivateAfterCancelledUnload(MdiChildFrame previous)
+    {
+        // If an earlier child was active and is already gone, use the normal child-unload handoff.
+        if (ActiveChild is null && NextChild(previous) is { } next)
+            Activate(next);
+    }
 
     private void SwitchTo(MdiChildFrame? next, bool unloading = false)
     {

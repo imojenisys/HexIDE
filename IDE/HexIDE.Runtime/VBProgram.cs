@@ -644,8 +644,6 @@ public sealed class VBProgram : IFormProgram
     /// </remarks>
     internal async Task ShowModal(IFormView view, Avalonia.Controls.Window? owner)
     {
-        if (view is MdiChildFrame)
-            throw Running.MDIFormRunRefusal.For("Form.Show vbModal (MDI child)");
         if (view.IsShown)
             throw new VBRunTimeException(VBStandardError.FormAlreadyDisplayedCantShowModally);
         var context = view.Context;

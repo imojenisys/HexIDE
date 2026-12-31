@@ -8019,6 +8019,34 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **THEN** the interpreter SHALL run the parent's QueryUnload with mode 1, both children's QueryUnload with mode 4, both children's Unload, then the parent's Unload
 - **AND** both passes over the children follow `Forms` order
 
+#### Scenario: Cancel an MDI form's unload
+
+- **WHEN** the program unloads the parent or the user closes it from the title bar
+- **THEN** the parent's QueryUnload SHALL receive mode 1 or 0 respectively
+- **AND** a nonzero Cancel in QueryUnload SHALL stop the query pass immediately, leaving all forms loaded
+- **AND** a nonzero Cancel in Unload SHALL stop the unload pass immediately, leaving earlier children unloaded and the cancelling form and any later forms loaded
+- **AND** cancellation SHALL raise no error and SHALL allow a later attempt to unload the parent
+
+#### Scenario: Arrange the children in an MDI workspace
+
+- **WHEN** the program calls `Arrange` with `vbTileHorizontal` or `vbTileVertical`
+- **THEN** the shown normal children SHALL tile the available workspace above minimized children, starting from the top or left with the most recently active child first
+- **WHEN** the program calls `Arrange vbCascade`
+- **THEN** the shown normal children SHALL cascade in creation order, with 390 twips between successive positions in the measured layouts
+- **AND** the Resize of each child whose size changes SHALL run in placement order within the statement
+- **AND** `ActiveForm` SHALL stay the same, and the minimized child SHALL stay at the bottom
+- **WHEN** the program calls `Arrange vbArrangeIcons` with one minimized child
+- **THEN** the minimized child and the normal children SHALL keep their places without Resize events
+- **WHEN** the program calls `Arrange` with 4 or -1
+- **THEN** it SHALL raise error 5
+- **WHEN** a workspace scroll bar is shown or a child is maximized
+- **THEN** `Arrange` SHALL refuse with [#7850](https://github.com/hexide-io/HexIDE/issues/7850)
+
+#### Scenario: Show an MDI child with the modal flag
+
+- **WHEN** the program calls `Show vbModal` on an MDI child
+- **THEN** the child SHALL be shown and the statement SHALL raise error 404, "MDI child forms cannot be shown modally"
+
 #### Scenario: Close an inactive child from its caption
 
 - **WHEN** the user closes an inactive child with its close button
@@ -8036,8 +8064,9 @@ and [oracle PR #7076](https://github.com/hexide-io/HexIDE/pull/7076). Hide, Show
 The fitted cascade wraps and applies to other saved
 `Client` values by design. Pointer activation and the minimize and restore buttons use the same transitions as the
 corresponding statements. A child with a saved `StartUpPosition`, `Left` or `Top` line SHALL refuse with #5313 before
-Initialize. Maximizing or showing a child modally, calling `Arrange`, and a child's cancellation of a parent unload
-SHALL refuse with #5313.
+Initialize. Maximizing a child SHALL refuse with #5313. The `Arrange`, cancellation and modal Show outcomes are
+from the same SP6 oracle. Excluding hidden children from `Arrange` follows the design decision in #7850.
+Tiles have equal whole-pixel widths or heights. Any remainder stays at the far edge, as in the measured vertical tile.
 
 #### Scenario: Set the bounds of an MDI child
 

@@ -552,6 +552,18 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   refused one- and three-argument Move calls on a shared edge. The
   [SP6 oracle](vb6-fidelity-oracle/aligned-pictureboxes-on-an-ordinary-form.md#more-aligned-shapes-on-an-ordinary-form-2026-12-15-7168)
   also records that saved ties and same-edge combinations with an alignable UserControl or ProgressBar are unmeasured.
+- **MDI child arrangement and close** ([#7850](https://github.com/hexide-io/HexIDE/issues/7850)) — `Arrange`
+  handles the measured tile, cascade and single-icon rows
+  ([SP6 Arrange measurements](vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md#arrange-2026-12-22-make-native-and-p-code-sp6)).
+  Hidden children are excluded by design. Tiles use equal whole-pixel strips, leaving any remainder at the far edge. Cascade reuses
+  the placement wrap used when opening a child. A workspace scroll bar, a maximized child, multiple icons in
+  `vbArrangeIcons`, and omitted or unmeasured argument forms still refuse. Child Cancel stops the close
+  immediately, retaining only the children still loaded at that point
+  ([SP6 unload measurements](vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md#a-child-that-cancels-the-mdi-forms-unload-2026-12-22-make-native-and-p-code-sp6)).
+  If an earlier child that unloaded was active, HexIDE uses its usual child-unload activation handoff.
+  That handoff during a cancelled parent unload has no separate measurement. `Show vbModal` displays a child and raises 404
+  ([SP6 modal Show measurement](vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md#a-childs-place-size-and-state-2026-12-22-make-native-and-p-code-sp6)).
+  Maximizing a child is still open.
 
 - **An object in parentheses** ([#8155](https://github.com/hexide-io/HexIDE/issues/8155), measured in the oracle's
   [what-parentheses-give-of-an-object.md](vb6-fidelity-oracle/what-parentheses-give-of-an-object.md)): each measured place reads as in VB6.
