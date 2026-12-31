@@ -68,6 +68,8 @@ public class VBListBox : ListBox
     private bool scrollIntoViewOnLayout;
     private bool rowsNeedHeight;
     private readonly HashSet<int> checks = [];
+    // Checkbox ListIndex can stand outside the items, where Avalonia cannot keep a selection (#9202).
+    private int? checkboxPosition;
     private int savedStyle;
     private int columns;
     private bool designer;
@@ -134,6 +136,8 @@ public class VBListBox : ListBox
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == SelectedIndexProperty && HasChecks)
+            checkboxPosition = null;
         // The columns' width comes from the list's, which the panel in its ScrollViewer isn't measured again for.
         if (change.Property == WidthProperty && HasColumns) ColumnLayout?.InvalidateMeasure();
         // Its own Enabled counts and not its container's: VB6 draws a disabled Frame's controls as before (measured, #7788).
@@ -347,10 +351,10 @@ public class VBListBox : ListBox
     {
         if (HasColumns)
             EnsureTopIndexLayout();
-        if (index < 0 || RowHeight() <= 0 || Scroll is null)
+        if (index < 0 || ItemCount == 0 || RowHeight() <= 0 || Scroll is null)
             return;
         var shown = Lines().Shown;
-        int line = LineOf(index), top = LineOf(TopIndex);
+        int line = LineOf(Math.Min(index, ItemCount - 1)), top = LineOf(TopIndex);
         ScrollToLine(line < top ? line : line >= top + shown ? line - shown + 1 : top);
     }
 
@@ -506,10 +510,25 @@ public class VBListBox : ListBox
                 anchorIndex = -1;
                 rangeEnd = null;
             }
+            else if (IsMultiSelect && AcceptsAnyListIndex)
+            {
+                // Insertions keep even an outside position, except the first item starts at 0 (#9202).
+                if (e.Action == NotifyCollectionChangedAction.Add && ItemCount == e.NewItems!.Count)
+                    focusIndex = 0;
+                // In the Extended replacement probe (#9202), the new position was the last item left during the edit: 2 of 4.
+                else if (e.Action == NotifyCollectionChangedAction.Replace && multiSelect == VBMultiSelect.Extended
+                    && focusIndex >= ItemCount)
+                    focusIndex = Math.Max(0, ItemCount - 2);
+            }
             else if (focusIndex >= ItemCount)
                 focusIndex = Math.Max(0, ItemCount - 1);
             if (ItemCount == 0)
+            {
                 checks.Clear();
+                checkboxPosition = null;
+            }
+            else if (HasChecks && e.Action == NotifyCollectionChangedAction.Add && ItemCount == e.NewItems!.Count)
+                checkboxPosition = null;
         };
     }
 
@@ -678,6 +697,20 @@ public class VBListBox : ListBox
     }
 
     internal bool IsMultiSelect => multiSelect != VBMultiSelect.None;
+    internal bool AcceptsAnyListIndex => (multiSelect is VBMultiSelect.Simple or VBMultiSelect.Extended || HasChecks)
+        && this is not VBFileSystemListBox;
+
+    internal void ClearFromCode()
+    {
+        // Clear resets a populated MultiSelect list to 0, and keeps the position of an already empty list (#9202).
+        if (ItemCount > 0 || !AcceptsAnyListIndex)
+        {
+            Items.Clear();
+            if (IsMultiSelect && AcceptsAnyListIndex && focusIndex != 0)
+                focusIndex = 0;
+        }
+        ShowTheTop();
+    }
 
     private protected void ResetSelectionFocus()
     {
@@ -687,7 +720,7 @@ public class VBListBox : ListBox
     }
 
     /// <summary>ListIndex as VB6 reads it: the selected item, or on a multi-select list the focused one.</summary>
-    internal int ListIndex => IsMultiSelect ? focusIndex : SelectedIndex;
+    internal int ListIndex => IsMultiSelect ? focusIndex : HasChecks && ItemCount == 0 ? -1 : checkboxPosition ?? SelectedIndex;
 
     /// <summary>Whether item <paramref name="index"/> is selected; the caller checks the range.</summary>
     internal bool IsItemSelected(int index) => HasChecks ? checks.Contains(index) : IsMultiSelect ? Selection.IsSelected(index) : index == SelectedIndex;
@@ -701,7 +734,7 @@ public class VBListBox : ListBox
         var position = ItemCount == 0 ? 0 : ListIndex;
         MoveChecks(index, 1);
         Items.Insert(index, text);
-        SelectedIndex = position;
+        SetCheckboxPosition(position);
     }
 
     internal void RemoveCheckboxItem(int index)
@@ -712,7 +745,15 @@ public class VBListBox : ListBox
         Items.RemoveAt(index);
         if (position == index)
             position = Math.Max(0, position - 1);
-        SelectedIndex = Math.Min(position, ItemCount - 1);
+        if (ItemCount > 0)
+            SetCheckboxPosition(Math.Min(position, ItemCount - 1));
+    }
+
+    private void SetCheckboxPosition(int index)
+    {
+        var hasItem = index >= 0 && index < ItemCount;
+        SelectedIndex = hasItem ? index : -1;
+        checkboxPosition = hasItem ? null : index;
     }
 
     private void MoveChecks(int start, int offset)
@@ -1027,6 +1068,14 @@ public class VBListBox : ListBox
             return false;
         if (key == Key.Space)
         {
+            // Space takes the nearest item when code left the focus outside the list (#9202).
+            if (AcceptsAnyListIndex && (focusIndex < 0 || focusIndex >= ItemCount))
+            {
+                focusIndex = Math.Clamp(focusIndex, 0, ItemCount - 1);
+                BringSelectionIntoView(focusIndex);
+                UpdateLayout();
+                FocusItem(focusIndex);
+            }
             // Simple toggles the focused item, and Extended chooses it when none is, with Ctrl or without (measured).
             if (multiSelect == VBMultiSelect.Extended && Selection.Count == 0)
             {
@@ -1047,8 +1096,8 @@ public class VBListBox : ListBox
         {
             Key.Home => 0,
             Key.End => ItemCount - 1,
-            Key.PageUp => Math.Max(0, focusIndex - page),
-            Key.PageDown => Math.Min(ItemCount - 1, focusIndex + page),
+            Key.PageUp => Math.Clamp(focusIndex - page, 0, ItemCount - 1),
+            Key.PageDown => Math.Clamp(focusIndex + page, 0, ItemCount - 1),
             Key.Left or Key.Right => ColumnOver(focusIndex, key == Key.Right),
             _ => Math.Clamp(focusIndex + (key == Key.Down ? 1 : -1), 0, ItemCount - 1)
         };
@@ -1060,7 +1109,8 @@ public class VBListBox : ListBox
     private bool LetterMulti(char letter)
     {
         // Unmatched letters were not measured; retain the existing no-op.
-        if (Letters.Find(letter, focusIndex, Sorted) is not { } index)
+        var from = AcceptsAnyListIndex && focusIndex >= ItemCount ? -1 : focusIndex;
+        if (Letters.Find(letter, from, Sorted) is not { } index)
             return false;
         shiftSelection = null;
         focusIndex = index;
@@ -1146,20 +1196,31 @@ public class VBListBox : ListBox
 
     /// <summary>
     /// Sets ListIndex from code: Click when the selection moves, and none when it is set again (measured, #1374). On a
-    /// multi-select list it moves the focus, and selects and clears nothing (#1413). Range checked by the caller.
+    /// multi-select list it moves the focus, and selects and clears nothing (#1413). A range check applies only to an
+    /// ordinary list: MultiSelect and checkbox lists can keep any Integer as their position (#9202).
     /// </summary>
     internal void SetListIndexFromCode(int index)
     {
-        if (index == ListIndex)
+        // An empty checkbox list compares with its stored position (0 initially) but reads -1, also in Click (#9202).
+        var before = HasChecks && ItemCount == 0 ? checkboxPosition ?? 0 : ListIndex;
+        if (index == before)
             return;
         if (IsMultiSelect)
         {
             focusIndex = index;
-            if (index >= 0)
+            if (index >= 0 && ItemCount > 0)
                 ScrollIntoViewFromCode(index);
             // And without a focus it's at its top again (measured with MultiSelect 1, #7123).
             else
+            {
+                scrollIntoViewOnLayout = false;
                 ShowTheTop();
+            }
+        }
+        else if (HasChecks && (index < 0 || index >= ItemCount))
+        {
+            SetCheckboxPosition(index);
+            scrollIntoViewOnLayout = false;
         }
         else
             SelectFromCode(index);
@@ -1168,6 +1229,7 @@ public class VBListBox : ListBox
 
     internal void SelectFromCode(int index)
     {
+        checkboxPosition = null;
         SelectedIndex = index;
         if (index >= 0)
             ScrollIntoViewFromCode(index);
@@ -1252,7 +1314,8 @@ public class VBListBox : ListBox
     /// </summary>
     internal void SetTextFromCode(string text)
     {
-        if (!IsMultiSelect)
+        // A checkbox list with an outside position assigned by code also keeps it when Text is written (#9202).
+        if (!IsMultiSelect && checkboxPosition is null)
         {
             var index = -1;
             for (var i = 0; i < ItemCount && index < 0; i++)
