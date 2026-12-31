@@ -988,9 +988,11 @@ public class FormSerializer
                     var picture = pictures[i];
                     vb.BeginProperty($"ListImage{i + 1}", "{2C247F27-8591-11D1-B16A-00C0F0283628}");
                     vb.WriteRawProperty("Picture", citations.Cite(picture.Record));
-                    vb.WriteProperty("Key", typeof(string), picture.Key);
+                    if (picture.KeyRecord is { } key) vb.WriteRawProperty("Key", "$" + citations.Cite(key));
+                    else vb.WriteProperty("Key", typeof(string), picture.Key);
                     // Object.Tag is padded as Tag, seven columns farther right (measured, #1083).
-                    if (picture.Tag.Length > 0) vb.WriteProperty("Object.Tag             ", typeof(string), picture.Tag);
+                    if (picture.TagRecord is { } tag) vb.WriteRawProperty("Object.Tag             ", "$" + citations.Cite(tag));
+                    else if (picture.Tag.Length > 0) vb.WriteProperty("Object.Tag             ", typeof(string), picture.Tag);
                     vb.EndProperty();
                 }
                 vb.EndProperty();

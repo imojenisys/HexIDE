@@ -18,7 +18,7 @@ internal static class TextBoxTextPersistence
 
     internal static string? Decode(ReadOnlySpan<byte> record, bool dollarPrefixed, Vb6TextEncoding? encoding, out string? refusal)
     {
-        const string malformed = "the record is malformed (#6731)";
+        const string malformed = "the record is malformed";
         if (record.IsEmpty)
         {
             refusal = malformed;
@@ -40,7 +40,7 @@ internal static class TextBoxTextPersistence
         };
         var payload = record[prefixLength..];
         refusal = length != payload.Length ? malformed
-            : length > ushort.MaxValue ? "its text is over 65,535 characters (#6731)"
+            : length > ushort.MaxValue ? "its text is over 65,535 characters (#9330)"
             : null;
         if (refusal is not null)
             return null;

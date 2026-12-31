@@ -142,6 +142,32 @@ public class CarriedPasteTests
         return (vm, form);
     }
 
+    // A copy takes the record along, and the other form's own companion gets it (#6731). A program there reads the text.
+    [AvaloniaTheory]
+    [InlineData("MSComctlLib.TabStrip", "BeginProperty Tabs {1EFB6598-857C-11D1-B16A-00C0F0283628}\r\nNumTabs = 1\r\n"
+        + "BeginProperty Tab1 {1EFB659A-857C-11D1-B16A-00C0F0283628}\r\nCaption = $\"Form1.frx\":0000\r\nImageVarType = 2\r\nEndProperty\r\nEndProperty\r\n", "Caption")]
+    [InlineData("MSComctlLib.ListView", "NumItems = 1\r\nBeginProperty ColumnHeader(1) {BDD1F052-858B-11D1-B16A-00C0F0283628}\r\n"
+        + "Text = $\"Form1.frx\":0000\r\nObject.Width = 2646\r\nEndProperty\r\n", "Text")]
+    [InlineData("MSComctlLib.TreeView", "PathSeparator = $\"Form1.frx\":0000\r\n", "PathSeparator")]
+    [InlineData("MSFlexGridLib.MSFlexGrid", "FormatString = $\"Form1.frx\":0000\r\n", "FormatString")]
+    public void A_library_controls_text_from_the_companion_goes_along(string type, string own, string property)
+    {
+        byte[] record = [6, 0, 0, 0, .. "ab\r\ncd"u8];
+        var (from, _) = Open($"VERSION 5.00\r\nBegin VB.Form Form1\r\nBegin {type} Copied\r\nHeight = 900\r\nWidth = 3000\r\n{own}End\r\nEnd\r\n"
+            + "Attribute VB_Name = \"Form1\"\r\n", record);
+        var (to, form) = Open(Form2());
+        Select(from, "Copied");
+        from.CopySelectedControls();
+
+        to.PasteControls();
+
+        to.AllComponents.Skip(1).Select(c => c.Name).Should().Equal("Copied");
+        var (text, companion) = Save(to, form, "Form2.frm");
+        text.Split("\r\n").Single(line => line.Contains(".frx", System.StringComparison.Ordinal))
+            .Split('=', System.StringSplitOptions.TrimEntries).Should().Equal(property, "$\"Form2.frx\":0000");
+        companion.Should().Equal(record);
+    }
+
     private sealed class ProjectGroup
     {
         public ProjectDefinition A { get; } = new(VBProjectType.EXE, "ProjectA");

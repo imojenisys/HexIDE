@@ -26,6 +26,9 @@ public class VBSerializedComponent
     internal bool HasPictureCitation(string name) =>
         FormDeserializer.WholeCompanionCitation(GetPropertyText(name).Value) is { Start: 0 };
 
+    /// <summary>Every <c>$"Form1.frx":0000</c> in the block, those in its groups included, in file order.</summary>
+    internal List<CitedTexts.Citation> CitedTexts { get; } = new();
+
     public List<VBSerializedComponent> SubComponents { get; } = new List<VBSerializedComponent>();
 
     // Raw lines for each property entry, in file order.

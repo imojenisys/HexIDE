@@ -133,7 +133,7 @@ public sealed class CompanionTextReadTests : IDisposable
         (await service.SaveForm(form, saveAs: false, interactive: false)).Should().BeFalse();
         CheckUnwritten(files);
         FormDeserializer.UnreadableCompanionProperties(form.Components[1]).Should().ContainSingle().Which
-            .Should().Be(new KeyValuePair<string, string>("Pattern", "the record is malformed (#6731)"));
+            .Should().Be(new KeyValuePair<string, string>("Pattern", "the record is malformed"));
     }
 
     [Fact]

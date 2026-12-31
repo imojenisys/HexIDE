@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.Components.InBox;
 
@@ -177,7 +178,7 @@ public sealed class FlexGridComponentClass : InBoxComponentClass
             if (name.Equals("FormatString", StringComparison.OrdinalIgnoreCase))
             {
                 text = line[(equals + 1)..].Trim();
-                headings = text is ['"', .., '"'] ? text[1..^1].Replace("\"\"", "\"") : throw FlexGridMembers.Refused(name);
+                headings = text is ['"', .., '"'] or ['$', ..] ? CitedTexts.ValueOf(instance, text)?.Value as string : throw FlexGridMembers.Refused(name);
                 continue;
             }
             var hex = text.StartsWith("&H", StringComparison.OrdinalIgnoreCase);

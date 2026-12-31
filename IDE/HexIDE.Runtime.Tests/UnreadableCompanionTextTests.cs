@@ -12,8 +12,8 @@ public class UnreadableCompanionTextTests
 {
     private const string Citation = "\"Form1.frx\":0000";
     private const string LineBreakRecord = "0600000061620D0A6364";
-    private const string Unsupported = "HexIDE doesn't read this property from a record (#6731)";
-    private const string Malformed = "the record is malformed (#6731)";
+    private const string Unsupported = "HexIDE doesn't read this property from a record (#9330)";
+    private const string Malformed = "the record is malformed";
     private const string OutsideAscii = "its text is outside ASCII (#6771)";
 
     private sealed class Sink : IDeserializeErrorSink
@@ -45,11 +45,11 @@ public class UnreadableCompanionTextTests
     [InlineData("Label", "Caption", "", null, Unsupported)]
     [InlineData("Label", "Tag", "", "0661620D0A6364", Unsupported)]
     [InlineData("ComboBox", "Text", "$", LineBreakRecord, Unsupported, "      Style = 2\r\n")]
-    [InlineData("TextBox", "Text", "$", null, "the .frx file has no record there (#6731)")]
+    [InlineData("TextBox", "Text", "$", null, "the .frx file has no record there")]
     [InlineData("TextBox", "Text", "$", "E9", Malformed)]
     [InlineData("TextBox", "Text", "$", "00000100E9", Malformed)]
-    [InlineData("TextBox", "Text", "$", "oversized", "its text is over 65,535 characters (#6731)")]
-    [InlineData("TextBox", "Text", "$", "0100000000", "its text holds a NUL HexIDE can't save (#6731)")]
+    [InlineData("TextBox", "Text", "$", "oversized", "its text is over 65,535 characters (#9330)")]
+    [InlineData("TextBox", "Text", "$", "0100000000", "its text holds a NUL HexIDE can't save (#9330)")]
     public void An_unreadable_citation_is_left_unset_and_marked(
         string type, string property, string marker, string? record, string cause, string otherProperties = "")
     {

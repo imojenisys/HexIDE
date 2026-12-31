@@ -203,9 +203,13 @@ internal static class ExtenderMembers
         if (ControlDragIcon.HasMeasuredEmptyMouseIcon(control) && instance.GetPropertyOrDefault(FormDeserializer.SavedMouseIconLineProperty))
             ControlDragIcon.MarkSavedMouseIcon(control);
         foreach (var property in instance.UnknownRawProperties)
-            if (property.Lines is [var line])
-                LoadNumber(control, property.Name, VBLoader.DesignTimeValue(line[(line.IndexOf('=') + 1)..].Trim()));
+            if (property.Lines is [var line] && line[(line.IndexOf('=') + 1)..].Trim() is var text && FormDeserializer.WholeCompanionCitation(text) is null)
+                LoadNumber(control, property.Name, VBLoader.DesignTimeValue(text));
     }
+
+    /// <summary>The two texts that VB gives every control. A run goes on where their records can't be read, and refuses when one is asked for.</summary>
+    internal static bool IsText(string property) => property.Equals("ToolTipText", StringComparison.OrdinalIgnoreCase)
+        || property.Equals("Tag", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The same for a control that the form carries as text, and the lines that are the control's own.</summary>
     internal static List<(string Property, string Text)> Load(Control control, List<(string Property, string Text)> saved)
@@ -221,7 +225,7 @@ internal static class ExtenderMembers
                 continue;
             }
             var tip = property.Equals("ToolTipText", StringComparison.OrdinalIgnoreCase);
-            if (!tip && !property.Equals("Tag", StringComparison.OrdinalIgnoreCase))
+            if (!IsText(property))
                 LoadNumber(control, property, VBLoader.DesignTimeValue(text));
             else if (FormDeserializer.WholeCompanionCitation(text) is not null)
                 (unreadable ??= [])[tip ? VBProperties.ToolTipTextProperty.Name : VBProperties.TagProperty.Name] = FormDeserializer.UnsupportedCompanionPropertyCause;

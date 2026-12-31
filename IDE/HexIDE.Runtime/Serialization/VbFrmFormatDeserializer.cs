@@ -458,6 +458,10 @@ public partial class VbFrmFormatDeserializer
             valueText = stripped;
             if (stripped != written)
                 rawLine = WithValue(rawLine, stripped);
+            // A quoted text that only spells one out starts with a quote, and stays that text.
+            if (citation && FormDeserializer.WholeCompanionCitation(stripped) is { Start: 1 } cited)
+                component.CitedTexts.Add(new(block?.Fields ?? component.Properties, propertyName,
+                    block is null ? propertyName : $"{block.PropertyName}.{propertyName.Replace("Object.", "")}", stripped, cited.Offset));
         }
         return ReadValue(stripped, component, propertyName, block);
     }

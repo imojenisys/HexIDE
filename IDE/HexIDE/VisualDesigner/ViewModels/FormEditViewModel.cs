@@ -391,6 +391,9 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
 
     public string? ReadOnlyReason => formDefinition?.UnfaithfulSaveReason;
 
+    /// <summary>What kept it from being written out as it had been read, in the words the save's refusal gives. The banner shows them.</summary>
+    public string? WhyReadOnly => formDefinition?.CouldNotBeWritten;
+
     /// <summary>
     /// Whether it is read-only because the add-in that read it can't write it back, which the banner has its own words for:
     /// its type has nothing that writes, or its format refused it.
@@ -447,6 +450,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             {
                 OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsReadOnly)));
                 OnPropertyChanged(new PropertyChangedEventArgs(nameof(ReadOnlyReason)));
+                OnPropertyChanged(new PropertyChangedEventArgs(nameof(WhyReadOnly)));
                 OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsReadByAddin)));
             }
         }));
@@ -838,6 +842,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
         // watches, so the banner and the disabled surface would keep the old answer until the tab was reopened.
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsReadOnly)));
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(ReadOnlyReason)));
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(WhyReadOnly)));
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsReadByAddin)));
         // As the code window's reload does: clean after a reload from disk, edited after a crash recovery restore (#499).
         RefreshModified();

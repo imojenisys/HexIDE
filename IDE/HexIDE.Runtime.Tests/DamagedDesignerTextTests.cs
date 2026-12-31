@@ -69,6 +69,24 @@ public class DamagedDesignerTextTests
         save.Should().Throw<InvalidOperationException>("the writer's own refusal still stands behind the load's");
     }
 
+    // Whether a UTF-8 file needs a note in the project file is asked of its text. A save leaves this one's file as it is, so it's that text.
+    [Theory]
+    [InlineData("\u00E9", 2)]
+    [InlineData("\u0416", 1)]
+    public void A_project_file_is_written_beside_a_form_that_the_writer_refuses(string caption, int named)
+    {
+        var form = Load(Form("   Begin VB.Label Label1 ", $"      Caption         =   \"{caption}\"", "   End",
+            "   Begin NoSuchLib.Widget \"Form1.frx\":0000x Widget1", "   End"));
+        form.CanSaveFaithfully.Should().BeFalse();
+        form.TextEncoding = HexIDE.IDE.Vb6TextEncoding.Utf8;
+        form.AbsolutePath = System.IO.Path.Join(System.IO.Path.GetTempPath(), "Form1.frm");
+        form.Owner.AddForm(form);
+
+        var text = new ProjectSerializer().Serialize(form.Owner, System.IO.Path.Join(System.IO.Path.GetTempPath(), "P.vbp"));
+
+        text.Split("Form1.frm").Length.Should().Be(named + 1, "it's named as a form, and with the note once more");
+    }
+
     [Fact]
     public void A_NUL_in_the_designer_text_opens_read_only()
     {

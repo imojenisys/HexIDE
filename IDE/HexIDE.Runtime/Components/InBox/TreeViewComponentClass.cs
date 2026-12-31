@@ -40,6 +40,7 @@ internal sealed class TreeViewComponentClass : ComponentBaseClass
         ControlFont.ApplySaved(tree, instance);
         var (serialized, _) = new VbFrmFormatDeserializer().Deserialize(
             "Begin MSComctlLib.TreeView TreeView1\r\n" + string.Join("\r\n", instance.UnknownRawPropertyLines) + "\r\nEnd\r\n");
+        CitedTexts.PutInto(serialized, instance);
         // A missing Style loads 0; the new control's default is 7 (measured).
         if (instance.GetPropertyOrDefault(InBoxComponentClass.LoadedTypeNameProperty) is not null)
             tree.TrySetProperty("Style", new Vb6Value(0));
