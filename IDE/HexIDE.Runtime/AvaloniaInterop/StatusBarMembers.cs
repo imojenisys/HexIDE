@@ -58,6 +58,13 @@ internal static class StatusBarMembers
                 else if (align == 2) PlaceAtBottom(bar);
                 break;
             case "height":
+                // Once a program has moved a Toolbar, that layout places the StatusBar too, as soon as its height changes (#9319).
+                if (bar.Align != 0 && FormToolbarLayout.Of(bar) is { IsActive: true } toolbars)
+                {
+                    AvaloniaInteroperability.TrySet(bar, VBProperties.HeightProperty, value);
+                    toolbars.Place();
+                    break;
+                }
                 if (bar.FormLayout is { IsAligned: true } layout)
                 {
                     AvaloniaInteroperability.TrySet(bar, VBProperties.HeightProperty, value);

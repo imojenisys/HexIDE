@@ -121,6 +121,21 @@ public class ToolbarAlignTests
             ButtonsBesideEachOther(reads[1]);
     }
 
+    // It was put at the form's very bottom then, over a Toolbar that stands there.
+    [AvaloniaFact]
+    public void A_StatusBar_keeps_its_place_above_a_Toolbar_when_its_height_changes()
+    {
+        var run = RunOrdinary($"""
+            .Toolbar2.Align = 1
+            .Other.Height = 600
+            {Read("Other")}
+            {Read()}
+            """, Toolbar(align: 2, top: 5340, appearance: 1) + "\n" + Toolbar(name: "Toolbar2", align: 0, top: 900, appearance: 1) + "\n"
+            + Status.Replace("Top = 5625", "Top = 4965"));
+
+        Reads(run).Should().Equal("|2|0|4740|7005|600", "|2|0|5340|7005|660");
+    }
+
     [AvaloniaTheory]
     [InlineData(null, "", 420)]
     [InlineData("", "", 420)]
