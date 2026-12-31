@@ -25,7 +25,7 @@ internal sealed partial class RuntimeDrawing
 
     private void ReadyToDraw()
     {
-        EnsureSurface();
+        EnsureSurface(usePicture: true);
         beneath = state.DrawMode == CopyPen ? default : GroundNow();
     }
 

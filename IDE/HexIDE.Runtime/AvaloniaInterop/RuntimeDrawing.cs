@@ -37,6 +37,7 @@ internal sealed partial class RuntimeDrawing
     private readonly PixelBuffer pixels = new();
     private readonly PixelBuffer keptPixels = new();
     private int pictureWidth, pictureHeight;
+    private bool pictureBoxStarted;
     private int width, height;
     private int bitmapWidth, bitmapHeight;
     private WriteableBitmap? bitmap;
@@ -69,10 +70,9 @@ internal sealed partial class RuntimeDrawing
         drawings.Add(host, this);
         if (owner is VBPictureBox picture)
         {
-            if (autoRedraw) RememberSize();
             picture.PropertyChanged += (_, e) =>
             {
-                if (autoRedraw && (e.Property == Layoutable.WidthProperty || e.Property == Layoutable.HeightProperty
+                if (autoRedraw && pictureBoxStarted && (e.Property == Layoutable.WidthProperty || e.Property == Layoutable.HeightProperty
                     || e.Property == VBPictureBox.ClientInsetProperty))
                     RememberSize();
             };
@@ -121,7 +121,7 @@ internal sealed partial class RuntimeDrawing
                 value = new Vb6Value(drawing.FormPicture());
                 return true;
             case "HDC":
-                drawing.EnsureSurface();
+                drawing.EnsureSurface(usePicture: true);
                 value = new Vb6Value((long)(drawing.autoRedraw ? drawing.redrawHandle : drawing.windowHandle));
                 return true;
             case "AUTOREDRAW": value = new Vb6Value(drawing.autoRedraw); return true;
@@ -156,7 +156,7 @@ internal sealed partial class RuntimeDrawing
                     {
                         // What was drawn while it was off stays in the window until its next repaint, and isn't kept (measured).
                         drawing.TakeUpFontTransparent();
-                        if (drawing.IsBox) drawing.RememberSize();
+                        if (owner is VBUserControl || drawing.pictureBoxStarted) drawing.RememberSize();
                         drawing.redrawHandle = drawing.handles.Issue(drawing);
                     }
                 }
@@ -187,6 +187,7 @@ internal sealed partial class RuntimeDrawing
     {
         LetGoOfImage(cleared: true);
         assign();
+        ForgetPictureBoxSize();
         TakeUpFontTransparent();
         if (pixels.Data.Length == 0) return;
         EnsureSurface();
@@ -223,6 +224,7 @@ internal sealed partial class RuntimeDrawing
             if (drawing.autoRedraw)
             {
                 drawing.LetGoOfImage(cleared: true);
+                drawing.ForgetPictureBoxSize();
                 drawing.keptPixels.Clear();
             }
             drawing.ShowKept();
@@ -242,7 +244,7 @@ internal sealed partial class RuntimeDrawing
         {
             var x = drawing.PointPixel(args[0], false);
             var y = drawing.PointPixel(args[1], true);
-            drawing.EnsureSurface();
+            drawing.EnsureSurface(usePicture: true);
             return new Vb6Value((long)(x < 0 || y < 0 || x >= drawing.width || y >= drawing.height
                 ? -1 : ToOle(drawing.ReadPixel(x, y))));
         }
@@ -319,6 +321,20 @@ internal sealed partial class RuntimeDrawing
         if (autoRedraw) RememberSize();
     }
 
+    // #9333: A PictureBox remembers its size from first use, or the first use after its kept picture was cleared.
+    private void StartPictureBoxSize()
+    {
+        if (owner is not VBPictureBox || pictureBoxStarted) return;
+        pictureBoxStarted = true;
+        RememberSize();
+    }
+
+    private void ForgetPictureBoxSize()
+    {
+        if (owner is VBPictureBox && autoRedraw)
+            (pictureBoxStarted, pictureWidth, pictureHeight) = (false, 0, 0);
+    }
+
     private void RememberSize()
     {
         var (w, h) = BoxClient();
@@ -329,6 +345,9 @@ internal sealed partial class RuntimeDrawing
     // What AutoRedraw keeps has the screen's size on a form, and on a PictureBox or a UserControl the largest it has been.
     private (int Width, int Height) KeptSize(int clientWidth, int clientHeight)
     {
+        if (owner is VBPictureBox && !pictureBoxStarted)
+            return (clientWidth, clientHeight);
+        // #9333 did not measure first-use or reset sizing on a UserControl, which still remembers size here.
         if (IsBox)
         {
             RememberSize();
@@ -353,7 +372,7 @@ internal sealed partial class RuntimeDrawing
         return AvaloniaDisplay.PrimarySize(((TopLevel)window).Screens) ?? default;
     }
 
-    private void EnsureSurface()
+    private void EnsureSurface(bool usePicture = false)
     {
         var (clientWidth, clientHeight) = owner switch
         {
@@ -369,6 +388,7 @@ internal sealed partial class RuntimeDrawing
         (bitmapWidth, bitmapHeight) = (width, height) = (w, h);
         if (autoRedraw)
         {
+            if (usePicture) StartPictureBoxSize();
             // The kept picture has its own bounds. Publish only the part the client can show.
             (bitmapWidth, bitmapHeight) = IsBox ? BoxClient() : (w - 1, h - 1);
             (width, height) = KeptSize(bitmapWidth, bitmapHeight);
@@ -542,7 +562,7 @@ internal sealed partial class RuntimeDrawing
 
     internal void DrawImage(ImageListPictureObject picture, VBImageList list, int xTwips, int yTwips, int style, int backColor)
     {
-        EnsureSurface();
+        EnsureSurface(usePicture: true);
         var left = DrawingState.Whole((double)xTwips / VBScaleModeExtensions.PixelToTwips);
         var top = DrawingState.Whole((double)yTwips / VBScaleModeExtensions.PixelToTwips);
         using var image = ToolbarImage.Decode(picture, list, VBProps.GetPictureLimit(owner))
