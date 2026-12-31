@@ -608,6 +608,14 @@ public sealed class FailedSaveTests : IDisposable
         saved.Should().BeFalse();
         Boxes().Should().Equal("Left as it was:   \u2022 Gauge1: the gauge is broken");
         File.ReadAllBytes(FileOf(file)).Should().Equal(before);
+
+        // A build of what isn't saved gives the reason as well.
+        using var form = new FormEditViewModel(null!, events, service, null!, windows, Substitute.For<ISettingsService>(), localization).Initialize(designer);
+        form.WhyReadOnly.Should().Be("the gauge is broken");
+        SetCaption(form, "Command1", "Typed", events, windows, localization);
+        var refused = "";
+        (await service.PrepareVb6BuildAsync(project, FileOf("Made.exe"), _ => Task.FromResult(true), (whyNot, _) => refused = whyNot)).Should().BeNull();
+        refused.Should().Be("HexIDE can't write Gauge1 (the gauge is broken) as they were read, so nothing was written");
     }
 
     [Vb6Format]
@@ -634,12 +642,18 @@ public sealed class FailedSaveTests : IDisposable
     public async Task A_form_that_can_be_written_after_all_once_its_file_is_read_again_is_no_longer_read_only(string file)
     {
         var (service, project, designer) = await OpenWithADesignerThatThrows(file);
+        using var form = new FormEditViewModel(null!, events, service, null!, windows, Substitute.For<ISettingsService>(), localization).Initialize(designer);
+        List<string?> raised = [];
+        form.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
         File.WriteAllText(FileOf(file), DesignerFile(designer.OwningModule is not null, "Gauge1", "' mended"));
 
         var read = designer.OwningModule is { } module ? await service.ReloadModuleFromDisk(module) : await service.ReloadFormFromDisk(designer);
+        form.ReloadFromModel();   // as the file watcher does
 
         read.Should().BeTrue();
         designer.CanSaveFaithfully.Should().BeTrue();
+        raised.Should().Contain(nameof(form.WhyReadOnly));
+        form.WhyReadOnly.Should().BeNull();
         bool Unsaved() => designer.OwningModule is { } owner ? service.HasUnsavedChanges(owner) : service.HasUnsavedChanges(designer);
         Unsaved().Should().BeFalse();
         if (designer.OwningModule is { } edited) edited.UpdateCode(edited.Code + "' typed\r\n");
