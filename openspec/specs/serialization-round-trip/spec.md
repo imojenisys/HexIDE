@@ -1427,18 +1427,27 @@ go on without it.
 The writer SHALL preserve read line order on an unedited save. Once the References dialog
 has been accepted for the project in the session, even unchanged, it SHALL save `Type=`,
 then every `Reference=`, then read `Object=` lines, then members (#2274, SP6 IDE). Components added in the session SHALL
-follow the last `Form=` line (#1103). Within the remaining lines, the writer SHALL retain the read order of recognised `.vbp` keys. A kept or reclassified item line SHALL
-retain its source slot even when its path is rebased. Other lines SHALL take the next unclaimed slot of
-their key, so a renamed form stays in its slot. A line with no remaining slot SHALL follow its predecessor
-in the default writer sequence; unused slots SHALL be omitted. A project with no recorded slots SHALL use
-the default writer sequence. Unknown lines SHALL retain their recognised-line count hints, rather than
-being anchored to slots; adding or removing an item may therefore shift them.
+follow the last `Form=` line (#1103). Within the remaining lines, the writer SHALL retain the read order
+of recognised `.vbp` keys. A loaded, kept, restored or reclassified member SHALL retain its source slot through
+a rename or path rebase. A new member SHALL follow the last surviving line of its kind or, when there
+is none, its predecessor in the default writer sequence. A project with no recorded slots SHALL use the
+default writer sequence. A kept line SHALL follow its original predecessor, the nearest surviving earlier
+slot when that predecessor is removed, or the file's beginning. An unedited save SHALL preserve repeated
+lines, blank lines, and the absence of a final CRLF on a `Name=` or library `Reference=` line. A final
+item line SHALL still be CRLF-terminated.
+[VB6 project-file terminator measurements (#737)](../../../docs/vb6-fidelity-oracle/what-a-vbp-tolerates-and-the-one-key-for-a-non-code-file.md#an-unterminated-item-line-crashes-the-compiler)
 
 #### Scenario: A form before a reference is renamed
 
 - **GIVEN** a project whose `Form=` line precedes `Reference=`, with an unknown line between them
 - **WHEN** the form is renamed and the project is saved
-- **THEN** the renamed form retains its slot before the reference and the unknown line retains its hint
+- **THEN** the renamed form retains its slot before the reference and the unknown line still follows it
+
+#### Scenario: A module line is added or removed
+
+- **GIVEN** a project with `Form=`, `Module=`, `RelatedDoc=`, `IconForm=` and `Startup=` in that order
+- **WHEN** a module is added or removed and the project is saved
+- **THEN** the other lines retain their relative order
 
 #### Scenario: References OK without a change
 

@@ -239,6 +239,50 @@ public sealed class UnchangedProjectMemberSaveTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Saving_a_new_module_only_adds_its_line_to_the_project_file(bool inGroup)
+    {
+        const string original = "Type=Exe\r\nForm=Form1.frm\r\nModule=First; First.bas\r\nRelatedDoc=docs\\notes.txt\r\n"
+            + "IconForm=\"Form1\"\r\nStartup=\"Form1\"\r\nHelpFile=\"\"\r\nTitle=\"P\"\r\n"
+            + "ExeName32=\"P.exe\"\r\nCommand32=\"\"\r\nName=\"P\"\r\nHelpContextID=\"0\"\r\nDescription=\"Ordering probe\"\r\n";
+        const string other = "Type=Exe\r\nName=\"Q\"\r\n";
+        const string groupText = "VBGROUP 5.0\r\nProject=P.vbp\r\nStartupProject=Q.vbp\r\n";
+        File.WriteAllText(PathOf("P.vbp"), original);
+        File.WriteAllText(PathOf("First.bas"), ModuleSource("First"));
+        File.WriteAllText(PathOf("Form1.frm"), FormSource("Form1"));
+        Directory.CreateDirectory(PathOf("docs"));
+        File.WriteAllText(PathOf("docs/notes.txt"), "Notes");
+        if (inGroup)
+        {
+            File.WriteAllText(PathOf("Q.vbp"), other);
+            File.WriteAllText(PathOf("Group.vbg"), groupText);
+        }
+        await service.OpenProject(PathOf(inGroup ? "Group.vbg" : "P.vbp"));
+        var projects = manager.LoadedProjects.ToArray();
+        var group = manager.CurrentGroup;
+        var module = await service.AddNewModule(projects[0], "NewModule", ModuleKind.StandardModule);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(PathOf("NewModule.bas"));
+
+        await service.SaveProject(projects[0], false);
+
+        module.AbsolutePath.Should().Be(PathOf("NewModule.bas"));
+        File.ReadAllText(PathOf("P.vbp")).Should().Be(original.Replace("Module=First; First.bas\r\n",
+            "Module=First; First.bas\r\nModule=NewModule; NewModule.bas\r\n"));
+        service.FirstUnsavedProjectName().Should().BeNull();
+        if (inGroup)
+        {
+            manager.CurrentGroup.Should().BeSameAs(group);
+            group!.Name.Should().Be("Group");
+            group.AbsolutePath.Should().Be(PathOf("Group.vbg"));
+            manager.LoadedProjects.Should().Equal(projects);
+            manager.StartupProject.Should().BeSameAs(projects[1]);
+            File.ReadAllText(PathOf("Q.vbp")).Should().Be(other);
+            File.ReadAllText(PathOf("Group.vbg")).Should().Be(groupText);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Save_Project_writes_both_UserControl_files_after_an_edit_to_either_half(bool editPicture)
     {
         var project = await OpenProject();

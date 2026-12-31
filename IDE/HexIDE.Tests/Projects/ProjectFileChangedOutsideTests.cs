@@ -1,4 +1,5 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
@@ -494,6 +495,33 @@ public sealed partial class ProjectFileChangedOutsideTests : IDisposable
         questions.Should().BeEmpty();
         File.ReadAllText(FileOf("P.vbp")).Should().Contain("RevisionVer=1").And.Contain("FavorPentiumPro(tm)=0");
         File.ReadAllText(FileOf("Module1.bas")).Should().EndWith(Edit);
+    }
+
+    [AvaloniaFact]
+    public async Task Settings_are_taken_over_after_saving_an_added_module()
+    {
+        Write("Module1");
+        Write("Module2");
+        WriteProject(Head + One + Two + Tail.Replace("Name=", "Title=\"P\"\r\nName="));
+        await service.OpenProject(FileOf("P.vbp"));
+        var before = Project;
+        var module = await service.AddNewModule(before, "Module3", ModuleKind.StandardModule);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(FileOf("Module3.bas"));
+        await service.SaveProject(before, saveAs: false);
+        var written = File.ReadAllText(FileOf("P.vbp"));
+
+        _ = watcher.Value;
+        opened = 0;
+        WriteProject(written.Replace("RevisionVer=0", "RevisionVer=1"));
+        (await Wait(() => opened > 0 || before.PreSectionValue("RevisionVer") == "1")).Should().BeTrue();
+        await Quiet();
+
+        Project.Should().BeSameAs(before);
+        opened.Should().Be(0);
+        questions.Should().BeEmpty();
+        before.PreSectionValue("RevisionVer").Should().Be("1");
+        module.Should().BeSameAs(before.Modules.Last());
+        service.HasUnsavedChanges(before).Should().BeFalse();
     }
 
     [AvaloniaTheory]

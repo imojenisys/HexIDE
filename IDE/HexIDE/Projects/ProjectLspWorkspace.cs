@@ -148,7 +148,7 @@ public sealed class ProjectLspWorkspace(Func<IProjectManager> projectManager) : 
         var ordered = libraries.Select((reference, index) => (Position: index * 2 + 1, Reference: reference)).ToList();
         foreach (var (slot, line) in project.UnknownPreSectionLines.OrderBy(l => l.PositionHint))
         {
-            var parts = line.Split('=', 2);
+            var parts = line.Trim().Split('=', 2);
             if (parts.Length != 2 || !parts[0].Trim().Equals("Reference", StringComparison.OrdinalIgnoreCase)
                 || !parts[1].StartsWith("*\\A", StringComparison.OrdinalIgnoreCase)) continue;
             // By text, and judged before anything expands it: the line is the project file's, and expanding a short name
