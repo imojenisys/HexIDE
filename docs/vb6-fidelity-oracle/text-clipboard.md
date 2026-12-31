@@ -310,3 +310,36 @@ Every value read was a String. `GetText(2)`, `GetText(7)` and `GetText(13)` rais
 **Not evidence here:**
 - **No real application wrote the data.** Paint, Explorer, a browser, WordPad and Excel weren't run. The child wrote the formats each is known to write, and only those. A real application adds formats of its own, such as Explorer's `Shell IDList Array` or Excel's `Biff8`. The private row suggests none of them would be reported, but that's reasoned, not checked.
 - **The console session's own clipboard** wasn't used.
+
+### Pictures of other kinds, every format, and what stays there (2026-12-31, #4682, `/make`, native and p-code, SP6)
+
+**The question.** The rows above are of one bitmap. What do an icon, a cursor, a GIF, a JPEG, a metafile and an empty picture do, and which format can be given with each?
+
+**The probe:** 66 rows on the desktop of the Windows 10 guest. After each one, the formats Windows listed, `GetFormat`, `GetData` for six formats with two points of the picture drawn, and `GetText`.
+
+| `Clipboard.SetData` | Error | Formats then, in Windows' order | `GetData()` |
+|---|---|---|---|
+| a bitmap, a GIF, a JPEG, `Picture1.Image` | 0 | 2, 8, and 17 from Windows | `Type` 1, the same size and colours |
+| an enhanced metafile | 0 | 14, and 3 from Windows | `Type` 4; `GetData(3)` a `Type` 2 |
+| **an icon, a cursor, the form's `Icon`,** with any format or none | **460** | none | `Type` 0 |
+| `LoadPicture()`, `New StdPicture`, a PictureBox's empty `Picture` | 0 | none | `Type` 0 |
+| `Nothing` | 91 | none | `Type` 0 |
+| late-bound, a String or 5 | 13 | none | `Type` 0 |
+
+| The format given | A bitmap | An enhanced metafile |
+|---|---|---|
+| 0 | as without | as without |
+| 2, 8 | taken | 461 |
+| 3, 14 | 461 | taken |
+| **9** | **no error, and nothing is there** | 461 |
+| 1, 99, -1, `vbCFRTF` | 461 | 461 |
+
+**It adds to what's there.** Text and a picture stay beside each other in both orders, a bitmap and a metafile too. A second bitmap takes the place of the first.
+
+**`GetData`:**
+- 0 is as without a format; `"2"` and 2.4 are 2; `"a"` is 13; 1, 99 and -1 are 460.
+- Two calls give two objects with two handles, and one kept in a variable outlives `Clear`. The program's own picture can go after `SetData`.
+- `Picture1.Picture = Clipboard.GetData`, with `Set` and without, shows the picture; with nothing there it empties the box.
+- A picture of the screen, taken with Windows' own key, came back as `Type` 1 in the screen's size.
+
+**Not measured:** a picture copied in Paint, an old metafile from a file, and another program holding the clipboard open.

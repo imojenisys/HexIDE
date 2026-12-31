@@ -39,7 +39,7 @@ the out-of-range positions under `On Error Resume Next`, and `Err.Number` after 
 forward stayed under the other in the next frame. So a restack now invalidates the container.
 
 **Not measured:**
-- `ZOrder` on a form.
+- ~~`ZOrder` on a form.~~ Measured on 2026-12-31, [below](#a-forms-zorder-2026-12-31-9378-make-native-and-p-code-sp6).
 - `ZOrder` on a Timer.
 - `ZOrder` with two arguments.
 - `ZOrder` on a control of a form that is loaded but not shown. `Form_Load` runs before the form is shown, and the
@@ -100,3 +100,36 @@ designer, saved again and run.)
 - **VB6's save writes `Command1` first,** and keeps the other two as they were. The designer and the running form agreed.
 
 The obvious guess from its window was that it stacks with the CommandButton.
+
+## A form's `ZOrder` (2026-12-31, #9378, `/make`, native and p-code, SP6)
+
+**The question.** `ZOrder` moves a control within its plane, as above. What does it do to a form: does the form come to the front, does it become the active one, and does it get its events?
+
+**The probe:** 51 cases with up to four forms, and with an MDI form and three children. Before and after each call the program wrote down the order of its windows as Windows had them, the window in front, `Screen.ActiveForm`, whose text box had the focus, and every `Activate`, `Deactivate`, `GotFocus` and `LostFocus`. Native and p-code gave the same.
+
+**`ZOrder` and `ZOrder 0` bring the form to the front and make it the active one,** as `SetFocus` does. The events come after the statement has returned, at the next `DoEvents`: the old form's text box `LostFocus`, its `Deactivate`, the new one's `Activate`, its text box `GotFocus`. The others keep their order. On the form that is in front already nothing happens.
+
+**`ZOrder 1` sends it behind the program's other forms.** If it was the active one, the next in the order becomes active, with the same events. If not, nobody is told.
+
+| Position | |
+|---|---|
+| `"0"`, 0.4 | 0 |
+| 2, -1, True | error 5 |
+| "a", Null | error 13 |
+| two arguments, late-bound | error 450 |
+| `v = o.ZOrder(0)` | error 438 |
+
+| The form is | `ZOrder` |
+|---|---|
+| **not loaded** | loads it, `Form_Load` runs, and it stays hidden. Nothing is activated |
+| loaded or hidden | takes its new place in the order and stays hidden, without an event. `Show` or `Visible = True` afterwards brings it to the front, also after `ZOrder 1` |
+| minimised | first in the order and active, `Activate` comes, and it stays minimised |
+| maximised | as any other |
+| disabled | to the front, but another form stays the active one. No event |
+| shown with an owner, `FB.Show , FA` | the owned form stays before its owner: `FA.ZOrder` changes nothing while FB is there, and `FB.ZOrder 1` sends both behind the third |
+
+**With a modal form open,** the call was made from a Windows timer. There was no error, the modal form stayed the active one, and there was no event. `ZOrder` on another form did put that form before the modal one on the screen when it was the last in the order. `ZOrder 1` on the modal form changed nothing.
+
+**An MDI child** does the same among the children: 0 makes it the active child, 1 sends it behind them, and a minimised one stays minimised. With a form of the program before the MDI form, a child's `ZOrder` brings the MDI form to the front as well: `MDIForm_Activate`, the old child's `Deactivate`, the new one's `Activate`. The MDI form itself does what any form does.
+
+**Not measured:** another program's window in front; what VB6's IDE does.

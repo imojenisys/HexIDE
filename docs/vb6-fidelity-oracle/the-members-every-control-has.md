@@ -142,3 +142,29 @@ A variable still holds the control, an MSFlexGrid or a TextBox, and `TypeName` n
 **Tab and Shift+Tab** go through an SSTab to what's on the tab that shows, and never to what's on another. The SSTab itself is passed by when its `TabStop` is False, and what's on it isn't.
 
 **HexIDE** gives the same but for this: `Load` of a ListView whose items use an ImageList is refused by name, `hWnd` and `Object` aren't there, a `DragIcon` that the form saved can't be read ([#6531](https://github.com/hexide-io/HexIDE/issues/6531)), a `Container` can't be set ([#7857](https://github.com/hexide-io/HexIDE/issues/7857)), nothing is dragged ([#9015](https://github.com/hexide-io/HexIDE/issues/9015)), and the Toolbar's and the SSTab's own sizes aren't followed. A DTPicker never has the focus ([#1094](https://github.com/hexide-io/HexIDE/issues/1094)). A Toolbar and a MonthView can't be inside a container yet.
+
+## `MouseIcon` of every control (2026-12-31, #9379, `/make`, native and p-code, SP6)
+
+**The question.** A form's own `MouseIcon` is measured on [its page](loadpicture-of-a-cursor-file-and-the-rest-of-a-forms-mouseicon.md). Is a control's the same, on all of them?
+
+**The probe:** 561 rows: 31 controls, a form and `Screen`, each given an icon, two kinds of cursor, a bitmap, `LoadPicture()`, `Nothing`, the form's `Icon` and a PictureBox's empty `Picture`, with `Set` and without. `Err.Number`, the picture read back, and `MousePointer` afterwards.
+
+**29 controls, the form and `Screen` do the same:**
+
+| Given | Error | Read back |
+|---|---|---|
+| nothing yet | | a picture of `Type` 0, never `Nothing` |
+| an icon, a cursor, a coloured cursor, the form's `Icon` | 0 | `Type` 3, and `Is` the one given |
+| a bitmap | **380** | as before |
+| `LoadPicture()`, another control's empty `Picture` | 0 | `Type` 0 |
+| `Nothing` | 0 | `Type` 0, not `Nothing` |
+
+- **`Set` or not makes no difference,** but for the MSFlexGrid: without it, 438.
+- **It doesn't change `MousePointer`,** and `MousePointer = 99` is taken without an icon too.
+- **The empty picture read back** is the one given for VB6's own controls, the form and `Screen`, and also for the MSFlexGrid. The other add-on controls give one of their own.
+- **The MSFlexGrid after `Nothing`** has a picture of `Type` -1.
+- **The UpDown and the Animation have neither `MouseIcon` nor `MousePointer`:** "Method or data member not found".
+
+Those 29 are PictureBox, Label, TextBox, Frame, CommandButton, CheckBox, OptionButton, ComboBox, ListBox, both scroll bars, the three file lists, Image, ListView, TreeView, Toolbar, StatusBar, TabStrip, Slider, ProgressBar, RichTextBox, MaskEdBox, MSFlexGrid, DTPicker, MonthView, FlatScrollBar and SSTab.
+
+**Not measured:** whether the pointer over each control shows it.

@@ -848,3 +848,28 @@ HexIDE doesn't model the MSFlexGrid (#1099). The designer draws it as an empty b
 - **`TopRow`:** after PageDown the new row less the step plus 1, or as before if it's in sight already, and never further than the grid scrolls. After PageUp the new row, if it wasn't in sight. So with the older table's grid of 3,000 twips PageDown from 1 goes to 11, with `TopRow` 2.
 - **The arrow keys go by the same 3 pixels** (66 grids more). A row or a column is in sight only with 3 pixels to spare behind it: at 2,000 twips with the bar at the bottom Down from 5 to 6 makes `TopRow` 2. The third column of 64 pixels is in sight from 195 pixels of room on.
 - **How far the grid scrolls at all:** for rows 1 pixel to spare is enough. Ctrl+End in 40 rows gives `TopRow` 35 with 96 pixels of room and 34 with 97. For columns End gives `LeftCol` 10 up to 194 and 9 from 195, so there it's 3.
+
+## `CellPicture` at run time (2026-12-31, #1099, `/make`, native and p-code, SP6)
+
+**The question.** Which pictures does a cell take, what does it read back, and what becomes of a picture when its cell moves?
+
+**The probe:** 36 rows on a grid of four rows and four columns, the current cell row 1, column 1.
+
+| Given with `Set` | Read back |
+|---|---|
+| nothing yet | a picture of `Type` 0, not `Nothing` |
+| a bitmap, a GIF, an icon, a cursor, an enhanced metafile, the form's `Icon` | the same object, `Type` 1, 1, 3, 3, 4 and 3 |
+| `LoadPicture()`, `Nothing` | `Type` 0, no error |
+
+**Without `Set` it's 438** for each of them.
+
+| With a bitmap in the cell | |
+|---|---|
+| another cell | its own, `Type` 0; back in the first one the bitmap is there |
+| `AddItem "x", 1`; `RemoveItem` of the row before | the picture moves with its row |
+| `Clear`; `Rows = 1` and `Rows = 4` again | gone |
+| the cell's text; `RowHeight(1)` | unchanged; 240 |
+| a fixed cell, row 0, column 0 | takes one |
+| two cells selected, `FillStyle` 1; 0 | both get it; only the current one |
+
+`CellPictureAlignment` starts at 0, an Integer, and reads back 4 and 10 as given.

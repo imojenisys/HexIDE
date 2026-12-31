@@ -299,3 +299,21 @@ variable.
 - Rows of 8.25 with `Bold` moved nothing but the MonthView and the width of a ListView's label.
 
 **HexIDE** on main at `b85f8368a` has 203 of the first form's 1,046 rows: `Font` is there for the MSFlexGrid, and for the ListView with "Times New Roman" and 18 (#9031).
+
+## `Set x.Font`, its `Nothing`, and a font without `Set` (2026-12-31, #9031, `/make`, native and p-code, SP6)
+
+**The question.** The section above says that `Set x.Font = Nothing` raises nothing for the library controls, and that a String without `Set` sets the name. What font does the control have after `Nothing`, and what does a **font** without `Set` do?
+
+**The probe:** 163 rows on RichTextBox, MaskEdBox, MSFlexGrid, ListView, StatusBar, TabStrip, SSTab, DTPicker, MonthView, TextBox, PictureBox and the form. The font given was a New StdFont, Arial 14, bold and italic.
+
+| Statement | The nine library controls | TextBox, PictureBox, the form |
+|---|---|---|
+| `Set x.Font = f` | the font itself: `x.Font Is f`. A change of either one afterwards is a change of both, also when `f` was the form's or a TextBox's font | the same |
+| `Set x.Font = Nothing` | no error, and **the control has the form's font again:** Courier New on a form in Courier New | 380, and it keeps its font |
+| **`x.Font = f`** | no error, and **only the name is taken over:** Arial 8.25, not bold. `x.Font Is f` is False | the same |
+| `x.Font = "Arial"` | the name | the same |
+
+- **DTPicker and MonthView are different without `Set`:** `x.Font = f` takes the font itself, as `Set` does, and `x.Font = "Arial"` doesn't compile, "Type mismatch".
+- **An SSTab whose font was changed in place,** `x.Font.Name = "Arial"`, keeps that one after `Set x.Font = Nothing`. After a `Set` to another font it goes back to the form's like the others.
+
+**Not measured:** a control in a container whose font isn't the form's.

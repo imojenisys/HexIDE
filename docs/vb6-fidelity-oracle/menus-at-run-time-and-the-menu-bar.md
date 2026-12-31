@@ -485,3 +485,20 @@ With an error the menu's own `Click` didn't come. **Another form's menu works,**
 An MDI form, an MDI child and a UserControl have it, each with its own menu, with the form's and with each other's; the events are those of the menu's owner. `X` and `Y` count from the client area of the one it's called on, for the MDI form in twips and below its menu bar. A form that was disabled, hidden or minimised opened it as well, at the pointer; hidden and minimised, Esc didn't reach it.
 
 **Not measured:** a modal form; two monitors; right-to-left forms; what happens in VB6's IDE while a program runs there.
+
+### `Visible` set while a menu is about to open, and `PopupMenu` in a button's `Click`
+
+**388 comes only when `Visible` really changes, for an item of the menu whose `Click` is running.** 23 cases, in the `Click` of the menu being opened unless it says otherwise:
+
+| | |
+|---|---|
+| an item, to the value it has; `Enabled` of an item | no error |
+| **an item, to the other value** | **388** *Can't set Visible property from a parent menu* |
+| an item of a submenu of it; an item of another menu; another menu itself | no error. The submenu's change shows when that opens |
+| a submenu's own `Click`: an item of it; an item of the menu above | 388; no error |
+| the bar's File in its own `Click`: an item of it; `Load mnuArr(1)` of another menu | 388; no error |
+| from a Timer, with the menu open | no error, and it shows in the open menu |
+
+So the same rule holds for the bar's menus and for `PopupMenu`'s.
+
+**`PopupMenu` in `Command1_Click`:** `Command1_MouseDown`, the focus, `Command1_Click` begins, `mnuEdit_Click`, the menu opens, the item's `Click`, the line behind `PopupMenu`, and only then `Command1_MouseUp`. Closed with Esc it's the same without the item's `Click`, and with Space there's no mouse event. In the button's `MouseUp`, `Command1_Click` and `Command1_MouseUp` come first.

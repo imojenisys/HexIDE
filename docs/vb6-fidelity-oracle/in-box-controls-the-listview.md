@@ -944,3 +944,21 @@ Nine of them in one ascending list: `co-o`, `coop`, `coop'`, `coo-p`, `co'op`, `
 **Not measured:** another locale; a sort by a sub-item; punctuation other than these; texts over 127.
 
 **In HexIDE,** by #8223, run on main on 2026-12-23: the second `Add` of such a pair stops the program.
+
+## `SelectedItem` and the image lists without `Set`, on a ListView, a TreeView, a Toolbar and a TabStrip (2026-12-31, #1085, #1086, `/make`, native and p-code, SP6)
+
+**The question.** `ListView1.SelectedItem = ListView1.ListItems(2)` has no `Set`. Does it choose the item?
+
+**The probe:** 18 rows with three items or nodes and the key read back, and 22 with the image lists.
+
+| Statement | ListView | TreeView |
+|---|---|---|
+| nothing yet | the first item | `Nothing` |
+| `x.SelectedItem = ` the second item, with `Set` or without, by index or key, late-bound, through a variable | **the second** | **the second** |
+| `x.SelectedItem = Nothing`, afterwards | `Nothing` | `Nothing` |
+| late-bound, a String that is an item's key | no error, and the choice stays | 13 |
+| another control's item | no error, and the choice stays | 13 |
+
+**The image lists are the same with `Set` and without:** the ListView's `Icons`, `SmallIcons` and `ColumnHeaderIcons`, the `ImageList` of a TreeView, a Toolbar and a TabStrip, and the Toolbar's `DisabledImageList` and `HotImageList`. `Set x = Nothing` empties each.
+
+The form was loaded and not shown.

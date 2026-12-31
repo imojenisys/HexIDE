@@ -164,3 +164,66 @@ Semilight reads 350.
 **In HexIDE (#4926),** read from the code on main at 4cf20ffbb, not run: `TrySetStandalone`
 (`IDE/HexIDE.Runtime/AvaloniaInterop/ControlFont.cs:171`) builds #4807's rows only. Every other row here reaches the
 refusal at `:166-167`.
+
+## A New StdFont's sizes, the usual names, and sizes after a name (2026-12-31, #4926, `/make`, native and p-code, SP6)
+
+**The question.** The tables above are of a fresh StdFont. Which font does each pixel height read, and what do `Size` and `Name` do once the other has been set?
+
+**The probe:** 385 rows on Windows 10 at 96 dpi with the fonts it brings, each on a StdFont of its own.
+
+**As new, the name goes by the pixel height.** The size reads the pixels times 0.75, except one and two pixels, 1.5 and 2.25; Charset 0:
+
+| Pixels | Name |
+|---|---|
+| 2 to 5, 7 to 10 | Small Fonts |
+| 11, 13, 16, 18, 20, 23, 24, 30, 32, 40 | MS Sans Serif |
+| 1, 6, 12, 14, 15, 17, 19, 21, 22, 25 to 29, 31, 33 to 39, 41 to 60, 64, 72, 80, 96, 128 | Arial |
+
+So 13.5 and 22.5 points are MS Sans Serif too, which the rows above didn't show.
+
+**After `Name =` an outline font,** any size reads by the rule above: size times 4/3, rounded, times 3/4. 36 sizes from 0.5 to 3000 on Arial, Courier New and Tahoma, seven on Times New Roman and Verdana. **A bitmap font reads a size it has:**
+
+| `Size =` | 6 | 9 | 11 | 14 | 20 | 26 | 40 |
+|---|---|---|---|---|---|---|---|
+| MS Serif | 6 | 8.25 | 9.75 | 13.5 | 20.25 | 24 | 39 |
+| Small Fonts | 6 | 8.25 | 10.5 | 13.5 | 20.25 | 24.75 | 37.5 |
+| Courier | 9.75 | 9.75 | 9.75 | 12 | 19.5 | 24 | 39 |
+| System | 9.75 | 9.75 | 9.75 | 9.75 | 19.5 | 19.5 | 39 |
+| Fixedsys | 9 | 9 | 9 | 9 | 18 | 27 | 36 |
+| Terminal | 6 | 9 | 9 | 13.5 | 18 | 24 | 40.5 |
+
+MS Sans Serif, given by name:
+
+| `Size =` | reads |
+|---|---|
+| 0.5 to 9 | 8.25 |
+| 9.75, 10, 11 | 9.75 |
+| 12, 13 | 12 |
+| 14, 14.25 | 13.5 |
+| 16 | 15 |
+| 18 | 18 |
+| 20, 22 | 19.5 |
+| 24, 26 | 24 |
+| 28 | 27 |
+| 30; 36; 48; 72 | the same |
+| 100; 200; 1000 | 96; 192; 999.75 |
+| 2160; 3000 | the same, and the name wasn't read |
+
+A size of 0 or less is 380 and "a" is 13, whatever the name.
+
+**`Name =` a usual font,** on a new StdFont, after `Size = 12`, and after `Bold = True` and `Size = 14`: Arial, Calibri, Cambria, Comic Sans MS, Consolas, Courier New, Georgia, Impact, Lucida Console, Microsoft Sans Serif, MS Shell Dlg, Segoe UI, Tahoma, Times New Roman, Trebuchet MS and Verdana keep 8.25, 12 and 14.25, the weight and Charset 0. The others:
+
+| Name | As new | After 12 | After bold and 14 |
+|---|---|---|---|
+| MS Sans Serif, MS Serif, Small Fonts | 8.25 | 12 | 13.5 |
+| Courier | 9.75 | 12 | 12 |
+| Fixedsys | 9 | 9 | 9 |
+| System | 9.75, **Weight 700, Bold True** | the same | the same |
+| Terminal, Charset 255 | **6, Weight 700, Bold True** | 12, Weight 400 | 13.5, Weight 700 |
+| Arial Black | 8.25, **Weight 900, Bold True** | 12, 900 | 14.25, 900 |
+| Symbol, Webdings, Wingdings | Charset 2, otherwise as Arial | | |
+| **a name no font has** | MS Sans Serif 8.25 | MS Sans Serif 12 | **Arial 14.25,** Weight 700 |
+
+The last row fits the first table: a name no font has leaves the choice to the height.
+
+**Not measured:** another Windows, another resolution, Charsets beside these names, and names in another language.
