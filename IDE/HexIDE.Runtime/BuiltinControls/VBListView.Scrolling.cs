@@ -81,10 +81,10 @@ public sealed partial class VBListView
         }
         else
         {
-            var cell = ItemCellSize(view, rowHeight);
-            grid = GetItemGrid(view, cell, width, height);
             if (view == 2)
             {
+                var cell = ItemCellSize(view, rowHeight);
+                grid = GetItemGrid(view, cell, width, height);
                 var columns = (int)Math.Ceiling((double)count / grid.Down);
                 if (columns > grid.Across && width > 0)
                     bottom = Math.Min(BarSize, height);
@@ -96,10 +96,9 @@ public sealed partial class VBListView
             {
                 // Small icons in a line are counted beside the bar at the right, icons as if there were none. Where it hides a part of
                 // the last one, there's a bar at the bottom too (measured, #9272).
-                if (view == 1 && grid.LineCount(count) * cell.Height > height)
-                    grid = GetItemGrid(view, cell, width - Math.Min(BarSize, width), height);
-                var across = grid.ColumnsFirst ? (int)Math.Ceiling((double)count / grid.Down) : Math.Min(count, grid.Across);
-                var extent = new Size(across * cell.Width, grid.LineCount(count) * cell.Height);
+                // #9308 measures which bar matters: the one already there at insertion, in either icon view.
+                grid = IconGrid(view, width, height);
+                var extent = new Size(iconColumns * grid.Size.Width, iconRows * grid.Size.Height);
                 for (var pass = 0; pass < 2; pass++)
                 {
                     if (extent.Height > height - bottom && height > 0)
@@ -148,9 +147,14 @@ public sealed partial class VBListView
 
     internal void UpdateScrollAfterInsertion(int index)
     {
-        if (widestLabel is { } known)
-            widestLabel = Math.Max(known, TextWidth(Items.Entries[index].Caption));
-        if (index == 0 && Number("View") != 3)
+        var item = Items.Entries[index];
+        if (widestLabel is { } known && widestFont == DrawingFont)
+            widestLabel = Math.Max(known, TextWidth(item.Caption));
+        PlaceIconsAtCurrentSize(item);
+        var view = Number("View");
+        if (view == 2)
+            listWidthNeedsPaint |= SmallIconSize is not null || paintedListItems;
+        if (index == 0 && view != 3)
             ResetScrollPosition();
         else
             SettleScroll();
@@ -280,8 +284,8 @@ public sealed partial class VBListView
                 position = new(EnsureWholeCell(index / viewport.Grid.Down, (int)position.X, viewport.Grid.Across), position.Y);
                 break;
             default:
-                var cell = viewport.Grid.Cell(index);
-                var bottom = ItemLabel(item, cell).Bottom;
+                var cell = ItemGridCell(viewport.Grid, index);
+                var bottom = ItemLabelBounds(item, cell).Bottom;
                 var y = cell.Y < position.Y ? cell.Y : Math.Max(position.Y, bottom - viewport.Rows.Height);
                 var x = cell.X < position.X ? cell.X : Math.Min(cell.X, Math.Max(position.X, cell.Right - viewport.Rows.Width));
                 position = new(x, y);
@@ -315,25 +319,26 @@ public sealed partial class VBListView
         if (key is not (Key.PageUp or Key.PageDown))
         {
             // The nearest one that's at least as far in the arrow's direction as it's to the side, or none (measured in 32 shapes, #9272).
-            var from = grid.Cell(selected).Position;
+            var from = ItemGridCell(grid, selected).Position;
             var (nearest, target) = (double.MaxValue, -1);
             for (var i = 0; i <= last; i++)
             {
-                Vector way = grid.Cell(i).Position - from;
+                Vector way = ItemGridCell(grid, i).Position - from;
                 var (ahead, aside) = key switch { Key.Left => (-way.X, way.Y), Key.Right => (way.X, way.Y), Key.Up => (-way.Y, way.X), _ => (way.Y, way.X) };
                 if (ahead > 0 && Math.Abs(aside) <= ahead && way.SquaredLength < nearest)
                     (nearest, target) = (way.SquaredLength, i);
             }
             return target;
         }
-        var (column, row) = grid.Place(selected);
+        var (column, row) = iconPlaces[Items.Entries[selected]].Cell;
         var step = Math.Max(1, (int)(height / grid.Size.Height));
         row += key == Key.PageUp ? -step : step;
         if (row < 0)
             return 0;
-        if (row >= grid.LineCount(last + 1))
+        if (row >= iconRows)
             return last;
-        return Math.Min(grid.ColumnsFirst ? column * grid.Down + row : row * grid.Across + column, last);
+        var pageTarget = Items.Entries.FindIndex(item => iconPlaces[item].Cell == new IconCell(column, row));
+        return pageTarget >= 0 ? pageTarget : Math.Min(grid.ColumnsFirst ? column * grid.Down + row : row * grid.Across + column, last);
     }
 
     private ListViewItem? FirstVisibleItem()
@@ -342,14 +347,22 @@ public sealed partial class VBListView
             return null;
         var viewport = GetViewport(ScrollSize);
         var grid = viewport.Grid;
-        var index = Number("View") switch
+        var view = Number("View");
+        if (view is 0 or 1)
         {
-            3 => viewport.FirstRow,
-            2 => (int)viewport.Position.X * grid.Down,
             // At exactly half, the cut line still counts.
-            _ => Math.Min(Items.Entries.Count - 1,
-                (int)Math.Ceiling(viewport.Position.Y / grid.Size.Height - .5) * (grid.ColumnsFirst ? 1 : grid.Across)),
-        };
+            var firstRow = (int)Math.Ceiling(viewport.Position.Y / grid.Size.Height - .5);
+            ListViewItem? first = null;
+            var best = new IconCell(int.MaxValue, int.MaxValue);
+            foreach (var item in Items.Entries)
+            {
+                var cell = iconPlaces[item].Cell;
+                if (cell.Row >= firstRow && (cell.Row < best.Row || cell.Row == best.Row && cell.Column < best.Column))
+                    (first, best) = (item, cell);
+            }
+            return first ?? Items.Entries[^1];
+        }
+        var index = view == 3 ? viewport.FirstRow : (int)viewport.Position.X * grid.Down;
         return index < Items.Entries.Count ? Items.Entries[index] : null;
     }
 }

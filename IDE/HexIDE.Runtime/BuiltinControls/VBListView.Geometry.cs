@@ -68,25 +68,21 @@ public sealed partial class VBListView
     {
         if (Checkboxes && item.HasCheckbox && cell.ContainsExclusive(point) && CheckboxBounds(item, cell).ContainsExclusive(point))
             return true;
-        var large = View == 0;
-        if (!large && !cell.ContainsExclusive(point))
-            return false;
         var label = ItemLabelBounds(item, cell);
-        if (!large)
-            return ItemTextSpan(cell, label, DrawnItemIcon(item, cell, large: false)).ContainsExclusive(point);
+        if (View != 0)
+            return ItemTextSpan(cell, label).ContainsExclusive(point);
         // The large-picture target includes the margins measured in #9280, with a gap before the label.
         return label.ContainsExclusive(point) || ItemIconBounds(cell).Inflate(new Thickness(8, 2)).ContainsExclusive(point)
             && FindImage("Icons", item.Icon) is not null;
     }
 
-    private Rect? DrawnItemIcon(ListViewItem item, Rect cell, bool large) =>
-        FindImage(large ? "Icons" : "SmallIcons", large ? item.Icon : item.SmallIcon) is null
-            ? null : ItemIconBounds(cell);
-
-    private static Rect ItemTextSpan(Rect cell, Rect label, Rect? picture)
+    // From the picture's place, also where an item has none in a list that has pictures. A small icon's label goes on over the next cells (measured, #9308).
+    private Rect ItemTextSpan(Rect cell, Rect label)
     {
-        var left = Math.Min(picture?.Left ?? label.Left, cell.Right);
-        var right = Math.Min(Math.Max(label.Right, picture?.Right ?? left), cell.Right);
+        var picture = SmallIconSize is null ? (Rect?)null : ItemIconBounds(cell);
+        var end = View == 1 ? double.PositiveInfinity : cell.Right;
+        var left = Math.Min(picture?.Left ?? label.Left, end);
+        var right = Math.Min(Math.Max(label.Right, picture?.Right ?? left), end);
         return new Rect(left, cell.Y, right - left, cell.Height);
     }
 
@@ -98,11 +94,11 @@ public sealed partial class VBListView
             return cell;
         var large = View == 0;
         var label = ItemLabelBounds(item, cell);
-        var picture = DrawnItemIcon(item, cell, large);
+        // 53 high for a picture of 32 with a label of one line that ends at 53, though Top is 2: the height counts from the cell's top (measured).
         if (large)
-            return picture is { } icon
-                ? new Rect(icon.X, icon.Y, Math.Max(icon.Width, label.Width), label.Bottom - icon.Y) : label;
-        var span = ItemTextSpan(cell, label, picture);
+            return FindImage("Icons", item.Icon) is not null && ItemIconBounds(cell) is var icon
+                ? new Rect(icon.X, icon.Y, Math.Max(icon.Width + 16, label.Width), label.Bottom - cell.Y) : label;
+        var span = ItemTextSpan(cell, label);
         return View == 3 && Flag("FullRowSelect") ? span.WithWidth(ReportColumnsWidth) : span;
     }
 

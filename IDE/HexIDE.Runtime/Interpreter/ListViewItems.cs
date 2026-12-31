@@ -98,13 +98,14 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             case "remove":
             {
                 var at = Position(args[0]);
-                var wasSelectedItem = Entries[at] == owner.SelectedItem;
-                Entries[at].LeaveWithTags();
+                var removed = Entries[at];
+                var wasSelectedItem = removed == owner.SelectedItem;
+                removed.LeaveWithTags();
                 Entries.RemoveAt(at);
                 changes++;
                 if (wasSelectedItem)
                     owner.SelectedItem = Entries.Count == 0 ? null : Entries[System.Math.Min(at, Entries.Count - 1)];
-                owner.UpdateScrollExtent();
+                owner.ItemRemoved(removed);
                 break;
             }
             case "clear":
@@ -112,7 +113,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                     entry.LeaveWithTags();
                 Entries.Clear();
                 owner.SelectedItem = null;
-                owner.ResetScrollPosition();
+                owner.ItemsCleared();
                 break;
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
         }

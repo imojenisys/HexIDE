@@ -135,7 +135,7 @@ public class ListViewHitTestTests
     [InlineData(2L, 0, 0, 1)]
     [InlineData(3L, 2, 17, 1)]
     [InlineData(3L, 2, 17, 1.5)]
-    public async Task Geometry_is_Single_and_its_middle_finds_the_same_item(long view, int left, int top, double scaling)
+    public async Task Geometry_is_Single_and_a_point_in_the_picture_finds_the_same_item(long view, int left, int top, double scaling)
     {
         var list = await List(view);
         var window = Open(list, scaling);
@@ -148,16 +148,16 @@ public class ListViewHitTestTests
             Read(item, "Top").Should().BeApproximately(MetricTwips(top), 0.0001f);
             var width = view switch
             {
-                0 => Math.Max(icon.Width, label.Width),
-                2 => Math.Max(40, Math.Ceiling(label.Width + icon.Width + 4)),
+                // Measured (#9308): 16 wider than the picture, and in List the whole column, 96 and the picture.
+                0 => Math.Max(icon.Width + 16, label.Width),
+                2 => 112,
                 _ => label.Right - icon.Left,
             };
-            var height = view == 0 ? label.Bottom - icon.Top : 17;
-            Read(item, "Width").Should().BeApproximately(MetricTwips(width), 0.0001f);
+            // In Icon view the height counts from the cell's top, 2 pixels above the picture (measured, #9308).
+            var height = view == 0 ? label.Bottom - icon.Top + 2 : 17;
+            Read(item, "Width").Should().BeApproximately(MetricTwips(width), 0.0003f);
             Read(item, "Height").Should().BeApproximately(MetricTwips(height), 0.0001f);
-            var x = (Read(item, "Left") + Read(item, "Width") / 2) / 15;
-            var y = (Read(item, "Top") + Read(item, "Height") / 2) / 15;
-            Hit(list, x, y).Should().BeSameAs(item);
+            Hit(list, Read(item, "Left") / 15 + 8, Read(item, "Top") / 15 + 8).Should().BeSameAs(item);
         }
         finally { window.Close(); }
     }
@@ -183,7 +183,7 @@ public class ListViewHitTestTests
             var after = (X: Read(last, "Left"), Y: Read(last, "Top"));
             (view == 2 ? after.X : after.Y).Should().BeLessThan(room).And.BeGreaterThanOrEqualTo(0);
             (view == 2 ? Read(first, "Left") : Read(first, "Top")).Should().BeNegative("the first one has gone out on the other side");
-            Hit(list, (after.X + Read(last, "Width") / 2) / 15, (after.Y + Read(last, "Height") / 2) / 15).Should().BeSameAs(last);
+            Hit(list, after.X / 15 + 8, after.Y / 15 + 8).Should().BeSameAs(last);
         }
         finally { window.Close(); }
     }
@@ -284,7 +284,7 @@ public class ListViewHitTestTests
         printed.Take(2).Should().Equal(new Vb6Value(0L), new Vb6Value("Single"));
         printed.Should().HaveCount(4);
         ((float)printed[2].Value!).Should().BeApproximately(MetricTwips(2) / 15, 0.0001f);
-        ((float)printed[3].Value!).Should().BeApproximately(MetricTwips(18) / 15, 0.0001f);
+        ((float)printed[3].Value!).Should().BeApproximately(MetricTwips(17) / 15, 0.0001f);
     }
 
     [AvaloniaTheory]

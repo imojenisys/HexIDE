@@ -144,7 +144,8 @@ public class ListViewDrawingTests
             Avalonia.Controls.Documents.Inline.GetTextDecorations(editor)!.Select(d => d.Location)
                 .Should().BeEquivalentTo(new[] { TextDecorationLocation.Underline, TextDecorationLocation.Strikethrough });
             // A label is as wide as VB6's text (#9031).
-            list.GetItemLabelBounds(0).Width.Should().BeApproximately(CaptionWidths.Of(font.Value, "Alpha") + 4, .01);
+            // #9308 measures the Report label's eight pixels of padding.
+            list.GetItemLabelBounds(0).Width.Should().BeApproximately(CaptionWidths.Of(font.Value, "Alpha") + 8, .01);
             // Header-only pixels must use the same source as labels and the editor.
             var header = HeaderInkWidth(list);
             header.Should().BeGreaterThan(0);
@@ -211,16 +212,17 @@ public class ListViewDrawingTests
     }
 
     // Scope guard, not a VB6 measurement: List view hasn't been measured. The labels of the other two have (#9031), and their editor goes with them.
+    // #9308 measures the same control Font in List.
     [AvaloniaTheory]
-    [InlineData(0L, true)]
-    [InlineData(1L, true)]
-    [InlineData(2L, false)]
-    public async Task The_editor_has_the_font_that_its_view_draws(long view, bool own)
+    [InlineData(0L)]
+    [InlineData(1L)]
+    [InlineData(2L)]
+    public async Task The_editor_has_the_font_that_its_view_draws(long view)
     {
         var list = new VBListView();
         list.TrySetProperty("View", new(view));
-        AttachedProperties.SetFont(list, new VBFont("Courier New", 14.25, bold: true, italic: true,
-            underline: true, strikethrough: true));
+        var font = new VBFont("Courier New", 14.25, bold: true, italic: true, underline: true, strikethrough: true);
+        AttachedProperties.SetFont(list, font);
         await Add(list, "Alpha");
         var window = new Window { Content = list, Width = 320, Height = 180 };
         try
@@ -230,17 +232,17 @@ public class ListViewDrawingTests
             await list.CallAsync("StartLabelEdit", []);
             var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
             // Off Windows the font comes with what stands in for it.
-            editor.FontFamily.ToString().Should().Contain(own ? "Courier New" : "Arial");
-            editor.FontSize.Should().Be(own ? 19 : 11);
-            editor.FontWeight.Should().Be(own ? FontWeight.Bold : FontWeight.Normal);
-            editor.FontStyle.Should().Be(own ? FontStyle.Italic : FontStyle.Normal);
-            (Avalonia.Controls.Documents.Inline.GetTextDecorations(editor)?.Count ?? 0).Should().Be(own ? 2 : 0);
+            editor.FontFamily.ToString().Should().Contain("Courier New");
+            editor.FontSize.Should().Be(19);
+            editor.FontWeight.Should().Be(FontWeight.Bold);
+            editor.FontStyle.Should().Be(FontStyle.Italic);
+            (Avalonia.Controls.Documents.Inline.GetTextDecorations(editor)?.Count ?? 0).Should().Be(2);
         }
         finally { window.Close(); }
     }
 
     [AvaloniaFact]
-    public async Task Default_font_keeps_existing_report_geometry()
+    public async Task Default_font_uses_measured_report_geometry()
     {
         var list = new VBListView();
         list.TrySetProperty("View", new(3L));
@@ -250,8 +252,9 @@ public class ListViewDrawingTests
         Draw(list);
         var first = list.GetItemLabelBounds(0);
         var second = list.GetItemLabelBounds(1);
-        first.Y.Should().Be(3 + 18 + 1);
-        (second.Y - first.Y).Should().Be(18);
+        // Text-only Report: #9308/#9316, 17-pixel header and 14-pixel rows.
+        first.Y.Should().Be(3 + 17 + 1);
+        (second.Y - first.Y).Should().Be(14);
     }
 
     // Edge order and widths: docs/vb6-fidelity-oracle/in-box-controls-the-listview.md

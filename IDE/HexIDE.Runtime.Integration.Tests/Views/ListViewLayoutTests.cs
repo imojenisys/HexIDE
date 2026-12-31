@@ -1,0 +1,430 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using HexIDE.Integration.Tests.Views;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Interpreter;
+
+namespace HexIDE.Runtime.Integration.Tests.Views;
+
+// #9308, VB6 SP6: cells are allocated as items arrive. Coordinates in the issue are relative to the client.
+public class ListViewLayoutTests
+{
+    private static VBListView Create(long view = 0, int picture = 0, int height = 750)
+    {
+        var list = new VBListView { Width = 300, Height = height };
+        list.TrySetProperty("View", new(view));
+        if (picture != 0)
+        {
+            var images = ToolbarImageListTests.Images();
+            images.ImageWidth = images.ImageHeight = picture;
+            list.TrySetProperty(view == 0 ? "Icons" : "SmallIcons", new((Control)images));
+        }
+        return list;
+    }
+
+    private static async Task<ListViewItem> Add(VBListView list, string text, Vb6Value? index = null, bool picture = false) =>
+        (ListViewItem)(await list.Items.CallAsync("Add",
+            [index ?? Vb6Value.Missing, Vb6Value.Missing, new(text), picture ? new(1) : Vb6Value.Missing]))!.Value.Value!;
+
+    private static int Pixels(ListViewItem item, string property)
+    {
+        item.TryGetProperty(property, out var value).Should().BeTrue();
+        value.Value.Should().BeOfType<float>();
+        return (int)Math.Round((float)value.Value! / 15);
+    }
+
+    private static Window Open(VBListView list)
+    {
+        var window = new Window { Content = list, Width = 400, Height = 800 };
+        window.Show();
+        return window;
+    }
+
+    private static Point Picture(VBListView list, int index) =>
+        list.GetItemIconBounds(index).Position - new Vector(3, 3);
+
+    [AvaloniaTheory]
+    [InlineData(false, 96, 21, 77)]
+    [InlineData(true, 171, 171, 77)]
+    public async Task Short_and_long_labels_take_the_measured_cells(bool longNames, int secondX, int fourthX, int fourthY)
+    {
+        var list = Create(picture: 32);
+        for (var n = 1; n <= 16; n++)
+            await Add(list, longNames ? $"Quarterly report {n}" : $"i{n}");
+        var window = Open(list);
+        try
+        {
+            Picture(list, 0).Should().Be(new Point(21, 2));
+            Picture(list, 1).Should().Be(new Point(secondX, 2));
+            Picture(list, 3).Should().Be(new Point(fourthX, fourthY));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, 32, "21,2 96,2 21,77 96,77 21,152 96,152 171,152 21,227 96,227 21,302 96,302 171,302 21,377 96,377 21,452 96,452")]
+    [InlineData(0, 16, "21,2 80,2 198,2 21,61 139,61 198,61 21,120 139,120 198,120 21,179 80,179 139,179 21,238 80,238 198,238 21,297")]
+    [InlineData(1, 0, "0,0 96,0 0,14 96,14 0,28 96,28 192,28 0,42 96,42 0,56 96,56 192,56 0,70 96,70 0,84 96,84")]
+    public async Task Mixed_labels_reserve_cells_on_their_own_line(int view, int picture, string expected)
+    {
+        string[] names = ["a", "Quarterly report for the year", "bb", "Letter to the bank", "c"];
+        var list = Create(view, picture);
+        for (var n = 0; n < 16; n++)
+            await Add(list, $"{names[n % names.Length]} {n + 1}");
+        var window = Open(list);
+        try
+        {
+            Enumerable.Range(0, 16).Select(i => Picture(list, i))
+                .Select(p => FormattableString.Invariant($"{p.X},{p.Y}"))
+                .Should().Equal(expected.Split(' '));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, 602)]
+    [InlineData(true, 77)]
+    public async Task Insertion_at_one_uses_the_first_free_cell(bool remove, int top)
+    {
+        var list = Create(picture: 32);
+        for (var n = 1; n <= 16; n++)
+            await Add(list, $"Quarterly report {n}");
+        var window = Open(list);
+        try
+        {
+            if (remove)
+            {
+                await list.Items.CallAsync("Remove", [new(3)]);
+                Picture(list, 2).Should().Be(new Point(171, 77));
+            }
+            await Add(list, "New first", new(1));
+            window.UpdateLayout();
+            Picture(list, 0).Should().Be(new Point(21, top));
+            Picture(list, 1).Should().Be(new Point(21, 2));
+            Picture(list, 2).Should().Be(new Point(171, 2));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Small_icons_filled_before_Show_use_the_whole_width()
+    {
+        var list = Create(1, height: 60);
+        for (var n = 1; n <= 16; n++)
+            await Add(list, $"i{n}");
+        var window = Open(list);
+        try { Picture(list, 2).Should().Be(new Point(192, 0)); }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task An_arrow_crosses_the_gap_between_long_icon_labels()
+    {
+        var list = Create(picture: 32, height: 225);
+        for (var n = 1; n <= 4; n++)
+            await Add(list, $"Quarterly report {n}");
+        var window = Open(list);
+        try
+        {
+            list.Focus().Should().BeTrue();
+            foreach (var (key, index) in new[] { (Key.Right, 1), (Key.Down, 3), (Key.Left, 2), (Key.Up, 0) })
+            {
+                window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+                window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+                list.SelectedItem.Should().BeSameAs(list.Items.Entries[index]);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MS Sans Serif", 8.25, false, 14, 96)]
+    [InlineData("MS Sans Serif", 12, false, 21, 144)]
+    [InlineData("MS Sans Serif", 18, false, 30, 208)]
+    [InlineData("Arial", 8.25, false, 15, 96)]
+    [InlineData("Arial", 14, true, 23, 176)]
+    public async Task List_columns_and_rows_use_the_measured_font(string face, double points, bool bold, int row, int column)
+    {
+        var list = Create(2, height: 6 + 3 * row);
+        list.Width = 800;
+        AttachedProperties.SetFont(list, new VBFont(face, points, bold: bold));
+        for (var n = 0; n < 4; n++)
+            await Add(list, new string('W', 60));
+        var window = Open(list);
+        try
+        {
+            var first = list.GetItemLabelBounds(0);
+            (list.GetItemLabelBounds(1).Y - first.Y).Should().Be(row);
+            (list.GetItemLabelBounds(3).X - first.X).Should().Be(column);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task List_and_small_icon_editors_use_the_measured_height(long view)
+    {
+        var list = Create(view);
+        await Add(list, "i1");
+        var window = Open(list);
+        try
+        {
+            list.Focus().Should().BeTrue();
+            await list.CallAsync("StartLabelEdit", []);
+            window.UpdateLayout();
+            var editor = list.GetVisualDescendants().OfType<TextBox>().Single();
+            editor.Bounds.Height.Should().Be(17);
+            editor.Bounds.Width.Should().Be(36);
+            var label = list.GetItemLabelBounds(0);
+            editor.TranslatePoint(default, list)!.Value.X.Should().Be(label.X - 1);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("i1", 15)]
+    [InlineData("Quarterly report 1", 28)]
+    public async Task Icon_label_hit_area_ends_at_the_last_line(string text, int height)
+    {
+        var list = Create(picture: 32);
+        await Add(list, text);
+        var window = Open(list);
+        try { list.GetItemLabelBounds(0).Height.Should().Be(height); }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Text_refresh_resize_and_a_trip_to_report_keep_icon_positions()
+    {
+        var list = Create(picture: 32);
+        var first = await Add(list, "Quarterly report 1");
+        await Add(list, "Quarterly report 2");
+        await Add(list, "Quarterly report 3");
+        var window = Open(list);
+        try
+        {
+            first.TrySetProperty("Text", new("i1"));
+            list.CallMember("Refresh", []);
+            list.Width = 380;
+            list.TrySetProperty("View", new(3L));
+            list.TrySetProperty("View", new(0L));
+            window.UpdateLayout();
+            Picture(list, 1).Should().Be(new Point(171, 2));
+            Picture(list, 2).Should().Be(new Point(21, 77));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task The_visible_right_bar_counts_only_for_later_additions()
+    {
+        var list = Create(1, height: 60);
+        for (var n = 1; n <= 16; n++)
+            await Add(list, $"i{n}");
+        var window = Open(list);
+        try
+        {
+            await Add(list, "i17");
+            await Add(list, "i18");
+            list.Height = 200;
+            window.UpdateLayout();
+            Picture(list, 2).Should().Be(new Point(192, 0));
+            Picture(list, 16).Should().Be(new Point(96, 70));
+            Picture(list, 17).Should().Be(new Point(0, 84));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Arrange_two_reflows_after_removal_and_width_changes()
+    {
+        var list = Create(picture: 32);
+        for (var n = 1; n <= 5; n++)
+            await Add(list, $"Quarterly report {n}");
+        var window = Open(list);
+        try
+        {
+            Picture(list, 1).Should().Be(new Point(171, 2));
+            list.TrySetProperty("Arrange", new(2L));
+            Picture(list, 1).Should().Be(new Point(96, 2));
+            Picture(list, 3).Should().Be(new Point(21, 77));
+            await list.Items.CallAsync("Remove", [new(1)]);
+            Picture(list, 2).Should().Be(new Point(171, 2));
+            list.Width = 380;
+            window.UpdateLayout();
+            Picture(list, 3).Should().Be(new Point(246, 2));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Sorting_places_items_again_in_sorted_order()
+    {
+        var list = Create(picture: 32);
+        var quarterly = await Add(list, "Quarterly report 1");
+        var shortName = await Add(list, "i1");
+        var window = Open(list);
+        try
+        {
+            Picture(list, 1).Should().Be(new Point(171, 2));
+            list.TrySetProperty("Sorted", new(true));
+            list.Items.Entries.Should().Equal(shortName, quarterly);
+            Picture(list, 0).Should().Be(new Point(21, 2));
+            Picture(list, 1).Should().Be(new Point(96, 2));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Compact_small_icons_use_picture_width_plus_eight(bool fromReport)
+    {
+        var list = Create(fromReport ? 3 : 0);
+        var images = ToolbarImageListTests.Images();
+        images.ImageWidth = images.ImageHeight = 16;
+        list.TrySetProperty("SmallIcons", new((Control)images));
+        if (fromReport)
+        {
+            await Add(list, "Quarterly report 1");
+            await Add(list, "Quarterly report 2");
+        }
+        list.TrySetProperty("View", new(1L));
+        if (!fromReport)
+        {
+            await Add(list, "i");
+            await Add(list, "i");
+        }
+        var window = Open(list);
+        try { Picture(list, 1).Should().Be(new Point(24, 0)); }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task List_with_saved_View_has_a_column_minimum_until_View_is_assigned()
+    {
+        var (root, canvas, _, _) = ContainerRuntimeHarness.Spawn("""
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientHeight = 4500
+               ClientWidth = 6000
+               Begin MSComctlLib.ListView ListView1
+                  Height = 2500
+                  Width = 5000
+                  View = 2
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """);
+        var list = canvas.Children.OfType<VBListView>().Single();
+        var images = ToolbarImageListTests.Images();
+        images.ImageWidth = images.ImageHeight = 16;
+        list.LoadImageList("SmallIcons", images);
+        var item = await Add(list, "x");
+        var window = new Window { Content = root, Width = 400, Height = 300 };
+        window.Show();
+        try
+        {
+            using (window.CaptureRenderedFrame()) { }
+            Pixels(item, "Width").Should().Be(112);
+            list.TrySetProperty("View", new(2L));
+            Pixels(item, "Width").Should().Be(33);
+            await list.Items.CallAsync("Clear", []);
+            item = await Add(list, "x");
+            Pixels(item, "Width").Should().Be(112);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task A_text_only_List_fits_labels_at_the_repaint_after_a_later_add()
+    {
+        var list = Create(2);
+        var first = await Add(list, "Quarterly report 30");
+        var window = Open(list);
+        try
+        {
+            using (window.CaptureRenderedFrame()) { }
+            Pixels(first, "Width").Should().Be(96);
+            await Add(list, "x");
+            Pixels(first, "Width").Should().Be(96);
+            using (window.CaptureRenderedFrame()) { }
+            Pixels(first, "Width").Should().Be(99);
+            await list.Items.CallAsync("Remove", [new(2)]);
+            first.TrySetProperty("Text", new("x"));
+            using (window.CaptureRenderedFrame()) { }
+            Pixels(first, "Width").Should().Be(99);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0L, 21, 2, 48, 53, 60, 25, 30, 53)]
+    [InlineData(1L, 0, 0, 41, 17, 40, 8, 41, 8)]
+    [InlineData(2L, 0, 0, 112, 17, 40, 8, 41, 8)]
+    [InlineData(3L, 2, 17, 45, 17, 46, 25, 47, 25)]
+    public async Task Geometry_and_HitTest_follow_the_measured_item_edges(
+        long view, int left, int top, int width, int height, int hitX, int hitY, int missX, int missY)
+    {
+        var list = Create(view, picture: view == 0 ? 32 : 16);
+        if (view == 3)
+            await list.Columns.CallAsync("Add", []);
+        var item = await Add(list, "beta", picture: view == 0);
+        var window = Open(list);
+        try
+        {
+            (Pixels(item, "Left"), Pixels(item, "Top"), Pixels(item, "Width"), Pixels(item, "Height"))
+                .Should().Be((left, top, width, height));
+            list.CallMember("HitTest", [new(15 * hitX), new(15 * hitY)]).Value.Should().BeSameAs(item);
+            list.CallMember("HitTest", [new(15 * missX), new(15 * missY)]).Should().Be(Vb6Value.Nothing);
+            if (view != 0)
+            {
+                var icon = list.GetItemIconBounds(0).Position - new Vector(3, 3);
+                list.CallMember("HitTest", [new((int)icon.X * 15), new(((int)icon.Y + 2) * 15)])
+                    .Value.Should().BeSameAs(item);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task An_icon_outside_the_viewport_still_has_geometry()
+    {
+        var list = Create(picture: 32, height: 150);
+        ListViewItem last = null!;
+        for (var n = 1; n <= 16; n++)
+            last = await Add(list, $"Quarterly report {n}", picture: true);
+        var window = Open(list);
+        try
+        {
+            Pixels(last, "Left").Should().Be(171);
+            Pixels(last, "Top").Should().Be(527);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Five_thousand_icons_can_be_added_in_under_a_second()
+    {
+        var list = Create(picture: 32);
+        await Add(list, "Quarterly report warmup");
+        var time = Stopwatch.StartNew();
+        for (var n = 1; n <= 5000; n++)
+            await Add(list, $"Quarterly report {n}");
+        time.Stop();
+        time.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+    }
+}

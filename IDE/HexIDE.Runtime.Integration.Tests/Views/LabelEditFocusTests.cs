@@ -249,7 +249,7 @@ public class LabelEditFocusTests
         run.Errors.Should().BeEmpty();
     }
 
-    // Reasoned from #9306's overlap report at 150%. The VB6 box's icon-view dimensions were not measured.
+    // In SmallIcon it's the font's height and 4 more (measured, #9308). In Icon it's reasoned from #9306's report of an overlap at 150%.
     [AvaloniaTheory]
     [InlineData(0L, "Icons")]
     [InlineData(1L, "SmallIcons")]
@@ -268,7 +268,10 @@ public class LabelEditFocusTests
         var border = editor.BorderThickness.Top + editor.BorderThickness.Bottom;
         var tolerance = 1 / run.Window.RenderScaling;
         var padding = editor.Padding.Top + editor.Padding.Bottom;
-        editor.Bounds.Height.Should().BeInRange(line + border + padding - tolerance, line + border + tolerance);
+        if (view == 1)
+            editor.Bounds.Height.Should().BeApproximately(17, tolerance);
+        else
+            editor.Bounds.Height.Should().BeInRange(line + border + padding - tolerance, line + border + tolerance);
         editor.TranslatePoint(new Point(0, editor.Bounds.Height / 2), list)!.Value.Y
             .Should().BeApproximately(list.GetItemLabelBounds(0).Center.Y, tolerance);
     }

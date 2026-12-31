@@ -100,9 +100,12 @@ public sealed partial class VBListView
                         pending.Height = 21 + FontHeightGrowth;
                 };
             }
-            else if (Number("View") is 0 or 1)
+            else
             {
-                pending.Padding = new Thickness(1, 0);
+                var icon = Number("View") == 0;
+                pending.Padding = new Thickness(icon ? 1 : 0, 0);
+                if (!icon)
+                    pending.BorderThickness = new Thickness(1);
                 pending.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
             }
             UpdateLabelEditorFont();
@@ -127,8 +130,8 @@ public sealed partial class VBListView
             editor.Height = Number("View") switch
             {
                 3 => (editor.TextHasChanged ? 21 : 17) + FontHeightGrowth,
-                0 or 1 => EditorLineHeight(editor),
-                _ => double.NaN,
+                0 => EditorLineHeight(editor),
+                _ => FontPixelHeight + 4,
             };
         }
         InvalidateMeasure();
@@ -174,10 +177,17 @@ public sealed partial class VBListView
             if (Checkboxes)
                 editorBounds = new Rect(editorBounds.X + 16, editorBounds.Y, Math.Max(0, editorBounds.Width - 16), editorBounds.Height);
 
-            var centered = Number("View") is 0 or 1 || SmallIconSize is not null && Number("View") is 2 or 3;
+            var view = Number("View");
+            var centered = view != 3 || SmallIconSize is not null;
             var height = centered ? editor.DesiredSize.Height : Math.Max(editor.DesiredSize.Height, editorBounds.Height);
             var position = centered ? new Point(editorBounds.X, editorBounds.Center.Y - height / 2) : editorBounds.Position;
-            var bounds = new Rect(position, new Size(Math.Max(editor.DesiredSize.Width, editorBounds.Width), height));
+            var width = Math.Max(editor.DesiredSize.Width, editorBounds.Width);
+            if (view is 1 or 2 && DrawingFont.FontFamilyName.Equals("MS Sans Serif", StringComparison.OrdinalIgnoreCase))
+            {
+                width = Math.Max(editor.DesiredSize.Width, Math.Max(36, TextWidth(item.Caption) + 18));
+                position -= new Vector(1, 0);
+            }
+            var bounds = new Rect(position, new Size(width, height));
             labelHost.Arrange(bounds);
             var arranged = editor.Bounds.Translate(new Vector(labelHost.Bounds.X, labelHost.Bounds.Y));
             editor.Clip = new Avalonia.Media.RectangleGeometry(editorVisible
