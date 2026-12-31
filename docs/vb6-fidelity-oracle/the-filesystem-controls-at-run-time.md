@@ -391,7 +391,7 @@ events logged themselves. The two builds logged the same lines in each project.
 | several selected | `FileName` is the one at `ListIndex` |
 | `Pattern =` the value it has | nothing: no event, the selection stays |
 | `Pattern =` another | nothing selected, `ListIndex` 0, then `PatternChange` |
-| `Path =` another folder | `PathChange`, with the new list already there; more [below](#-selected-without-multiselect-and-a-list-with-no-file-in-it-2026-12-31-164-make-native-and-p-code-sp6) |
+| `Path =` another folder | `PathChange`, with the new list already there; more [below](#selected-without-multiselect-and-a-list-with-no-file-in-it-2026-12-31-164-make-native-and-p-code-sp6) |
 | `FileName = "dog.txt"` | `Pattern` is `dog.txt`, the list has that file alone, **not selected**; `PatternChange`, then `DblClick` |
 | `FileName =` a file that isn't there | error 53, nothing changes |
 | `Refresh` | nothing selected, `ListIndex` 0 |
