@@ -45,6 +45,11 @@ internal static class FileSystemListMembers
                 _ = list.DirectoryPath;
                 value = new Vb6Value(list.FileSystemListCount);
                 return true;
+            // A ListBox's. In a DirListBox it counts the lines, those of the folders above the open one too, where ListIndex starts below that one (measured, #7123).
+            case "TOPINDEX":
+                _ = list.DirectoryPath;
+                value = new Vb6Value(list.TopIndex);
+                return true;
         }
         if (list is not VBFileListBox file)
             return false;
@@ -89,6 +94,10 @@ internal static class FileSystemListMembers
         {
             case "PATH": list.SetDirectory(ListMembers.Text(value)); return true;
             case "LISTINDEX": list.SelectIndex(ListMembers.Integer(value)); return true;
+            case "TOPINDEX":
+                _ = list.DirectoryPath;
+                list.SetTopIndexFromCode(ListMembers.Integer(value));
+                return true;
         }
         if (list is not VBFileListBox file)
             return false;

@@ -228,6 +228,8 @@ internal sealed class VBDirListBox : VBFileSystemListBox
         ancestorCount = ancestors.Count;
         ItemsSource = paths.Select((folder, index) => new FolderRow(
             index == 0 ? folder : Path.GetFileName(folder), Math.Min(index, ancestorCount), index < ancestorCount)).ToArray();
+        // From the top, so that the open folder is the last line in sight where it isn't among the first ones (measured, #7123).
+        ShowTheTop();
         SelectFromCode(ancestorCount - 1);
     }
 
@@ -417,6 +419,7 @@ internal sealed class VBFileListBox : VBFileSystemListBox
     private void ReplaceNames(string[] names)
     {
         ItemsSource = names;
+        ShowTheTop();
         SelectFromCode(-1);
         // Refresh focuses the first file even when rereading the same names leaves the item positions intact (#164).
         if (IsMultiSelect)

@@ -831,7 +831,86 @@ public sealed class FileSystemListBoxTests : IDisposable
             "EmptyEmptyEmpty");
     }
 
-    // f3 and f7 set TopIndex, which these lists don't have yet (#7123). A person's scrolling gets there too.
+    // Beside a ListBox of the same height with the same names: in code, before the form is shown and after (#7123).
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TopIndex_of_a_FileListBox_is_a_ListBoxs(bool shown)
+    {
+        var folder = Path.Join(Start, "beta");
+        for (var i = 0; i < 30; i++) File.WriteAllText(Path.Join(folder, $"n{i:00}.txt"), "");
+        var other = Directory.CreateDirectory(Path.Join(Start, "gamma")).FullName;
+        for (var i = 0; i < 30; i++) File.WriteAllText(Path.Join(other, $"m{i:00}.txt"), "");
+        var steps = string.Join("\n", new[] { "", "ListIndex = 12", "ListIndex = 3", "TopIndex = 20", "TopIndex = 29", "TopIndex = 30", "TopIndex = -1", "TopIndex = 40000",
+                "TopIndex = \"a\"", "TopIndex = 6.5", "TopIndex = 6", "TopIndex = 0" }.SelectMany(step => new[] { "File1", "List1" }.Select(box => $"""
+            Err.Clear
+            {(step.Length == 0 ? "" : $"{box}.{step}")}
+            Say "{box}", {box}.TopIndex
+            """)));
+        var printed = await Run($"""
+            Dim i As Integer
+            For i = 0 To 29: List1.AddItem "n" & Format$(i, "00") & ".txt": Next
+            File1.Height = 1260: List1.Height = 1260
+            File1.Path = "{folder}"
+            {(shown ? "" : "Steps")}
+            """, shown ? "Form1.Steps" : "", $"""
+            Private Sub Say(ByVal name As String, ByVal top As Variant)
+                Debug.Print name & "|" & Err.Number & "|" & TypeName(top) & "|" & top
+            End Sub
+            Public Sub Steps()
+                On Error Resume Next
+                {steps}
+                File1.TopIndex = 9: File1.Path = "{folder}": Debug.Print "same path " & File1.TopIndex
+                File1.Path = "{other}": Debug.Print "path " & File1.TopIndex
+                File1.TopIndex = 9: File1.Pattern = "m*.*": Debug.Print "pattern " & File1.TopIndex
+                File1.Pattern = "none": Debug.Print "empty " & File1.TopIndex
+                Err.Clear: File1.TopIndex = 0: Debug.Print "empty 0 " & Err.Number
+                Err.Clear: File1.TopIndex = 1: Debug.Print "empty 1 " & Err.Number
+            End Sub
+            """, recordLoad: false, listBox: true);
+
+        var file = printed.Where(line => line.StartsWith("File1|")).Select(line => line[6..]).ToArray();
+        file.Should().Equal(printed.Where(line => line.StartsWith("List1|")).Select(line => line[6..]));
+        file.Should().HaveCount(12);
+        file[0].Should().Be("0|Integer|0");
+        file[5..9].Should().OnlyContain(line => !line.StartsWith("0|"), "each of these is an error").And.HaveCount(4);
+        printed.Where(line => !line.Contains('|') && line != "scroll").Should().Equal("same path 9", "path 0", "pattern 0", "empty 0", "empty 0 0", "empty 1 380");
+    }
+
+    // The folders above the open one are lines too, and ListIndex 0 is the first line below it (#7123).
+    [AvaloniaFact]
+    public async Task TopIndex_of_a_DirListBox_counts_its_lines()
+    {
+        var open = Directory.CreateDirectory(Path.Join(Start, "beta", "deep")).FullName;
+        for (var i = 0; i < 30; i++) Directory.CreateDirectory(Path.Join(open, $"d{i:00}"));
+        var twin = Directory.CreateDirectory(Path.Join(Start, "beta", "twin")).FullName;
+        for (var i = 0; i < 30; i++) Directory.CreateDirectory(Path.Join(twin, $"t{i:00}"));
+        var above = 0;
+        for (string? folder = open; folder is not null; folder = Path.GetDirectoryName(folder)) above++;
+        var printed = await Run($"""
+            Dir1.Height = 1260
+            Dir1.Path = "{open}"
+            """, "Form1.Steps", $"""
+            Public Sub Steps()
+                Dim first As Integer, lines As Integer, last As Integer
+                On Error Resume Next
+                first = Dir1.TopIndex
+                Dir1.TopIndex = {above + 29}: last = Dir1.TopIndex: lines = {above + 30} - last
+                Debug.Print CStr(first = {above} - lines Or {above} <= lines) & " " & Err.Number
+                Dir1.TopIndex = {above}: Debug.Print Dir1.TopIndex - {above}
+                Dir1.ListIndex = 0: Debug.Print Dir1.TopIndex - {above}
+                Dir1.TopIndex = 0: Debug.Print Dir1.TopIndex & " " & Err.Number
+                Dir1.TopIndex = {above + 30}: Debug.Print Dir1.TopIndex & " " & Err.Number
+                Err.Clear: Dir1.TopIndex = -1: Debug.Print Dir1.TopIndex & " " & Err.Number
+                Dir1.TopIndex = {above + 5}: Dir1.Path = "{twin}": Debug.Print Dir1.TopIndex - first
+                Dir1.TopIndex = 0: Dir1.Refresh: Debug.Print Dir1.TopIndex
+            End Sub
+            """, recordLoad: false);
+
+        printed.Where(line => line != "scroll").Select(line => line.Trim()).Should().Equal("True 0", "0", "0", "0 0", "0 380", "0 380", "0", "0");
+    }
+
+    // f3 and f7 set TopIndex in code. A person's scrolling gets there too.
     [AvaloniaFact]
     public async Task Refresh_keeps_the_row_number_at_the_top_and_goes_to_the_first_row_when_there_is_none()
     {
@@ -964,7 +1043,7 @@ public sealed class FileSystemListBoxTests : IDisposable
     private async Task<List<string>> Run(string load, string afterShow = "", string extraCode = "",
         string savedFileProperties = "", bool recordLoad = true, Action<VBFormRuntime>? interact = null,
         bool replaceDirChange = false, string driveChange = "", IReadOnlyList<FileSystemDrive>? drives = null,
-        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "", byte[]? companion = null)
+        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "", byte[]? companion = null, bool listBox = false)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         var fileEventArgs = fileArray ? "Index As Integer" : "";
@@ -990,6 +1069,7 @@ public sealed class FileSystemListBoxTests : IDisposable
                   {{savedFileProperties}}
                   {{(fileArray ? "Index = 0" : "")}}
                End
+               {{(listBox ? "Begin VB.ListBox List1\nLeft = 3900\nTop = 4400\nWidth = 3600\nHeight = 900\nEnd" : "")}}
             End
             Attribute VB_Name = "Form1"
             Dim Recording As Boolean

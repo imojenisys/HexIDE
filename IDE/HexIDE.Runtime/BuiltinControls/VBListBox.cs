@@ -291,7 +291,7 @@ public class VBListBox : ListBox
 
     private int LineOf(int index) => HasColumns && ColumnLayout is { } panel ? index / panel.Rows : index;
 
-    /// <summary>What's added after Clear is shown from the first item, wherever the list was scrolled to (measured, #9060).</summary>
+    /// <summary>What's added after Clear is shown from the first item, wherever the list was scrolled to (measured, #9060), and so are other files (measured, #7123).</summary>
     internal void ShowTheTop()
     {
         if (Scroll is { } scroll)
@@ -641,9 +641,10 @@ public class VBListBox : ListBox
     // It raises no Scroll (measured, #8259).
     protected void KeepTopRow(Action change)
     {
-        var top = TopIndexNow() ?? 0;
+        // One that hasn't been laid out yet has no row to stay at.
+        var known = TopIndexNow();
         change();
-        if (top == 0 || ItemCount == 0)
+        if (known is not { } top || ItemCount == 0)
             return;
         scrollIntoViewOnLayout = false;
         EnsureTopIndexLayout();
