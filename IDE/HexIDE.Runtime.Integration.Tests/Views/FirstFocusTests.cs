@@ -168,6 +168,21 @@ public class FirstFocusTests
             """, (form, _) => form.Context.ExecuteSub("Tell")).Should().Be(expected);
     }
 
+    // The first control is an option button, which takes the focus once Form_Load is over. Its Click follows only where it's still the chosen one (measured, #9213).
+    [AvaloniaTheory]
+    [InlineData("Me.Show", "O1.GotFocus O1.Click")]
+    [InlineData("Me.Show: O2.Value = True", "O2.Click O1.GotFocus")]
+    [InlineData("Me.Show: O1.Value = False", "O1.GotFocus")]
+    public void An_option_that_gets_it_raises_Click_only_while_it_is_chosen(string load, string expected)
+    {
+        Run(false, "OptionButton O1 0, OptionButton O2 1", load, """
+            Private Sub O1_GotFocus(): Debug.Print "O1.GotFocus": End Sub
+            Private Sub O2_GotFocus(): Debug.Print "O2.GotFocus": End Sub
+            Private Sub O1_Click(): Debug.Print "O1.Click": End Sub
+            Private Sub O2_Click(): Debug.Print "O2.Click": End Sub
+            """, (_, _) => { }).Replace(" ~", "").Should().Be(expected);
+    }
+
     private static void Settle()
     {
         for (var i = 0; i < 10; i++)

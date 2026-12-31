@@ -125,7 +125,8 @@ public class VBOptionButton : RadioButton, IPictureButton
             if (!option.clickAfterFocus)
                 return;
             option.clickAfterFocus = false;
-            AvaloniaInterop.PressOrder.Raise(option, () => option.ExecuteSub(ComponentBaseClass.ClickEvent));
+            // Not once the program has chosen another one since, or cleared it (measured, #9213).
+            AvaloniaInterop.PressOrder.Raise(option, () => option.ExecuteSubIf(ComponentBaseClass.ClickEvent, () => option.IsChecked == true));
         }, handledEventsToo: true);
         // The TabStop the form or code gave it, kept apart from the stop the group allows.
         KeyboardNavigation.IsTabStopProperty.Changed.AddClassHandler<VBOptionButton>((option, e) =>
