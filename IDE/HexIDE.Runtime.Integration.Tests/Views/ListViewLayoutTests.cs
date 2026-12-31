@@ -365,6 +365,81 @@ public class ListViewLayoutTests
     }
 
     [AvaloniaFact]
+    public async Task Places_and_gaps_follow_VB6_when_items_come_and_go()
+    {
+        var wrong = new System.Collections.Generic.List<string>();
+        var lines = System.IO.File.ReadAllLines(System.IO.Path.Join(HexIDE.Integration.Tests.RepoTree.Root(), "IDE", "HexIDE.Runtime.Integration.Tests", "TestData", "ListViewGaps.txt"))
+            .Where(line => line.StartsWith("saved ", StringComparison.Ordinal)).ToArray();
+        lines.Length.Should().Be(318);
+        var compared = 0;
+        foreach (var line in lines)
+        {
+            var parts = line.Split('|', StringSplitOptions.TrimEntries);
+            var name = parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // VB6 muddles these itself, with items on top of each other: from SmallIcon over a gap to Icon, and Arrange = 1 over a gap.
+            if (name[2].TrimStart('S') is "pIDV4I" or "pID4DVDI" || name[2].TrimStart('S') == "pI4l" && name[1] != "0")
+                continue;
+            compared++;
+            var stand = await PlacesAfter(long.Parse(name[1]), name[2]);
+            if (stand != parts[1])
+                wrong.Add($"{parts[0]}\n  VB6    {parts[1]}\n  HexIDE {stand}");
+        }
+        compared.Should().Be(302);
+        wrong.Should().BeEmpty("{0} of {1} lines are wrong:\n{2}", wrong.Count, lines.Length, string.Join("\n", wrong));
+    }
+
+    private static async Task<string> PlacesAfter(long saved, string steps)
+    {
+        var list = Create(saved);
+        // 300 by 120 in VB6, whose edge takes two pixels on each side.
+        var inset = 2 * VBProps.GetClientInset(list);
+        (list.Width, list.Height) = (296 + inset, 116 + inset);
+        await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("N"), new(1500)]);
+        var window = new Window { Content = list, Width = 500, Height = 300 };
+        string Places() => string.Join(' ', list.Items.Entries.Select(item => $"{item.Caption}@{Pixels(item, "Left")},{Pixels(item, "Top")}"));
+        try
+        {
+            foreach (var step in steps)
+                switch (step)
+                {
+                    case 'V': list.TrySetProperty("View", new(1L)); break;
+                    case 'I': list.TrySetProperty("View", new(0L)); break;
+                    case 'L': list.TrySetProperty("View", new(2L)); break;
+                    case 'R': list.TrySetProperty("View", new(3L)); break;
+                    case 'p':
+                        for (var n = 1; n <= 8; n++)
+                            await Add(list, $"a{n}");
+                        break;
+                    case 'a': await Add(list, "new"); break;
+                    case 'b': await Add(list, "two", new(2)); break;
+                    case '1' or '4': await list.Items.CallAsync("Remove", [new(step - '0')]); break;
+                    case '8': await list.Items.CallAsync("Remove", [new(list.Items.Entries.Count)]); break;
+                    case 'c': await list.Items.CallAsync("Clear", []); break;
+                    case 'o': list.TrySetProperty("Arrange", new(2L)); break;
+                    case 'l': list.TrySetProperty("Arrange", new(1L)); break;
+                    case 'n': list.TrySetProperty("Arrange", new(0L)); break;
+                    case 's': list.TrySetProperty("Sorted", new(true)); break;
+                    case 'f': list.CallMember("Refresh", []); break;
+                    case 'w': list.Width = 196 + inset; break;
+                    case '?': Places(); break;
+                    case 'S' or 'D':
+                        if (step == 'S')
+                            window.Show();
+                        // Nothing is painted before the form shows.
+                        if (!window.IsVisible)
+                            break;
+                        window.UpdateLayout();
+                        using (window.CaptureRenderedFrame()) { }
+                        Dispatcher.UIThread.RunJobs();
+                        break;
+                    default: throw new NotSupportedException(step.ToString());
+                }
+            return Places();
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task List_with_saved_View_has_a_column_minimum_until_it_leaves_Icon_view()
     {
         var (root, canvas, _, _) = ContainerRuntimeHarness.Spawn("""
@@ -581,11 +656,14 @@ public class ListViewLayoutTests
 
     // Five seconds where each removal measured all the names again, and half a second or less without.
     [AvaloniaTheory]
-    [InlineData(1)]
-    [InlineData(2000)]
-    public async Task Taking_two_thousand_icons_out_of_a_scrolled_list_measures_no_name_again(int index)
+    [InlineData(1, 0)]
+    [InlineData(2000, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2000, 2)]
+    public async Task Taking_two_thousand_icons_out_of_a_scrolled_list_measures_no_name_again(int index, long arrange)
     {
         var list = Create(height: 200);
+        list.TrySetProperty("Arrange", new(arrange));
         for (var n = 1; n <= 2000; n++)
             await Add(list, $"Item {n}");
         var window = Open(list);

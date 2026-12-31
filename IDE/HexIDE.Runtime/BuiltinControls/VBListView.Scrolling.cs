@@ -149,7 +149,6 @@ public sealed partial class VBListView
         var item = Items.Entries[index];
         if (widestLabel is { } known && widestFont == DrawingFont)
             widestLabel = Math.Max(known, TextWidth(item.Caption));
-        PlaceIconsAtCurrentSize(item);
         var view = Number("View");
         if (view == 2)
             listWidthNeedsPaint |= SmallIconSize is not null || paintedListItems;
@@ -176,7 +175,8 @@ public sealed partial class VBListView
 
     private void SettleScroll()
     {
-        if (scrollPosition != default)
+        // Where places are still to come, the layout that follows brings the position back to where it can be.
+        if (scrollPosition != default && !AwaitsPlaces)
         {
             var viewport = GetViewport(ScrollSize);
             ScrollTo(viewport.Position, viewport);

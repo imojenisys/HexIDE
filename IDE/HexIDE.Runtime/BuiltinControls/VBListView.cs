@@ -290,10 +290,13 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             sorted.Add(entries[next++].Item);
         Items.Entries.Clear();
         Items.Entries.AddRange(sorted);
-        rebuildIconLayout = true;
         pendingSort = false;
+        // Sorted in Report or List, the places of the icon views stay as they were (measured, #9308).
         if (Number("View") is 0 or 1)
+        {
+            rebuildIconLayout = true;
             SettleScroll();
+        }
         else
             InvalidateVisual();
     }
@@ -497,6 +500,9 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 var sortKey = property == "sortkey";
                 var number = InBoxValues.Within(value, maximum, asInteger: sortKey);
                 var barAtTheRight = property == "view" && Number("View") == 3 && ReportHasBarAtTheRight;
+                // Whoever still waits for a place gets it in the view that's being left (measured, #9308).
+                if (property == "view" && number != (long)previous.Value! && AwaitsPlaces)
+                    PlaceIconsAtCurrentSize();
                 properties[name] = sortKey ? new Vb6Value(number) : new Vb6Value((long)number);
                 if (number != (sortKey ? (int)previous.Value! : (long)previous.Value!) || property == "arrange" && number == 2)
                 {

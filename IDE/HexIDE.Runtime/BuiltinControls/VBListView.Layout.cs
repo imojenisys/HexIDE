@@ -28,7 +28,13 @@ public sealed partial class VBListView
     private bool rebuildIconLayout;
     private bool iconsFromReport;
 
-    private ItemGrid IconGrid(long view, double width, double height, ListViewItem? added = null, bool barAtTheRight = false)
+    /// <summary>
+    /// Whether an item still has no place, or all get theirs anew. VB6 gives a place when the list is next painted, when a place is read, or when the view changes, and then in the
+    /// items' order, not theirs of arriving (measured, #9308). So nothing here asks for one just because an item came or went.
+    /// </summary>
+    private bool AwaitsPlaces => Number("View") is 0 or 1 && (rebuildIconLayout || iconPlaces.Count != Items.Entries.Count);
+
+    private ItemGrid IconGrid(long view, double width, double height, bool barAtTheRight = false)
     {
         var arrange = Number("Arrange");
         var smallPicture = SmallIconSize ?? default;
@@ -66,32 +72,31 @@ public sealed partial class VBListView
 
         // Items added in Report take one cell each in Icon view, however long a name is, and two each with boxes (measured, #9308).
         var dense = view == 0 && iconsFromReport;
-        if (added is not null && iconPlaces.Count == Items.Entries.Count - 1)
-            PlaceIcon(added, grid, dense);
-        else if (iconPlaces.Count != Items.Entries.Count)
+        if (iconPlaces.Count != Items.Entries.Count)
         {
             var stands = dense ? iconPlaces.Values.Select(place => place.At).ToHashSet() : null;
+            var next = dense ? 0 : iconPlaces.Count;
             foreach (var item in Items.Entries)
                 if (!iconPlaces.ContainsKey(item))
-                    PlaceIcon(item, grid, dense, stands);
+                    PlaceIcon(item, grid, dense, ref next, stands);
         }
         iconsFromReport = false;
         rebuildIconLayout = false;
         return grid;
     }
 
-    /// <param name="stands">Where items stand already. After a removal one can be on the place that an item from Report would get.</param>
-    private void PlaceIcon(ListViewItem item, ItemGrid grid, bool dense, HashSet<Point>? stands = null)
+    /// <param name="next">The first place in the line that hasn't been tried yet.</param>
+    /// <param name="stands">Where items stand already. One from Report takes the first place that a removal has left empty (measured, #9308).</param>
+    private void PlaceIcon(ListViewItem item, ItemGrid grid, bool dense, ref int next, HashSet<Point>? stands)
     {
         (int Column, int Row) cell;
         if (dense || grid.ColumnsFirst)
         {
-            var index = iconPlaces.Count;
             do
             {
                 var inALine = (grid.Across + 1) / 2;
-                cell = dense && Checkboxes && !grid.ColumnsFirst ? (index % inALine * 2, index / inALine) : grid.Place(index);
-                index++;
+                cell = dense && Checkboxes && !grid.ColumnsFirst ? (next % inALine * 2, next / inALine) : grid.Place(next);
+                next++;
             }
             while (stands?.Add(new(cell.Column * grid.Size.Width, cell.Row * grid.Size.Height)) == false);
         }
@@ -240,13 +245,13 @@ public sealed partial class VBListView
         return iconPlaces[Items.Entries[index]].At;
     }
 
-    private void PlaceIconsAtCurrentSize(ListViewItem? added = null, bool barAtTheRight = false)
+    private void PlaceIconsAtCurrentSize(bool barAtTheRight = false)
     {
         var view = Number("View");
         var size = ScrollSize;
         var inset = 2 * VBProps.GetClientInset(this);
         if (view is 0 or 1 && size.Width > inset && size.Height > inset)
-            IconGrid(view, size.Width - inset, size.Height - inset, added, barAtTheRight);
+            IconGrid(view, size.Width - inset, size.Height - inset, barAtTheRight);
     }
 
     internal void ItemRemoved(ListViewItem item)
