@@ -26,6 +26,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     private readonly RuntimeDrawing.DrawnPicture? drawn;
     private readonly byte[] file = [];
     private PicturePixels? pixels;
+    private Lazy<byte[]>? resourceDrawingBytes;
 
     internal byte[] FileBytes => drawn?.File() ?? file;
 
@@ -131,6 +132,9 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     }
 
     internal PanelPicture(byte[] file, bool resourceIcon = false)
+        : this(file, resourceIcon, resourceDepth: 0) { }
+
+    private PanelPicture(byte[] file, bool resourceIcon, int resourceDepth)
     {
         this.file = file;
         FromResource = resourceIcon;
@@ -138,9 +142,15 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         {
             // A picture holding a PNG was let in by FromFile's png, so it is drawn (#4967).
             var decoded = FrxImageHelper.TryDecodeToAvaloniaBitmap(file, png: true, maxPixels: Limit);
-            if (!resourceIcon || decoded is null || decoded.PixelSize == new Avalonia.PixelSize(32, 32)) return decoded;
-            using (decoded) return decoded.CreateScaledBitmap(new Avalonia.PixelSize(32, 32));
+            if (!resourceIcon || decoded is null || decoded.PixelSize == ResourceIconSize) return decoded;
+            using (decoded) return ScaleResourceIcon(decoded, resourceDepth);
         });
+    }
+
+    private PanelPicture(byte[] file, Bitmap decoded)
+    {
+        this.file = file;
+        bitmap = new(() => decoded);
     }
 
     /// <summary>A picture whose size its owner knows, so that reading it needs no decoding: an ImageList's entry (#8962).</summary>
@@ -471,63 +481,348 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             && (depth == 24 || row[offset + 3] == 0);
     }
 
-    internal static PanelPicture FromResourceBitmap(byte[] dib)
+    private static NotImplementedException UnsupportedResourceBitmap() =>
+        new("This resource bitmap layout is unmeasured (#2626)");
+
+    private static NotImplementedException UnsupportedResourceGroup() =>
+        new("This resource icon/cursor layout is not implemented (#2626)");
+
+    private static long DibStride(int width, int depth) => (width * (long)depth + 31) / 32 * 4;
+
+    private static void CheckResourceSize(int width, int height, Func<NotImplementedException> unsupported)
     {
-        // Only the measured 24-bit BITMAPINFOHEADER layout is supported.
-        if (dib.Length < 40 || BitConverter.ToInt32(dib, 0) != 40
-            || BitConverter.ToInt16(dib, 12) != 1 || BitConverter.ToInt16(dib, 14) != 24
-            || BitConverter.ToInt32(dib, 16) != 0 || BitConverter.ToInt32(dib, 32) != 0)
-            throw new NotImplementedException("This resource bitmap layout is unmeasured (#2626)");
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write((ushort)0x4d42);
-        writer.Write(14 + dib.Length);
-        writer.Write(0);
-        writer.Write(54);
-        writer.Write(dib);
-        // LoadResPicture runs in a program, so it takes the run's limit (#5461).
-        return FromFile(stream.ToArray(), limit: PictureLimits.Run);
+        if (width <= 0 || height <= 0) throw unsupported();
+        if (PictureLimits.Exceeds(new PixelSize(width, height), PictureLimits.Run))
+            throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
     }
 
-    internal static PanelPicture FromResourceGroup(byte[] group, bool cursor, Func<ushort, byte[]?> image)
+    internal static PanelPicture FromResourceBitmap(byte[] dib)
+    {
+        const int fileHeader = 14;
+        if (dib.AsSpan().StartsWith("BM"u8))
+            throw new VBRunTimeException(VBStandardError.InvalidPicture);
+        if (dib.Length < 12) throw UnsupportedResourceBitmap();
+        var header = BinaryPrimitives.ReadUInt32LittleEndian(dib);
+        var core = header == 12;
+        // The original probe measured the 24-bit BITMAPINFOHEADER layout. #2626 (2026-12-31) adds the other layouts.
+        if (header is not (12 or 40 or 52 or 56 or 108 or 124) || header > dib.Length)
+            throw UnsupportedResourceBitmap();
+        var width = core ? BitConverter.ToUInt16(dib, 4) : BitConverter.ToInt32(dib, 4);
+        var height = core ? BitConverter.ToUInt16(dib, 6) : BitConverter.ToInt32(dib, 8);
+        var planes = BitConverter.ToUInt16(dib, core ? 8 : 12);
+        var depth = BitConverter.ToUInt16(dib, core ? 10 : 14);
+        var compression = core ? 0 : BitConverter.ToUInt32(dib, 16);
+        if (height < 0 || core && depth == 1)
+            throw new VBRunTimeException(VBStandardError.InvalidPicture);
+        if (planes == 0 || compression == 5)
+            throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
+        if (header is 52 or 56 || planes != 1 || depth is not (1 or 4 or 8 or 16 or 24 or 32)
+            || core && depth is not (4 or 8 or 24)
+            || compression != 0 && !(compression == 1 && depth == 8 || compression == 2 && depth == 4
+                || compression == 3 && header == 40 && HasMeasuredResourceFields(dib, depth)))
+            throw UnsupportedResourceBitmap();
+
+        CheckResourceSize(width, height, UnsupportedResourceBitmap);
+        if (width * 4L > int.MaxValue)
+            throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
+        var paletteLimit = depth <= 8 ? 1L << depth : 0;
+        var palette = core ? paletteLimit : BitConverter.ToUInt32(dib, 32);
+        if (palette > paletteLimit) throw UnsupportedResourceBitmap();
+        if (palette == 0) palette = paletteLimit;
+        var offset = header + (compression == 3 ? 12L : 0) + palette * (core ? 3 : 4);
+        if (offset > dib.Length || dib.Length + (long)fileHeader > Array.MaxLength)
+            throw UnsupportedResourceBitmap();
+        if (compression is 0 or 3)
+        {
+            var expected = DibStride(width, depth) * height;
+            var available = dib.Length - offset;
+            // VB6 rejects the half-length probe. A small truncation reads past the resource, so keep that refused.
+            if (available == expected / 2) throw new VBRunTimeException(VBStandardError.InvalidPicture);
+            if (available < expected) throw UnsupportedResourceBitmap();
+        }
+        else if (!CompleteResourceRuns(dib.AsSpan((int)offset), width, height, depth))
+            throw UnsupportedResourceBitmap();
+
+        var file = new byte[fileHeader + dib.Length];
+        BinaryPrimitives.WriteUInt16LittleEndian(file, 0x4d42);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(2), file.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), fileHeader + (int)offset);
+        dib.CopyTo(file, fileHeader);
+        // LoadResPicture runs in a program, so it takes the run's limit (#5461).
+        try
+        {
+            var picture = FromFile(file, limit: PictureLimits.Run);
+            return depth == 16 || compression is 1 or 2
+                ? CorrectResourceBitmap(picture, depth, depth == 16 && compression == 3 && BitConverter.ToUInt32(dib, 44) == 0x07e0)
+                : picture;
+        }
+        catch (NotImplementedException) when (!SkiaMissing) { throw UnsupportedResourceBitmap(); }
+    }
+
+    private static bool CompleteResourceRuns(ReadOnlySpan<byte> data, int width, int height, int depth)
+    {
+        if (data.IsEmpty) return false;
+        long x = 0, y = 0;
+        while (data.Length >= 2)
+        {
+            var count = data[0];
+            var code = data[1];
+            data = data[2..];
+            if (count == 0)
+            {
+                switch (code)
+                {
+                    case 0: // End of line.
+                        if (++y > height) return false;
+                        x = 0;
+                        continue;
+                    case 1: // End of bitmap.
+                        return true;
+                    case 2: // Delta.
+                        if (data.Length < 2) return false;
+                        x += data[0];
+                        y += data[1];
+                        data = data[2..];
+                        if (x > width || y >= height) return false;
+                        continue;
+                }
+                count = code; // Absolute run, padded to a WORD.
+                var bytes = (count * (long)depth + 15) / 16 * 2;
+                if (bytes > data.Length) return false;
+                data = data[(int)bytes..];
+            }
+            x += count;
+            if (x > width || y >= height) return false;
+        }
+        // #2626 measured a stream finishing on a command boundary without the end-of-bitmap marker.
+        return data.IsEmpty;
+    }
+
+    private static PanelPicture CorrectResourceBitmap(PanelPicture picture, int depth, bool greenHasSixBits)
+    {
+        using var source = picture.bitmap.Value!;
+        if (source.Format != PixelFormat.Bgra8888 && source.Format != PixelFormat.Rgba8888)
+            throw UnsupportedResourceBitmap();
+        var size = source.PixelSize;
+        var corrected = new WriteableBitmap(size, new Vector(96, 96), source.Format, AlphaFormat.Opaque);
+        using (var buffer = corrected.Lock())
+        {
+            var stride = checked(size.Width * 4);
+            var row = new int[size.Width];
+            for (var y = 0; y < size.Height; y++)
+            {
+                var address = buffer.Address + (nint)((long)y * buffer.RowBytes);
+                source.CopyPixels(new PixelRect(0, y, size.Width, 1), address, buffer.RowBytes, stride);
+                Marshal.Copy(address, row, 0, row.Length);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    // Skia rounds bit fields to 8 bits and leaves skipped RLE pixels transparent. SP6 replicates
+                    // the high bits of each channel and leaves skipped pixels opaque black (#2626, 2026-12-31).
+                    var pixel = row[x];
+                    if (depth == 16)
+                    {
+                        var low = (pixel & 255) >> 3;
+                        var green = ((pixel >> 8) & 255) >> (greenHasSixBits ? 2 : 3);
+                        var high = ((pixel >> 16) & 255) >> 3;
+                        var middle = greenHasSixBits ? green * 4 + green / 16 : green * 8 + green / 4;
+                        pixel = (high * 8 + high / 4) << 16 | middle << 8 | low * 8 + low / 4;
+                    }
+                    row[x] = pixel | unchecked((int)0xff000000);
+                }
+                Marshal.Copy(row, 0, address, row.Length);
+            }
+        }
+        return new PanelPicture(picture.file, corrected)
+        {
+            Limit = PictureLimits.Run,
+            resourceDrawingBytes = new(() =>
+            {
+                if ((long)size.Width * size.Height * 4 > int.MaxValue)
+                    throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
+                var pixels = PicturePixels.From(corrected);
+                return PictureWriter.FromPixels(size, (x, y) => pixels[x, y]);
+            }),
+        };
+    }
+
+    private static bool HasMeasuredResourceFields(byte[] dib, int depth)
+    {
+        if (dib.Length < 52) return false;
+        var masks = (BitConverter.ToUInt32(dib, 40), BitConverter.ToUInt32(dib, 44), BitConverter.ToUInt32(dib, 48));
+        return depth switch
+        {
+            16 => masks is (0x7c00, 0x03e0, 0x001f) or (0xf800, 0x07e0, 0x001f),
+            32 => masks is (0xff0000, 0x00ff00, 0x0000ff) or (0x0000ff, 0x00ff00, 0xff0000),
+            _ => false,
+        };
+    }
+
+    internal static PanelPicture? FromResourceGroup(byte[] group, bool cursor, Func<ushort, byte[]?> image)
     {
         // #3969: 16/32 groups select 32; 16-only groups stretch to 32 (an-icon-pictures-size-and-the-image-it-draws.md).
-        // Without 32 but with a larger image, selecting the largest remains unmeasured.
-        static NotImplementedException Unsupported() => new("This resource icon/cursor layout is not implemented (#2626)");
-        if (group.Length < 6 || BitConverter.ToUInt16(group, 0) != 0
-            || BitConverter.ToUInt16(group, 2) != (cursor ? 2 : 1)) throw Unsupported();
+        // #2626 (2026-12-31): at equal distance from 32, prefer the greater entry depth, then the larger width.
+        const int header = 6, entrySize = 14;
+        if (group.Length < header || BitConverter.ToUInt16(group, 0) != 0
+            || BitConverter.ToUInt16(group, 2) != (cursor ? 2 : 1)) throw UnsupportedResourceGroup();
         var count = BitConverter.ToUInt16(group, 4);
-        if (count == 0 || group.Length != 6 + count * 14) throw Unsupported();
-        var selected = 6;
+        if (group.Length != header + count * (long)entrySize) throw UnsupportedResourceGroup();
+        if (count == 0) return null;
+
+        // GRPCURSORDIRENTRY has WORD width and doubled height. GRPICONDIRENTRY uses bytes, with 0 meaning 256.
         int Width(int offset) => cursor ? BitConverter.ToUInt16(group, offset) : group[offset] == 0 ? 256 : group[offset];
-        for (var offset = 20; offset < group.Length; offset += 14)
-            if (Width(selected) != 32 && (Width(offset) == 32 || Width(offset) > Width(selected))) selected = offset;
-        var data = image(BitConverter.ToUInt16(group, selected + 12));
-        if (data is null) throw Unsupported();
-        if (cursor)
+        (int Distance, int Depth, int Width) Rank(int offset)
         {
-            if (data.Length < 4) throw Unsupported();
-            data = data[4..]; // RT_CURSOR stores the hotspot ahead of the DIB.
+            var width = Width(offset);
+            return (Math.Abs(width - 32), -BitConverter.ToUInt16(group, offset + 6), -width);
         }
-        if (data.Length < 40 || BitConverter.ToInt32(data, 0) != 40
-            || BitConverter.ToUInt16(data, 12) != 1 || BitConverter.ToUInt16(data, 14) != (cursor ? 1 : 32)
-            || BitConverter.ToInt32(data, 16) != 0) throw Unsupported();
-        var picture = new PanelPicture(SingleImageIcon(data), resourceIcon: true);
-        if (picture.bitmap.Value is null) throw Unsupported();
+
+        var selected = header;
+        var rank = Rank(selected);
+        for (var offset = header + entrySize; offset < group.Length; offset += entrySize)
+        {
+            var candidate = Rank(offset);
+            if (candidate.CompareTo(rank) >= 0) continue;
+            selected = offset;
+            rank = candidate;
+        }
+
+        var resource = image(BitConverter.ToUInt16(group, selected + 12));
+        if (resource is null) return null;
+        if (BitConverter.ToUInt32(group, selected + 8) != resource.Length) throw UnsupportedResourceGroup();
+        var hotspot = cursor ? 4 : 0; // RT_CURSOR stores the hotspot ahead of the DIB.
+        if (resource.Length < hotspot || resource.Length - hotspot + 22L > Array.MaxLength)
+            throw UnsupportedResourceGroup();
+        var data = resource.AsSpan(hotspot);
+        var png = data.StartsWith(ResourcePngSignature);
+        int depth;
+        PixelSize sourceSize;
+        byte[] file;
+        if (png)
+        {
+            if (data.Length < 33 || BinaryPrimitives.ReadUInt32BigEndian(data[8..]) != 13
+                || !data.Slice(12, 4).SequenceEqual("IHDR"u8))
+                throw UnsupportedResourceGroup();
+            sourceSize = new PixelSize(BinaryPrimitives.ReadInt32BigEndian(data[16..]), BinaryPrimitives.ReadInt32BigEndian(data[20..]));
+            CheckResourceSize(sourceSize.Width, sourceSize.Height, UnsupportedResourceGroup);
+            depth = 0;
+            file = SingleImageIcon(data, sourceSize.Width, sourceSize.Height, 1, 32);
+        }
+        else
+        {
+            sourceSize = ResourceIconDibSize(data, out depth);
+            file = SingleImageIcon(data);
+        }
+        var picture = new PanelPicture(file, resourceIcon: true, resourceDepth: depth) { Limit = PictureLimits.Run };
+        if (picture.bitmap.Value is null) throw SkiaMissing ? PicturesUnavailable() : UnsupportedResourceGroup();
+        if (sourceSize != ResourceIconSize)
+            picture.resourceDrawingBytes = new(() =>
+            {
+                var scaled = PicturePixels.From(picture.bitmap.Value!);
+                return FromIconPixels(ResourceIconSize, (x, y) => StraightAlpha(scaled[x, y])).FileBytes;
+            });
         return picture;
     }
 
-    private static byte[] SingleImageIcon(ReadOnlySpan<byte> data)
+    private static ReadOnlySpan<byte> ResourcePngSignature => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    private static readonly PixelSize ResourceIconSize = new(32, 32);
+
+    private static PixelSize ResourceIconDibSize(ReadOnlySpan<byte> data, out int depth)
     {
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)1);
+        if (data.Length < 40 || BitConverter.ToInt32(data) != 40 || BitConverter.ToUInt16(data[12..]) != 1
+            || BitConverter.ToInt32(data[16..]) != 0) throw UnsupportedResourceGroup();
         var width = BitConverter.ToInt32(data[4..]);
-        var height = BitConverter.ToInt32(data[8..]) / 2;
-        writer.Write((byte)width); writer.Write((byte)height); writer.Write((ushort)0);
-        writer.Write(BitConverter.ToUInt16(data[12..])); writer.Write(BitConverter.ToUInt16(data[14..]));
-        writer.Write(data.Length); writer.Write(22); writer.Write(data);
-        return stream.ToArray();
+        var doubledHeight = BitConverter.ToInt32(data[8..]);
+        var height = doubledHeight / 2;
+        CheckResourceSize(width, height, UnsupportedResourceGroup);
+        depth = BitConverter.ToUInt16(data[14..]);
+        if (width > 256 || height > 256 || doubledHeight % 2 != 0 || depth is not (1 or 4 or 8 or 24 or 32))
+            throw UnsupportedResourceGroup();
+        var paletteLimit = depth <= 8 ? 1L << depth : 0;
+        var count = BitConverter.ToUInt32(data[32..]);
+        var palette = count == 0 ? paletteLimit : count;
+        var needed = 40 + palette * 4 + (DibStride(width, depth) + DibStride(width, 1)) * height;
+        if (palette > paletteLimit || needed > data.Length) throw UnsupportedResourceGroup();
+        return new PixelSize(width, height);
+    }
+
+    private static Bitmap ScaleResourceIcon(Bitmap source, int depth)
+    {
+        var (width, height) = (source.PixelSize.Width, source.PixelSize.Height);
+        // The probes leave 32-bit sampling below 16 and between 48 and 64 open. PNG has no sampling row of its own.
+        if (depth == 0 || depth == 32 && (width is < 16 or > 48 and < 64 || height is < 16 or > 48 and < 64))
+            return source.CreateScaledBitmap(ResourceIconSize);
+
+        var pixels = PicturePixels.From(source);
+        var scaled = new WriteableBitmap(ResourceIconSize, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using var buffer = scaled.Lock();
+        var row = new int[32];
+        for (var y = 0; y < 32; y++)
+        {
+            var (top, bottom, vertical) = ResourceSample(y, height, depth);
+            for (var x = 0; x < 32; x++)
+            {
+                var (left, right, horizontal) = ResourceSample(x, width, depth);
+                var pixel = pixels[left, top];
+                if (left != right || top != bottom)
+                    pixel = MixResourcePixels(pixel, pixels[right, top], pixels[left, bottom], pixels[right, bottom], horizontal, vertical);
+                row[x] = pixel;
+            }
+            Marshal.Copy(row, 0, buffer.Address + y * buffer.RowBytes, row.Length);
+        }
+        return scaled;
+    }
+
+    private static (int First, int Second, double Weight) ResourceSample(int at, int extent, int depth)
+    {
+        if (depth < 32 || extent > 64)
+        {
+            var nearest = (int)((2L * at + 1) * extent / 64);
+            return (nearest, nearest, 0);
+        }
+        if (extent == 64) return (2 * at, 2 * at + 1, 0.5);
+        var position = at * (extent - 1) / 31d;
+        var first = (int)position;
+        return (first, Math.Min(first + 1, extent - 1), position - first);
+    }
+
+    private static int MixResourcePixels(int topLeft, int topRight, int bottomLeft, int bottomRight, double x, double y)
+    {
+        var result = 0;
+        for (var shift = 0; shift < 32; shift += 8)
+        {
+            var top = ((topLeft >> shift) & 255) * (1 - x) + ((topRight >> shift) & 255) * x;
+            var bottom = ((bottomLeft >> shift) & 255) * (1 - x) + ((bottomRight >> shift) & 255) * x;
+            result |= (int)Math.Round(top * (1 - y) + bottom * y) << shift;
+        }
+        return result;
+    }
+
+    private static int StraightAlpha(int pixel)
+    {
+        var alpha = (int)((uint)pixel >> 24);
+        if (alpha is 0 or 255) return pixel;
+        var result = alpha << 24;
+        for (var shift = 0; shift < 24; shift += 8)
+            result |= Math.Min(255, (((pixel >> shift) & 255) * 255 + alpha / 2) / alpha) << shift;
+        return result;
+    }
+
+    private static byte[] SingleImageIcon(ReadOnlySpan<byte> data) =>
+        SingleImageIcon(data, BitConverter.ToInt32(data[4..]), BitConverter.ToInt32(data[8..]) / 2,
+            BitConverter.ToUInt16(data[12..]), BitConverter.ToUInt16(data[14..]));
+
+    private static byte[] SingleImageIcon(ReadOnlySpan<byte> data, int width, int height, ushort planes, ushort depth)
+    {
+        var file = new byte[checked(22 + data.Length)];
+        file[2] = 1; file[4] = 1;
+        file[6] = width >= 256 ? (byte)0 : (byte)width;
+        file[7] = height >= 256 ? (byte)0 : (byte)height;
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(10), planes);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(12), depth);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(14), data.Length);
+        file[18] = 22;
+        data.CopyTo(file.AsSpan(22));
+        return file;
     }
 
     internal static PanelPicture FromIconPixels(PixelSize size, Func<int, int, int> read)
@@ -584,7 +879,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         get
         {
             RequireDrawable();
-            return FileBytes;
+            return resourceDrawingBytes?.Value ?? FileBytes;
         }
     }
 

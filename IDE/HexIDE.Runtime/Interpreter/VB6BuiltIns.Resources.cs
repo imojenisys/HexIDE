@@ -29,11 +29,12 @@ public partial class VB6BuiltIns
             var id = ResourceIdentifier(a[0]);
             var kind = ResourceNumber(a[1]);
             if (kind is < 0 or > 2) throw new VBRunTimeException(VBStandardError.InvalidPictureType);
-            var bytes = self.ProjectResources().Find((ushort)(kind == 0 ? 2 : kind == 1 ? 14 : 12), id);
-            if (bytes is null) throw ResourceMissing(id);
             var resources = self.ProjectResources();
-            return new Vb6Value(kind == 0 ? PanelPicture.FromResourceBitmap(bytes)
-                : PanelPicture.FromResourceGroup(bytes, kind == 2, image => resources.Find((ushort)(kind == 1 ? 3 : 1), image)));
+            var bytes = resources.Find((ushort)(kind == 0 ? 2 : kind == 1 ? 14 : 12), id);
+            if (bytes is null) throw ResourceMissing(id);
+            var picture = kind == 0 ? PanelPicture.FromResourceBitmap(bytes)
+                : PanelPicture.FromResourceGroup(bytes, kind == 2, image => resources.Find((ushort)(kind == 1 ? 3 : 1), image));
+            return new Vb6Value(picture ?? throw ResourceMissing(id));
         };
     }
 
