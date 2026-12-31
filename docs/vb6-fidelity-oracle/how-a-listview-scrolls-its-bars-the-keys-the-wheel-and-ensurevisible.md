@@ -70,6 +70,12 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 - A row added at 1 arranges all anew and brings the list back to the start.
 - Wider or narrower, the items stay where they are; then a bar comes at the bottom.
 
+**How far the bars reach** (2026-12-31, 180 rows: both views, no pictures, 16 and 32, six kinds of names, lists 100 to 300 wide):
+
+- **By the items' own rectangles, picture and name, not by the cells.** The bar at the bottom comes when an item ends past the inside, and its range is that end. 179 of 180; the last has the bar with all items inside.
+- So three columns of 96 in an inside of 279 have no bar as long as the third column's names are short.
+- The bar at the side reaches to the lowest item's end. In icon view 23 of 90 rows go 14 further, where a name is cut to two lines and needs three.
+
 **How many in a line, and where an arrow leads** (2026-12-30, 32 shapes: both views, `Arrange` 0, 1 and 2, no ImageList and ones of 16 and 32, two widths, five fruits and forty short names; each arrow from each of the first 16 items; native and p-code alike).
 
 The names were short; long ones follow below.
@@ -105,20 +111,38 @@ Measured 2026-12-30: 258 rows with everything set by code, native and p-code, an
 - **Nothing moves afterwards.** Take item 3 out, and its cell stays empty until the next new item gets it. An item added at 1 goes to the first free cell, usually the last. Another width, another name for item 1, `Refresh`, and Report view and back change nothing. `Sorted = True` and `Arrange = 2` place all anew.
 - **The bar at the side counts if it's there when the item comes.** 100 items added in one go to an empty list stand as if there were no bar. Added one by one with `DoEvents`, those after the bar's coming have 17 pixels less.
 
-**With `Arrange` 2** (`lvwAutoTop`) icon view goes cell by cell, one item in each. Small-icon view keeps the rule above. Taking an item out and another width place all anew, in both. An item added at 1 still goes to the end. **With `Arrange` 1** each item has one cell, down the columns.
+**With `Arrange` 2** (`lvwAutoTop`) icon view goes cell by cell, one item in each. Small-icon view keeps the rule above. Taking an item out and another width place all anew, in both. An item added at 1 still goes to the end. **With `Arrange` 1** each item has one cell, down the columns: as many below each other as fit, and then the next column, also past the right edge. At 300 by 200 the 16th of 16 items with pictures of 32 stands at 546.
 
 **Items added in Report** and shown as icons for the first time go cell by cell even with `Arrange` 0.
 
-A small icon's cell:
+**A small icon's cell** (2026-12-31, 234 orders of the steps `View =`, `SmallIcons`, items added, `Show`, `Clear`, with each of the four views saved in the form; native and p-code alike). `P` is the picture's width, `T` the widest text. A script with this rule gets 227 of the 234.
 
-| | Wide |
+- **It's 96 + P. Only leaving icon view by code makes it narrower.**
+- **It's the same number as a List column's width.** Setting `SmallIcons` puts it back to 96 + P.
+- `View =` something else while the view is icon view: **T + 12 + P, or 8 + P if the list is empty.** Between Report, List and small icons it stays; only after such a change does entering List work it out once more.
+- Without pictures the items there are placed with the narrow number, and it's 96 again right after.
+- **Between icon and small icons an item keeps its cell,** by column and row, also by way of List or Report. Only items that have none yet are placed: those added in Report or List.
+
+| Pictures of 16, `file 10` the longest name | Cell |
 |---|---|
-| `SmallIcons` from the designer, or set while the view is icon view | 96 and the picture: 112, 128 |
-| no pictures | 96 |
-| `SmallIcons` set first, then `View = 1` by code; or items added in Report | 8 and the picture: 24, 40; without pictures 8 |
+| Report, List or small icons saved in the form, then `View = 1`; `SmallIcons` before or after the items | 112 |
+| Report, then icon view, then small icons, as from a menu | **56** |
+| icon view saved, `SmallIcons`, `View = 1`, then the items | **24** |
+| icon view saved, `View = 1`, `SmallIcons`, then the items | 112 |
+| icon view saved, `View = 3`, the items, `SmallIcons`, `View = 1` | 112; without pictures 8 |
+
+**Overturned, and ours:** this page said that `SmallIcons` set before `View = 1` makes the cell narrow. It does so only from icon view, which is the view of a new ListView, and every row then had started there.
 
 - With so narrow a cell the first-free rule does all the spacing: `i1` with pictures of 16 stands every 48, `Quarterly report 1` every 120.
 - **With a name wider than the first cell's way to the edge, `Arrange` 1 and 2 in icon view push all items right,** so that it's seen whole: from 21 to 27, 39 or 61. Not in every run: one row had it natively and not in p-code. No rule I'd defend for when.
+
+### `Checkboxes` in the four views
+
+Measured 2026-12-31, `/make`, native and p-code, and in the 239 rows of `HitTest` below:
+
+- **The box counts like 16 pixels of picture** in small icons and in List with pictures. In icon view it stands left of the picture or name. A small icon with a picture of 16 and `Row 001` is 79 wide with the box and 63 without. A List column without pictures stays 96.
+- **A row without pictures is 17 high** in Report, List and small icons, 14 without the box. With pictures of 16 it's 17 in both.
+- **`HitTest` finds the item at its box.** In Report the box is found at 3 to 15, nothing at 16 and 17, and the name from 18 on. In List and small icons it's one stretch from 0 to the name's end.
 
 ### Another font: rows, columns, cells, and a label's editor
 
