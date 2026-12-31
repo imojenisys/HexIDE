@@ -32,6 +32,320 @@ public class RecordFileTests : BaseVBTestFixture, IDisposable
     // The guest's locale, which its dates were printed and read in: CDate("1/2/2003") is 1 February.
     private static readonly CultureInfo EnGb = CultureInfo.GetCultureInfo("en-GB");
 
+    // #9144, get-and-put-an-array-inside-a-type.md: each field has the bytes of an array variable of the same type.
+    public static TheoryData<string, string, string, string, string, string, string> TypeFieldRecords()
+    {
+        var rows = new TheoryData<string, string, string, string, string, string, string>();
+        foreach (var mode in new[] { "Binary", "Random" })
+        {
+            var descriptor = mode == "Random" ? "01000200000002000000" : "";
+            var destination = mode == "Random" ? "ReDim dst.f(0)" : "ReDim dst.f(2 To 3)";
+            rows.Add(mode, "f(1 To 3) As Integer", "src.f(1) = 1: src.f(2) = -2: src.f(3) = 3", "",
+                "dst.f(1) & dst.f(2) & dst.f(3)", "1-23", "0100FEFF0300");
+            rows.Add(mode, "f(1, 1) As Integer", "src.f(0, 0) = 1: src.f(1, 0) = 2: src.f(0, 1) = 3: src.f(1, 1) = 4", "",
+                "dst.f(0, 0) & dst.f(1, 0) & dst.f(0, 1) & dst.f(1, 1)", "1234", "0100020003000400");
+            rows.Add(mode, "f(1 To 5) As Byte", "src.f(1) = 1: src.f(2) = 2: src.f(3) = 3: src.f(4) = 4: src.f(5) = 5", "",
+                "dst.f(1) & dst.f(2) & dst.f(3) & dst.f(4) & dst.f(5)", "12345", "0102030405");
+            rows.Add(mode, "f(1 To 2) As String * 3", "src.f(1) = \"abc\": src.f(2) = \"def\"", "",
+                "dst.f(1) & dst.f(2)", "abcdef", "616263646566");
+            rows.Add(mode, "f(1 To 2) As String", "src.f(1) = \"ab\": src.f(2) = \"c\"", "",
+                "dst.f(1) & dst.f(2)", "abc", "02006162010063");
+            rows.Add(mode, "f(1 To 2) As Variant", "src.f(1) = 5: src.f(2) = \"c\"", "",
+                "VarType(dst.f(1)) & dst.f(1) & VarType(dst.f(2)) & dst.f(2)", "258c", "020005000800010063");
+            rows.Add(mode, "f(1 To 2) As Entry", "src.f(1).n = 1: src.f(1).l = 2: src.f(2).n = 3: src.f(2).l = 4", "",
+                "dst.f(1).n & dst.f(1).l & dst.f(2).n & dst.f(2).l", "1234", "010002000000030004000000");
+            rows.Add(mode, "f() As Long", "ReDim src.f(2 To 3): src.f(2) = 1: src.f(3) = 2", destination,
+                "LBound(dst.f) & UBound(dst.f) & dst.f(2) & dst.f(3)", "2312", descriptor + "0100000002000000");
+            rows.Add(mode, "f() As Entry", "ReDim src.f(2 To 3): src.f(2).n = 1: src.f(2).l = 2: src.f(3).n = 3: src.f(3).l = 4", destination,
+                "LBound(dst.f) & UBound(dst.f) & dst.f(2).n & dst.f(2).l & dst.f(3).n & dst.f(3).l", "231234", descriptor + "010002000000030004000000");
+            rows.Add(mode, "f As String", "src.f = \"abc\"", "dst.f = \"---\"", "dst.f", "abc",
+                (mode == "Random" ? "0300" : "") + "616263");
+            rows.Add(mode, "f As Variant", "src.f = Array(5)", "", "VarType(dst.f) & \"/\" & dst.f(0)", "8204/5",
+                "0C200100010000000000000002000500");
+            rows.Add(mode, "f As Entry", "src.f.n = 1: src.f.l = 2", "", "dst.f.n & dst.f.l", "12", "010002000000");
+        }
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(TypeFieldRecords))]
+    public async Task Get_and_Put_use_the_field_record_layout(string mode, string field, string setup, string prepare,
+        string readBack, string expected, string hex)
+    {
+        var bytes = Convert.FromHexString(hex);
+        var input = PathOf("field-in.dat");
+        var output = PathOf("field-out.dat");
+        File.WriteAllBytes(input, bytes);
+        var len = mode == "Random" ? $" Len = {bytes.Length}" : "";
+        await Run($$"""
+            Private Type Entry
+                n As Integer
+                l As Long
+            End Type
+            Private Type Header
+                marker As Integer
+                {{field}}
+            End Type
+            Sub Main()
+                Dim src As Header, dst As Header
+                src.marker = 123
+                {{setup}}
+                {{prepare}}
+                Open "{{output}}" For {{mode}} As #1{{len}}
+                Put #1, , src.f
+                Close #1
+                Open "{{input}}" For {{mode}} As #1{{len}}
+                Get #1, , dst.f
+                Debug.Print {{readBack}}
+                Close #1
+            End Sub
+            Main
+            """);
+
+        File.ReadAllBytes(output).Should().Equal(bytes);
+        AssertDebugLog([new Vb6Value(expected)]);
+    }
+
+    // #9144 measured With, a module's Type and the element of a Type array. A Random Get replaces the field's bounds.
+    [Theory]
+    [InlineData("With", "Binary")]
+    [InlineData("With", "Random")]
+    [InlineData("Module", "Binary")]
+    [InlineData("Module", "Random")]
+    [InlineData("Element", "Binary")]
+    [InlineData("Element", "Random")]
+    public async Task Get_and_Put_reach_the_array_field_through_its_owner(string owner, string mode)
+    {
+        var bytes = Convert.FromHexString((mode == "Random" ? "01000200000002000000" : "") + "0100000002000000");
+        var input = PathOf("owner-in.dat");
+        var output = PathOf("owner-out.dat");
+        File.WriteAllBytes(input, bytes);
+        var len = mode == "Random" ? $" Len = {bytes.Length}" : "";
+        var (src, dst) = owner switch
+        {
+            "With" => ("localSrc.f", "localDst.f"),
+            "Module" => ("Records.Gt.f", "Records.Result.f"),
+            _ => ("Ga(2).f", "Ga(1).f"),
+        };
+        var put = owner == "With" ? "With localSrc\nPut #1, , .f\nEnd With" : $"Put #1, , {src}";
+        var get = owner == "With" ? "With localDst\nGet #1, , .f\nEnd With" : $"Get #1, , {dst}";
+        var bounds = mode == "Random" ? "0" : "2 To 3";
+        await RunModules($$"""
+            Sub Main()
+                Dim localSrc As Header, localDst As Header, Ga(1 To 2) As Header
+                ReDim {{src}}(2 To 3)
+                {{src}}(2) = 1: {{src}}(3) = 2
+                ReDim {{dst}}({{bounds}})
+                Open "{{output}}" For {{mode}} As #1{{len}}
+                {{put}}
+                Close #1
+                Open "{{input}}" For {{mode}} As #1{{len}}
+                {{get}}
+                Debug.Print LBound({{dst}}), UBound({{dst}}), {{dst}}(2), {{dst}}(3)
+                Close #1
+            End Sub
+            Main
+            """, ("Records", """
+            Public Type Header
+                f() As Long
+            End Type
+            Public Gt As Header, Result As Header
+            """));
+
+        File.ReadAllBytes(output).Should().Equal(bytes);
+        AssertDebugLog([new Vb6Value(2L), new Vb6Value(3L), new Vb6Value(1L), new Vb6Value(2L)]);
+    }
+
+    // #9342's malformed descriptor and #7047's short Long record, through the standalone field operand in #9144.
+    [Theory]
+    [InlineData("41414242000000004141", 4, 9L, 9L, 0L)]
+    [InlineData("0100E803000000000000", 32, 59L, 0L, 999L)]
+    public async Task Random_Get_leaves_a_dynamic_field_in_the_state_for_its_error(string hex, int len,
+        long error, long boundsError, long upperBound)
+    {
+        var path = PathOf("field-failure.dat");
+        File.WriteAllBytes(path, Convert.FromHexString(hex));
+        await Run($$"""
+            Private Type Header
+                a() As Long
+            End Type
+            Dim t As Header, upper As Long
+            ReDim t.a(1 To 2): t.a(1) = 7
+            Open "{{path}}" For Random As #1 Len = {{len}}
+            Seek #1, 2
+            On Error Resume Next
+            With t
+                Get #1, 1, .a
+                Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1))
+                Err.Clear
+                upper = UBound(.a)
+                Debug.Print CLng(Err.Number), upper
+            End With
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(error), new Vb6Value(len > hex.Length / 2), new Vb6Value(2L),
+            new Vb6Value(boundsError), new Vb6Value(upperBound)]);
+    }
+
+    // #9145, get-and-put-an-array-inside-a-type.md, the record length table.
+    [Theory]
+    [InlineData(null, "YZA", "BCD")]
+    [InlineData(6, "GHI", "JKL")]
+    [InlineData(8, "IJK", "LMN")]
+    [InlineData(20, "UVW", "XYZ")]
+    public async Task Random_Get_reads_fixed_strings_one_array_per_record(int? len, string first, string second)
+    {
+        var path = PathOf("widths.dat");
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 10))));
+        var length = len is { } width ? $" Len = {width}" : "";
+        await Run($$"""
+            Dim a(1 To 2) As String * 3
+            Open "{{path}}" For Random As #1{{length}}
+            Get #1, 1, a
+            Debug.Print a(1), a(2), CLng(Seek(1))
+            Get #1, 2, a
+            Debug.Print a(1), a(2), CLng(Seek(1)), EOF(1)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value("ABC"), new Vb6Value("DEF"), new Vb6Value(2L),
+            new Vb6Value(first), new Vb6Value(second), new Vb6Value(3L), new Vb6Value(false)]);
+    }
+
+    // #9145: a short record preserves the elements that did not fit. #9342: EOF still follows the record's extent.
+    [Theory]
+    [InlineData(4, "ABCDEFGH", false)]
+    [InlineData(5, "ABCDEFGHIJ", false)]
+    [InlineData(5, "ABC", true)]
+    public async Task Random_Get_into_fixed_strings_keeps_elements_that_do_not_fit(int len, string input, bool eof)
+    {
+        var path = PathOf("short-strings.dat");
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(input));
+        await Run($$"""
+            Dim a(1 To 2) As String * 3
+            a(1) = "old": a(2) = "kept"
+            Open "{{path}}" For Random As #1 Len = {{len}}
+            Seek #1, 2
+            On Error Resume Next
+            Get #1, 1, a
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1)), a(1), a(2)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(59L), new Vb6Value(eof), new Vb6Value(2L), new Vb6Value("ABC"), new Vb6Value("kep")]);
+    }
+
+    // #9145: physical EOF zero-fills at the declared width, including a completely empty file.
+    [Theory]
+    [InlineData("ABCD", "ABC", "D\0\0")]
+    [InlineData("", "\0\0\0", "\0\0\0")]
+    public async Task Random_Get_into_fixed_strings_zero_fills_past_EOF(string input, string first, string second)
+    {
+        var path = PathOf("missing-strings.dat");
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(input));
+        await Run($$"""
+            Dim a(1 To 2) As String * 3
+            a(1) = "old": a(2) = "old"
+            Open "{{path}}" For Random As #1 Len = 6
+            Get #1, 1, a
+            Debug.Print a(1), a(2), EOF(1)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(first), new Vb6Value(second), new Vb6Value(true)]);
+    }
+
+    // #9145: Random Get follows the first-index-fastest order for multidimensional fixed strings.
+    [Fact]
+    public async Task Random_Get_into_fixed_strings_reads_the_first_index_fastest()
+    {
+        var path = PathOf("string-matrix.dat");
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("ABCDEFGH"));
+        await Run($$"""
+            Dim a(1, 1) As String * 2
+            Open "{{path}}" For Random As #1 Len = 8
+            Get #1, , a
+            Debug.Print a(0, 0), a(1, 0), a(0, 1), a(1, 1)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value("AB"), new Vb6Value("CD"), new Vb6Value("EF"), new Vb6Value("GH")]);
+    }
+
+    // #8957 uses 59 for record overflows that escaped as internal errors. #9342 measures EOF and Seek on failed reads.
+    [Theory]
+    [InlineData("a", 1, "01", false)]
+    [InlineData("a", 1, "", true)]
+    [InlineData("t", 1, "01", false)]
+    [InlineData("t", 2, "0100", false)]
+    [InlineData("t", 2, "01", true)]
+    public async Task Random_Get_traps_an_array_descriptor_overflow(string target, int len, string hex, bool eof)
+    {
+        var path = PathOf("short-descriptor.dat");
+        File.WriteAllBytes(path, Convert.FromHexString(hex));
+        await Run($$"""
+            Private Type Header
+                a() As Integer
+            End Type
+            Dim a() As Integer, t As Header
+            ReDim a(1 To 2): a(1) = 7
+            ReDim t.a(1 To 2): t.a(1) = 8
+            Open "{{path}}" For Random As #1 Len = {{len}}
+            Seek #1, 2
+            On Error Resume Next
+            Get #1, 1, {{target}}
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1)), a(1), t.a(1)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(59L), new Vb6Value(eof), new Vb6Value(2L), new Vb6Value(7), new Vb6Value(8)]);
+    }
+
+    // #8957 accepts a trappable error for these non-array record types. The #9312/#9342 base already traps them.
+    [Theory]
+    [InlineData("2C01")] // Integer 300, the issue's reproducer.
+    [InlineData("2C010000")] // Long 300.
+    [InlineData("C0C62D0000000000")] // Currency 300.
+    [InlineData("FFFF")] // Boolean True.
+    [InlineData("41424344")] // String * 4, ABCD.
+    public async Task Random_Get_from_a_non_array_record_in_8957_can_be_trapped(string hex)
+    {
+        var path = PathOf("not-an-array.dat");
+        File.WriteAllBytes(path, Convert.FromHexString(hex));
+        await Run($$"""
+            Dim a() As Integer
+            ReDim a(1)
+            Open "{{path}}" For Random As #1
+            On Error Resume Next
+            Get #1, 1, a
+            Debug.Print Err.Number <> 0
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(true)]);
+    }
+
+    // #8957: the Random record limit also applies when an encoded element length would overflow taken + count.
+    [Fact]
+    public async Task Random_Get_traps_a_string_element_longer_than_the_record()
+    {
+        var path = PathOf("oversize-string.dat");
+        File.WriteAllBytes(path, Convert.FromHexString("FFFFFFFFFF7F"));
+        await Run($$"""
+            Dim a(1 To 2) As String
+            a(1) = "old": a(2) = "kept"
+            Open "{{path}}" For Random As #1 Len = 6
+            Seek #1, 2
+            On Error Resume Next
+            Get #1, 1, a
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1)), a(2)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(59L), new Vb6Value(false), new Vb6Value(2L), new Vb6Value("kept")]);
+    }
+
     // #7047 R1 and R2, measured in vb6.exe native and p-code. EOF on a failed Random Get needs a separate rule.
     [Theory]
     [InlineData("0100FFFFFF7F00000000", 7L, 9L, null)]
