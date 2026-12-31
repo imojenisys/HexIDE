@@ -20,6 +20,7 @@ public sealed partial class VBListView
     private LabelEditor? labelEditor;
     private ListViewItem? editingItem;
     private DispatcherTimer? labelTimer;
+    private bool raisingAfterLabelEdit;
 
     internal bool IsEditingLabel => labelEditor?.IsKeyboardFocusWithin == true;
     internal bool HasLabelEdit => labelEditor is { IsOpen: true };
@@ -53,7 +54,10 @@ public sealed partial class VBListView
     internal async Task StartLabelEdit()
     {
         labelTimer?.Stop();
-        // One that's open ends first, and its text is taken (measured, #9337). Its handler can have begun another, and then that's the one.
+        // Inside its own AfterLabelEdit it does nothing, unlike a TreeView's (measured, #9337).
+        if (raisingAfterLabelEdit)
+            return;
+        // One that's open ends first, and its text is taken (measured, #9337).
         await FinishLabelEdit();
         if (!IsKeyboardFocusWithin || labelEditor is not null || SelectedItem is not { } item || !Items.Entries.Contains(item))
             return;
@@ -61,8 +65,13 @@ public sealed partial class VBListView
         var original = item.Caption;
         var pending = new LabelEditor(this, original, async text =>
         {
-            var result = await LabelEvent("AfterLabelEdit", text);
-            return result.Cancelled ? null : result.Text;
+            raisingAfterLabelEdit = true;
+            try
+            {
+                var result = await LabelEvent("AfterLabelEdit", text);
+                return result.Cancelled ? null : result.Text;
+            }
+            finally { raisingAfterLabelEdit = false; }
         }, text =>
         {
             if (Items.Entries.Contains(item))
@@ -124,12 +133,9 @@ public sealed partial class VBListView
     internal Task FinishLabelEdit(bool validate = false) =>
         labelEditor?.FinishNow(validate: validate ? () => AvaloniaInterop.FocusMoves.ValidateBeforeDisablingEditor(this) : null) ?? Task.CompletedTask;
 
-    /// <summary>Ends the edit of an item that's about to go, or whichever there is before all go. The handler can begin one on it again.</summary>
-    internal async Task FinishLabelEditOf(ListViewItem? item)
-    {
-        while (labelEditor is { IsOpen: true } open && (item is null || ReferenceEquals(editingItem, item)))
-            await open.FinishNow(keepText: false);
-    }
+    /// <summary>Ends the edit before an item goes, whichever that is, or before all go. The text is kept where the edited one stays (measured, #9337).</summary>
+    internal Task FinishLabelEditBefore(ListViewItem? removed) =>
+        labelEditor?.FinishNow(keepText: removed is not null && !ReferenceEquals(editingItem, removed)) ?? Task.CompletedTask;
 
     private void UpdateLabelEditorFont()
     {

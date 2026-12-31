@@ -32,17 +32,18 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
                 RequireArguments(args, 1);
                 var node = Find(args[0]);
                 if (tree is not null)
-                    await tree.FinishLabelEditOf(node);
+                    await tree.FinishLabelEditBefore(node);
                 if (node.Alive)
                     Remove(node);
-                tree?.RepositionLabelEditor();
+                tree?.AfterNodesWent();
                 result = null;
                 break;
             case "clear":
                 RequireArguments(args, 0);
                 if (tree is not null)
-                    await tree.FinishLabelEditOf(null);
+                    await tree.FinishLabelEditBefore(null);
                 Clear();
+                tree?.AfterNodesWent();
                 result = null;
                 break;
             case "count":

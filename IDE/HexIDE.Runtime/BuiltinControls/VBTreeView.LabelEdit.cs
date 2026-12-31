@@ -84,24 +84,25 @@ internal sealed partial class VBTreeView
     internal Task FinishLabelEdit(bool validate = false) =>
         editor?.FinishNow(validate: validate ? () => FocusMoves.ValidateBeforeDisablingEditor(this) : null) ?? Task.CompletedTask;
 
-    /// <summary>Ends the edit of a node that's about to go, with those below it, or whichever there is before all go. The handler can begin one on it again.</summary>
-    internal async Task FinishLabelEditOf(TreeNode? removed)
+    /// <summary>Ends the edit before a node goes, whichever that is, or before all go. The text is kept where the edited one stays (measured, #9337).</summary>
+    internal Task FinishLabelEditBefore(TreeNode? removed)
     {
-        while (editor is { IsOpen: true } open && (removed is null || IsOrIsBelow(editingNode, removed)))
-            await open.FinishNow(keepText: false);
-
-        static bool IsOrIsBelow(TreeNode? node, TreeNode above)
-        {
-            for (; node is not null; node = node.ParentNode)
-                if (node == above)
-                    return true;
-            return false;
-        }
+        var stays = removed is not null;
+        for (var node = editingNode; node is not null && stays; node = node.ParentNode)
+            stays = node != removed;
+        return editor?.FinishNow(keepText: stays) ?? Task.CompletedTask;
     }
 
-    internal void RepositionLabelEditor()
+    /// <summary>
+    /// AfterLabelEdit can begin another edit. On a node that has gone since, that ends without a word, where VB6 leaves a box that belongs to nothing. Any other goes along with its node.
+    /// </summary>
+    internal void AfterNodesWent()
     {
-        if (editor is { } current && editingNode is { } node && TryLabelBounds(node) is { } bounds)
+        if (editor is not { } current || editingNode is not { } node)
+            return;
+        if (!node.Alive)
+            current.Discard();
+        else if (TryLabelBounds(node) is { } bounds)
             current.MoveTo(bounds);
     }
 
@@ -111,7 +112,8 @@ internal sealed partial class VBTreeView
             return;
         ApplyEditorFont(current, node);
         EnsureNodeVisible(node);
-        RepositionLabelEditor();
+        if (TryLabelBounds(node) is { } bounds)
+            current.MoveTo(bounds);
     }
 
     private void ApplyEditorFont(LabelEditor target, TreeNode node)

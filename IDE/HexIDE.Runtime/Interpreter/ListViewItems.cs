@@ -101,7 +101,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 var removed = Entries[at];
                 if (owner.HasLabelEdit)
                 {
-                    await owner.FinishLabelEditOf(removed);
+                    await owner.FinishLabelEditBefore(removed);
                     // The handler can have removed it itself, or others before it.
                     at = Entries.IndexOf(removed);
                     if (at < 0)
@@ -117,7 +117,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 break;
             }
             case "clear":
-                await owner.FinishLabelEditOf(null);
+                await owner.FinishLabelEditBefore(null);
                 foreach (var entry in Entries)
                     entry.LeaveWithTags();
                 Entries.Clear();

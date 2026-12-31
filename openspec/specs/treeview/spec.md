@@ -285,7 +285,7 @@ remains unmeasured and refused.
 
 ### Requirement: Program statements finish the active label edit
 
-Removing the node that's edited, or one above it, and clearing Nodes SHALL end the edit before the node goes. Adding a node and assigning
+Removing any node and clearing Nodes SHALL end the edit before the node goes, with the text taken where the edited one stays. Adding a node and assigning
 manual label editing SHALL end it with its text taken. Disabling the tree SHALL raise its Validate first and then end the edit. Each of these
 statements SHALL wait for the events it raises. A text that didn't change SHALL raise no AfterLabelEdit
 ([#9337](https://github.com/hexide-io/HexIDE/issues/9337)).

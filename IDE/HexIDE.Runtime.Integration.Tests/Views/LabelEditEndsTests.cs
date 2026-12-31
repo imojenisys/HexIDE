@@ -15,7 +15,7 @@ public class LabelEditEndsTests
 {
     private static string Items(bool tree) => tree ? "Nodes" : "ListItems";
 
-    private static OptionTabStopTests.Run Start(bool tree, string statement, string after = "", string before = "", int selected = 1)
+    private static OptionTabStopTests.Run Start(bool tree, string statement, string after = "", string before = "", int selected = 1, string validate = "")
     {
         var items = Items(tree);
         var kind = tree ? "TreeView" : "ListView";
@@ -70,6 +70,7 @@ public class LabelEditEndsTests
             End Sub
             Private Sub X1_Validate(Cancel As Boolean)
                 Debug.Print "validate"
+                {{validate}}
             End Sub
             """);
         run.Call("Edit");
@@ -215,29 +216,67 @@ public class LabelEditEndsTests
         Labels(control)[0].Should().Be(operation == "Text" ? "replacement" : "one");
     }
 
-    // Reasoned from the editor's item identity. #9337 did not measure removal of a different item.
+    // Whichever item goes, the edit ends, and the edited one keeps the text.
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Removing_another_row_keeps_the_editor_on_its_item(bool tree)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void Removing_another_item_ends_the_edit_and_keeps_its_text(bool tree, bool typed)
     {
         using var run = Start(tree, $"X1.{Items(tree)}.Remove 1", selected: 2);
         var control = EditedControl(run);
-        var editor = Begin(run, control, typed: true, label: "two");
-        run.Window.UpdateLayout();
-        var top = editor.TranslatePoint(default, control)!.Value.Y;
+        Begin(run, control, typed, label: "two");
 
         run.Call("Change");
-        run.Window.UpdateLayout();
 
         run.Errors.Should().BeEmpty();
-        run.Printed.Should().Equal("returned");
+        run.Printed.Should().Equal(typed ? ["after b over two", "returned"] : ["returned"]);
+        Editor(control).Should().BeNull();
+        Labels(control).Should().Equal(typed ? "b" : "two");
+    }
+
+    // A ListView takes no StartLabelEdit inside its AfterLabelEdit, however the edit ended. A TreeView begins one.
+    [AvaloniaTheory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, "Remove 2")]
+    [InlineData(true, "Remove 2")]
+    public void Editing_again_in_AfterLabelEdit(bool tree, string end)
+    {
+        using var run = Start(tree, end.Length == 0 ? "" : $"X1.{Items(tree)}.{end}", after: "Static ends As Integer\nends = ends + 1\nIf ends = 1 Then X1.StartLabelEdit");
+        var control = EditedControl(run);
+        Begin(run, control, typed: true);
+
+        if (end.Length == 0)
+            run.Press(PhysicalKey.Enter);
+        else
+            run.Call("Change");
+        OptionTabStopTests.Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Where(line => line != "returned").Select(line => line.Split(' ')[0]).Should().Equal(tree ? ["after", "before"] : ["after"]);
+        (Editor(control) is not null).Should().Be(tree);
+        Labels(control)[0].Should().Be("b");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_Tab_that_Validate_refuses_leaves_no_character(bool tree)
+    {
+        using var run = Start(tree, "", validate: "Cancel = True");
+        var control = EditedControl(run);
+        var editor = Begin(run, control, typed: true);
+
+        run.Press(PhysicalKey.Tab);
+        run.Window.KeyTextInput("\t");
+        run.Window.KeyTextInput("c");
+        OptionTabStopTests.Pump();
+
+        run.Printed.Should().Equal("validate");
         Editor(control).Should().BeSameAs(editor);
-        editor.Text.Should().Be("b");
-        editor.TranslatePoint(default, control)!.Value.Y.Should().BeLessThan(top);
-        run.Press(PhysicalKey.Enter);
-        run.Printed.Should().Equal("returned", "after b over two");
-        Labels(control).Should().Equal("b");
+        editor.Text.Should().Be("bc");
     }
 
     [AvaloniaTheory]

@@ -199,6 +199,13 @@ internal sealed class LabelEditor : TextBox
             base.OnKeyDown(e);
     }
 
+    // A Tab that the list's Validate has refused leaves no character behind (measured, #9337).
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        if (e.Text != "\t")
+            base.OnTextInput(e);
+    }
+
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
