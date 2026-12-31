@@ -93,6 +93,10 @@ internal static class VB6ControlMembers
     /// </summary>
     internal static Vb6Value ForLateBoundLet(string className, string name, Vb6Value value)
     {
+        // The intrinsic scroll-bar steps also raise 94 through Object and CallByName (measured, #9203).
+        if (value.IsNull && className is ("HScrollBar" or "VScrollBar")
+            && (name.Equals("SmallChange", StringComparison.OrdinalIgnoreCase) || name.Equals("LargeChange", StringComparison.OrdinalIgnoreCase)))
+            return value;
         if (value is { IsNull: false, Value: not bool }
             || !members.Value.TryGetValue(className, out var names) || !names.TryGetValue(name, out var member)
             || member is not { Kind: not MemberKind.Indexed, LetType: { } type })

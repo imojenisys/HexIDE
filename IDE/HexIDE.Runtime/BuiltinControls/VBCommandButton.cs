@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -15,6 +16,23 @@ namespace HexIDE.Runtime.BuiltinControls;
 public class VBCommandButton : Button, IPictureButton
 {
     protected override Type StyleKeyOverride => typeof(VBCommandButton);
+
+    private int clicksRunning;
+    internal bool ClickIsRunning => clicksRunning > 0;
+
+    // Count dispatches so a nested Click can finish while the outer one is still running (#9203).
+    internal async Task RunClick(Func<Task> handler)
+    {
+        clicksRunning++;
+        try
+        {
+            await handler();
+        }
+        finally
+        {
+            clicksRunning--;
+        }
+    }
 
     internal static readonly StyledProperty<VBButtonStyle> StyleProperty =
         AvaloniaProperty.Register<VBCommandButton, VBButtonStyle>("Style", VBButtonStyle.Standard);

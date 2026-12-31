@@ -2632,13 +2632,25 @@ type, and in the class's own calls, a value SHALL convert as a store does. An ar
 - **WHEN** `o.T = "7"` runs, with `Public T As Date`
 - **THEN** 13 is raised, where `k.T = "7"` stores 6 January 1900
 
-### Requirement: Clearing a CommandButton's Value SHALL do nothing
-Storing False, or a value that converts to it, in a CommandButton's `Value` SHALL raise nothing and no event, and `Value` SHALL read False
-after any store (#8000, the same measurements).
+### Requirement: CommandButton Value follows the raised Click
+
+A CommandButton's `Value` SHALL be True while its raised Click is running and False outside it. A
+Click SHALL count from dispatch until the handler finishes, including across nested Clicks, `DoEvents`
+and waits. Storing True, or a value that converts to it, SHALL raise Click even on a disabled or
+hidden button. Storing False SHALL raise no event and leave the current reading intact.
+[VB6 SP6 measurements in #9203](https://github.com/hexide-io/HexIDE/issues/9203).
 
 #### Scenario: Value set to False
 - **WHEN** a program runs `Command1.Value = False`
 - **THEN** no error is raised, `Command1_Click` doesn't run, and the program goes on
+
+#### Scenario: An event procedure is called from code
+- **WHEN** code calls `Command1_Click` directly
+- **THEN** `Value` reads False outside a raised Click and True inside one already running for the same button
+
+#### Scenario: A raised Click calls itself
+- **WHEN** a Click handler sets its button's `Value` to True
+- **THEN** the inner Click reads True, the outer Click still reads True when it resumes, and `Value` reads False after it returns
 
 ### Requirement: Class member dispatch SHALL respect Private and Friend visibility
 Statement calls, explicit `Call` and expression reads of ordinary class procedures and property getters SHALL
@@ -6570,6 +6582,17 @@ The vertical bar follows the horizontal bar's measured input rule by decision in
 
 [VB6 SP6 horizontal scroll-bar measurements](../../../docs/vb6-fidelity-oracle/in-box-controls-the-flatscrollbar.md#events-with-real-input).
 
+### Requirement: Intrinsic scroll-bar steps are positive Integers
+
+A run-time write to HScrollBar or VScrollBar `SmallChange` or `LargeChange` SHALL convert to Integer first.
+The result SHALL be accepted from 1 to 32767 independently of Min and Max. A result below 1 SHALL
+raise 380 and preserve the previous setting. Null SHALL raise 94, including through Object and CallByName.
+[VB6 SP6 measurements in #9203](https://github.com/hexide-io/HexIDE/issues/9203).
+
+#### Scenario: The value is checked after conversion
+- **WHEN** a program writes 0.5, 0.6 or 32768 to either step property
+- **THEN** 0.5 raises 380, 0.6 stores 1, and 32768 raises Overflow (6)
+
 ### Requirement: Runtime parsing has a sized synchronous stack
 
 Module parsing and PrePass, SyntaxChecker and standalone expression/statement parsing SHALL run on a
@@ -6789,6 +6812,22 @@ or `Click`, as measured in [#7931](https://github.com/hexide-io/HexIDE/issues/79
 - **WHEN** code calls `Clear` on a Style 0 or 1 ComboBox with a selected item, typed text or an already empty list and text, or on a Style 2 ComboBox with a selected item
 - **THEN** `Text` is empty, `ListIndex` is -1 and `ListCount` is 0
 - **AND** neither `Change` nor `Click` is raised
+
+### Requirement: ComboBox list assignments can clear unselected text
+
+With the dropdown closed and no item selected, a Style 0 or 1 ComboBox SHALL clear the edit text and reset its caret to zero
+when a converted `ListIndex` is outside -1 through `ListCount - 1`, or when an indexed `List` write
+replaces or appends an item. These operations SHALL raise neither `Change` nor `Click`.
+[VB6 SP6 measurements in #9203](https://github.com/hexide-io/HexIDE/issues/9203).
+
+#### Scenario: A refused ListIndex
+- **WHEN** a Style 0 or 1 ComboBox holding typed text and no selection receives `ListIndex = ListCount`
+- **THEN** it clears the edit text and raises error 380, leaving `ListIndex` at -1
+- **AND** a conversion error preserves the text
+
+#### Scenario: Replacing or appending a list item
+- **WHEN** code replaces a valid indexed item or appends with `List(ListCount)` or `List(-1)`
+- **THEN** unselected edit text is cleared, and a selected item's text follows that item
 
 ### Requirement: Per-item Long data
 

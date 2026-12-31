@@ -689,6 +689,13 @@ public partial class VBComboBox : ComboBox
         this.ExecuteSub(TextBoxComponentClass.ChangeEvent);
     }
 
+    // An indexed List edit or a refused ListIndex drops the unselected edit text silently (#9203).
+    internal void ClearUnselectedText()
+    {
+        if (IsEditable && !IsDropDownOpen && SelectedIndex < 0 && VBText.Length > 0)
+            PutText("", 0);
+    }
+
     // Clear empties the list and edit box without Change or Click, even with no selection (measured, #7931).
     internal void ClearFromCode()
     {
