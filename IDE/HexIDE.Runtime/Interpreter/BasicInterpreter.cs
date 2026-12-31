@@ -2823,7 +2823,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             // Windows: said here, before the debugger halts at it, it leaves the control unpainted and the program running (#9245).
             if (!proc.HasMissingDeclareLibrary || painting && !StatementExecutor.AnyTraps(activationStack))
             {
-                var name = proc.DeclareAlias is { } alias ? $"{proc.Name} (Alias {alias})" : proc.Name;
+                var spelling = proc.SourceName;
+                var name = proc.DeclareAlias is { } alias ? $"{spelling} (Alias {alias})" : spelling;
                 throw new NotImplementedException($"Calling {name} in {library} isn't implemented yet: HexIDE doesn't call native code (#6383)");
             }
             throw new VBRunTimeException(new VBStandardError(VBStandardError.FileNotFound.ErrNo,
@@ -2890,6 +2891,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             throw lateBound ? new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment)
                 : new VBCompileErrorException("Wrong number of arguments or invalid property assignment");
 
+        var sourceName = proc.SourceName;
         var callee = (baseEnv ?? owner.ModuleEnv).CreateProcedureScope();
         callee.AllocatedSlots = new List<int>();
         // Object-holding slots this activation OWNS and must Release at scope-exit: ByVal object params (added by
@@ -2955,6 +2957,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 if (proc.ReturnType.IsArray && seed.Value is VBArray { ElementType: var element } && element == Vb6Value.ValueType.Object)
                     checkedArrayReturn = seed.Type;
                 ExecutionContext.AllocVariable(callee, proc.Name, seed, scalarReturn);
+                callee.RememberSpelling(proc.Name, sourceName);
                 // A Variant's own name is one to whatever it's handed on to, as a local declared As Variant is (measured, #9006).
                 if (proc is { ReturnsVariant: true, ReturnsObject: false, ReturnType.IsArray: false } && callee.TryGetVariableLocation(proc.Name, out var own))
                     ExecutionContext.State.MarkVariant(own);
@@ -2973,6 +2976,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 {
                     IsEntry = isEntry,
                     Accessor = proc.Accessor,
+                    SourceProcedureName = sourceName,
                     VariantReturn = proc.IsFunction && proc.ReturnsVariant && !proc.ReturnsObject,
                     ArrayReturn = proc.IsFunction && proc.ReturnType.IsArray,
                     Statics = me?.Value is VbObject instance ? instance.Statics ??= new StaticLocals() : ExecutionContext.State.ModuleStatics,
@@ -3329,22 +3333,22 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (qualifier is not null)
         {
             // Named its module. Private stays invisible unless that module IS the asking one.
-            if (!Modules.TryGet(qualifier, out var owner) || !owner.PrePass.Types.TryGetValue(name, out var q))
+            if (!Modules.TryGet(qualifier, out var owner) || !owner.PrePass.Types.TryGetValue(owner.PrePass.DeclaredTypeKey(name), out var q))
                 return false;
             if (q.IsPrivate && !ReferenceEquals(owner, from)) return false;
             def = q;
             return true;
         }
 
-        if (from.PrePass.Types.TryGetValue(name, out var mine)) { def = mine; return true; }
+        if (from.PrePass.Types.TryGetValue(from.PrePass.DeclaredTypeKey(name), out var mine)) { def = mine; return true; }
         // The module's own Enum of the name hides another's Public Type (measured, #8021).
-        if (from.PrePass.Enums.ContainsKey(name)) return false;
+        if (from.PrePass.Enums.ContainsKey(from.PrePass.DeclaredTypeKey(name))) return false;
 
         UdtTypeDef? found = null;
         foreach (var m in Modules.All)
         {
             if (ReferenceEquals(m, from)) continue;
-            if (m.PrePass.Types.TryGetValue(name, out var t) && !t.IsPrivate)
+            if (m.PrePass.Types.TryGetValue(m.PrePass.DeclaredTypeKey(name), out var t) && !t.IsPrivate)
             {
                 if (found != null) throw new VBCompileErrorException("Ambiguous name detected: " + name);
                 found = t;
@@ -3361,11 +3365,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     public bool TryResolveEnum(string name, ModuleInfo from, out Dictionary<string, long> members)
     {
         members = null!;
-        if (from.PrePass.Enums.TryGetValue(name, out members!)) return true;
+        if (from.PrePass.Enums.TryGetValue(from.PrePass.DeclaredTypeKey(name), out members!)) return true;
         foreach (var m in Modules.All)
         {
             if (ReferenceEquals(m, from)) continue;
-            if (m.PrePass.Enums.TryGetValue(name, out members!) && !m.PrePass.PrivateEnums.Contains(name))
+            var key = m.PrePass.DeclaredTypeKey(name);
+            if (m.PrePass.Enums.TryGetValue(key, out members!) && !m.PrePass.PrivateEnums.Contains(key))
                 return true;
         }
         return false;
@@ -3636,6 +3641,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         for (int i = 0; i < proc.Parameters.Count; i++)
         {
             var p = proc.Parameters[i];
+            if (p.SourceName is { } spelling)
+                callee.RememberSpelling(p.Name, spelling);
             // A UDT parameter declared ByVal is VB6's compile error "User-defined type may not be passed ByVal" (measured,
             // #4673). VB6 refuses the build, even when the procedure is never called; here it is refused as a call binds
             // the parameter, so a procedure that is never called is not caught. Telling that `As T` names a Type relates a
