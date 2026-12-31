@@ -3807,6 +3807,55 @@ public class RecordFileTests : BaseVBTestFixture, IDisposable
         AssertDebugLog([new Vb6Value(458L), new Vb6Value(458L), new Vb6Value(2L), new Vb6Value(true)]);
     }
 
+    // #9342: the Type's Integer is read, and its String * 4, which the record can't hold, keeps what it had: Chr$(0) in a fresh one.
+    [Fact]
+    public async Task A_record_that_is_too_short_leaves_a_fixed_String_as_it_was()
+    {
+        var path = PathOf("short.dat");
+        File.WriteAllBytes(path, Convert.FromHexString("4141424200000000"));
+        await Run($$"""
+            Private Type RR
+                n As Integer
+                s As String * 4
+            End Type
+            Dim fresh As RR, filled As RR
+            filled.s = "kept"
+            Open "{{path}}" For Random As #1 Len = 4
+            On Error Resume Next
+            Get #1, 1, fresh
+            Debug.Print CLng(Err.Number), CLng(fresh.n), fresh.s = String$(4, 0)
+            Err.Clear
+            Get #1, 1, filled
+            Debug.Print CLng(Err.Number), CLng(filled.n), filled.s
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(59L), new Vb6Value(16705L), new Vb6Value(true), new Vb6Value(59L), new Vb6Value(16705L), "kept"]);
+    }
+
+    // #9342: a Binary file's 458 as a Random one's. EOF is False again, and the next Put goes to where Seek is.
+    [Fact]
+    public async Task A_458_from_a_Binary_file_sets_EOF_and_sends_the_next_Put_to_Seek()
+    {
+        var path = PathOf("binary.dat");
+        File.WriteAllBytes(path, Convert.FromHexString("4141424243434444"));
+        await Run($$"""
+            Dim v As Variant, x As Integer
+            Open "{{path}}" For Binary As #1
+            On Error Resume Next
+            Get #1, 9, x
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1))
+            Get #1, 1, v
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1))
+            x = 513
+            Put #1, , x
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(0L), true, new Vb6Value(11L), new Vb6Value(458L), false, new Vb6Value(11L)]);
+        File.ReadAllBytes(path).Should().Equal(Convert.FromHexString("414142424343444400000102"));
+    }
+
     // The bytes on disk, read by C# rather than by the Get under test, so a Put and a Get that agreed with each other but
     // not with vb6.exe would fail here. Each expected byte string is the hex vb6.exe's probe logged.
     [Fact]

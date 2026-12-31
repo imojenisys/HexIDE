@@ -345,8 +345,8 @@ internal static class VbRecordFormat
         catch (RecordOverflow)
         {
             // A String the record can't hold is left empty (measured: "" from a length of 10 in a record of 8); a number
-            // keeps its value (measured for a Long in a record of 2).
-            throw new RecordGetFailure(VBStandardError.BadRecordLength, type == Vb6Value.ValueType.String ? new Vb6Value("") : (Vb6Value?)null);
+            // keeps its value (measured for a Long in a record of 2), and so does a String * n (measured, #9342).
+            throw new RecordGetFailure(VBStandardError.BadRecordLength, type == Vb6Value.ValueType.String && prefixed ? new Vb6Value("") : (Vb6Value?)null);
         }
         throw new NotImplementedException($"Get of a {type} is not implemented (#1646)");
     }

@@ -144,7 +144,7 @@ internal sealed partial class VbFiles
     /// The bytes one <c>Get</c> reads. A Binary file's past its end are zeros, and reading them sets EOF; a Random file's
     /// come from the whole record, zeros past the end, EOF set when the record runs past it, and a value longer than the
     /// record is 59 (measured). Nothing moves until <see cref="EndGet"/>, which a failed Get never reaches: VB6 leaves the
-    /// file where it was (measured for 13, 458 and 59).
+    /// file where it was (measured for 13, 458 and 59), and <see cref="RecordRead.Fail"/> says what does change.
     /// </summary>
     public RecordRead BeginGet(int number, long? at)
     {
@@ -228,11 +228,11 @@ internal sealed partial class VbFiles
         internal void Fail(VBStandardError error, bool variant)
         {
             var unsupportedType = error.ErrNo == VBStandardError.VariableUsesATypeNotSupportedInVisualBasic.ErrNo;
-            if (record is null || !(unsupportedType || error.ErrNo == VBStandardError.BadRecordLength.ErrNo
+            if (!(unsupportedType || error.ErrNo == VBStandardError.BadRecordLength.ErrNo
                 || error.ErrNo == VBStandardError.SubscriptOutOfRange.ErrNo))
                 return;
-            // #9342: these failed Random reads still set EOF. A 458 from a Variant in a complete record also sends
-            // the next unnumbered Put to Seek's record. Both positions stay where they were until the next operation.
+            // #9342: these failed reads still set EOF, a Binary file's 458 too. One from a Variant that was there whole also sends
+            // the next unnumbered Put to where Seek is. Both positions stay where they were until the next operation.
             file.ShortRead = past;
             file.PutAtCountedPosition = variant && unsupportedType && !past;
         }
