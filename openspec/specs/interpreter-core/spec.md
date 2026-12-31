@@ -1661,6 +1661,36 @@ SHALL be answered the same way through its form. `Set` of a control's `Container
 - **WHEN** code runs `Set Form1.Label1(NextIndex()).Font = f`
 - **THEN** `NextIndex` runs once
 
+### Requirement: New StdPicture makes a picture that nothing has read yet
+
+`New StdPicture` and `New stdole.StdPicture` SHALL create a picture with nothing in it, including on first use of an
+`As New` variable, array element or Type field, following the
+[SP6 measurements](../../../docs/vb6-fidelity-oracle/new-stdpicture-extracticon-and-a-saved-icon.md#new-stdpicture).
+A project class of the same name SHALL take precedence for the bare name. `New` or `As New` on the Picture and IPictureDisp
+interfaces SHALL be the compile error "Invalid use of New keyword".
+
+#### Scenario: A program reads a new picture
+- **WHEN** a program reads the Type of a picture made with `New StdPicture`
+- **THEN** it is -1 the first time, and 0 once Type, Handle or Width has been read or a control has taken the picture
+- **AND** its Width, Height and default Handle are 0, reading hPal raises -2147467259 and assigning Type or Handle raises 438
+
+#### Scenario: A program gives the picture away before it reads anything
+- **WHEN** it goes to the Picture of a form, PictureBox, Image or CommandButton, with Set or without, or to a FlatScrollBar's MouseIcon
+- **THEN** the property reads back as Type 0, and an AutoSize PictureBox keeps its size
+- **WHEN** it goes to an Icon, a MouseIcon or a DragIcon
+- **THEN** the assignment raises 380 and the old icon stays
+- **WHEN** it goes to ListImages.Add, a StatusBar panel's Picture, Panels.Add or PaintPicture
+- **THEN** the operation raises 481 and nothing is added
+
+#### Scenario: Its Type has been read
+- **WHEN** the program has read its Type, Handle or Width, or one of these places has refused it
+- **THEN** every place treats it as the empty picture that LoadPicture() gives
+
+#### Scenario: It goes into a PropertyBag
+- **WHEN** WriteProperty stores it with Nothing as the default
+- **THEN** it is stored, and LoadPicture()'s empty picture isn't
+- **AND** ReadProperty gives another picture, of Type 0
+
 ### Requirement: LoadPicture recognises measured file content and errors
 
 `LoadPicture` SHALL load BMP, ICO, JPEG and GIF content, independent of extension, following the
@@ -7752,6 +7782,8 @@ VB6 converts the colours to 4-bit and misplaces the mask in smaller files. [SP6 
 - **THEN** SavePicture writes a 766-byte 4-bit icon with Windows' measured 16-colour palette, zero directory planes and bit count, and the monochrome pixels and AND mask
 
 #### Scenario: Empty picture and missing folder
+- **WHEN** a picture made with `New StdPicture` is saved before anything has read it
+- **THEN** a file of 0 bytes is written ([#9134](https://github.com/hexide-io/HexIDE/issues/9134))
 - **WHEN** an empty picture is saved
 - **THEN** error 380, "Invalid property value", is raised without a file
 - **WHEN** a picture is saved to a missing folder

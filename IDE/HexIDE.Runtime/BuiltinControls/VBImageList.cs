@@ -431,6 +431,7 @@ internal sealed class ImageListPictureObject
     {
         if (value.Value is PanelPicture picture)
         {
+            picture.Touch();
             if (picture.FileBytes.Length == 0 || picture.IsMetafile) throw new VBRunTimeException(VBStandardError.InvalidPicture);
             picture.RequireDrawable();
             var image = FromIcon(picture) ?? FromBitmap(picture)

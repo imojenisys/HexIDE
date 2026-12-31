@@ -70,6 +70,16 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         }
     }
 
+    /// <summary>
+    /// Whether this is a <c>New StdPicture</c> that nothing has read or been given yet. From here on it's an ordinary empty picture, also where the one who asks refuses it (measured, #9134).
+    /// </summary>
+    internal bool Touch()
+    {
+        var untouched = newStdPicture;
+        InitializeEmptyPicture();
+        return untouched;
+    }
+
     // An untouched New StdPicture reports Type -1 on the first read. A control taking it also initializes it (#9348).
     internal void InitializeEmptyPicture() => newStdPicture = false;
 
@@ -116,6 +126,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     {
         if (drawn is not null)
             return (drawn.Size, drawn.Reader(), false);
+        Touch();
         if (FileBytes.Length == 0)
             throw new VBRunTimeException(VBStandardError.InvalidPicture);
         RequireDrawable();
@@ -183,6 +194,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     // The PropertyBag writes a new bitmap with a handle of its own, measured in what-a-usercontrols-writeproperties-hands-to-load.md.
     internal PanelPicture CopyForPropertyBag()
     {
+        Touch();
         var copy = Copy();
         copy.handle = new(IssueHandle);
         return copy;

@@ -908,6 +908,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 known?.Add(f, fieldType);
             }
             var (nestedDef, isEnum) = fieldType;
+            if (f.AutoNewClass is { } autoNew && IsPictureInterface(autoNew))
+                throw new VBCompileErrorException("Invalid use of New keyword");
             if (f.IsArray)
             {
                 var bounds = f.ResolvedBounds ?? f.Bounds;
@@ -961,7 +963,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             }
             if (f.AutoNewClass is { } made)
             {
-                if (!ExpressionExecutor.IsCollectionType(made)
+                if (!ExpressionExecutor.IsCollectionType(made) && !IsStandalonePicture(made)
                     && (!Modules.TryGet(made, out var classModule) || classModule.Kind != InterpreterModuleKind.Class || classModule.HostedControl))
                     throw new NotImplementedException($"Field '{f.Name}' declared As New inside Type '{typeName}' is not implemented (#1488)");
                 fields[f.Name] = Vb6Value.Nothing;
@@ -1167,6 +1169,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal bool IsStandalonePicture(string name) =>
         !MissingStdoleType(name) && (name.Equals("stdole.StdPicture", StringComparison.OrdinalIgnoreCase)
             || name.Equals("StdPicture", StringComparison.OrdinalIgnoreCase) && !Modules.TryGet(name, out _));
+
+    /// <summary>A picture's interface, which names a type and makes nothing: with <c>New</c> it's a compile error (measured, #9134).</summary>
+    internal bool IsPictureInterface(string name) =>
+        !MissingStdoleType(name) && (name.ToLowerInvariant() is "stdole.picture" or "stdole.ipicturedisp"
+            || name.ToLowerInvariant() is "picture" or "ipicturedisp" && !Modules.TryGet(name, out _));
 
     /// <summary>Instantiate a class or form (<c>New ClassName</c>). A form gets its own window context (#4598).
     /// For a class, build this instance's OWN field env by cloning the

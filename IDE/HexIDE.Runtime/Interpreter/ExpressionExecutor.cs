@@ -4303,6 +4303,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return new Vb6Value(ControlFont.CreateStandalone());
         if (call is not null && interpreter.IsStandalonePicture(call.GetText()))
             return new Vb6Value(PanelPicture.NewStdPicture());
+        if (call is not null && interpreter.IsPictureInterface(call.GetText()))
+            throw new VBCompileErrorException("Invalid use of New keyword");
         // `New Collection`, and `New VBA.Collection`, the library's own (#1471).
         if (call?.iCS_S_MembersCall() is { } qualified && IsCollectionType(qualified.GetText()))
             return interpreter.AdoptNewTemp(new Vb6Value(interpreter.NewCollection()), stmtFrames);

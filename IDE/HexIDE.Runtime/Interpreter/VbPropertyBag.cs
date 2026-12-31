@@ -117,7 +117,9 @@ internal sealed class VbPropertyBag : ICSharpAsyncProxy, ICSharpPropertyBag
     {
         // #4741, 2026-11-30: comparing objects does not read a default member.
         if (IsObject(value) || IsObject(fallback))
-            return IsObject(value) && IsObject(fallback) && ReferenceEquals(value.Value, fallback.Value);
+            // What LoadPicture() gives counts as Nothing, and a New StdPicture doesn't (measured, #9134).
+            return IsObject(value) && IsObject(fallback) && (ReferenceEquals(value.Value, fallback.Value)
+                || fallback.Value is null && value.Value is PanelPicture { IsEmpty: true, ControlPictureIdentityMeasured: true });
         // An Error default was never measured, and assignment's rule for it (#2520) need not be OLE's conversion.
         // 2026-11-30: equal Error values omit the entry, and neither direction of Error/Integer compares equal.
         if (value.Type == Vb6Value.ValueType.Error || fallback.Type == Vb6Value.ValueType.Error)
@@ -184,6 +186,8 @@ internal sealed class VbPropertyBag : ICSharpAsyncProxy, ICSharpPropertyBag
     {
         VBArray array => value.WithArray(array.CopyForLet(static v => v)),
         ControlFont font => new Vb6Value(font.CopyForPropertyBag()),
+        // It's stored as its file, so each read makes another one (measured, #9134).
+        PanelPicture picture => new Vb6Value(picture.CopyForPropertyBag()),
         _ => value,
     };
 
@@ -428,6 +432,7 @@ internal sealed class VbPropertyBag : ICSharpAsyncProxy, ICSharpPropertyBag
     // #4741, 2026-11-30 (oracle PR #5892): empty pictures and loaded 24-bit BMPs share the "lt" header.
     private static void WritePicture(BinaryWriter writer, PanelPicture picture)
     {
+        picture.Touch();
         var file = picture.FileBytes;
         RequireMeasuredPicture(file);
         writer.Write(PanelPicture.PersistenceClsid);

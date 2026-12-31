@@ -22,7 +22,8 @@ internal static class PictureWriter
     {
         if (args.Count != 2 || args[0].Value is not PanelPicture picture || args[1].Value is not string path)
             throw Unmeasured();
-        if (picture.FileBytes.Length == 0)
+        var untouched = picture.Touch();
+        if (picture.FileBytes.Length == 0 && !untouched)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
         if (picture.IsMetafile && !picture.IsEnhancedMetafile)
             throw new NotImplementedException("SavePicture of a WMF is not implemented (#6526)");
@@ -30,7 +31,8 @@ internal static class PictureWriter
         byte[] bytes;
         // VB6 SP6 writes the original EMF bytes (P5, oracle PR #6643), and a cursor picture as a 4-bit icon (#6525).
         // #9133: an extracted icon already has an ICO file, with its full colours and the AND mask in place.
-        try { bytes = picture.IsEnhancedMetafile || picture.IsExtractedIcon ? picture.FileBytes
+        // An untouched New StdPicture gives a file of 0 bytes (measured, #9134).
+        try { bytes = picture.IsEnhancedMetafile || picture.IsExtractedIcon || untouched ? picture.FileBytes
                 : picture.FromCursor ? SaveCursor(picture.FileBytes) : Encode(picture.FileBytes); }
         catch (EndOfStreamException) { throw Unmeasured(); }
         catch (OverflowException) { throw Unmeasured(); }

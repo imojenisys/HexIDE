@@ -33,6 +33,27 @@ It compiles as `Dim p As New StdPicture`, `Set p = New StdPicture`, `New stdole.
 
 `Dim p As StdPicture` alone is Nothing, and each of its members error 91.
 
+### `New StdPicture` before and after its first read (added 2026-12-31, #9134, 228 rows, native and p-code)
+
+**Reading `Type`, `Handle` or `Width` once turns it into what `LoadPicture()` gives.** `TypeName(p)` leaves it as it is. `Set` in each row; without `Set` the untouched one gave the same.
+
+| | untouched | read, or `LoadPicture()` |
+|---|---|---|
+| `Form.Icon`, `Form.MouseIcon`, a PictureBox's and a CommandButton's `MouseIcon`, a PictureBox's and a TextBox's `DragIcon`, `Screen.MouseIcon` | **380**, and the old one stays | taken, `Type` 0, `Is p` |
+| `Panel.Picture` | **481**, and it stays Nothing | taken, `Is p` |
+| `Panels.Add , , "x", , p` | **481**, and no panel is added | a panel more |
+| `Picture` of a PictureBox, an Image, a form, a CheckBox, an OptionButton, a CommandButton; `DownPicture`, `DisabledPicture` | taken, `Type` 0, `Is p` | the same |
+| `SSTab.Picture`, `TabPicture(0)` | no error, `Type` 0, but it isn't `p` | taken, `Is p` |
+| `ListView.Picture` | no error, reads Nothing | the same |
+| `ListImages.Add` | 481, nothing added | the same |
+| `PaintPicture`, with and without a size | 481 | the same |
+| `SavePicture` | a file of 0 bytes | 380, no file |
+
+After each row `p.Type` read 0.
+
+**In a PropertyBag** all of them are the same 48 bytes of `Contents`. `ReadProperty` gives a `Picture` with `Type` 0, another object, also through a second bag's `Contents`. **With a default of Nothing**
+`LoadPicture()`'s isn't written at all, and a `New StdPicture`, read or not, is.
+
 ### `ExtractIcon`
 
 | | |

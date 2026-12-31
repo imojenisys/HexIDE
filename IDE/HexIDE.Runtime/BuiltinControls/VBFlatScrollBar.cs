@@ -257,6 +257,12 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
             case "hwnd": throw new VBRunTimeException(new VBStandardError(383, "Set not supported (read-only property)"));
             case "tabstop" or "causesvalidation": throw Missing(name);
             case "mouseicon":
+                // Nothing and any empty picture take the icon away again, and unlike a form's MouseIcon it takes New StdPicture too (measured, #7700).
+                if (value == Vb6Value.Nothing || value.Value is PanelPicture { IsEmpty: true, SavedTabDrawRefusal: null })
+                {
+                    mouseIcon = new PanelPicture([]);
+                    break;
+                }
                 if (value.Value is not PanelPicture { FromCursor: false } picture
                     || FrxImageHelper.DetectKind(picture.FileBytes) != FrxImageHelper.FrxBlobKind.Icon)
                     throw Unimplemented("MouseIcon assignment");

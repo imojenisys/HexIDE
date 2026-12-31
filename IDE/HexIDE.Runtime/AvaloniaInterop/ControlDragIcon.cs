@@ -91,7 +91,9 @@ internal static class ControlDragIcon
     private static bool TrySetPicture(Control control, ConditionalWeakTable<Control, State> state, PanelPicture picture)
     {
         // LoadPicture normalises a supported cursor to icon bytes. A bitmap or JPEG raises 380 before replacing
-        // the old object (oracle PR #6578).
+        // the old object (oracle PR #6578). So does a New StdPicture that nothing has read (#9134).
+        if (picture.Touch())
+            throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
         if (picture.FileBytes.Length != 0)
         {
             var kind = FrxImageHelper.DetectKind(picture.FileBytes);

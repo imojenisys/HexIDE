@@ -380,7 +380,7 @@ internal static class FormMembers
 
     private static void RequireIconOrEmpty(PanelPicture picture)
     {
-        if (picture.FileBytes.Length != 0
+        if (picture.Touch() || picture.FileBytes.Length != 0
             && FrxImageHelper.DetectKind(picture.FileBytes) != FrxImageHelper.FrxBlobKind.Icon)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
     }

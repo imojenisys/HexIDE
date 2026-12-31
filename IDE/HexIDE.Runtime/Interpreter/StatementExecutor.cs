@@ -7415,10 +7415,13 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             made = "Collection";
         else if (qualifier is not null && interpreter.LibraryClassFor(typeText) is not null)
             made = typeText;
-        else if (interpreter.Modules.TryGet(typeName, out var classMod) && classMod.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
-            made = classMod.Name;
+        // Before the project's own: they leave a bare name to a class of the project's, and stdole.StdPicture is the library's.
         else if (interpreter.IsStandaloneFont(typeText) || interpreter.IsStandalonePicture(typeText))
             made = typeText;
+        else if (interpreter.IsPictureInterface(typeText))
+            throw new VBCompileErrorException("Invalid use of New keyword");
+        else if (interpreter.Modules.TryGet(typeName, out var classMod) && classMod.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
+            made = classMod.Name;
         else if (qualifier is null && typeName.Equals("PropertyBag", StringComparison.OrdinalIgnoreCase))
             made = "PropertyBag";
         else if (interpreter.TryResolveType(typeName, currentModule, qualifier, out _)

@@ -364,6 +364,9 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     {
         CheckIndex(index);
         value.RequireDrawable();
+        // A New StdPicture that nothing has read leaves an empty picture of the tab's own (measured, #9134).
+        if (value.Touch())
+            value = EmptyPicture();
         pictures[index] = new(value);
         strip.Refresh();
     }
