@@ -474,7 +474,7 @@ public static class AvaloniaInteroperability
         if (ReferenceEquals(property, VBProperties.AlignProperty)
             && control is VBPictureBox { LoadedAlign: VBAlign.vbNone } unaligned
             && value.Value is byte or int or long && Convert.ToInt64(value.Value) == (long)VBAlign.vbAlignTop
-            && FormPictureBoxLayout.Of(unaligned) is { } layout)
+            && FormPictureBoxLayout.Of(unaligned) is { AllowsAlignTop: true } layout)
         {
             layout.AlignTop(unaligned);
             return true;

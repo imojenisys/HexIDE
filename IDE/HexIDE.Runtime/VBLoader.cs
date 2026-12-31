@@ -716,14 +716,17 @@ public class VBLoader
                     picture.LoadedAlign = Enum.IsDefined(edge) ? edge : null;
                 }
             }
+            var carriedAlignmentBlocks = carried.Where(block => !runtimeBlocks.ContainsKey(block.Text)).Select(block => block.Text);
             windowContext.PictureBoxLayout = FormPictureBoxLayout.Create(ordinaryWindow, menu, canvas,
-                placed, element.UnknownChildSubtreeTexts);
+                placed, element.UnknownChildSubtreeTexts.Where(text => !toolbarForms.ContainsKey(text))
+                    .Concat(toolbarForms.Values.SelectMany(definition => definition.UnknownChildSubtreeTexts)).ToArray());
+            windowContext.ToolbarLayout = windowContext.PictureBoxLayout?.BarLayout
+                ?? FormToolbarLayout.Create(ordinaryWindow, menu, canvas, placed, carriedAlignmentBlocks);
             windowContext.PictureBoxLayout?.PlaceAtLoad();
-            windowContext.StatusBarLayout = FormStatusBarLayout.Create(ordinaryWindow, menu, canvas, placed,
-                carried.Where(block => !runtimeBlocks.ContainsKey(block.Text)).Select(block => block.Text));
+            windowContext.StatusBarLayout = windowContext.PictureBoxLayout?.BarLayout is null
+                ? FormStatusBarLayout.Create(ordinaryWindow, menu, canvas, placed, carriedAlignmentBlocks)
+                : null;
             windowContext.ToolbarArrayLayout = FormToolbarArrayLayout.Create(ordinaryWindow, menu, placed);
-            windowContext.ToolbarLayout = FormToolbarLayout.Create(ordinaryWindow, menu, canvas, placed,
-                carried.Where(block => !runtimeBlocks.ContainsKey(block.Text)).Select(block => block.Text));
         }
 
         AvaloniaInterop.UserControlKeys.Attach(root, controls);

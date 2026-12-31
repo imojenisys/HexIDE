@@ -15,6 +15,7 @@ namespace HexIDE.Runtime;
 internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas, bool hasUnsupportedAlignment)
 {
     private readonly List<Control> controls = [];
+    private FormPictureBoxLayout? pictures;
     private bool placing;
     internal bool IsActive { get; private set; }
 
@@ -37,6 +38,21 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
         RuntimePaint.Form(control)?.Context.ToolbarLayout is { } layout && control.Parent == layout.Host ? layout : null;
 
     private Canvas Host => canvas;
+
+    internal void StartAtLoad(FormPictureBoxLayout pictureLayout, IEnumerable<Control> savedOrder)
+    {
+        pictures = pictureLayout;
+        controls.AddRange(savedOrder);
+        foreach (var bar in controls.Where(control => control is VBToolbar or VBStatusBar))
+            bar.PropertyChanged += ControlChanged;
+        // VBWindowContext runs form Resize before placing the boxes and bars on this path.
+        IsActive = true;
+    }
+
+    internal void AddAlignedPicture(VBPictureBox picture) => controls.Add(picture);
+
+    internal bool HasBarOn(VBAlign edge) =>
+        controls.Any(control => control is VBToolbar or VBStatusBar && EdgeOf(control) == edge);
 
     internal void Assign(VBToolbar bar, int align)
     {
@@ -70,7 +86,7 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
         // A bar assigned to an occupied edge goes inside its neighbours, even if it came from that edge before.
         controls.Remove(bar);
         controls.Add(bar);
-        Place(() => bar.ApplyAlign(align));
+        Relayout(() => bar.ApplyAlign(align));
     }
 
     internal void AddArrayElement(VBToolbar bar)
@@ -90,7 +106,7 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
         Place();
     }
 
-    private static VBAlign EdgeOf(Control control) => control switch
+    internal static VBAlign EdgeOf(Control control) => control switch
     {
         VBToolbar toolbar => (VBAlign)toolbar.Align,
         VBStatusBar status => (VBAlign)status.Align,
@@ -102,21 +118,34 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
 
     private void ControlChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
+        if (placing)
+            return;
         var edge = EdgeOf((Control)sender!);
         if (edge != VBAlign.vbNone && (e.Property == Visual.IsVisibleProperty || e.Property == VBVisibility.HiddenProperty
             || e.Property == (IsSide(edge) ? Layoutable.WidthProperty : Layoutable.HeightProperty)))
             Place();
     }
 
-    internal void Place() => Place(null);
+    internal void Place() => Relayout(null);
 
-    internal void PlacePictureBox(VBPictureBox? box, double? thickness)
+    private void Relayout(Action? change)
     {
-        Place(box is not null && thickness is { } size ? () =>
+        if (pictures is { } layout)
+            layout.ResizeForBars(change);
+        else
+            Place(change);
+    }
+
+    internal void PlacePictureBox(VBPictureBox? box, double? thickness, Action? change = null)
+    {
+        Place(() =>
         {
+            change?.Invoke();
+            if (box is null || thickness is not { } size)
+                return;
             var side = IsSide(EdgeOf(box));
             box.SetAlignedBounds(new Rect(Canvas.GetLeft(box), Canvas.GetTop(box), side ? size : box.Width, side ? box.Height : size));
-        } : null);
+        });
     }
 
     private void Place(Action? change)
@@ -140,7 +169,7 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
                 entries.Add(new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), thickness));
             }
             var bounds = new Rect[entries.Count];
-            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true);
+            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: pictures is not null);
             for (var i = 0; i < entries.Count; i++)
             {
                 var control = entries[i].Control;

@@ -1029,25 +1029,224 @@ public class FormAlignedPictureBoxesTests
         run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
             .Which.Message.Should().Contain("#7168");
 
+    private const string Toolbar = """
+        Begin MSComctlLib.Toolbar Toolbar1
+           Align = 1
+           Left = 0
+           Top = 0
+           Width = 4560
+           Height = 420
+           Appearance = 1
+           ButtonHeight = 582
+        End
+        """;
+
+    private const string StatusBar = """
+        Begin MSComctlLib.StatusBar StatusBar1
+           Align = 2
+           Left = 0
+           Top = 2640
+           Width = 4560
+           Height = 375
+        End
+        """;
+
+    private static string FormT(bool toolbar = true, bool statusBar = true) => string.Join("\n",
+        toolbar ? Toolbar : "", Picture(1, 1, 0, 4560, 600, toolbar ? 420 : 0),
+        Picture(2, 3, 1, 900, 3015 - 600 - (toolbar ? 420 : 0) - (statusBar ? 375 : 0), toolbar ? 1020 : 600),
+        statusBar ? StatusBar : "");
+
+    private static string ReadBar(string name) => $"""
+        With Form1.{name}
+            Debug.Print .Left & "|" & .Top & "|" & .Width & "|" & .Height
+        End With
+        """;
+
+    // #7168, FormT: docs/vb6-fidelity-oracle/aligned-pictureboxes-on-an-ordinary-form.md.
     [AvaloniaTheory]
-    [InlineData(3, """
-           Begin MSComctlLib.StatusBar StatusBar1
-              Left = 0
-              Top = 2715
-              Width = 4560
-              Height = 300
-           End
-        """)]
-    public void Unmeasured_shapes_keep_saved_placement_after_form_resize(int align, string companion)
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Aligned_boxes_share_the_form_with_a_Toolbar_and_a_StatusBar(double scaling)
     {
-        var run = Run(Picture(1, align, 0, 900, 1000, 120) + "\n" + companion, """
+        var run = Run(FormT(), $"""
             Form1.Show
-            DoEvents
-            Form1.Height = Form1.Height + 600
-            DoEvents
-            Debug.Print Form1.Picture1.Left & "|" & Form1.Picture1.Top & "|" & Form1.Picture1.Width & "|" & Form1.Picture1.Height
-            """, boxes: 1);
-        run.Log.Should().Equal("Form Resize|4560|3015", "Form Resize|4560|3615", "0|120|900|1000");
+            {ReadBar("Toolbar1")}
+            {ReadBar("Picture1")}
+            {ReadBar("Picture2")}
+            {ReadBar("StatusBar1")}
+            Form1.Toolbar1.Visible = False
+            {ReadBar("Picture1")}
+            {ReadBar("Picture2")}
+            Form1.Width = Form1.Width + 1500
+            Debug.Print Form1.StatusBar1.Width & "|" & Form1.Toolbar1.Width
+            Form1.StatusBar1.Visible = False
+            {ReadBar("StatusBar1")}
+            """, menu: false, boxes: 2, scaling: scaling);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|1620",
+            "0|0|4560|420", "0|420|4560|600", "0|1020|900|1620", "0|2640|4560|375",
+            "P2 Resize|900|2040", "0|0|4560|600", "0|600|900|2040",
+            "Form Resize|6060|3015", "P1 Resize|6060|600", "6060|6060",
+            "P2 Resize|900|2415", "0|2640|6060|375");
+    }
+
+    // Worked out from FormT (#7168) with one bar removed.
+    [AvaloniaTheory]
+    [InlineData(true, 420, 1020, 1995)]
+    [InlineData(false, 0, 600, 2040)]
+    public void Aligned_boxes_share_the_form_with_one_bar(bool toolbar, int boxTop, int sideTop, int sideHeight)
+    {
+        var bar = toolbar ? "Toolbar1" : "StatusBar1";
+        var barTop = toolbar ? 0 : 2640;
+        var barHeight = toolbar ? 420 : 375;
+        var run = Run(FormT(toolbar, statusBar: !toolbar), $"""
+            Form1.Show
+            {ReadBar(bar)}
+            {ReadBar("Picture1")}
+            {ReadBar("Picture2")}
+            Form1.Width = Form1.Width + 1500
+            {ReadBar(bar)}
+            Form1.{bar}.Visible = False
+            {ReadBar("Picture1")}
+            {ReadBar("Picture2")}
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", $"P2 Resize|900|{sideHeight}",
+            $"0|{barTop}|4560|{barHeight}", $"0|{boxTop}|4560|600", $"0|{sideTop}|900|{sideHeight}",
+            "Form Resize|6060|3015", "P1 Resize|6060|600", $"0|{barTop}|6060|{barHeight}",
+            "P2 Resize|900|2415", "0|0|6060|600", "0|600|900|2415");
+    }
+
+    // #9319 measures a Toolbar going inside the controls on its new edge. The expected Resize follows FormT (#7168).
+    [AvaloniaFact]
+    public void Moving_the_Toolbar_to_the_left_then_hiding_it_raises_only_the_size_changes()
+    {
+        var run = Run(FormT(), $"""
+            Form1.Show
+            Form1.Toolbar1.Align = 3
+            {ReadBar("Picture2")}
+            Form1.Toolbar1.Visible = False
+            {ReadBar("Picture2")}
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|1620",
+            "P2 Resize|900|2040", "0|600|900|2040", "0|600|900|2040");
+    }
+
+    // #9319's "1, then 0" row measures a 660-twip populated bar. The PictureBox result follows FormT (#7168).
+    [AvaloniaFact]
+    public void Adding_buttons_to_the_Toolbar_resizes_the_left_box_at_the_statement()
+    {
+        var run = Run(FormT(), $"""
+            Form1.Show
+            Form1.Toolbar1.Buttons.Add , , "One"
+            Form1.Toolbar1.Buttons.Add , , "Two"
+            {ReadBar("Toolbar1")}
+            {ReadBar("Picture1")}
+            {ReadBar("Picture2")}
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|1620",
+            "P2 Resize|900|1380", "0|0|4560|660", "0|660|4560|600", "0|1260|900|1380");
+    }
+
+    // #9319 and #7817 measure wrapping at 1800 twips and unwrapping at 6000. The host font determines the row count.
+    [AvaloniaFact]
+    public void A_wrapped_Toolbar_resizes_the_boxes_after_the_form_Resize()
+    {
+        var run = Run(FormT(), """
+            Form1.Show
+            With Form1.Toolbar1
+                .Buttons.Add , , "Alpha"
+                .Buttons.Add , , "Alpha"
+                .Buttons.Add , , "Alpha"
+                .Buttons.Add , , "Alpha"
+                .Buttons.Add , , "Alpha"
+            End With
+            Debug.Print "narrow"
+            Form1.Width = Form1.Width - 5205
+            Debug.Print CStr(Form1.Toolbar1.Height)
+            Form1.Width = Form1.Width + 4200
+            """, menu: false, boxes: 2, clientWidth: 7005);
+
+        var afterNarrow = run.Log.SkipWhile(line => line != "narrow").Skip(1).ToArray();
+        afterNarrow.Should().HaveCount(7);
+        var wrapped = int.Parse(afterNarrow[3], System.Globalization.CultureInfo.InvariantCulture);
+        wrapped.Should().BeGreaterThan(660);
+        afterNarrow.Should().Equal(
+            "Form Resize|1800|3015", "P1 Resize|1800|600", $"P2 Resize|900|{Math.Max(0, 2040 - wrapped)}",
+            wrapped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "Form Resize|6000|3015", "P1 Resize|6000|600", "P2 Resize|900|1380");
+    }
+
+    // A PictureBox handler can change another bar using the same FormT layout (#7168).
+    [AvaloniaFact]
+    public void A_box_Resize_handler_can_start_another_bar_layout()
+    {
+        var run = Run(FormT(), """
+            Form1.Show
+            Form1.Toolbar1.Buttons.Add , , "One"
+            Debug.Print "assignment returned"
+            """, menu: false, boxes: 2, picture2Resize: """
+            If Picture2.Height = 1380 Then StatusBar1.Height = 600
+            """);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|1620",
+            "P2 Resize|900|1380", "P2 Resize|900|1155", "assignment returned");
+    }
+
+    // Worked out from the aligned StatusBar Height and Align rows (#7861) and FormT (#7168).
+    [AvaloniaFact]
+    public void Changing_StatusBar_height_and_alignment_resizes_the_left_box_at_each_statement()
+    {
+        var run = Run(FormT(toolbar: false), $"""
+            Form1.Show
+            Form1.StatusBar1.Height = 600
+            {ReadBar("StatusBar1")}
+            Form1.StatusBar1.Align = 0
+            {ReadBar("StatusBar1")}
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|2040",
+            "P2 Resize|900|1815", "0|2415|4560|600", "P2 Resize|900|2415", "0|2415|4560|600");
+    }
+
+    // #7168 combines FormA's error 387 rule with FormT's layout.
+    [AvaloniaFact]
+    public void A_Toolbar_beside_a_top_box_does_not_relax_the_Width_assignment_rule()
+    {
+        var run = Run(FormT(statusBar: false), $"""
+            Form1.Show
+            {ReadError("Form1.Picture1.Width = 3000", "Width")}
+            {ReadBar("Picture1")}
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|900|1995",
+            ExpectedError(387, "Width"), "0|420|4560|600");
+    }
+
+    // #7168 combines FormW's pre-Show resize order with FormT's layout.
+    [AvaloniaFact]
+    public void A_form_resize_in_Load_raises_the_boxes_Resize_beside_bars_before_Show()
+    {
+        var run = Run(FormT(), """
+            Form1.Show
+            Debug.Print "Show returned"
+            """, load: """
+            Me.Width = Me.Width + 1500
+            Debug.Print "assignment returned"
+            """, menu: false, boxes: 2);
+
+        run.Log.Should().Equal(
+            "Form Resize|6060|3015", "P1 Resize|6060|600", "P2 Resize|900|1620",
+            "assignment returned", "Form Resize|6060|3015", "Show returned");
     }
 
     private static MDIChildRuntimeTests.Result Run(string blocks, string main, string load = "", double scaling = 1,
