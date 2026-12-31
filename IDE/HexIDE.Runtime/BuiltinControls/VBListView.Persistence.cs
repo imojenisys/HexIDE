@@ -28,6 +28,7 @@ public sealed partial class VBListView
         foreach (var name in new[] { "Icons", "SmallIcons", "ColumnHeaderIcons" })
             if (properties[name].Value is not null)
                 element.TrySetProperty(name, properties[name]);
+        ExternalDropMode.Copy(this, element);
         (element.Checkboxes, element.MultiSelect) = (Checkboxes, MultiSelect);
         element.UpdateClientInset();
         element.Columns.Entries.Clear();

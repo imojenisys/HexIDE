@@ -34,7 +34,11 @@ public sealed class AvaloniaTextClipboard(Func<IClipboard?> resolve) : ITextClip
     public async Task<string?> GetRtf()
     {
         var bytes = await Clipboard.TryGetValueAsync(RtfFormat);
-        if (bytes == null) return null;
+        return bytes is null ? null : DecodeRtf(bytes);
+    }
+
+    internal static string DecodeRtf(byte[] bytes)
+    {
         var nul = Array.IndexOf(bytes, (byte)0);
         return AnsiEncoding.GetString(bytes, 0, nul < 0 ? bytes.Length : nul);
     }

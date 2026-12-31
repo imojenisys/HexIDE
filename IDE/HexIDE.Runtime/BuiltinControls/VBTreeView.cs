@@ -67,6 +67,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
         if (Shared.Contains(name)) return false;
         value = name.ToLowerInvariant() switch
         {
+            "oledropmode" => ExternalDropMode.Read(this),
             "nodes" => new(Nodes),
             "imagelist" => UnresolvedSavedImageList ? throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation)
                 : ImageList is null ? Vb6Value.Nothing : new((Control)ImageList),
@@ -92,6 +93,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
         if (Shared.Contains(name)) return false;
         switch (name.ToLowerInvariant())
         {
+            case "oledropmode": ExternalDropMode.Set(this, value); return true;
             case "imagelist": BindImages(value); return true;
             case "style": style = InBoxValues.Within(value, 7); break;
             case "linestyle": lineStyle = InBoxValues.Within(value, 1); break;
@@ -136,6 +138,7 @@ internal sealed partial class VBTreeView : Decorator, ICSharpPropertyBag, IHolds
     /// <summary>For a control array's new element (measured, #9011).</summary>
     internal void CopyTo(VBTreeView element)
     {
+        ExternalDropMode.Copy(this, element);
         (element.style, element.lineStyle, element.labelEdit, element.indentation) = (style, lineStyle, labelEdit, indentation);
         (element.hideSelection, element.singleSel, element.scroll) = (hideSelection, singleSel, scroll);
         element.UnresolvedSavedImageList = UnresolvedSavedImageList;

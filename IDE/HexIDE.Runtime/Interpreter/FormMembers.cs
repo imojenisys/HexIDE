@@ -164,6 +164,18 @@ internal static class FormMembers
         throw new NotImplementedException($"Reading {form.ClassName}'s {name} is not implemented{TrackedBy(name)}");
     }
 
+    internal static int OleDropMode(VbObject form, VBWindowContext context)
+    {
+        try
+        {
+            return ReadSavedProperty(form, context, ExternalDropMode.Name) is { Value: int value } ? value : 0;
+        }
+        catch (NotImplementedException)
+        {
+            return 0;
+        }
+    }
+
     // #8068 and #9114 (SP6 native and p-code): read the form's own values even when its chrome differs.
     private static Vb6Value? ReadSavedProperty(VbObject form, VBWindowContext? context, string name)
     {
@@ -184,7 +196,8 @@ internal static class FormMembers
             "CONTROLBOX" or "CLIPCONTROLS" or "HASDC" or "MOVEABLE" => new Vb6Value(SavedInteger(-1) != 0),
             "WHATSTHISHELP" or "WHATSTHISBUTTON" => new Vb6Value(SavedInteger(0) != 0),
             "MDICHILD" => new Vb6Value(MenuMembers.IsMdiChild(root)),
-            "PALETTEMODE" or "OLEDROPMODE" or "LINKMODE" => new Vb6Value(SavedInteger(0)),
+            "OLEDROPMODE" => new Vb6Value(root.TryGetProperty(ExternalDropMode.Own, out var dropMode) ? (int)dropMode : SavedInteger(0)),
+            "PALETTEMODE" or "LINKMODE" => new Vb6Value(SavedInteger(0)),
             "LINKTOPIC" => new Vb6Value(root.TryGetProperty(FormDeserializer.SavedLinkTopicProperty, out var topic)
                 ? topic ?? throw Refused() : ""),
             "PALETTE" => root.GetPropertyOrDefault(FormDeserializer.SavedPaletteLineProperty)
@@ -310,7 +323,7 @@ internal static class FormMembers
                     throw new VBRunTimeException(VBStandardError.PropertySetCantBeExecutedAtRunTime);
                 case ("LinkMode", 2 or 3):
                 case ("PaletteMode", -1 or 3):
-                case ("OLEDropMode", -1 or 2 or 3):
+                case ("OLEDropMode", _) when !form.ClassDef.IsMdiForm || number is -1 or 2 or 3:
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
                 default:
                     return false;

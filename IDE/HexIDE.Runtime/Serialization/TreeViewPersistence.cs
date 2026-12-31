@@ -49,6 +49,8 @@ internal static class TreeViewPersistence
         else vb.WriteProperty("_Version", typeof(int), 393217);
         foreach (var (name, defaultValue) in Own)
         {
+            if (name == "OLEDropMode" && FormSerializer.WriteExternalDropMode(vb, instance))
+                continue;
             if (raw.ContainsKey(name))
             {
                 if (defaultValue is null || !parsed.Properties.TryGetValue(name, out var value) || !Equals(value, defaultValue))

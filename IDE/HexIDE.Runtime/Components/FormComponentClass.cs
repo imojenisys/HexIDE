@@ -24,7 +24,7 @@ public class FormComponentClass : ComponentBaseClass, IComponentMemberTable, IDe
     /// </summary>
     public DesignerCaption CaptionOf(ComponentInstance instance) => VBLoader.ReadDesignerCaption(instance);
 
-    public FormComponentClass() : base([CaptionProperty,
+    public FormComponentClass() : base([ExternalDropMode.Own, CaptionProperty,
     FormBorderStyleProperty,
     BackColorProperty,
     // A form or a UserControl saved with Enabled = False runs disabled (#1101). Undeclared, the saved line was dropped.
@@ -122,9 +122,9 @@ public class FormComponentClass : ComponentBaseClass, IComponentMemberTable, IDe
         new("Name", InBox.MemberKind.Property, InBox.MemberOrigin.VB6, false, true),
         new("OLECompleteDrag", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),
         new("OLEDrag", InBox.MemberKind.Method, InBox.MemberOrigin.VB6, false, true),
-        new("OLEDragDrop", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),
-        new("OLEDragOver", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),
-        new("OLEDropMode", InBox.MemberKind.Property, InBox.MemberOrigin.VB6, false, true),
+        new("OLEDragDrop", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, true),
+        new("OLEDragOver", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, true),
+        new("OLEDropMode", InBox.MemberKind.Property, InBox.MemberOrigin.VB6, true, true),
         new("OLEGiveFeedback", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),
         new("OLESetData", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),
         new("OLEStartDrag", InBox.MemberKind.Event, InBox.MemberOrigin.VB6, false, false),

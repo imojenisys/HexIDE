@@ -114,6 +114,7 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         AddHandler(TextInputEvent, BlockHeldInput, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, BlockHeldInput, RoutingStrategies.Tunnel);
         ControlKeyEvents.AttachFormKeys(this, Context);
+        Context.AttachExternalDrop(this);
         captionBar.PointerPressed += BeginDrag;
         captionBar.PointerMoved += MoveDrag;
         captionBar.PointerReleased += EndDrag;

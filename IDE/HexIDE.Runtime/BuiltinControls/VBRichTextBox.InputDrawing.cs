@@ -77,6 +77,17 @@ public sealed partial class VBRichTextBox
 
     private bool BeginsWithinALine => Length > 2 && Start > 0 && !IsBreak(Document.Text[Start - 1]);
 
+    internal DragDropEffects InsertExternalDrop(Point point, string text)
+    {
+        if (InputLocked) return DragDropEffects.None;
+        var (caret, _) = HitPosition(point);
+        Select(caret, 0, quiet: true);
+        var before = Document.Text;
+        InsertFromInput(MultiLine ? text : text.Split(['\r', '\n'])[0]);
+        if (Document.Text == before) return DragDropEffects.None;
+        return Document.Text == before.Insert(caret, text) ? DragDropEffects.Move : DragDropEffects.Copy;
+    }
+
     private void InsertFromInput(string text, bool remember = true, int? taken = null)
     {
         if (!CanEdit) return;

@@ -6,6 +6,8 @@ using Avalonia.Headless.XUnit;
 using HexIDE.Controls;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
+using HexIDE.Runtime.ProjectElements;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Integration.Tests.Controls;
 
@@ -72,6 +74,31 @@ public class PropertyEnumBoxNamingTests
 
         options.Should().Equal("0 - None", "1 - Align Top", "2 - Align Bottom", "3 - Align Left", "4 - Align Right");
         options.Should().NotContain(o => o.Contains("vbAlign"));
+    }
+
+    // VB6's own controls name the value ("OLEDropMode | 0 - None" is measured for a UserControl and the FileListBox); a control from a library shows the library's constant.
+    [AvaloniaTheory]
+    [InlineData("VB.Form", "0 - None|1 - Manual")]
+    [InlineData("VB.TextBox", "0 - None|1 - Manual|2 - Automatic")]
+    [InlineData("VB.ListBox", "0 - None|1 - Manual")]
+    [InlineData("VB.PictureBox", "0 - None|1 - Manual")]
+    [InlineData("VB.Label", "0 - None|1 - Manual")]
+    [InlineData("VB.Image", "0 - None|1 - Manual")]
+    [InlineData("VB.CommandButton", "0 - None|1 - Manual")]
+    [InlineData("VB.Frame", "0 - None|1 - Manual")]
+    [InlineData("VB.ComboBox", "0 - None|1 - Manual")]
+    [InlineData("RichTextLib.RichTextBox", "0 - rtfOLEDropNone|1 - rtfOLEDropManual|2 - rtfOLEDropAutomatic")]
+    [InlineData("MSComctlLib.ListView", "0 - ccOLEDropNone|1 - ccOLEDropManual")]
+    [InlineData("MSComctlLib.TreeView", "0 - ccOLEDropNone|1 - ccOLEDropManual")]
+    public void OLEDropMode_has_the_names_of_the_controls_own_library(string control, string names)
+    {
+        var inside = control == "VB.Form" ? "" : $"Begin {control} Target\r\nHeight = 450\r\nWidth = 1200\r\nEnd\r\n";
+        var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
+            $"VERSION 5.00\r\nBegin VB.Form Form1\r\nClientHeight = 3090\r\nClientWidth = 4680\r\n{inside}End\r\nAttribute VB_Name = \"Form1\"\r\n",
+            Substitute.For<IDeserializeErrorSink>())!;
+        var property = form.Components.Last().BaseClass.PropertiesByName["OLEDropMode"];
+
+        OptionsFor(property.PropertyType).Should().Equal(names.Split('|'));
     }
 
     [AvaloniaFact]

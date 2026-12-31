@@ -134,6 +134,11 @@ internal static class ControlMembers
                 VBProps.RefuseIfRemoved(pointerControl);
                 return new Vb6Value((long)VBCursorType.Custom);
             }
+            if (variable.Value is Control dropControl && ExternalDropMode.IsIntrinsic(dropControl) && ExternalDropMode.IsName(memberName))
+            {
+                VBProps.RefuseIfRemoved(dropControl);
+                return ExternalDropMode.Read(dropControl);
+            }
         }
 
         if (variable.Value is PendingControl pending)
@@ -441,6 +446,12 @@ internal static class ControlMembers
             {
                 VBProps.RefuseIfRemoved(control);
                 return AvaloniaInteroperability.TrySet(control, VBProperties.MousePointerProperty, value);
+            }
+            if (ExternalDropMode.IsIntrinsic(control) && ExternalDropMode.IsName(memberIdentifier))
+            {
+                VBProps.RefuseIfRemoved(control);
+                ExternalDropMode.Set(control, value, throughObject);
+                return true;
             }
         }
         if (control is PendingControl pending)

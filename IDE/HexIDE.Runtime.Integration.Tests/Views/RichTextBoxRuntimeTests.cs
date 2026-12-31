@@ -354,7 +354,6 @@ public class RichTextBoxRuntimeTests
     [InlineData("AutoVerbMenu")]
     [InlineData("OLEObjects")]
     [InlineData("OLEDragMode")]
-    [InlineData("OLEDropMode")]
     public void Remaining_properties_refuse_instead_of_falling_through_to_shared_bindings(string name)
     {
         FormDeserializer.TryGetComponentClass("RichTextLib.RichTextBox", out var type).Should().BeTrue();

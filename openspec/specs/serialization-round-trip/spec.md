@@ -1787,6 +1787,9 @@ are created. Loading SHALL preserve column ImageIndex selectors and validate the
 ColumnHeaderIcons list. Saved empty lists SHALL bind so the program can add pictures after loading
 ([#9271](https://github.com/hexide-io/HexIDE/issues/9271)). Unresolved saved references SHALL refuse.
 
+The ListView's `OLEDropMode` SHALL be editable. A save with a changed non-default mode SHALL write
+both OLEDropMode lines in the control's own property order ([#9385](https://github.com/hexide-io/HexIDE/issues/9385)).
+
 #### Scenario: Saving a designed ListView without edits
 - **WHEN** either saved ListView corpus form is loaded and saved without edits
 - **THEN** its form text and companion bytes are unchanged

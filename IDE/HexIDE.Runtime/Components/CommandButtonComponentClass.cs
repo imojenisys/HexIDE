@@ -10,7 +10,7 @@ namespace HexIDE.Runtime.Components;
 
 public class CommandButtonComponentClass : ComponentBaseClass
 {
-    public CommandButtonComponentClass() : base([CaptionProperty,
+    public CommandButtonComponentClass() : base([ExternalDropMode.Own, CaptionProperty,
         BackColorProperty,
         ForeColorProperty,
         AppearanceProperty,
