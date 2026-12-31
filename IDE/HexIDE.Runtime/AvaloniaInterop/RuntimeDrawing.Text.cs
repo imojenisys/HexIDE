@@ -30,7 +30,7 @@ internal sealed partial class RuntimeDrawing : IPrintedTextDevice
     /// <summary>Prints a list that has been read to its end.</summary>
     internal void Print(PrintedTextLayout.Whole list)
     {
-        EnsureSurface();
+        EnsureSurface(usePicture: true);
         list.PrintOn(new PrintedTextLayout.Target(this));
         Changed();
     }
@@ -48,6 +48,7 @@ internal sealed partial class RuntimeDrawing : IPrintedTextDevice
         // A width past an Integer's is error 6. From 65,536 pixels on VB6 starts again at 0, which isn't copied: it's a wrong number (measured).
         if (!vertical && pixels > short.MaxValue)
             throw new VBRunTimeException(VBStandardError.Overflow);
+        if (!vertical && autoRedraw) StartPictureBoxSize();
         return new Vb6Value((float)(pixels * VBScaleModeExtensions.PixelToTwips / Scale.TwipsPerUnit(vertical)));
     }
 

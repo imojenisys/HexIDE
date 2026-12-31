@@ -7203,7 +7203,7 @@ coordinate system, with the state, syntax, pixels and refusals measured for
 #### Scenario: Image is the drawing itself
 - **WHEN** a program reads `Image` of a form or a PictureBox
 - **THEN** it SHALL be one Picture, the same at each read, that goes on showing what AutoRedraw keeps, over BackColor and the Picture
-- **AND** `Cls`, an assignment of BackColor or Picture, and a larger box SHALL start another, while the one a program still holds keeps what it
+- **AND** `Cls` with AutoRedraw True, an assignment of BackColor or Picture, and a larger box SHALL start another, while the one a program still holds keeps what it
   showed and its size
 - **AND** a Picture assigned from it SHALL be a copy, and `SavePicture` SHALL write it at 24 bits a pixel
 - **AND** `PaintPicture` of an object's own Image on itself SHALL draw nothing where AutoRedraw is True
@@ -7233,6 +7233,17 @@ These are measured: [PaintPicture and Image](../../../docs/vb6-fidelity-oracle/p
 - **AND** with AutoRedraw True no Paint SHALL run
 - **AND** Refresh used as a value SHALL refuse explicitly with #991, and CallByName Refresh on a form or PictureBox SHALL refuse with #991 and #7723, pending measurement of their results
 
+#### Scenario: A PictureBox keeps its size from the first use
+
+- **WHEN** a PictureBox with AutoRedraw True first uses Line, PSet, Print, PaintPicture, Point, hDC, Image or TextWidth
+- **THEN** the kept picture SHALL begin at the current client size, and keep the largest client width and height it reaches on each axis
+- **AND** enabling AutoRedraw, Cls, Refresh, assignments to CurrentX, BackColor, ForeColor, Font.Size, ScaleMode, Picture or Visible, reading Picture and DoEvents SHALL leave an unstarted picture unstarted
+- **WHEN** Cls runs or BackColor or Picture is assigned with AutoRedraw True
+- **THEN** the next use SHALL start at the client size at that time, including after assigning a picture, an empty LoadPicture(), Nothing or the box's own Image
+- **AND** turning AutoRedraw off and on again, Cls while it is off, Refresh and visibility changes SHALL preserve the kept size
+
+The PictureBox lifecycle is measured in [#9333](https://github.com/hexide-io/HexIDE/issues/9333).
+
 #### Scenario: Point and drawing follow the kept picture's bounds
 
 - **WHEN** an ordinary form draws with AutoRedraw True
@@ -7240,11 +7251,10 @@ These are measured: [PaintPicture and Image](../../../docs/vb6-fidelity-oracle/p
 - **AND** a shrink SHALL preserve kept marks for later growth
 - **WHEN** a PictureBox draws with AutoRedraw True
 - **THEN** it SHALL keep its largest client width and height since the picture was first kept, and discard marks past that extent
-- **AND** Cls and Picture assignment SHALL preserve that extent
 - **WHEN** Point reads either kept picture
 - **THEN** it SHALL round to the nearest pixel, half to even, and return Long -1 outside that extent
-- **WHEN** Cls runs or BackColor changes while either picture is kept
-- **THEN** it SHALL paint the whole kept surface with the background colour, including the part outside the client
+- **WHEN** Cls runs with AutoRedraw True or an assignment to BackColor wipes the drawing
+- **THEN** it SHALL clear the kept drawing, including marks outside the client
 - **AND** a PictureBox's BackColor SHALL do so at every assignment, the colour it already has included, with AutoRedraw on or off
 - **AND** an ordinary form's BackColor SHALL wipe its drawing when the colour changes, with AutoRedraw on or off, and keep it when it doesn't
 - **AND** a PictureBox's Picture SHALL show again where Cls or BackColor wiped the drawing over it
@@ -7255,7 +7265,6 @@ The [drawing oracle](../../../docs/vb6-fidelity-oracle/the-drawing-methods-line-
 and [#7862](https://github.com/hexide-io/HexIDE/issues/7862) record the edge and resize measurements. The clear
 outside the client is inferred from the points measured after growth. BackColor over existing marks was
 measured on 2026-12-23, on a form and a PictureBox, each with AutoRedraw on and off.
-The effect of Cls or Picture assignment on the retained extent of a shrunken PictureBox was also unmeasured.
 
 #### Scenario: Paint follows measured visibility and growth changes
 - **WHEN** a form first shows

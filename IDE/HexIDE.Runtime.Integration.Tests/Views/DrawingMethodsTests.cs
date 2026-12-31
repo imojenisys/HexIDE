@@ -640,8 +640,9 @@ public partial class DrawingMethodsTests
     }
 
     [AvaloniaFact]
-    public void Undrawn_picturebox_growth_still_extends_its_kept_picture()
+    public void Point_starts_at_the_current_size_after_undrawn_growth_and_Cls()
     {
+        // #9333 starts the kept size at Point here. The #7862 rows above measure -1 outside the kept bounds.
         var run = RunDrawingProbe(KeptPictureForm(false), 1, """
             Picture1.ScaleMode = vbPixels
             Picture1.Width = 3450
@@ -652,7 +653,7 @@ public partial class DrawingMethodsTests
             Debug.Print CStr(Picture1.Point(83, 5)) & "|" & CStr(Picture1.Point(5, 63))
             """);
         run.Errors.Should().BeEmpty();
-        run.Printed.Should().Equal("16777215|16777215");
+        run.Printed.Should().Equal("-1|-1");
     }
 
     [AvaloniaTheory]

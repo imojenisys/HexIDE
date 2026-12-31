@@ -147,6 +147,7 @@ internal sealed partial class RuntimeDrawing
     internal static PanelPicture ImageOf(Avalonia.Controls.Control owner)
     {
         var drawing = Of(owner) ?? throw Refused("Image of this object");
+        drawing.StartPictureBoxSize();
         drawing.EnsureSurface();
         drawing.image ??= new DrawnPicture(drawing, drawing.ImageSize());
         return drawing.image.Picture;
@@ -180,9 +181,10 @@ internal sealed partial class RuntimeDrawing
     {
         if (Of(owner) is not { } drawing) return;
         drawing.TakeUpFontTransparent();
-        if (drawing.pixels.Data.Length == 0) return;
-        drawing.EnsureSurface();
+        if (drawing.pixels.Data.Length != 0) drawing.EnsureSurface();
         drawing.LetGoOfImage(cleared: true);
+        drawing.ForgetPictureBoxSize();
+        if (drawing.pixels.Data.Length == 0) return;
         drawing.RenewRedrawHandle();
         drawing.pixels.Clear();
         drawing.keptPixels.Clear();
@@ -246,7 +248,7 @@ internal sealed partial class RuntimeDrawing
         int? operation = Given(9)
             ? (int)(Convert.ToInt64(VbNumeric.CoerceOnStore(args[9], Vb6Value.ValueType.Long, null).Value) >> 16) & 0xFF : null;
 
-        EnsureSurface();
+        EnsureSurface(usePicture: true);
         var (size, read, icon) = picture.ForPainting();
         if (icon && operation is not null)
             throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
