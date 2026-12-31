@@ -175,10 +175,11 @@ public partial class StatementExecutor
         ParserRuleContext context, Func<PropertyInfo, ProcedureInfo?> accessorOf)
     {
         var written = UdtFieldName(member);
-        RefuseHiddenOnForm(receiver, obj, written, accessorOf);
+        var lookup = ExpressionExecutor.BoundMemberName(receiver, written);
+        RefuseHiddenOnForm(receiver, obj, lookup, accessorOf);
         if (obj.ClassDef is not { Kind: InterpreterModuleKind.Class, HostedControl: false } || BasicInterpreter.IsLateBound(receiver))
             return null;
-        var name = VbInterface.ResolveMember(receiver, obj, written);
+        var name = VbInterface.ResolveMember(receiver, obj, lookup);
         var declared = obj.ClassDef.PrePass;
         if (name is null || !PlacedUserControlMembers.Declares(obj, name))
             throw receiver.DeclaredAs is { } type && interpreter.ProjectClassFor(type) is not null
@@ -190,8 +191,8 @@ public partial class StatementExecutor
             return null;
         // Through an interface, its own declaration tells what there is. The class may have a Let it doesn't (measured, #7580). For the class, its
         // accessors for the interface are Private by custom.
-        var own = ReferenceEquals(name, written);
-        var asInterface = !own ? interpreter.ProjectClassFor(receiver.DeclaredAs ?? "")?.PrePass.Properties.GetValueOrDefault(written) : null;
+        var own = ReferenceEquals(name, lookup);
+        var asInterface = !own ? interpreter.ProjectClassFor(receiver.DeclaredAs ?? "")?.PrePass.Properties.GetValueOrDefault(lookup) : null;
         // A Private one isn't there, inside the class itself too: `Me.P = 5` doesn't compile, only `P = 5` does (measured, #7580).
         if (property is not null && accessorOf(asInterface ?? property) is { } accessor)
             return own && accessor.IsPrivate ? throw new VBMethodOrDataMemberNotFoundException(written, receiver.Type) : null;

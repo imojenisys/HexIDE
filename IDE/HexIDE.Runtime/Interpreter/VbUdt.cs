@@ -10,6 +10,8 @@ namespace HexIDE.Runtime.Interpreter;
 public sealed record UdtField(string Name, Vb6Value.ValueType? ScalarType, string? UdtTypeName, string? AutoNewClass = null,
     bool IsArray = false, IReadOnlyList<(int, int)>? Bounds = null, VB6Parser.FieldLengthContext? FixedLength = null)
 {
+    internal string? SourceName { get; init; }
+
     internal VB6Parser.SubscriptsContext? BoundSyntax { get; init; }
     internal IReadOnlyList<(int, int)>? ResolvedBounds { get; set; }
 }

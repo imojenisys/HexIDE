@@ -137,7 +137,7 @@ public static class DebugInspector
             if (baseEnv.variableToLocation.TryGetValue(name, out var baseSlot) && baseSlot == slot)
                 continue;   // identical to the base scope's binding — shown under the Me/module root instead
             if (ctx.TryInspectVariable(env, name, out var value))
-                nodes.Add(ValueNode(name, value, ctx, NewAncestorSet(), 1, Declared.Of(ctx, env, name)));
+                nodes.Add(ValueNode(env.SourceName(name), value, ctx, NewAncestorSet(), 1, Declared.Of(ctx, env, name)));
         }
 
         string context = procName is { Length: > 0 } ? $"{module.Name}.{procName}" : module.Name;
@@ -171,7 +171,7 @@ public static class DebugInspector
                 var declared = Declared.Of(ctx, baseEnv, varName);
                 if (declared is { Class: null, Scalar: null, IsVariant: false } && ControlClassOf(varValue) is { } controlClass)
                     declared = new Declared(controlClass, null, false);
-                members.Add(ValueNode(varName, varValue, ctx, ancestors, depth + 1, declared));
+                members.Add(ValueNode(baseEnv.SourceName(varName), varValue, ctx, ancestors, depth + 1, declared));
             }
             kids.AddRange(SortedByName(members));
             // In the file's order, which isn't the Controls collection's (measured: Me in the Locals window, and #8004).
@@ -212,7 +212,7 @@ public static class DebugInspector
     private static IReadOnlyList<DebugNode> EnvChildren(
         ExecutionEnvironment env, ModuleExecutionContext ctx, HashSet<VbObject> ancestors, int depth, string? selfName = null) =>
         [.. VisibleVariables(env, ctx, selfName).Select(v =>
-            ValueNode(v.Name, v.Value, ctx, ancestors, depth, Declared.Of(ctx, env, v.Name)))];
+            ValueNode(env.SourceName(v.Name), v.Value, ctx, ancestors, depth, Declared.Of(ctx, env, v.Name)))];
 
     // An object's members as VB6's Locals lists them, sorted by name with case ignored: a form's and a class instance's
     // alike, Private included (measured, #2329 and #2700). A procedure's own locals keep their declaration order.
@@ -406,7 +406,10 @@ public static class DebugInspector
     {
         var list = new List<DebugNode>();
         foreach (var (fieldName, fieldValue) in udt.EnumerateFields())
-            list.Add(ValueNode(fieldName, fieldValue, ctx, ancestors, depth));
+        {
+            var spelling = udt.Definition?.Fields.FirstOrDefault(f => f.Name.Equals(fieldName, StringComparison.OrdinalIgnoreCase))?.SourceName;
+            list.Add(ValueNode(spelling ?? fieldName, fieldValue, ctx, ancestors, depth));
+        }
         return list;
     }
 

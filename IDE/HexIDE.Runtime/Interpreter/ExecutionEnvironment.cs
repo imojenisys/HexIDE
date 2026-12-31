@@ -19,6 +19,15 @@ public class ExecutionEnvironment
     internal void SetInstance(VbObject instance) => Instance = instance;
 
     private ExecutionEnvironment? moduleScope;
+    private Dictionary<string, string>? sourceNames;
+
+    internal void RememberSpelling(string name, string spelling)
+    {
+        if (name != spelling)
+            (sourceNames ??= new(StringComparer.OrdinalIgnoreCase)).TryAdd(name, spelling);
+    }
+
+    internal string SourceName(string name) => sourceNames?.GetValueOrDefault(name) ?? name;
 
     internal ExecutionEnvironment ModuleScope => moduleScope ?? this;
 
@@ -26,6 +35,8 @@ public class ExecutionEnvironment
     {
         foreach (var (name, loc) in other.variableToLocation)
             variableToLocation[name] = loc;
+        if (other.sourceNames is not null)
+            sourceNames = new(other.sourceNames, StringComparer.OrdinalIgnoreCase);
         ProjectNames = other.ProjectNames;
         moduleScope = other.moduleScope;
     }

@@ -1867,6 +1867,10 @@ baseType
 
 certainIdentifier
    : IDENTIFIER (ambiguousKeyword | IDENTIFIER)*
+   // #9176: a bracketed procedure call starts with the bracket. DefType's letter ranges keep their own syntax.
+   | {$ctx.Parent is ICS_B_ProcedureCallContext}? L_SQUARE_BRACKET (IDENTIFIER | ambiguousKeyword | ELSE | ELSEIF) + R_SQUARE_BRACKET
+     // #9121: Lab: [Foo]: is refused even when Foo is a Sub.
+     {TokenStream.LA(TokenStream.LA(1) == WS ? 2 : 1) != COLON}?
    | ambiguousKeyword (ambiguousKeyword | IDENTIFIER) +
    | LINE
    | PTRSAFE

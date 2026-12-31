@@ -29,7 +29,7 @@ public partial class StatementExecutor
             && CalledFunction(bare.CachedText(), target.iCS_S_ProcedureOrArrayCall() is not null, out _) is { } called)
             return (HandsOverToResult(called, late: false, value), null);
         if (target.iCS_S_VariableOrProcedureCall() is { } variable)
-            return (HandsOverToDefault(currentEnv, variable.ambiguousIdentifier().CachedText(), value), null);
+            return (HandsOverToDefault(currentEnv, variable.ambiguousIdentifier().LookupName(), value), null);
         if (target.iCS_S_ProcedureOrArrayCall() is { } element)
             return (element.ambiguousIdentifier() is { } indexed && HandsOverAtIndex(currentEnv, indexed.CachedText(), value), null);
         if (target.iCS_S_MembersCall() is not { } call)

@@ -6,7 +6,10 @@ namespace HexIDE.Runtime.Interpreter;
 // The variables of a For and a For Each that aren't a plain name: `t.N`, `a(1)`, `u(1).I.K`, `Module1.i`, `Project1.Module1.r.A(1)`.
 public partial class StatementExecutor
 {
-    private readonly record struct ForCounterPart(string Name, VB6Parser.TypeHintContext? Hint, VB6Parser.ArgsCallContext? Index);
+    private readonly record struct ForCounterPart(string Spelling, VB6Parser.TypeHintContext? Hint, VB6Parser.ArgsCallContext? Index)
+    {
+        internal string Name { get; } = ParseContextCache.UnbracketName(Spelling);
+    }
 
     /// <summary>
     /// What a counter is declared as: a variable, by its slot, or a field of a Type. VB6 compares those and nothing else, so <c>Next r.N</c> ends
@@ -29,11 +32,11 @@ public partial class StatementExecutor
     {
         if (currentEnv.TryGetVariableLocation(parts[0].Name, out _))
             return (currentEnv, 0);
-        if (parts.Length == 1 || parts[0] is not { Hint: null, Index: null } || !TryResolveStatementQualifier(parts[0].Name, out var qualifier))
+        if (parts.Length == 1 || parts[0] is not { Hint: null, Index: null } || !TryResolveStatementQualifier(parts[0].Spelling, out var qualifier))
             return null;
         var first = 1;
         if (qualifier.Kind == BasicInterpreter.QualifierKind.Project && parts.Length > 2 && parts[1] is { Hint: null, Index: null }
-            && interpreter.TryResolveQualifier(parts[1].Name, currentModule, out var inner) && inner.Kind == BasicInterpreter.QualifierKind.Module)
+            && interpreter.TryResolveQualifier(parts[1].Spelling, currentModule, out var inner) && inner.Kind == BasicInterpreter.QualifierKind.Module)
             (qualifier, first) = (inner, 2);
         var name = parts[first].Name;
         var module = qualifier.Kind == BasicInterpreter.QualifierKind.Project ? interpreter.ExporterOf(name) : qualifier.Module;

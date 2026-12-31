@@ -12,7 +12,7 @@ internal static class FixedLengthString
             value = new Vb6Value(long.Parse(literal.GetText(), System.Globalization.CultureInfo.InvariantCulture));
         else
         {
-            if (!env.TryGetVariableLocation(length.ambiguousIdentifier().GetText(), out var location) || !state.IsConstant(location))
+            if (!env.TryGetVariableLocation(length.ambiguousIdentifier().LookupName(), out var location) || !state.IsConstant(location))
                 throw new VBCompileErrorException("Constant expression required");
             value = state[location];
         }

@@ -90,7 +90,7 @@ public partial class BasicInterpreter
         string name;
         try
         {
-            name = parser.ambiguousIdentifier().GetText();
+            name = parser.ambiguousIdentifier().LookupName();
         }
         catch (ParseCanceledException)
         {
@@ -170,6 +170,7 @@ public partial class BasicInterpreter
         {
             IsEntry = isEntry,
             Accessor = procedure.Accessor,
+            SourceProcedureName = procedure.SourceName,
             DeferredCompileFrame = true
         };
         activationStack.Add(executor);

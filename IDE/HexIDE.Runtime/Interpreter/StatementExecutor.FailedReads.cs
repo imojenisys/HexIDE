@@ -100,7 +100,7 @@ public partial class StatementExecutor
             if (members.dictionaryCallStmt() is not null || members.iCS_S_VariableOrProcedureCall() is not { } owner || owner.dictionaryCallStmt() is not null
                 || rest.Any(member => ExpressionExecutor.BangOf(member) is not null))
                 return;
-            name = owner.ambiguousIdentifier().CachedText();
+            name = owner.ambiguousIdentifier().LookupName();
             if (TryResolveModuleReceiver(name, rest, out var qualifier, out var first) && qualifier.Module is { } module)
             {
                 (env, name, indexed) = (module.ModuleEnv, UdtFieldName(rest[first]), MemberHasArgs(rest[first]) ? rest[first].iCS_S_ProcedureOrArrayCall() : null);

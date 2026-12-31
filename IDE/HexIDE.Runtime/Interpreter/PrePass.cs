@@ -74,15 +74,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     // #7130, oracle PR #7174: ordinary bracketed Enum members also answer to the name inside the brackets.
     // Names that need brackets, such as [Ver1.5] (#5833), keep their spelling.
-    internal static string EnumMemberName(string name)
-    {
-        if (name.Length < 3 || name[0] != '[' || name[^1] != ']' || !char.IsLetter(name[1]))
-            return name;
-        foreach (var character in name.AsSpan(2, name.Length - 3))
-            if (!char.IsLetterOrDigit(character) && character != '_')
-                return name;
-        return name[1..^1];
-    }
+    internal static string EnumMemberName(string name) => ParseContextCache.UnbracketName(name);
 
     internal string ResolveEnumMemberName(string name)
     {
@@ -97,6 +89,20 @@ public class PrePass : VB6BaseVisitor<object?>
         foreach (var member in enumStatements[enumName].enumerationStmt_Constant())
             yield return member.ambiguousIdentifier().CachedText();
     }
+
+    // A type already declared with brackets could be used with that spelling in an As clause.
+    private Dictionary<string, string>? bracketedTypeDeclarations;
+
+    private string DeclareTypeSpelling(VB6Parser.AmbiguousIdentifierContext identifier)
+    {
+        var spelling = identifier.CachedText();
+        var name = identifier.LookupName();
+        if (name != spelling)
+            (bracketedTypeDeclarations ??= new(StringComparer.OrdinalIgnoreCase))[spelling] = name;
+        return name;
+    }
+
+    internal string DeclaredTypeKey(string spelling) => bracketedTypeDeclarations?.GetValueOrDefault(spelling) ?? spelling;
 
     internal bool HasPendingEnumMember(string name, bool publicOnly = false) => DeferredEnums.Any(p =>
         (!publicOnly || !PrivateEnums.Contains(p.Key)) && p.Value.Statement.enumerationStmt_Constant().Skip(p.Value.First)
@@ -212,9 +218,9 @@ public class PrePass : VB6BaseVisitor<object?>
         foreach (var parameter in procedure.Parameters)
             Declare(parameter.Name, procedure.Declaration?.Start.Line);
         foreach (var constant in procedure.DeclaredConsts)
-            Declare(constant.ambiguousIdentifier().GetText(), constant.Start.Line);
+            Declare(constant.ambiguousIdentifier().LookupName(), constant.Start.Line);
         foreach (var local in procedure.DeclaredLocals)
-            Declare(local.ambiguousIdentifier().GetText(), local.Start.Line);
+            Declare(local.ambiguousIdentifier().LookupName(), local.Start.Line);
         // A bare Cls: is a label, including VB6's duplicate-declaration check (#988).
         var labels = new Dictionary<string, int>(LineNames.Comparer);
         if (procedure.Body is { } body)
@@ -505,7 +511,7 @@ public class PrePass : VB6BaseVisitor<object?>
             if (subStmt.WITHEVENTS() == null)
                 continue;
             // Only this declarator is an event sink; the declared class is not validated here.
-            var name = subStmt.ambiguousIdentifier().GetText();
+            var name = subStmt.ambiguousIdentifier().LookupName();
             DeclareModuleName(name, kind: ModuleNameKind.Variable);
             WithEventsNames.Add(name);
             if (context.visibility()?.PUBLIC() != null)
@@ -513,6 +519,7 @@ public class PrePass : VB6BaseVisitor<object?>
             if (subStmt.asTypeClause()?.type()?.GetText().ToUpperInvariant() is "FORM" or "VB.FORM" or "MDIFORM" or "VB.MDIFORM")
                 FormWithEventsNames.Add(name);
             rootEnv.DefineVariable(name, state.Alloc(Vb6Value.Nothing));
+            rootEnv.RememberSpelling(name, subStmt.ambiguousIdentifier().CachedText());
         }
         if (context.variableListStmt().variableSubStmt().All(sub => sub.WITHEVENTS() != null))
             return default;
@@ -528,7 +535,7 @@ public class PrePass : VB6BaseVisitor<object?>
             {
                 if (subStmt.WITHEVENTS() != null)
                     continue;
-                DeclareModuleName(subStmt.ambiguousIdentifier().GetText(), kind: ModuleNameKind.Variable);
+                DeclareModuleName(subStmt.ambiguousIdentifier().LookupName(), kind: ModuleNameKind.Variable);
                 // `Dim s$` is `Dim s As String`, typed when the Dim runs (DeclareLocal); with an As clause as well it is
                 // VB6's compile error (measured, #742).
                 if (subStmt.typeHint() != null && subStmt.asTypeClause() != null)
@@ -566,7 +573,7 @@ public class PrePass : VB6BaseVisitor<object?>
                                 || !TryReadLiteralBound(size[^1], out var upper))
                             {
                                 dimensions = null;
-                                DeferredArrays.Add(subStmt.ambiguousIdentifier().GetText());
+                                DeferredArrays.Add(subStmt.ambiguousIdentifier().LookupName());
                                 break;
                             }
                             // A literal range with no values does not compile (measured: `Dim d(5 To 2)`, `d(0 To -5)`
@@ -633,13 +640,15 @@ public class PrePass : VB6BaseVisitor<object?>
                 else if (!objectSlot && (subStmt.asTypeClause() is null
                          || (subStmt.asTypeClause().type().complexType() is null && type == Vb6Value.ValueType.EmptyVariant)))
                     state.MarkVariant(location);
-                rootEnv.DefineVariable(subStmt.ambiguousIdentifier().GetText(), location);
+                var name = subStmt.ambiguousIdentifier().LookupName();
+                rootEnv.DefineVariable(name, location);
+                rootEnv.RememberSpelling(name, subStmt.ambiguousIdentifier().CachedText());
                 // Global is the old spelling of Public in a standard module (measured: `Global n` in a bound is
                 // "Constant expression required", as `Public n` is).
                 if (context.visibility()?.PUBLIC() != null || context.visibility()?.GLOBAL() != null)
-                    PublicVariables.Add(subStmt.ambiguousIdentifier().GetText());
+                    PublicVariables.Add(name);
                 else if (context.visibility()?.PRIVATE() != null)
-                    PrivateVariables.Add(subStmt.ambiguousIdentifier().GetText());
+                    PrivateVariables.Add(name);
             }
         }
         else
@@ -670,14 +679,16 @@ public class PrePass : VB6BaseVisitor<object?>
         // the initializer). Sub/Function bodies aren't visited here, so local consts stay out of rootEnv.
         foreach (var sub in context.constSubStmt())
         {
-            DeclareModuleName(sub.ambiguousIdentifier().GetText(), kind: ModuleNameKind.Const);
+            var name = sub.ambiguousIdentifier().LookupName();
+            DeclareModuleName(name, kind: ModuleNameKind.Const);
             var location = state.Alloc(Vb6Value.Variant);
             state.MarkConstant(location);
             if (IsVariantConst(sub))
                 state.MarkVariant(location);
-            rootEnv.DefineVariable(sub.ambiguousIdentifier().GetText(), location);
+            rootEnv.DefineVariable(name, location);
+            rootEnv.RememberSpelling(name, sub.ambiguousIdentifier().CachedText());
             var isPublic = context.publicPrivateGlobalVisibility() is { } visibility && visibility.PRIVATE() == null;
-            ModuleConsts.TryAdd(sub.ambiguousIdentifier().GetText(), (sub, isPublic));
+            ModuleConsts.TryAdd(name, (sub, isPublic));
         }
         return default;
     }
@@ -696,7 +707,7 @@ public class PrePass : VB6BaseVisitor<object?>
         if (ObjectModule && context.visibility()?.PUBLIC() != null)
             throw new VBCompileErrorException(PublicMemberOfObjectModule);
         declared = true;
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         DeclareModuleName(name, exported: !IsPrivate(context.visibility()));
         // Collect the signature without loading native code (#4820) or applying procedure parameter checks (#4869).
         var parameters = new List<ParamInfo>();
@@ -732,7 +743,7 @@ public class PrePass : VB6BaseVisitor<object?>
         // the module's declarations, in the same source order. A class's or a form's complete once, at the program's start,
         // because VB6 reads them as constants of the project before any instance exists (#6510).
         // #7130 uses the same startup walk to fill the hosted control's shared Enum slots before its events can run.
-        var enumName = context.ambiguousIdentifier().GetText();
+        var enumName = DeclareTypeSpelling(context.ambiguousIdentifier());
         DeclareModuleTypeName(enumName);
         var members = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         enumStatements[enumName] = context;
@@ -756,7 +767,7 @@ public class PrePass : VB6BaseVisitor<object?>
                             firstDeferred = memberIndex;
                         else
                             throw new VBCompileErrorException(
-                                $"Constant expression required (Enum {enumName}, member '{spelling}': '{vs.GetText().Trim()}')");
+                                $"Constant expression required (Enum {context.ambiguousIdentifier().CachedText()}, member '{spelling}': '{vs.GetText().Trim()}')");
                     }
                     next = value + 1;
                 }
@@ -804,7 +815,7 @@ public class PrePass : VB6BaseVisitor<object?>
     // Const or Enum member, bare or qualified, as VB6 does for a UserControl (measured, oracle probes qo and qp).
     private bool NamesControlConsts(VB6Parser.ValueStmtContext expression, string enumName, int depth = 0) => depth <= 500 && (expression switch
     {
-        VB6Parser.VsICSContext read => ModuleConsts.TryGetValue(read.GetText(), out var constant)
+        VB6Parser.VsICSContext read => ModuleConsts.TryGetValue(ParseContextCache.UnbracketName(read.GetText()), out var constant)
             ? !constant.Public : NamesProjectConstant(read, enumName),
         VB6Parser.VsOrContext either => NamesControlConsts(either.valueStmt(0), enumName, depth + 1)
             && NamesControlConsts(either.valueStmt(1), enumName, depth + 1),
@@ -816,7 +827,7 @@ public class PrePass : VB6BaseVisitor<object?>
         if (depth > 500) return false;
         if (node is VB6Parser.VsICSContext read)
         {
-            var text = read.GetText();
+            var text = ParseContextCache.UnbracketName(read.GetText());
             if (text.Contains('(')) return false;
             var parts = text.Split('.');
             if (parts.Length == 1)
@@ -980,7 +991,7 @@ public class PrePass : VB6BaseVisitor<object?>
             return TryLibraryName(text, enumName, out result);
         }
 
-        var qualifier = text[..dot].Trim();
+        var qualifier = ParseContextCache.UnbracketName(text[..dot].Trim());
         var member = text[(dot + 1)..].Trim();
         // An enum's own name is in scope inside its own body — measured.
         var table = string.Equals(qualifier, enumName, StringComparison.OrdinalIgnoreCase)
@@ -1049,8 +1060,9 @@ public class PrePass : VB6BaseVisitor<object?>
     {
         // `[Public] Event Foo(args)` — record the name. Dispatch is by handler name ({sink}_Foo), so the event's
         // own signature isn't checked against its handlers (CST-only).
-        Events.Add(context.ambiguousIdentifier().GetText());
-        EventParameters[context.ambiguousIdentifier().GetText()] = ParseParams(context.argList());
+        var name = context.ambiguousIdentifier().LookupName();
+        Events.Add(name);
+        EventParameters[name] = ParseParams(context.argList());
         return default;
     }
 
@@ -1064,7 +1076,7 @@ public class PrePass : VB6BaseVisitor<object?>
         // Property Get is Function-like: returns via its own name and binds its declared parameters at the call.
         // A complexType return
         // (`As Node`) carries its concrete name so the return slot seeds a real UDT / Nothing (see RunProcedure).
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         DeclareModuleName(name, accessor: "Get", exported: !IsPrivate(context.visibility()));
         var args = ParseParams(context.argList());
         var returnUdt = NamedType(context.asTypeClause());
@@ -1083,7 +1095,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitPropertyLetStmt(VB6Parser.PropertyLetStmtContext context)
     {
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         DeclareModuleName(name, accessor: "Let", exported: !IsPrivate(context.visibility()));
         var procedure = ParsePropertyMutator("Let", name, context.argList(), context.block(), context.visibility());
         GetOrAddProperty(name).Let = procedure with { Declaration = context };
@@ -1093,7 +1105,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitPropertySetStmt(VB6Parser.PropertySetStmtContext context)
     {
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         DeclareModuleName(name, accessor: "Set", exported: !IsPrivate(context.visibility()));
         var procedure = ParsePropertyMutator("Set", name, context.argList(), context.block(), context.visibility());
         GetOrAddProperty(name).Set = procedure with { Declaration = context };
@@ -1132,12 +1144,13 @@ public class PrePass : VB6BaseVisitor<object?>
         // A `Type … End Type` definition: parse each field to a scalar ValueType or a nested-type NAME (resolved
         // — UDT vs Enum — at instantiation, once the program-wide tables exist). Array bounds and fixed-string
         // width syntax are collected here; widths resolve when storage is allocated.
-        var name = context.ambiguousIdentifier().GetText();
+        var name = DeclareTypeSpelling(context.ambiguousIdentifier());
         DeclareModuleTypeName(name);
         var fields = new List<UdtField>();
         foreach (var el in context.typeStmt_Element())
         {
-            var fieldName = el.ambiguousIdentifier()?.GetText() ?? el.graphicsKeywordName().GetText();
+            var fieldSpelling = el.ambiguousIdentifier()?.CachedText() ?? el.graphicsKeywordName().GetText();
+            var fieldName = ParseContextCache.UnbracketName(fieldSpelling);
             var isArray = el.LPAREN() != null;
             List<(int, int)>? bounds = null;
             if (el.subscripts() is { } subscripts)
@@ -1181,12 +1194,19 @@ public class PrePass : VB6BaseVisitor<object?>
             else
                 fields.Add(new UdtField(fieldName,
                     BaseTypeMapper.Map(asType.type().baseType())
-                        ?? throw new NotImplementedException($"Unsupported field type for '{fieldName}' in Type '{name}'"),
+                        ?? throw new NotImplementedException($"Unsupported field type for '{fieldSpelling}' in Type '{context.ambiguousIdentifier().CachedText()}'"),
                     null, IsArray: isArray, Bounds: bounds, FixedLength: asType.fieldLength()));
         }
+        var elements = context.typeStmt_Element();
         for (var i = 0; i < fields.Count; i++)
-            if (fields[i].IsArray && fields[i].Bounds is null && context.typeStmt_Element(i).subscripts() is { } pending)
-                fields[i] = fields[i] with { BoundSyntax = pending };
+        {
+            var field = fields[i];
+            if (field.IsArray && field.Bounds is null && elements[i].subscripts() is { } pending)
+                field = field with { BoundSyntax = pending };
+            if (elements[i].ambiguousIdentifier()?.CachedText() is { } spelling && spelling != field.Name)
+                field = field with { SourceName = spelling };
+            fields[i] = field;
+        }
         // Visibility is RECORDED rather than ignored. `Private` means invisible outside this module, and
         // measured means it: a foreign Private Type is "User-defined type not defined" whether the
         // reference is bare or qualified. Reading it here is what lets two modules each own a Point.
@@ -1198,7 +1218,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitFunctionStmt(VB6Parser.FunctionStmtContext context)
     {
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         // A complexType return (`As Employee`) is the generic UDT ValueType here; the concrete name is carried
         // separately so the return slot can be seeded with a real UDT at call time.
         var returnUdt = NamedType(context.asTypeClause());
@@ -1228,7 +1248,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitSubStmt(VB6Parser.SubStmtContext context)
     {
-        var name = context.ambiguousIdentifier().GetText();
+        var name = context.ambiguousIdentifier().LookupName();
         if (RefusedSubNames.Contains(name))
             throw new VBCompileErrorException("Expected: identifier");
         DeclareModuleName(name, exported: !IsPrivate(context.visibility()));
@@ -1260,10 +1280,10 @@ public class PrePass : VB6BaseVisitor<object?>
             if (hint is not null && arg.asTypeClause() is not null)
                 throw new VBCompileErrorException("Expected: list separator or )");
             var defaultType = hint is not null ? BaseTypeMapper.Map(hint)
-                : arg.asTypeClause() is null ? DefaultTypeOf(arg.ambiguousIdentifier().GetText()) : null;
+                : arg.asTypeClause() is null ? DefaultTypeOf(arg.ambiguousIdentifier().LookupName()) : null;
             var defaultScalar = defaultType == Vb6Value.ValueType.Object ? null : defaultType;
             result.Add(new ParamInfo(
-                arg.ambiguousIdentifier().GetText(),
+                arg.ambiguousIdentifier().LookupName(),
                 ByRef: arg.BYVAL() == null,        // VB6's default passing convention is ByRef
                 Optional: arg.OPTIONAL() != null,
                 ParamArray: arg.PARAMARRAY() != null,
@@ -1280,6 +1300,7 @@ public class PrePass : VB6BaseVisitor<object?>
                 DeclaredObject: arg.LPAREN() == null
                     && (DeclaresObject(arg.asTypeClause()) || defaultType == Vb6Value.ValueType.Object))
             {
+                SourceName = arg.ambiguousIdentifier().CachedText(),
                 FixedStringLength = arg.asTypeClause()?.fieldLength(),
                 DeclaredCollection = arg.LPAREN() == null && arg.asTypeClause()?.type()?.baseType()?.COLLECTION() != null,
             });

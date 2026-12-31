@@ -56,8 +56,18 @@ public sealed record ProcedureInfo(
     /// </summary>
     public string? Accessor { get; init; }
 
+    internal string SourceName
+    {
+        get
+        {
+            return Declaration?.GetRuleContext<VB6Parser.AmbiguousIdentifierContext>(0) is { } identifier
+                && identifier.CachedText() is ['[', .., ']'] and var spelling
+                && identifier.LookupName().Equals(Name, StringComparison.OrdinalIgnoreCase) ? spelling : Name;
+        }
+    }
+
     /// <summary>The name a watch context and an error's place use: <c>X</c>, or <c>X(Get)</c> for an accessor.</summary>
-    internal string ContextName => ContextNameOf(Name, Accessor);
+    internal string ContextName => ContextNameOf(SourceName, Accessor);
 
     internal static string ContextNameOf(string name, string? accessor) => accessor is null ? name : $"{name}({accessor})";
 
@@ -197,6 +207,8 @@ public sealed record ParamInfo(
     internal bool IsByteArray => IsArray && DeclaredType == new Vb6Value.ValueType(Vb6Value.ValueType.Byte, true);
 
     /// <summary>Whether it is declared <c>As Collection</c>, which <see cref="TypeName"/> doesn't say: it's a base type to the grammar.</summary>
+    internal string? SourceName { get; init; }
+
     internal bool DeclaredCollection { get; init; }
 }
 

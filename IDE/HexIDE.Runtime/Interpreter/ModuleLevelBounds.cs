@@ -102,10 +102,10 @@ internal sealed class ModuleLevelBounds
             return;
         if (expression is VB6Parser.ICS_S_VariableOrProcedureCallContext read)
         {
-            var name = read.ambiguousIdentifier().GetText();
+            var name = read.ambiguousIdentifier().LookupName();
             foreach (var constant in procedure.DeclaredConsts)
                 if (constant.Start.TokenIndex > position
-                    && constant.ambiguousIdentifier().GetText().Equals(name, StringComparison.OrdinalIgnoreCase))
+                    && constant.ambiguousIdentifier().LookupName().Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     if (module.PrePass.ModuleConsts.ContainsKey(name))
                     {
@@ -136,18 +136,18 @@ internal sealed class ModuleLevelBounds
                 await Qualified(members, position);
                 return;
             case VB6Parser.ICS_S_VariableOrProcedureCallContext name:
-                await Name(name.ambiguousIdentifier().GetText(), inConst, position);
+                await Name(name.ambiguousIdentifier().LookupName(), inConst, position);
                 return;
             case VB6Parser.ICS_S_ProcedureOrArrayCallContext call when call.ambiguousIdentifier() is { } callee:
-                Call(callee.GetText(), inConst);
+                Call(callee.LookupName(), inConst);
                 for (var i = 0; i < node.ChildCount; i++)
                     await Walk(node.GetChild(i), inConst, position);
                 // Once its argument is known to be a constant: Len and LenB of a number, a numeric Const, a typed,
                 // fractional or Date Const are each "Variable required" (measured), and of a String constant they size.
-                if (callee.GetText().TrimEnd('$') is var function
+                if (callee.LookupName().TrimEnd('$') is var function
                     && (function.Equals("Len", StringComparison.OrdinalIgnoreCase)
                         || function.Equals("LenB", StringComparison.OrdinalIgnoreCase)))
-                    await RequireString(call, callee.GetText(), position);
+                    await RequireString(call, callee.LookupName(), position);
                 return;
         }
         for (var i = 0; i < node.ChildCount; i++)
@@ -276,12 +276,13 @@ internal sealed class ModuleLevelBounds
                 await interpreter.RunModuleDeclarations(other);
             return await ModuleMember(other, parts, text);
         }
-        if (interpreter.TryResolveEnum(parts[0], module, out var enumMembers))
+        var enumName = ParseContextCache.UnbracketName(parts[0]);
+        if (interpreter.TryResolveEnum(enumName, module, out var enumMembers))
         {
             if (parts.Length != 2 || !enumMembers.TryGetValue(PrePass.EnumMemberName(parts[1]), out var member))
                 throw Unsupported(text);
             // The module's own Enum below is not yet a constant (measured: `Const C = Sizes.eMax` above the Enum).
-            if (module.PrePass.EnumDeclaredAt.TryGetValue(parts[0], out var declaredAt) && declaredAt >= position)
+            if (module.PrePass.EnumDeclaredAt.TryGetValue(enumName, out var declaredAt) && declaredAt >= position)
                 throw ConstantExpressionRequired();
             return new Vb6Value(member);
         }
@@ -327,7 +328,7 @@ internal sealed class ModuleLevelBounds
     {
         if (parts.Length == 2)
         {
-            var member = parts[1];
+            var member = ParseContextCache.UnbracketName(parts[1]);
             if (other.PrePass.ModuleConsts.TryGetValue(member, out var theirs) && theirs.Public)
                 return await ModuleConst(other, member);
             var enumMemberName = PrePass.EnumMemberName(member);
@@ -420,11 +421,11 @@ internal sealed class ModuleLevelBounds
         VB6Parser.VsICSContext ics => ics.implicitCallStmt_InStmt() switch
         {
             { } call when call.iCS_S_VariableOrProcedureCall() is { } name =>
-                Known(await Name(name.ambiguousIdentifier().GetText(), inConst: false, position)),
+                Known(await Name(name.ambiguousIdentifier().LookupName(), inConst: false, position)),
             { } call when call.iCS_S_MembersCall() is { } members => Known(await Qualified(members, position)),
             // CStr gives a String (measured: `Len(CStr(123))` sizes 0 To 3). Len of another function's result was not
             // measured, so it is not decided here.
-            { } call when call.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.GetText().TrimEnd('$') is { } function =>
+            { } call when call.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.LookupName().TrimEnd('$') is { } function =>
                 function.Equals("CStr", StringComparison.OrdinalIgnoreCase) ? true : null,
             _ => null,
         },

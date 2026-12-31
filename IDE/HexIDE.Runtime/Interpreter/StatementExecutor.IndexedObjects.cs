@@ -23,7 +23,7 @@ public partial class StatementExecutor
         {
             var at = await expressionExecutor.ResolveCallArgs(last);
             var before = await expressionExecutor.ReadButLastIndex(receiver, member, groups, context);
-            if (!isSet && IsObjectReference(before) && ClassPast(receiver, obj, UdtFieldName(member), groups) is null)
+            if (!isSet && IsObjectReference(before) && ClassPast(receiver, obj, UdtFieldName(member, receiver), groups) is null)
                 before = before.AsVariant();
             await StoreAtIndex(before, at, value, isSet, copied: true, context);
             return true;
@@ -33,9 +33,9 @@ public partial class StatementExecutor
         var late = ExpressionExecutor.IsLateBoundMemberRead(receiver)
             || string.Equals(receiver.DeclaredAs, "Form", StringComparison.OrdinalIgnoreCase);
         if (late ? !isSet : !expressionExecutor.IsBoundToOwnClass(receiver, obj)
-            || VbInterface.ResolveMember(receiver, obj, UdtFieldName(member)) is null)
+            || VbInterface.ResolveMember(receiver, obj, UdtFieldName(member, receiver)) is null)
             return false;
-        var name = VbInterface.ResolveMember(receiver, obj, UdtFieldName(member)) ?? UdtFieldName(member);
+        var name = VbInterface.ResolveMember(receiver, obj, UdtFieldName(member, receiver)) ?? UdtFieldName(member, receiver);
         var declared = obj.ClassDef.PrePass;
         if (declared.PublicVariables.Contains(name))
             return await StoreThroughVariable(obj, name, late, last, value, isSet, context);
@@ -246,7 +246,7 @@ public partial class StatementExecutor
             return false;
         var chain = members.iCS_S_MemberCall();
         var owner = chain.Length > 1 ? await expressionExecutor.ResolveMemberChain(receiver, chain[..^1], 0, target) : receiver;
-        return owner.Value is VbObject obj && obj.ClassDef.PrePass.PublicVariables.Contains(UdtFieldName(last))
-            && await interpreter.ReadVariable(obj.InstanceEnv, UdtFieldName(last)) is (true, { Value: VBArray });
+        return owner.Value is VbObject obj && obj.ClassDef.PrePass.PublicVariables.Contains(UdtFieldName(last, owner))
+            && await interpreter.ReadVariable(obj.InstanceEnv, UdtFieldName(last, owner)) is (true, { Value: VBArray });
     }
 }
