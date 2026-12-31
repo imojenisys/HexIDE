@@ -520,9 +520,10 @@ public class VBWindowContext : IModuleExecutionRoot
             && (now.Size.Width > resizedAt.Size.Width || now.Size.Height > resizedAt.Size.Height);
         var restored = resizedAt.State == WindowState.Minimized && now.State != WindowState.Minimized;
         resizedAt = now;
-        ResizeFormClient(preserveMdiScrollBars: true);
+        // Asked for first, as the form's Paint comes before those of the aligned boxes that grow with it (measured). It runs after every Resize.
         if (shownSinceLoad && (restored || grew && (paintGrowth || sizeSet)))
             RuntimePaint.PostForm(this, includePictures: restored);
+        ResizeFormClient(preserveMdiScrollBars: true);
     }
 
     internal void ResizeFormClient(bool preserveMdiScrollBars)

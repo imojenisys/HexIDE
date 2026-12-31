@@ -428,3 +428,29 @@ to a file, waits 0.1 s in a `DoEvents` loop, and writes it again. Native and p-c
 
 **In HexIDE** (#9131): the same, but an SSTab goes to its first tab again, with its `Click`, where the handler has gone back to one that is taken away. The two programs and
 their lines are in `TestData/ChangesAfterHandlers`.
+
+## The Paint of an aligned PictureBox as its form changes size (2026-12-31, #9365, `/make`, p-code, SP6)
+
+**The question.** A PictureBox without Align has its Paint after its Resize when it's made larger. Does one with Align, which the form makes larger?
+
+**The probes,** `s151` and `s152`, eight programs on the Win10 guest's desktop: a box at each edge of a form, a top and a left one together, one with AutoRedraw, and an MDI form with a top box and with a top
+and a left one. A Timer does one step after another. Resize comes inside the statement, and the Paints after it.
+
+| Step | Top | Bottom | Left | Right |
+|---|---|---|---|---|
+| the form wider | Resize; form · box | Resize; form · box | form | form |
+| narrower | Resize | Resize | none | **box** |
+| higher | form | form | Resize; form · box | Resize; form · box |
+| lower | none | **box** | Resize | Resize |
+| both larger | Resize; form · box | Resize; form · box | Resize; form · box | Resize; form · box |
+| the box itself thicker | Resize; box | Resize; box | Resize; box | Resize; box |
+| hidden, and the form larger | Resize; form | Resize; form | Resize; form | Resize; form |
+| shown again | box | box | box | box |
+
+- **Yes, whenever it gets longer or thicker,** after every Resize and after the form's own Paint. Smaller, it has none.
+- **A box on the bottom or the right is painted again as the form gets smaller towards it,** though it only moves. A left box is too, as the top one gets higher and pushes it down.
+- **An MDI form's boxes do the same.** The MDI form has no Paint itself.
+- **With AutoRedraw** the box has none, and the form's comes as before.
+
+**In HexIDE** (#9365): the rows are tests, `A_box_that_grows_is_painted` in `FormAlignedPictureBoxesTests` and `MDIAlignedControlsTests`, but for the Paint of a box that only moves. HexIDE keeps what a
+Paint has drawn, so nothing is missing there.

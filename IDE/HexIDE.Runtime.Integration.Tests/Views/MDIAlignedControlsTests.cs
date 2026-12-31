@@ -129,6 +129,22 @@ public class MDIAlignedControlsTests
         End Sub
         """;
 
+    // A box that gets longer or thicker is painted. VB6 also paints the left one again as the top one pushes it down, which isn't done here. s152.
+    [AvaloniaFact]
+    public void A_box_that_grows_is_painted()
+    {
+        static string Step(string name, string code) => $"Debug.Print \"{name}\"\r\nMDIForm1.{code}\r\nDoEvents\r\n";
+        var run = Run("MDIForm1.Show\r\nDoEvents\r\n" + Step("wider", "Width = MDIForm1.Width + 600") + Step("narrower", "Width = MDIForm1.Width - 900")
+                + Step("higher", "Height = MDIForm1.Height + 600") + Step("lower", "Height = MDIForm1.Height - 900")
+                + Step("P1 higher", "Picture1.Height = 1200") + Step("P1 lower", "Picture1.Height = 600"),
+            mdiBlocks: Blocks(Picture("Picture3", 3, 2), Picture("Picture1", 1, 0)),
+            mdiEvents: "Private Sub Picture1_Paint()\r\nDebug.Print \"P1 paint\"\r\nEnd Sub\r\nPrivate Sub Picture3_Paint()\r\nDebug.Print \"P3 paint\"\r\nEnd Sub\r\n");
+
+        run.Errors.Should().BeEmpty();
+        run.Log.SkipWhile(line => line != "wider").Where(line => !line.StartsWith("MDIForm1")).Should().Equal(
+            "wider", "P1 paint", "narrower", "higher", "P3 paint", "lower", "P1 higher", "P1 paint", "P1 lower", "P3 paint");
+    }
+
     // #7495, ta: VB6 SP6 native and p-code, oracle PR #7659.
     [AvaloniaTheory]
     [InlineData(1)]

@@ -113,6 +113,7 @@ public class VBPictureBox : TemplatedControl, IVBContainerControl
 
     internal void SetAlignedBounds(Rect bounds)
     {
+        var grew = bounds.Width > Width || bounds.Height > Height;
         applyingBounds = true;
         try
         {
@@ -125,6 +126,9 @@ public class VBPictureBox : TemplatedControl, IVBContainerControl
         {
             applyingBounds = false;
         }
+        // As for a box without Align (measured).
+        if (grew && OwningForm is { IsShown: true })
+            RuntimePaint.Post(this);
     }
 
     public byte[]? PictureData

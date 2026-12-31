@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -608,6 +609,45 @@ public class FormAlignedPictureBoxesTests
             "Form Resize|4560|3015", "P1 Resize|4560|600", "P2 Resize|4560|300", "P3 Resize|900|2115",
             "P3 Resize|900|1515", "P1 Resize|4560|1200",
             "4560|3015", "True|0|0|4560|1200", "True|0|2715|4560|300", "True|0|1200|900|1515");
+    }
+
+    // A box that gets longer or thicker is painted, after its Resize and after the form. VB6 also paints one on the bottom or the right again when the form gets smaller there,
+    // which isn't done here. docs/vb6-fidelity-oracle/aligned-pictureboxes-on-an-ordinary-form.md, s151.
+    [AvaloniaTheory]
+    [InlineData(1, "Height", "wider form box, narrower, higher form, lower, both form box, thicker box, hidden form, larger form, shown box")]
+    [InlineData(2, "Height", "wider form box, narrower, higher form, lower, both form box, thicker box, hidden form, larger form, shown box")]
+    [InlineData(3, "Width", "wider form, narrower, higher form box, lower, both form box, thicker box, hidden form, larger form, shown box")]
+    [InlineData(4, "Width", "wider form, narrower, higher form box, lower, both form box, thicker box, hidden form, larger form, shown box")]
+    public void A_box_that_grows_is_painted(int edge, string thickness, string expected)
+    {
+        var steps = new (string Name, string Code)[]
+        {
+            ("wider", "Form1.Width = Form1.Width + 600"), ("narrower", "Form1.Width = Form1.Width - 900"),
+            ("higher", "Form1.Height = Form1.Height + 600"), ("lower", "Form1.Height = Form1.Height - 900"),
+            ("both", "Form1.Move Form1.Left, Form1.Top, Form1.Width + 300, Form1.Height + 300"),
+            ("thicker", $"Form1.Picture1.{thickness} = Form1.Picture1.{thickness} + 200"),
+            ("hidden", "Form1.Picture1.Visible = False"),
+            ("larger", "Form1.Move Form1.Left, Form1.Top, Form1.Width + 300, Form1.Height + 300"),
+            ("shown", "Form1.Picture1.Visible = True"),
+        };
+        var run = Run(Picture(1, edge, 0, edge > 2 ? 900 : 4560, edge > 2 ? 3015 : 600),
+            "Form1.Show\nDoEvents\n" + string.Concat(steps.Select(step => $"Debug.Print \"{step.Name}\"\n{step.Code}\nDoEvents\n")), menu: false, boxes: 1,
+            code: "Private Sub Form_Paint()\nDebug.Print \"form\"\nEnd Sub\nPrivate Sub Picture1_Paint()\nDebug.Print \"box\"\nEnd Sub\n");
+
+        var seen = run.Log.Where(line => !line.Contains("Resize")).ToList();
+        seen.Take(2).Should().Equal("form", "box");
+        string.Join(" ", seen.Skip(2)).Should().Be(expected.Replace(",", ""));
+    }
+
+    // With the form it's painted once: as it shows, also where the box was saved shorter than the form is, and minimised and back.
+    [AvaloniaTheory]
+    [InlineData(4560)]
+    [InlineData(3000)]
+    public void A_box_is_painted_once_with_its_form(int width)
+    {
+        var run = Run(Picture(1, 1, 0, width, 600), "Form1.Show\nDoEvents\nForm1.WindowState = 1\nDoEvents\nDebug.Print \"back\"\nForm1.WindowState = 0\nDoEvents\n", menu: false, boxes: 1,
+            code: "Private Sub Form_Paint()\nDebug.Print \"form\"\nEnd Sub\nPrivate Sub Picture1_Paint()\nDebug.Print \"box\"\nEnd Sub\n");
+        run.Log.Where(line => !line.Contains("Resize")).Should().Equal("form", "box", "back", "form", "box");
     }
 
     private static string FormR() => string.Join("\n",
