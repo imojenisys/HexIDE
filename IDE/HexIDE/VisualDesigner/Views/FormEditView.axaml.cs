@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Labs.Input;
 using HexIDE.Runtime.Components;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -348,8 +349,40 @@ public partial class FormEditView : UserControl
         vm.SetSelectedComponents(ControlsContainer.SelectedItems?.OfType<ComponentInstanceViewModel>() ?? []);
     }
 
+    private void CanSelectAll(object? sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = DataContext is FormEditViewModel { IsReadOnly: false } vm && vm.FormLevelControlsInFileOrder.Any();
+
+    private void OnSelectAll(object? sender, ExecutedRoutedEventArgs e)
+    {
+        if (DataContext is not FormEditViewModel vm) return;
+
+        var indices = vm.FormLevelControlsInFileOrder.Select(c => ControlsContainer.Items.IndexOf(c))
+            .Where(i => i >= 0).ToArray();
+        if (indices.Length == 0) return;
+
+        _syncingSelection = true;
+        try
+        {
+            var selection = ControlsContainer.Selection;
+            selection.BeginBatchUpdate();
+            selection.Clear();
+            foreach (var index in indices)
+                selection.Select(index);
+            selection.AnchorIndex = indices[0];
+            selection.EndBatchUpdate();
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        SyncSelectionFromControls();
+    }
+
     // Fired by ControlsContainer when the user changes selection interactively.
-    private void OnControlsContainerReferenceChanged(object? sender, EventArgs e)
+    private void OnControlsContainerReferenceChanged(object? sender, EventArgs e) => SyncSelectionFromControls();
+
+    private void SyncSelectionFromControls()
     {
         if (_syncingSelection) return;
         if (DataContext is not FormEditViewModel vm) return;

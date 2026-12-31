@@ -44,6 +44,15 @@ public class ControlsContainer : ListBox
         Selection.EndBatchUpdate();
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        // The designer routes Select All through the keymap. The ListBox fallback selects even nested controls and menus.
+        if (Application.Current!.PlatformSettings!.HotkeyConfiguration.SelectAll.Any(gesture => gesture.Matches(e)))
+            return;
+
+        base.OnKeyDown(e);
+    }
+
     protected override bool ShouldTriggerSelection(Visual selectable, PointerEventArgs e) =>
         base.ShouldTriggerSelection(selectable, e)
         // Avalonia also checks rectangular bounds when selecting. For a Line hit past its box, the

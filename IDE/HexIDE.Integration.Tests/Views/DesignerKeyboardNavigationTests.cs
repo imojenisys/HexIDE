@@ -4,18 +4,22 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using HexIDE.IDE;
 using HexIDE.Localization;
+using HexIDE.Menus;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 using HexIDE.VisualDesigner;
 using HexIDE.VisualDesigner.Views;
+using DockEdge = Avalonia.Controls.Dock;
 
 namespace HexIDE.Integration.Tests.Views;
 
@@ -37,6 +41,54 @@ public class DesignerKeyboardNavigationTests
            End
            Begin VB.CheckBox Check1
               TabIndex = 1
+           End
+        End
+        Attribute VB_Name = "Form1"
+        """;
+
+    private const string SelectAllFrm = """
+        VERSION 5.00
+        Begin VB.Form Form1
+           ClientWidth = 9600
+           ClientHeight = 7200
+           Begin VB.Frame Frame1
+              Caption = "Frame caption"
+              Left = 240
+              Top = 240
+              Width = 1800
+              Height = 1440
+              Begin VB.TextBox Text1
+                 Left = 120
+                 Top = 480
+                 Width = 735
+                 Height = 315
+              End
+           End
+           Begin TabDlg.SSTab SSTab1
+              Left = 3000
+              Top = 240
+              Width = 1500
+              Height = 1200
+              _ExtentX = 2646
+              _ExtentY = 2117
+              Tab = 0
+              Tab(0).Control(0) = "Check1"
+              Tab(0).ControlCount = 1
+              Begin VB.CheckBox Check1
+                 Left = 120
+                 Top = 600
+                 Width = 600
+                 Height = 315
+              End
+           End
+           Begin NoSuchLib.Widget Carried1
+              Left = 4800
+              Top = 240
+              Width = 1500
+              Height = 1200
+           End
+           Begin VB.Menu mnuFile
+              Caption = "File"
            End
         End
         Attribute VB_Name = "Form1"
@@ -220,6 +272,199 @@ public class DesignerKeyboardNavigationTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         return (vm, view, window);
+    }
+
+    // VB6 SP6 selects the Frame and SSTab on this form (#8575). The first control in file order as the
+    // alignment reference is the issue's reasoned choice, not a VB6 measurement.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Select_All_selects_form_level_controls_and_copies_their_contents(bool fromMenu)
+    {
+        var (vm, view, window) = DesignedForSelectAll();
+        try
+        {
+            var edit = MainMenuDeclaration.Load().Single(item => item.Id == "edit");
+            var declaration = edit.Children!.Single(item => item.Id == "edit.selectall");
+            using var menu = new MenuRenderer(null!, [edit with { Children = [declaration] }]);
+            if (fromMenu)
+                AddDesignerCompanion(window, view, menu.Menu, DockEdge.Top);
+            ClickDesignerControl(vm, view, window, "SSTab1");
+            vm.SelectedComponents.Select(c => c.Name).Should().Equal("SSTab1");
+            vm.UnmodelledControls.Select(c => c.Name).Should().Equal("Carried1");
+            if (fromMenu)
+            {
+                var editMenu = (MenuItem)menu.Menu.Items[0]!;
+                editMenu.Open();
+                Dispatcher.UIThread.RunJobs();
+                var selectAll = (MenuItem)editMenu.Items[0]!;
+                selectAll.IsEffectivelyEnabled.Should().BeTrue();
+                ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(selectAll)).Invoke();
+                Dispatcher.UIThread.RunJobs();
+                menu.Menu.Close();
+                view.FindControl<Control>("FormContainer")!.Focus().Should().BeTrue();
+            }
+            else
+                PressDesignerCommand(window, PhysicalKey.A);
+
+            vm.SelectedComponents.Select(c => c.Name).Should().BeEquivalentTo(new[] { "Frame1", "SSTab1" });
+            var controls = view.FindControl<HexIDE.Controls.ControlsContainer>("ControlsContainer")!;
+            controls.SelectedItems!.OfType<ComponentInstanceViewModel>().Select(c => c.Name)
+                .Should().BeEquivalentTo(new[] { "Frame1", "SSTab1" });
+            vm.SelectedComponent!.Name.Should().Be("Frame1");
+            controls.ReferenceItem.Should().BeSameAs(vm.SelectedComponent);
+            vm.IsModified.Should().BeFalse();
+
+            PressDesignerCommand(window, PhysicalKey.C);
+            DesignerClipboard.Contents.Should().NotBeNull();
+            var copied = DesignerClipboard.Contents!;
+            copied.Select(c => c.Name).Should().BeEquivalentTo(new[] { "Frame1", "SSTab1" });
+            copied.Single(c => c.Name == "Frame1").Children.Should().ContainSingle().Which.Name.Should().Be("Text1");
+            copied.Single(c => c.Name == "SSTab1").Children.Should().ContainSingle().Which.Name.Should().Be("Check1");
+        }
+        finally { DesignerClipboard.Clear(); window.Close(); vm.Dispose(); }
+    }
+
+    [AvaloniaFact]
+    public void Delete_after_designer_Select_All_removes_both_containers_and_one_Undo_restores_them()
+    {
+        var (vm, view, window) = DesignedForSelectAll();
+        try
+        {
+            var before = vm.Components.ToArray();
+            ClickDesignerControl(vm, view, window, "SSTab1");
+            PressDesignerCommand(window, PhysicalKey.A);
+            window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            vm.Components.Select(c => c.Name).Should().Equal("mnuFile");
+            vm.UnmodelledControls.Select(c => c.Name).Should().Equal("Carried1");
+
+            PressDesignerCommand(window, PhysicalKey.Z);
+            vm.Components.Should().Equal(before);
+            vm.Components.Single(c => c.Name == "Text1").Instance.Container.Should()
+                .BeSameAs(vm.Components.Single(c => c.Name == "Frame1").Instance);
+            vm.Components.Single(c => c.Name == "Check1").Instance.Container.Should()
+                .BeSameAs(vm.Components.Single(c => c.Name == "SSTab1").Instance);
+            vm.CanUndo.Should().BeFalse();
+        }
+        finally { window.Close(); vm.Dispose(); }
+    }
+
+    [AvaloniaFact]
+    public void Designer_Select_All_uses_the_rebound_gesture()
+    {
+        var (vm, view, window) = DesignedForSelectAll();
+        var gestures = ApplicationCommands.SelectAllCommand.Gestures;
+        var originalGestures = gestures.ToArray();
+        try
+        {
+            var modifiers = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
+            gestures.Clear();
+            gestures.Add(new KeyGesture(Key.F12, modifiers));
+            ClickDesignerControl(vm, view, window, "SSTab1");
+
+            PressDesignerCommand(window, PhysicalKey.A);
+            vm.SelectedComponents.Select(c => c.Name).Should().Equal("SSTab1");
+
+            PressDesignerCommand(window, PhysicalKey.F12);
+            vm.SelectedComponents.Select(c => c.Name).Should().BeEquivalentTo(new[] { "Frame1", "SSTab1" });
+        }
+        finally
+        {
+            gestures.Clear();
+            foreach (var gesture in originalGestures)
+                gestures.Add(gesture);
+            window.Close();
+            vm.Dispose();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Select_All_on_an_empty_form_leaves_the_form_selected()
+    {
+        var (vm, view, window) = Designed("""
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientWidth = 4800
+               ClientHeight = 3600
+            End
+            Attribute VB_Name = "Form1"
+            """);
+        try
+        {
+            view.FindControl<Control>("FormContainer")!.Focus().Should().BeTrue();
+            PressDesignerCommand(window, PhysicalKey.A);
+            vm.SelectedComponent.Should().BeSameAs(vm.Form);
+            vm.SelectedComponents.Should().BeEmpty();
+        }
+        finally { window.Close(); vm.Dispose(); }
+    }
+
+    [AvaloniaFact]
+    public void Select_All_in_a_caption_field_selects_the_text()
+    {
+        var (vm, view, window) = DesignedForSelectAll();
+        try
+        {
+            var dock = Substitute.For<IDocumentDockService>();
+            dock.ActiveDocument.Returns(vm);
+            var localization = Substitute.For<ILocalizationService>();
+            localization.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
+            var grid = new PropertiesToolViewModel(dock, vm.EventBus, Substitute.For<IWindowManager>(), localization);
+            var properties = new PropertiesToolView { DataContext = grid, Width = 300 };
+            AddDesignerCompanion(window, view, properties, DockEdge.Right);
+            ClickDesignerControl(vm, view, window, "Frame1");
+            properties.FindControl<TabItem>("AlphabeticPropertiesTab")!.IsSelected = true;
+            grid.SelectedProperty = grid.Properties.Single(row => row.Name == "Caption");
+            var list = properties.FindControl<ListBox>("AlphabeticProperties")!;
+            list.ScrollIntoView(list.SelectedIndex);
+            window.UpdateLayout();
+            var caption = list.ContainerFromIndex(list.SelectedIndex)!.GetVisualDescendants().OfType<TextBox>().Single();
+            caption.Focus().Should().BeTrue();
+            window.KeyTextInput("Changed");
+            PressDesignerCommand(window, PhysicalKey.A);
+
+            caption.SelectedText.Should().Be(caption.Text);
+            caption.Text.Should().Contain("Changed");
+            vm.SelectedComponents.Select(c => c.Name).Should().Equal("Frame1");
+        }
+        finally { window.Close(); vm.Dispose(); }
+    }
+
+    private static (FormEditViewModel vm, FormEditView view, Window window) DesignedForSelectAll()
+    {
+        var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(),
+            Substitute.For<ILocalizationService>());
+        return Designed(SelectAllFrm, toolbox: toolbox);
+    }
+
+    private static void AddDesignerCompanion(Window window, FormEditView view, Control companion, DockEdge edge)
+    {
+        window.Content = null;
+        DockPanel.SetDock(companion, edge);
+        window.Content = new DockPanel { Children = { companion, view } };
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void ClickDesignerControl(FormEditViewModel vm, FormEditView view, Window window, string name)
+    {
+        var controls = view.FindControl<HexIDE.Controls.ControlsContainer>("ControlsContainer")!;
+        var control = vm.Components.Single(c => c.Name == name);
+        var item = controls.ContainerFromIndex(vm.Components.IndexOf(control))!;
+        var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void PressDesignerCommand(Window window, PhysicalKey key)
+    {
+        var modifiers = (RawInputModifiers)Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
+        window.KeyPressQwerty(key, modifiers);
+        window.KeyReleaseQwerty(key, modifiers);
+        Dispatcher.UIThread.RunJobs();
     }
 
     // vb6.exe SP6 measurements: https://github.com/hexide-io/HexIDE/issues/3399
