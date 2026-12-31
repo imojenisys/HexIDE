@@ -525,7 +525,9 @@ public static class AvaloniaInteroperability
                     CheckScrollBarValue(bar, position);
                 // ListIndex takes -1 (nothing selected) to ListCount - 1, and 380 outside it, from a String too, in a
                 // ListBox and a ComboBox alike (measured). Avalonia would drop the value instead.
+                // MultiSelect and checkbox ListBoxes take any Integer (#9202).
                 if (control is ItemsControl items && ReferenceEquals(property, VBProperties.ListIndexProperty)
+                    && control is not VBListBox { AcceptsAnyListIndex: true }
                     && converted is int index && (index < -1 || index >= items.ItemCount))
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
                 // A ListBox raises Click when code moves its selection (measured, #1374).

@@ -33,9 +33,10 @@ public static class AvaloniaMethodsInteroperability
         {
             if (c is VBComboBox combo)
                 combo.ClearFromCode();
+            else if (c is VBListBox list)
+                list.ClearFromCode();
             else
                 ((ItemsControl)c).Items.Clear();
-            (c as VBListBox)?.ShowTheTop();
             return Vb6Value.Nothing;
         }),
     };
