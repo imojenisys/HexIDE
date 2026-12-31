@@ -150,3 +150,27 @@ field already gave the "Can't Get or Put…" compile error. The work is briefed 
 | `f.Weight * 100`, with Weight 400 | error 6: read early |
 
 HexIDE stores all of them, and reads `Weight` late ([#8120](https://github.com/hexide-io/HexIDE/issues/8120)).
+
+## Fields of a library's class: a list's items, Winsock and ADO (2026-12-31, #3924, `/make`, native and p-code, SP6)
+
+**The question.** Is a Type's field `As ListItem`, `As Winsock` or `As ADODB.Recordset` a variable of that class in every way?
+
+**The probe:** 25 statements for each of 13 classes, 325 rows, each in a program of its own, native and p-code alike: `ListItem`, `ListItems`, `ColumnHeader`, `Node`, `Button`, `Panel`, `ListImage`, `ListView`, `Winsock`, `StdFont`, `CommandButton`, `ADODB.Recordset`, `ADODB.Connection`. The Type had a field `f`, an array `a(1 To 2)`, a dynamic array `d()`, a Long and a String.
+
+**It is, and the 13 don't differ,** but for the last row:
+
+| Statement | Result |
+|---|---|
+| fresh | `t.f Is Nothing`; a member of it is error 91, in `With t.f` too |
+| `Set t.f = x`, once and twice | taken, read through |
+| `Set t.f = w`, `w` another class | error 13, and what was there stays |
+| `Set t.f = v`, an empty Variant | error 424 |
+| `Set t.f = Nothing` | Nothing |
+| `u = t` | the same object in both, and `Set t.f = Nothing` leaves `u.f` |
+| `With t.f`, `With t`, `Set .f = x` in `With t` | as on a variable |
+| `t.a(2)`, `ReDim t.d(3)` | each element its own, Nothing before; copied with the Type; a wrong object is 13 |
+| `Erase t.a` | Nothing in each |
+| an array of the Type; given to a Function; a Function's result | the same |
+| `t.f = x`, without `Set` | error 91; for `ListItems` and `ADODB.Recordset` the compile error "Invalid use of property" |
+
+`TypeName(t.f)` gives the interface where the library has one: `IListItem`, `IListItems`, `IColumnHeader`, `INode`, `IButton`, `IPanel`, `IImage`. The others give their own name, a `StdFont` `Font`.

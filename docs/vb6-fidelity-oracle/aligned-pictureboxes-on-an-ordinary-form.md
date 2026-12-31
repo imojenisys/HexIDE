@@ -436,3 +436,4 @@ These rows measure it.
 - **On the bottom edge, one shown again goes inside.** Form two, SB1 hidden and shown: P3 at 5550, at the edge, and SB1 at 5175. On the top edge each went back to its place, bar and box.
 - **The bars have no event for any of this,** and a box that only moves has none either.
 - The other forms' rows follow the same rules.
+- **The reading of the December 15 rows fits all of these too:** an edge's controls are ordered by the side that faces the edge, and of two at the same place the one just assigned or shown comes first in ascending order. No row was built to break it.

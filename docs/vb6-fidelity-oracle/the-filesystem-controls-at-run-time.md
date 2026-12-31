@@ -391,7 +391,27 @@ events logged themselves. The two builds logged the same lines in each project.
 | several selected | `FileName` is the one at `ListIndex` |
 | `Pattern =` the value it has | nothing: no event, the selection stays |
 | `Pattern =` another | nothing selected, `ListIndex` 0, then `PatternChange` |
-| `Path =` another folder | `PathChange`, with the new list already there; asked with nothing selected |
+| `Path =` another folder | `PathChange`, with the new list already there; more [below](#-selected-without-multiselect-and-a-list-with-no-file-in-it-2026-12-31-164-make-native-and-p-code-sp6) |
 | `FileName = "dog.txt"` | `Pattern` is `dog.txt`, the list has that file alone, **not selected**; `PatternChange`, then `DblClick` |
 | `FileName =` a file that isn't there | error 53, nothing changes |
 | `Refresh` | nothing selected, `ListIndex` 0 |
+
+### `Selected` without MultiSelect, and a list with no file in it (2026-12-31, #164, `/make`, native and p-code, SP6)
+
+**The probe:** the same form with `MultiSelect` 0, 1 and 2, 17 statements on both lists and 14 on the FileListBox alone, native and p-code alike.
+
+**With `MultiSelect` 0, `Selected` is a ListBox's:** 16 of the 17 the same, reading and writing, on, off and again, outside the list (381), and in a loop. The other is `ListIndex = 8`, one past the end: 381 on a FileListBox, 380 on a ListBox.
+
+**A `Pattern` that fits no file:**
+
+| Statement | `MultiSelect` 0 | 1 and 2 |
+|---|---|---|
+| `Pattern = "*.zzz"`, two selected before | `PatternChange`; `ListIndex` -1, `FileName` empty | `PatternChange`; **`ListIndex` 0**, `FileName` empty |
+| there, `Selected(0)`, read and set | 381 | 381 |
+| there, `ListIndex = 0` | 381 | taken, no event |
+| there, `ListIndex = -1` | no event | **`Click`**, `ListIndex` still 0 |
+| there, `Refresh` | no event | no event |
+| `Pattern = "b*"`, two files | `PatternChange`; -1, empty | `PatternChange`; 0, the first file's name, nothing selected |
+| `Path =` another folder, one selected before | `PathChange`; -1, empty | `PathChange`; 0, the first file's name, nothing selected |
+
+In `PatternChange` and `PathChange` the new list was already there, and neither statement raised `Click`. **So with `MultiSelect`, `ListIndex` was -1 in no row.**
