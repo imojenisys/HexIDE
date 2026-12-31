@@ -20,6 +20,7 @@ internal static class RichTextBoxMembers
         if (control is not VBRichTextBox box || Shared.Contains(name)) return false;
         value = name.ToLowerInvariant() switch
         {
+            "oledropmode" => ExternalDropMode.Read(box),
             "enabled" => new(box.IsEnabled),
             "locked" => new(box.InputLocked),
             "maxlength" => new((long)box.InputMaxLength),
@@ -59,6 +60,7 @@ internal static class RichTextBoxMembers
             throw new VBRunTimeException(new VBStandardError(32011, "The operation cannot be preformed on protected text"));
         switch (name.ToLowerInvariant())
         {
+            case "oledropmode": ExternalDropMode.Set(box, value); break;
             case "enabled": box.IsEnabled = InBoxValues.Boolean(value); break;
             case "locked": box.InputLocked = InBoxValues.Boolean(value); break;
             case "maxlength":

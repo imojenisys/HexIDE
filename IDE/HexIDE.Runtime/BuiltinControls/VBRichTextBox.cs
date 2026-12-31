@@ -60,6 +60,7 @@ public sealed partial class VBRichTextBox : Control
     /// <summary>For a control array's new element, which has the text with its looks, and nothing selected (measured, #9011).</summary>
     internal void CopyTo(VBRichTextBox element)
     {
+        ExternalDropMode.Copy(this, element);
         (element.Document, element.InputLocked, element.InputMaxLength) = (Document, InputLocked, InputMaxLength);
         (element.Start, element.Length, element.insertionFormat) = (0, 0, null);
     }

@@ -418,6 +418,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         }
         if (UnresolvedImageLists.Contains(name))
             throw new VBRunTimeException(VBStandardError.ClassDoesntSupportAutomation);
+        if (ExternalDropMode.IsName(name))
+        {
+            value = ExternalDropMode.Read(this);
+            return true;
+        }
         if (properties.TryGetValue(name, out value))
             return true;
         if (name.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
@@ -461,6 +466,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         if (IsImageListMember(name))
         {
             BindImages(name, value);
+            return true;
+        }
+        if (ExternalDropMode.IsName(name))
+        {
+            ExternalDropMode.Set(this, value);
             return true;
         }
         if (properties.TryGetValue(name, out var previous))

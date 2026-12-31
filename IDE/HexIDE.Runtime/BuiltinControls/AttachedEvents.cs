@@ -369,7 +369,7 @@ public static class AttachedEvents
 
     // What has the pointer at a point now: a named control, a client area, or a Shape that is part of one. The renderer answers for the last frame it drew, in
     // which what a handler has moved, hidden or uncovered is still as it was, so this goes by where the controls are.
-    private static Visual? UnderNow(TopLevel window, Point at)
+    internal static Visual? UnderNow(TopLevel window, Point at)
     {
         window.UpdateLayout();
         return Under(window);
@@ -410,19 +410,34 @@ public static class AttachedEvents
             return;
         // A PictureBox counts from inside its border, in its own ScaleMode, as its child host does. Every other control
         // counts in twips, from its client origin.
-        var (origin, mode) = control is VBPictureBox { ChildHost: { } host }
-            ? ((Visual)host, VBProps.GetScaleMode(host))
-            : (control, VBScaleMode.Twip);
+        var (origin, mode, inset) = MouseOrigin(control);
         // Its own handler, and each WithEvents variable holding it (#1556).
         var root = ControlEvents.DeclaringRoot(control) ?? control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         Raise(e, eventClass, ControlEvents.Handlers(control, root, eventClass.Name),
-            VBProps.GetIndex(control), origin, mode, control switch
-            {
-                VBTreeView tree => tree.ClientEdge,
-                VBMSFlexGrid grid => grid.Model.Border,
-                _ => VBProps.GetClientInset(control),
-            }, when, root, ControlEvents.NameOf(control, eventClass.Name), control);
+            VBProps.GetIndex(control), origin, mode, inset, when, root, ControlEvents.NameOf(control, eventClass.Name), control);
     }
+
+    internal static (Control Origin, VBScaleMode Mode, double Inset) MouseOrigin(Control control)
+    {
+        var (origin, mode) = control is VBPictureBox { ChildHost: { } host }
+            ? (host, VBProps.GetScaleMode(host))
+            : (control, VBScaleMode.Twip);
+        var inset = control switch
+        {
+            VBTreeView tree => tree.ClientEdge,
+            VBMSFlexGrid grid => grid.Model.Border,
+            _ => VBProps.GetClientInset(control),
+        };
+        return (origin, mode, inset);
+    }
+
+    internal static int MouseShift(KeyModifiers modifiers) =>
+        (modifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0) | (modifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
+        | (modifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
+
+    internal static (float X, float Y) MouseCoordinates(Point position, Visual origin, VBScaleMode mode, double inset) =>
+        (ControlPositions.MouseCoordinate(position.X - inset, mode, vertical: false, origin as Control),
+         ControlPositions.MouseCoordinate(position.Y - inset, mode, vertical: true, origin as Control));
 
     private static void Raise(PointerEventArgs e, EventClass eventClass, IReadOnlyList<ControlEvents.Handler> all, int? index,
         Visual origin, VBScaleMode mode, double inset, Func<bool>? when = null, IModuleExecutionRoot? controlRoot = null, string? itsName = null,
@@ -445,20 +460,18 @@ public static class AttachedEvents
         // VB6 has no event for the other buttons.
         if (button == 0 && !ReferenceEquals(eventClass, ComponentBaseClass.MouseMoveEvent))
             return;
-        var shift = (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 : 0) | (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? 2 : 0)
-                    | (e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? 4 : 0);
-        var (x, y) = (point.Position.X - inset, point.Position.Y - inset);
+        var shift = MouseShift(e.KeyModifiers);
+        (float X, float Y) Coordinates() => MouseCoordinates(point.Position, origin, mode, inset);
         // A move waiting behind a running handler is updated by the next one rather than queued beside it, as Windows
         // coalesces WM_MOUSEMOVE: only into the newest waiting event, never past a press (inferred, #766).
         var coalescing = ReferenceEquals(eventClass, ComponentBaseClass.MouseMoveEvent) ? EventCoalescing.Latest : EventCoalescing.None;
         if (controlRoot is not null)
         {
             ControlEvents.Raise(controlRoot, handlers, index, () =>
-            [
-                new Vb6Value(button), new Vb6Value(shift),
-                new Vb6Value(ControlPositions.MouseCoordinate(x, mode, vertical: false, origin as Control)),
-                new Vb6Value(ControlPositions.MouseCoordinate(y, mode, vertical: true, origin as Control)),
-            ], coalescing, when, writableFrom: 0, scope: eventSource, itsName: itsName);
+            {
+                var (x, y) = Coordinates();
+                return [new Vb6Value(button), new Vb6Value(shift), new Vb6Value(x), new Vb6Value(y)];
+            }, coalescing, when, writableFrom: 0, scope: eventSource, itsName: itsName);
             return;
         }
         foreach (var handler in handlers)
@@ -469,8 +482,9 @@ public static class AttachedEvents
                     args.Add(new Vb6Value(i));
                 args.Add(new Vb6Value(button));
                 args.Add(new Vb6Value(shift));
-                args.Add(new Vb6Value(ControlPositions.MouseCoordinate(x, mode, vertical: false, origin as Control)));
-                args.Add(new Vb6Value(ControlPositions.MouseCoordinate(y, mode, vertical: true, origin as Control)));
+                var (x, y) = Coordinates();
+                args.Add(new Vb6Value(x));
+                args.Add(new Vb6Value(y));
                 return args;
             }, coalescing, when);
     }

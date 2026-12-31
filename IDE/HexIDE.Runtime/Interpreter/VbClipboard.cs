@@ -124,7 +124,7 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
             throw new NotImplementedException("Clipboard." + method + " of a format another application put on the clipboard is unmeasured (#5075)");
     }
 
-    private static string AnsiText(string text)
+    internal static string AnsiText(string text)
     {
         if (text.IndexOf('\0') is var nul && nul >= 0) text = text[..nul];
         // The default code-page encoder uses Windows best-fit mappings (e.g. U+0100 -> A), measured in VB6.

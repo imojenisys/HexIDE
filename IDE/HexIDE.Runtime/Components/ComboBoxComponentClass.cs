@@ -12,7 +12,7 @@ namespace HexIDE.Runtime.Components;
 
 public class ComboBoxComponentClass : ComponentBaseClass, IComponentMemberTable
 {
-    public ComboBoxComponentClass() : base([TextProperty,
+    public ComboBoxComponentClass() : base([ExternalDropMode.Manual, TextProperty,
         EnabledProperty,
         FontProperty,
         ForeColorProperty,

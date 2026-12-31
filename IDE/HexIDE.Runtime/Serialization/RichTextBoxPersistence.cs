@@ -146,6 +146,8 @@ public static class RichTextBoxPersistence
         vb.WriteProperty("_Version", typeof(int), 393217);
         foreach (var name in OwnOrder)
         {
+            if (name == "OLEDropMode" && FormSerializer.WriteExternalDropMode(vb, instance))
+                continue;
             if (name == "TextRTF")
             {
                 var source = RtfToWrite(instance);

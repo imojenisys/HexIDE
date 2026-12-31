@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Components;
 
 public class TextBoxComponentClass : ComponentBaseClass
 {
-    public TextBoxComponentClass() : base([TextProperty, EnabledProperty, MultiLineProperty, AppearanceProperty,
+    public TextBoxComponentClass() : base([ExternalDropMode.Text, TextProperty, EnabledProperty, MultiLineProperty, AppearanceProperty,
         BackColorProperty, ForeColorProperty, FontProperty,
         TabStopProperty,
         MousePointerProperty,

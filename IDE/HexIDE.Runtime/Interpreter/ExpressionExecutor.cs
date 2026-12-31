@@ -2603,6 +2603,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 throw new VBRunTimeException(ctx, VBStandardError.SubscriptOutOfRange);
             }
         }
+        if (value.Value is OleDragFiles paths)
+            return paths.Item(indices);
         if (value.Value is IListViewCollection listItems)
             return listItems.Item(indices);
         if (value.Value is Components.InBox.TabStripTabs tabs)
@@ -2794,6 +2796,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return tabs.Item(indices[0]);
         }
         // A Collection's default member, Item: `c(1)` and `c("key")` (#1471). `c(1)(2)` indexes the Item (#1476).
+        if (named && maybeGroup.Value is OleDragFiles paths)
+            return paths.Item(await EvaluateCallArgs(argsCtx));
         if (named && maybeGroup.Value is IListViewCollection heldItems)
             return heldItems.Item(await EvaluateCallArgs(argsCtx));
         if (named && maybeGroup.Value is ToolbarItems toolbarItems)

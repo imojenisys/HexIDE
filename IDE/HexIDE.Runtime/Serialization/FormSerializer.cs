@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using HexIDE.IDE;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.ProjectElements;
@@ -422,6 +423,23 @@ public class FormSerializer
         "Copy Pen", "Merge Pen Not", "Merge Pen"
     ];
 
+    internal static bool WriteExternalDropMode(VbFrmFormatSerializer vb, ComponentInstance instance, bool withComment = false)
+    {
+        var name = ExternalDropMode.Name;
+        if (!instance.BaseClass.PropertiesByName.TryGetValue(name, out var property)
+            || !instance.TryGetBoxedProperty(property, out var value))
+            return false;
+        var mode = ExternalDropMode.Saved(instance, property);
+        var defaultMode = instance.BaseClass is RichTextBoxComponentClass ? 2 : 0;
+        if (!withComment && mode == defaultMode)
+            return true;
+        if (LoadedPropertyText(instance, name, value)?.VerbatimLine is { } line)
+            vb.WriteVerbatimProperty(name, [line]);
+        else if (mode != defaultMode)
+            vb.WriteEnumProperty(name, mode, withComment ? mode == 2 ? "Automatic" : "Manual" : null);
+        return true;
+    }
+
     private static FormDeserializer.LoadedPropertyComment? LoadedPropertyText(ComponentInstance instance, string name, object? value) =>
         instance.GetPropertyOrDefault(FormDeserializer.LoadedPropertyCommentsProperty) is { } comments
         && comments.TryGetValue(name, out var loaded) && Equals(value, loaded.Value) ? loaded : null;
@@ -479,6 +497,13 @@ public class FormSerializer
                 if ((prop == VBProperties.EnabledProperty || prop == VBProperties.VisibleProperty) && Equals(value, true)
                     || prop == VBProperties.HelpContextIDProperty && Equals(value, 0))
                     continue;
+            }
+
+            if (ExternalDropMode.IsProperty(prop))
+            {
+                if (inBox is null && instance.BaseClass is not TreeViewComponentClass)
+                    WriteExternalDropMode(vb, instance, withComment: true);
+                continue;
             }
 
             // An in-box control's own properties go in the run after its extender's (#1082).
@@ -1016,21 +1041,55 @@ public class FormSerializer
             || InBoxComponentClass.SizeIsUnchanged(instance) && !InBoxComponentClass.HasSize(instance);
         if (!keepExtents)
             WriteControlExtents(vb, instance, ListViewComponentClass.Instance, citations);
+        var writeDrop = instance.TryGetProperty(ExternalDropMode.Manual, out var drop)
+            && !Equals(loaded?.Properties.GetValueOrDefault(ExternalDropMode.Name), (int)drop);
+        var wroteFirst = false;
+        var wroteSecond = false;
         foreach (var raw in instance.UnknownRawProperties.Where(raw => IsListViewOwnProperty(raw.Name)))
         {
+            if (writeDrop)
+            {
+                if (ExternalDropMode.IsName(raw.Name))
+                    continue;
+                if (!wroteFirst && raw.Name.ToUpperInvariant() is "ALLOWREORDER" or "CHECKBOXES" or "FLATSCROLLBAR"
+                    or "FULLROWSELECT" or "GRIDLINES" or "HOTTRACKING" or "HOVERSELECTION" or "PICTUREALIGNMENT"
+                    or "TEXTBACKGROUND" or "_VERSION")
+                {
+                    WriteDrop();
+                    wroteFirst = true;
+                }
+                if (!wroteSecond && raw.Name.Equals("NumItems", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!wroteFirst) WriteDrop();
+                    WriteDrop();
+                    wroteFirst = wroteSecond = true;
+                }
+            }
             if (!keepExtents && IsExtentLine(raw.Name))
                 continue;
             vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
         }
         if (loaded is not null)
+        {
+            if (!wroteFirst) WriteDrop();
+            if (!wroteSecond) WriteDrop();
             return;
+        }
         vb.WriteProperty("LabelWrap", typeof(bool), true);
         vb.WriteProperty("HideSelection", typeof(bool), true);
+        WriteDrop();
         vb.WriteProperty("_Version", typeof(int), 393217);
         vb.WriteProperty("ForeColor", typeof(int), unchecked((int)0x80000008));
         vb.WriteProperty("BackColor", typeof(int), unchecked((int)0x80000005));
         vb.WriteProperty("BorderStyle", typeof(int), 1);
         vb.WriteProperty("Appearance", typeof(int), 1);
+        WriteDrop();
         vb.WriteProperty("NumItems", typeof(int), 0);
+
+        void WriteDrop()
+        {
+            if (writeDrop && drop != VBOLEDropMode.None)
+                vb.WriteEnumProperty(ExternalDropMode.Name, (int)drop, null);
+        }
     }
 }

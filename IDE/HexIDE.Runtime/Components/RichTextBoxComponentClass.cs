@@ -17,7 +17,10 @@ public sealed class RichTextBoxComponentClass : InBoxComponentClass, IDesignerDr
     /// </summary>
     public void Drawn(ComponentInstance instance, string name) => RichTextBoxPersistence.Seed(instance, name);
 
-    private RichTextBoxComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [],
+    static RichTextBoxComponentClass() =>
+        ExternalDropMode.Text.OverrideDefault<RichTextBoxComponentClass>(ExternalDropMode.TextMode.Automatic);
+
+    private RichTextBoxComponentClass() : base([TabIndexProperty, TabStopProperty, ToolTipTextProperty], [ExternalDropMode.Text],
         [TextBoxComponentClass.ChangeEvent, SelChangeEvent, KeyDownEvent, KeyPressEvent, KeyUpEvent,
             ClickEvent, DblClickEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, GotFocusEvent, LostFocusEvent]) { }
 

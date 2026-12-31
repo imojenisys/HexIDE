@@ -38,6 +38,8 @@ public abstract class ComponentBaseClass : IDesignerComponentClass, ILanguagePro
         Properties = properties;
         PropertiesByName = Properties.ToDictionary(p => p.Name, p => p, StringComparer.OrdinalIgnoreCase);   // #811
         Events = events ?? [];
+        if (extendedProperties.Any(ExternalDropMode.IsProperty) && !Events.Any(e => e.Name == "OLEDragOver"))
+            Events = [.. Events, DesignerRootEvents.OLEDragOverEvent, DesignerRootEvents.OLEDragDropEvent];
     }
 
     /// <summary>Declared members with origin marks; empty for controls not yet migrated to a member table.</summary>
@@ -185,6 +187,7 @@ public abstract class ComponentBaseClass : IDesignerComponentClass, ILanguagePro
 
     internal static Control ApplyInstanceProperties(ComponentInstance instance, Control control, bool forRun = false)
     {
+        ExternalDropMode.Load(instance, control);
         if (instance.TryGetProperty(MousePointerProperty, out var mousePointer))
             AttachedProperties.SetMousePointer(control, mousePointer);
         // Disabled by its own Enabled, or by what it is: a UserControl whose .ctl saved Enabled = False is disabled wherever

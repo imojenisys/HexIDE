@@ -12,7 +12,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
     // VB6 SP6's Procedure box order and argument names, including lowercase x and y (#6261).
     // See docs/vb6-fidelity-oracle/a-listviews-procedure-box-and-the-procedures-it-writes.md. The ListItem and
     // ColumnHeader are passed ByVal, as the type library says, and VB6 refuses a handler taking one by reference (#6457).
-    private ListViewComponentClass() : base([], [],
+    private ListViewComponentClass() : base([], [ExternalDropMode.Manual],
     [
         new EventClass("AfterLabelEdit", new EventClassArgument("Cancel", "Integer"), new EventClassArgument("NewString", "String")),
         new EventClass("BeforeLabelEdit", new EventClassArgument("Cancel", "Integer")),
@@ -77,7 +77,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("SortOrder", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("View", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("OLEDragMode", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
-        new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: true, Implemented: true),
         new("Appearance", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("BackColor", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("BorderStyle", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
@@ -119,8 +119,8 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("OLEGiveFeedback", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("OLESetData", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("OLECompleteDrag", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
-        new("OLEDragOver", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
-        new("OLEDragDrop", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("OLEDragOver", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
+        new("OLEDragDrop", MemberKind.Event, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
     ];
 
     public override Control InstantiateForDesigner(ComponentInstance instance)

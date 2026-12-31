@@ -161,7 +161,9 @@ internal sealed partial class VBUserControl
             throw new VBMethodOrDataMemberNotFoundException(name, Vb6Value.ValueType.CSharpProxyObject);
     }
 
-    private static NotImplementedException Refused(string name) => new($"UserControl.{name} is not implemented (#7123)");
+    private static NotImplementedException Refused(string name) => ExternalDropMode.IsName(name)
+        ? new($"UserControl.{name} is not implemented (#9385)")
+        : new($"UserControl.{name} is not implemented (#7123)");
 
     // An Integer, half to even, and 380 for any but 0 and 1 (measured).
     private static int ZeroOrOne(Vb6Value value)

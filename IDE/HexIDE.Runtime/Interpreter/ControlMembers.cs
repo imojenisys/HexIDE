@@ -122,6 +122,12 @@ internal static class ControlMembers
         if (!hasArgs && variable.Value is Control shared && ExtenderMembers.TryRead(variable, shared, memberName, out var sharedValue))
             return sharedValue;
 
+        if (!hasArgs && variable.Value is Control dropControl && ExternalDropMode.IsIntrinsic(dropControl) && ExternalDropMode.IsName(memberName))
+        {
+            VBProps.RefuseIfRemoved(dropControl);
+            return ExternalDropMode.Read(dropControl);
+        }
+
         if (variable.Value is PendingControl pending)
         {
             VBProps.RefuseIfRemoved(pending);
@@ -420,6 +426,12 @@ internal static class ControlMembers
                 throw new VBRunTimeException(ExpressionExecutor.IsLateBoundMemberRead(variable) ? VBStandardError.InvalidProcedureCall : VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         }
         if (args is null && ExtenderMembers.TryWrite(variable, control, memberIdentifier, value)) return true;
+        if (args is null && ExternalDropMode.IsIntrinsic(control) && ExternalDropMode.IsName(memberIdentifier))
+        {
+            VBProps.RefuseIfRemoved(control);
+            ExternalDropMode.Set(control, value, throughObject);
+            return true;
+        }
         if (control is PendingControl pending)
         {
             VBProps.RefuseIfRemoved(pending);

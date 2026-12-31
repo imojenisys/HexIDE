@@ -181,6 +181,24 @@ public class VBTextBox : TextBox
     /// <summary>Changes the text and the selection from code, and then raises Change, if the text is another one.</summary>
     internal void Edit(Action edit) => held.Edit(edit);
 
+    internal DragDropEffects InsertExternalDrop(Point position, string text)
+    {
+        if (IsReadOnly || textPresenter is not { } presenter || this.TranslatePoint(position, presenter) is not { } local)
+            return DragDropEffects.None;
+        var hit = presenter.TextLayout.HitTestPoint(local).CharacterHit;
+        Focus();
+        var before = Text ?? "";
+        var index = Math.Clamp(hit.FirstCharacterIndex + hit.TrailingLength, 0, before.Length);
+        held.Edit(() =>
+        {
+            SelectionStart = SelectionEnd = CaretIndex = index;
+            base.OnTextInput(new TextInputEventArgs { Text = text });
+        });
+        if (Text == before) return DragDropEffects.None;
+        // A box can truncate what it takes. Keep the text at the source if only part was stored.
+        return Text == before.Insert(index, text) ? DragDropEffects.Move : DragDropEffects.Copy;
+    }
+
     private void TypeKeyText(string text)
     {
         if (text is [< ' ' and var character])

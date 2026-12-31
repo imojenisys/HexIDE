@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Components;
 
 public class FrameComponentClass : ComponentBaseClass
 {
-    public FrameComponentClass() : base([CaptionProperty, EnabledProperty,
+    public FrameComponentClass() : base([ExternalDropMode.Manual, CaptionProperty, EnabledProperty,
     AppearanceProperty,
     BackColorProperty,
     BorderStyleProperty,

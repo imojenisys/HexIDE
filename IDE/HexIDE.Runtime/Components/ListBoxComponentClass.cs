@@ -11,7 +11,7 @@ namespace HexIDE.Runtime.Components;
 
 public class ListBoxComponentClass : ComponentBaseClass, IComponentMemberTable
 {
-    public ListBoxComponentClass() : base([EnabledProperty,
+    public ListBoxComponentClass() : base([ExternalDropMode.Manual, EnabledProperty,
         FontProperty,
         ForeColorProperty,
         BackColorProperty,

@@ -1204,8 +1204,17 @@ public class FormDeserializer
                 }
                 if (readSuccessfully)
                 {
+                    if (BuiltinControls.ExternalDropMode.IsProperty(propertyClass) && sourceLine is not null)
+                    {
+                        (loadedComments ??= [])[propertyName] = new(instance.GetBoxedPropertyOrDefault(propertyClass),
+                            VbFrmFormatDeserializer.ReadPropertyComment(sourceLine), sourceLine);
+                        // ListView can write the same property twice in different positions in its own run.
+                        if (componentClass is Components.InBox.ListViewComponentClass)
+                            unparsedKnownNames.Add(propertyName);
+                    }
                     readableNames.Add(serializedProperty.Key);
-                    if (propertyType.IsEnum || propertyType == typeof(bool) || propertyClass == VBProperties.DrawModeProperty)
+                    if (!BuiltinControls.ExternalDropMode.IsProperty(propertyClass)
+                        && (propertyType.IsEnum || propertyType == typeof(bool) || propertyClass == VBProperties.DrawModeProperty))
                         RememberComment(propertyClass.Name, instance.GetBoxedPropertyOrDefault(propertyClass), sourceLine);
                 }
             }

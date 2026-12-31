@@ -1306,6 +1306,19 @@ public class VBWindowContext : IModuleExecutionRoot
     /// program is paused can't wait for the paused handler.</summary>
     internal bool TakesControlInput => interpreter is { SuppressUserProcedureCalls: false } && instance is { FormUnloaded: false } form && (Program is null || form.FormLoaded);
 
+    internal ExternalOleDrop? ExternalDrop { get; private set; }
+
+    internal void AttachExternalDrop(Control host) => ExternalDrop = new ExternalOleDrop(host, this);
+
+    internal bool CanReceiveExternalDrop => TakesControlInput && !RunIsOver()
+        && interpreter?.DebugController?.State != Debugging.DebugState.Paused
+        && FormRoot.View(Window)?.HeldBy is null && Events.CanRunExternalInput;
+
+    internal int ExternalDropMode => instance is { ClassDef.IsMdiForm: false } form ? FormMembers.OleDropMode(form, this) : 0;
+
+    internal Task DispatchExternalDrop(string name, Func<Task> handler) =>
+        CanReceiveExternalDrop ? Events.Run(name, () => Dispatch(() => interpreter!.RunOutsidePaint(handler))) : Task.CompletedTask;
+
     internal void ExecuteControlInput(string name, Func<Task> work)
     {
         if (interpreter is null)

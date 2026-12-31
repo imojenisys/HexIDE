@@ -9,7 +9,7 @@ namespace HexIDE.Runtime.Components.InBox;
 // Own file values are carried by TreeViewPersistence; they have no designer editors yet.
 internal sealed class TreeViewComponentClass : ComponentBaseClass
 {
-    private TreeViewComponentClass() : base([VBProperties.TabIndexProperty, VBProperties.TabStopProperty],
+    private TreeViewComponentClass() : base([VBProperties.TabIndexProperty, VBProperties.TabStopProperty, ExternalDropMode.Manual],
         [ClickEvent, DblClickEvent, GotFocusEvent, LostFocusEvent, MouseDownEvent, MouseUpEvent, MouseMoveEvent,
             KeyDownEvent, KeyPressEvent, KeyUpEvent,
             new EventClass("BeforeLabelEdit", new EventClassArgument("Cancel", "Integer")),

@@ -17,7 +17,7 @@ namespace HexIDE.Runtime.Components;
 /// </summary>
 public class ImageComponentClass : ComponentBaseClass
 {
-    public ImageComponentClass() : base([
+    public ImageComponentClass() : base([ExternalDropMode.Manual,
         PictureProperty,
         StretchProperty,
         BorderStyleProperty,

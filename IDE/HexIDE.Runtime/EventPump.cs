@@ -149,6 +149,9 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     public bool IsIdle => closed
         || Current is null && queue.Count == 0 && held == 0 && (topLevel > 0 || whenIdle.Count == 0);
 
+    // An external drag has to answer in its native callback. A parked walk cannot be re-entered for it.
+    internal bool CanRunExternalInput => !closed && topLevel == 0 && Current is null && live.Count == 0 && queue.Count == 0;
+
     /// <summary>Whether a walk is waiting for a window to be answered or closed, rather than a slice or control call.</summary>
     public bool IsWaitingOnWindow => !closed && waitingOnWindow > 0;
 

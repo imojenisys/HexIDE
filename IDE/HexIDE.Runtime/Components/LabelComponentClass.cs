@@ -10,7 +10,7 @@ namespace HexIDE.Runtime.Components;
 
 public class LabelComponentClass : ComponentBaseClass
 {
-    public LabelComponentClass() : base([CaptionProperty,
+    public LabelComponentClass() : base([ExternalDropMode.Manual, CaptionProperty,
         EnabledProperty, FontProperty, BackColorProperty,
         BackStyleProperty, AlignmentProperty, AppearanceProperty,
         AutoSizeProperty, BorderStyleProperty, ForeColorProperty,

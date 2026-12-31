@@ -15,7 +15,7 @@ namespace HexIDE.Runtime.Components;
 
 public class PictureBoxComponentClass : ComponentBaseClass
 {
-    public PictureBoxComponentClass() : base([AlignProperty,
+    public PictureBoxComponentClass() : base([ExternalDropMode.Manual, AlignProperty,
     AppearanceProperty, AutoRedrawProperty, AutoSizeProperty,
     BackColorProperty, BorderStyleProperty,
     CausesValidationProperty, EnabledProperty,
