@@ -61,7 +61,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
 
     void ICSharpProxy.Call(string method, List<Vb6Value> args) => throw new InvalidOperationException("Await ListItems calls");
 
-    public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
+    public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
         owner.CheckSort();
         var arity = method.ToLowerInvariant() switch { "add" => 5, "item" or "remove" => 1, _ => 0 };
@@ -99,6 +99,14 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             {
                 var at = Position(args[0]);
                 var removed = Entries[at];
+                if (owner.HasLabelEdit)
+                {
+                    await owner.FinishLabelEditOf(removed);
+                    // The handler can have removed it itself, or others before it.
+                    at = Entries.IndexOf(removed);
+                    if (at < 0)
+                        break;
+                }
                 var wasSelectedItem = removed == owner.SelectedItem;
                 removed.LeaveWithTags();
                 Entries.RemoveAt(at);
@@ -109,6 +117,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 break;
             }
             case "clear":
+                await owner.FinishLabelEditOf(null);
                 foreach (var entry in Entries)
                     entry.LeaveWithTags();
                 Entries.Clear();
@@ -118,7 +127,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
         }
         owner.InvalidateVisual();
-        return Task.FromResult(result);
+        return result;
     }
 
     internal static Vb6Value Argument(List<Vb6Value> args, int at) => at < args.Count ? args[at] : Vb6Value.Missing;

@@ -99,7 +99,31 @@ internal sealed class LabelEditor : TextBox
     internal void Discard()
     {
         IsOpen = false;
+        if (IsFocused)
+            owner.Focus();
         close();
+    }
+
+    /// <summary>
+    /// Ends the edit inside a statement of the program's, which goes on once the handlers are through (measured, #9337): the item is removed, another edit begins,
+    /// the list is disabled.
+    /// </summary>
+    /// <param name="keepText">Whether the item takes what was typed. One that's being removed doesn't.</param>
+    /// <param name="validate">The list's Validate, where it comes first.</param>
+    internal async Task FinishNow(bool keepText = true, Func<Task>? validate = null)
+    {
+        if (!IsOpen)
+            return;
+        // Nothing that happens in the handlers ends it once more.
+        IsOpen = false;
+        if (validate is not null)
+            await validate();
+        var text = Text ?? "";
+        if (IsFocused)
+            owner.Focus();
+        close();
+        if (text != original && await commit(text) is { } accepted && keepText && owner.IsAttachedToVisualTree())
+            apply(accepted);
     }
 
     /// <summary>Ends an edit that's under way before <paramref name="pressed"/>, a button that's pressed by its letter, has its Click (measured, #9306).</summary>

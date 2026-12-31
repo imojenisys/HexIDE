@@ -317,7 +317,38 @@ internal static class ControlMembers
         throw new VBMethodOrDataMemberNotFoundException(memberIdentifier, variable.Type);
     }
 
-    internal static async ValueTask<bool> TryWriteAsync(Vb6Value variable, string memberIdentifier, IReadOnlyList<Vb6Value>? args, Vb6Value value)
+    internal static ValueTask<bool> TryWriteAsync(Vb6Value variable, string memberIdentifier, IReadOnlyList<Vb6Value>? args, Vb6Value value)
+    {
+        if (args is null && variable.Value is VBListView { HasLabelEdit: true } or VBTreeView { HasLabelEdit: true })
+            return TryWriteDuringLabelEditAsync(variable, memberIdentifier, value);
+        return TryWriteControlAsync(variable, memberIdentifier, args, value);
+    }
+
+    private static async ValueTask<bool> TryWriteDuringLabelEditAsync(Vb6Value variable, string memberIdentifier, Vb6Value value)
+    {
+        // These assignments can raise events inside the statement while a label is being edited (#9337).
+        switch (variable.Value, memberIdentifier.ToLowerInvariant())
+        {
+            case (VBListView list, "enabled"):
+                RefuseErrorValue(variable, memberIdentifier, value);
+                if (!InBoxValues.Boolean(value))
+                    await list.FinishLabelEdit(validate: true);
+                break;
+            case (VBTreeView tree, "enabled"):
+                RefuseErrorValue(variable, memberIdentifier, value);
+                if (!InBoxValues.Boolean(value))
+                    await tree.FinishLabelEdit(validate: true);
+                break;
+            case (VBTreeView tree, "labeledit"):
+                RefuseErrorValue(variable, memberIdentifier, value);
+                if (InBoxValues.Within(value, 1) == 1)
+                    await tree.FinishLabelEdit();
+                break;
+        }
+        return TryWrite(variable, memberIdentifier, null, value);
+    }
+
+    private static async ValueTask<bool> TryWriteControlAsync(Vb6Value variable, string memberIdentifier, IReadOnlyList<Vb6Value>? args, Vb6Value value)
     {
         if (variable.Value is not VBUserControl control || !memberIdentifier.Equals("Visible", StringComparison.OrdinalIgnoreCase))
             return TryWrite(variable, memberIdentifier, args, value);

@@ -1,3 +1,4 @@
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Components.InBox;
@@ -7,8 +8,9 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
     void ICSharpProxy.Call(string method, List<Vb6Value> args) =>
         throw new InvalidOperationException();
 
-    public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
+    public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
+        var tree = Control as VBTreeView;
         Vb6Value? result;
         switch (method.ToLowerInvariant())
         {
@@ -19,6 +21,8 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
                 int? relation = relationship.IsMissing ? null : InBoxValues.ArgumentWithin(relationship, 4);
                 result = Wrap(Add(Relative(relative), relation, InBoxValues.ArgumentKey(Argument(args, 2)),
                     InBoxValues.Shown(InBoxValues.ArgumentText(Argument(args, 3))), Argument(args, 4), Argument(args, 5)));
+                if (tree is not null)
+                    await tree.FinishLabelEdit();
                 break;
             case "item":
                 RequireArguments(args, 1);
@@ -26,11 +30,18 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
                 break;
             case "remove":
                 RequireArguments(args, 1);
-                Remove(Find(args[0]));
+                var node = Find(args[0]);
+                if (tree is not null)
+                    await tree.FinishLabelEditOf(node);
+                if (node.Alive)
+                    Remove(node);
+                tree?.RepositionLabelEditor();
                 result = null;
                 break;
             case "clear":
                 RequireArguments(args, 0);
+                if (tree is not null)
+                    await tree.FinishLabelEditOf(null);
                 Clear();
                 result = null;
                 break;
@@ -41,7 +52,7 @@ internal sealed partial class TreeNodes : ICSharpAsyncProxy, ICSharpPropertyBag,
             default:
                 throw new NotImplementedException();
         }
-        return Task.FromResult(result);
+        return result;
     }
 
     public bool TryGetProperty(string name, out Vb6Value value)

@@ -16,6 +16,7 @@ internal sealed partial class VBTreeView
     private System.IDisposable? pendingLabelEdit;
 
     internal bool IsEditingLabel => editor?.IsKeyboardFocusWithin == true;
+    internal bool HasLabelEdit => editor is { IsOpen: true };
 
     private void CancelPendingLabelEdit()
     {
@@ -39,8 +40,9 @@ internal sealed partial class VBTreeView
     internal async Task StartLabelEditAsync()
     {
         CancelPendingLabelEdit();
-        if (editor is not null) throw new System.NotImplementedException();
-        if (Nodes.SelectedItem is not { } node) return;
+        // One that's open ends first, and its text is taken (measured, #9337). Its handler can have begun another, and then that's the one.
+        await FinishLabelEdit();
+        if (editor is not null || Nodes.SelectedItem is not { } node) return;
         _ = LabelBounds(node);
         var pending = new LabelEditor(this, node.Text, async text =>
         {
@@ -79,14 +81,37 @@ internal sealed partial class VBTreeView
         }
     }
 
+    internal Task FinishLabelEdit(bool validate = false) =>
+        editor?.FinishNow(validate: validate ? () => FocusMoves.ValidateBeforeDisablingEditor(this) : null) ?? Task.CompletedTask;
+
+    /// <summary>Ends the edit of a node that's about to go, with those below it, or whichever there is before all go. The handler can begin one on it again.</summary>
+    internal async Task FinishLabelEditOf(TreeNode? removed)
+    {
+        while (editor is { IsOpen: true } open && (removed is null || IsOrIsBelow(editingNode, removed)))
+            await open.FinishNow(keepText: false);
+
+        static bool IsOrIsBelow(TreeNode? node, TreeNode above)
+        {
+            for (; node is not null; node = node.ParentNode)
+                if (node == above)
+                    return true;
+            return false;
+        }
+    }
+
+    internal void RepositionLabelEditor()
+    {
+        if (editor is { } current && editingNode is { } node && TryLabelBounds(node) is { } bounds)
+            current.MoveTo(bounds);
+    }
+
     private void UpdateLabelEditorFont()
     {
         if (editor is not { } current || editingNode is not { } node)
             return;
         ApplyEditorFont(current, node);
         EnsureNodeVisible(node);
-        if (TryLabelBounds(node) is { } bounds)
-            current.MoveTo(bounds);
+        RepositionLabelEditor();
     }
 
     private void ApplyEditorFont(LabelEditor target, TreeNode node)

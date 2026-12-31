@@ -275,7 +275,26 @@ clicks SHALL NOT start an edit.
 - **AND** Enter on the unchanged label closes the editor and gives the TreeView focus ([#9306](https://github.com/hexide-io/HexIDE/issues/9306))
 
 Commit-before-MouseDown ordering when clicking another node remains outstanding. Positioning a selected invisible node
-and restarting an active edit remain unmeasured and refused.
+remains unmeasured and refused.
+
+#### Scenario: Restart an active edit
+
+- **WHEN** code calls StartLabelEdit during an edit
+- **THEN** the first edit ends and its text is taken before BeforeLabelEdit comes for the new one
+- **AND** the new editor starts with the label as it is then, unless BeforeLabelEdit cancels it ([#9337](https://github.com/hexide-io/HexIDE/issues/9337))
+
+### Requirement: Program statements finish the active label edit
+
+Removing the node that's edited, or one above it, and clearing Nodes SHALL end the edit before the node goes. Adding a node and assigning
+manual label editing SHALL end it with its text taken. Disabling the tree SHALL raise its Validate first and then end the edit. Each of these
+statements SHALL wait for the events it raises. A text that didn't change SHALL raise no AfterLabelEdit
+([#9337](https://github.com/hexide-io/HexIDE/issues/9337)).
+
+#### Scenario: Remove the node under edit
+
+- **WHEN** code removes the node while the editor holds another text
+- **THEN** AfterLabelEdit gets that text while the node is still in the tree
+- **AND** the editor closes, the node goes, and the text goes nowhere
 
 ### Requirement: The label editor is positioned after BeforeLabelEdit
 

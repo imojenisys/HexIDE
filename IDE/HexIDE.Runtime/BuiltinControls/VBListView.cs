@@ -475,7 +475,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 if (name.Equals("Sorted", StringComparison.OrdinalIgnoreCase))
                 {
                     if (boolean)
+                    {
                         Sort();
+                        // It ends an edit without a word, and the old text stays (measured, #9337).
+                        labelEditor?.Discard();
+                    }
                     else
                         pendingSort = false;
                 }

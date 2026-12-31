@@ -294,6 +294,16 @@ internal static class FocusMoves
         return false;
     }
 
+    /// <summary>A list's own Validate, which comes first where the program disables it while a label is edited (measured, #9337).</summary>
+    internal static async Task ValidateBeforeDisablingEditor(Control list)
+    {
+        if (ViewOf(list)?.Context is not { } context)
+            return;
+        var handlers = ControlEvents.Handlers(list, context, "Validate").Where(handler => handler.Root.Handles(handler.Name)).ToList();
+        if (handlers.Count > 0)
+            await (ControlEvents.ContextOf(ControlEvents.DeclaringRoot(list)) ?? context).ExecuteValidateAsync(handlers, VBProps.GetIndex(list));
+    }
+
     /// <summary>
     /// Runs <paramref name="change"/>, which may take the focus from the control that has it: its <c>Enabled</c> or <c>Visible</c>, a
     /// container's, or its <c>Unload</c> (#7978). The focus then goes on inside the statement, to the next control in the tab order that

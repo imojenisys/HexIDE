@@ -22,6 +22,7 @@ public sealed partial class VBListView
     private DispatcherTimer? labelTimer;
 
     internal bool IsEditingLabel => labelEditor?.IsKeyboardFocusWithin == true;
+    internal bool HasLabelEdit => labelEditor is { IsOpen: true };
 
     private sealed class EventArgument(Vb6Value value, Vb6Value.ValueType type) : IByRefTarget
     {
@@ -52,6 +53,8 @@ public sealed partial class VBListView
     internal async Task StartLabelEdit()
     {
         labelTimer?.Stop();
+        // One that's open ends first, and its text is taken (measured, #9337). Its handler can have begun another, and then that's the one.
+        await FinishLabelEdit();
         if (!IsKeyboardFocusWithin || labelEditor is not null || SelectedItem is not { } item || !Items.Entries.Contains(item))
             return;
 
@@ -116,6 +119,16 @@ public sealed partial class VBListView
             if (ReferenceEquals(labelEditor, pending) && !pending.IsOpen)
                 pending.Discard();
         }
+    }
+
+    internal Task FinishLabelEdit(bool validate = false) =>
+        labelEditor?.FinishNow(validate: validate ? () => AvaloniaInterop.FocusMoves.ValidateBeforeDisablingEditor(this) : null) ?? Task.CompletedTask;
+
+    /// <summary>Ends the edit of an item that's about to go, or whichever there is before all go. The handler can begin one on it again.</summary>
+    internal async Task FinishLabelEditOf(ListViewItem? item)
+    {
+        while (labelEditor is { IsOpen: true } open && (item is null || ReferenceEquals(editingItem, item)))
+            await open.FinishNow(keepText: false);
     }
 
     private void UpdateLabelEditorFont()
