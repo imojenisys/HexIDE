@@ -131,4 +131,11 @@ Without `Set`, asked for the picture as it comes, the 19 properties did the same
 
 **In a `PropertyBag`:** `WriteProperty "p", p` made the same 48 bytes of `Contents` for each empty one, and `ReadProperty("p")` gave a `Picture` with `Type` 0, another object, also from a second bag given those `Contents`. The bitmap, 16 by 16, made 868. **The one difference:** `WriteProperty "p", p, Nothing` wrote nothing for `LoadPicture()`'s, and the 48 bytes for a new one, read or not.
 
-**Not measured:** which of these read the picture themselves; after every row `p.Type` was 0.
+**Which of them use up the -1?** 31 more rows, with `p.Type` as the first thing asked of `p` afterwards:
+
+| `p.Type` after it | |
+|---|---|
+| 0 | every one of the table that refuses it, and those that take it: `Picture` of a PictureBox, Image, form, CheckBox, OptionButton, CommandButton and ListView, `DownPicture`, `DisabledPicture`, `SavePicture`, `Clipboard.SetData`, `WriteProperty` |
+| still -1 | **`Set SSTab1.Picture = p` and `Set SSTab1.TabPicture(0) = p`**; `p Is x`, `x Is p`, `p Is Nothing`, `Set q = p`, `p` given to a Function |
+
+Reading `SSTab1.Picture.Type` afterwards used it up as well, though `SSTab1.Picture Is p` was False.
