@@ -109,6 +109,7 @@ public sealed partial class VBListView
         }
         var placement = new IconPlacement(cell, first, last);
         iconPlaces.Add(item, placement);
+        namesEnd = namesEnd is { } end && namesEndFont == DrawingFont ? Math.Max(end, NameEnd(item, cell)) : null;
         ReserveIconCells(placement, 1);
         iconColumns = Math.Max(iconColumns, cell.Column + 1);
         iconRows = Math.Max(iconRows, cell.Row + 1);
@@ -143,8 +144,28 @@ public sealed partial class VBListView
         }
     }
 
+    // Where the names of the small icons end, counted without the picture. A bar comes at the bottom only for a name that goes over the edge, not for a cell (measured, #9308).
+    private double? namesEnd;
+    private VBFont? namesEndFont;
+
+    private double NameEnd(ListViewItem item, IconCell cell) => cell.Column * iconSpacing.Width + TextWidth(item.Caption) + 4;
+
+    private double SmallIconsEnd
+    {
+        get
+        {
+            if (namesEnd is not { } end || namesEndFont != DrawingFont)
+            {
+                namesEndFont = DrawingFont;
+                namesEnd = end = iconPlaces.Select(place => NameEnd(place.Key, place.Value.Cell)).DefaultIfEmpty(0).Max();
+            }
+            return end + (SmallIconSize?.Width ?? 0) + (Checkboxes ? 16 : 0);
+        }
+    }
+
     private void ClearIconCells()
     {
+        namesEnd = null;
         iconPlaces.Clear();
         occupiedIconCells.Clear();
         iconColumns = iconRows = nextIconCell = 0;

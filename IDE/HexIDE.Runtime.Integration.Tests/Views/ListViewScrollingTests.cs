@@ -658,15 +658,15 @@ public class ListViewScrollingTests
     [InlineData(Key.PageDown, 97, 99, 72, 0)]
     [InlineData(Key.End, 25, 99, 72, 0)]
     [InlineData(Key.Home, 49, 0, 0, 0)]
-    // #9308: three small icons across before Show, and 12 whole rows above the lower bar.
+    // Three in a line, as the bar at the side isn't there yet when they're added, and no bar at the bottom: the names of the third column end before the edge (#9308).
     [InlineData(Key.Up, 28, 25, 0, 1)]
     [InlineData(Key.Down, 28, 31, 0, 1)]
     [InlineData(Key.Left, 28, 27, 0, 1)]
     [InlineData(Key.Right, 27, 28, 0, 1)]
-    [InlineData(Key.PageDown, 1, 37, 0, 1)]
-    [InlineData(Key.PageUp, 37, 1, 0, 1)]
-    [InlineData(Key.PageDown, 97, 99, 63, 1)]
-    [InlineData(Key.End, 28, 99, 63, 1)]
+    [InlineData(Key.PageDown, 1, 40, 0, 1)]
+    [InlineData(Key.PageUp, 40, 1, 0, 1)]
+    [InlineData(Key.PageDown, 97, 99, 60, 1)]
+    [InlineData(Key.End, 28, 99, 60, 1)]
     [InlineData(Key.Home, 49, 0, 0, 1)]
     public async Task Other_views_use_their_own_arrow_and_page_targets(Key key, int select, int selected, int after, int view)
     {
@@ -756,8 +756,8 @@ public class ListViewScrollingTests
         {
             var bar = Bar(list);
             bar.IsVisible.Should().BeTrue();
-            Bar(list, Orientation.Horizontal).IsVisible.Should().Be(view == 1);
-            bar.LargeChange.Should().Be(view == 1 ? 179 : 196);
+            Bar(list, Orientation.Horizontal).IsVisible.Should().BeFalse();
+            bar.LargeChange.Should().Be(196);
             PressBar(window, bar, "PART_LineDownButton");
             bar.Value.Should().Be(21);
             PressBar(window, bar, "PART_LineUpButton");
@@ -797,6 +797,29 @@ public class ListViewScrollingTests
         finally { window.Close(); }
     }
 
+    // Three columns of 96 are wider than the 277 beside the bar, but no name ends that far out (measured, #9308). One that does brings the bar at the bottom.
+    [AvaloniaFact]
+    public async Task Small_icons_have_a_bar_at_the_bottom_only_for_a_name_that_goes_over_the_edge()
+    {
+        var list = await OverflowingView(1);
+        var window = Open(list);
+        try
+        {
+            bool Bottom()
+            {
+                window.UpdateLayout();
+                return Bar(list, Orientation.Horizontal).IsVisible;
+            }
+            Bottom().Should().BeFalse();
+            var third = list.Items.Entries[2];
+            third.TrySetProperty("Text", new("A name that is a good deal longer than the others")).Should().BeTrue();
+            Bottom().Should().BeTrue();
+            third.TrySetProperty("Text", new("Row 003")).Should().BeTrue();
+            Bottom().Should().BeFalse();
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(0)]
     [InlineData(1)]
@@ -809,7 +832,7 @@ public class ListViewScrollingTests
         try
         {
             (await Ensure(items[^1])).Should().BeTrue();
-            First(list).Should().BeSameAs(items[view == 1 ? 63 : 72]);
+            First(list).Should().BeSameAs(items[view == 1 ? 60 : 72]);
             list.SelectedItem.Should().BeSameAs(items[0]);
             (await Ensure(items[0])).Should().BeTrue();
             First(list).Should().BeSameAs(items[0]);

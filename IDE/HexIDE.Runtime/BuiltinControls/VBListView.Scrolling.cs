@@ -98,7 +98,7 @@ public sealed partial class VBListView
                 // the last one, there's a bar at the bottom too (measured, #9272).
                 // #9308 measures which bar matters: the one already there at insertion, in either icon view.
                 grid = IconGrid(view, width, height);
-                var extent = new Size(iconColumns * grid.Size.Width, iconRows * grid.Size.Height);
+                var extent = new Size(view == 1 ? SmallIconsEnd : iconColumns * grid.Size.Width, iconRows * grid.Size.Height);
                 for (var pass = 0; pass < 2; pass++)
                 {
                     if (extent.Height > height - bottom && height > 0)
@@ -162,14 +162,14 @@ public sealed partial class VBListView
 
     internal void ItemLabelChanged()
     {
-        widestLabel = null;
+        widestLabel = namesEnd = null;
         if (Number("View") is 1 or 2)
             UpdateScrollExtent();
     }
 
     internal void UpdateScrollExtent()
     {
-        widestLabel = null;
+        widestLabel = namesEnd = null;
         SettleScroll();
     }
 
@@ -285,9 +285,10 @@ public sealed partial class VBListView
                 break;
             default:
                 var cell = ItemGridCell(viewport.Grid, index);
-                var bottom = ItemLabelBounds(item, cell).Bottom;
+                var label = ItemLabelBounds(item, cell);
+                var (bottom, right) = (label.Bottom, Number("View") == 1 ? label.Right : cell.Right);
                 var y = cell.Y < position.Y ? cell.Y : Math.Max(position.Y, bottom - viewport.Rows.Height);
-                var x = cell.X < position.X ? cell.X : Math.Min(cell.X, Math.Max(position.X, cell.Right - viewport.Rows.Width));
+                var x = cell.X < position.X ? cell.X : Math.Min(cell.X, Math.Max(position.X, right - viewport.Rows.Width));
                 position = new(x, y);
                 break;
         }
