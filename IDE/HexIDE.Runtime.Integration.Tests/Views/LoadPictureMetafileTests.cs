@@ -200,9 +200,7 @@ public class LoadPictureMetafileTests : WindowTestFixture
     }
 
     [AvaloniaTheory]
-    [InlineData("Set SSTab1.Picture = p", "Drawing a metafile picture is not implemented (#6526)")]
     [InlineData("Set SSTab1.TabPicture(0) = p", "Drawing a metafile picture is not implemented (#6526)")]
-    [InlineData("Set StatusBar1.Panels(1).Picture = p", "Drawing a metafile picture is not implemented (#6526)")]
     [InlineData("Set panel = StatusBar1.Panels.Add(, , , , p)", "Drawing a metafile picture is not implemented (#6526)")]
     [InlineData("Dim bag As New PropertyBag: bag.WriteProperty \"picture\", p", "*#4741*")]
     [InlineData("Clipboard.SetData p, 14", "Clipboard.SetData is not implemented (#4682)")]
@@ -218,6 +216,31 @@ public class LoadPictureMetafileTests : WindowTestFixture
             {statement}
             """);
         await consume.Should().ThrowAsync<NotImplementedException>().WithMessage(message);
+    }
+
+    // #9361, first SP6 table: the SSTab takes the EMF and the Panel refuses it, with or without Set.
+    [AvaloniaTheory]
+    [InlineData("", "SSTab1.Picture", 0L, true)]
+    [InlineData("Set", "SSTab1.Picture", 0L, true)]
+    [InlineData("", "StatusBar1.Panels(1).Picture", 481L, false)]
+    [InlineData("Set", "StatusBar1.Panels(1).Picture", 481L, false)]
+    public async Task EnhancedMetafilePutsOnTabsAndPanels(string verb, string target, long error, bool accepted)
+    {
+        using var files = new Pictures();
+        var input = files.Write("E1.emf", Metafile(enhanced: true));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim p As Picture
+            Set p = LoadPicture({Literal(input)})
+            On Error Resume Next
+            {verb} {target} = p
+            Debug.Print Err.Number, Err.Description
+            Debug.Print {target} Is p
+            If {accepted} Then Debug.Print {target}.Handle = p.Handle
+            """);
+        List<object> expected = [error, error == 481L ? "Invalid picture" : "", accepted];
+        if (accepted) expected.Add(true);
+        values.Select(v => v.Value).Should().Equal(expected);
     }
 
     [AvaloniaFact]

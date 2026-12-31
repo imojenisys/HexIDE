@@ -347,6 +347,8 @@ public sealed class StatusBarPanel(StatusBarPanels panels) : ICSharpProxy, ICSha
     {
         if (value.Value is PanelPicture assigned)
         {
+            if (!adding && assigned.IsEnhancedMetafile)
+                throw new VBRunTimeException(VBStandardError.InvalidPicture); // #9361
             assigned.RequireDrawable();
             picture = assigned;
         }

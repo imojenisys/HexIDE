@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using HexIDE.Imaging;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
@@ -257,6 +258,9 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
             case "hwnd": throw new VBRunTimeException(new VBStandardError(383, "Set not supported (read-only property)"));
             case "tabstop" or "causesvalidation": throw Missing(name);
             case "mouseicon":
+                // #7700: a bitmap raises 380 and leaves the old icon in place.
+                if (ControlDragIcon.IsBitmap(value))
+                    throw Invalid();
                 if (value.Value is not PanelPicture { FromCursor: false } picture
                     || FrxImageHelper.DetectKind(picture.FileBytes) != FrxImageHelper.FrxBlobKind.Icon)
                     throw Unimplemented("MouseIcon assignment");

@@ -19,6 +19,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         0x9d, 0xe3, 0x00, 0xaa, 0x00, 0x4b, 0xb8, 0x51];
     internal const uint PersistenceTag = 0x746c;
     internal const string UnimplementedCursorImage = "This LoadPicture cursor image is not implemented (#6525)";
+    internal const string UnimplementedMetafileDrawing = "Drawing a metafile picture is not implemented (#6526)";
 
     private readonly Lazy<Bitmap?> bitmap;
 
@@ -27,10 +28,12 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     private static long nextHandle;
     private Lazy<int> handle = new(IssueHandle);
     private bool newStdPicture;
+    private bool keepOriginalFormat;
+    private long palette;
 
     private static int IssueHandle() => checked((int)(-System.Threading.Interlocked.Increment(ref nextHandle) - 1));
 
-    internal static PanelPicture NewStdPicture() => new([]) { newStdPicture = true };
+    internal static PanelPicture NewStdPicture() => new([]) { newStdPicture = true, keepOriginalFormat = true };
 
     // A form's or PictureBox's Image, which goes on showing what's drawn there (#992). Whoever takes its file gets a copy.
     private readonly RuntimeDrawing.DrawnPicture? drawn;
@@ -907,7 +910,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     {
         // How VB6 draws a metafile fitted no rule (oracle PR #6643).
         if (IsMetafile)
-            throw new NotImplementedException("Drawing a metafile picture is not implemented (#6526)");
+            throw new NotImplementedException(UnimplementedMetafileDrawing);
         // The icon decoder doesn't invert the background for AND 1 / XOR 1 (#6662).
         if (HasInvertingPixels) throw UnsupportedCursor();
     }
@@ -1051,11 +1054,62 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         var kind = FrxImageHelper.DetectKind(file);
         if (drawn is not null || kind is FrxImageHelper.FrxBlobKind.Bitmap
             or FrxImageHelper.FrxBlobKind.Gif or FrxImageHelper.FrxBlobKind.Jpeg)
-            return new Vb6Value(0L);
+            return new Vb6Value(palette);
         if (IsEmpty && SavedTabDrawRefusal is null || IsMetafile
             || kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
             throw new VBRunTimeException(new VBStandardError(-2147467259, "Method '~' of object '~' failed"));
         throw new NotImplementedException("Panel.Picture.hPal is not implemented for this picture (#4882)");
+    }
+
+    internal static bool IsIPictureView(string? view) => string.Equals(view, "stdole.IPicture", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(view, "IPicture", StringComparison.OrdinalIgnoreCase);
+
+    // #9361 measured the IPicture view of LoadPicture's empty, BMP and ICO pictures, and of New StdPicture.
+    private bool IsInterfaceBitmap => FrxImageHelper.DetectKind(file) == FrxImageHelper.FrxBlobKind.Bitmap;
+    private bool IsInterfaceIcon => !FromCursor && FrxImageHelper.DetectKind(file) == FrxImageHelper.FrxBlobKind.Icon;
+
+    private void RequireMeasuredInterfacePicture(string member)
+    {
+        if (!AmbientPalette && (keepOriginalFormat || ControlPictureIdentityMeasured
+            && (IsEmpty || IsInterfaceBitmap || IsInterfaceIcon)))
+            return;
+        throw new NotImplementedException($"IPicture.{member} is not implemented for this picture (#9361)");
+    }
+
+    private static VBRunTimeException AutomationError() => new(new VBStandardError(-2147467259, "Automation error"));
+
+    internal bool TryGetInterfaceProperty(string name, out Vb6Value value)
+    {
+        var member = name.ToLowerInvariant();
+        value = default;
+        if (member is not ("attributes" or "curdc" or "keeporiginalformat" or "hpal"))
+            return false;
+        RequireMeasuredInterfacePicture(name);
+        value = member switch
+        {
+            "attributes" => new Vb6Value(IsInterfaceIcon ? 2L : 0L),
+            "keeporiginalformat" => new Vb6Value(keepOriginalFormat),
+            "curdc" when IsInterfaceBitmap => new Vb6Value(0L),
+            "hpal" when IsInterfaceBitmap => new Vb6Value(palette),
+            _ => throw AutomationError(),
+        };
+        return true;
+    }
+
+    internal bool TrySetInterfaceProperty(string name, Vb6Value value)
+    {
+        var member = name.ToLowerInvariant();
+        if (member is "attributes" or "curdc")
+            throw new NotImplementedException($"Writing IPicture.{name} is not implemented (#9361)");
+        if (member is not ("keeporiginalformat" or "hpal"))
+            return false;
+        RequireMeasuredInterfacePicture(name);
+        if (value.Value is not ((short)1 or 1 or 1L))
+            throw new NotImplementedException($"This IPicture.{name} assignment is not implemented (#9361)");
+        if (member == "keeporiginalformat" ? !keepOriginalFormat : !IsInterfaceBitmap)
+            throw AutomationError();
+        if (member == "hpal") palette = 1;
+        return true;
     }
 
     public bool TrySetProperty(string name, Vb6Value value)
@@ -1068,6 +1122,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
                 throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
             case "hpal" when value.Value is (short)0 or 0 or 0L:
                 ReadPalette();
+                palette = 0;
                 return true;
         }
         throw new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)");

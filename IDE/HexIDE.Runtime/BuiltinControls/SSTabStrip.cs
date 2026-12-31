@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -106,7 +107,10 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
             }
             Control content = caption;
             var picture = owner.TabPicture(i);
-            if (picture.SavedTabDrawRefusal is { } refusal)
+            var drawRefusal = picture.SavedTabDrawRefusal;
+            if (drawRefusal is null && picture.IsEnhancedMetafile)
+                drawRefusal = new NotImplementedException(PanelPicture.UnimplementedMetafileDrawing);
+            if (drawRefusal is { } refusal)
                 content = new Panel { Children = { caption, new RefusedPicture(refusal) } };
             else if (picture.Bitmap is { } bitmap)
             {

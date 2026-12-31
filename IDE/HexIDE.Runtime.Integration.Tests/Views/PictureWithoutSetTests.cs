@@ -67,6 +67,41 @@ public class PictureWithoutSetTests
         Printed(run).Should().Equal(expected);
     }
 
+    // The MouseIcon rows of imagelist-loadpicture-and-picture-properties-wrong-values.md.
+    [AvaloniaTheory]
+    [InlineData("Picture1", "I$", 0, 3)]
+    [InlineData("Image1", "I$", 0, 3)]
+    [InlineData("Command1", "I$", 0, 3)]
+    [InlineData("Label1", "I$", 0, 3)]
+    [InlineData("Text1", "I$", 0, 3)]
+    [InlineData("Picture1", "B$", 380, 3)]
+    [InlineData("Picture1", "LoadPicture()", 0, 0)]
+    [InlineData("Picture1", "Nothing", 0, 0)]
+    [InlineData("Picture1", "5", 424, 3)]
+    public void A_controls_MouseIcon_takes_only_an_icon_or_an_empty_picture(string control, string source, int error, int type)
+    {
+        var run = InForm($"""
+            Set {control}.MouseIcon = I$
+            On Error Resume Next
+            {control}.MouseIcon = {source}
+            Debug.Print ">" & Err.Number & "|" & {control}.MouseIcon.Type
+            """);
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal($">{error}|{type}");
+    }
+
+    // DownPicture and DisabledPicture behave like Picture (pictures-on-a-checkbox-and-an-optionbutton.md).
+    [AvaloniaTheory]
+    [InlineData("DownPicture")]
+    [InlineData("DisabledPicture")]
+    public void A_graphical_buttons_other_pictures_take_a_bitmap(string member)
+    {
+        var run = Run($"Command2.{member} = {PictureFile("x24.bmp")}\nDebug.Print \">\" & Command2.{member}.Type",
+            inForm: true, more: "Begin VB.CommandButton Command2\nStyle = 1\nEnd\n");
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">1");
+    }
+
     // Each of these takes it, too, and Nx() is asked once (measured, #9011).
     [AvaloniaTheory]
     [InlineData("Img(0).Picture = B$", "Img(0).Picture.Type", ">1|0")]

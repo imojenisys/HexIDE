@@ -1731,6 +1731,14 @@ Width and Height measured in [PR #6643](https://github.com/hexide-io/HexIDE/pull
 - **WHEN** the target is a PictureBox's, Image's or form's Picture
 - **THEN** it refuses to draw the metafile before replacing the previous picture (#6526)
 
+#### Scenario: A panel is given a picture with or without Set
+
+- **WHEN** Set or Let gives a StatusBar panel an icon, bitmap, GIF, JPEG, cursor or colour cursor
+- **THEN** it SHALL retain the picture object and its Handle
+- **AND** giving the panel an EMF SHALL raise 481, “Invalid picture”, and preserve the previous picture
+
+See [#9361's SP6 measurements](https://github.com/hexide-io/HexIDE/issues/9361).
+
 A form's saved `MouseIcon` SHALL read an ICO or CUR held whole in a length-prefixed StdPicture record
 using the `LoadPicture` decoding path (#6489, [VB6 SP6 measurements in PR #6524](https://github.com/hexide-io/HexIDE/pull/6524)).
 The form SHALL keep the returned icon picture for subsequent reads. A missing record, another record
@@ -4948,6 +4956,25 @@ from drawing-context handles and SHALL be usable as values through the picture's
 - **WHEN** code reads hPal or sets it to zero on a bitmap, GIF, JPEG or drawn Image
 - **THEN** hPal reads back as zero
 - **AND** the measured empty, icon, cursor and metafile pictures raise -2147467259 for either operation
+
+### Requirement: IPicture exposes its measured members
+
+The interpreter SHALL use the declared IPicture view for the members measured in
+[#9361](https://github.com/hexide-io/HexIDE/issues/9361). StdPicture SHALL raise 438 for Attributes,
+CurDC and KeepOriginalFormat.
+
+#### Scenario: Reading the members of IPicture
+
+- **WHEN** an IPicture holds an empty picture, BMP, ICO or New StdPicture
+- **THEN** Attributes SHALL be Long 2 for the ICO and Long 0 for the other three
+- **AND** CurDC and hPal SHALL be Long 0 for the BMP and raise -2147467259, “Automation error”, for the other three
+- **AND** KeepOriginalFormat SHALL be Boolean True for New StdPicture and False for the other three
+
+#### Scenario: Assigning 1 to KeepOriginalFormat or hPal
+
+- **WHEN** 1 is assigned to KeepOriginalFormat on a New StdPicture or to hPal on a BMP through IPicture
+- **THEN** the former SHALL remain True and the latter SHALL read back as Long 1
+- **AND** each of the other measured assignments of 1 SHALL raise -2147467259, “Automation error”
 
 ### Requirement: A running form reads its saved Tag
 

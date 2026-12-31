@@ -215,6 +215,10 @@ internal static class ControlMembers
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         }
 
+        if (variable.Value is PanelPicture picture && PanelPicture.IsIPictureView(variable.DeclaredAs)
+            && picture.TryGetInterfaceProperty(memberIdentifier, out var pictureValue))
+            return pictureValue;
+
         // A CSharp property bag (e.g. Err.Number) resolves its own properties by name.
         if (variable.Value is ICSharpPropertyBag propertyBag && propertyBag.TryGetProperty(memberIdentifier, out var bagValue))
             return bagValue;

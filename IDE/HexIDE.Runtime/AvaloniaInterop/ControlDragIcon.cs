@@ -38,13 +38,23 @@ internal static class ControlDragIcon
     }
 
     internal static bool IsMeasuredMouseIconValue(Vb6Value value) =>
-        value.Value is PanelPicture { IsEmpty: false } picture
-        && !picture.IsDrawn && FrxImageHelper.DetectKind(picture.FileBytes) == FrxImageHelper.FrxBlobKind.Icon;
+        value == Vb6Value.Nothing || value.Value is PanelPicture picture && !picture.IsDrawn
+        && (picture.IsEmpty && picture.ControlPictureIdentityMeasured
+            || FrxImageHelper.DetectKind(picture.FileBytes) is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Bitmap);
+
+    internal static bool IsBitmap(Vb6Value value) => value.Value is PanelPicture picture && !picture.IsDrawn
+        && FrxImageHelper.DetectKind(picture.FileBytes) == FrxImageHelper.FrxBlobKind.Bitmap;
+
+    // imagelist-loadpicture-and-picture-properties-wrong-values.md measures these Let refusals on the same controls.
+    internal static bool IsMeasuredMouseIconLet(Vb6Value value) => IsMeasuredMouseIconValue(value)
+        || value.Type == Vb6Value.ValueType.EmptyVariant || value.IsNull || value.Value is string || VbNumeric.IsCoreNumeric(value.Type);
 
     internal static bool TrySetMouseIcon(Control control, Vb6Value value)
     {
         VBProps.RefuseIfRemoved(control);
-        return IsMeasuredMouseIconValue(value) && TrySetPicture(control, mouseIcons, (PanelPicture)value.Value!);
+        if (!IsMeasuredMouseIconValue(value))
+            return false;
+        return TrySetPicture(control, mouseIcons, value.Value as PanelPicture ?? new PanelPicture([]));
     }
 
     /// <summary>For a control array's new element, which has the first one's DragIcon and MouseIcon as they are now (measured on a MaskEdBox and a TreeView).</summary>

@@ -364,6 +364,20 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     {
         CheckIndex(index);
         value.RequireDrawable();
+        StoreTabPicture(index, value);
+    }
+
+    // #9361 measured storing a runtime EMF through Picture. Drawing it still needs #6526.
+    internal void SetCurrentPicture(PanelPicture value)
+    {
+        if (!value.IsEnhancedMetafile)
+            TabPicture(Tab, value);
+        else
+            StoreTabPicture(Tab, value);
+    }
+
+    private void StoreTabPicture(int index, PanelPicture value)
+    {
         pictures[index] = new(value);
         strip.Refresh();
     }
