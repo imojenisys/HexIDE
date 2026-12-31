@@ -150,6 +150,18 @@ public partial class StatementExecutor
         }
         catch (RecordGetFailure failure)
         {
+            read.Fail(failure.Error, variant: operand.Kind == RecordOperandKind.Variant);
+            // #9342: a malformed Random descriptor leaves an unlocked dynamic array undimensioned.
+            if (random && failure.Error.ErrNo == VBStandardError.SubscriptOutOfRange.ErrNo
+                && operand.Kind == RecordOperandKind.Array && current.Value is VBArray { IsDynamic: true, IsLocked: false } array)
+            {
+                // Keep the discarded references for statement cleanup before freeing their slots.
+                if (array.ElementType is not { } type || !VbNumeric.IsDeclarableScalar(type))
+                    foreach (var element in array.EnumerateElements())
+                        if (element.Value is not (null or string or ValueType))
+                            interpreter.ReleaseAfterStatement(element);
+                array.Free();
+            }
             if (failure.ClearTo is { } cleared)
                 StoreRecordValue(arg, cleared);
             throw new VBRunTimeException(target, failure.Error);

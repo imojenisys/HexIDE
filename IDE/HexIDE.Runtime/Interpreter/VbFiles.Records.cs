@@ -118,6 +118,8 @@ internal sealed partial class VbFiles
     public void Put(int number, long? at, byte[] bytes, bool move = true)
     {
         var (file, start, counted) = RecordAt(number, at, VbAccess.Write);
+        if (at is null && file.PutAtCountedPosition)
+            start = counted;
         if (file.Mode == VbFileMode.Random && bytes.Length > file.RecordLength)
             throw new VBRunTimeException(VBStandardError.BadRecordLength);
         CheckLocks(file, start, start + bytes.Length - 1);
@@ -132,6 +134,7 @@ internal sealed partial class VbFiles
             var next = counted + step;
             stream.Position = file.Mode == VbFileMode.Random && bytes.Length < step ? next : start + step;
             file.Counted = next;
+            file.PutAtCountedPosition = false;
         }
         else
             stream.Position = before;
@@ -219,6 +222,19 @@ internal sealed partial class VbFiles
             file.Stream!.Position = start + got;
             file.Counted = counted + (record?.Length ?? taken);
             file.ShortRead = past;
+            file.PutAtCountedPosition = false;
+        }
+
+        internal void Fail(VBStandardError error, bool variant)
+        {
+            var unsupportedType = error.ErrNo == VBStandardError.VariableUsesATypeNotSupportedInVisualBasic.ErrNo;
+            if (record is null || !(unsupportedType || error.ErrNo == VBStandardError.BadRecordLength.ErrNo
+                || error.ErrNo == VBStandardError.SubscriptOutOfRange.ErrNo))
+                return;
+            // #9342: these failed Random reads still set EOF. A 458 from a Variant in a complete record also sends
+            // the next unnumbered Put to Seek's record. Both positions stay where they were until the next operation.
+            file.ShortRead = past;
+            file.PutAtCountedPosition = variant && unsupportedType && !past;
         }
     }
 }
