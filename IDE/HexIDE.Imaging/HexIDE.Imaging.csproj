@@ -14,4 +14,8 @@
         <PackageReference Include="Avalonia.Skia" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="HexIDE.Runtime" />
+    </ItemGroup>
+
 </Project>

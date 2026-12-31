@@ -307,7 +307,8 @@ internal static class FormMembers
             ?? throw new NotImplementedException("This Form.Icon assignment is unmeasured (#4603)");
         // #4603's SP6 measurements: a bitmap is 380; an empty picture leaves the window alone, Nothing clears it.
         RequireIconOrEmpty(picture);
-        var bytes = picture.DrawingBytes;
+        picture.RequireDrawable();
+        var bytes = picture.FileBytes;
         if (bytes.Length != 0)
             new FormIcon(FormIconKind.Own, bytes).Apply(window);
         else if (nothing)

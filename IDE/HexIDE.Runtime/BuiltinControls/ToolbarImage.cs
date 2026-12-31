@@ -53,7 +53,7 @@ internal sealed class ToolbarImage(VBToolbar bar, ToolbarItem item, Button butto
         if (HexIDE.Imaging.FrxImageHelper.DecodedSize(picture.Payload) is { } size
             && HexIDE.Imaging.PictureLimits.Exceeds(size, limit))
             return null;
-        using var stream = new MemoryStream(picture.Payload);
+        using var stream = new MemoryStream(HexIDE.Imaging.FrxImageHelper.IconBytesForDecoding(picture.Payload), writable: false);
         var bitmap = WriteableBitmap.Decode(stream);
         // MaskColor leaves an icon alone, and without UseMaskColor its transparent part is white (measured, #9336).
         if (list.useMaskColor == picture.IsIcon) return bitmap;

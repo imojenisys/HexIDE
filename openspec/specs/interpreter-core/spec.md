@@ -802,7 +802,8 @@ A running form's default instance SHALL accept icon pictures or Nothing through 
 
 #### Scenario: Reads before assignment
 - **WHEN** a program reads a default or saved icon before assigning Icon
-- **THEN** the interpreter SHALL return its original icon picture with Type 3, as measured for the default icon in [#3924](https://github.com/hexide-io/HexIDE/issues/3924); a saved icon reads the same way, reasoned rather than measured
+- **THEN** the interpreter SHALL return an icon picture with Type 3, as measured for the default icon in [#3924](https://github.com/hexide-io/HexIDE/issues/3924)
+- **AND** a saved ICO's picture SHALL use the same directory selection rule as `LoadPicture`, and `ListImages.Add` SHALL receive that image at its selected size ([#9349](https://github.com/hexide-io/HexIDE/issues/9349))
 - **AND** reading a saved (None) before assignment remains unmeasured and refused as not implemented
 
 
@@ -1676,18 +1677,20 @@ no arguments, an omitted or empty first one, `vbNullString` and an unassigned St
 An empty Picture SHALL report Integer Type 0 and Long Width and Height 0, as measured in
 [#992](../../../docs/vb6-fidelity-oracle/loadpicture-file-kinds-and-file-errors.md#an-empty-picture-and-what-savepicture-writes-2026-11-21-992-sp6).
 
-For ICO files, `LoadPicture` SHALL take the first 32×32 directory entry when several images exist,
-following [#4623](https://github.com/hexide-io/HexIDE/issues/4623) and [the order measurements](https://github.com/hexide-io/HexIDE/pull/4692).
-A single-image file SHALL keep its own dimensions. When no entry is 32×32, `LoadPicture` SHALL take
-the first image at its own dimensions, following [#4748](https://github.com/hexide-io/HexIDE/issues/4748)
-and [the measurements in PR #4837](https://github.com/hexide-io/HexIDE/pull/4837). A selected PNG image or
+For ICO and CUR files, `LoadPicture` SHALL consider only the 32×32 directory entries when any exist and
+all entries otherwise. It SHALL take the first entry with the greatest directory colour count, treating
+zero as 255, and keep the selected image's dimensions ([#9349](https://github.com/hexide-io/HexIDE/issues/9349)).
+The entry's planes, bit count and the image's own depth SHALL have no effect on this choice. A selected PNG icon image or
 a BITMAPINFOHEADER image missing its AND mask at any depth SHALL raise trappable 481 regardless of
-image-size/resolution header fields. Only the selected image SHALL undergo these checks.
-Saved pictures other than a form's `MouseIcon`, SSTab pictures and resource groups SHALL retain their
-existing decoding paths.
+image-size/resolution header fields, as measured in [PR #4837](https://github.com/hexide-io/HexIDE/pull/4837).
+Only the selected icon image SHALL undergo these checks. Saved pictures other than a form's `Icon` or
+`MouseIcon`, SSTab pictures and resource groups SHALL retain their existing selection paths.
 
-For CUR files, `LoadPicture` SHALL take the first 32×32 directory entry, or the first entry when none is
-32×32. It SHALL return a Type 3 icon picture at the selected image's dimensions, following
+Drawing a 32-bit icon with all-zero alpha SHALL use its RGB colours and the AND mask
+([#9350](https://github.com/hexide-io/HexIDE/issues/9350)). This applies to resource icons after
+resource group selection. The drawing operation SHALL preserve the bytes used for persistence.
+
+For CUR files, `LoadPicture` SHALL return a Type 3 icon picture at the selected image's dimensions, following
 [the VB6 SP6 measurements in PR #6524](https://github.com/hexide-io/HexIDE/pull/6524).
 An uncompressed 1-, 4-, 8-, 24- or 32-bit cursor DIB SHALL be converted to monochrome with its AND mask.
 The white value SHALL be the first palette index nearest white for indexed depths, exactly RGB white for
