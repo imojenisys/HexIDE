@@ -605,8 +605,6 @@ public sealed class FileSystemListBoxTests : IDisposable
     [AvaloniaTheory]
     [InlineData("File1.Archive = False", "Archive")]
     [InlineData("File1.Normal = False", "Normal")]
-    [InlineData("Debug.Print File1.Selected(0)", "Selected")]
-    [InlineData("File1.Selected(0) = True", "Selected")]
     [InlineData("File1.List(0) = \"changed\"", "List property")]
     [InlineData("File1.Path = \"..\"", "relative Path")]
     public async Task Unmeasured_file_filters_and_selection_name_the_issue(string statement, string member)
@@ -615,11 +613,20 @@ public sealed class FileSystemListBoxTests : IDisposable
         await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"*{member}*#164*");
     }
 
-    [AvaloniaFact]
-    public async Task Nonzero_saved_MultiSelect_names_the_issue()
+    // #164's MultiSelect probe reads the first name in Form_Load, with no selected item.
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Nonzero_saved_MultiSelect_loads_with_first_file_focused_and_no_selection(int mode)
     {
-        Func<Task> run = () => Run("", savedFileProperties: "MultiSelect = 1");
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*MultiSelect*#164*");
+        var printed = await Run("""
+            Debug.Print File1.MultiSelect & "|" & File1.ListIndex & "|" & File1.FileName
+            For i = 0 To File1.ListCount - 1
+                Debug.Print CStr(File1.Selected(i))
+            Next
+            """, savedFileProperties: $"MultiSelect = {mode}");
+
+        printed.Should().Equal($"{mode}|0|A.TXT", "False", "False", "False", "False", "False", "False");
     }
 
     [AvaloniaFact]
