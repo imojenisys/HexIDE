@@ -17,6 +17,7 @@ public class LanguageServersAccessKeyTests
     [AvaloniaTheory]
     [InlineData("en", "S", true)]
     [InlineData("de", "N", true)]
+    [InlineData("fi", "U", true)]
     [InlineData("en", "R", false)]
     public async Task Access_key_routes_to_restart_or_the_main_menu(string language, string key, bool restart)
     {
