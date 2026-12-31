@@ -313,6 +313,22 @@ public class FlatScrollBarRuntimeTests
         public void LogError(string _) { }
     }
 
+    // #7700, in-box-controls-the-flatscrollbar.md: a bitmap raises 380 and the old MouseIcon stays.
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("Set")]
+    public async Task MouseIcon_refuses_a_bitmap_and_keeps_the_icon(string verb)
+    {
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(FlatForm);
+        var values = await ContainerRuntimeHarness.Run(context, environment, $"""
+            Set Flat1.MouseIcon = {PictureThroughAFormTests.PictureFile("x.ico")}
+            On Error Resume Next
+            {verb} Flat1.MouseIcon = {PictureThroughAFormTests.PictureFile("x24.bmp")}
+            Debug.Print Err.Number, Flat1.MouseIcon.Type
+            """);
+        values.Select(v => v.Value).Should().Equal(380L, (short)3);
+    }
+
     // #7588, oracle PR #7682: the assignment succeeds and its readback is a Picture.
     [AvaloniaFact]
     public async Task MouseIcon_reads_as_Picture_after_Set_from_Form_Icon()

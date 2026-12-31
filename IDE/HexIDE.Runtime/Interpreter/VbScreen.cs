@@ -37,7 +37,7 @@ public interface IVbDisplay
 public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary host) : ICSharpAsyncProxy, ICSharpPropertyBag
 {
     private VBCursorType mousePointer;
-    private readonly PanelPicture mouseIcon = new([]);
+    private PanelPicture mouseIcon = new([]);
 
     /// <summary>The pointer a program set, which every form shows while it is not 0.</summary>
     public VBCursorType MousePointer => mousePointer;
@@ -111,7 +111,22 @@ public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary
         if (ReadOnly.TryGetValue(name, out var readOnly))
             throw new VBRunTimeException(new VBStandardError(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty.ErrNo,
                 $"'{readOnly}' property is read-only"));
-        if (name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase) || name.Equals("Fonts", StringComparison.OrdinalIgnoreCase))
+        if (name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase))
+        {
+            // #7589 and #9133 measured a loaded icon or cursor, an extracted icon, an empty picture and Nothing.
+            if (value == Vb6Value.Nothing)
+                mouseIcon = new PanelPicture([]);
+            else if (value.Value is PanelPicture picture && ControlDragIcon.IsMeasuredMouseIconValue(value))
+            {
+                if (ControlDragIcon.IsBitmap(value))
+                    throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+                mouseIcon = picture;
+            }
+            else
+                throw new NotImplementedException("This Screen.MouseIcon assignment is not implemented (#7589)");
+            return true;
+        }
+        if (name.Equals("Fonts", StringComparison.OrdinalIgnoreCase))
             throw new NotImplementedException($"Writing Screen.{name} is not implemented (#2431)");
         throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
     }

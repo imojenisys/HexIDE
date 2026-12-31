@@ -62,6 +62,109 @@ public class PictureHandleTests : WindowTestFixture
         End Sub
         """);
 
+    public static TheoryData<string, string> PicturePutsWithoutSet
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var file in new[] { "x.ico", "x24.bmp", "x.gif", "x.jpg", "mono.cur", "colour.cur" })
+                foreach (var target in new[] { "SSTab1.Picture", "Me.SSTab1.Picture", "Bar.Panels(1).Picture", "Me.Bar.Panels(1).Picture" })
+                    data.Add(file, target);
+            return data;
+        }
+    }
+
+    // #9361, first SP6 table (native and p-code).
+    [AvaloniaTheory]
+    [MemberData(nameof(PicturePutsWithoutSet))]
+    public async Task TabsAndPanelsKeepThePictureAndHandleWithoutSet(string file, string target)
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = file.EndsWith(".cur", StringComparison.Ordinal)
+            ? files.Write(file, LoadPictureFileTests.Cursor(file == "mono.cur" ? "32:1" : "32:4")) : Fixture(file);
+        var values = await RunInForm($"""
+            Bar.Panels.Clear
+            Bar.Panels.Add
+            Dim p As StdPicture
+            Set p = LoadPicture("{path}")
+            {target} = p
+            Debug.Print {target} Is p, {target}.Handle = p.Handle
+            """);
+        values.Select(v => v.Value).Should().Equal(true, true);
+    }
+
+    public static TheoryData<string, string, object?, long> IPictureRows
+    {
+        get
+        {
+            const long failure = -2147467259L;
+            var data = new TheoryData<string, string, object?, long>();
+            foreach (var (source, attributes, isBitmap, keepsFormat) in new[]
+            {
+                ("LoadPicture()", 0L, false, false),
+                ("LoadPicture(\"$bmp\")", 0L, true, false),
+                ("LoadPicture(\"$ico\")", 2L, false, false),
+                ("New StdPicture", 0L, false, true),
+            })
+            {
+                data.Add(source, "Debug.Print p.Attributes", attributes, 0L);
+                data.Add(source, "Debug.Print p.CurDC", isBitmap ? 0L : null, isBitmap ? 0L : failure);
+                data.Add(source, "Debug.Print p.KeepOriginalFormat", keepsFormat, 0L);
+                data.Add(source, "p.KeepOriginalFormat = 1: Debug.Print aliasPicture.KeepOriginalFormat", keepsFormat, keepsFormat ? 0L : failure);
+                data.Add(source, "Debug.Print p.hPal", isBitmap ? 0L : null, isBitmap ? 0L : failure);
+                data.Add(source, isBitmap ? "p.hPal = 1: Debug.Print aliasPicture.hPal" : "p.hPal = 1",
+                    isBitmap ? 1L : null, isBitmap ? 0L : failure);
+            }
+            return data;
+        }
+    }
+
+    // #9361, second SP6 table (native and p-code). Read through a second IPicture reference after a successful put.
+    [AvaloniaTheory]
+    [MemberData(nameof(IPictureRows))]
+    public async Task IPictureMembers(string source, string statement, object? expected, long error)
+    {
+        source = source.Replace("$bmp", Fixture("x24.bmp")).Replace("$ico", Fixture("x.ico"));
+        var values = await RunInForm($"""
+            Dim p As IPicture, aliasPicture As stdole.IPicture
+            Set p = {source}
+            Set aliasPicture = p
+            On Error Resume Next
+            {statement}
+            Debug.Print Err.Number, Err.Description
+            """);
+        object?[] expectedValues = expected is null ? [error, "Automation error"]
+            : [expected, error, error == 0L ? "" : "Automation error"];
+        values.Select(v => v.Value).Should().Equal(expectedValues);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("LoadPicture()")]
+    [InlineData("LoadPicture(\"$bmp\")")]
+    [InlineData("LoadPicture(\"$ico\")")]
+    [InlineData("New StdPicture")]
+    public async Task StdPictureHidesTheThreeIPictureMembers(string source)
+    {
+        source = source.Replace("$bmp", Fixture("x24.bmp")).Replace("$ico", Fixture("x.ico"));
+        var values = await RunInForm($"""
+            Dim p As StdPicture
+            Set p = {source}
+            On Error Resume Next
+            Debug.Print p.Attributes
+            Debug.Print Err.Number
+            Err.Clear
+            Debug.Print p.CurDC
+            Debug.Print Err.Number
+            Err.Clear
+            Debug.Print p.KeepOriginalFormat
+            Debug.Print Err.Number
+            Err.Clear
+            p.KeepOriginalFormat = 1
+            Debug.Print Err.Number
+            """);
+        values.Select(v => v.Value).Should().Equal(438L, 438L, 438L, 438L);
+    }
+
     [AvaloniaTheory]
     [InlineData("Picture1.Picture")]
     [InlineData("Image1.Picture")]

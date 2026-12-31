@@ -73,7 +73,7 @@ internal static class SSTabMembers
             case "tabs": tab.Tabs = Integer(value); break;
             case "tabsperrow": tab.TabsPerRow = Choice(value, 1, 99); break;
             case "rows": throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
-            case "picture": tab.TabPicture(tab.Tab, Picture(value)); break;
+            case "picture": tab.SetCurrentPicture(Picture(value)); break;
             case "caption": tab.Caption(tab.Tab, InBoxValues.Shown(InBoxValues.Text(value))); break;
             case "style": tab.VbStyle = Choice(value, 0, 1); break;
             case "taborientation": tab.TabOrientation = Choice(value, 0, 3); break;

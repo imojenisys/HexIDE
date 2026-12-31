@@ -3566,6 +3566,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return own;
         if (NamedIUnknown(name))
             return "IUnknown";
+        if (PanelPicture.IsIPictureView(name))
+            return "stdole.IPicture";
         var intrinsicName = name.StartsWith("VB.", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
         return GenericReceiverView(name) ?? (ControlObjectType.IsIntrinsic(intrinsicName) ? intrinsicName : ControlClassFor(name));
     }
@@ -3957,7 +3959,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return ObjectType.AnyForm;
         if (TryResolveInBoxEnum(qualifier, name, out _))
             return null;
-        if (DeclaredReceiverView(typeName) is { } view)
+        if (DeclaredReceiverView(typeName) is { } view && !PanelPicture.IsIPictureView(view))
             return new ObjectType(view);
         return LibraryClassFor(typeName) is not null ? ObjectType.LibraryClass
             : VB6InBoxTypes.TryResolve(qualifier, name, out var inbox) && inbox.Scalar is null ? ObjectType.InBox(name) : null;

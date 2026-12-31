@@ -605,6 +605,9 @@ String, number, Form, TextBox and Label assignments SHALL raise 13 and preserve 
 #### Scenario: Assigning a Picture by reference
 - **WHEN** a program assigns a Picture with Set or Let
 - **THEN** Set and Let accept the Picture by reference
+- **AND** for the ICO, BMP, GIF, JPEG and cursor kinds measured in [#9361](https://github.com/hexide-io/HexIDE/issues/9361),
+  the current-tab Picture SHALL return the same Handle as the assigned Picture
+- **AND** the current-tab Picture SHALL also keep an assigned EMF by reference, with drawing still deferred (#6526)
 
 #### Scenario: Assigning a tab picture from a control
 - **WHEN** a program assigns a PictureBox or Image

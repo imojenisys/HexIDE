@@ -367,6 +367,20 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         // A New StdPicture that nothing has read leaves an empty picture of the tab's own (measured, #9134).
         if (value.Touch())
             value = EmptyPicture();
+        StoreTabPicture(index, value);
+    }
+
+    // #9361 measured storing a runtime EMF through Picture. Drawing it still needs #6526.
+    internal void SetCurrentPicture(PanelPicture value)
+    {
+        if (!value.IsEnhancedMetafile)
+            TabPicture(Tab, value);
+        else
+            StoreTabPicture(Tab, value);
+    }
+
+    private void StoreTabPicture(int index, PanelPicture value)
+    {
         pictures[index] = new(value);
         strip.Refresh();
     }

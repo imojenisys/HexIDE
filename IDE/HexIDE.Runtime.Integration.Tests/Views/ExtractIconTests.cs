@@ -145,16 +145,38 @@ public class ExtractIconTests
             """)).Should().Equal("3", "3", "3");
 
     [AvaloniaTheory]
-    [InlineData("Set", "*Screen.MouseIcon*#2431*")]
-    [InlineData("", "*Screen.MouseIcon*#2431*")]
-    public async Task Screen_MouseIcon_already_refuses_icons_loaded_from_disk(string assignment, string message)
+    [InlineData("Set", "Screen", "src")]
+    [InlineData("", "Screen", "src")]
+    [InlineData("Set", "screenObject", "src")]
+    [InlineData("", "screenObject", "src")]
+    [InlineData("Set", "Screen", "entry.ExtractIcon")]
+    [InlineData("", "Screen", "entry.ExtractIcon")]
+    public async Task Screen_MouseIcon_takes_an_icon_with_or_without_Set(string assignment, string screen, string source)
     {
-        var put = () => Run($"""
+        // The Screen object oracle (#7589) for a loaded icon and #9133 for ExtractIcon.
+        var values = await Run($"""
             Dim screenObject As Object
             Set screenObject = Screen
-            {assignment} screenObject.MouseIcon = src
+            {assignment} {screen}.MouseIcon = {source}
+            Debug.Print {screen}.MouseIcon.Type
             """, TwoPixelIcon, "ico");
-        await put.Should().ThrowAsync<NotImplementedException>().WithMessage(message);
+        values.Should().Equal("3");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("LoadPicture()", "0", "0")]
+    [InlineData("Nothing", "0", "0")]
+    [InlineData("$bmp", "380", "3")]
+    public async Task Screen_MouseIcon_clears_or_refuses_as_measured(string source, string error, string type)
+    {
+        // The Screen object oracle (#7589) measures these puts with Set.
+        var values = await Run($"""
+            Set Screen.MouseIcon = entry.ExtractIcon
+            On Error Resume Next
+            Set Screen.MouseIcon = {source.Replace("$bmp", PictureThroughAFormTests.PictureFile("x24.bmp"))}
+            Debug.Print Err.Number, Screen.MouseIcon.Type
+            """, TwoPixelIcon, "ico");
+        values.Should().Equal(error, type);
     }
 
     [AvaloniaFact]

@@ -3623,33 +3623,62 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// </summary>
     private async ValueTask<(bool Stored, LetReceiver? Receiver)> TryLetPicture(VB6Parser.LetStmtContext context, Vb6Value value)
     {
-        if (!(value.Value is PanelPicture or VBPictureBox or VBImage || value.Type == Vb6Value.ValueType.Object && value.Value is null)
-            || context.implicitCallStmt_InStmt().iCS_S_MembersCall() is not { } call || call.dictionaryCallStmt() is not null
-            || MemberHasArgs(call.iCS_S_MemberCall()[^1]))
+        if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is not { } call || call.dictionaryCallStmt() is not null)
             return (false, null);
-        var name = UdtFieldName(call.iCS_S_MemberCall()[^1]);
-        var picture = ButtonPictures.PropertyNamed(name);
+        var member = call.iCS_S_MemberCall()[^1];
+        var name = UdtFieldName(member);
         var mouse = name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase);
-        if (mouse ? !ControlDragIcon.IsMeasuredMouseIconValue(value)
-            : picture is null && !name.Equals("DragIcon", StringComparison.OrdinalIgnoreCase))
+        var pictureValue = value.Value is PanelPicture or VBPictureBox or VBImage || value == Vb6Value.Nothing;
+        if (!pictureValue && !mouse)
+            return (false, null);
+        var tabPicture = name.Equals("TabPicture", StringComparison.OrdinalIgnoreCase)
+            && member.iCS_S_ProcedureOrArrayCall()?.argsCall() is { Length: 1 };
+        if (!tabPicture && MemberHasArgs(member))
+            return (false, null);
+        var picture = ButtonPictures.PropertyNamed(name);
+        if (mouse && (value.Value is PanelPicture || value == Vb6Value.Nothing) && call.iCS_S_MemberCall().Length == 1
+            && call.iCS_S_VariableOrProcedureCall()?.GetText() is { } lead
+            && (interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead, out var holder) ? holder.Value
+                : interpreter.UnclaimedLibraryObject(lead)?.Value) is VbScreen screen)
+            return (screen.TrySetProperty(name, value), null);
+        if (mouse ? !ControlDragIcon.IsMeasuredMouseIconLet(value)
+            : !tabPicture && picture is null && !name.Equals("DragIcon", StringComparison.OrdinalIgnoreCase))
             return (false, null);
         bool Takes(Control? candidate)
         {
             if (mouse)
-                return ControlDragIcon.HasMeasuredMouseIcon(candidate);
+                return ControlDragIcon.HasMeasuredMouseIcon(candidate) || candidate is VBFlatScrollBar && ControlDragIcon.IsBitmap(value);
+            if (tabPicture)
+                return candidate is VBSSTab;
             if (picture is null)
                 return candidate is VBPictureBox or VBImage || candidate is not null && ExtenderMembers.HasShared(candidate, "DragIcon");
             return candidate is IPictureButton || ReferenceEquals(picture, VBProperties.PictureProperty)
-                && (candidate is VBPictureBox or VBImage || candidate is VBListView && value.Value is PanelPicture { IsEmpty: false });
+                && (candidate is VBPictureBox or VBImage or VBSSTab || candidate is VBListView && value.Value is PanelPicture { IsEmpty: false });
         }
         var (held, indexed) = await ControlNamedBefore(call, Takes);
         if (held.Value is not Control control || !Takes(control))
-            return (false, indexed ? new LetReceiver(held, [call.iCS_S_MemberCall()[^1]], "<indexed>", Chained: true) : null);
+            return (false, indexed ? new LetReceiver(held, [member], "<indexed>", Chained: true) : null);
+        // #9361: the selected tab's Picture takes the reference before Let can read its Handle.
+        if (control is VBSSTab tab && (tabPicture || ReferenceEquals(picture, VBProperties.PictureProperty)))
+        {
+            VBProps.RefuseIfRemoved(tab);
+            if (tabPicture)
+                SSTabMembers.WriteIndexed(tab, name, await expressionExecutor.EvaluateCallArgs(member.iCS_S_ProcedureOrArrayCall().argsCall(0)), value);
+            else
+                SSTabMembers.TrySet(tab, name, value);
+            return (true, null);
+        }
         // Given another control, it takes that one's picture, its default member (measured).
         if (value.Value is VBPictureBox or VBImage)
             AvaloniaInteroperability.TryGet((Control)value.Value, VBProperties.PictureProperty, out value);
         if (mouse)
+        {
+            if (control is VBFlatScrollBar flat)
+                return (flat.TrySetProperty(name, value), null);
+            if (!ControlDragIcon.IsMeasuredMouseIconValue(value))
+                throw new VBRunTimeException(VBStandardError.ObjectRequired);
             return (ControlDragIcon.TrySetMouseIcon(control, value), null);
+        }
         if (picture is null)
             return (ControlDragIcon.TrySet(control, value), null);
         if (control is VBListView list)
@@ -3774,7 +3803,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             target = withTargets.Peek();
         else
             return false;
-        if (target.Value is not (VBStatusBar or StatusBarPanels or StatusBarPanel))
+        // #9361: a qualified control, as in Me.StatusBar1.Panels(1).Picture, also keeps the reference.
+        var qualifiedBar = name == "picture" && target.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } form
+            && members.Length >= 3 && UdtFieldName(members[1]).Equals("Panels", StringComparison.OrdinalIgnoreCase)
+            && interpreter.ExecutionContext.TryInspectVariable(form.InstanceEnv, UdtFieldName(members[0]), out var bar)
+            && bar.Value is VBStatusBar;
+        if (!qualifiedBar && target.Value is not (VBStatusBar or StatusBarPanels or StatusBarPanel))
             return false;
         if (members.Length > 1)
             target = await expressionExecutor.ResolveMemberChain(target, members[..^1], 0, context);
@@ -4729,6 +4763,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 return default;
 
             if (InBoxTag.TryLet(interpreter, variable.Value, memberIdentifier, value))
+                return default;
+            if (variable.Value is PanelPicture picture && PanelPicture.IsIPictureView(variable.DeclaredAs)
+                && picture.TrySetInterfaceProperty(memberIdentifier, value))
                 return default;
             // Non-control property bags keep their own path; control bags share ControlMembers.
             if (variable.Value is not Control && variable.Value is ICSharpPropertyBag propertyBag
@@ -6231,9 +6268,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             setLead = true;
                         }
                     }
-                    else if (interpreter.UnclaimedLibraryObject(identifier) is { Value: VbPrinter } printer)
+                    else if (interpreter.UnclaimedLibraryObject(identifier) is { } libraryObject
+                        && (libraryObject.Value is VbPrinter || libraryObject.Value is VbScreen
+                            && membersCall.iCS_S_MemberCall() is [var screenMember] && !MemberHasArgs(screenMember)
+                            && FormMembers.IsMouseIcon(UdtFieldName(screenMember))))
                     {
-                        target = printer;
+                        target = libraryObject;
                         setLead = true;
                     }
                     // As a Let finds it: whatever a read of the name finds, or "Variable not defined" under Option Explicit
@@ -7398,6 +7438,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     interpreter.ExecutionContext.State.SetObjectStoreType(objectSlot, storeType);
                     if (storeType == ObjectType.AnyUnknown)
                         receiverView = "IUnknown";
+                    else if (storeType is { Module: null } && PanelPicture.IsIPictureView(objectDeclaration.GetText()))
+                        receiverView = "stdole.IPicture";
                 }
                 interpreter.ExecutionContext.SetReceiverReadView(currentEnv, localName, receiverView);
                 if (!isArray && fixedWidth is { } widthToKeep && currentEnv.TryGetOwnVariableLocation(localName, out var stringLoc))
