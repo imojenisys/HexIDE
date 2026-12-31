@@ -103,9 +103,11 @@ internal static class ProjectSmokeService
                 .Select(form => form.Name + ": " + form.UnfaithfulSaveReason).ToArray();
             // Exercise the writer for every member in the copy, with the project save's qualifier rules (#6711).
             await service.SaveProject(project, saveAs: false, writeUnchangedMembers: true);
-            if (messages.Count != 0) return "refused: " + string.Join("; ", reasons.Concat(messages));
             // A file that wasn't written is the same as before, which isn't what "identical" is to say.
             var left = members.Where((member, i) => File.GetLastWriteTimeUtc(member) == times[i]).ToArray();
+            // Not every message is a refusal: one names the files whose line ends the save has changed (#8336).
+            if (messages.Count != 0)
+                return (left.Length == 0 && reasons.Length == 0 ? "saved, with a message: " : "refused: ") + string.Join("; ", reasons.Concat(messages));
             return left.Length == 0 ? null : "refused: not written: " + string.Join("; ", left);
         };
     }

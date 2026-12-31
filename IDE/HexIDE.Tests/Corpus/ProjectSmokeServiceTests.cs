@@ -90,6 +90,20 @@ public class ProjectSmokeServiceTests : IDisposable
         Originals().Should().BeEquivalentTo(before);
     }
 
+    // The save goes through and says that it has changed the line ends (#8336).
+    [Fact]
+    public async Task A_save_with_a_message_isnt_called_a_refusal()
+    {
+        var path = Write("Test.vbp", "Type=Exe\r\nModule=Util; Util.bas\r\nName=\"Test\"\r\n");
+        Write("Util.bas", "Attribute VB_Name = \"Util\"\nOption Explicit\n");
+
+        var result = await ProjectSmokeHarness.Check(root, path, ProjectSmokeService.OpenInCopy);
+
+        result.Crash.Should().BeNull();
+        result.Save.Should().StartWith("saved, with a message: Str.Dialog.LineEndsChanged");
+        result.Differences.Should().Contain("Util.bas");
+    }
+
     // The copy's boundary is still a boundary: a member that resolves outside it isn't a copy, so saving would write
     // someone's file. The harness makes the copy directly in the temp folder, so from App\App.vbp there, ..\..\<name>
     // leaves it for a folder this test makes, which stands in for any file outside.
