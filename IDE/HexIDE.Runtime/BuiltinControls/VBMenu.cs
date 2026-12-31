@@ -19,6 +19,8 @@ public class VBMenu : MenuItem
 {
     private bool _checked;
 
+    internal bool? SavedWindowList { get; set; }
+
     protected override Type StyleKeyOverride => typeof(MenuItem);
 
     // Named as the caption reads, not with the & that marks its access key (#1128).

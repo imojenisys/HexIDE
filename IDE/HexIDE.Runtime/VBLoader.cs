@@ -123,8 +123,26 @@ public class VBLoader
         var menus = new List<(ComponentInstance Component, Control Control, ItemsControl Parent)>();
         var nativeMenus = form?.FormWindow is Window menuWindow && FormNativeMenu.ForWindow(menuWindow);
         BuildMenuBar(element, menu, shortcuts, menus, nativeMenus);
+        var windowLists = new List<MdiWindowListMenu>();
+        foreach (var (component, control, _) in menus)
+        {
+            var item = (VBMenu)control;
+            if (mdiWindow is not null || mdiChild is not null)
+            {
+                item.SavedWindowList = component.GetPropertyOrDefault(VBProperties.WindowListProperty);
+                if (item.SavedWindowList == true)
+                    windowLists.Add(new MdiWindowListMenu(item, NewMenuSeparator(),
+                        () => mdiChild?.Workspace ?? windowContext?.MdiWorkspace));
+            }
+            // The list fills before the VB Click handler can hide or show its own items.
+            if (component.GetPropertyOrDefault(VBProperties.NameProperty) is not null)
+                WireMenuClick(item, menu);
+        }
         if (mdiChild is not null && menu.ItemCount > 0)
+        {
             mdiChild.Menus = menu;
+            mdiChild.WindowListMenus = windowLists;
+        }
         if (nativeMenus)
             FormNativeMenu.Attach((Window)form!.FormWindow!, menu, item =>
             {
@@ -678,12 +696,9 @@ public class VBLoader
 
         if (mdiWindow is VBFormRuntime parentWindow && windowContext is not null)
         {
-            var windowList = menus.FirstOrDefault(entry =>
-                entry.Component.GetPropertyOrDefault(VBProperties.WindowListProperty)).Control as MenuItem;
             var workspace = windowContext.MdiWorkspace = new MdiWorkspace(parentWindow,
                 MdiFormLayout.ScrollBarsEnabled(FormComponentOf(element)),
-                windowList is null ? null : new MdiWindowListMenu(windowList, NewMenuSeparator()),
-                (VBMenuBar)menu);
+                windowLists, (VBMenuBar)menu);
             AttachedEvents.AttachFormMouse(workspace, windowContext);
             canvas.UseLayoutRounding = false;
             canvas.Children.Insert(0, workspace.Viewport);
@@ -923,9 +938,6 @@ public class VBLoader
             throw MDIFormRunRefusal.For("Form.StartUpPosition (MDI child)");
         if (root.UnknownRawProperties.Any(property => property.Name.Equals("NegotiateMenus", StringComparison.OrdinalIgnoreCase)))
             throw MDIFormRunRefusal.For("Form.NegotiateMenus (MDI child)");
-        if (definition.Components.Any(component => component.BaseClass is MenuComponentClass
-            && component.GetPropertyOrDefault(VBProperties.WindowListProperty)))
-            throw MDIFormRunRefusal.For("Menu.WindowList (MDI child)");
         // The MDI window uses an in-window bar even where ordinary forms use a native mirror. The mirror
         // does not support the generated WindowList entries, so leave that MDI window's menu path intact.
         if (FormNativeMenu.UseSystemMenuBar && TopLevelMenus(definition).Any())
@@ -1039,17 +1051,12 @@ public class VBLoader
         }
         built.Add((component, item, parent));
 
-        var name = component.GetPropertyOrDefault(VBProperties.NameProperty);
-        if (name is not null)
+        if (component.GetPropertyOrDefault(VBProperties.NameProperty) is not null
+            && VBMenuShortcut.TryParse(component, out var gesture))
         {
-            WireMenuClick(item, menu);
-
-            if (VBMenuShortcut.TryParse(component, out var gesture))
-            {
-                // Displays right-aligned in the item, as VB6 draws it.
-                item.InputGesture = gesture;
-                shortcuts.Add((gesture, goOn => RaiseShortcut(item, menu, goOn)));
-            }
+            // Displays right-aligned in the item, as VB6 draws it.
+            item.InputGesture = gesture;
+            shortcuts.Add((gesture, goOn => RaiseShortcut(item, menu, goOn)));
         }
 
         foreach (var child in SubItemsOf(component))

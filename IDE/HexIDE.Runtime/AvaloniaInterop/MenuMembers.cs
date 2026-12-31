@@ -59,8 +59,13 @@ internal static class MenuMembers
             value = new Vb6Value(true);
         else if (ReferenceEquals(property, VBProperties.WindowListProperty))
         {
-            CheckWindowListOwner(menu);
-            value = new Vb6Value(false);
+            if (menu is VBMenu { SavedWindowList: { } saved })
+                value = new Vb6Value(saved);
+            else
+            {
+                CheckWindowListOwner(menu);
+                value = new Vb6Value(false);
+            }
         }
         else if (IsShared(property))
             return null;

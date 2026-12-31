@@ -86,7 +86,7 @@ public class MDIWindowListTests
             onOutput: (window, line) =>
             {
                 if (line.StartsWith("menu ", StringComparison.Ordinal))
-                    snapshots.Add(VisibleItems(window));
+                    snapshots.Add(OpenAndReadWindowList(window));
             });
 
         run.Errors.Should().BeEmpty();
@@ -111,8 +111,10 @@ public class MDIWindowListTests
         var run = Run("Form1.Show\r\nDoEvents", mdiBlocks: Menus(OwnItems), mdiEvents: WindowClick, input: window =>
         {
             var menu = WindowMenu(window);
+            VisibleItems(menu).Should().Equal("_Cascade", "_Tile");
             Click(menu);
             menu.IsSubMenuOpen.Should().BeTrue();
+            VisibleItems(menu).Should().Equal("_Cascade", "_Tile", "-", "_1 Form1 (checked)");
         });
 
         run.Errors.Should().BeEmpty();
@@ -120,13 +122,15 @@ public class MDIWindowListTests
     }
 
     [AvaloniaFact]
-    public void An_empty_WindowList_raises_Click_without_a_popup()
+    public void An_empty_WindowList_opens_an_empty_popup_and_raises_Click()
     {
         var run = Run("MDIForm1.Show\r\nDoEvents", mdiBlocks: Menus(), mdiEvents: WindowClick, input: window =>
         {
             var menu = WindowMenu(window);
+            menu.HasSubMenu.Should().BeTrue();
             Click(menu);
-            menu.IsSubMenuOpen.Should().BeFalse();
+            menu.IsSubMenuOpen.Should().BeTrue();
+            VisibleItems(menu).Should().BeEmpty();
         });
 
         run.Errors.Should().BeEmpty();
@@ -209,7 +213,7 @@ public class MDIWindowListTests
             """, mdiBlocks: "   AutoShowChildren = 0\r\n" + Menus(), onOutput: (window, line) =>
         {
             if (line.StartsWith("menu ", StringComparison.Ordinal))
-                snapshots.Add(VisibleItems(window));
+                snapshots.Add(OpenAndReadWindowList(window));
         });
 
         run.Errors.Should().BeEmpty();
@@ -232,8 +236,9 @@ public class MDIWindowListTests
             End Sub
             """, input: window =>
         {
-            Click(WindowMenu(window));
-            VisibleItems(window).Should().Equal("_1 Form1 (checked)");
+            var menu = WindowMenu(window);
+            Click(menu);
+            VisibleItems(menu).Should().Equal("_1 Form1 (checked)");
         });
 
         run.Errors.Should().BeEmpty();
@@ -276,8 +281,17 @@ public class MDIWindowListTests
         window.GetVisualDescendants().OfType<Menu>().SelectMany(menu => menu.Items.OfType<MenuItem>())
             .Single(item => Equals(item.Header, "&Window"));
 
-    internal static string[] VisibleItems(VBFormRuntime window) =>
-        WindowMenu(window).Items.OfType<Control>().Where(control => control.IsVisible).Select(control =>
+    internal static string[] OpenAndReadWindowList(VBFormRuntime window)
+    {
+        var menu = WindowMenu(window);
+        Click(menu);
+        var items = VisibleItems(menu);
+        menu.Close();
+        return items;
+    }
+
+    internal static string[] VisibleItems(MenuItem menu) =>
+        menu.Items.OfType<Control>().Where(control => control.IsVisible).Select(control =>
         {
             if (control is Separator)
                 return "-";
@@ -286,7 +300,7 @@ public class MDIWindowListTests
             return text.Text + (item.IsChecked ? " (checked)" : "");
         }).ToArray();
 
-    private static void Click(Control control)
+    internal static void Click(Control control)
     {
         var root = TopLevel.GetTopLevel(control)!;
         var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;

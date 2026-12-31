@@ -8046,7 +8046,7 @@ menus. Child frames SHALL have no menu bar of their own.
 - **WHEN** a program changes the `Visible` of the MDI form's own top-level menus
 - **THEN** the displayed items and client area SHALL stay as they were, with no MDI form Resize
 
-Child `WindowList`, saved `NegotiateMenus`, a maximized child's bar and child menus on the system menu bar
+Saved `NegotiateMenus`, a maximized child's bar and child menus on the system menu bar
 path SHALL refuse with #5313.
 
 ### Requirement: An MDI menu bar and aligned PictureBoxes share the client area
@@ -8416,10 +8416,12 @@ that edge ([#7400](https://github.com/hexide-io/HexIDE/issues/7400)). Separate T
 
 ### Requirement: A saved MDI WindowList menu lists shown children
 
-A top-level menu on an MDI form saved with `WindowList = True` SHALL list children in the order they were first
-shown, up to nine, numbered by caption. The active child's entry SHALL be checked. An unloaded child leaves the
+Each menu saved with `WindowList = True` on the MDI form or on the active child's displayed menu bar SHALL
+list children when opened, in the order they were first shown, up to nine, numbered by caption. The list
+can be on the bar or in a submenu. The active child's entry SHALL be checked. An unloaded child leaves the
 list. The menu SHALL show a separator before the list if its own items include a visible item.
-[VB6 SP6 WindowList measurements](../../../docs/vb6-fidelity-oracle/an-mdi-form-with-a-menu-and-aligned-pictureboxes.md#re2-and-rf2-the-windowlist-menu).
+[VB6 SP6 WindowList measurements](../../../docs/vb6-fidelity-oracle/an-mdi-form-with-a-menu-and-aligned-pictureboxes.md#re2-and-rf2-the-windowlist-menu),
+[#9358](https://github.com/hexide-io/HexIDE/issues/9358).
 
 #### Scenario: Hide and show a listed child
 
@@ -8436,12 +8438,13 @@ list. The menu SHALL show a separator before the list if its own items include a
 
 #### Scenario: Use the WindowList menu
 
-- **WHEN** the WindowList menu opens, or is clicked while it has no items
-- **THEN** it SHALL raise the menu's Click once
-- **AND** choosing a child entry SHALL request activation through the same path as SetFocus, as specified by [#7254](https://github.com/hexide-io/HexIDE/issues/7254)
+- **WHEN** a WindowList menu opens
+- **THEN** it SHALL raise the menu's Click once, after the Click of any enclosing menu opened on the way to it
+- **AND** it SHALL open as an empty submenu if it has no items of its own and there are no shown children
+- **AND** choosing a child entry by pointer or access key SHALL request activation through the same path as SetFocus
 
-#### Scenario: Refuse other WindowList configurations
+#### Scenario: Read the WindowList flag
 
-- **WHEN** a saved MDI form has a nested or a second WindowList menu
-- **THEN** the runtime SHALL refuse before Initialize and name the unsupported configuration and #5313
-- **AND** reading or assigning WindowList on an MDI menu SHALL still refuse at the statement
+- **WHEN** a program reads WindowList on a saved MDI form or child menu
+- **THEN** it SHALL read the saved Boolean ([Menu member kind 3](../../../docs/vb6-fidelity-oracle/every-name-on-every-intrinsic-control-through-callbyname.md))
+- **AND** assigning WindowList SHALL still refuse at the statement

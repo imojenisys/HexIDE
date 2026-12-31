@@ -59,7 +59,6 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
     {
         var edges = new Dictionary<VBAlign, List<(IComponentClass Type, double Position, string? ToolbarArray)>>();
         var pictures = new List<ComponentInstance>();
-        var hasWindowList = false;
         foreach (var component in definition.Components)
         {
             foreach (var block in component.PreservedChildSubtrees)
@@ -131,14 +130,7 @@ internal sealed class MdiFormLayout(Window window, Menu menu, MdiWorkspace works
             switch (component.BaseClass)
             {
                 case MDIFormRootClass:
-                    continue;
                 case MenuComponentClass:
-                    if (component.GetPropertyOrDefault(VBProperties.WindowListProperty))
-                    {
-                        if (hasWindowList || !VBLoader.TopLevelMenus(definition).Contains(component))
-                            throw MDIFormRunRefusal.For("Menu.WindowList (MDI form)");
-                        hasWindowList = true;
-                    }
                     continue;
                 case TimerComponentClass or CommonDialogComponentClass or ImageListComponentClass or PendingComponentClass:
                     continue;
