@@ -605,3 +605,13 @@ The designer uses the existing labelled, view-only placeholder even for unsuppor
 Saved BackColor accepts hexadecimal and decimal OLE_COLOR spellings; the checked-in group-3
 save's RichTextBox1 uses decimal 12648447 (RGB 255, 255, 192). The runtime regression loads
 that saved form and its companion rather than substituting a handwritten hexadecimal colour.
+
+### The Font block of a RichTextBox, saved and left out (2026-12-31, #9363, IDE, `/make`, native and p-code, SP6)
+
+**The question.** A RichTextBox may be saved with a `Font` block that says only MS Sans Serif 8.25, VB6's own default. Does VB6 keep such a block, and does it say anything?
+
+**The probe:** two forms, one with its own font and one in Arial 12, each with three RichTextBoxes (that block, no block, an Arial 12 block) and a TextBox without a block. Each was opened in the IDE, its Caption changed, saved with Ctrl+S and run; the forms were built and run as well.
+
+- **VB6 kept every block, on both forms,** and gave none to a box without one.
+- **A box without a block has the form's font.** On the Arial 12 form its `Font` row in the Properties window said Arial, `Font` and `SelFontName`, `SelFontSize` read Arial 12, and its text was drawn so, as the TextBox's was. The box with the default block read MS Sans Serif 8.25 there.
+- **Without its identifier the block counts for nothing.** `BeginProperty Font` alone, as an intrinsic control has it, was dropped while loading, with no `.log`, Arial 12 on the other form too. A RichTextBox's is `BeginProperty Font {0BE35203-8F91-11CE-9DE3-00AA004BB851}`.

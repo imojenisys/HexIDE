@@ -107,3 +107,28 @@ Lists of 16 by 12, 12 by 16, 32 by 24, 24 by 32, 20 by 10, 10 by 20 and 40 by 8 
 | `hPal` | 0; it takes a value, and `hPal = 1` is kept unchecked | error -2147467259 |
 
 `Handle =`, `Type =`, `Width =`, `Height =` are 438, and so are **`Attributes`, `CurDC` and `KeepOriginalFormat`**, through StdPicture and through Object. Only a variable `As IPicture` has them: `Attributes` 0, 2 for an icon, 3 for a WMF; `KeepOriginalFormat` False; `CurDC` 0 for a bitmap and an error for the others.
+
+### A `New StdPicture` given to things, before and after it has been read (2026-12-31, #9134, #9348, `/make`, native and p-code, SP6)
+
+**The question.** A new picture has `Type` -1 until something reads it, and then 0. Does what a property makes of it change too?
+
+**The probe:** 229 rows, native and p-code alike: 19 properties, `ListImages.Add`, `Panels.Add`, `PaintPicture`, `SavePicture` and a `PropertyBag`, each with a new picture as it comes, one after `t = p.Type`, after `p.Handle`, after `p.Width`, after `TypeName(p)`, with `LoadPicture()`'s, and with a bitmap.
+
+**It does. Read once, by `Type`, `Handle` or `Width`, it's `LoadPicture()`'s,** but for one row. `TypeName(p)` leaves it as it was.
+
+| `Set d = p` | As it comes | Read, or `LoadPicture()` |
+|---|---|---|
+| `Form.Icon`; `MouseIcon` of a form, a PictureBox, a CommandButton and `Screen`; `DragIcon` of a PictureBox and a TextBox | **error 380,** the old one stays | taken, `Type` 0, `d Is p` |
+| a Panel's `Picture` | **error 481,** stays Nothing | taken, `d Is p` |
+| `Panels.Add , , "x", , p` | **error 481,** no panel | a panel |
+| `Picture` of a PictureBox, Image, form, CheckBox, OptionButton and CommandButton, `DownPicture`, `DisabledPicture` | taken, `d Is p` | the same |
+| an SSTab's `Picture` and `TabPicture(0)` | no error; `Type` 0, but not `p` | taken, `d Is p` |
+| a ListView's `Picture` | no error, reads Nothing | the same |
+| `ListImages.Add`, `PaintPicture` | error 481 | **the same** |
+| `SavePicture` | a file of 0 bytes | error 380, no file |
+
+Without `Set`, asked for the picture as it comes, the 19 properties did the same.
+
+**In a `PropertyBag`:** `WriteProperty "p", p` made the same 48 bytes of `Contents` for each empty one, and `ReadProperty("p")` gave a `Picture` with `Type` 0, another object, also from a second bag given those `Contents`. The bitmap, 16 by 16, made 868. **The one difference:** `WriteProperty "p", p, Nothing` wrote nothing for `LoadPicture()`'s, and the 48 bytes for a new one, read or not.
+
+**Not measured:** which of these read the picture themselves; after every row `p.Type` was 0.
