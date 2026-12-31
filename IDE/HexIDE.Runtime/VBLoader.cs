@@ -933,7 +933,9 @@ public class VBLoader
             return openForm(definition);
 
         var root = FormComponentOf(definition);
-        if (root.TryGetProperty(VBProperties.StartUpPositionProperty, out _)
+        // VB6 loads a child saved with Manual, as it does one with no line (MDI run-time oracle).
+        if (root.TryGetProperty(VBProperties.StartUpPositionProperty, out var position) && position != VBStartupPosition.StartUpManual
+            || root.GetPropertyOrDefault(FormDeserializer.RefusedStartUpPositionProperty) is not null
             || root.UnknownRawProperties.Any(property =>
                 property.Name.Equals("StartUpPosition", StringComparison.OrdinalIgnoreCase))
             || root.GetPropertyOrDefault(FormDeserializer.SavedOuterPositionProperty))

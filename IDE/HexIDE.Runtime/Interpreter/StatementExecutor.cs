@@ -3561,6 +3561,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         // Through an object, Null is 13 as Move's Left, and 94 by the control's or the form's own name (measured, #8211).
         if (lateBound && args is [{ IsNull: true }, ..] && member.Equals("Move", StringComparison.OrdinalIgnoreCase))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
+        if (FormRoot.View(reference.Value)?.Context.FormInstance is { } form
+            && FormMembers.TryCallOwnCommand(form, member, args, lateBound))
+            return new ValueTask<Vb6Value>(Vb6Value.Nothing);
         return reference.CallAsync(member, args, ModalOwner());
     }
 
@@ -4653,6 +4656,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         static s => FormMembers.Write(s.Form, s.Name, s.Member, s.Value, s.Direct, s.LateBound));
                     return default;
                 }
+                FormMembers.RefuseNegotiateMenus(vobj, fieldName, variable, writing: true);
                 if (vobj.ClassDef.Kind == InterpreterModuleKind.Form
                     && string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)
                     && !FormMembers.IsMember(vobj, fieldName, out _))
@@ -6181,6 +6185,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                             static s => FormMembers.WritePictureProperty(s.Form, s.Name, s.Value, s.Direct, byReference: true));
                         return default;
                     }
+                    if (!form.ClassDef.HostedControl && FormMembers.IsPalette(id))
+                    {
+                        await interpreter.Loading((Form: form, Value: value), static s => FormMembers.SetPalette(s.Form, s.Value));
+                        return default;
+                    }
                     if (id.Equals("ActiveControl", StringComparison.OrdinalIgnoreCase))
                         throw new VBRunTimeException(context, new VBStandardError(383, "'ActiveControl' property is read-only"));
                     throw new NotImplementedException($"Set on {form.ClassName}'s own {id} is not implemented");
@@ -6641,6 +6650,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 (setField, oldField) = await interpreter.ReadVariableAfter(targetObj.InstanceEnv, fieldName, setFieldNeed!);
             if (!setField)
             {
+                if (targetObj.ClassDef.Kind == InterpreterModuleKind.Form && FormMembers.IsPalette(fieldName))
+                {
+                    FormMembers.RefuseEarlyBoundFormOnlyMember(targetObj, fieldName, target);
+                    if (targetObj.ClassDef.IsMdiForm)
+                        throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+                    await interpreter.Loading((Form: targetObj, Value: value), static s => FormMembers.SetPalette(s.Form, s.Value));
+                    return default;
+                }
                 if (targetObj.ClassDef.Kind == InterpreterModuleKind.Form && FormMembers.IsPictureProperty(fieldName))
                 {
                     var direct = IsDirectMouseIconOperand(fieldName, context.valueStmt());
@@ -8467,6 +8484,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             // Loaded first, then called, so a modal Show can wait (#822).
             var window = await interpreter.Loading((Form: form, Name: subName), static s => s.Form.BuiltInMembersFor(s.Name));
+            if (FormMembers.TryCallOwnCommand(form, subName, callArgs))
+                return ControlFlow.Nothing;
             await window!.CallAsync(subName, callArgs, ModalOwner());
             return ControlFlow.Nothing;
         }

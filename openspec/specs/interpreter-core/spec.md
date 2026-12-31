@@ -8146,10 +8146,12 @@ and [oracle PR #7076](https://github.com/hexide-io/HexIDE/pull/7076). Hide, Show
 [oracle PR #7716](https://github.com/hexide-io/HexIDE/pull/7716) and the SP6 oracle's qi steps 4 and 5.
 The fitted cascade wraps and applies to other saved
 `Client` values by design. Pointer activation and the minimize and restore buttons use the same transitions as the
-corresponding statements. A child with a saved `StartUpPosition`, `Left` or `Top` line SHALL refuse with #5313 before
+corresponding statements. A child whose `StartUpPosition` is omitted or saved as 0 (Manual) SHALL load and read
+`StartUpPosition` as Integer 0 ([#8068](https://github.com/hexide-io/HexIDE/issues/8068)). A child with another saved
+startup position or a saved `Left` or `Top` line SHALL refuse with #5313 before
 Initialize. Maximizing a child SHALL refuse with #5313. The `Arrange`, cancellation and modal Show outcomes are
 from the same SP6 oracle. Excluding hidden children from `Arrange` follows the design decision in #7850.
-Tiles have equal whole-pixel widths or heights. Any remainder stays at the far edge, as in the measured vertical tile.
+Tiles share whole pixels. Any remainder stays at the far edge, as in the measured vertical tile.
 
 #### Scenario: Set the bounds of an MDI child
 

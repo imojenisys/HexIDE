@@ -200,6 +200,8 @@ public partial class BasicInterpreter
             CallByNameArity(args.Count, member.RequiredArgs, member.MaxArgs);
             if (name.Equals("Refresh", StringComparison.OrdinalIgnoreCase))
                 throw new NotImplementedException("CallByName Refresh result is unmeasured and not implemented (#991, #7723)");
+            if (FormMembers.TryCallOwnCommand(form, name, args, lateBound: true))
+                return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
             var result = FormMembers.Call(form, name, args);
             return result == Vb6Value.Nothing ? new Vb6Value(Vb6Value.ValueType.EmptyVariant) : result;
         }
@@ -211,6 +213,11 @@ public partial class BasicInterpreter
         if (kind == 1 || kind == 8 && !member.CanSet) throw CallByNameMissingMember();
         if (kind == 4) CheckCallByNamePropertyArity(args.Count, 1);
         else CallByNameArity(args.Count, 1, 1);
+        if (kind == 8 && FormMembers.IsPalette(name))
+        {
+            FormMembers.SetPalette(form, args[0]);
+            return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
+        }
         // VbSet as Set does it, and VbLet of a picture as an assignment on an Object does (#8883).
         if (FormMembers.IsPicture(name) && (kind == 8 || IsCallByNameObject(args[0])))
         {

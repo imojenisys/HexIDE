@@ -1223,7 +1223,7 @@ public class MDIChildRuntimeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("StartUpPosition = 0", "Form.StartUpPosition (MDI child)")]
+    [InlineData("StartUpPosition = 3", "Form.StartUpPosition (MDI child)")]
     [InlineData("Left = 100", "Form.StartUpPosition (MDI child)")]
     [InlineData("Top = 100", "Form.StartUpPosition (MDI child)")]
     [InlineData("NegotiateMenus = -1", "Form.NegotiateMenus (MDI child)")]
