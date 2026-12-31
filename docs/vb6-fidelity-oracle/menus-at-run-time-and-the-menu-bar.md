@@ -399,3 +399,89 @@ or the system menu colour?
 **HexIDE, on main at `ecd72aee2`.** An ordinary form's bar has no background of its own, so it shows the form's
 `BackColor` (#7154). An MDI form's bar paints `VbSystemColor.Menu`, `#F0F0F0` (#7153,
 `IDE/HexIDE.Runtime/BuiltinControls/VBMenuBar.cs:93-94`).
+
+## `PopupMenu`: when it returns, where it opens, its errors and the control under it (2026-12-31, #9368, `/make`, native and p-code, SP6)
+
+**The question.** `PopupMenu` is how a VB6 program has a right-click menu. Does it wait, does the item's `Click` come before the next line, and what do the mouse and the focus do meanwhile?
+
+**The probe:** 159 cases with real clicks and keys on a Windows 10 console, given by an API timer that goes on while the menu is open. It reads the menu itself too: its place, its items with their states, the bold one. The form, 6000 by 4500 twips, has File and None (without items) in the bar and a hidden Edit with Cut, Copy (disabled), Paste (checked), a line, a hidden item, More with two items, and Key with Ctrl+K. TextBox, ListBox, CommandButton, and a PictureBox in a Frame. Native and p-code gave the same lines, but for a pixel in one pointer position.
+
+### When it returns
+
+`mnuEdit_Click` → the menu opens → it closes → `mnuCut_Click`, to its end → `PopupMenu` returns. With Esc there's no item's `Click`.
+
+- **The menu's own `Click` comes first,** as it does in the bar. With `mnuEdit.Enabled = False` it doesn't come, and the menu opens all the same.
+- **In that `Click`,** `Enabled` and `Checked` of an item work and show. **`Visible = False` of an item is error 388,** *Can't set Visible property from a parent menu*. **`Load` and `Unload` of an item are 361,** *Can't load or unload this object*. Under `On Error Resume Next` the menu then opens with all its items. Making the menu itself visible or disabled there changes nothing. Unloading the form: nothing opens, no error.
+- **The program goes on while it's open.** Timer events ran. One that changed a `Caption` was seen in the open menu. One that unloaded or hid the form, or showed another form, closed the menu, and `PopupMenu` returned without an error. The form had no MouseMove and no Paint while the pointer moved over it.
+- **A second `PopupMenu`,** from a Timer while one is open or from the chosen item's `Click`, returned at once: no error, no menu, no `Click`. From the `Click` of an item in the bar it opens normally.
+
+### What closes it
+
+| | |
+|---|---|
+| a click or a right click elsewhere | closes it, `PopupMenu` returns, **and then the click counts:** MouseDown, `Click`, MouseUp and the focus of what lies there |
+| a click on a disabled item or a line | stays open |
+| the underlined letter; the arrows and Enter | chooses; going into a submenu gives `mnuMore_Click` |
+| Enter with nothing marked, with or without a `DefaultMenu`, and on a disabled item | closes, no `Click` |
+| the right button on an item | nothing, stays open; **with flag 2 it chooses** |
+| Ctrl+K | nothing, stays open |
+
+- With no menu open, Ctrl+K did nothing either while Edit was hidden. With Edit in the bar it gave `mnuEdit_Click` and `mnuKey_Click`.
+- With `KeyPreview` the form had no KeyDown of the menu's keys, but the KeyUp of the closing Esc or Enter, after `PopupMenu` had returned.
+
+### Where it opens
+
+The menu's top left corner is at the mouse pointer. `X` alone and `Y` alone replace only that one.
+
+- **`X` and `Y` count in the form's scale from its client area:** 1500 twips are pixel 100; `ScaleMode` 3 and 5, `Scale (10, 10)-(110, 110)` and `ScaleLeft = 50` were followed. Negative values are taken, and "1500" as a String.
+- **Also for a control's event.** `PopupMenu mnuEdit, , X, Y` in the MouseDown of a PictureBox in a Frame opened at pixel 20, 15 of the form, the event's X and Y, not under the pointer at 282, 45.
+- Too far to the right and down, it's moved so that all of it is on the screen.
+
+| `Flags` | |
+|---|---|
+| 0, 1, 2, 64, 128, 256 | `X` is the left edge |
+| 4, 5 | the middle |
+| 8, 12 | the right edge |
+| 16; 32; 99 | `Y` is the middle; the lower edge; the lower edge |
+| -1 | the right and the lower edge |
+
+None raised an error.
+
+### Which items, and `DefaultMenu`
+
+Hidden ones aren't there; disabled, checked, lines and submenus as in the bar, a shortcut as text at the right. Items loaded before are there, and `mnuArr_Click` had the right `Index`. A menu in the bar and a submenu open just as well. **It can't be empty:** hiding the last item is error 387, *'Visible' property can't be set on this control*; one item, disabled, opens.
+
+`DefaultMenu` makes one item bold, for this one time: the next `PopupMenu` without it had none.
+
+### Errors
+
+| | |
+|---|---|
+| a menu without items; an item | 428 *Popup menu must have at least one submenu* |
+| a ListBox, a form, `Nothing`, as the menu or as `DefaultMenu` | 427 *Invalid object type; Menu control required* |
+| as `DefaultMenu`, a hidden item, one of another menu, one in a submenu, the menu itself | 490 *Top-level or invalid menu specified as PopupMenu default* |
+| late-bound without an argument | 450 |
+| late-bound with a String or an Empty; `X` "a"; `Flags` "x" | 13 |
+| a PictureBox's; `v = o.PopupMenu(m)` | 438 |
+
+With an error the menu's own `Click` didn't come. **Another form's menu works,** loaded or not, and so does another form's method with this form's menu.
+
+### The control under it
+
+| | |
+|---|---|
+| right button on the ListBox, `PopupMenu` in its MouseDown | `List1_MouseDown`, `mnuEdit_Click`, the menu opens; as the button goes up, **`Form_MouseUp`, never `List1_MouseUp`** |
+| the same, closed with Esc while the button is still down | `List1_MouseUp` as the button goes up |
+| `PopupMenu` in its MouseUp | both of the ListBox's events come first |
+| left button on a CommandButton, in its MouseDown | `Command1_Click`, the focus, `mnuEdit_Click`, then the menu |
+| button held and let go over an item | the left button chooses, the right one only with flag 2; no MouseUp of anybody then |
+| the TextBox | **Windows' own menu first;** the program's after that one is closed, from MouseDown and from MouseUp |
+
+- **That `Form_MouseUp` has the wrong X and Y:** the pointer's place on the screen, in twips. With the form's client area at 760, 471 and the pointer at 330, 270 in it, 1090 and 741 pixels came. That looks like a defect of VB6, not like something it meant.
+- Opening and closing the menu moved no focus: no LostFocus, no Deactivate. The right button gave the PictureBox the focus before the menu opened, and not the ListBox.
+
+### Other owners
+
+An MDI form, an MDI child and a UserControl have it, each with its own menu, with the form's and with each other's; the events are those of the menu's owner. `X` and `Y` count from the client area of the one it's called on, for the MDI form in twips and below its menu bar. A form that was disabled, hidden or minimised opened it as well, at the pointer; hidden and minimised, Esc didn't reach it.
+
+**Not measured:** a modal form; two monitors; right-to-left forms; what happens in VB6's IDE while a program runs there.
