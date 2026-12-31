@@ -359,9 +359,8 @@ public class DesignerKeyboardNavigationTests
         var originalGestures = gestures.ToArray();
         try
         {
-            var modifiers = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
             gestures.Clear();
-            gestures.Add(new KeyGesture(Key.F12, modifiers));
+            gestures.Add(new KeyGesture(Key.F12, CommandKey));
             ClickDesignerControl(vm, view, window, "SSTab1");
 
             PressDesignerCommand(window, PhysicalKey.A);
@@ -423,7 +422,7 @@ public class DesignerKeyboardNavigationTests
             var caption = list.ContainerFromIndex(list.SelectedIndex)!.GetVisualDescendants().OfType<TextBox>().Single();
             caption.Focus().Should().BeTrue();
             window.KeyTextInput("Changed");
-            PressDesignerCommand(window, PhysicalKey.A);
+            Press(window, PhysicalKey.A, Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
 
             caption.SelectedText.Should().Be(caption.Text);
             caption.Text.Should().Contain("Changed");
@@ -459,9 +458,14 @@ public class DesignerKeyboardNavigationTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void PressDesignerCommand(Window window, PhysicalKey key)
+    // The IDE's commands take ⌘ on a Mac. A text box goes by the platform's keys, which headless are Ctrl's there too.
+    private static KeyModifiers CommandKey => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    private static void PressDesignerCommand(Window window, PhysicalKey key) => Press(window, key, CommandKey);
+
+    private static void Press(Window window, PhysicalKey key, KeyModifiers with)
     {
-        var modifiers = (RawInputModifiers)Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
+        var modifiers = (RawInputModifiers)with;
         window.KeyPressQwerty(key, modifiers);
         window.KeyReleaseQwerty(key, modifiers);
         Dispatcher.UIThread.RunJobs();

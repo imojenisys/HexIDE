@@ -73,7 +73,7 @@ public partial class MainViewViewModelTests
         notice.Text.Should().Contain(Path.GetFileName(path)).And.Contain(failure switch
         {
             "folder missing" or "file missing" => "no longer exists",
-            "locked" => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? "in use" : "could not open",
+            "locked" => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? "in use" : "Could not open",
             _ => "empty or damaged",
         });
         if (entry.EndsWith("recent", StringComparison.Ordinal) && failure.EndsWith("missing", StringComparison.Ordinal))
