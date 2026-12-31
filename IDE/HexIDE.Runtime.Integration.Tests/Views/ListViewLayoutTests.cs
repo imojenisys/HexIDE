@@ -296,7 +296,7 @@ public class ListViewLayoutTests
         var wrong = new System.Collections.Generic.List<string>();
         var lines = System.IO.File.ReadAllLines(System.IO.Path.Join(HexIDE.Integration.Tests.RepoTree.Root(), "IDE", "HexIDE.Runtime.Integration.Tests", "TestData", "ListViewCells.txt"))
             .Where(line => line.StartsWith("saved ", StringComparison.Ordinal)).ToArray();
-        lines.Length.Should().Be(234);
+        lines.Length.Should().Be(413);
         foreach (var line in lines)
         {
             var parts = line.Split('|', StringSplitOptions.TrimEntries);
@@ -341,6 +341,7 @@ public class ListViewLayoutTests
                     case 'o': list.TrySetProperty("Arrange", new(2L)); break;
                     case 'f': list.CallMember("Refresh", []); break;
                     case 'w': list.Width = 300 + inset; break;
+                    case 'K' or 'k': list.TrySetProperty("Checkboxes", new(step == 'K')); break;
                     case 'S': window.Show(); break;
                     case 'D': break;
                     default: throw new NotSupportedException(step.ToString());

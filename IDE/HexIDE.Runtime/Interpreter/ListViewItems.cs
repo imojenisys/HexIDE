@@ -169,7 +169,7 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     /// <summary>For a control array's new element. Its colour, Bold, Tag, tip and Ghosted aren't kept, and its sub-items' looks are (measured).</summary>
     internal ListViewItem CopyFor(VBListView element, ListViewItems copies)
     {
-        var copy = new ListViewItem(element, copies, Key, caption, check) { HasCheckbox = HasCheckbox };
+        var copy = new ListViewItem(element, copies, Key, caption, check) { HasCheckbox = HasCheckbox, HasRoomForBox = HasRoomForBox };
         foreach (var sub in subItems?.Entries ?? [])
             copy.SubItems.Entries.Add(sub.CopyFor(copy.SubItems));
         return copy;
@@ -186,6 +186,9 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     private string toolTipText = "";
     private bool check = isChecked;
     internal bool HasCheckbox { get; private set; } = !isChecked;
+
+    /// <summary>Whether Checkboxes was on when it was added. As a small icon it keeps the room for its box then, for good, and no other item gets any (measured, #9308).</summary>
+    internal bool HasRoomForBox { get; private init; } = !isChecked;
     private ListViewSubItems? subItems;
     internal ListViewSubItems SubItems => subItems ??= new(() => Removed, owner.InvalidateVisual,
         value => owner.ValidateImage("SmallIcons", value), () => owner.ForeColor) { Control = owner };

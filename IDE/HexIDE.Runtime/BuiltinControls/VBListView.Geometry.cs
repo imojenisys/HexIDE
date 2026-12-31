@@ -66,7 +66,8 @@ public sealed partial class VBListView
 
     private bool HitsItem(ListViewItem item, Rect cell, Point point)
     {
-        if (Checkboxes && item.HasCheckbox && cell.ContainsExclusive(point) && CheckboxArea(item, cell).ContainsExclusive(point))
+        // At the box's place also where the item was there before Checkboxes and has none (measured, #9308).
+        if (Checkboxes && (item.HasCheckbox || View != 0) && cell.ContainsExclusive(point) && CheckboxArea(item, cell).ContainsExclusive(point))
             return true;
         var label = ItemLabelBounds(item, cell);
         if (View != 0)
@@ -99,9 +100,9 @@ public sealed partial class VBListView
         if (large)
             return new(cell.X + 21, cell.Y + 2, Math.Max((IconSize?.Width ?? 0) + 16, label.Width), label.Bottom - cell.Y);
         var span = ItemTextSpan(cell, label);
-        // The box doesn't count in a small icon's width, and its Left is the cell's all the same (measured, #9308).
+        // Its Left is the cell's (measured, #9308).
         if (View == 1)
-            return span.Translate(new Vector(-box, 0));
+            return new(span.X - box, span.Y, span.Width + (item.HasRoomForBox ? 16 : 0), span.Height);
         return View == 3 && Flag("FullRowSelect") ? span.WithWidth(ReportColumnsWidth) : span;
     }
 

@@ -106,9 +106,12 @@ public sealed partial class VBListView
         var arrange = Number("Arrange");
         if (arrange != 1 && (view == 1 || arrange == 0 && wrap))
         {
-            var width = TextWidth(item.Caption) + 4;
+            var width = TextWidth(item.Caption) + 4 + (view == 1 && item.HasRoomForBox ? 16 : 0);
             var nameLeft = at.X + (view == 0 ? 21 + (IconSize?.Width ?? 0) / 2 - width / 2 : SmallIconSize?.Width ?? 0);
             (left, right) = (Math.Max(0, Math.Min(left, nameLeft)), Math.Max(right, nameLeft + width));
+            // With boxes an icon takes two cells at least (measured, #9308).
+            if (view == 0 && Checkboxes)
+                right = Math.Max(right, at.X + cell.Width + 1);
         }
         return new((int)Math.Floor(left / cell.Width), (int)Math.Ceiling(right / cell.Width) - 1,
             (int)Math.Floor(at.Y / cell.Height), (int)Math.Ceiling((at.Y + 1) / cell.Height - 1 + (at.Y % cell.Height == 0 ? 0 : 1)));
@@ -170,7 +173,7 @@ public sealed partial class VBListView
     {
         var cell = new Rect(at, iconSpacing);
         var label = ItemLabelBounds(item, cell);
-        var (right, bottom) = (label.Right, cell.Bottom);
+        var (right, bottom) = (label.Right - (Checkboxes ? 16 : 0) + (item.HasRoomForBox ? 16 : 0), cell.Bottom);
         if (iconLayoutView == 0)
         {
             right = cell.Center.X + Math.Max(label.Width, (IconSize?.Width ?? 0) + 16) / 2;
@@ -251,7 +254,7 @@ public sealed partial class VBListView
     /// <param name="barAtTheRight">Report had its bar at the right, which counts for the items that get their first place now.</param>
     private void ChangeLayoutView(long previous, long view, bool barAtTheRight)
     {
-        var fitted = Items.Entries.Count == 0 ? 8 + (SmallIconSize?.Width ?? 0) : FittedCellWidth;
+        var fitted = Items.Entries.Count == 0 ? 8 + (SmallIconSize?.Width ?? 0) + (Checkboxes ? 16 : 0) : FittedCellWidth;
         if (previous == 0 || view == 2 && cellsByCode)
             (cellWidth, cellsByCode, widthIsPassing) = (fitted, true, SmallIconSize is null);
         if (view is 0 or 1)
@@ -279,13 +282,12 @@ public sealed partial class VBListView
     /// <summary>What VB6's list says of a small icon's cell: how wide it is.</summary>
     internal double CellWidth => cellWidth ?? FirstCellWidth;
 
-    // With pictures the boxes count too, but only if they were there before the pictures (measured, #9308).
-    private bool boxesInCell;
-    private double FirstCellWidth => 16 * ZeroWidth + (SmallIconSize?.Width ?? 0) + (boxesInCell ? 16 : 0);
+    // The boxes count only where the width is worked out from the names (measured, #9308).
+    private double FirstCellWidth => 16 * ZeroWidth + (SmallIconSize?.Width ?? 0);
 
     private double FittedCellWidth => Math.Ceiling(WidestLabel + 12 + (SmallIconSize?.Width ?? 0) + (Checkboxes ? 16 : 0));
 
-    private void ResetCellWidth() => (cellWidth, cellsByCode, widthIsPassing, boxesInCell) = (null, false, false, Checkboxes && SmallIconSize is not null);
+    private void ResetCellWidth() => (cellWidth, cellsByCode, widthIsPassing) = (null, false, false);
 
     private void PaintListColumns()
     {

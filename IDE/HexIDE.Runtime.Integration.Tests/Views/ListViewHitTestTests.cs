@@ -166,11 +166,13 @@ public class ListViewHitTestTests
 
     // VB6 SP6, #9308. Left, Top, Width and Height in pixels, then where HitTest finds the item in the line at y.
     [AvaloniaTheory]
-    [InlineData(3L, false, 18, 17, 29, 17, 24, "3-15 18-46")]
-    [InlineData(3L, true, 18, 17, 45, 17, 24, "3-15 18-62")]
-    [InlineData(2L, true, 16, 0, 96, 17, 5, "0-56")]
-    [InlineData(1L, true, 0, 0, 41, 17, 5, "0-56")]
-    public async Task With_checkboxes_the_box_is_found_and_the_places_leave_it_out(long view, bool pictures, int left, int top, int width, int height, int y, string found)
+    [InlineData(3L, false, false, 18, 17, 29, 17, 24, "3-15 18-46")]
+    [InlineData(3L, true, false, 18, 17, 45, 17, 24, "3-15 18-62")]
+    [InlineData(2L, true, false, 16, 0, 96, 17, 5, "0-56")]
+    [InlineData(1L, true, false, 0, 0, 41, 17, 5, "0-56")]
+    // Added while Checkboxes is on, a small icon is 16 wider for good.
+    [InlineData(1L, true, true, 0, 0, 57, 17, 5, "0-56")]
+    public async Task With_checkboxes_the_box_is_found_and_the_places_leave_it_out(long view, bool pictures, bool before, int left, int top, int width, int height, int y, string found)
     {
         var list = new VBListView { Width = 300, Height = 180 };
         list.LoadView(view);
@@ -180,10 +182,11 @@ public class ListViewHitTestTests
             images.ImageWidth = images.ImageHeight = 16;
             list.TrySetProperty("SmallIcons", new Vb6Value((Control)images));
         }
-        list.TrySetProperty("Checkboxes", new(true));
         await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Column"), new(3000)]);
+        list.TrySetProperty("Checkboxes", new(before));
         // 21 pixels wide in the usual font, as the first item of VB6's rows.
         var item = (ListViewItem)(await list.Items.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Kiwi")]))!.Value.Value!;
+        list.TrySetProperty("Checkboxes", new(true));
         var window = Open(list, 1);
         try
         {
