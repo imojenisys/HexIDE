@@ -537,6 +537,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             proxy.Call(name, args);
             return null;
         }
+        // These can end a label's edit, whose handlers put the walk aside and take it up again themselves. Bracketed once more out here, it would be put aside twice,
+        // and none would run once the call returns: the next event it raised came at its end (#9337).
+        if (proxy is HexIDE.Runtime.Components.InBox.TreeNodes or ListViewItems)
+            return await asyncProxy.CallAsync(name, args);
         var pending = asyncProxy.CallAsync(name, args);
         var suspended = Events is { } events ? events.WhileSuspended(pending) : pending;
         if (Events is not null && !suspended.IsCompleted)

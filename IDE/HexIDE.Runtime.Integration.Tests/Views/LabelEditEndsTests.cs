@@ -367,4 +367,27 @@ public class LabelEditEndsTests
         run.Printed.Should().Equal("after b over one", "answered", "returned");
         Labels(control).Should().BeEmpty();
     }
+
+    // An event that a later statement raises still runs inside that statement, after a handler that has waited in the middle of an earlier one.
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("DoEvents")]
+    [InlineData("DoEvents\nDoEvents\nDoEvents")]
+    public void Events_behind_an_ended_edit_run_at_once(string wait)
+    {
+        var wrong = new List<string>();
+        foreach (var tree in new[] { false, true })
+        foreach (var statement in new[] { $"X1.{Items(tree)}.Remove 1", $"X1.{Items(tree)}.Remove 2", $"X1.{Items(tree)}.Clear", tree ? "X1.Nodes.Add , , , \"three\"" : "X1.StartLabelEdit",
+            "X1.Enabled = False", "X1.LabelEdit = 1" })
+        {
+            using var run = Start(tree, $"{statement}\nButton1.Value = True\nDebug.Print \"behind the click\"", after: wait, validate: "End Sub\nPrivate Sub Button1_Click()\nDebug.Print \"click\"");
+            Begin(run, EditedControl(run), typed: true);
+            run.Call("Change");
+            OptionTabStopTests.Pump();
+            var printed = string.Join("|", run.Printed.Where(line => !line.StartsWith("before") && line != "validate"));
+            if (!printed.EndsWith("click|behind the click|returned") || run.Errors.Count > 0)
+                wrong.Add($"{statement}: {printed} {string.Join(",", run.Errors)}");
+        }
+        wrong.Should().BeEmpty();
+    }
 }
