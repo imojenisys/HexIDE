@@ -415,3 +415,45 @@ events logged themselves. The two builds logged the same lines in each project.
 | `Path =` another folder, one selected before | `PathChange`; -1, empty | `PathChange`; 0, the first file's name, nothing selected |
 
 In `PatternChange` and `PathChange` the new list was already there, and neither statement raised `Click`. **So with `MultiSelect`, `ListIndex` was -1 in no row.**
+
+## `TopIndex` of the FileListBox, DirListBox and DriveListBox (2026-12-31, #164, `/make`, native and p-code, SP6)
+
+**The question.** All three have a `TopIndex`. Is it a ListBox's?
+
+**The probe:** 196 steps on a ListBox, a FileListBox, both also with `MultiSelect` 1, a DirListBox, a DriveListBox and a ComboBox, first on a form that was shown and then on one only loaded; both gave the same, native and p-code too. The lists had 30 names each and showed six rows, the DirListBox five. After each step the program wrote the error, `TopIndex`, `ListIndex` and the events.
+
+**The FileListBox does what the ListBox does,** in the 21 steps both had, its `Click` aside:
+
+| Step | `TopIndex` |
+|---|---|
+| at the start | 0, an Integer |
+| `ListIndex = 12`; then 2; then 25 | 7; 2; 20: as little as brings the item into sight |
+| `TopIndex = 20`; 27; 29 | 20; 24; 24, the last page |
+| 30, the number of items; -1 | error 380 |
+| 40000; "a"; "5"; 6.5 | error 6; 13; 5; 6 |
+| `ListIndex = -1`, `Refresh`, another `Height`, with it at 10 | stays 10 |
+| `Selected(28) = True` | 23 |
+
+`Scroll` came with each assignment that moved the list and not with the same value again. With `MultiSelect` it's the same; `ListIndex = 12` is error 381 there, as above.
+
+**Only a FileListBox has these:**
+
+| Step | `TopIndex` |
+|---|---|
+| a new `Pattern`; another `Path` | 0 |
+| **the same `Path` again,** with it at 12 | stays 12 |
+| the list empty: 0; 1 and -1 | taken; error 380 (a ListBox the same) |
+
+**The DirListBox counts its lines from the very top, the folders above the open one included.** The open folder was the sixth line, number 5, so `ListIndex` 0 was line 6.
+
+| Step | `TopIndex` |
+|---|---|
+| at the start, and after a new `Path` | 1: the open folder is the last line in sight |
+| `ListIndex = 12`; 2; 25 | 14; 8; 27 |
+| `TopIndex = 31`; 32; 35 | 31, the last page |
+| 36, the number of lines; 100 | error 380. `ListCount` was 30 |
+| -1, -2, -20 | error 380 |
+
+**The DriveListBox** read 0. 1, 30 and 32767 raised nothing and changed nothing, though it had one drive; -1 was 380 and 40000 error 6. The ComboBox with 30 items refused 30 with 380 and went to 22 at most.
+
+**Not measured:** a DriveListBox with more drives than it shows.
