@@ -33,6 +33,14 @@ public class ProjectSerializer
         designer is { CanSaveFaithfully: false, DesignerText: { } asRead } ? asRead + code
             : new FormSerializer().Serialize(designer, code, Path.GetFileName(path)).frmText;
 
+    internal static string KeyOf(ModuleKind kind) => kind switch
+    {
+        ModuleKind.ClassModule  => SerializedProject.ClassKey,
+        ModuleKind.UserControl  => SerializedProject.UserControlKey,
+        ModuleKind.PropertyPage => SerializedProject.PropertyPageKey,
+        _                       => SerializedProject.ModuleKey
+    };
+
     /// <param name="pathOf">
     /// Where a form or module will be when this text is written, for a caller checking a save before it moves
     /// anything; null for a member staying where it is. Without it, each member is named where it is now.
@@ -42,14 +50,15 @@ public class ProjectSerializer
     {
         var writer = new StringWriter { NewLine = "\r\n" };
         var output = new List<string>();
+        var layout = ProjectLineLayout.Of(project);
         var readObjects = project.UnknownPreSectionLines
-            .Where(u => u.PositionHint != ProjectDefinition.AfterFormsHint && u.RawLine.StartsWith("Object=", StringComparison.OrdinalIgnoreCase))
+            .Where(u => u.PositionHint != ProjectDefinition.AfterFormsHint && u.RawLine.TrimStart().StartsWith("Object=", StringComparison.OrdinalIgnoreCase))
             .Select(u => u.RawLine).ToList();
         // Sort by PositionHint so interleaving is correct even if unknowns were appended out of order
         // (e.g. by the loader). The trailing-remainder loop already guarantees none are lost; this
         // hardens their ORDER. OrderBy is stable, so equal-hint lines keep their insertion order.
         var unknowns = project.UnknownPreSectionLines.OrderBy(u => u.PositionHint).ToList();
-        int knownKeyCount = 0;
+        int outputSlot = 0;
         int unknownIdx = 0;
 
         // A line kept as it was read names its file relative to the folder it was read in. Written to a project file in
@@ -84,19 +93,28 @@ public class ProjectSerializer
         void WriteKnownLine(string line, bool omit = false)
         {
             // Interleave unknown lines whose position hint falls at or before this known key
-            while (unknownIdx < unknowns.Count && unknowns[unknownIdx].PositionHint <= knownKeyCount)
+            while (unknownIdx < unknowns.Count && unknowns[unknownIdx].PositionHint <= outputSlot)
                 output.Add(Kept(unknowns[unknownIdx++].RawLine));
             if (!omit)
                 output.Add(line);
-            knownKeyCount++;
+            outputSlot++;
         }
 
         // The template order is the default for new lines and projects with no read slots. Existing lines
         // return to their read slots, unless the References dialog was accepted (#2274).
-        var lines = new List<(string Text, int? Slot, bool Omit)>();
-        void AddKnownLine(string line, int? slot = null, bool omit = false) => lines.Add((line, slot, omit));
+        var lines = new List<(string Text, string Key, int? Slot, bool Omit, bool MatchByKey)>();
+        void AddKnownLine(string line, int? slot = null, bool omit = false, bool matchByKey = true) =>
+            lines.Add((line, line.Split('=', 2)[0].Trim(), slot, omit, matchByKey));
+        int? SlotOf(object member, string key) => LoadedMemberPaths.SlotOf(member) ?? layout?.RestoredSlotOf(project, member, key);
 
-        AddKnownLine($"{SerializedProject.TypeKey}={ProjectTypeToString(project.ProjectType)}");
+        var emittedScalars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddScalar(string key, string line)
+        {
+            emittedScalars.Add(key);
+            AddKnownLine(line, layout is not null && layout.Scalars.TryGetValue(key, out var read) ? read.Slot : null);
+        }
+
+        AddScalar(SerializedProject.TypeKey, $"{SerializedProject.TypeKey}={ProjectTypeToString(project.ProjectType)}");
 
         foreach (var r in project.References)
         {
@@ -109,7 +127,12 @@ public class ProjectSerializer
             var referenceDirectory = projectPath[..(projectPath.Length - SerializedProject.FileNameOf(projectPath).Length)];
             var libPath = SerializedProject.ReferencePath(r.LibPath ?? "", keptFrom ?? referenceDirectory, referenceDirectory);
             var refName = r.Name ?? "";
-            AddKnownLine($"{SerializedProject.ReferenceKey}=*\\G{r.Guid}#{r.Version}#{r.Lcid:x}#{libPath}#{refName}");
+            var line = $"{SerializedProject.ReferenceKey}=*\\G{r.Guid}#{r.Version}#{r.Lcid:x}#{libPath}#{refName}";
+            if (!project.ReferencesDialogAccepted && layout is not null && layout.References.TryGetValue(r, out var readSlots))
+                foreach (var slot in readSlots)
+                    AddKnownLine(line, slot, matchByKey: false);
+            else
+                AddKnownLine(line, matchByKey: layout is null || project.ReferencesDialogAccepted);
         }
 
         var encodingPaths = new List<string>();
@@ -118,7 +141,7 @@ public class ProjectSerializer
             if ((pathOf?.Invoke(form) ?? form.AbsolutePath) is not { } formPath)
                 continue;
             var relativePath = MemberPath(formPath, LoadedMemberPaths.Of(form));
-            AddKnownLine($"{SerializedProject.FormKey}={relativePath}");
+            AddKnownLine($"{SerializedProject.FormKey}={relativePath}", SlotOf(form, SerializedProject.FormKey), matchByKey: layout is null);
             if (form.TextEncoding == Vb6TextEncoding.Utf8 &&
                 ProjectEncodingRecords.NeedsRecord(form.TextEncoding,
                     InItsFile(form, form.Code, formPath)))
@@ -138,13 +161,7 @@ public class ProjectSerializer
                 if (ProjectEncodingRecords.NeedsRecord(module.TextEncoding, text))
                     encodingPaths.Add(relativePath);
             }
-            var key = module.Kind switch
-            {
-                ModuleKind.ClassModule  => SerializedProject.ClassKey,
-                ModuleKind.UserControl  => SerializedProject.UserControlKey,
-                ModuleKind.PropertyPage => SerializedProject.PropertyPageKey,
-                _                       => SerializedProject.ModuleKey
-            };
+            var key = KeyOf(module.Kind);
 
             // Two shapes, and VB6 is strict about which key takes which — all five measured, not assumed
             // (docs/vb6-fidelity-oracle/a-vbp-item-line-has-two-shapes-and-the-keys-do-not-agree-on-which.md, 2026-09-20). `Module=` and `Class=` REQUIRE the `Name; File`
@@ -157,7 +174,7 @@ public class ProjectSerializer
             // PropertyPage unopenable in VB6.
             AddKnownLine(module.Kind is ModuleKind.UserControl or ModuleKind.PropertyPage
                 ? $"{key}={relativePath}"
-                : $"{key}={module.Name}; {relativePath}");
+                : $"{key}={module.Name}; {relativePath}", SlotOf(module, key), matchByKey: layout is null);
         }
 
         // Related documents — files the project carries but does not compile.
@@ -177,7 +194,8 @@ public class ProjectSerializer
             if (document.AbsolutePath == null)
                 continue;
             var relativePath = MemberPath(document.AbsolutePath, LoadedMemberPaths.Of(document));
-            AddKnownLine($"{SerializedProject.RelatedDocKey}={relativePath}", omit: !includeRelatedDocuments);
+            AddKnownLine($"{SerializedProject.RelatedDocKey}={relativePath}", LoadedMemberPaths.SlotOf(document),
+                omit: !includeRelatedDocuments, matchByKey: layout is null);
         }
 
         // Preserved item lines (unsupported UserDocuments, missing-file forms): emit verbatim so the
@@ -225,20 +243,29 @@ public class ProjectSerializer
         // An empty name is a line too: without it, VB6 starts at the first form instead of Sub Main.
         var quotedStartupName = startupName is null ? null : $"\"{startupName.Replace("\"", "\"\"")}\"";
         if (quotedStartupName is not null)
-            AddKnownLine($"{SerializedProject.StartupKey}={quotedStartupName}");
+            AddScalar(SerializedProject.StartupKey, $"{SerializedProject.StartupKey}={quotedStartupName}");
 
         // Name follows Startup in the default sequence; read slots can put either elsewhere.
-        AddKnownLine($"{SerializedProject.NameKey}=\"{(project.Name ?? "").Replace("\"", "\"\"")}\"");
+        AddScalar(SerializedProject.NameKey, $"{SerializedProject.NameKey}=\"{(project.Name ?? "").Replace("\"", "\"\"")}\"");
 
         // After Name, as a known key, so it lands where VB6 writes it: HelpContextID, which VB6 writes between the two, is an
         // unknown line counted before it, and CompatibleMode, which follows it, one counted after (#42). Not written when
         // there is no description, as VB6 writes none. A file read with none has a slot made for it after HelpContextID
         // (ProjectDeserializer.MakeRoomForDescription), splitting the trailing unknown run when a description is added.
+        var description = -1;
         if (!string.IsNullOrEmpty(project.Description))
-            AddKnownLine($"{SerializedProject.DescriptionKey}=\"{project.Description.Replace("\"", "\"\"")}\"");
+        {
+            description = lines.Count;
+            AddScalar(SerializedProject.DescriptionKey, $"{SerializedProject.DescriptionKey}=\"{project.Description.Replace("\"", "\"\"")}\"");
+        }
+        if (layout is not null)
+            foreach (var (key, slot, line) in layout.ShadowedScalars)
+                if (emittedScalars.Contains(key))
+                    AddKnownLine(line, slot);
 
         // Reserve kept/reclassified entries first, so an earlier missing Form cannot trade slots with a
-        // loaded one. All other lines take the next unclaimed slot of their key, including renamed items.
+        // loaded one. Loaded members keep their own source slot, including renamed items.
+        // Lines supplied without a read layout can still take the next unclaimed slot of their key.
         var claimed = new bool[project.KnownLineKeys.Count];
         var slots = new int?[lines.Count];
         for (var i = 0; i < lines.Count; i++)
@@ -249,9 +276,9 @@ public class ProjectSerializer
             }
         for (var i = 0; i < lines.Count; i++)
         {
-            if (slots[i] is not null)
+            if (slots[i] is not null || !lines[i].MatchByKey)
                 continue;
-            var key = lines[i].Text.Split('=', 2)[0];
+            var key = lines[i].Key;
             for (var slot = 0; slot < claimed.Length; slot++)
                 if (!claimed[slot] && key.Equals(project.KnownLineKeys[slot], StringComparison.OrdinalIgnoreCase))
                 {
@@ -262,16 +289,45 @@ public class ProjectSerializer
         }
         var order = Enumerable.Range(0, lines.Count).Where(i => slots[i] is not null)
             .OrderBy(i => slots[i]).ToList();
-        // New lines follow their predecessor in today's generation sequence; removed slots simply vanish.
+        // New lines follow the last of their kind, or their predecessor in today's generation sequence.
+        // Removed slots simply vanish.
         for (var i = 0; i < lines.Count; i++)
             if (slots[i] is null)
-                order.Insert(i == 0 ? 0 : order.IndexOf(i - 1) + 1, i);
+            {
+                var predecessor = i == description && claimed.Length > 0
+                    ? order.FindLastIndex(j => slots[j] is not null)
+                    : order.FindLastIndex(j => lines[j].Key.Equals(lines[i].Key, StringComparison.OrdinalIgnoreCase));
+                if (predecessor < 0 && i > 0)
+                    predecessor = order.IndexOf(i - 1);
+                order.Insert(predecessor + 1, i);
+            }
+
+        // A kept line follows the source slot before it. An unused slot inherits the previous
+        // surviving slot's position, so an insertion or removal cannot move any kept line past a neighbour.
+        var afterReadSlot = new int[claimed.Length + 1];
+        for (var at = 0; at < order.Count; at++)
+            if (slots[order[at]] is { } slot)
+                afterReadSlot[slot + 1] = at + 1;
+        for (var slot = 1; slot < afterReadSlot.Length; slot++)
+            afterReadSlot[slot] = Math.Max(afterReadSlot[slot], afterReadSlot[slot - 1]);
+
         // An Object= line the Components dialog added goes just after the last Form= line, where VB6's Save Project puts
         // one (measured, #1103), or after Type= in a project with no form.
         var afterForms = order.FindLastIndex(i => lines[i].Text.StartsWith(SerializedProject.FormKey + "=", StringComparison.OrdinalIgnoreCase)) + 1;
-        if (unknowns.Any(u => u.PositionHint == ProjectDefinition.AfterFormsHint))
-            unknowns = unknowns.Select(u => u.PositionHint == ProjectDefinition.AfterFormsHint ? (PositionHint: Math.Max(afterForms, 1), u.RawLine) : u)
-                .OrderBy(u => u.PositionHint).ToList();
+        unknowns = unknowns.Select(u => (PositionHint: OutputPosition(u.PositionHint), u.RawLine))
+            .OrderBy(u => u.PositionHint).ToList();
+
+        int OutputPosition(int hint)
+        {
+            if (hint == ProjectDefinition.AfterFormsHint)
+                return Math.Max(afterForms, 1);
+            if (claimed.Length == 0)
+                return hint;
+            if (hint == claimed.Length + 1 && description >= 0 && slots[description] is null)
+                return order.IndexOf(description) + 1;
+            return afterReadSlot[Math.Clamp(hint, 0, claimed.Length)];
+        }
+
         // Omitted package entries still count their slots, so unknown lines keep their neighbours (#750).
         foreach (var i in order)
             WriteKnownLine(lines[i].Text, lines[i].Omit);
@@ -283,9 +339,9 @@ public class ProjectSerializer
         // Accepting References regroups the next save, even with no selection change (#2274).
         if (project.ReferencesDialogAccepted)
         {
-            var prefix = output.Where(l => l.StartsWith("Type=", StringComparison.OrdinalIgnoreCase)
-                || l.StartsWith("Reference=", StringComparison.OrdinalIgnoreCase)).ToList();
-            prefix = prefix.OrderBy(l => l.StartsWith("Type=", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
+            var prefix = output.Where(l => l.TrimStart().StartsWith("Type=", StringComparison.OrdinalIgnoreCase)
+                || l.TrimStart().StartsWith("Reference=", StringComparison.OrdinalIgnoreCase)).ToList();
+            prefix = prefix.OrderBy(l => l.TrimStart().StartsWith("Type=", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
             foreach (var line in prefix)
                 output.Remove(line);
             foreach (var line in readObjects)
@@ -297,8 +353,8 @@ public class ProjectSerializer
         if (project.ProjectType == VBProjectType.OleExe
             && !output.Any(l => l.Split('=', 2)[0].Trim().Equals("Retained", StringComparison.OrdinalIgnoreCase)))
         {
-            var unattended = output.IndexOf("Unattended=0");
-            if (unattended >= 0 && unattended + 1 < output.Count && output[unattended + 1] == "ThreadPerObject=0")
+            var unattended = output.FindIndex(line => line.Trim() == "Unattended=0");
+            if (unattended >= 0 && unattended + 1 < output.Count && output[unattended + 1].Trim() == "ThreadPerObject=0")
                 output.Insert(unattended + 1, "Retained=0");
         }
         // #6863 (VB6 SP6, oracle PR #6870): a missing startup that resolves to a form gets its IconForm
@@ -312,15 +368,21 @@ public class ProjectSerializer
             if (output.IndexOf($"{SerializedProject.StartupKey}={quotedStartupName}") is var startup and >= 0)
                 output.Insert(startup, $"IconForm={quotedStartupName}");
         }
-        foreach (var line in output)
-            writer.WriteLine(line);
-
         // Append the extension tail (third-party [SectionName]...EOF content)
         var extensionTail = ProjectEncodingRecords.Write(Vb6LineEndings.ToCrLf(project.ExtensionTail ?? ""),
             encodingPaths, project.VbaBitness, ProjectTargets.Of(project));
+        var keepUnterminated = extensionTail.Length == 0 && layout?.UnterminatedLine is { } finalLine
+            && output.LastOrDefault() == finalLine;
+        for (var i = 0; i < output.Count; i++)
+            if (keepUnterminated && i == output.Count - 1)
+                writer.Write(output[i]);
+            else
+                writer.WriteLine(output[i]);
+
         if (!string.IsNullOrEmpty(extensionTail))
         {
-            writer.WriteLine();
+            if (layout?.HasExtensionTail != true && !string.IsNullOrWhiteSpace(output.LastOrDefault()))
+                writer.WriteLine();
             writer.Write(extensionTail);
         }
 

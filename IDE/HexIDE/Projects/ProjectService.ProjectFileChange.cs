@@ -329,8 +329,24 @@ public partial class ProjectService
         try
         {
             read.Project.Format ??= FormatOf(project);   // which opening it would set
+            var onDisk = RenderProjectFile(read.Project, path);
             rendered = RenderProjectFile(project, path);
-            same = rendered == RenderProjectFile(read.Project, path);
+            same = rendered == onDisk;
+            if (!same && !project.KnownLineKeys.SequenceEqual(read.Project.KnownLineKeys, StringComparer.OrdinalIgnoreCase))
+            {
+                // A member saved this session can give the disk copy a different read slot table. Reuse the
+                // open project's anchors where the setting identifies the same gap, and verify the whole file.
+                var ourSlots = ours.GroupBy(line => KeyOf(line.RawLine), StringComparer.OrdinalIgnoreCase)
+                    .Where(group => group.Count() == 1)
+                    .ToDictionary(group => group.Key, group => group.Single().PositionHint, StringComparer.OrdinalIgnoreCase);
+                var oldSlots = theirs.Where(line => ourSlots.ContainsKey(KeyOf(line.RawLine)))
+                    .GroupBy(line => line.PositionHint)
+                    .ToDictionary(group => group.Key, group => ourSlots[KeyOf(group.First().RawLine)]);
+                Replace(theirs.Select(line =>
+                    (oldSlots.GetValueOrDefault(line.PositionHint, line.PositionHint), line.RawLine)).ToList());
+                rendered = RenderProjectFile(project, path);
+                same = rendered == onDisk;
+            }
         }
         catch (Exception e)
         {
@@ -357,7 +373,9 @@ public partial class ProjectService
         }
 
         static IEnumerable<string> InUse(IEnumerable<(int PositionHint, string RawLine)> lines) => lines.Select(line => line.RawLine)
-            .Where(line => SettingsInUse.Contains(line.Split('=', 2)[0].Trim(), StringComparer.OrdinalIgnoreCase));
+            .Where(line => SettingsInUse.Contains(KeyOf(line), StringComparer.OrdinalIgnoreCase));
+
+        static string KeyOf(string line) => line.Split('=', 2)[0].Trim();
     }
 
     // The project file as it is, if that's what HexIDE last read or wrote there.

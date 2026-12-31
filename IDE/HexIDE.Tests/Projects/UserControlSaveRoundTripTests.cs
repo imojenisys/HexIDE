@@ -390,6 +390,29 @@ public class UserControlSaveRoundTripTests : IDisposable
     }
 
     [Fact]
+    public async Task Adding_a_kept_module_reuses_its_slot_even_with_a_new_module()
+    {
+        var vbp = Path.Join(dir, "Test.vbp");
+        const string original = "Type=Exe\r\nModule=Restored; Restored.bas\r\nTitle=\"Test\"\r\n"
+            + "Module=Last; Last.bas\r\nStartup=\"Sub Main\"\r\nName=\"Test\"\r\n";
+        File.WriteAllText(vbp, original);
+        File.WriteAllText(Path.Join(dir, "Last.bas"), "Attribute VB_Name = \"Last\"\r\n");
+        var svc = MakeService(out var project);
+        await svc.OpenProject(vbp);
+
+        var extra = Path.Join(dir, "Extra.bas");
+        File.WriteAllText(extra, "Attribute VB_Name = \"Extra\"\r\n");
+        (await svc.AddExistingModule(project(), extra, ModuleKind.StandardModule)).Document.Should().NotBeNull();
+        var restored = Path.Join(dir, "Restored.bas");
+        File.WriteAllText(restored, "Attribute VB_Name = \"Restored\"\r\n");
+        (await svc.AddExistingModule(project(), restored, ModuleKind.StandardModule)).Document.Should().NotBeNull();
+        await svc.SaveProject(project(), saveAs: false);
+
+        File.ReadAllText(vbp).Should().Be(original.Replace("Module=Last; Last.bas\r\n",
+            "Module=Last; Last.bas\r\nModule=Extra; Extra.bas\r\n"));
+    }
+
+    [Fact]
     public async Task Saving_a_loaded_UserControl_writes_the_visual_header_exactly_once()
     {
         var vbp = WriteProject("Public Sub Hello()\r\nEnd Sub\r\n");

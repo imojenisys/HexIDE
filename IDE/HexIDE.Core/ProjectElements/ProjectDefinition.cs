@@ -205,6 +205,7 @@ public partial class ProjectDefinition : INotifyPropertyChanged
 
     // Unknown key=value lines from the .vbp file (before any [Section] header), preserved verbatim.
     // PositionHint = count of recognised keys seen before each unknown line.
+    // For a loaded file, this addresses the gap after slot PositionHint - 1 in KnownLineKeys, or the start at 0.
     public List<(int PositionHint, string RawLine)> UnknownPreSectionLines { get; } = new();
 
     /// <summary>

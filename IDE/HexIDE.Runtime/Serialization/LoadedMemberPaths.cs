@@ -17,11 +17,13 @@ internal static class LoadedMemberPaths
 {
     private static readonly ConditionalWeakTable<object, Entry> Paths = new();
 
-    internal static void Remember(object member, string written, string resolved, string directory) =>
-        Paths.AddOrUpdate(member, new Entry(written, resolved, directory));
+    internal static void Remember(object member, string written, string resolved, string directory, int slot) =>
+        Paths.AddOrUpdate(member, new Entry(written, resolved, directory, slot));
 
     internal static (string Written, string Resolved, string Directory)? Of(object member) =>
         Paths.TryGetValue(member, out var entry) ? (entry.Written, entry.Resolved, entry.Directory) : null;
 
-    private sealed record Entry(string Written, string Resolved, string Directory);
+    internal static int? SlotOf(object member) => Paths.TryGetValue(member, out var entry) ? entry.Slot : null;
+
+    private sealed record Entry(string Written, string Resolved, string Directory, int Slot);
 }

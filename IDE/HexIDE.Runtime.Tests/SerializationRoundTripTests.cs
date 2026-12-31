@@ -798,7 +798,7 @@ public class SerializationRoundTripTests
             });
         project.StartupForm = null;
         var expected = remove
-            ? "Type=Exe\r\nName=\"TestProject\"\r\nForm=Form1.frm\r\nObject=kept\r\nStartup=\"(None)\"\r\n"
+            ? "Type=Exe\r\nName=\"TestProject\"\r\nObject=kept\r\nForm=Form1.frm\r\nStartup=\"(None)\"\r\n"
             : original.Replace("Form=Form1.frm\r\n", "Form=Form1.frm\r\nForm=Form2.frm\r\n");
 
         new ProjectSerializer().Serialize(project, project.AbsolutePath!).Should().Be(expected);

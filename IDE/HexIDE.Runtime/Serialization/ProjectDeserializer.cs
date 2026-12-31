@@ -60,11 +60,13 @@ public partial class ProjectDeserializer
             var lineStart = sourceOffset;
             sourceOffset += rawLine.Length + 1;
             var trimmed = rawLine.Trim();
+            var lineText = rawLine.EndsWith('\r') ? rawLine[..^1] : rawLine;
 
             // Keep the original section text, including its line endings and unknown values' trailing spaces (#4821).
             if (trimmed.StartsWith('['))
             {
                 project.ExtensionTail = source[lineStart..];
+                project.Layout.HasExtensionTail = true;
                 foreach (var tailLine in project.ExtensionTail.Split('\n'))
                 {
                     var line = tailLine.Trim();
@@ -79,7 +81,12 @@ public partial class ProjectDeserializer
             }
 
             if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                // Split also yields an empty string for EOF after a terminator. Only physical blank lines have slots.
+                if (sourceOffset <= source.Length || lineText.Length > 0)
+                    project.UnknownPreSectionLines.Add((knownKeyCount, lineText));
                 continue;
+            }
 
             var parts = trimmed.Split('=', 2);
             if (parts.Length == 0)
@@ -106,16 +113,19 @@ public partial class ProjectDeserializer
             if (key.Equals(SerializedProject.NameKey, StringComparison.OrdinalIgnoreCase))
             {
                 project.Name = value;
+                project.Layout.RememberScalar(key, knownKeyCount, lineText);
                 knownKeyCount++;
             }
             else if (key.Equals(SerializedProject.DescriptionKey, StringComparison.OrdinalIgnoreCase))
             {
                 project.Description = value;
+                project.Layout.RememberScalar(key, knownKeyCount, lineText);
                 knownKeyCount++;
             }
             else if (key.Equals(SerializedProject.TypeKey, StringComparison.OrdinalIgnoreCase))
             {
                 project.ProjectType = ProjectTypeFromString(value, errorSink);
+                project.Layout.RememberScalar(key, knownKeyCount, lineText);
                 knownKeyCount++;
             }
             else if (key.Equals(SerializedProject.FormKey, StringComparison.OrdinalIgnoreCase))
@@ -213,6 +223,7 @@ public partial class ProjectDeserializer
             else if (key.Equals(SerializedProject.StartupKey, StringComparison.OrdinalIgnoreCase))
             {
                 project.StartupFormName = value;
+                project.Layout.RememberScalar(key, knownKeyCount, lineText);
                 knownKeyCount++;
             }
             else if (key.Equals(SerializedProject.ReferenceKey, StringComparison.OrdinalIgnoreCase))
@@ -226,7 +237,9 @@ public partial class ProjectDeserializer
                 {
                     var path = refParts.Length >= 4 && !string.IsNullOrEmpty(refParts[3]) ? refParts[3] : null;
                     var name = refParts.Length >= 5 && !string.IsNullOrEmpty(refParts[4]) ? refParts[4] : null;
-                    project.References.Add(new VbReference(refParts[0], refParts[1], lcid, path, name));
+                    var reference = new VbReference(refParts[0], refParts[1], lcid, path, name);
+                    project.References.Add(reference);
+                    project.Layout.RememberReference(reference, knownKeyCount);
                     knownKeyCount++;
                 }
                 else
@@ -235,13 +248,13 @@ public partial class ProjectDeserializer
                     // so a .vbp whose dependency line we can't parse is never corrupted on save. (Treated
                     // like any other unknown line — no knownKeyCount bump.)
                     Log.Warning("Could not parse Reference line; preserving verbatim: {Value}", value);
-                    project.UnknownPreSectionLines.Add((knownKeyCount, trimmed));
+                    project.UnknownPreSectionLines.Add((knownKeyCount, lineText));
                 }
             }
             else
             {
                 // Unknown key — preserve verbatim for round-trip
-                project.UnknownPreSectionLines.Add((knownKeyCount, trimmed));
+                project.UnknownPreSectionLines.Add((knownKeyCount, lineText));
                 if (MergeMark().IsMatch(trimmed))
                     project.MergeMarkAtLine ??= lineNumber;
                 // Any key at all is somebody's: VB6 writes FavorPentiumPro(tm)=0 itself, into nearly every project file.
@@ -266,6 +279,19 @@ public partial class ProjectDeserializer
         if (left.Length > 1 || left.Length == 1 && project.ExtensionTail is not null)
             CantRead(left, errorSink);
 
+        if (left.Length == 0 && project.ExtensionTail is null && source.Length > 0 && !source.EndsWith('\n'))
+        {
+            var finalLine = source[(source.LastIndexOf('\n') + 1)..];
+            // A final item line needs its CRLF even on an unedited save (What a .vbp tolerates, #737).
+            // Name and library Reference are the keys measured to be safe without it.
+            var key = finalLine.Split('=', 2)[0].Trim();
+            var isKept = project.UnknownPreSectionLines.LastOrDefault() == (knownKeyCount, finalLine);
+            if (string.IsNullOrWhiteSpace(finalLine)
+                || key.Equals(SerializedProject.NameKey, StringComparison.OrdinalIgnoreCase)
+                || key.Equals(SerializedProject.ReferenceKey, StringComparison.OrdinalIgnoreCase) && !isKept)
+                project.Layout.UnterminatedLine = finalLine;
+        }
+
         if (project.Description is null)
             MakeRoomForDescription(project.UnknownPreSectionLines, knownKeyCount);
 
@@ -287,7 +313,7 @@ public partial class ProjectDeserializer
     private static void MakeRoomForDescription(List<(int PositionHint, string RawLine)> unknowns, int last)
     {
         var helpContext = unknowns.FindIndex(u => u.PositionHint == last
-            && u.RawLine.StartsWith(SerializedProject.HelpContextIdKey + "=", StringComparison.OrdinalIgnoreCase));
+            && u.RawLine.TrimStart().StartsWith(SerializedProject.HelpContextIdKey + "=", StringComparison.OrdinalIgnoreCase));
         for (var i = helpContext + 1; i < unknowns.Count; i++)
             if (unknowns[i].PositionHint == last)
                 unknowns[i] = (last + 1, unknowns[i].RawLine);
@@ -296,6 +322,8 @@ public partial class ProjectDeserializer
 
 public class SerializedProject
 {
+    internal ProjectLineLayout Layout { get; } = new();
+
     // The first mark that git left of an unfinished merge, counted from 1.
     public int? MergeMarkAtLine { get; set; }
     // Recognised keys in read order; item lists retain their source slot even if loading reclassifies them.

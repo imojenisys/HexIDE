@@ -138,7 +138,7 @@ public sealed partial class ProjectLoader
                 if (form != null)
                 {
                     form.AbsolutePath = formAbsolutePath;
-                    LoadedMemberPaths.Remember(form, formPath, formAbsolutePath, projectDir);
+                    LoadedMemberPaths.Remember(form, formPath, formAbsolutePath, projectDir, serializedProject.FormLineSlots[index]);
                     form.TextEncoding = formEncoding;
                     form.ReadByteForByte = formByteForByte;
                     project.AddForm(form);
@@ -192,7 +192,7 @@ public sealed partial class ProjectLoader
                 {
                     OriginalItemSlot = originalItemLine is null ? null : serializedProject.RelatedDocumentLineSlots[index],
                 };
-                LoadedMemberPaths.Remember(document, docPath, absolute, projectDir);
+                LoadedMemberPaths.Remember(document, docPath, absolute, projectDir, serializedProject.RelatedDocumentLineSlots[index]);
                 project.AddRelatedDocument(document);
             }
             catch (Exception ex)
@@ -225,7 +225,7 @@ public sealed partial class ProjectLoader
                 }
                 var module = new ModuleDefinition(project, moduleName, moduleKind);
                 module.AbsolutePath = moduleAbsolutePath;
-                LoadedMemberPaths.Remember(module, modulePath, moduleAbsolutePath, projectDir);
+                LoadedMemberPaths.Remember(module, modulePath, moduleAbsolutePath, projectDir, serializedProject.ModuleLineSlots[index]);
                 var (moduleSource, _, moduleEncoding, moduleByteForByte) = await ReadSourceAsync(moduleAbsolutePath, ProjectEncodingRecords.Read(serializedProject.ExtensionTail, modulePath));
                 module.TextEncoding = moduleEncoding;
                 module.ReadByteForByte = moduleByteForByte;
@@ -329,6 +329,7 @@ public sealed partial class ProjectLoader
             project.PreserveItemLine(serializedProject.PreservedItemLines[i], serializedProject.PreservedItemLineSlots[i]);
         project.ExtensionTail = serializedProject.ExtensionTail;
         project.VbaBitness = ProjectEncodingRecords.ReadBitness(serializedProject.ExtensionTail);
+        serializedProject.Layout.RememberFor(project);
 
         return new Result(project, serializedProject, readByteForByte, projectBytes);
     }
@@ -384,7 +385,7 @@ public sealed partial class ProjectLoader
                 }
                 var module = new ModuleDefinition(project, moduleName, moduleKind);
                 module.AbsolutePath = moduleAbsolutePath;
-                LoadedMemberPaths.Remember(module, modulePath, moduleAbsolutePath, projectDir);
+                LoadedMemberPaths.Remember(module, modulePath, moduleAbsolutePath, projectDir, serializedProject.ModuleLineSlots[index]);
                 var (moduleSource, _, moduleEncoding, moduleByteForByte) = await ReadSourceAsync(moduleAbsolutePath, ProjectEncodingRecords.Read(serializedProject.ExtensionTail, modulePath));
                 module.TextEncoding = moduleEncoding;
                 module.ReadByteForByte = moduleByteForByte;
