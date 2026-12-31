@@ -647,8 +647,8 @@ public class VBWindowContext : IModuleExecutionRoot
         {
             if (await Cancelled(form, FormEventName("QueryUnload"), mode))
                 return false;
-            if (MdiWorkspace is { } workspace && Program is { } program)
-                await UnloadMdiChildren(workspace, program);
+            if (MdiWorkspace is { } workspace && Program is { } program && !await UnloadMdiChildren(workspace, program))
+                return false;
             if (await Cancelled(form, FormEventName("Unload"), null))
                 return false;
         }
@@ -703,10 +703,12 @@ public class VBWindowContext : IModuleExecutionRoot
         }
     }
 
-    private async Task UnloadMdiChildren(MdiWorkspace workspace, VBProgram program)
+    private async Task<bool> UnloadMdiChildren(MdiWorkspace workspace, VBProgram program)
     {
         workspace.CheckChildUnload();
         var children = program.LoadedMdiChildren(workspace);
+        var active = workspace.ActiveChild;
+        var cancelled = false;
         workspace.Unloading = true;
         try
         {
@@ -715,18 +717,24 @@ public class VBWindowContext : IModuleExecutionRoot
                 child.unloading = true;
             foreach (var child in children)
                 if (await child.Cancelled(child.EnsureInstance(), child.FormEventName("QueryUnload"), 4))
-                    throw Running.MDIFormRunRefusal.For("Form.QueryUnload Cancel (MDI child)");
+                    return false;
+            // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md: a child is already gone if a later child's Unload cancels.
             foreach (var child in children)
-                if (await child.Cancelled(child.EnsureInstance(), child.FormEventName("Unload"), null))
-                    throw Running.MDIFormRunRefusal.For("Form.Unload Cancel (MDI child)");
-            foreach (var child in children)
+            {
+                cancelled = await child.Cancelled(child.EnsureInstance(), child.FormEventName("Unload"), null);
+                if (cancelled)
+                    return false;
                 await child.CompleteUnload(child.EnsureInstance());
+            }
+            return true;
         }
         finally
         {
             foreach (var child in children)
                 child.unloading = false;
             workspace.Unloading = false;
+            if (cancelled && active is not null)
+                workspace.ActivateAfterCancelledUnload(active);
         }
     }
 

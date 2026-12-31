@@ -1289,8 +1289,6 @@ public class MDIChildRuntimeTests
 
     [AvaloniaTheory]
     [InlineData("Form1.WindowState = vbMaximized", "Form.WindowState (MDI child)")]
-    [InlineData("Form1.Show vbModal", "Form.Show vbModal (MDI child)")]
-    [InlineData("MDIForm1.Arrange 0", "MDIForm.Arrange")]
     public void Unimplemented_members_refuse_at_the_statement(string statement, string feature)
     {
         var run = Run($"""
@@ -1320,16 +1318,17 @@ public class MDIChildRuntimeTests
     }
 
     [AvaloniaFact]
-    public void Child_cancellation_while_unloading_the_parent_is_refused_before_either_unloads()
+    public void Child_QueryUnload_cancellation_keeps_the_parent_and_child_loaded()
     {
+        // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md, "A child that cancels the MDI form's unload".
         var run = Run("""
             Form1.Show
             DoEvents
             Unload MDIForm1
+            Debug.Print Forms.Count & "|" & Forms(0).Name & "|" & Forms(1).Name
             """, cancelChild: true);
 
-        Refusal(run, "Form.QueryUnload Cancel (MDI child)");
-        run.Log.Should().Equal([.. InitialShow, "MDIForm1 QueryUnload|1", "Form1 QueryUnload|4"]);
+        Printed(run, [.. InitialShow, "MDIForm1 QueryUnload|1", "Form1 QueryUnload|4", "2|MDIForm1|Form1"]);
     }
 
     [AvaloniaFact]
@@ -1761,7 +1760,8 @@ public class MDIChildRuntimeTests
         int mdiClientWidth = 4560, int mdiClientHeight = 3015, string? userControlName = null,
         bool userControlPlaceholder = false, string? userControlSource = null, bool thirdChild = false,
         bool logChildFocus = false, string form1Activate = "", string form1Deactivate = "", string form2Deactivate = "",
-        bool form1Deactivates = true, bool logQueuedActivation = false, string form1Declarations = "")
+        bool form1Deactivates = true, bool logQueuedActivation = false, string form1Declarations = "",
+        (string Form, string Event)? cancelOnce = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = main is not null };
         var components = new Dictionary<string, ComponentBaseClass>(StringComparer.OrdinalIgnoreCase);
@@ -1826,7 +1826,7 @@ public class MDIChildRuntimeTests
         void AddForm(string header, string name, string prefix)
         {
             var load = prefix == "MDIForm" || childLoadVisible ? " & \"|\" & Me.Visible" : "";
-            var cancel = cancelChild && name == "Form1" ? "Cancel = 1" : "";
+            var cancel = cancelChild && name == "Form1" ? "Cancel = 1" : CancelOnce("QueryUnload");
             var resize = name == "Form1" ? form1Resize : prefix == "MDIForm" ? mdiResize : "";
             var extraEvents = prefix == "MDIForm" ? mdiEvents : name == "Form1" ? form1Events : "";
             var loadBody = prefix == "MDIForm" ? mdiLoad : name == "Form1" ? form1Load : "";
@@ -1867,6 +1867,7 @@ public class MDIChildRuntimeTests
                 End Sub
                 Private Sub {prefix}_Unload(Cancel As Integer)
                     Debug.Print "{name} Unload"
+                    {CancelOnce("Unload")}
                 End Sub
                 Private Sub {prefix}_Terminate()
                     Debug.Print "{name} Terminate"
@@ -1876,6 +1877,14 @@ public class MDIChildRuntimeTests
                 """;
             project.AddForm(new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"),
                 errorSink ?? new Sink(), extraComponents: components)!);
+
+            string CancelOnce(string eventName) => cancelOnce == (name, eventName) ? """
+                Static refused As Boolean
+                If Not refused Then
+                    refused = True
+                    Cancel = 1
+                End If
+                """ : "";
         }
     }
 

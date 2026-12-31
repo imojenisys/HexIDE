@@ -175,20 +175,26 @@ public static class AvaloniaMethodsInteroperability
         // up. A modal Show waits for the form, so only a statement, through CallAsync, can make one.
         if (FormRoot.View(c) is { } view)
         {
-            if (view.Context.IsMdiForm && method.Equals("Arrange", StringComparison.OrdinalIgnoreCase))
-                throw MDIFormRunRefusal.For("MDIForm.Arrange");
+            if (view.Context.MdiWorkspace is { } workspace && method.Equals("Arrange", StringComparison.OrdinalIgnoreCase))
+            {
+                if (args.Count != 1 || args[0].Type != Vb6Value.ValueType.Integer && args[0].Type != Vb6Value.ValueType.Long
+                    && args[0].Type != Vb6Value.ValueType.Byte)
+                    throw MDIFormRunRefusal.For("MDIForm.Arrange (arguments other than one integer)", 7850);
+                workspace.ArrangeChildren(Convert.ToInt32(args[0].Value, System.Globalization.CultureInfo.InvariantCulture));
+                return Vb6Value.Nothing;
+            }
             if (method.Equals("show", StringComparison.OrdinalIgnoreCase))
             {
-                if (IsModal(args))
-                {
-                    if (view is MdiChildFrame)
-                        throw MDIFormRunRefusal.For("Form.Show vbModal (MDI child)");
+                var modal = IsModal(args);
+                if (modal && view is not MdiChildFrame)
                     throw new NotImplementedException("Show vbModal is not implemented here, only as a statement (#822).");
-                }
                 if (view.Context.Program is { } program)
                     program.Show(view);
                 else
                     view.ShowForm();
+                // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md: the child shows even though the statement raises 404.
+                if (modal)
+                    throw new VBRunTimeException(VBStandardError.MdiChildFormsCannotBeShownModally);
                 return Vb6Value.Nothing;
             }
             if (method.Equals("hide", StringComparison.OrdinalIgnoreCase))
@@ -507,7 +513,7 @@ public static class AvaloniaMethodsInteroperability
         // A CommonDialog's ShowOpen and the rest wait for the dialog (#1084).
         if (c is VBCommonDialog dialog && VBCommonDialog.Handles(method))
             return await dialog.CallAsync(method, args);
-        if (FormRoot.View(c) is { } view && method.Equals("show", StringComparison.OrdinalIgnoreCase) && IsModal(args))
+        if (FormRoot.View(c) is { } view and not MdiChildFrame && method.Equals("show", StringComparison.OrdinalIgnoreCase) && IsModal(args))
         {
             var program = view.Context.Program
                           ?? throw new NotImplementedException("Show vbModal needs a program of forms, which this host doesn't run (#822).");

@@ -742,12 +742,12 @@ public class MDIFormRuntimeTests
     }
 
     [AvaloniaFact]
-    public void Arrange_names_the_remaining_MDI_gap()
+    public void Arrange_rejects_an_invalid_mode()
     {
-        var run = Run("Load MDIForm1\r\nMDIForm1.Arrange 0");
-        run.Errors.Should().ContainSingle().Which.Should().BeAssignableTo<NotImplementedException>()
-            .Which.Message.Should().Contain("MDIForm.Arrange").And.Contain("#5313");
-        run.Printed.Should().BeEmpty();
+        // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md, "Arrange": -1 and 4 raise 5.
+        var run = Run("Load MDIForm1\r\nOn Error Resume Next\r\nMDIForm1.Arrange -1\r\nDebug.Print CStr(Err.Number)");
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("5");
     }
 
     private static string CallByNameProbe(string member, bool method) => method
