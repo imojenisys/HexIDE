@@ -606,7 +606,7 @@ Saved BackColor accepts hexadecimal and decimal OLE_COLOR spellings; the checked
 save's RichTextBox1 uses decimal 12648447 (RGB 255, 255, 192). The runtime regression loads
 that saved form and its companion rather than substituting a handwritten hexadecimal colour.
 
-### The Font block of a RichTextBox, saved and left out (2026-12-31, #9363, IDE, `/make`, native and p-code, SP6)
+### The Font block of a RichTextBox, saved and left out (2026-12-31, IDE, `/make`, native and p-code, SP6)
 
 **The question.** A RichTextBox may be saved with a `Font` block that says only MS Sans Serif 8.25, VB6's own default. Does VB6 keep such a block, and does it say anything?
 
