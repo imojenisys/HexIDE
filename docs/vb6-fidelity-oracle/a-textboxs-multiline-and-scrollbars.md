@@ -43,6 +43,8 @@ text, raised when the statement runs, also where VB6 refuses it at compile time.
 - a CommandButton's `Default`, which HexIDE doesn't model, so Enter always breaks the line;
 - KeyDown and KeyPress, which a TextBox doesn't raise here yet;
 - a lone LF or CR, which Avalonia draws as a line break where VB6 draws none. `Text` still reads back as set.
+  Since #7918 a lone LF or CR begins no new line, and in a single-line box CR LF doesn't either. What VB6 draws in its
+  place hasn't been measured; HexIDE draws nothing there.
 
 
 ## Where VB6's save keeps a TextBox's Text, and the `.frx` record it writes (2026-11-28, #5843, IDE, SP6)
