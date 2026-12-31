@@ -420,7 +420,7 @@ In `PatternChange` and `PathChange` the new list was already there, and neither 
 
 **The question.** All three have a `TopIndex`. Is it a ListBox's?
 
-**The probe:** 196 steps on a ListBox, a FileListBox, both also with `MultiSelect` 1, a DirListBox, a DriveListBox and a ComboBox, first on a form that was shown and then on one only loaded; both gave the same, native and p-code too. The lists had 30 names each and showed six rows, the DirListBox five. After each step the program wrote the error, `TopIndex`, `ListIndex` and the events.
+**The probe:** 253 steps on a ListBox, a FileListBox, both also with `MultiSelect` 1 and 2, a DirListBox, a DriveListBox and a ComboBox, first on a form that was shown and then on one only loaded; both gave the same, native and p-code too. The lists had 30 names each and showed six rows, the DirListBox five. After each step the program wrote the error, `TopIndex`, `ListIndex` and the events.
 
 **The FileListBox does what the ListBox does,** in the 21 steps both had, its `Click` aside:
 
@@ -434,7 +434,7 @@ In `PatternChange` and `PathChange` the new list was already there, and neither 
 | `ListIndex = -1`, `Refresh`, another `Height`, with it at 10 | stays 10 |
 | `Selected(28) = True` | 23 |
 
-`Scroll` came with each assignment that moved the list and not with the same value again. With `MultiSelect` it's the same; `ListIndex = 12` is error 381 there, as above.
+`Scroll` came with each assignment that moved the list and not with the same value again. With `MultiSelect`, 1 and 2 alike, all that moves `TopIndex` itself is the same; `ListIndex = 12` is error 381 on the FileListBox there, as above. **`ListIndex = -1` on a ListBox with `MultiSelect` goes to 0** instead of staying at 10.
 
 **Only a FileListBox has these:**
 
