@@ -450,6 +450,7 @@ internal sealed class ImageListPictureObject
 
     // #7588, oracle PR #7682: ListImages.Add accepts a form's Icon. Of several images it takes the first 32 by 32, or the
     // first when there's none (measured 2026-12-22, a-forms-window-icon-no-icon-line.md). A resource's icon is unmeasured.
+    // #9349 varied the directory colour counts and measured the same preference as LoadPicture.
     internal static ImageListPictureObject? FromIcon(PanelPicture picture)
     {
         var file = picture.FileBytes;

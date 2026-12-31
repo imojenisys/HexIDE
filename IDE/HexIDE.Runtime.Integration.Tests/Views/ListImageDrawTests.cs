@@ -257,6 +257,23 @@ public class ListImageDrawTests
         output.Select(v => Convert.ToInt64(v.Value)).Should().Equal(255, 0xffff, 0xff0000, 0xff00ff, 0xff00ff);
     }
 
+    // #9350 applies the AND mask to an icon with zero alpha throughout, including when an ImageList draws it.
+    [AvaloniaFact]
+    public void An_icon_with_zero_alpha_draws_its_colours_through_the_mask()
+    {
+        using var files = new LoadPictureFileTests.Pictures();
+        var path = files.Write("alpha.ico", LoadPictureFileTests.AlphaIcon(32));
+        Check($"""
+            Picture1.BackColor = vbBlue
+            Picture1.AutoRedraw = True
+            Picture1.ScaleMode = vbPixels
+            Images.UseMaskColor = True
+            Images.ListImages.Add , , LoadPicture({LoadPictureFileTests.Literal(path)})
+            Images.ListImages(1).Draw Picture1.hDC, 0, 0, 1
+            Debug.Print Picture1.Point(0, 0) & "|" & Picture1.Point(1, 0)
+            """, "255|16711680");
+    }
+
     [AvaloniaTheory]
     [InlineData("h = 0")]
     [InlineData("h = Picture1.hDC\nPicture1.Cls")]

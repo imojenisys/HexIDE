@@ -232,9 +232,40 @@ public class FormIconWindowTests
         run.Printed.Select(value => value.Trim()).Should().Equal("3");
     }
 
+    // #9349 measured saved icons in both directory orders, including equal counts without a 32×32 image.
+    [AvaloniaTheory]
+    [InlineData("48:4::16,16:8::0", "423|16|16|65280")]
+    [InlineData("16:8::0,48:4::16", "423|16|16|255")]
+    [InlineData("16:8::0,48:8::0", "423|16|16|255")]
+    [InlineData("48:8::0,16:8::0", "1270|48|48|255")]
+    public void A_saved_Icon_and_an_ImageList_use_the_same_directory_entry(string images, string expected)
+    {
+        var run = RunIcon("""
+            Dim p As Picture
+            Set p = Form2.Icon
+            Images.ListImages.Add , , p
+            Surface.PaintPicture p, 0, 0
+            Debug.Print p.Width & "|" & Images.ImageWidth & "|" & Images.ImageHeight & "|" & Surface.Point(0, 0)
+            """, savedIcon: LoadPictureFileTests.Icon(images));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal(expected);
+    }
+
+    [AvaloniaFact]
+    public void Drawing_a_saved_Icon_keeps_its_frx_bytes()
+    {
+        var run = RunIcon("""
+            Surface.PaintPicture Form2.Icon, 0, 0
+            Debug.Print "" & Surface.Point(0, 0)
+            """, savedIcon: LoadPictureFileTests.AlphaIcon(16));
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("255");
+    }
+
     private sealed record IconRun(List<string> Printed, List<Exception> Errors, List<WindowIcon?> Icons);
 
-    private static IconRun RunIcon(string body, int border = 2, string initial = "default", bool captureIconOnFault = false)
+    private static IconRun RunIcon(string body, int border = 2, string initial = "default", bool captureIconOnFault = false,
+        byte[]? savedIcon = null)
     {
         var folder = Path.Combine(Path.GetTempPath(), "hexide-icon-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -251,16 +282,31 @@ public class FormIconWindowTests
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
         FormDefinition AddForm(string name, string code)
         {
-            var form = new FormDeserializer().Deserialize(project,
-                ($"VERSION 5.00\nBegin VB.Form {name}\n   Caption = \"{name}\"\n   BorderStyle = {border}\n   ClientWidth = 3000\n   ClientHeight = 1500\nEnd\n"
-                + $"Attribute VB_Name = \"{name}\"\n" + code).ReplaceLineEndings("\r\n"), new NullSink())!;
+            var saved = name == "Form2" && savedIcon is not null;
+            var controls = name == "Form1" && savedIcon is not null ? """
+                   Begin MSComctlLib.ImageList Images
+                   End
+                   Begin VB.PictureBox Surface
+                      ScaleMode = 3
+                      AutoRedraw = -1
+                      Width = 900
+                      Height = 900
+                   End
+
+                """ : "";
+            var source = ($"VERSION 5.00\nBegin VB.Form {name}\n   Caption = \"{name}\"\n   BorderStyle = {border}\n   ClientWidth = 3000\n   ClientHeight = 1500\n"
+                + (saved ? "   Icon = \"Form2.frx\":0000\n" : "") + controls + $"End\nAttribute VB_Name = \"{name}\"\n" + code)
+                .ReplaceLineEndings("\r\n");
+            if (saved) File.WriteAllBytes(Path.Combine(folder, "Form2.frx"), Record(savedIcon!));
+            var records = saved ? FrxDeserializer.Read(File.ReadAllBytes(Path.Combine(folder, "Form2.frx")), source) : null;
+            var form = new FormDeserializer().Deserialize(project, source, new NullSink(), records)!;
             if (initial != "default")
                 form.Components.First(c => c.BaseClass is FormComponentClass)
                     .SetProperty(VBProperties.IconProperty, Record(initial == "own" ? OnePixelIcon : []));
             project.AddForm(form);
             return form;
         }
-        AddForm("Form2", "");
+        var form2 = AddForm("Form2", "");
         var form1 = AddForm("Form1", "Private Sub Form_Load()\nForm2.Show\n"
             + body.Replace("$ICON$", iconPath).Replace("$BITMAP$", bitmapPath) + "\nEnd Sub\n");
         var result = new IconRun([], [], []);
@@ -288,6 +334,8 @@ public class FormIconWindowTests
             VBLoader.RunForm(form1, CancellationToken.None, out var window);
             root = window;
             Dispatcher.UIThread.RunJobs();
+            if (savedIcon is not null)
+                new FormSerializer().Serialize(form2, "Form2.frm").Item2.Should().Equal(Record(savedIcon));
         }
         finally
         {

@@ -25,6 +25,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     // A form's or PictureBox's Image, which goes on showing what's drawn there (#992). Whoever takes its file gets a copy.
     private readonly RuntimeDrawing.DrawnPicture? drawn;
     private readonly byte[] file = [];
+    private readonly byte[]? selectedIcon;
     private PicturePixels? pixels;
 
     internal byte[] FileBytes => drawn?.File() ?? file;
@@ -130,14 +131,17 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         return gif;
     }
 
-    internal PanelPicture(byte[] file, bool resourceIcon = false)
+    internal PanelPicture(byte[] file, bool resourceIcon = false) : this(file, resourceIcon, null) { }
+
+    private PanelPicture(byte[] file, bool resourceIcon, byte[]? selectedIcon)
     {
         this.file = file;
+        this.selectedIcon = selectedIcon;
         FromResource = resourceIcon;
         bitmap = new(() =>
         {
             // A picture holding a PNG was let in by FromFile's png, so it is drawn (#4967).
-            var decoded = FrxImageHelper.TryDecodeToAvaloniaBitmap(file, png: true, maxPixels: Limit);
+            var decoded = FrxImageHelper.TryDecodeToAvaloniaBitmap(selectedIcon ?? file, png: true, maxPixels: Limit);
             if (!resourceIcon || decoded is null || decoded.PixelSize == new Avalonia.PixelSize(32, 32)) return decoded;
             using (decoded) return decoded.CreateScaledBitmap(new Avalonia.PixelSize(32, 32));
         });
@@ -174,13 +178,19 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     /// picture before decoding it.
     /// </param>
     internal static PanelPicture FromFile(byte[] file, bool loadPicture = false, bool png = false,
-        long limit = PictureLimits.Preview)
+        long limit = PictureLimits.Preview) => FromFile(file, loadPicture, png, limit, selectSavedIcon: false);
+
+    internal static PanelPicture FromSavedFormIcon(byte[] file) =>
+        FromFile(file, loadPicture: false, png: false, limit: PictureLimits.Run, selectSavedIcon: true);
+
+    private static PanelPicture FromFile(byte[] file, bool loadPicture, bool png, long limit, bool selectSavedIcon)
     {
         var kind = FrxImageHelper.DetectKind(file);
+        var iconOrCursor = kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor;
         if (loadPicture)
         {
             limit = PictureLimits.Run;
-            if (FrxImageHelper.DecodedSize(file) is { } size && TooLargeToLoad(kind, size))
+            if (!iconOrCursor && FrxImageHelper.DecodedSize(file) is { } size && TooLargeToLoad(kind, size))
                 throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
         }
         if (png && kind == FrxImageHelper.FrxBlobKind.Png)
@@ -215,9 +225,14 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         var saveLayoutUnmeasured = kind == FrxImageHelper.FrxBlobKind.Icon
             && (file.Length < 22 || BitConverter.ToUInt16(file, 4) != 1 || file[6] != 32 || file[7] != 32);
         var hasInvertingPixels = false;
-        if (loadPicture && kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
+        if (loadPicture && iconOrCursor)
+        {
             file = LoadPictureIcon(file, cursor, out hasInvertingPixels);
-        var picture = new PanelPicture(file)
+            if (FrxImageHelper.DecodedSize(file) is { } size && TooLargeToLoad(kind, size))
+                throw new VBRunTimeException(VBStandardError.OutOfMemoryHResult);
+        }
+        var selectedIcon = selectSavedIcon && kind == FrxImageHelper.FrxBlobKind.Icon ? SelectedIcon(file) : null;
+        var picture = new PanelPicture(file, resourceIcon: false, selectedIcon)
         {
             SaveLayoutUnmeasured = saveLayoutUnmeasured,
             FromCursor = cursor,
@@ -226,7 +241,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         };
         if (picture.bitmap.Value is not { } bitmap)
             throw SkiaMissing ? PicturesUnavailable()
-                : FrxImageHelper.DecodedSize(file) is { } decoded && PictureLimits.Exceeds(decoded, limit)
+                : FrxImageHelper.DecodedSize(selectedIcon ?? file) is { } decoded && PictureLimits.Exceeds(decoded, limit)
                 ? new NotImplementedException("A picture this large is not implemented here (#5461)")
                 : new NotImplementedException("HexIDE can't read this picture's file (#4882)");
         picture.ControlPictureIdentityMeasured = loadPicture && (kind is FrxImageHelper.FrxBlobKind.Bitmap
@@ -319,25 +334,29 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     private static int SelectIconEntry(byte[] file, bool cursor)
     {
         // #4623 / #4748: SP6 takes the first 32-by-32 image, or the first image if none is 32-by-32.
+        // #9349: those entries had equal colour counts. Within the preferred size, the greatest directory count wins.
         if (file.Length < 6) return -1;
         var count = BitConverter.ToUInt16(file, 4);
         if (count == 0 || file.Length < 6 + count * 16) return -1;
         var selected = -1;
-        var truncated = -1;
+        var best = -1;
         for (var entry = 6; entry < 6 + count * 16; entry += 16)
         {
-            var length = BitConverter.ToUInt32(file, entry + 8);
             var offset = BitConverter.ToUInt32(file, entry + 12);
-            if ((ulong)offset + length > (ulong)file.Length)
+            if (offset > file.Length || (offset == file.Length && BitConverter.ToUInt32(file, entry + 8) != 0))
+                return -1;
+            var colours = file[entry + 2] == 0 ? 255 : file[entry + 2];
+            var rank = (file[entry] == 32 && file[entry + 1] == 32 ? 256 : 0) + colours;
+            if (rank > best)
             {
-                if (!cursor || truncated >= 0 || offset >= file.Length) return -1;
-                truncated = entry;
-            }
-            if (count == 1 || (selected < 0 && file[entry] == 32 && file[entry + 1] == 32))
                 selected = entry;
+                best = rank;
+            }
         }
-        if (selected < 0) selected = 6;
-        return truncated < 0 || truncated == selected ? selected : -1;
+        var start = BitConverter.ToUInt32(file, selected + 12);
+        var length = BitConverter.ToUInt32(file, selected + 8);
+        // LoadPictureIcon still handles a selected CUR whose data starts inside the file but ends past it.
+        return cursor || (ulong)start + length <= (ulong)file.Length ? selected : -1;
     }
 
     /// <summary>An icon file cut down to the one image VB6 takes from it (#4623, #4748), or null when it can't be read.</summary>
@@ -346,6 +365,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         if (SelectIconEntry(file, cursor: false) is not (>= 0 and var selected)) return null;
         if (BitConverter.ToUInt16(file, 4) == 1) return file;
         var length = (int)BitConverter.ToUInt32(file, selected + 8);
+        if (length > Array.MaxLength - 22) return null;
         var start = (int)BitConverter.ToUInt32(file, selected + 12);
         var single = new byte[22 + length];
         file.AsSpan(0, 4).CopyTo(single);
@@ -584,7 +604,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         get
         {
             RequireDrawable();
-            return FileBytes;
+            return selectedIcon ?? FileBytes;
         }
     }
 

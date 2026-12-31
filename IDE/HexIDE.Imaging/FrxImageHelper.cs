@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using Avalonia;
 using Avalonia.Media.Imaging;
@@ -134,7 +135,7 @@ public static class FrxImageHelper
             return PictureDecodeOutcome.TooLarge;
         try
         {
-            using var stream = new MemoryStream(image, writable: false);
+            using var stream = new MemoryStream(IconBytesForDecoding(image), writable: false);
             bitmap = new Bitmap(stream);
             return PictureDecodeOutcome.Decoded;
         }
@@ -142,6 +143,54 @@ public static class FrxImageHelper
         {
             return PictureDecodeOutcome.Undecodable;
         }
+    }
+
+    // A selected 32-bit ICO image with an unused alpha channel takes its transparency from the AND mask (#9350).
+    // Supply that alpha to the decoder in a copy so the original image can still be saved.
+    internal static byte[] IconBytesForDecoding(byte[] file)
+    {
+        const int iconHeader = 22, dibHeader = 40;
+        if (file.Length < iconHeader + dibHeader || !file.AsSpan(0, 4).SequenceEqual(IcoMagic)
+            || BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(4)) != 1)
+            return file;
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(18));
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(14));
+        if (offset < iconHeader || length < dibHeader || (ulong)offset + length > (ulong)file.Length)
+            return file;
+        var dib = file.AsSpan((int)offset, (int)length);
+        if (BinaryPrimitives.ReadInt32LittleEndian(dib) != dibHeader
+            || BinaryPrimitives.ReadUInt16LittleEndian(dib[12..]) != 1
+            || BinaryPrimitives.ReadUInt16LittleEndian(dib[14..]) != 32
+            || BinaryPrimitives.ReadInt32LittleEndian(dib[16..]) != 0
+            || BinaryPrimitives.ReadInt32LittleEndian(dib[32..]) != 0)
+            return file;
+        var width = BinaryPrimitives.ReadInt32LittleEndian(dib[4..]);
+        var doubledHeight = BinaryPrimitives.ReadInt32LittleEndian(dib[8..]);
+        if (width is < 1 or > 256 || doubledHeight is < 2 or > 512 || doubledHeight % 2 != 0)
+            return file;
+        var height = doubledHeight / 2;
+        var stride = width * 4;
+        var maskStride = (width + 31) / 32 * 4;
+        var pixelLength = stride * height;
+        var dibLength = dibHeader + pixelLength + maskStride * height;
+        if (dib.Length < dibLength)
+            return file;
+        var pixels = dib.Slice(dibHeader, pixelLength);
+        for (var at = 3; at < pixels.Length; at += 4)
+            if (pixels[at] != 0) return file;
+
+        var copy = new byte[iconHeader + dibLength];
+        file.AsSpan(0, iconHeader).CopyTo(copy);
+        BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(14), dibLength);
+        BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(18), iconHeader);
+        dib[..dibLength].CopyTo(copy.AsSpan(iconHeader));
+        var alpha = copy.AsSpan(iconHeader + dibHeader, pixelLength);
+        var mask = dib[(dibHeader + pixelLength)..];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+            if ((mask[y * maskStride + x / 8] & (0x80 >> (x % 8))) == 0)
+                alpha[y * stride + x * 4 + 3] = 255;
+        return copy;
     }
 
     /// <summary>

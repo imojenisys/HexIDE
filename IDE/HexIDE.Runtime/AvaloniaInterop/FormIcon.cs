@@ -74,7 +74,7 @@ internal readonly partial record struct FormIcon(FormIconKind Kind, byte[]? Imag
             var image = Image;
             Pictures.Add(window, new Lazy<Interpreter.PanelPicture>(() =>
             {
-                if (image is not null) return Interpreter.PanelPicture.FromFile(image, limit: HexIDE.Imaging.PictureLimits.Run);
+                if (image is not null) return Interpreter.PanelPicture.FromSavedFormIcon(image);
                 using var source = Avalonia.Platform.AssetLoader.Open(new Uri("avares://HexIDE.Runtime/form.ico"));
                 using var bytes = new MemoryStream();
                 source.CopyTo(bytes);

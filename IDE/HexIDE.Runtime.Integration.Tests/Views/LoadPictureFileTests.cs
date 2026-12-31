@@ -165,6 +165,154 @@ public class LoadPictureFileTests : WindowTestFixture
         pixels[2 - red].Should().Be(0);
     }
 
+    // VB6 SP6 native and p-code, both tables in https://github.com/hexide-io/HexIDE/issues/9349.
+    // Each entry is size:DIB depth:flags:directory colour count[:directory bit count[:planes]].
+    [AvaloniaTheory]
+    [InlineData("32:4::16,32:8::0", 1)]
+    [InlineData("32:4::16,32:32::0", 1)]
+    [InlineData("32:4::16,32:8::0,32:32::0", 1)]
+    [InlineData("32:8::0,32:4::16", 0)]
+    [InlineData("32:8::0,32:32::0", 0)]
+    [InlineData("32:32::0,32:8::0", 0)]
+    [InlineData("32:4::2,32:4::16", 1)]
+    [InlineData("32:4::100,32:4::200", 1)]
+    [InlineData("32:4::16,32:4::17", 1)]
+    [InlineData("32:4::128,32:4::0", 1)]
+    [InlineData("32:4::255,32:4::0", 0)]
+    [InlineData("32:4::0,32:4::255", 0)]
+    [InlineData("32:4::16,32:4::16", 0)]
+    [InlineData("32:4::0,32:8::0", 0)]
+    [InlineData("32:4::16,32:8::16", 0)]
+    [InlineData("32:8::0:0,32:8::0:32", 0)]
+    [InlineData("32:8::0:8,32:8::0:32", 0)]
+    [InlineData("32:4::16:32:2,32:4::17:0:0", 1)]
+    [InlineData("16:4::16,16:8::0", 1)]
+    [InlineData("16:4::16,48:8::0", 1)]
+    [InlineData("48:4::16,16:8::0", 1)]
+    [InlineData("16:8::0,48:8::0", 0)]
+    [InlineData("32x16:4::16,16:8::0", 1)]
+    [InlineData("32:4::16,16:4::16,32:8::0,16:8::0", 2)]
+    [InlineData("16:8::0,32:4::16", 1)]
+    public async Task LoadPicturePaintsTheSelectedDirectoryColour(string images, int selected)
+    {
+        using var files = new Pictures();
+        var path = files.Write("selection.ico", Icon(images));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Set p = LoadPicture({Literal(path)})
+            Picture1.ScaleMode = vbPixels
+            Picture1.AutoRedraw = True
+            Picture1.PaintPicture p, 0, 0
+            Debug.Print Picture1.Point(0, 0)
+            """);
+        values.Select(v => v.Value).Should().Equal(255L << (selected * 8));
+    }
+
+    // #9349 selects first by directory metadata, then applies the PNG and AND-mask checks from #4748.
+    [AvaloniaTheory]
+    [InlineData("32:png::2,32:4::16", 0)]
+    [InlineData("32:32:n:2,32:4::16", 0)]
+    [InlineData("32:4::16,32:png::0", 481)]
+    [InlineData("32:4::16,32:32:n:0", 481)]
+    public async Task OnlyTheSelectedIconImageIsChecked(string images, int error)
+    {
+        using var files = new Pictures();
+        var path = files.Write("selection.ico", Icon(images));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            On Error Resume Next
+            Set p = LoadPicture({Literal(path)})
+            Debug.Print Err.Number
+            """);
+        values.Select(v => v.Value).Should().Equal((long)error);
+    }
+
+    // VB6 SP6 native and p-code, https://github.com/hexide-io/HexIDE/issues/9350. The AND mask covers x=1 on the top row.
+    // A nonzero alpha channel retains the existing decode, including transparent and soft pixels.
+    [AvaloniaTheory]
+    [InlineData(16, 0, false, 255L, 0L, 255L)]
+    [InlineData(32, 0, false, 255L, 0L, 255L)]
+    [InlineData(16, 255, false, 255L, 255L, 255L)]
+    [InlineData(32, 255, false, 255L, 255L, 255L)]
+    [InlineData(16, 128, false, 128L, 128L, 128L)]
+    [InlineData(32, 128, false, 128L, 128L, 128L)]
+    [InlineData(16, 0, true, 255L, 0L, 0L)]
+    [InlineData(32, 0, true, 255L, 0L, 0L)]
+    public async Task PaintPictureUsesTheMaskWhenIconAlphaIsAllZero(int size, int alpha, bool oneOpaque,
+        long first, long masked, long last)
+    {
+        using var files = new Pictures();
+        var bytes = AlphaIcon(size, alpha, oneOpaque);
+        var path = files.Write("alpha.ico", bytes);
+        var output = files.PathFor("saved.ico");
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var save = size == 32 ? $"SavePicture p, {Literal(output)}" : "";
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Set p = LoadPicture({Literal(path)})
+            Picture1.BackColor = vbBlack
+            Picture1.ScaleMode = vbPixels
+            Picture1.AutoRedraw = True
+            Picture1.PaintPicture p, 0, 0
+            Debug.Print Picture1.Point(0, 0)
+            Debug.Print Picture1.Point(1, 0)
+            Debug.Print Picture1.Point(0, {size - 1})
+            {save}
+            """);
+        values.Select(v => v.Value).Should().Equal(first, masked, last);
+        if (size == 32) File.ReadAllBytes(output).Should().Equal(bytes);
+        var picture = PanelPicture.FromFile(bytes, loadPicture: true);
+        picture.ForPainting().Size.Should().Be(new PixelSize(size, size));
+        picture.FileBytes.Should().Equal(File.ReadAllBytes(path));
+    }
+
+    [AvaloniaFact]
+    public async Task AnImageControlDrawsAnIconWhoseAlphaIsAllZero()
+    {
+        using var files = new Pictures();
+        var path = files.Write("alpha.ico", AlphaIcon(32));
+        var form = Form.Replace("Begin VB.Image Image1", """
+            Begin VB.Image Image1
+                  Left = 1500
+            """);
+        var (canvas, window, ctx, env) = ContainerRuntimeHarness.Laid(form);
+        await ContainerRuntimeHarness.Run(ctx, env, $"Set Image1.Picture = LoadPicture({Literal(path)})");
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame was rendered");
+        using var pixels = frame.Lock();
+        var point = ContainerRuntimeHarness.Child(canvas, "Image1").TranslatePoint(new Point(2, 2), window)!.Value;
+        var offset = (int)point.Y * pixels.RowBytes + (int)point.X * 4;
+        var red = pixels.Format == Avalonia.Platform.PixelFormat.Bgra8888 ? 2 : 0;
+        Marshal.ReadByte(pixels.Address, offset + red).Should().Be(255);
+        Marshal.ReadByte(pixels.Address, offset + 1).Should().Be(0);
+        Marshal.ReadByte(pixels.Address, offset + 2 - red).Should().Be(0);
+    }
+
+    [AvaloniaFact]
+    public void AResourceIconRetainsItsChoiceAndUsesTheMaskForAllZeroAlpha()
+    {
+        // #3969 selects 32 over 16 for resources. #9350 applies after that separate selection.
+        var smaller = AlphaIcon(16);
+        var larger = AlphaIcon(32);
+        byte[] group = [0, 0, 1, 0, 2, 0, .. smaller.AsSpan(6, 12), 1, 0, .. larger.AsSpan(6, 12), 2, 0];
+        var picture = PanelPicture.FromResourceGroup(group, cursor: false, id => id == 1 ? smaller[22..] : larger[22..]);
+        picture.FileBytes.Should().Equal(larger);
+        var (size, read, _) = picture.ForPainting();
+        size.Should().Be(new PixelSize(32, 32));
+        read(0, 0).Should().Be(unchecked((int)0xffff0000));
+        read(1, 0).Should().Be(0);
+    }
+
+    internal static byte[] AlphaIcon(int size, int alpha = 0, bool oneOpaque = false)
+    {
+        var bytes = Icon($"{size}:32");
+        const int pixels = 22 + 40;
+        var mask = pixels + 4 * size * size;
+        for (var at = pixels + 3; at < mask; at += 4) bytes[at] = (byte)alpha;
+        if (oneOpaque) bytes[mask - 4 * size + 3] = 255;
+        bytes[mask + (size - 1) * ((size + 31) / 32 * 4)] = 0x40;
+        return bytes;
+    }
+
     [AvaloniaTheory]
     [InlineData("256:png,32:4", 0, 847)]
     [InlineData("32:png", 481, 0)]
@@ -202,6 +350,60 @@ public class LoadPictureFileTests : WindowTestFixture
             Debug.Print p.Height
             """);
         values.Select(v => v.Value).Should().Equal((short)3, extent, extent);
+    }
+
+    // The two-entry CUR selection in #9349. The images paint white and black respectively after #6525's conversion.
+    [AvaloniaTheory]
+    [InlineData("32:4::16,32:8::0", 847L, 0L)]
+    [InlineData("32:8::0,32:4::16", 847L, 16777215L)]
+    [InlineData("32:4::16,32:8::16", 847L, 16777215L)]
+    [InlineData("32:4::255,32:8::0", 847L, 16777215L)]
+    [InlineData("16:4::16,48:8::0", 1270L, 0L)]
+    [InlineData("48:4::16,16:8::0", 423L, 0L)]
+    [InlineData("16:8::0,48:8::0", 423L, 16777215L)]
+    [InlineData("16:8::0,32:4::16", 847L, 0L)]
+    public async Task LoadPicturePaintsTheSelectedCursorImage(string images, long extent, long colour)
+    {
+        var bytes = Cursor(images);
+        var secondDib = BitConverter.ToInt32(bytes, 34);
+        var depth = bytes[secondDib + 14];
+        var width = BitConverter.ToInt32(bytes, secondDib + 4);
+        var height = BitConverter.ToInt32(bytes, secondDib + 8) / 2;
+        var stride = (width * depth + 31) / 32 * 4;
+        bytes[secondDib + 40 + (4 << depth) + (height - 1) * stride] = depth == 4 ? (byte)0x10 : (byte)1;
+        using var files = new Pictures();
+        var path = files.Write("selection.cur", bytes);
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Set p = LoadPicture({Literal(path)})
+            Picture1.ScaleMode = vbPixels
+            Picture1.AutoRedraw = True
+            Picture1.PaintPicture p, 0, 0
+            Debug.Print p.Width
+            Debug.Print Picture1.Point(0, 0)
+            """);
+        values.Select(v => v.Value).Should().Equal(extent, colour);
+    }
+
+    // The selected 1-bit CUR keeps the truncated-mask error measured in oracle PR #6642 (X1).
+    [AvaloniaFact]
+    public void ATruncatedCursorMaskIsCheckedAfterDirectorySelection()
+    {
+        var bytes = Cursor("32:1::2,32:1::16")[..^4];
+        var load = () => PanelPicture.FromFile(bytes, loadPicture: true);
+        load.Should().Throw<VBRunTimeException>().Which.Error.ErrNo.Should().Be(50003);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CursorDirectoryOutsideTheFileRetainsItsRefusal(bool badCount)
+    {
+        var bytes = Cursor("32:1::2,32:1::16");
+        if (badCount) BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), ushort.MaxValue);
+        else BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(34), uint.MaxValue);
+        var load = () => PanelPicture.FromFile(bytes, loadPicture: true);
+        load.Should().Throw<NotImplementedException>().WithMessage(PanelPicture.UnimplementedCursorImage);
     }
 
     // D3 and D5 compare the selected 1-bit image against an ICO with the same DIB.
@@ -536,15 +738,21 @@ public class LoadPictureFileTests : WindowTestFixture
 
     internal static byte[] Cursor(string description) => Icon(description, cursor: true);
 
-    private static byte[] Icon(string description, bool cursor = false)
+    internal static byte[] Icon(string description, bool cursor = false)
     {
         var entries = description.Split(',').Select((entry, index) =>
         {
             var fields = entry.Split(':');
-            var size = int.Parse(fields[0]);
+            var size = fields[0].Split('x');
+            var width = int.Parse(size[0]);
+            var height = size.Length > 1 ? int.Parse(size[1]) : width;
             var flags = fields.Length > 2 ? fields[2] : "";
-            return (size, depth: fields[1] == "png" ? 32 : int.Parse(fields[1]),
-                data: fields[1] == "png" ? IconPng(size) : IconDib(size, int.Parse(fields[1]), !flags.Contains('n'), flags.Contains('h'), index));
+            var png = fields[1] == "png";
+            var depth = png ? 32 : int.Parse(fields[1]);
+            return (width, height, colours: fields.Length > 3 ? byte.Parse(fields[3]) : (byte)0,
+                bits: fields.Length > 4 ? ushort.Parse(fields[4]) : (ushort)(cursor ? 7 : depth),
+                planes: fields.Length > 5 ? ushort.Parse(fields[5]) : (ushort)(cursor ? 5 : 1),
+                data: png ? IconPng(width) : IconDib(width, height, depth, !flags.Contains('n'), flags.Contains('h'), index));
         }).ToArray();
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
@@ -552,8 +760,8 @@ public class LoadPictureFileTests : WindowTestFixture
         var offset = 6 + 16 * entries.Length;
         foreach (var entry in entries)
         {
-            writer.Write((byte)entry.size); writer.Write((byte)entry.size); writer.Write((ushort)0);
-            writer.Write((ushort)(cursor ? 5 : 1)); writer.Write((ushort)(cursor ? 7 : entry.depth));
+            writer.Write((byte)entry.width); writer.Write((byte)entry.height); writer.Write(entry.colours); writer.Write((byte)0);
+            writer.Write(entry.planes); writer.Write(entry.bits);
             writer.Write(entry.data.Length); writer.Write(offset);
             offset += entry.data.Length;
         }
@@ -561,18 +769,19 @@ public class LoadPictureFileTests : WindowTestFixture
         return stream.ToArray();
     }
 
-    private static byte[] IconDib(int size, int depth, bool mask, bool headerFields, int colour)
+    private static byte[] IconDib(int width, int height, int depth, bool mask, bool headerFields, int colour)
     {
-        var stride = (size * depth + 31) / 32 * 4;
+        var stride = (width * depth + 31) / 32 * 4;
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write(40); writer.Write(size); writer.Write(size * 2);
+        writer.Write(40); writer.Write(width); writer.Write(height * 2);
         writer.Write((ushort)1); writer.Write((ushort)depth); writer.Write(0);
-        writer.Write(headerFields ? stride * size : 0);
+        writer.Write(headerFields ? stride * height : 0);
         writer.Write(headerFields ? 3780 : 0); writer.Write(headerFields ? 3780 : 0);
         writer.Write(0); writer.Write(0);
         var rgb = new byte[] { 0, 0, 0, 255 };
         rgb[2 - colour % 3] = 255;
+        if (colour >= 3) rgb[2 - (colour + 1) % 3] = 255;
         if (depth == 1)
         {
             writer.Write(0);
@@ -580,17 +789,17 @@ public class LoadPictureFileTests : WindowTestFixture
         }
         else if (depth <= 8)
             for (var i = 0; i < 1 << depth; i++) writer.Write(rgb);
-        for (var y = 0; y < size; y++)
+        for (var y = 0; y < height; y++)
         {
             var row = new byte[stride];
             if (depth > 8)
-                for (var x = 0; x < size; x++) Array.Copy(rgb, 0, row, x * (depth / 8), depth / 8);
+                for (var x = 0; x < width; x++) Array.Copy(rgb, 0, row, x * (depth / 8), depth / 8);
             if (depth == 1) row[0] = 0x80;
             writer.Write(row);
         }
         if (mask)
         {
-            var and = new byte[(size + 31) / 32 * 4 * size];
+            var and = new byte[(width + 31) / 32 * 4 * height];
             if (depth == 1) and[0] = 0x40;
             writer.Write(and);
         }
