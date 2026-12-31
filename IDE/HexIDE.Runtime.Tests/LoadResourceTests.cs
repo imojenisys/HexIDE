@@ -11,7 +11,7 @@ public class LoadResourceTests : BaseVBTestFixture
     static LoadResourceTests() => Avalonia.Skia.SkiaPlatform.Initialize();
     internal static readonly byte[] Dib = [40,0,0,0,2,0,0,0,2,0,0,0,1,0,24,0,0,0,0,0,16,0,0,0,19,11,0,0,19,11,0,0,0,0,0,0,0,0,0,0,0,0,255,0,255,0,0,0,255,0,0,255,255,255,0,0];
 
-    private static byte[] Entry(object type, object name, byte[] data, ushort language = 0x409)
+    internal static byte[] Entry(object type, object name, byte[] data, ushort language = 0x409)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode);

@@ -294,7 +294,7 @@ public class LoadPictureFileTests : WindowTestFixture
         var smaller = AlphaIcon(16);
         var larger = AlphaIcon(32);
         byte[] group = [0, 0, 1, 0, 2, 0, .. smaller.AsSpan(6, 12), 1, 0, .. larger.AsSpan(6, 12), 2, 0];
-        var picture = PanelPicture.FromResourceGroup(group, cursor: false, id => id == 1 ? smaller[22..] : larger[22..]);
+        var picture = PanelPicture.FromResourceGroup(group, cursor: false, id => id == 1 ? smaller[22..] : larger[22..])!;
         picture.FileBytes.Should().Equal(larger);
         var (size, read, _) = picture.ForPainting();
         size.Should().Be(new PixelSize(32, 32));

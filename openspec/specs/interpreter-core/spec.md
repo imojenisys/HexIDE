@@ -1789,15 +1789,24 @@ An MDIForm's saved `MouseIcon`, and an assignment to an MDIForm's `MouseIcon` of
 `LoadResString` SHALL return counted UTF-16 strings and `LoadResData` SHALL return zero-based Byte arrays
 from the resource snapshot, following the [#2626 measurements](../../../docs/vb6-fidelity-oracle/loadresstring-loadresdata-and-loadrespicture.md).
 Empty strings, absent resources and string tables requested as raw data SHALL raise 326.
-`LoadResPicture` SHALL load the measured 24-bit bitmap layout into the shared Picture object, report
-326 for absent/wrong-kind resources and 485 for invalid kinds. Per [the later #2626 measurements](https://github.com/hexide-io/HexIDE/issues/2626),
-icon/cursor groups SHALL return 32×32 Pictures, Type Integer 3 and Width/Height Long 847 HiMetric;
-the measured 2×2 bitmap SHALL return Type Integer 1 and Width/Height Long 53. These property types
-SHALL also apply to LoadPicture objects. Per [the icon-size measurements](https://github.com/hexide-io/HexIDE/pull/3969),
-a 16/32 resource icon group SHALL select its 32-pixel image; a 16-only group SHALL stretch to 32.
-LoadPicture SHALL preserve a 16-only icon at 423 HiMetric and select the 32-pixel image from a
-16/32 file at 847 HiMetric. Selection without a 32-pixel image but with a larger one remains unmeasured.
-Native/default handles and other bitmap layouts SHALL refuse.
+`LoadResPicture` SHALL load the measured bitmap and icon/cursor group layouts into the shared Picture object,
+following [#2626's 2026-12-31 measurements](https://github.com/hexide-io/HexIDE/issues/2626). Bitmaps SHALL
+accept the measured 1-, 4-, 8-, 16-, 24- and 32-bit layouts, palettes, RLE4/RLE8 and bit fields. Top-down bitmaps,
+1-bit core headers, resource data starting with a BMP file header and the measured half-length bitmap SHALL raise
+481. Zero planes and PNG embedded in a bitmap SHALL raise -2147024882. Extended bitmap headers with bit fields
+and the measured slight truncation SHALL refuse. Resource pictures SHALL be checked against the program's
+picture-size limit before decoding.
+Icon and cursor groups SHALL choose the entry whose width is nearest 32, breaking ties by greater entry depth,
+then larger width, then first entry. Groups SHALL return a 32×32 Picture, Type Integer 3 and Width/Height Long
+847 HiMetric. The measured indexed and 24-bit images SHALL scale by nearest-pixel sampling. The measured 32-bit
+images SHALL use endpoint-aligned interpolation at widths 16 through 48, averaging at 64 and nearest-pixel
+sampling above 64. Resource cursors SHALL retain their colours. Absent/wrong-kind resources, empty groups and
+groups missing the selected image SHALL raise 326 with the requested identifier. Invalid kinds SHALL raise 485.
+Resource names SHALL match without case.
+The measured 2×2 bitmap SHALL return Type Integer 1 and Width/Height Long 53. These property types SHALL also
+apply to LoadPicture objects. Per [the icon-size measurements](https://github.com/hexide-io/HexIDE/pull/3969),
+LoadPicture SHALL preserve a 16-only icon at 423 HiMetric and select the 32-pixel image from a 16/32 file at
+847 HiMetric. Native/default handles and other unmeasured resource layouts SHALL refuse.
 The intrinsics SHALL accept required named parameters id, id/type and id/restype respectively.
 Resource lookup SHALL prefer the program locale's exact language, then primary language, then a
 sole other language; ambiguous unmatched languages SHALL refuse as not implemented. An empty
