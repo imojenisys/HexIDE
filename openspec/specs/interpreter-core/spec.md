@@ -3876,8 +3876,10 @@ On a font reading exactly as fresh (MS Sans Serif, Size 8.25, Weight 400, Charse
 assignments SHALL additionally implement the conversions and exact substitutions measured in
 [oracle PR #4943](https://github.com/hexide-io/HexIDE/pull/4943)
 ([rows](../../../docs/vb6-fidelity-oracle/a-free-standing-stdfonts-values-of-every-type.md)).
-Null SHALL raise 13 for every member in that state. Standalone Weight SHALL retain measured 350 and 500 readbacks.
-Other values and input types, and other font states beyond the earlier supported rows, SHALL refuse as not implemented,
+Null SHALL raise 13 for every member in that state. Standalone Weight SHALL retain measured 350, 500 and 900 readbacks.
+In any state, `Size` SHALL take every size above 0 and below 24576 and read what the font has, and `Name` SHALL take every font. A name that
+isn't there SHALL raise no error and SHALL NOT be kept; a font without a name SHALL have the family measured for its height (#4926).
+For the other members, other values and input types, and other font states beyond the earlier supported rows, SHALL refuse as not implemented,
 citing #4926. TypeName retains
 the shared object’s `Font` spelling.
 

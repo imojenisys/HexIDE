@@ -195,6 +195,19 @@ internal static class FontMembers
     /// <summary>Whether FontName takes <paramref name="asked"/> here, as <see cref="TrySet"/> would.</summary>
     internal static bool Takes(string asked) => Resolve(asked) is not null;
 
+    /// <summary>
+    /// As <see cref="Resolve"/>, for a StdFont, which a program can use without any window. It takes the symbol fonts too where they aren't installed.
+    /// </summary>
+    internal static (string Name, int Charset)? Family(string asked) => asked.ToLowerInvariant() switch
+    {
+        "symbol" => ("Symbol", 2),
+        "webdings" => ("Webdings", 2),
+        "wingdings" => ("Wingdings", 2),
+        "marlett" => ("Marlett", 2),
+        _ when WindowsTextFonts.TryGetValue(asked, out var known) => known,
+        _ => Avalonia.Application.Current is null ? null : Resolve(asked),
+    };
+
     /// <summary>The family a name sets, in its own spelling, with its charset; null for one the machine doesn't have.</summary>
     private static (string Name, int Charset)? Resolve(string asked)
     {

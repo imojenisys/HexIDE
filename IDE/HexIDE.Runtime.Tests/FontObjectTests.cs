@@ -27,9 +27,7 @@ public class FontObjectTests : BaseVBTestFixture
 
     [Theory]
     [InlineData("Charset = 5", "StdFont.Charset")]
-    [InlineData("Size = 41", "StdFont.Size")]
     [InlineData("Name = \"Arial\"\nf.Italic = 1", "StdFont.Italic")]
-    [InlineData("Name = CDec(1)", "StdFont.Name")]
     [InlineData("Size = CDec(1)", "StdFont.Size")]
     [InlineData("Bold = CDec(1)", "StdFont.Bold")]
     [InlineData("Italic = CDec(1)", "StdFont.Italic")]
@@ -37,7 +35,6 @@ public class FontObjectTests : BaseVBTestFixture
     [InlineData("Strikethrough = CDec(1)", "StdFont.Strikethrough")]
     [InlineData("Weight = CDec(1)", "StdFont.Weight")]
     [InlineData("Charset = CDec(1)", "StdFont.Charset")]
-    [InlineData("Name = #1/2/1900#", "StdFont.Name")]
     [InlineData("Bold = #1/2/1900#", "StdFont.Bold")]
     [InlineData("Italic = #1/2/1900#", "StdFont.Italic")]
     [InlineData("Underline = #1/2/1900#", "StdFont.Underline")]
@@ -46,13 +43,6 @@ public class FontObjectTests : BaseVBTestFixture
     [InlineData("Charset = #1/2/1900#", "StdFont.Charset")]
     [InlineData("Weight = CSng(1)", "StdFont.Weight")]
     [InlineData("Charset = CSng(1)", "StdFont.Charset")]
-    [InlineData("Name = CSng(5)", "StdFont.Name")]
-    [InlineData("Name = CByte(5)", "StdFont.Name")]
-    [InlineData("Name = CLng(5)", "StdFont.Name")]
-    [InlineData("Name = CCur(5)", "StdFont.Name")]
-    [InlineData("Name = \"aRiAl\"", "StdFont.Name")]
-    [InlineData("Name = \"True\"", "StdFont.Name")]
-    [InlineData("Name = \"5.5\"", "StdFont.Name")]
     public async Task Standalone_StdFont_keeps_explicit_refusals_for_unsupported_assignments(string assignment, string reason)
     {
         // Values and states outside the measured #4926 rows remain refused.

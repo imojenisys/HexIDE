@@ -25,6 +25,11 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     private bool ofUserControl;
     private bool fromSavedBlock;
     private bool propertiesRead;
+    // A free-standing StdFont that was given a name keeps it. One without has the font that Windows chooses for its height, or Arial once its weight was set.
+    private bool named;
+    private bool weighed;
+    // What the program asked for, where the family has a weight of its own.
+    private int? askedWeight;
     private PropertyBagFont? requested = PropertyBagFont.Fresh;
 
     internal PropertyBagFont Persistence => standalone && !fromSavedBlock
@@ -32,15 +37,15 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
         : throw PropertyBagFont.Unmeasured();
 
     internal static ControlFont FromPersistence(PropertyBagFont stream) =>
-        new(stream.Realized()) { standalone = true, requested = stream };
+        new(stream.Realized()) { standalone = true, named = stream.Name != "", requested = stream };
 
     // Writing a Font from a saved UserControl block into a standalone bag is unmeasured (#5533).
     internal static ControlFont FromSavedBlock(VBFont font) =>
-        new(FontMembers.Snapped(font)) { standalone = true, fromSavedBlock = true, requested = null };
+        new(FontMembers.Snapped(font)) { standalone = true, named = true, fromSavedBlock = true, requested = null };
 
     internal ControlFont CopyForPropertyBag() => FromPersistence(Persistence);
 
-    internal ControlFont CopyForUserControlLoad() => new(font) { standalone = true, requested = null };
+    internal ControlFont CopyForUserControlLoad() => new(font) { standalone = true, named = true, requested = null };
 
     private ControlFont(VBFont font, bool intrinsic = false)
     {
@@ -97,6 +102,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             intrinsic: IsIntrinsicOwner(control) && !FileSystemListMembers.IsFileSystemList(control))
         {
             standalone = control is VBUserControl,
+            named = control is VBUserControl,
             ofUserControl = control is VBUserControl,
         };
         result.Attach(control, notify: false);
@@ -230,7 +236,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             "size" => Vb6Value.NewCurrency((decimal)font.Size),
             "bold" => new Vb6Value(font.Weight > 550),
             "italic" => new Vb6Value(font.Italic),
-            "weight" => new Vb6Value(hasRealizedWeight || standalone && font.Weight is 350 or 500
+            "weight" => new Vb6Value(hasRealizedWeight || standalone && font.Weight is 350 or 500 or 900
                 ? font.Weight : font.Weight > 550 ? 700 : 400),
             "charset" => new Vb6Value(font.Charset),
             "underline" when standalone || IsIntrinsicFont => new Vb6Value(font.Underline),
@@ -414,48 +420,13 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             return true;
         switch (member)
         {
-            case "name" when value.Type == Vb6Value.ValueType.String && value.Value is string family:
-                if (family is "No Such Font" or "")
-                    return true;
-                if (family is "Wingdings" or "Symbol" or "Verdana" or "Times New Roman")
-                {
-                    font = new VBFont(family, font.Size, italic: font.Italic,
-                        charset: family is "Wingdings" or "Symbol" ? 2 : 0,
-                        underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
-                    return true;
-                }
-                if (family is "Arial" or "Courier New" or "Tahoma" or "Courier")
-                {
-                    font = FontMembers.Named(font, value);
-                    return true;
-                }
-                break;
-            case "name" when value.Type == Vb6Value.ValueType.Integer && value.Value is int number && number == 5:
+            case "name" when value.Type == Vb6Value.ValueType.String || value.Type == Vb6Value.ValueType.EmptyVariant || VbNumeric.IsDeclarableScalar(value.Type):
+                Rename(VbDisplay.ToText(value));
                 return true;
-            case "size":
-                if (value.Type == Vb6Value.ValueType.String && value.Value is string text && text is "x" or "10" or "11"
-                    || value.Type == Vb6Value.ValueType.Integer && value.Value is int size && size is -1 or 0 or 1 or 9 or 10 or 12 or 14 or 20 or 2048 or 2160 or 100000
-                    || value.Type == Vb6Value.ValueType.Long && value.Value is long large && large == 100000
-                    || value.Type == Vb6Value.ValueType.Integer && value.Value is int seven && seven == 7 && font.FontFamilyName == "Arial"
-                    || value.Type == Vb6Value.ValueType.Double && value.Value is double fraction && fraction is 7.5 or 9.75 or 10.5)
-                {
-                    var sized = FontMembers.Sized(font, value);
-                    var asked = Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture);
-                    if (font.FontFamilyName == "MS Sans Serif" && !ofUserControl)
-                    {
-                        // Each measured on a fresh font: 10.5 reads Arial 10.5, where FontMembers keeps the bitmap's 9.75.
-                        if (asked is 1 or 9 or 10.5 or 11 or 14 or 20)
-                            sized = new VBFont("Arial", asked == 1 ? 1.5 : asked is 9 or 10.5 ? asked : asked + .25,
-                                italic: font.Italic, charset: 0, underline: font.Underline,
-                                strikethrough: font.Strikethrough, weight: font.Weight);
-                        else if (asked == 7.5)
-                            sized = new VBFont("Small Fonts", 7.5, italic: font.Italic, charset: 0,
-                                underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
-                    }
-                    font = sized;
-                    return true;
-                }
-                break;
+            case "size" when value.Type != Vb6Value.ValueType.Decimal
+                && (value.Type == Vb6Value.ValueType.String || value.Type == Vb6Value.ValueType.EmptyVariant || VbNumeric.IsDeclarableScalar(value.Type)):
+                Resize(value);
+                return true;
             case "bold" when value.Type == Vb6Value.ValueType.Boolean
                 || value.Type == Vb6Value.ValueType.Integer && value.Value is int bold && bold is -1 or 0 or 1
                 || value.Type == Vb6Value.ValueType.String && value.Value is string flag && flag == "True":
@@ -463,7 +434,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
                 font = FontMembers.With(font, weight: enabled ? VBFont.BoldWeight : VBFont.NormalWeight);
                 // Bold sets Weight 700 or 400, and either makes MS Sans Serif read Arial: True, False, -1, 0 and 1 alike. A UserControl's own
                 // Font keeps its name, and at 14 it reads 13.5 (measured, #7123).
-                if (font.FontFamilyName == "MS Sans Serif" && !ofUserControl)
+                askedWeight = null;
+                weighed = true;
+                if (font.FontFamilyName == "MS Sans Serif" && !named)
                     font = new VBFont("Arial", font.Size, italic: font.Italic, charset: 0,
                         underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
                 return true;
@@ -473,7 +446,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
                 font = FontMembers.With(font, weight: weight > 550 ? VBFont.BoldWeight : VBFont.NormalWeight);
                 // Exactly 400 or 700 makes MS Sans Serif read Arial; 0, 100, 550, 551, 600, 900 and 1000 keep it (measured).
-                if (weight is 400 or 700 && font.FontFamilyName == "MS Sans Serif")
+                askedWeight = null;
+                weighed |= weight is 400 or 700;
+                if (weight is 400 or 700 && font.FontFamilyName == "MS Sans Serif" && !named)
                     font = new VBFont("Arial", font.Size, italic: font.Italic, charset: 0,
                         underline: font.Underline, strikethrough: font.Strikethrough, weight: font.Weight);
                 return true;
@@ -495,6 +470,67 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
         return false;
     }
 
+    // `Name =` of a StdFont, measured for 27 fonts as new, after a size and after Bold (#4926). It never raises an error for a font that isn't there: the
+    // name is let go, and Windows chooses one for the height.
+    private void Rename(string asked)
+    {
+        if (asked.Length > 31)
+            throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+        if (FontMembers.Family(asked) is not { } family)
+        {
+            if (named)
+                (named, font) = (false, ByHeight(font.Size));
+            return;
+        }
+        named = true;
+        font = Realized(new VBFont(family.Name, font.Size, italic: font.Italic, charset: family.Charset, underline: font.Underline,
+            strikethrough: font.Strikethrough, weight: askedWeight ?? font.Weight));
+    }
+
+    // `Size =` of a StdFont, a Currency in between (#4926).
+    private void Resize(Vb6Value value)
+    {
+        // CoerceOnStore's Currency path does not read a Date's serial; Size measured that conversion too.
+        var numeric = value.Value is VbDate date ? new Vb6Value(date.Serial) : value;
+        var size = (decimal)VbNumeric.CoerceOnStore(numeric, Vb6Value.ValueType.Currency, null).Value!;
+        if (size <= 0)
+            throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+        if (size >= 24576)
+            throw new VBRunTimeException(VBStandardError.Overflow);
+        font = named || font.Charset != 0 || font.FontFamilyName is not ("MS Sans Serif" or "Small Fonts" or "Arial")
+            ? Realized(FontMembers.With(font, size: (double)size, weight: askedWeight)) : ByHeight((double)size);
+    }
+
+    // The bitmap fonts' sizes, and the families that have one weight only. Terminal is bold at 6.
+    private VBFont Realized(VBFont asked)
+    {
+        var real = FontMembers.Snapped(asked);
+        int? own = real.FontFamilyName switch
+        {
+            "System" => 700,
+            "Arial Black" => 900,
+            "Marlett" => 500,
+            "Terminal" when real.Size == 6 => 700,
+            _ => null,
+        };
+        askedWeight = own is null ? null : asked.Weight;
+        return own is null ? real : FontMembers.With(real, weight: own);
+    }
+
+    // A StdFont without a name has the font that Windows finds for its height, and Arial once its weight was set (measured for every height to 60 pixels, #4926).
+    private VBFont ByHeight(double size)
+    {
+        var pixels = VBFontSizing.RoundToPixels(size);
+        var family = weighed ? "Arial" : pixels switch
+        {
+            2 or 3 or 4 or 5 or 7 or 8 or 9 or 10 => "Small Fonts",
+            11 or 13 or 16 or 18 or 20 or 23 or 24 or 30 or 32 or 40 => "MS Sans Serif",
+            _ => "Arial",
+        };
+        return new VBFont(family, Math.Max(pixels, family == "Small Fonts" ? 3 : 2) * 0.75, italic: font.Italic, charset: 0, underline: font.Underline,
+            strikethrough: font.Strikethrough, weight: askedWeight ?? font.Weight);
+    }
+
     private bool IsFresh => font.FontFamilyName == "MS Sans Serif" && font.Size == 8.25
         && font.Weight == 400 && font.Charset == 0 && !font.Italic && !font.Underline && !font.Strikethrough;
 
@@ -502,6 +538,8 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     {
         // Fresh-font rows only: oracle PR #4943, a-free-standing-stdfonts-values-of-every-type.md.
         // Share conversions only across the member types measured there; never infer a font substitution.
+        if (named && member is "bold" or "weight")
+            return false;
         var type = value.Type;
         var common = type == Vb6Value.ValueType.EmptyVariant || type == Vb6Value.ValueType.Boolean
             || type == Vb6Value.ValueType.Integer || type == Vb6Value.ValueType.Long
@@ -511,8 +549,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             case "bold" or "italic" or "underline" or "strikethrough"
                 when common || type == Vb6Value.ValueType.Single || type == Vb6Value.ValueType.Byte || type == Vb6Value.ValueType.Currency:
                 var flag = VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.Boolean, null).Value is true;
+                weighed |= member == "bold";
                 font = member == "bold"
-                    ? new VBFont(ofUserControl ? "MS Sans Serif" : "Arial", 8.25, weight: flag ? 700 : 400)
+                    ? new VBFont("Arial", 8.25, weight: flag ? 700 : 400)
                     : FontMembers.With(font, italic: member == "italic" ? flag : null,
                         underline: member == "underline" ? flag : null,
                         strikethrough: member == "strikethrough" ? flag : null);
@@ -523,6 +562,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
                 if (member == "weight")
                 {
+                    weighed |= integer is 400 or 700;
                     font = new VBFont(integer is 400 or 700 ? "Arial" : "MS Sans Serif", 8.25,
                         weight: integer > 550 ? 700 : 400);
                     return true;
@@ -544,122 +584,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
                 font = new VBFont(family, 8.25, charset: integer == 1 ? 0 : integer,
                     weight: integer == 130 ? 350 : 400);
                 return true;
-            case "size" when common || type == Vb6Value.ValueType.Single || type == Vb6Value.ValueType.Byte
-                || type == Vb6Value.ValueType.Currency || type == Vb6Value.ValueType.Date:
-                // CoerceOnStore's Currency path does not read a Date's serial; Size measured that conversion too.
-                var numeric = type == Vb6Value.ValueType.Date ? new Vb6Value(((VbDate)value.Value!).Serial) : value;
-                var size = (decimal)VbNumeric.CoerceOnStore(numeric, Vb6Value.ValueType.Currency, null).Value!;
-                if (size <= 0)
-                    throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
-                if (size >= 24576)
-                    throw new VBRunTimeException(VBStandardError.Overflow);
-                if (!FreshSizes.TryGetValue(size, out var sized))
-                    return false;
-                font = new VBFont(sized.Name, sized.Size, charset: 0, weight: 400);
-                return true;
-            case "name" when type == Vb6Value.ValueType.EmptyVariant || type == Vb6Value.ValueType.Boolean && value.Value is true
-                || type == Vb6Value.ValueType.Double && value.Value is double number && number == 5.5
-                || type == Vb6Value.ValueType.String:
-                var asked = (string)VbNumeric.CoerceOnStore(value, Vb6Value.ValueType.String, null).Value!;
-                if (asked.Length > 31)
-                    throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
-                if (type != Vb6Value.ValueType.String || asked is "" or "Arial " or " Arial" || asked == new string('A', 31))
-                    return true;
-                var named = asked switch
-                {
-                    "Arial" or "arial" or "ARIAL" => "Arial",
-                    "MS Sans Serif" or "ms sans serif" => "MS Sans Serif",
-                    _ => null,
-                };
-                // These names were measured with this spelling only.
-                if (asked is "Microsoft Sans Serif" or "Segoe UI" or "Lucida Console" or "MS Serif" or "Small Fonts" or "Courier New" or "Tahoma")
-                    named = asked;
-                if (named is not null)
-                {
-                    font = new VBFont(named, 8.25, charset: 0, weight: 400);
-                    return true;
-                }
-                if (asked is "System" or "Terminal" or "Fixedsys" or "Webdings" or "Marlett")
-                {
-                    font = new VBFont(asked, asked switch { "System" => 9.75, "Terminal" => 6, "Fixedsys" => 9, _ => 8.25 },
-                        charset: asked switch { "Terminal" => 255, "Webdings" or "Marlett" => 2, _ => 0 },
-                        weight: asked switch { "System" or "Terminal" => 700, "Marlett" => 500, _ => 400 });
-                    return true;
-                }
-                break;
         }
         return false;
     }
-
-    private static readonly Dictionary<decimal, (string Name, double Size)> FreshSizes = new()
-    {
-        [0.1m] = ("Arial", 1.5),
-        [0.5m] = ("Arial", 1.5),
-        [0.75m] = ("Arial", 1.5),
-        [1m] = ("Arial", 1.5),
-        [2m] = ("Small Fonts", 2.25),
-        [3m] = ("Small Fonts", 3),
-        [4m] = ("Small Fonts", 3.75),
-        [5m] = ("Small Fonts", 5.25),
-        [6m] = ("Small Fonts", 6),
-        [7m] = ("Small Fonts", 6.75),
-        [8m] = ("MS Sans Serif", 8.25),
-        [8.25m] = ("MS Sans Serif", 8.25),
-        [9m] = ("Arial", 9),
-        [9.5m] = ("MS Sans Serif", 9.75),
-        [10m] = ("MS Sans Serif", 9.75),
-        [10.25m] = ("Arial", 10.5),
-        [10.5m] = ("Arial", 10.5),
-        [11m] = ("Arial", 11.25),
-        [12m] = ("MS Sans Serif", 12),
-        [12.3m] = ("MS Sans Serif", 12),
-        [12.5m] = ("Arial", 12.75),
-        [12.6m] = ("Arial", 12.75),
-        [12.75m] = ("Arial", 12.75),
-        [13m] = ("Arial", 12.75),
-        [14m] = ("Arial", 14.25),
-        [15m] = ("MS Sans Serif", 15),
-        [16m] = ("Arial", 15.75),
-        [17m] = ("MS Sans Serif", 17.25),
-        [18m] = ("MS Sans Serif", 18),
-        [19m] = ("Arial", 18.75),
-        [20m] = ("Arial", 20.25),
-        [21m] = ("Arial", 21),
-        [22m] = ("Arial", 21.75),
-        [23m] = ("Arial", 23.25),
-        [24m] = ("MS Sans Serif", 24),
-        [25m] = ("Arial", 24.75),
-        [26m] = ("Arial", 26.25),
-        [27m] = ("Arial", 27),
-        [28m] = ("Arial", 27.75),
-        [29m] = ("Arial", 29.25),
-        [30m] = ("MS Sans Serif", 30),
-        [31m] = ("Arial", 30.75),
-        [32m] = ("Arial", 32.25),
-        [33m] = ("Arial", 33),
-        [34m] = ("Arial", 33.75),
-        [35m] = ("Arial", 35.25),
-        [36m] = ("Arial", 36),
-        [37m] = ("Arial", 36.75),
-        [38m] = ("Arial", 38.25),
-        [39m] = ("Arial", 39),
-        [40m] = ("Arial", 39.75),
-        [48m] = ("Arial", 48),
-        [72m] = ("Arial", 72),
-        [96m] = ("Arial", 96),
-        [144m] = ("Arial", 144),
-        [500m] = ("Arial", 500.25),
-        [1000m] = ("Arial", 999.75),
-        [2000m] = ("Arial", 2000.25),
-        [2159m] = ("Arial", 2159.25),
-        [2161m] = ("Arial", 2160.75),
-        [3000m] = ("Arial", 3000),
-        [3001m] = ("Arial", 3000.75),
-        [5000m] = ("Arial", 5000.25),
-        [10000m] = ("Arial", 9999.75),
-        [20000m] = ("Arial", 20000.25),
-        [24575m] = ("Arial", 24575.25),
-    };
 
     public void Call(string method, List<Vb6Value> args) =>
         throw new NotImplementedException($"Font.{method} is not implemented (#7585)");
