@@ -399,7 +399,7 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
     {
         // File autosizing and position snapping belong to C; the carried block's geometry is only a placeholder.
         if (name.ToLowerInvariant() is "width" or "height" or "left" or "top") throw Pending(name);
-        if (MonthViewComponentClass.Instance.Member(name.Split('(')[0]) is { Implemented: false }) throw Pending(name);
+        if (FormMembers.IsMouseIcon(name) || MonthViewComponentClass.Instance.Member(name.Split('(')[0]) is { Implemented: false }) throw Pending(name);
     }
 
     internal static NotImplementedException Pending(string name) => new($"MonthView {name} is not implemented (#1095)");

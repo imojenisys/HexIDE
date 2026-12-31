@@ -1698,6 +1698,38 @@ An invalid destination SHALL raise 425 before the control moves
 - **WHEN** code runs `Set Form1.Label1(NextIndex()).Font = f`
 - **THEN** `NextIndex` runs once
 
+### Requirement: Controls retain and clear the MouseIcon picture
+
+The controls measured in [#9379](https://github.com/hexide-io/HexIDE/issues/9379), a form and Screen SHALL
+retain an assigned Type 3 icon or cursor by reference with Set or Let, subject to the MSFlexGrid exception.
+Assigning a bitmap SHALL raise
+380 and preserve the reference. MouseIcon assignments SHALL leave MousePointer as it was, and assigning
+MousePointer 99 SHALL succeed with no icon.
+
+#### Scenario: A program clears the MouseIcon
+- **WHEN** code assigns Nothing, `LoadPicture()` or another control's empty Picture
+- **THEN** MouseIcon SHALL read as a Type 0 Picture, except for Nothing assigned to an MSFlexGrid, and SHALL never be Nothing
+- **AND** an add-on control SHALL give another empty Picture back when given the result of `LoadPicture()`
+- **AND** an untouched `New StdPicture` SHALL also clear it, except where the #9134 measurements record 380
+
+#### Scenario: An MSFlexGrid has a Set-only MouseIcon
+- **WHEN** code assigns MouseIcon without Set
+- **THEN** it SHALL raise 438
+- **AND** the first Type read after `Set ...MouseIcon = Nothing` SHALL give -1
+
+#### Scenario: A control reads a saved icon
+- **WHEN** a control has retained a supported icon or cursor record from its form file
+- **THEN** MouseIcon SHALL return the same Type 3 Picture on each read before a program replaces it
+- **AND** an unreadable record SHALL refuse as not implemented
+
+#### Scenario: A new control array element inherits the picture
+- **WHEN** Load creates an element in a control array
+- **THEN** the new element SHALL inherit the first element's current MouseIcon
+
+#### Scenario: A control has no mouse members
+- **WHEN** code accesses MouseIcon or MousePointer on an UpDown or Animation
+- **THEN** late-bound access SHALL raise 438 and early-bound access SHALL report "Method or data member not found"
+
 ### Requirement: New StdPicture makes a picture that nothing has read yet
 
 `New StdPicture` and `New stdole.StdPicture` SHALL create a picture with nothing in it, including on first use of an
@@ -1714,7 +1746,7 @@ interfaces SHALL be the compile error "Invalid use of New keyword".
 #### Scenario: A program gives the picture away before it reads anything
 - **WHEN** it goes to the Picture of a form, PictureBox, Image or CommandButton, with Set or without, or to a FlatScrollBar's MouseIcon
 - **THEN** the property reads back as Type 0, and an AutoSize PictureBox keeps its size
-- **WHEN** it goes to an Icon, a MouseIcon or a DragIcon
+- **WHEN** it goes to an Icon, the MouseIcon of a form, PictureBox, CommandButton or Screen, or a measured DragIcon
 - **THEN** the assignment raises 380 and the old icon stays
 - **WHEN** it goes to ListImages.Add, a StatusBar panel's Picture, Panels.Add or PaintPicture
 - **THEN** the operation raises 481 and nothing is added
@@ -1763,9 +1795,9 @@ For CUR files, `LoadPicture` SHALL return a Type 3 icon picture at the selected 
 An uncompressed 1-, 4-, 8-, 24- or 32-bit cursor DIB SHALL be converted to monochrome with its AND mask.
 The white value SHALL be the first palette index nearest white for indexed depths, exactly RGB white for
 24-bit, and RGB white with a zero fourth byte for 32-bit. PNG cursor images and cursor pictures in saved
-records other than a form's `MouseIcon` SHALL refuse as not implemented (#6525).
+records other than a supported `MouseIcon` record SHALL refuse as not implemented (#6525, #9379).
 Cursor pixels with AND 1 and monochrome XOR 1 SHALL survive loading and saving. The picture SHALL remain
-usable as a variable or a form's `MouseIcon`, including when read from its saved record. An assignment that
+usable as a variable or as `MouseIcon`, including when read from a supported saved record. An assignment that
 would draw the cursor SHALL refuse as not implemented before replacing the existing picture.
 Drawing the inverting pixels of cursors and icons is tracked by [#6662](https://github.com/hexide-io/HexIDE/issues/6662).
 A selected 1-bit XOR bitmap or AND mask cut short SHALL raise trappable 50003, “Unexpected error”.

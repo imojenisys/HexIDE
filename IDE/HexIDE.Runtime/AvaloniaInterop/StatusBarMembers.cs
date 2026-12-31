@@ -46,6 +46,7 @@ internal static class StatusBarMembers
             case "simpletext": bar.SimpleText = InBoxValues.Shown(InBoxValues.Text(value)); break;
             case "showtips": bar.ShowTips = InBoxValues.Boolean(value); break;
             case "enabled": bar.IsEnabled = InBoxValues.Boolean(value); break;
+            case "mousepointer" when ControlDragIcon.IsCustomMousePointer(value): bar.MousePointer = 99; break;
             case "mousepointer" or "oledropmode":
                 throw new NotImplementedException($"StatusBar {name} assignment has not been measured (#4882)");
             case "align":
@@ -103,7 +104,7 @@ internal static class StatusBarMembers
 
     private static void Refuse(string name)
     {
-        if (name.ToLowerInvariant() is "dragicon" or "dragmode" or "negotiate" or "whatsthishelpid"
+        if (name.ToLowerInvariant() is "dragicon" or "dragmode" or "negotiate" or "whatsthishelpid" or "mouseicon"
             || StatusBarComponentClass.Instance.Member(name) is { Implemented: false })
             throw new NotImplementedException($"StatusBar {name} is not implemented (#4882)");
     }

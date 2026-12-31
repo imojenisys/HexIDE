@@ -40,7 +40,7 @@ public sealed class MonthViewComponentClass : InBoxComponentClass
         Property("Appearance"), Property("BorderStyle"), Property("Enabled"), Property("MousePointer"), Property("OLEDropMode"),
         Property("BackColor", false), Property("ForeColor", false), Property("MonthBackColor", false),
         Property("TitleBackColor", false), Property("TitleForeColor", false), Property("TrailingForeColor", false),
-        Property("Font", false), Property("MouseIcon", false), Property("hWnd", false),
+        Property("Font", false), Property("MouseIcon"), Property("hWnd", false),
         Property("DayBold", false), Property("VisibleDays"),
         new("ComputeControlSize", MemberKind.Method, MemberOrigin.Version6, false, false),
         new("HitTest", MemberKind.Method, MemberOrigin.Version6, false, false),
@@ -74,7 +74,8 @@ public sealed class MonthViewComponentClass : InBoxComponentClass
     protected override Control InstantiateInternal(ComponentInstance instance)
     {
         var control = new VBMonthView();
-        var lines = instance.UnknownRawProperties.Where(p => !ExtenderMembers.IsNotOwn(p.Name)).SelectMany(p => p.Lines);
+        var lines = instance.UnknownRawProperties.Where(p => !ExtenderMembers.IsNotOwn(p.Name) && !ControlDragIcon.HasSavedMouseIconRecord(p))
+            .SelectMany(p => p.Lines);
         var (bag, _) = new VbFrmFormatDeserializer().Deserialize(
             "VERSION 5.00\r\nBegin MSComCtl2.MonthView MonthView1\r\n" + string.Join("\r\n", lines) + "\r\nEnd\r\n");
         // Bounds must be installed before CurrentDate, independent of the file's line order.

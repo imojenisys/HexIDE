@@ -200,8 +200,8 @@ internal static class ExtenderMembers
         // Known as saved, so that a program that reads it is told, and not given an empty picture (#6531).
         if (HasShared(control, "DragIcon") && instance.GetPropertyOrDefault(FormDeserializer.SavedDragIconLineProperty))
             ControlDragIcon.MarkSaved(control);
-        if (ControlDragIcon.HasMeasuredEmptyMouseIcon(control) && instance.GetPropertyOrDefault(FormDeserializer.SavedMouseIconLineProperty))
-            ControlDragIcon.MarkSavedMouseIcon(control);
+        if (ControlDragIcon.HasMeasuredMouseIcon(control) && instance.GetPropertyOrDefault(FormDeserializer.SavedMouseIconLineProperty))
+            ControlDragIcon.MarkSavedMouseIcon(control, ControlDragIcon.SavedMouseIconPayload(instance));
         foreach (var property in instance.UnknownRawProperties)
             if (property.Lines is [var line] && line[(line.IndexOf('=') + 1)..].Trim() is var text && FormDeserializer.WholeCompanionCitation(text) is null)
                 LoadNumber(control, property.Name, VBLoader.DesignTimeValue(text));

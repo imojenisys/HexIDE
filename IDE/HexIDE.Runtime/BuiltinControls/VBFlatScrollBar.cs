@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
-using HexIDE.Imaging;
 using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
@@ -19,7 +18,6 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
     private int min, max = 32767, current, smallChange = 1, largeChange = 1;
     private int orientation = 1, appearance = 1, arrows;
     private long mousePointer;
-    private PanelPicture? mouseIcon;
 
     private readonly DispatcherTimer repeat = new();
     private int pressed;
@@ -208,7 +206,7 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
             "orientation" => new Vb6Value((long)orientation), "appearance" => new Vb6Value((long)appearance),
             "arrows" => new Vb6Value((long)arrows), "mousepointer" => new Vb6Value(mousePointer),
             "enabled" => new Vb6Value(VBEnabled.Get(this)),
-            "mouseicon" => new Vb6Value(mouseIcon ?? throw Unimplemented(name)),
+            "mouseicon" => new Vb6Value(ControlDragIcon.ReadMouseIcon(this) ?? throw Unimplemented(name)),
             "hwnd" => throw new NotImplementedException("FlatScrollBar hWnd is not implemented (#1081)"),
             "tabstop" or "causesvalidation" => throw Missing(name),
             _ => default,
@@ -259,18 +257,9 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
             case "tabstop" or "causesvalidation": throw Missing(name);
             case "mouseicon":
                 // Nothing and any empty picture take the icon away again, and unlike a form's MouseIcon it takes New StdPicture too (measured, #7700).
-                if (value == Vb6Value.Nothing || value.Value is PanelPicture { IsEmpty: true, SavedTabDrawRefusal: null })
-                {
-                    mouseIcon = new PanelPicture([]);
-                    break;
-                }
                 // #7700: a bitmap raises 380 and leaves the old icon in place.
-                if (ControlDragIcon.IsBitmap(value))
-                    throw Invalid();
-                if (value.Value is not PanelPicture { FromCursor: false } picture
-                    || FrxImageHelper.DetectKind(picture.FileBytes) != FrxImageHelper.FrxBlobKind.Icon)
+                if (!ControlDragIcon.TrySetMouseIcon(this, value))
                     throw Unimplemented("MouseIcon assignment");
-                mouseIcon = picture;
                 break;
             default: return false;
         }

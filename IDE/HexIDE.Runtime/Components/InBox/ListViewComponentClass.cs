@@ -67,7 +67,7 @@ public sealed class ListViewComponentClass : InBoxComponentClass
         new("ListItems", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("LabelEdit", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("LabelWrap", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
-        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
+        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("MousePointer", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: false),
         new("MultiSelect", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),
         new("SelectedItem", MemberKind.Property, MemberOrigin.Version6, IsFrmProperty: false, Implemented: true),

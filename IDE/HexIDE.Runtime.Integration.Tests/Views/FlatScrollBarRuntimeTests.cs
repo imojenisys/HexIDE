@@ -184,12 +184,20 @@ public class FlatScrollBarRuntimeTests
 
     [AvaloniaTheory]
     [InlineData("hWnd")]
-    [InlineData("MouseIcon")]
     public void Unimplemented_members_refuse(string member)
     {
         var bar = Create();
         var act = () => Read(bar, member);
         act.Should().Throw<NotImplementedException>().WithMessage("*FlatScrollBar*not implemented*");
+    }
+
+    // #7700, in-box-controls-the-flatscrollbar.md: the untouched MouseIcon is an empty picture.
+    [AvaloniaFact]
+    public void An_untouched_MouseIcon_is_an_empty_picture()
+    {
+        var picture = Read(Create(), "MouseIcon").Should().BeOfType<PanelPicture>().Which;
+        picture.IsEmpty.Should().BeTrue();
+        picture.Handle.Value.Should().Be(0L);
     }
 
     // VB6 SP6 native and p-code: #1097's conversions comment, oracle PR #5507.

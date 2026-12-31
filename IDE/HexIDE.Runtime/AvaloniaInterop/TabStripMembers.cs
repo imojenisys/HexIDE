@@ -13,6 +13,8 @@ internal static class TabStripMembers
             throw Refused(name + " indexed access");
         if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
             return new Vb6Value(ControlFont.Get(strip));
+        if (FormMembers.IsMouseIcon(name) && ControlDragIcon.ReadMouseIcon(strip) is { } mouseIcon)
+            return new Vb6Value(mouseIcon);
         if (name.Equals("Tabs", StringComparison.OrdinalIgnoreCase))
             return args.Count == 0 ? new Vb6Value(strip.Tabs) : strip.Tabs.Item(args[0]);
         if (name.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))

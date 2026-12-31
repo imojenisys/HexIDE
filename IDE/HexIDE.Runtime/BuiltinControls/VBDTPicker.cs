@@ -15,8 +15,6 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldContr
     private int format = 1;
     private string customFormat = "";
     private int mousePointer, oleDropMode;
-    private byte[]? savedMouseIcon;
-    private PanelPicture? mouseIcon;
     private readonly Dictionary<string, long> calendarColours = new(StringComparer.Ordinal)
     {
         ["calendarbackcolor"] = unchecked((int)0x80000005),
@@ -49,7 +47,6 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldContr
         customFormat = template.customFormat;
         mousePointer = template.mousePointer;
         oleDropMode = template.oleDropMode;
-        savedMouseIcon = template.savedMouseIcon;
         foreach (var (name, colour) in template.calendarColours)
             calendarColours[name] = colour;
     }
@@ -68,7 +65,7 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldContr
             "mindate" => new Vb6Value(savedMin ?? VbDate.FromDateTime(min)),
             "maxdate" => new Vb6Value(savedMax ?? VbDate.FromDateTime(max)),
             "font" => new Vb6Value(ControlFont.Get(this)),
-            "mouseicon" => new Vb6Value(ReadMouseIcon(name)),
+            "mouseicon" => new Vb6Value(ControlDragIcon.ReadMouseIcon(this) ?? throw Unimplemented(name)),
             "format" => new Vb6Value((long)format),
             "mousepointer" => new Vb6Value((short)mousePointer),
             "oledropmode" => new Vb6Value((short)oleDropMode),
@@ -186,6 +183,7 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldContr
                 if (mode is not (0 or 1)) throw Unimplemented("OLEDropMode value");
                 oleDropMode = mode;
                 break;
+            case "mouseicon" when ControlDragIcon.TrySetMouseIcon(this, value): break;
             case "font" or "mouseicon": throw Unimplemented(name);
             default: return false;
         }

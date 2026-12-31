@@ -3650,7 +3650,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         bool Takes(Control? candidate)
         {
             if (mouse)
-                return ControlDragIcon.HasMeasuredMouseIcon(candidate) || candidate is VBFlatScrollBar && ControlDragIcon.IsBitmap(value);
+                return ControlDragIcon.HasMeasuredMouseIcon(candidate);
             if (tabPicture)
                 return candidate is VBSSTab;
             if (picture is null)
@@ -3659,8 +3659,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 && (candidate is VBPictureBox or VBImage or VBSSTab || candidate is VBListView && value.Value is PanelPicture { IsEmpty: false });
         }
         var (held, indexed) = await ControlNamedBefore(call, Takes);
+        LetReceiver? receiver = indexed ? new LetReceiver(held, [member], "<indexed>", Chained: true) : null;
+        if (mouse && pictureValue && !indexed && held.Value is null && ModuleOf(call) is null)
+        {
+            receiver = await ReadLetReceiver(call, context);
+            held = receiver.Value.Holder;
+        }
+        if (mouse && held.Value is VbScreen heldScreen && ControlDragIcon.IsMeasuredMouseIconValue(value))
+            return (heldScreen.TrySetProperty(name, value), receiver);
         if (held.Value is not Control control || !Takes(control))
-            return (false, indexed ? new LetReceiver(held, [member], "<indexed>", Chained: true) : null);
+            return (false, receiver);
         // #9361: the selected tab's Picture takes the reference before Let can read its Handle.
         if (control is VBSSTab tab && (tabPicture || ReferenceEquals(picture, VBProperties.PictureProperty)))
         {
@@ -3675,13 +3683,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (value.Value is VBPictureBox or VBImage)
             AvaloniaInteroperability.TryGet((Control)value.Value, VBProperties.PictureProperty, out value);
         if (mouse)
-        {
-            if (control is VBFlatScrollBar flat)
-                return (flat.TrySetProperty(name, value), null);
-            if (!ControlDragIcon.IsMeasuredMouseIconValue(value))
-                throw new VBRunTimeException(VBStandardError.ObjectRequired);
-            return (ControlDragIcon.TrySetMouseIcon(control, value), null);
-        }
+            return (ControlDragIcon.TryLetMouseIcon(control, value), receiver);
         if (picture is null)
             return (ControlDragIcon.TrySet(control, value), null);
         if (control is VBListView list)
@@ -6384,6 +6386,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (setLead)
                 await expressionExecutor.RequireObjectHeld(target,
                     MemberHasArgs(chainMembers[0]) ? chainMembers[0].iCS_S_ProcedureOrArrayCall()!.argsCall(0) : null, context);
+            if (setLead && target.Value is Control mouseControl && chainMembers is [var mouseMember] && !MemberHasArgs(mouseMember))
+            {
+                var name = UdtFieldName(mouseMember);
+                ControlDragIcon.RefuseAbsentMouseMember(target, name);
+                if (FormMembers.IsMouseIcon(name) && ControlDragIcon.HasMeasuredMouseIcon(mouseControl)
+                    && ControlDragIcon.TrySetMouseIcon(mouseControl, value))
+                    return default;
+            }
             if (setLead && target.Value is ITagged tagged
                 && chainMembers.Length == 1
                 && !MemberHasArgs(chainMembers[0])
@@ -6469,9 +6479,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         AvaloniaInteroperability.TrySet(setControl, buttonPicture, value, byReference: true);
                         return ControlFlow.Nothing;
                     }
-                    if (FormMembers.IsMouseIcon(member) && ControlDragIcon.HasMeasuredMouseIcon(setControl)
-                        && ControlDragIcon.TrySetMouseIcon(setControl, value))
-                        return ControlFlow.Nothing;
                 }
             }
             if (setLead && target.Value is VBSSTab setTab && chainMembers is { Length: 1 } sstabMembers)

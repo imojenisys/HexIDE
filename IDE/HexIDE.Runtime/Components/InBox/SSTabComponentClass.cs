@@ -30,7 +30,7 @@ public sealed class SSTabComponentClass : InBoxComponentClass, IDesignerPages, I
             .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, true))
             .Append(new InBoxMember("Font", MemberKind.Property, MemberOrigin.Version6, true, true))
             .Concat(new[] { "BackColor", "ForeColor", "hWnd", "MousePointer", "MouseIcon", "OLEDropMode" }
-                .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, false)))
+                .Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, n == "MouseIcon")))
             .Concat(new[] { "OLEDrag", "AboutBox" }
                 .Select(n => new InBoxMember(n, MemberKind.Method, MemberOrigin.Version6, false, false)))
             .Concat(new[] { "Click", "MouseDown", "MouseUp", "MouseMove", "DblClick", "GotFocus", "LostFocus", "KeyDown", "KeyPress", "KeyUp" }

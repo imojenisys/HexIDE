@@ -25,7 +25,8 @@ public sealed class SliderComponentClass : InBoxComponentClass
             "Orientation", "SelectRange", "SelStart", "SelLength", "Text", "TextPosition", "BorderStyle", "Enabled",
             "MousePointer", "OLEDropMode")
         .Concat(new[] { "ClearSel", "Refresh" }.Select(n => new InBoxMember(n, MemberKind.Method, MemberOrigin.Version6, false, true)))
-        .Concat(new[] { "hWnd", "MouseIcon" }.Select(n => new InBoxMember(n, MemberKind.Property, MemberOrigin.Version6, false, false)))
+        .Append(new("hWnd", MemberKind.Property, MemberOrigin.Version6, false, false))
+        .Append(new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, false, true))
         .Append(new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, false, false))
         .Concat(new[] { "Change", "Scroll", "Click", "KeyDown", "KeyPress", "KeyUp", "MouseDown", "MouseMove", "MouseUp",
             "OLEStartDrag", "OLEGiveFeedback", "OLESetData", "OLECompleteDrag", "OLEDragOver", "OLEDragDrop" }
@@ -52,7 +53,7 @@ public sealed class SliderComponentClass : InBoxComponentClass
         foreach (var raw in instance.UnknownRawProperties)
         {
             if (raw.Name.Equals("Text", StringComparison.OrdinalIgnoreCase) || raw.Name is "_ExtentX" or "_ExtentY" or "_Version"
-                || ExtenderMembers.IsNotOwn(raw.Name))
+                || ExtenderMembers.IsNotOwn(raw.Name) || ControlDragIcon.HasSavedMouseIconRecord(raw))
                 continue;
             if (!values.ContainsKey(raw.Name) || raw.Lines.Count != 1)
                 throw new NotImplementedException($"Slider file property {raw.Name} is not implemented (#1091).");

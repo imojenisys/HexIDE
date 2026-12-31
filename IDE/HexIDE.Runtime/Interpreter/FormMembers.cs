@@ -478,19 +478,9 @@ internal static class FormMembers
             throw Refused();
         var raw = root.UnknownRawProperties.FirstOrDefault(p => IsMouseIcon(p.Name));
         // S1–S3 (oracle PR #6524) use a length-prefixed StdPicture containing the whole icon or cursor file.
-        if (raw.Records is not { Count: 1 } records || FrxImageHelper.PicturePayload(records.Values.Single()) is not { } file)
+        if (raw.Records is not { Count: 1 } records)
             throw Refused();
-        if (FrxImageHelper.DetectKind(file) is not (FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor))
-            throw Refused();
-        try
-        {
-            return PanelPicture.FromFile(file, loadPicture: true);
-        }
-        catch (Exception e) when (e is VBRunTimeException
-            || e is NotImplementedException && e.Message != PanelPicture.UnimplementedCursorImage)
-        {
-            throw Refused();
-        }
+        return ControlDragIcon.DecodeSavedMouseIcon(FrxImageHelper.PicturePayload(records.Values.Single()), Refused);
     }
 
     internal static void WriteMouseIcon(VbObject form, Vb6Value value, bool directOperand)

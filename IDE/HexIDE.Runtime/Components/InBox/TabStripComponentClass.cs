@@ -47,7 +47,7 @@ public sealed class TabStripComponentClass : InBoxComponentClass
         new("Enabled", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("hWnd", MemberKind.Property, Both, IsFrmProperty: false, Implemented: false),
         new("MousePointer", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
-        new("MouseIcon", MemberKind.Property, Both, IsFrmProperty: true, Implemented: false),
+        new("MouseIcon", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("OLEDropMode", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("DeselectAll", MemberKind.Method, Version6, IsFrmProperty: false, Implemented: true),
         new("Refresh", MemberKind.Method, Both, IsFrmProperty: false, Implemented: true),

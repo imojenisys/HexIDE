@@ -366,11 +366,19 @@ public class VBLoader
                 PlaceCarriedControl(placement, animation, block, animationBlock.Name);
             }
 
-        foreach (var (block, placement, _) in carried)
+        foreach (var (block, placement, records) in carried)
             if (RawRuntimeControlBlock(block, "MSComCtl2.FlatScrollBar") is { } savedFlat)
             {
                 var bar = (VBFlatScrollBar)Components.InBox.FlatScrollBarComponentClass.Instance.Instantiate(
                     new ComponentInstance(Components.InBox.FlatScrollBarComponentClass.Instance, savedFlat.Name));
+                var iconLine = savedFlat.Properties.FindLastIndex(p => FormMembers.IsMouseIcon(p.Property));
+                if (iconLine >= 0 && FormDeserializer.WholeCompanionCitation(
+                        VbFrmFormatDeserializer.WithoutPropertyComment(savedFlat.Properties[iconLine].Text)) is { } citation
+                    && records?.GetValueOrDefault(citation.Offset) is { } record)
+                {
+                    ControlDragIcon.MarkSavedMouseIcon(bar, ControlDragIcon.SavedMouseIconPayload(record));
+                    savedFlat.Properties.RemoveAt(iconLine);
+                }
                 var properties = OwnProperties(bar, savedFlat.Name, savedFlat.Properties);
                 foreach (var (property, value) in properties)
                 {

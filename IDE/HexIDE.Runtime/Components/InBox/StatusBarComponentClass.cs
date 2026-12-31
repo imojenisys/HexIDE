@@ -55,7 +55,7 @@ public sealed class StatusBarComponentClass : InBoxComponentClass, IDesignerAdde
         new("Font", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("MousePointer", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, true, true),
-        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, true, false),
+        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("hWnd", MemberKind.Property, MemberOrigin.Version6, false, false),
         new("Refresh", MemberKind.Method, MemberOrigin.Version6, false, true),
         new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, false, false),
