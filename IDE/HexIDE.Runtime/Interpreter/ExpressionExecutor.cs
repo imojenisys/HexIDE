@@ -4421,7 +4421,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return new Vb6Value(string.Equals(vo.ClassName, targetName, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(targetName, "Object", StringComparison.OrdinalIgnoreCase)
                 // A form is a Form too, and not a Control (measured, #1060).
-                || vo.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(targetName, "Form", StringComparison.OrdinalIgnoreCase)
+                || vo.ClassDef.Kind == InterpreterModuleKind.Form && targetName.ToUpperInvariant() is "FORM" or "VB.FORM"
+                // For Each f In Forms: If Not TypeOf f Is MDIForm Then Unload f (measured, #7850).
+                || vo.ClassDef.IsMdiForm && targetName.ToUpperInvariant() is "MDIFORM" or "VB.MDIFORM"
                 // …or an interface the class implements. A class that does NOT implement it is False, not an
                 // error — measured, and the reason this stays a plain widening of the same expression.
                 || VbInterface.Implements(vo.ClassDef, targetName));

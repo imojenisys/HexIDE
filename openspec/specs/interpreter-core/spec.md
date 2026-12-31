@@ -8007,6 +8007,8 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **THEN** the child SHALL read Visible False and retain its position and WindowState
 - **AND** hiding an inactive child SHALL leave activation alone
 - **AND** hiding the active child SHALL make the most recently active visible, unminimized child active, posting the old child's LostFocus if the form had focus, its Deactivate, then the new child's Activate and GotFocus if the form takes focus
+- **AND** if the only remaining shown children are minimized, the first one minimized SHALL become active and receive Activate without GotFocus
+- **AND** a minimized child chosen this way SHALL receive Deactivate without LostFocus if another child becomes active, or GotFocus after Resize if restored while active
 - **AND** `Show` or `Visible = True` on the hidden child SHALL raise Resize during the statement and post Activate if it is unminimized and has no pending Deactivate of its own
 - **AND** showing a minimized child SHALL leave activation alone
 - **AND** `SetFocus` on a hidden child SHALL raise run-time error 5 at the statement
@@ -8018,17 +8020,34 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 - **AND** its Deactivate SHALL wait until another child is activated and run before that child's Activate
 - **AND** showing the same child again first SHALL raise Resize during the statement, restore ActiveForm and discard the pending Deactivate without another Activate
 
+#### Scenario: Unload while an MDI child's Deactivate waits
+
+- **WHEN** a program unloads the hidden child whose Deactivate is waiting, or its parent unloads by code or the close box
+- **THEN** the interpreter SHALL discard that child's waiting Deactivate when the child unloads
+- **AND** unloading a different hidden child SHALL preserve the waiting Deactivate
+
+#### Scenario: A child changes its own visibility during an event
+
+- **WHEN** the child calls Hide or sets Visible in its own Load, first Show's Resize, Activate or Deactivate, as measured in [#7744](https://github.com/hexide-io/HexIDE/issues/7744)
+- **THEN** Hide and Visible False while it is still hidden in Load SHALL let the first Show continue, and Visible True in Load SHALL raise Resize during the assignment
+- **AND** Hide and Visible False during the first Show's Resize SHALL hide the child, then the Show puts it back with a second Resize before it returns. The initial activation, the fallback activation and the child's reactivation run at DoEvents
+- **AND** Hide and Visible False in Activate SHALL leave the child hidden, with its already posted GotFocus before the ensuing LostFocus and Deactivate
+- **AND** Hide and Visible False in Deactivate SHALL leave the child hidden while the other child activates
+- **AND** Visible True while the child is shown in Resize, Activate or Deactivate SHALL leave visibility and activation alone
+- **AND** Visible True in the Deactivate posted by Hide when switching to another normal child SHALL raise Resize during the assignment and reactivate the child after the other child's posted activation
+
 #### Scenario: Refuse unmeasured MDI child visibility transitions
 
-- **WHEN** a program attempts Hide or Visible False during the child's own Load, Resize, Activate or Deactivate, or Visible True in those events would re-show a child hidden since its first Show
-- **OR** it hides the last visible, unminimized child while another is shown minimized, or unloads a child while the Deactivate of a child that handles it is pending
+- **WHEN** a program attempts Hide or Visible False during the Resize of a later Show, or during Load after it has already been shown
+- **OR** Visible True in the child's own Load, Activate or Deactivate would re-show a child hidden since its first Show, outside the measured Deactivate after Hide
 - **THEN** the runtime SHALL refuse with [#7744](https://github.com/hexide-io/HexIDE/issues/7744)
 
 #### Scenario: Minimize and restore a child
 
 - **WHEN** a statement minimizes the active child or restores a minimized child
 - **THEN** the interpreter SHALL run the child's Resize during the assignment and post the change in child activation
-- **AND** a minimized child remains visible with a 2400 by 420 twip frame at the bottom left and a zero-sized client
+- **AND** a minimized child remains visible with a 2400 by 420 twip frame at the bottom, the first one at the left and others beside it, and a zero-sized client
+- **AND** where no other child is left, the one minimized first is `ActiveForm`
 - **AND** restoration returns the child to its former size and position
 
 #### Scenario: Unload an MDI form with two children
@@ -8048,22 +8067,27 @@ name in its module SHALL follow ordinary bare-name lookup. [VB6 SP6 member measu
 #### Scenario: Arrange the children in an MDI workspace
 
 - **WHEN** the program calls `Arrange` with `vbTileHorizontal` or `vbTileVertical`
-- **THEN** the shown normal children SHALL tile the available workspace above minimized children, starting from the top or left with the most recently active child first
+- **THEN** the shown normal children SHALL tile the available workspace above minimized children, down the first column and then the next, with the most recently active child first
+- **AND** the columns, or for `vbTileVertical` the rows, SHALL be as many as the root of the children's number, so that four and five children have two columns either way, and the last columns SHALL take one child more where the number doesn't divide
 - **WHEN** the program calls `Arrange vbCascade`
-- **THEN** the shown normal children SHALL cascade in creation order, with 390 twips between successive positions in the measured layouts
+- **THEN** the shown normal children SHALL cascade with the active one last and in front, with 390 twips between successive positions in the measured layouts
 - **AND** the Resize of each child whose size changes SHALL run in placement order within the statement
-- **AND** `ActiveForm` SHALL stay the same, and the minimized child SHALL stay at the bottom
-- **WHEN** the program calls `Arrange vbArrangeIcons` with one minimized child
-- **THEN** the minimized child and the normal children SHALL keep their places without Resize events
-- **WHEN** the program calls `Arrange` with 4 or -1
-- **THEN** it SHALL raise error 5
-- **WHEN** a workspace scroll bar is shown or a child is maximized
+- **AND** `ActiveForm` SHALL stay the same, and the minimized children SHALL stay at the bottom
+- **AND** a child with a fixed border SHALL be moved and keep its size, without a Resize
+- **AND** the room SHALL be the workspace without its scroll bars
+- **WHEN** the program calls `Arrange vbArrangeIcons`
+- **THEN** the normal children SHALL keep their places without Resize events, and the minimized ones SHALL lie side by side
+- **WHEN** the program calls `Arrange` with 4, -1 or True
+- **THEN** it SHALL raise error 5, and 13 for Null or a text that's no number
+- **WHEN** a child is maximized
 - **THEN** `Arrange` SHALL refuse with [#7850](https://github.com/hexide-io/HexIDE/issues/7850)
 
 #### Scenario: Show an MDI child with the modal flag
 
 - **WHEN** the program calls `Show vbModal` on an MDI child
-- **THEN** the child SHALL be shown and the statement SHALL raise error 404, "MDI child forms cannot be shown modally"
+- **THEN** the statement SHALL raise error 404, "MDI child forms cannot be shown modally", and SHALL neither show nor activate the child
+- **AND** a child that isn't loaded SHALL be loaded first, and shown where `AutoShowChildren` says so
+- **AND** on an MDI form it SHALL raise error 403
 
 #### Scenario: Close an inactive child from its caption
 

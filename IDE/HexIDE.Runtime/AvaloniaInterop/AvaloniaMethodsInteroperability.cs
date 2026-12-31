@@ -177,24 +177,26 @@ public static class AvaloniaMethodsInteroperability
         {
             if (view.Context.MdiWorkspace is { } workspace && method.Equals("Arrange", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Count != 1 || args[0].Type != Vb6Value.ValueType.Integer && args[0].Type != Vb6Value.ValueType.Long
-                    && args[0].Type != Vb6Value.ValueType.Byte)
-                    throw MDIFormRunRefusal.For("MDIForm.Arrange (arguments other than one integer)", 7850);
-                workspace.ArrangeChildren(Convert.ToInt32(args[0].Value, System.Globalization.CultureInfo.InvariantCulture));
+                if (args.Count != 1 || args[0].IsMissing)
+                    throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+                // As VB6 takes them: "1" and 1.6 are 1 and 2, and Null is 13 (measured).
+                if (args[0].IsNull)
+                    throw new VBRunTimeException(VBStandardError.TypeMismatch);
+                workspace.ArrangeChildren(Convert.ToInt32(VbNumeric.CoerceOnStore(args[0], Vb6Value.ValueType.Integer, null).Value,
+                    System.Globalization.CultureInfo.InvariantCulture));
                 return Vb6Value.Nothing;
             }
             if (method.Equals("show", StringComparison.OrdinalIgnoreCase))
             {
-                var modal = IsModal(args);
-                if (modal && view is not MdiChildFrame)
+                if (IsModal(args))
+                {
+                    RefuseModal(view);
                     throw new NotImplementedException("Show vbModal is not implemented here, only as a statement (#822).");
+                }
                 if (view.Context.Program is { } program)
                     program.Show(view);
                 else
                     view.ShowForm();
-                // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md: the child shows even though the statement raises 404.
-                if (modal)
-                    throw new VBRunTimeException(VBStandardError.MdiChildFormsCannotBeShownModally);
                 return Vb6Value.Nothing;
             }
             if (method.Equals("hide", StringComparison.OrdinalIgnoreCase))
@@ -505,8 +507,9 @@ public static class AvaloniaMethodsInteroperability
         // A CommonDialog's ShowOpen and the rest wait for the dialog (#1084).
         if (c is VBCommonDialog dialog && VBCommonDialog.Handles(method))
             return await dialog.CallAsync(method, args);
-        if (FormRoot.View(c) is { } view and not MdiChildFrame && method.Equals("show", StringComparison.OrdinalIgnoreCase) && IsModal(args))
+        if (FormRoot.View(c) is { } view && method.Equals("show", StringComparison.OrdinalIgnoreCase) && IsModal(args))
         {
+            RefuseModal(view);
             var program = view.Context.Program
                           ?? throw new NotImplementedException("Show vbModal needs a program of forms, which this host doesn't run (#822).");
             var owner = args.Count > 1 && !args[1].IsMissing ? args[1].Value as VbObject : callingForm;
@@ -523,6 +526,15 @@ public static class AvaloniaMethodsInteroperability
             return Vb6Value.Nothing;
         }
         return Call(c, method, args, receiver);
+    }
+
+    // Neither an MDI form nor its children can be modal, and the refusal does nothing else (measured, #7850).
+    private static void RefuseModal(IFormView view)
+    {
+        if (view is MdiChildFrame)
+            throw new VBRunTimeException(VBStandardError.MdiChildFormsCannotBeShownModally);
+        if (view.Context.IsMdiForm)
+            throw new VBRunTimeException(VBStandardError.MdiFormsCannotBeShownModally);
     }
 
     // Show's style: 0 is modeless and 1 modal, converted as CInt converts it, so 0.6 is modal and 1.5 is 2. Anything else is

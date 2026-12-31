@@ -260,16 +260,71 @@ public class VBWindowContext : IModuleExecutionRoot
 
     internal bool Loading { get; private set; }
 
-    internal void CheckMdiChildVisibility(string member, bool showing)
+    private EventPump.Walk? mdiVisibilityWalk;
+    private EventPump.Walk? laterShowWalk;
+
+    internal bool InFirstMdiShowResize =>
+        mdiVisibilityWalk?.Name == "Form_Resize" && ReferenceEquals(Events.Current, mdiVisibilityWalk);
+
+    internal bool IgnoreMdiChildVisibility(string member, bool showing)
     {
         // Visible = True already worked in Load and while the child was shown. Guard the newly reachable re-show.
-        if (showing && (!shownSinceLoad || Window is not MdiChildFrame { IsShown: false }))
-            return;
+        var shown = Window is MdiChildFrame { IsShown: true };
         if (Loading)
+        {
+            if (!shownSinceLoad)
+                return !showing;
+            if (showing && shown)
+                return false;
             throw Running.MDIFormRunRefusal.For($"Form.{member} during Form_Load (MDI child)", 7744);
-        for (var walk = Events.Current; walk is not null; walk = walk.ReturnsTo)
-            if (ReferenceEquals(walk.EventInstance, instance) && walk.Name is "Form_Activate" or "Form_Deactivate" or "Form_Resize")
-                throw Running.MDIFormRunRefusal.For($"Form.{member} during {walk.Name} (MDI child)", 7744);
+        }
+        if (showing && !shownSinceLoad)
+            return false;
+        var current = Events.Current;
+        for (var walk = current; walk is not null; walk = walk.ReturnsTo)
+        {
+            if (!ReferenceEquals(walk.EventInstance, instance) || walk.Name is not ("Form_Activate" or "Form_Deactivate" or "Form_Resize"))
+                continue;
+            if (showing && shown)
+                return ReferenceEquals(walk, current) && (walk.Name == "Form_Deactivate" || InFirstMdiShowResize);
+            // In the Resize of another size a child hides for good, and a hidden one shows (measured 2026-12-25). In that of a later Show nobody has asked VB6.
+            var measured = walk.Name == "Form_Resize" ? !ReferenceEquals(walk, laterShowWalk) : !showing || walk.Name == "Form_Deactivate" && ReferenceEquals(walk, mdiVisibilityWalk);
+            if (ReferenceEquals(walk, current) && measured)
+                continue;
+            throw Running.MDIFormRunRefusal.For($"Form.{member} during {walk.Name} (MDI child)", 7744);
+        }
+        return false;
+    }
+
+    internal void ExecuteMdiDeactivateAfterHide() =>
+        Raise("Form_Deactivate", () => null, runHandler: RunMdiVisibilityHandler);
+
+    private async Task RunMdiVisibilityHandler(Func<Task> handler)
+    {
+        var previous = mdiVisibilityWalk;
+        mdiVisibilityWalk = Events.Current;
+        try
+        {
+            await handler();
+        }
+        finally
+        {
+            mdiVisibilityWalk = previous;
+        }
+    }
+
+    private async Task ResizeOfALaterShow(Func<Task> handler)
+    {
+        laterShowWalk = Events.Current;
+        await handler();
+    }
+
+    private async Task FirstMdiShowResize(Func<Task> handler)
+    {
+        await RunMdiVisibilityHandler(handler);
+        // #7744 oRH and oRF: the first Show puts the child back and raises a second Resize before returning.
+        if (Window is MdiChildFrame { IsShown: false } child && instance is { FormLoaded: true } && !RunIsOver())
+            child.ShowForm();
     }
 
     private async Task RaiseLoad(VbObject form)
@@ -482,7 +537,7 @@ public class VBWindowContext : IModuleExecutionRoot
             if (Window is MdiChildFrame)
             {
                 resizedAt = view.Extent;
-                ExecuteFormEvent("Resize");
+                Raise("Form_Resize", () => null, runHandler: ResizeOfALaterShow);
             }
             return;
         }
@@ -493,7 +548,7 @@ public class VBWindowContext : IModuleExecutionRoot
         startupShowPending = false;
         MdiLayout?.KeepRightBoxFormSize();
         MdiLayout?.ResizeClient();
-        RaiseFormResize(startupShow);
+        RaiseFormResize(startupShow, Window is MdiChildFrame ? FirstMdiShowResize : null);
         MdiLayout?.RaiseInitialResize();
         PictureBoxLayout?.Shown();
     }
@@ -550,8 +605,8 @@ public class VBWindowContext : IModuleExecutionRoot
     }
 
     // #7861: Form_Resize reads the previous bar bounds, even if the handler has to resume on a later turn.
-    private void RaiseFormResize(bool startupShow = false) => Raise(FormEventName("Resize"), () => null,
-        startupShowResize: startupShow, statusBarLayout: StatusBarLayout);
+    private void RaiseFormResize(bool startupShow = false, Func<Func<Task>, Task>? runHandler = null) => Raise(FormEventName("Resize"), () => null,
+        startupShowResize: startupShow, statusBarLayout: StatusBarLayout, runHandler: runHandler);
 
     /// <summary>Run the form's Terminate, as the program does at its end for a form whose instance it still holds.</summary>
     internal async Task TerminateAsync() => await Report(() => interpreter!.FireTerminate(EnsureInstance()));
@@ -643,8 +698,6 @@ public class VBWindowContext : IModuleExecutionRoot
         // Unload Me in the Validate of a control being left (measured, #7947).
         if (validating > 0)
             throw new VBRunTimeException(VBStandardError.UnableToUnloadWithinThisContext);
-        if (Window is MdiChildFrame { Workspace: { } childWorkspace })
-            childWorkspace.CheckChildUnload();
         unloading = true;
         try
         {
@@ -708,7 +761,6 @@ public class VBWindowContext : IModuleExecutionRoot
 
     private async Task<bool> UnloadMdiChildren(MdiWorkspace workspace, VBProgram program)
     {
-        workspace.CheckChildUnload();
         var children = program.LoadedMdiChildren(workspace);
         var active = workspace.ActiveChild;
         var cancelled = false;
@@ -1275,7 +1327,7 @@ public class VBWindowContext : IModuleExecutionRoot
         EventCoalescing coalescing = EventCoalescing.None, string? key = null, Func<bool>? when = null,
         int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false, Action? onDispatch = null,
         FormStatusBarLayout? statusBarLayout = null, VbObject? listener = null, Func<Task>? controlEvent = null,
-        object? scope = null, bool keyboard = false)
+        object? scope = null, bool keyboard = false, Func<Func<Task>, Task>? runHandler = null)
     {
         // An event raised before SetCode has no code to run, as when a form's controls fail to build and the
         // run is abandoned half way. It used to reach here anyway and log a NullReferenceException after the
@@ -1317,7 +1369,9 @@ public class VBWindowContext : IModuleExecutionRoot
                     return;
                 }
                 var values = args();
-                if (byRefIndex is not { } index)
+                if (runHandler is not null)
+                    await runHandler(() => interpreter.RaiseFormEvent(receiver, name, values));
+                else if (byRefIndex is not { } index)
                     await interpreter.RaiseFormEvent(receiver, name, values);
                 else
                 {

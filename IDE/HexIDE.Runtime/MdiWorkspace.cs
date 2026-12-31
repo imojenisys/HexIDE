@@ -25,6 +25,7 @@ internal sealed class MdiWorkspace : Canvas
     // #7090 inferred 17-DIP scroll bars from the 255-twip loss per axis.
     private const double ScrollBarSize = 17;
     private readonly List<MdiChildFrame> activationOrder = [];
+    private readonly List<MdiChildFrame> minimizedOrder = [];
     private readonly List<MdiChildFrame> windowListOrder = [];
     // When the last shown child hides, its Deactivate waits for another child to take over (#7256).
     private MdiChildFrame? pendingDeactivate;
@@ -204,27 +205,25 @@ internal sealed class MdiWorkspace : Canvas
         const int cascade = 0, tileHorizontal = 1, tileVertical = 2, arrangeIcons = 3;
         if (mode is not (cascade or tileHorizontal or tileVertical or arrangeIcons))
             throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
-        if (horizontalBar || verticalBar)
-            throw MDIFormRunRefusal.For("MDIForm.Arrange (workspace scroll bars)", 7850);
-
         // #7850 excludes hidden children by design. SP6 measured the shown normal and minimized children.
         var shown = Children.OfType<MdiChildFrame>().Where(child => child.IsShown).ToArray();
         if (shown.Any(child => child.State == WindowState.Maximized))
             throw MDIFormRunRefusal.For("MDIForm.Arrange (maximized child)", 7850);
-        var minimized = shown.Where(child => child.State == WindowState.Minimized).ToArray();
+        var minimized = shown.Where(child => child.State == WindowState.Minimized).OrderBy(child => child.IconPlace).ToArray();
         if (mode == arrangeIcons)
         {
-            if (minimized.Length > 1)
-                throw MDIFormRunRefusal.For("MDIForm.Arrange (multiple minimized icons)", 7850);
-            return; // The measured single icon already sits at the bottom left.
+            // Three side by side stay as they are (measured). That a gap closes is reasoned.
+            for (var place = 0; place < minimized.Length; place++)
+                minimized[place].IconPlace = place;
+            return;
         }
 
-        // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md, "Arrange": cascade in creation order,
-        // or tile with the last activated child first. The icons keep their places below the normal children.
-        var size = new Size(Math.Round(ClientSize.Width), Math.Round(minimized.Length == 0
-            ? ClientSize.Height : Math.Max(0, minimized.Min(GetTop))));
+        // SP6 oracle, an-mdi-form-and-its-child-at-run-time.md, "Arrange": both go by which child is in front, a cascade from the last one and tiles from the active one.
+        // The icons keep their places below the normal children.
+        // They take the room there is without scroll bars, which go with it (measured).
+        var size = new Size(Math.Round(Viewport.Width), Math.Max(0, Math.Round(Viewport.Height) - (minimized.Length == 0 ? 0 : minimized.Max(child => child.IconsHeight))));
         var normal = shown.Where(child => child.State == WindowState.Normal);
-        var children = (mode == cascade ? normal : normal.OrderByDescending(child => child.ZIndex)).ToArray();
+        var children = (mode == cascade ? normal.OrderBy(child => child.ZIndex) : normal.OrderByDescending(child => child.ZIndex)).ToArray();
         const double twips = VBScaleModeExtensions.PixelToTwips;
         for (var i = 0; i < children.Length; i++)
         {
@@ -233,17 +232,28 @@ internal sealed class MdiWorkspace : Canvas
             if (child.Workspace != this || !child.IsShown || child.State != WindowState.Normal)
                 continue;
             var bounds = mode == cascade ? CascadeBounds(size, i) : TileBounds(size, mode == tileHorizontal, i, children.Length);
-            child.SetGeometry(bounds.X * twips, bounds.Y * twips, bounds.Width * twips, bounds.Height * twips);
+            // One with a fixed border is only moved (measured).
+            if (child.IsSizable)
+                child.SetGeometry(bounds.X * twips, bounds.Y * twips, bounds.Width * twips, bounds.Height * twips);
+            else
+                child.SetGeometry(bounds.X * twips, bounds.Y * twips, null, null);
         }
     }
 
+    // Down the first column, then the next. As many columns as the root of the number, or for vertical tiles as many rows, and the last columns take one more each until
+    // all have a place (measured for one to five children, and reasoned from there on). What doesn't divide stays free at the far edge.
     private static Rect TileBounds(Size size, bool horizontal, int index, int count)
     {
-        var extent = horizontal ? size.Height : size.Width;
-        // The measured vertical tile gives three 198-pixel strips in a 596-pixel workspace. Leave the remainder at the far edge.
-        var length = Math.Floor(extent / count);
-        var start = length * index;
-        return horizontal ? new Rect(0, start, size.Width, length) : new Rect(start, 0, length, size.Height);
+        var root = (int)Math.Sqrt(count);
+        var columns = horizontal ? root : count / root;
+        var (rows, longer) = (count / columns, count % columns);
+        var column = 0;
+        for (; index >= RowsIn(column); column++)
+            index -= RowsIn(column);
+        var (width, height) = (Math.Floor(size.Width / columns), Math.Floor(size.Height / RowsIn(column)));
+        return new Rect(column * width, index * height, width, height);
+
+        int RowsIn(int which) => which >= columns - longer ? rows + 1 : rows;
     }
 
     internal void Activate(MdiChildFrame next)
@@ -279,36 +289,41 @@ internal sealed class MdiWorkspace : Canvas
 
     internal void UpdateWindowList(MdiWindowListMenu list) => list.Update(windowListOrder, ActiveChild);
 
+    internal void ChildStateChanged(MdiChildFrame child)
+    {
+        minimizedOrder.Remove(child);
+        if (child.State != WindowState.Minimized)
+            return;
+        // Beside the others at the bottom (measured), in the first place that's free.
+        var taken = minimizedOrder.Select(frame => frame.IconPlace).ToHashSet();
+        child.IconPlace = Enumerable.Range(0, taken.Count + 1).First(place => !taken.Contains(place));
+        minimizedOrder.Add(child);
+    }
+
     internal void Minimized(MdiChildFrame child)
     {
         child.ZIndex = 0;
-        if (ReferenceEquals(ActiveChild, child))
-            SwitchTo(NextChild(child));
+        // Where no other is left the child minimized first is active, and if that's this one, it stays active (three measured, 2026-12-31).
+        if (ReferenceEquals(ActiveChild, child) && (NextChild(child) ?? minimizedOrder.First(frame => frame.IsShown)) is var next && !ReferenceEquals(next, child))
+            SwitchTo(next);
     }
 
-    internal void CheckChildHide(MdiChildFrame child)
-    {
-        if (!child.IsShown || child.State == WindowState.Minimized)
-            return;
-        var others = Children.OfType<MdiChildFrame>().Where(frame => frame != child && frame.IsShown);
-        if (others.Any() && others.All(frame => frame.State == WindowState.Minimized))
-            throw MDIFormRunRefusal.For("Hiding the last visible MDI child while another is minimized", 7744);
-    }
-
-    // Whether the waiting Deactivate runs at an unload isn't measured. With no handler for it, a program can't tell.
-    internal void CheckChildUnload()
-    {
-        if (pendingDeactivate?.Context.Handles("Form_Deactivate") == true)
-            throw MDIFormRunRefusal.For("Unloading an MDI child while Deactivate is pending", 7744);
-    }
+    private MdiChildFrame? FirstMinimized(MdiChildFrame leaving) =>
+        minimizedOrder.FirstOrDefault(frame => frame.IsShown && !ReferenceEquals(frame, leaving));
 
     internal void RemoveFromActivation(MdiChildFrame child, bool unloading)
     {
+        // #7744 ua–ud measured that only unloading the child that owes Deactivate discards it.
+        if (unloading && ReferenceEquals(pendingDeactivate, child))
+            pendingDeactivate = null;
         activationOrder.Remove(child);
         var removed = windowListOrder.Remove(child);
         if (ReferenceEquals(ActiveChild, child))
         {
             var next = Unloading ? null : NextChild(child);
+            // #7744 mn1–mo3: Hide falls back to the child minimized first, and so does Unload (measured 2026-12-25).
+            if (next is null && !Unloading)
+                next = FirstMinimized(child);
             if (!unloading && !Unloading && next is null)
                 pendingDeactivate = child;
             SwitchTo(next, unloading);
@@ -322,6 +337,7 @@ internal sealed class MdiWorkspace : Canvas
         if (ReferenceEquals(pendingDeactivate, child))
             pendingDeactivate = null;
         activationOrder.Remove(child);
+        minimizedOrder.Remove(child);
         var removed = windowListOrder.Remove(child);
         if (ReferenceEquals(ActiveChild, child))
         {
@@ -372,7 +388,12 @@ internal sealed class MdiWorkspace : Canvas
             leaving = previous.BlurForAnotherChild();
             previous.Context.BlurForm();
             if (!ReferenceEquals(previous, pendingDeactivate))
-                previous.Context.ExecuteFormEvent("Deactivate");
+            {
+                if (!previous.IsShown && next is { State: WindowState.Normal })
+                    previous.Context.ExecuteMdiDeactivateAfterHide();
+                else
+                    previous.Context.ExecuteFormEvent("Deactivate");
+            }
         }
         if (next is not null)
         {
@@ -388,13 +409,20 @@ internal sealed class MdiWorkspace : Canvas
             }
             deferred?.Context.ExecuteFormEvent("Deactivate");
             ParentForm.BlurControl();
-            next.Context.EnterFirstControl();
+            if (next.State != WindowState.Minimized)
+                next.Context.EnterFirstControl();
             next.Context.ExecuteFormEvent("Activate");
-            next.Context.FocusFirstControl();
-            next.RestoreControlFocus();
-            next.Context.FocusFormWithoutControl();
+            if (next.State != WindowState.Minimized)
+                FocusChild(next);
         }
         leaving?.Invoke();
+    }
+
+    internal void FocusChild(MdiChildFrame child)
+    {
+        child.Context.FocusFirstControl();
+        child.RestoreControlFocus();
+        child.Context.FocusFormWithoutControl();
     }
 
     private void UpdateMenuBar()

@@ -183,6 +183,7 @@ public struct VBStandardError
     public static readonly VBStandardError FormAlreadyDisplayedCantShowModally = new(400, "Form already displayed; can't show modally");
     public static readonly VBStandardError CantShowNonModalFormWhenModalFormIsDisplayed = new(401, "Can't show non-modal form when modal form is displayed");
     public static readonly VBStandardError CodeMustCloseTopmostModalFormFirst = new(402, "Must close or hide topmost modal form first");
+    internal static readonly VBStandardError MdiFormsCannotBeShownModally = new(403, "MDI forms cannot be shown modally");
     internal static readonly VBStandardError MdiChildFormsCannotBeShownModally = new(404, "MDI child forms cannot be shown modally");
     public static readonly VBStandardError UnableToShowModalFormWithinThisContext = new(405, "Unable to show modal form within this context");
     public static readonly VBStandardError PermissionToUseObjectDenied = new(419, "Permission to use object denied");

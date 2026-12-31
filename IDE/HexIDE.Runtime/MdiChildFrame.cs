@@ -161,7 +161,7 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
     {
         workspace = parent;
         normal = Side == 8 ? bounds
-            : new Rect(bounds.Position, new Size(savedClient.Width + 2 * Side, savedClient.Height + 2 * Side + CaptionHeight));
+            : new Rect(bounds.Position, new Size(Math.Round(savedClient.Width) + 2 * Side, Math.Round(savedClient.Height) + 2 * Side + CaptionHeight));
         ApplyGeometry();
     }
 
@@ -192,7 +192,7 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
     {
         var minimized = State == WindowState.Minimized;
         var bounds = minimized
-            ? new Rect(0, workspace!.ClientSize.Height - MinimizedHeight, MinimizedWidth, MinimizedHeight)
+            ? new Rect(IconPosition(), new Size(MinimizedWidth, MinimizedHeight))
             : normal;
         Canvas.SetLeft(this, bounds.X);
         Canvas.SetTop(this, bounds.Y);
@@ -214,18 +214,50 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
         if (State == state)
             return;
         State = state;
+        workspace.ChildStateChanged(this);
         ApplyGeometry();
         Context.WindowResized();
         if (workspace is null || !IsShown || State != state)
             return;
         if (state == WindowState.Minimized)
             workspace.Minimized(this);
+        else if (IsActive && IsEnabled && HeldBy is null)
+        {
+            using var posting = Context.Events.Posting();
+            workspace.FocusChild(this);
+        }
         else
             ActivateForm();
     }
 
-    internal void RepositionMinimized() =>
-        Canvas.SetTop(this, workspace!.ClientSize.Height - MinimizedHeight);
+    /// <summary>Which place it has at the bottom while it's minimized, counted from the left.</summary>
+    internal int IconPlace
+    {
+        get;
+        set
+        {
+            field = value;
+            if (workspace is not null && State == WindowState.Minimized)
+                RepositionMinimized();
+        }
+    }
+
+    internal bool IsSizable => Side == 8;
+
+    internal void RepositionMinimized()
+    {
+        var position = IconPosition();
+        Canvas.SetLeft(this, position.X);
+        Canvas.SetTop(this, position.Y);
+    }
+
+    // Side by side (measured, #7850). That a full row goes on above is reasoned.
+    private Point IconPosition() => new(IconPlace % IconsAcross * MinimizedWidth, workspace!.ClientSize.Height - IconsHeight);
+
+    private int IconsAcross => Math.Max(1, (int)(workspace!.ClientSize.Width / MinimizedWidth));
+
+    /// <summary>How much of the bottom the icons take up to this one's row.</summary>
+    internal double IconsHeight => (IconPlace / IconsAcross + 1) * MinimizedHeight;
 
     internal Size ClientSize => State == WindowState.Minimized
         ? default
@@ -275,8 +307,9 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
     public void HideForm()
     {
         var unloading = Context.FormInstance is { FormUnloaded: true };
-        if (!unloading)
-            workspace?.CheckChildHide(this);
+        // #7744 oRH and oRF: post the first Show's activation before the Hide switches children.
+        if (!unloading && IsShown && Context.InFirstMdiShowResize)
+            ActivateForm();
         using var posting = unloading ? null : Context.Events.Posting();
         IsVisible = false;
         workspace?.UpdateScrollBars();
