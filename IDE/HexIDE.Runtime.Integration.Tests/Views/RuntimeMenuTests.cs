@@ -172,6 +172,30 @@ public class RuntimeMenuTests : WindowTestFixture
         line.Bounds.Height.Should().Be(1);
     }
 
+    // On Windows at 150% the window of a menu with one separator came out a pixel lower than the menu, and that showed the arrow of one that's too long for the
+    // screen. The headless popup has no such window, so its height is taken away by hand.
+    [AvaloniaTheory]
+    [InlineData(0, false)]
+    [InlineData(2.0 / 3, false)]
+    [InlineData(1, false)]
+    [InlineData(30, true)]
+    public void A_menu_has_arrows_only_where_it_is_longer_than_its_window(double missing, bool arrow)
+    {
+        var (bar, _, root) = Run(MenuForm);
+        var file = Item(bar, "&File");
+        file.IsSubMenuOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        var menu = ((Popup)file.GetVisualDescendants().Single(v => v is Popup)).Child!;
+        bool Arrow() => menu.GetVisualDescendants().OfType<RepeatButton>().Any(b => b.IsEffectivelyVisible);
+        Arrow().Should().BeFalse("the premise");
+
+        menu.Height = menu.Bounds.Height - missing;
+        Dispatcher.UIThread.RunJobs();
+        root.UpdateLayout();
+
+        Arrow().Should().Be(arrow);
+    }
+
     [AvaloniaFact]
     public void ASeparatorGivenACaption_IsDrawnAndChosenAsAnItem()
     {

@@ -3,9 +3,11 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.VisualTree;
 using HexIDE.Runtime.BuiltinTypes;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -51,6 +53,22 @@ public class VBMenu : MenuItem
             ClearValue(AutomationProperties.ControlTypeOverrideProperty);
         }
     }
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        if (e.NameScope.Find<Popup>("PART_Popup")?.Child?.GetSelfAndVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is not { } scroller)
+            return;
+        ShowArrowsWhereNeeded(scroller);
+        scroller.ScrollChanged += (_, _) => ShowArrowsWhereNeeded(scroller);
+    }
+
+    /// <summary>
+    /// The arrows of a menu that's too long for the screen, and only there. On Windows Avalonia (12.2.2 too) cuts a popup's height off to whole pixels, so at
+    /// 150% one is a pixel too low as soon as a separator makes its height a fraction, and its theme takes any difference for a menu to scroll.
+    /// </summary>
+    internal static void ShowArrowsWhereNeeded(ScrollViewer scroller) =>
+        scroller.VerticalScrollBarVisibility = scroller.Extent.Height - scroller.Viewport.Height > 1.5 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
 
     /// <summary>
     /// The line VB6 draws for a separator. Templated and brushed here rather than left to whichever resource dictionaries happen to be
