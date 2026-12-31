@@ -440,9 +440,11 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   and Get/Put omit the variable-string prefix for fixed Strings, Type fields and array elements. Binary array
   reads use existing bounds and zero-fill past EOF; Random dynamic arrays write a descriptor and read its
   bounds at the target width ([measured](vb6-fidelity-oracle/fixed-length-strings.md#arrays-of-fixed-length-strings-the-width-and-parameters-2026-11-19-179)).
+  Random Get into a fixed array reads whole elements at their declared width, keeps elements that do not fit
+  when it raises 59 and zero-fills past EOF ([#9145, measured](vb6-fidelity-oracle/get-and-put-an-array-inside-a-type.md#get-into-a-fixed-array-of-string--n)).
   Whole-array copies, matching-width ReDim As and array parameters, numeric Const width conversions and
-  measured ByRef type mismatches now run. Types containing arrays use the packed record layout measured in [#4925](https://github.com/hexide-io/HexIDE/issues/4925); double-byte code
-  pages and Random Get into a fixed String array remain unmeasured and explicitly refused.
+  measured ByRef type mismatches now run. Types containing arrays use the packed record layout measured in [#4925](https://github.com/hexide-io/HexIDE/issues/4925). Double-byte code
+  pages remain unmeasured and explicitly refused.
   Non-numeric String widths, unmeasured ByRef types and differing parameter widths remain explicitly refused.
   Fixed-string scalar parameter/return declarations report the measured compile errors. LenB’s subtype at widths other than the measured 5
   is unmeasured and keeps its existing behaviour.
@@ -467,6 +469,11 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   not implemented (#4907).
   Inverted Type-field bounds report "Range has no values". Get/Put of Type arrays and array fields use their packed layout,
   with descriptors for dynamic fields even in Binary files ([#4925, measured native and p-code](https://github.com/hexide-io/HexIDE/issues/4925)).
+  A field passed by itself uses the bytes of a separate array variable, with a descriptor for a dynamic array only in
+  Random files ([#9144, measured](vb6-fidelity-oracle/get-and-put-an-array-inside-a-type.md#an-array-thats-a-field)).
+  A Random Get that runs past the record while reading an array descriptor raises a trappable error. HexIDE uses 59
+  for overruns without a more specific error. The wrong-record Integer example raises 9 in HexIDE and 59 in VB6,
+  which also raises 7 for some other scalar records ([#8957](https://github.com/hexide-io/HexIDE/issues/8957)).
   Get into a locked dynamic array of a Type raises 10 and leaves the array intact. Random Get advances to the next record.
   For the measured Binary rows, an explicit position left Seek at LOF + 1 and an omitted position left it unchanged.
   ([#7008, measured native and p-code](https://github.com/hexide-io/HexIDE/issues/7008))

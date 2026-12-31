@@ -184,7 +184,7 @@ internal sealed partial class VbFiles
             byte[] bytes;
             if (record is not null)
             {
-                if (taken + count > record.Length)
+                if (count > record.Length - taken)
                     throw new RecordOverflow();
                 bytes = record[taken..(taken + count)];
             }

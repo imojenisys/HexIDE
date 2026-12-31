@@ -144,11 +144,25 @@ public class FixedLengthArrayFileTests : BaseVBTestFixture, IDisposable
     }
 
     [Fact]
-    public async Task Random_Get_into_fixed_array_stays_explicitly_refused()
+    public async Task Random_Get_into_fixed_array_decodes_the_ANSI_code_page()
     {
+        // #9145, get-and-put-an-array-inside-a-type.md: letters beyond ASCII go by the code page, as in Binary.
         var path = PathOf("fixed-random.dat");
-        var run = () => Execute($"Dim a(2) As String * 3\nOpen \"{path}\" For Random As #1 Len = 32\nGet #1, 1, a");
-        (await run.Should().ThrowAsync<NotImplementedException>()).Which.Message.Should().Contain("#179");
+        File.WriteAllBytes(path, [0xE9, 0x62, 0x63, 0x64, 0x65, 0x66]);
+#if DEBUG
+        HexIDE.IDE.Vb6TextEncoding.SimulateHostCodePage(1252);
+#endif
+        try
+        {
+            await Execute($"Dim a(1 To 2) As String * 3\nOpen \"{path}\" For Random As #1 Len = 6\nGet #1, 1, a\nDebug.Print a(1), a(2)\nClose #1");
+            AssertDebugLog([new Vb6Value("ébc"), new Vb6Value("def")]);
+        }
+        finally
+        {
+#if DEBUG
+            HexIDE.IDE.Vb6TextEncoding.ResetHostCodePage();
+#endif
+        }
     }
 
 #if DEBUG

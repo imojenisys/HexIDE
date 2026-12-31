@@ -71,8 +71,6 @@ public partial class StatementExecutor
                     var array = current.Value as VBArray ?? new VBArray();
                     if (array.FixedStringWidth is not null && !VbFiles.Ansi().IsSingleByte)
                         throw new NotImplementedException("Fixed-length String array records with a double-byte code page are not implemented (#179)");
-                    if (random && !array.IsDynamic && array.FixedStringWidth is not null)
-                        throw new NotImplementedException("Get from a Random file into a fixed array of fixed-length Strings is not implemented (#179): its record layout is unmeasured");
                     if (!(random && array.IsDynamic))
                     {
                         if (array.IsDynamic && array.IsLocked && array.ElementType == Vb6Value.ValueType.UserDefinedType)
@@ -166,6 +164,12 @@ public partial class StatementExecutor
                 StoreRecordValue(arg, cleared);
             throw new VBRunTimeException(target, failure.Error);
         }
+        catch (RecordOverflow)
+        {
+            // #8957: a short dimension count or a descriptor inside a Type can run out of record before a value reader handles it.
+            read.Fail(VBStandardError.BadRecordLength, variant: false);
+            throw new VBRunTimeException(target, VBStandardError.BadRecordLength);
+        }
         return ControlFlow.Nothing;
     }
 
@@ -189,8 +193,19 @@ public partial class StatementExecutor
     /// HexIDE knows it has. Get needs something to store into, and a literal, a Const or a call is VB6's compile error
     /// "Variable required" (measured). An object variable is VB6's compile error for Get and Put alike (measured).
     /// </summary>
-    private async Task<(CallArg Arg, RecordOperand Operand)> RecordOperandOf(VB6Parser.ValueStmtContext target, bool forGet) =>
-        RecordOperandOf(target, await expressionExecutor.ResolveByRef(target), forGet, VbRecordFormat.ObjectRefused);
+    private async Task<(CallArg Arg, RecordOperand Operand)> RecordOperandOf(VB6Parser.ValueStmtContext target, bool forGet)
+    {
+        var arg = await expressionExecutor.ResolveByRef(target);
+        // #9144: a declared array field used as a file-record operand has the layout of an array variable.
+        if (arg.Ref is UdtFieldRef { IsVariant: false } field && arg.Value.Value is VBArray array)
+        {
+            if (array.DeclaredClass is not null || array.ElementType == Vb6Value.ValueType.Object
+                || field.Bag.ScalarAliasFields?.ContainsKey(field.Name) == true)
+                throw new VBCompileErrorException(VbRecordFormat.ObjectRefused);
+            return (arg, new RecordOperand(RecordOperandKind.Array));
+        }
+        return RecordOperandOf(target, arg, forGet, VbRecordFormat.ObjectRefused);
+    }
 
     private (CallArg Arg, RecordOperand Operand) RecordOperandOf(VB6Parser.ValueStmtContext target, CallArg arg, bool forGet,
         string objectRefused)

@@ -1488,6 +1488,11 @@ array's state measured in [#9342](https://github.com/hexide-io/HexIDE/issues/934
 - **WHEN** `Get` reads a record beginning with `41 41` into a dynamic array and the record cannot hold the descriptor for 16,705 dimensions
 - **THEN** `On Error Resume Next` SHALL continue with `Err.Number` equal to 9, and element reads and `UBound` SHALL each raise 9
 
+#### Scenario: An array descriptor runs past a Random record without a specific error
+
+- **WHEN** a Random `Get` tries to read an array descriptor from a one-byte record, or a descriptor within a Type extends past the record
+- **THEN** `Get` SHALL raise trappable error 59 ([#8957](https://github.com/hexide-io/HexIDE/issues/8957))
+
 ### Requirement: A failed Random Get updates EOF
 
 When a Random `Get` reads a record and raises error 59, 9 or 458, it SHALL set `EOF` according to
@@ -7185,8 +7190,7 @@ raising errors as the statements and calls execute.
 The interpreter SHALL implement the Binary and Random fixed String array Get/Put rows measured native
 and p-code in [#179](https://github.com/hexide-io/HexIDE/issues/179), recorded in the
 [fixed String oracle](../../../docs/vb6-fidelity-oracle/fixed-length-strings.md#arrays-of-fixed-length-strings-the-width-and-parameters-2026-11-19-179).
-Double-byte array code pages and Random Get into a fixed String array SHALL remain explicitly not
-implemented pending measurements. Types containing array fields SHALL use the packed record layout measured in [#4925](https://github.com/hexide-io/HexIDE/issues/4925), including fixed String array fields without length prefixes.
+Double-byte array code pages SHALL remain explicitly not implemented pending measurements. Types containing array fields SHALL use the packed record layout measured in [#4925](https://github.com/hexide-io/HexIDE/issues/4925), including fixed String array fields without length prefixes.
 
 #### Scenario: Put writes fixed-width elements
 - **WHEN** Put writes a fixed String array to a Binary or Random file
@@ -7205,6 +7209,13 @@ implemented pending measurements. Types containing array fields SHALL use the pa
 - **WHEN** Get reads a Random record into a dynamic fixed String array
 - **THEN** the descriptor replaces its bounds, whether previously allocated or not
 - **AND** elements use the target's own width and the array remains dynamic
+
+#### Scenario: Random Get into a fixed array reads one record
+- **WHEN** Get reads a Random record into a fixed array of `String * n`
+- **THEN** it SHALL read the elements first index fastest, at their declared width and in the ANSI code page, with zeros for bytes past EOF
+- **AND** when the record length is too short, it SHALL read the elements that fit whole, leave later elements and `Seek` unchanged, and raise 59
+
+Measured in [#9145](../../../docs/vb6-fidelity-oracle/get-and-put-an-array-inside-a-type.md#get-into-a-fixed-array-of-string--n).
 
 ### Requirement: LSet and RSet put text at one end of a String and keep its length
 `LSet` and `RSet` SHALL write the value's text, as `CStr` gives it, to the left or the right of any String or Variant variable, array
@@ -7699,7 +7710,7 @@ VB6 SP6 on Windows 10 ([oracle PR #7283](https://github.com/hexide-io/HexIDE/pul
 
 The interpreter SHALL read and write Type arrays and Type array fields in the packed order measured
 in [#4925](https://github.com/hexide-io/HexIDE/issues/4925), native and p-code agreeing. Dynamic array
-fields SHALL carry a descriptor in Binary and Random files. A Random Get into an unlocked dynamic Type array
+fields in a whole Type record SHALL carry a descriptor in Binary and Random files. A Random Get into an unlocked dynamic Type array
 SHALL install descriptor bounds before reading its elements, including when a short record raises 59.
 
 #### Scenario: Get into a locked dynamic Type array
@@ -7713,6 +7724,13 @@ SHALL install descriptor bounds before reading its elements, including when a sh
 - **THEN** its elements retain their measured values and dynamic fields take descriptor bounds
 - **AND** Binary reads past EOF zero-fill, while a Random Put exceeding the record raises 59 without writing
 - **AND** object array fields report the object-reference compile error
+
+#### Scenario: An array field is the operand by itself
+- **WHEN** Get or Put names an array field of a Type, including through `With`, a module variable or an element in an array of Types
+- **THEN** it SHALL use the same layout as a separate array of that type
+- **AND** a dynamic field SHALL carry a descriptor in Random files, and Get SHALL store the descriptor's bounds in that field
+
+Measured in [#9144](../../../docs/vb6-fidelity-oracle/get-and-put-an-array-inside-a-type.md#an-array-thats-a-field).
 
 #### Scenario: Binary or Random Get replaces an Integer array field held ByRef
 - **WHEN** Get reads a Type whose dynamic Integer array field has an element passed ByRef
