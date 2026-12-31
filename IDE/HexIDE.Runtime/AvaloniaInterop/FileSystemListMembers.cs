@@ -64,7 +64,7 @@ internal static class FileSystemListMembers
         }
     }
 
-    internal static bool TrySet(Control control, string member, Vb6Value value)
+    internal static bool TrySet(Control control, string member, IReadOnlyList<Vb6Value>? indexes, Vb6Value value, bool lateBound)
     {
         var name = member.ToUpperInvariant();
         if (name == "LIST")
@@ -99,9 +99,14 @@ internal static class FileSystemListMembers
             case "HIDDEN": file.SetAttributes(Boolean(value), file.SystemFiles); return true;
             case "SYSTEM": file.SetAttributes(file.Hidden, Boolean(value)); return true;
             case "READONLY": file.ReadOnlyFiles = Boolean(value); return true;
+            case "MULTISELECT" when file.IsMultiSelect:
+                throw new VBRunTimeException(VBStandardError.PropertySetCantBeExecutedAtRunTime);
             case "ARCHIVE" or "NORMAL":
                 if (!Boolean(value))
                     throw VBFileListBox.Unimplemented(member + " = False");
+                return true;
+            case "SELECTED" when file.IsMultiSelect && indexes is not null:
+                ListMembers.WriteSelected(file, indexes, value, lateBound);
                 return true;
             case "SELECTED": throw VBFileListBox.Unimplemented("Selected");
             default: return false;

@@ -89,6 +89,19 @@ public class FileListBoxRoundTripTests
             + "End\r\nAttribute VB_Name = \"Form1\"\r\n", new Sink())!;
     }
 
+    // #164's MultiSelect slice keeps the design-time save for both settings.
+    [Theory]
+    [InlineData(1, "Simple")]
+    [InlineData(2, "Extended")]
+    public void The_saved_MultiSelect_line_round_trips(int mode, string label)
+    {
+        var line = $"      MultiSelect     =   {mode}  '{label}\r\n";
+        var block = Defaults.Replace("      TabIndex", line + "      TabIndex");
+        var (saved, _) = new FormSerializer().Serialize(Load(block), "Form1.frm");
+
+        saved.ReplaceLineEndings("\r\n").Should().Contain(block);
+    }
+
     [Theory]
     [InlineData(EveryProperty)]
     [InlineData(Defaults)]

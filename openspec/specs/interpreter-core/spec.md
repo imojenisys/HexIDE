@@ -4165,7 +4165,8 @@ its Drive SHALL read an empty string, and setting Drive SHALL raise 68. The meas
 #### Scenario: A program assigns a file to FileName
 
 - **WHEN** FileName names an existing file
-- **THEN** Pattern takes its assigned name and the file is selected if it is listed
+- **THEN** Pattern takes its assigned name
+- **AND** with MultiSelect 0 the file is selected if it is listed
 
 #### Scenario: A program assigns a blank or invalid FileName or Pattern
 
@@ -4184,6 +4185,28 @@ The FileListBox SHALL validate assignments before changing its path, pattern, li
 - **WHEN** code sets FileName to an existing file by name or full path
 - **THEN** PatternChange SHALL run before DblClick, with no Click
 - **AND** a wildcard SHALL raise only PatternChange, and an empty name or the current folder SHALL raise no event ([#9119](https://github.com/hexide-io/HexIDE/issues/9119))
+
+#### Scenario: A FileListBox allows several files to be selected
+
+A FileListBox with saved MultiSelect 1 or 2 SHALL use the ListBox's mouse, keyboard and indexed Selected behavior.
+ListIndex SHALL name the focused item, and FileName SHALL read that item's name
+([#164](https://github.com/hexide-io/HexIDE/issues/164)).
+
+- **WHEN** a nonempty list first loads, a different Pattern fills it, or Refresh rereads it
+- **THEN** ListIndex is 0 and no files are selected
+- **AND** PatternChange for a changed Pattern sees the new list and focus
+- **WHEN** a different Path fills the list
+- **THEN** PathChange sees the new list
+- **WHEN** an assignment sets Pattern to its current value
+- **THEN** the selection stays and no event runs
+- **WHEN** FileName is set to an existing file by name and the filter changes to that name
+- **THEN** PatternChange and DblClick see the named file in the list with no selection
+- **WHEN** code assigns ListIndex 0 or a positive item index
+- **THEN** error 381 is raised and neither the focus nor selection changes
+- **WHEN** code assigns ListIndex −1
+- **THEN** Click runs without changing the focus or selection
+- **WHEN** code assigns MultiSelect, or reads SelCount or Text through an Object
+- **THEN** the assignment raises 382 and the reads raise 438
 
 #### Scenario: The lists order their names
 

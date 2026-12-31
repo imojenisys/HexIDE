@@ -133,12 +133,20 @@ internal abstract class VBFileSystemListBox(VbFiles files) : VBListBox
     protected abstract EventClass PathChanged { get; }
     protected abstract void ReadDirectory(string directory, bool mayBeGone = false);
     internal virtual int IndexOffset => 0;
-    internal int FileSystemListIndex => SelectedIndex - IndexOffset;
+    internal int FileSystemListIndex => ListIndex - IndexOffset;
     internal int FileSystemListCount => ItemCount - IndexOffset;
 
     internal void SelectIndex(int index)
     {
         _ = DirectoryPath;
+        // A multi-select FileListBox accepts only -1, which raises Click without moving the focus (#164).
+        if (IsMultiSelect)
+        {
+            if (index != -1)
+                throw new VBRunTimeException(VBStandardError.InvalidPropertyArrayIndex);
+            this.ExecuteSub(ComponentBaseClass.ClickEvent);
+            return;
+        }
         if (index < -Math.Max(1, IndexOffset) || index >= FileSystemListCount)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyArrayIndex);
         SetListIndexFromCode(index + IndexOffset);
@@ -238,12 +246,13 @@ internal sealed class VBFileListBox : VBFileSystemListBox
     internal bool SystemFiles { get; private set; }
     // With Archive and Normal enabled, the probe still listed r.txt after ReadOnly = False (#164).
     internal bool ReadOnlyFiles { get; set; }
-    internal string FileName => ListMembers.ItemText(this, SelectedIndex);
+    internal string FileName => ListMembers.ItemText(this, ListIndex);
     private protected override bool HasOuterLine => true;
 
     internal VBFileListBox(VbFiles files, ComponentInstance instance) : base(files)
     {
-        if (instance.GetPropertyOrDefault(VBProperties.MultiSelectProperty) != VBMultiSelect.None)
+        MultiSelect = instance.GetPropertyOrDefault(VBProperties.MultiSelectProperty);
+        if (MultiSelect is not (VBMultiSelect.None or VBMultiSelect.Simple or VBMultiSelect.Extended))
             throw Unimplemented("MultiSelect");
         if (!instance.GetPropertyOrDefault(FileListBoxProperties.ArchiveProperty))
             throw Unimplemented("Archive = False");
@@ -351,9 +360,7 @@ internal sealed class VBFileListBox : VBFileSystemListBox
             Pattern = pattern;
             SetResolvedDirectory(directory, notify: false);
             ReplaceNames(names);
-            if (selectFile)
-                SelectName(pattern);
-            var chosen = selectFile && filters && SelectedIndex >= 0;
+            var chosen = selectFile && SelectName(pattern) && filters;
             this.ExecuteSub(PathChanged);
             if (filters)
                 this.ExecuteSub(FileListBoxComponentClass.PatternChangeEvent);
@@ -377,14 +384,21 @@ internal sealed class VBFileListBox : VBFileSystemListBox
         {
             if (place >= ItemCount)
                 return;
-            SelectFromCode(place);
+            if (!IsMultiSelect)
+                SelectFromCode(place);
             // A file that's there is chosen as with a double click (measured, #9119).
             if (place >= 0)
                 this.ExecuteSub(ComponentBaseClass.DblClickEvent);
         });
     }
 
-    private void SelectName(string name) => SelectFromCode(PlaceOf(name, (string[])ItemsSource!));
+    private bool SelectName(string name)
+    {
+        var place = PlaceOf(name, (string[])ItemsSource!);
+        if (!IsMultiSelect)
+            SelectFromCode(place);
+        return place >= 0;
+    }
 
     private static int PlaceOf(string name, string[] names) => Array.FindIndex(names, listed => listed.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -402,6 +416,9 @@ internal sealed class VBFileListBox : VBFileSystemListBox
     {
         ItemsSource = names;
         SelectFromCode(-1);
+        // Refresh focuses the first file even when rereading the same names leaves the item positions intact (#164).
+        if (IsMultiSelect)
+            ResetSelectionFocus();
     }
 
     private static string[] ReadNames(string directory, string pattern, bool hidden, bool system, bool mayBeGone = false)

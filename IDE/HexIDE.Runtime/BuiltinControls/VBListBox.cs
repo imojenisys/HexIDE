@@ -498,11 +498,7 @@ public class VBListBox : ListBox
         Items.CollectionChanged += (_, e) =>
         {
             if (e.Action == NotifyCollectionChangedAction.Reset)
-            {
-                focusIndex = anchorIndex = 0;
-                rangeEnd = null;
-                shiftSelection = null;
-            }
+                ResetSelectionFocus();
             else if (e.Action == NotifyCollectionChangedAction.Remove && IsMultiSelect)
             {
                 if (e.OldStartingIndex == focusIndex || focusIndex >= ItemCount)
@@ -671,6 +667,13 @@ public class VBListBox : ListBox
     }
 
     internal bool IsMultiSelect => multiSelect != VBMultiSelect.None;
+
+    private protected void ResetSelectionFocus()
+    {
+        focusIndex = anchorIndex = 0;
+        rangeEnd = null;
+        shiftSelection = null;
+    }
 
     /// <summary>ListIndex as VB6 reads it: the selected item, or on a multi-select list the focused one.</summary>
     internal int ListIndex => IsMultiSelect ? focusIndex : SelectedIndex;

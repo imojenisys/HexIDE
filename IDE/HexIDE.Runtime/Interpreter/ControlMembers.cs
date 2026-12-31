@@ -168,10 +168,13 @@ internal static class ControlMembers
                 if (hasArgs)
                     return itemData ? ListMembers.ReadItemData(listControl, indexes) : ListMembers.ReadItem(listControl, indexes, lateBound);
             }
-            if (hasArgs && listControl is VBFileListBox && memberIdentifier.Equals("Selected", StringComparison.OrdinalIgnoreCase))
-                throw VBFileListBox.Unimplemented("Selected");
-            if (hasArgs && !fileSystemList && listControl is VBListBox listBox && memberIdentifier.Equals("Selected", StringComparison.OrdinalIgnoreCase))
-                return ListMembers.ReadSelected(listBox, await Arguments());
+            if (hasArgs && listControl is VBListBox listBox && memberIdentifier.Equals("Selected", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!fileSystemList || listBox is VBFileListBox { IsMultiSelect: true })
+                    return ListMembers.ReadSelected(listBox, await Arguments());
+                if (listBox is VBFileListBox)
+                    throw VBFileListBox.Unimplemented("Selected");
+            }
         }
 
         // Preserve the parser's existing scalar-property lookup (including any written parentheses).
@@ -459,7 +462,7 @@ internal static class ControlMembers
         if (throughObject && control is VBUserControl && FormMembers.IsCoordinateMember(memberIdentifier))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         var fileSystemList = FileSystemListMembers.IsFileSystemList(control);
-        if (fileSystemList && FileSystemListMembers.TrySet(control, memberIdentifier, value))
+        if (fileSystemList && FileSystemListMembers.TrySet(control, memberIdentifier, args, value, IsLateBoundListReference(variable)))
             return true;
         if (!fileSystemList && ListMembers.IsList(control) && args is not null)
         {
