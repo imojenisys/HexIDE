@@ -34,7 +34,7 @@ using HexIDE.Tools.ProtocolInspector;
 
 namespace HexIDE.Tests.ViewModels;
 
-public class MainViewViewModelTests : IDisposable
+public partial class MainViewViewModelTests : IDisposable
 {
     private readonly IWindowManager _windowManager = Substitute.For<IWindowManager>();
     private readonly IProjectManager _projectManager = Substitute.For<IProjectManager>();

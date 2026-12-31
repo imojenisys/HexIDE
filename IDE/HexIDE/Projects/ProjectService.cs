@@ -268,6 +268,7 @@ public partial class ProjectService : IProjectService
     {
         var vm = newProjectVm();
         vm.FileBrowser.OfferProjects(contributed.OpenablePatterns);
+        vm.PrepareFile = (path, fromRecent) => PrepareProjectOpen(path, replaceExisting, fromRecent);
         if (!await windowManager.ShowDialog(vm))
             return null;
 
@@ -275,9 +276,8 @@ public partial class ProjectService : IProjectService
         if (vm.ResultFilePath != null)
         {
             // "Existing" or "Recent" tab selected a .vbp file
-            if (replaceExisting)
-                await UnloadAllProjects();
-            await OpenProject(vm.ResultFilePath);
+            if (vm.OpenPreparedFile is { } open)
+                await open();
             return null;
         }
 
@@ -359,7 +359,7 @@ public partial class ProjectService : IProjectService
     public Task UnloadAllProjects(bool closingIde = false) => UnloadAllProjects(closingIde, null);
 
     /// <param name="lastLook">Called once nothing more is asked, just before anything is closed. It throws where nothing may be.</param>
-    private async Task UnloadAllProjects(bool closingIde, Action? lastLook)
+    private async Task UnloadAllProjects(bool closingIde, Action? lastLook, Action? beforeUnload = null)
     {
         using var ending = closingIde ? LetProgramEnd() : await AskToEndProgram(projectManager.LoadedProjects);
         await ResolveProjectFileTabs();
@@ -378,6 +378,7 @@ public partial class ProjectService : IProjectService
 
         lastLook?.Invoke();
         if (archives != null) await archives.Close();
+        beforeUnload?.Invoke();
         projectManager.UnloadAllProjects();
     }
 
@@ -533,34 +534,81 @@ public partial class ProjectService : IProjectService
         if (files == null || files.Count != 1)
             throw new OperationCanceledException();
 
-        using var reload = projectManager.BeginReload();
+        if (await PrepareProjectOpen(files[0], replaceExisting: true, fromRecent: false) is { } open)
+            await open();
+    }
 
-        // Archive projects coexist with the current workspace, as on the direct/recent open path.
-        if (!ArchiveProjectService.Covers(files[0]))
-            await UnloadAllProjects();
+    async Task IProjectService.OpenRecentProject(string path)
+    {
+        if (await PrepareProjectOpen(path, replaceExisting: true, fromRecent: true) is { } open)
+            await open();
+    }
 
-        await OpenProject(files[0]);
+    // Read before offering to close anything. Use the same bytes after the save question, even if the file has moved.
+    private async Task<Func<Task>?> PrepareProjectOpen(string path, bool replaceExisting, bool fromRecent)
+    {
+        try
+        {
+            path = Path.GetFullPath(path);
+            // Archive projects coexist with the current workspace, as on the direct/recent open path.
+            if (archives is not null && ArchiveProjectService.Covers(path))
+                return () => OpenArchiveProject(path, fromRecent);
+
+            if (contributed.FindGroup(path) is { Type.Format: { } groupFormat } groupType)
+            {
+                var group = await ReadGroupAheadAsync(path, groupFormat);
+                return () => OpenPreparedProject(() => OpenGroupFromRead(path, group), replaceExisting, groupType);
+            }
+
+            if (contributed.Find(path) is { } type)
+            {
+                if (type.Type.Format is not { } format)
+                    return () => OpenContributed(type, path, replaceExisting, fromRecent);
+                var ahead = await ReadAheadAsync(format, path);
+                return () => OpenPreparedProject(() => OpenProjectFile(path, type, ahead), replaceExisting, type);
+            }
+            if (fromRecent)
+                File.GetAttributes(path);
+            await windowManager.MessageBox(UnreadProjectMessage(path), icon: MessageBoxIcon.Information);
+        }
+        catch (UnreadableProjectFileException unreadable)
+        {
+            await SayUnreadable(unreadable);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            await SayProjectReadFailure(path, failure, fromRecent);
+        }
+        return null;
+    }
+
+    private async Task OpenPreparedProject(Func<Task> open, bool replaceExisting, ContributedProjectType type)
+    {
+        type.Withdrawn.ThrowIfCancellationRequested();
+        using var reload = replaceExisting ? await CloseForReplacement(type.Withdrawn.ThrowIfCancellationRequested) : null;
+        await open();
+    }
+
+    private async Task<IDisposable?> CloseForReplacement(Action beforeClosing)
+    {
+        IDisposable? reload = null;
+        try
+        {
+            await UnloadAllProjects(closingIde: false, lastLook: beforeClosing, beforeUnload: () => reload = projectManager.BeginReload());
+            return reload;
+        }
+        catch
+        {
+            reload?.Dispose();
+            throw;
+        }
     }
 
     public async Task OpenProject(string projectPath)
     {
         if (archives is not null && ArchiveProjectService.Covers(projectPath))
         {
-            try
-            {
-                await archives.Open(projectPath);
-            }
-            catch (OfficeProjectMissingException)
-            {
-                await windowManager.MessageBox(string.Format(localization.GetString("Str.Office.NoProject"), Path.GetFileName(projectPath)), icon: MessageBoxIcon.Information);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OfficeFileException)
-            {
-                Log.Error(ex, "Error opening archive project {ProjectPath}", projectPath);
-                await windowManager.MessageBox(
-                    string.Format(localization.GetString("Str.Archive.OpenErrorFormat"), Path.GetFileName(projectPath), ex.Message),
-                    icon: MessageBoxIcon.Error);
-            }
+            await OpenArchiveProject(projectPath, fromRecent: false);
             return;
         }
         if (contributed.FindGroup(projectPath) is { Type.Format: { } groupFormat })
@@ -570,6 +618,57 @@ public partial class ProjectService : IProjectService
         }
         await OpenProjectFile(projectPath);
     }
+
+    private async Task OpenArchiveProject(string projectPath, bool fromRecent)
+    {
+        try
+        {
+            await archives!.Open(projectPath);
+        }
+        catch (OfficeProjectMissingException)
+        {
+            await windowManager.MessageBox(string.Format(localization.GetString("Str.Office.NoProject"), Path.GetFileName(projectPath)), icon: MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OfficeFileException)
+        {
+            await SayProjectReadFailure(projectPath, ex, fromRecent);
+        }
+    }
+
+    private async Task SayProjectReadFailure(string path, Exception failure, bool fromRecent)
+    {
+        Log.Warning(failure, "Couldn't read project {ProjectPath}", path);
+        var cause = failure is OfficeFileException { InnerException: { } inner } ? inner : failure;
+        if (cause is FileNotFoundException { FileName: null }
+            || cause is FileNotFoundException { FileName: { } missingFile } && string.Equals(missingFile, path, StringComparison.OrdinalIgnoreCase)
+            || cause is DirectoryNotFoundException or DriveNotFoundException)
+        {
+            var missing = string.Format(localization.GetString("Str.NewProject.Msg.ProjectNoLongerExists"), path);
+            if (!fromRecent)
+                await windowManager.MessageBox(missing, icon: MessageBoxIcon.Warning);
+            else if (await windowManager.MessageBox(missing + "\n\n" + localization.GetString("Str.ProjectLoad.RemoveRecent"),
+                buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Question,
+                layout: MessageBoxLayout.SecondButtonDefault) == MessageBoxResult.Yes)
+                recentProjects.Remove(path);
+            return;
+        }
+
+        var name = Path.GetFileName(path);
+        // The exception already tells Windows sharing and lock violations apart from other I/O failures.
+        // On Linux an exclusive FileStream produces EAGAIN (11) for the competing read.
+        var message = cause switch
+        {
+            IOException io when IsProjectFileInUse(io) =>
+                string.Format(localization.GetString("Str.ProjectLoad.FileInUse"), name),
+            UnauthorizedAccessException => string.Format(localization.GetString("Str.ProjectLoad.AccessDenied"), name),
+            _ => string.Format(localization.GetString("Str.Archive.OpenErrorFormat"), name, failure.Message),
+        };
+        await windowManager.MessageBox(message, icon: MessageBoxIcon.Error);
+    }
+
+    private static bool IsProjectFileInUse(IOException failure) =>
+        failure.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
+        || (OperatingSystem.IsLinux() && failure.HResult == 11);
 
     // Every project file is read through here, whether Open Project, the recent list or a group names it, by the project type
     // that claims it: VB6's for a .vbp, as for any add-in's (#3411 slice 10b). A type with a format of its own reads the
@@ -584,6 +683,11 @@ public partial class ProjectService : IProjectService
                 icon: MessageBoxIcon.Information);
             return;
         }
+        await OpenProjectFile(projectPath, type, ahead);
+    }
+
+    private async Task OpenProjectFile(string projectPath, ContributedProjectType type, ReadAhead? ahead)
+    {
         if (type.Type.Format is { } own)
         {
             try
@@ -634,10 +738,11 @@ public partial class ProjectService : IProjectService
 
     // A project file an add-in reads: its content becomes a ProjectDefinition, loaded as a .vbp's is from there on, with
     // its membership the add-in's to change.
-    private async Task OpenContributed(ContributedProjectType type, string projectPath)
+    private async Task OpenContributed(ContributedProjectType type, string projectPath,
+        bool replaceExisting = false, bool fromRecent = false)
     {
         Log.Information("ProjectService: Opening {ProjectPath} as {Type}, from {Origin}", projectPath, type.Type.Title, type.Origin);
-        if (projectManager.LoadedProjects.Any(p => p.AbsolutePath != null && HexIDE.IO.HostFilePath.Equals(projectPath, p.AbsolutePath)))
+        if (!replaceExisting && projectManager.LoadedProjects.Any(p => p.AbsolutePath != null && HexIDE.IO.HostFilePath.Equals(projectPath, p.AbsolutePath)))
         {
             await windowManager.MessageBox(string.Format(localization.GetString("Str.Project.AlreadyOpen"), Path.GetFileName(projectPath)), icon: MessageBoxIcon.Information);
             throw new OperationCanceledException();
@@ -670,6 +775,11 @@ public partial class ProjectService : IProjectService
                 // Called off if the type is taken out meanwhile, as when its add-in is unloaded.
                 content = await type.Type.OpenAsync!(projectPath, changes, type.Withdrawn);
             }
+            catch (Exception ex) when ((replaceExisting || fromRecent) && ex is (IOException or UnauthorizedAccessException))
+            {
+                await SayProjectReadFailure(projectPath, ex, fromRecent);
+                return;
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Error(ex, "{Origin} could not read {ProjectPath}", type.Origin, projectPath);
@@ -679,8 +789,21 @@ public partial class ProjectService : IProjectService
                 return;
             }
 
-            (project, problems, missingControls) = await contributed!.BuildAsync(projectPath, content, type, HostAnsi,
-                RecordRead, localization);
+            var files = new List<(string Path, byte[] Bytes)>();
+            try
+            {
+                (project, problems, missingControls) = await contributed!.BuildAsync(projectPath, content, type, HostAnsi,
+                    (file, bytes) => files.Add((file, bytes)), localization);
+            }
+            catch (Exception ex) when ((replaceExisting || fromRecent) && ex is not OperationCanceledException)
+            {
+                await SayProjectReadFailure(projectPath, ex, fromRecent);
+                return;
+            }
+
+            using var reload = replaceExisting ? await CloseForReplacement(type.Withdrawn.ThrowIfCancellationRequested) : null;
+            foreach (var (file, bytes) in files)
+                RecordRead(file, bytes);
             if (projectFileBytes is not null)
                 RecordRead(projectPath, projectFileBytes);
             projectManager.AddProject(project);
@@ -690,6 +813,14 @@ public partial class ProjectService : IProjectService
             SnapshotRenderBaselines(project);
             changes.Attach(project);
             attached = true;
+
+            // The box can leave some out, and says that the log has them all.
+            if (problems.Count > 0)
+                Log.Warning("{ProjectPath} was opened with problems: {Problems}", projectPath, problems);
+            if (ProjectLoadReport.Text(localization, problems, missingControls) is { } report)
+                await windowManager.MessageBox(report, icon: ReportIcon(problems));
+
+            eventBus.Publish(new ProjectOpenedEvent(project));
         }
         finally
         {
@@ -697,14 +828,6 @@ public partial class ProjectService : IProjectService
             if (!attached)
                 changes.Close();
         }
-
-        // The box can leave some out, and says that the log has them all.
-        if (problems.Count > 0)
-            Log.Warning("{ProjectPath} was opened with problems: {Problems}", projectPath, problems);
-        if (ProjectLoadReport.Text(localization, problems, missingControls) is { } report)
-            await windowManager.MessageBox(report, icon: ReportIcon(problems));
-
-        eventBus.Publish(new ProjectOpenedEvent(project));
     }
 
     // What an add-in reports about a project it opened, applied on the UI thread through the same membership changes a
@@ -930,14 +1053,46 @@ public partial class ProjectService : IProjectService
 
     private async Task OpenGroupFromPath(string groupPath, IProjectFileFormat groupFormat)
     {
+        GroupReadAhead ahead;
+        try
+        {
+            ahead = await ReadGroupAheadAsync(groupPath, groupFormat);
+        }
+        catch (UnreadableProjectFileException unreadable)
+        {
+            await SayUnreadable(unreadable);
+            throw new OperationCanceledException(unreadable.Message, unreadable);
+        }
+        await OpenGroupFromRead(groupPath, ahead);
+    }
+
+    private sealed record GroupReadAhead(SerializedProjectGroup Group, byte[] Bytes, Vb6TextEncoding Encoding, bool ByteForByte);
+
+    private async Task<GroupReadAhead> ReadGroupAheadAsync(string path, IProjectFileFormat format)
+    {
+        var (text, bytes, encoding, byteForByte) = await ReadSourceAsync(path);
+        return new(ReadGroupContents(path, format, text), bytes, encoding, byteForByte);
+    }
+
+    private static SerializedProjectGroup ReadGroupContents(string path, IProjectFileFormat format, string text)
+    {
+        try { return format.ReadGroup(text); }
+        catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            Log.Warning(e, "Couldn't read project group {GroupPath}", path);
+            throw new UnreadableProjectFileException(path, null);
+        }
+    }
+
+    private async Task OpenGroupFromRead(string groupPath, GroupReadAhead ahead)
+    {
         Log.Information("ProjectService: Opening group {GroupPath}", groupPath);
         var groupDir = Path.GetDirectoryName(groupPath)!;
         var groupName = Path.GetFileNameWithoutExtension(groupPath);
 
-        var (groupText, groupBytes, groupEncoding, groupByteForByte) = await ReadSourceAsync(groupPath);
+        var (serializedGroup, groupBytes, groupEncoding, groupByteForByte) = ahead;
         if (groupByteForByte)
             await windowManager.MessageBox(ReadByteForByteMessage(Path.GetFileName(groupPath)), icon: MessageBoxIcon.Warning);
-        var serializedGroup = groupFormat.ReadGroup(groupText);
 
         // A downloaded group chooses these paths, and Path.Combine takes a rooted one as it is: Project=\\host\share\x.vbp
         // had Windows connect to that host, offering the user's credentials, as the group opened (#5920). So each is

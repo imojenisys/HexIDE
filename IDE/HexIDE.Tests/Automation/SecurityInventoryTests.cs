@@ -91,6 +91,7 @@ public class SecurityInventoryTests
     [
         ("IDE/HexIDE/IDE/Vb6ToolchainService.cs", "Str.FilePicker.ReplaceExisting", "replaces a program the person made"),
         ("IDE/HexIDE/Projects/ProjectService.cs", "Str.FilePicker.ReplaceExisting", "replaces a file the person chose"),
+        ("IDE/HexIDE/Projects/ProjectService.cs", "Str.ProjectLoad.RemoveRecent", "removes a recent-project list entry"),
         ("IDE/HexIDE/Projects/ProjectService.SharedFiles.cs", "SharedQuestion", "a file another project shares changed"),
         ("IDE/HexIDE/Projects/ProjectService.cs", "Str.Tool.ProtocolInspector.ReplaceFiles", "replaces files Make or Save As writes"),
         ("IDE/HexIDE/Tools/ProtocolInspector/ProtocolInspectorToolViewModel.cs", "Str.Tool.ProtocolInspector.ReplaceFiles",

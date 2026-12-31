@@ -121,7 +121,7 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
     }
 
     /// <inheritdoc/>
-    public SerializedProjectGroup ReadGroup(string text) => new GroupDeserializer().Deserialize(text);
+    public SerializedProjectGroup ReadGroup(string text) => new GroupDeserializer().Deserialize(text, requireGroup: true);
 
     /// <inheritdoc/>
     /// <remarks>A form can hold the project's UserControls, so they are known to the read.</remarks>

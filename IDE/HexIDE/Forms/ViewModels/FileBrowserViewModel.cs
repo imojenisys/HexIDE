@@ -192,13 +192,11 @@ public partial class FileBrowserViewModel : ObservableObject
     /// </summary>
     public string? ResolveSelectedFile()
     {
-        if (TypedName is not { Length: > 0 } typed)
-            return null;
-
-        // An absolute path is used as it is.
-        var path = Path.Combine(CurrentDirectory, typed);
-        return File.Exists(path) ? Path.GetFullPath(path) : null;
+        return SelectedPath() is { } path && File.Exists(path) ? Path.GetFullPath(path) : null;
     }
+
+    // An absolute path is used as it is.
+    internal string? SelectedPath() => TypedName is { Length: > 0 } typed ? Path.Combine(CurrentDirectory, typed) : null;
 
     // Windows' "Copy as path" puts quotation marks around a path (#8593).
     private string TypedName => FileName.Trim() is ['"', .. var quoted, '"'] ? quoted.Trim() : FileName.Trim();

@@ -2,6 +2,7 @@
   "name": "French (Canada)",
   "direction": "ltr",
   "strings": {
+    "Str.ProjectLoad.RemoveRecent": "Voulez-vous retirer cette entrée de la liste des projets récents?",
     "Str.SystemColor.Infotext": "Texte de l’infobulle",
     "Str.SystemColor.Infobk": "Infobulle"
   }

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
-using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using AvaloniaEdit.Utils;
 using HexIDE.Addins;
 using HexIDE.Projects;
@@ -33,6 +33,9 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
     /// if the user chose "Existing" or "Recent" tab. Null means "New" tab.
     /// </summary>
     public string? ResultFilePath { get; private set; }
+    internal Func<string, bool, Task<Func<Task>?>>? PrepareFile { get; set; }
+    internal Func<Task>? OpenPreparedFile { get; private set; }
+    private bool preparingFile;
 
     public bool HasNoTemplates => Templates.Count == 0;
     public bool HasNoInstalledTemplates { get; }
@@ -65,6 +68,8 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
         // New tab
         OkNew = new DelegateCommand(() =>
         {
+            if (preparingFile)
+                return;
             if (SelectedTemplate?.Supported == false)
             {
                 windowManager.MessageBox(string.Format(_localization.GetString("Str.NewProject.Msg.VersionDoesNotSupport"), SelectedTemplate.DisplayName), Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Information);
@@ -75,35 +80,25 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
         }, () => SelectedTemplate != null);
 
         // Existing tab
-        OkExisting = new DelegateCommand(() =>
+        OkExisting = new DelegateCommand(async () =>
         {
             // A folder's name is where to look, not what to open.
             if (FileBrowser.ShowTypedFolder())
                 return;
-            var path = FileBrowser.ResolveSelectedFile();
+            var path = PrepareFile is null ? FileBrowser.ResolveSelectedFile() : FileBrowser.SelectedPath();
             if (path == null)
             {
-                windowManager.MessageBox(_localization.GetString("Str.NewProject.Msg.FileNotFound"), _localization.GetString("Str.NewProject.Msg.OpenProjectTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Information);
+                await windowManager.MessageBox(_localization.GetString("Str.NewProject.Msg.FileNotFound"), _localization.GetString("Str.NewProject.Msg.OpenProjectTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Information);
                 return;
             }
-            ResultFilePath = path;
-            CloseRequested?.Invoke(true);
+            await ChooseFile(path, fromRecent: false);
         }, () => !string.IsNullOrWhiteSpace(FileBrowser.FileName));
 
         // Recent tab
-        OkRecent = new DelegateCommand(() =>
+        OkRecent = new DelegateCommand(async () =>
         {
-            if (SelectedRecentProject == null)
-                return;
-            if (!File.Exists(SelectedRecentProject.FullPath))
-            {
-                windowManager.MessageBox(string.Format(_localization.GetString("Str.NewProject.Msg.ProjectNoLongerExists"), SelectedRecentProject.FullPath), _localization.GetString("Str.NewProject.Msg.OpenProjectTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Information);
-                recentProjectsService.Remove(SelectedRecentProject.FullPath);
-                RecentProjects.Remove(SelectedRecentProject);
-                return;
-            }
-            ResultFilePath = SelectedRecentProject.FullPath;
-            CloseRequested?.Invoke(true);
+            if (SelectedRecentProject is { } entry)
+                await ChooseFile(entry.FullPath, fromRecent: true);
         }, () => SelectedRecentProject != null);
 
         Cancel = new DelegateCommand(() => CloseRequested?.Invoke(false), () => true);
@@ -124,6 +119,36 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
             if (e.PropertyName == nameof(FileBrowser.FileName))
                 OkExisting.RaiseCanExecutedChanged();
         };
+    }
+
+    private async Task ChooseFile(string path, bool fromRecent)
+    {
+        if (preparingFile)
+            return;
+        preparingFile = true;
+        try
+        {
+            if (PrepareFile is { } prepare)
+            {
+                OpenPreparedFile = await prepare(path, fromRecent);
+                if (OpenPreparedFile is null)
+                {
+                    if (fromRecent && !_recentProjectsService.GetRecent().Contains(path))
+                    {
+                        var entry = RecentProjects.FirstOrDefault(item => item.FullPath == path);
+                        if (entry is not null)
+                            RecentProjects.Remove(entry);
+                    }
+                    return;
+                }
+            }
+            ResultFilePath = path;
+            CloseRequested?.Invoke(true);
+        }
+        finally
+        {
+            preparingFile = false;
+        }
     }
 
     private void OnSelectedTemplateChanged()

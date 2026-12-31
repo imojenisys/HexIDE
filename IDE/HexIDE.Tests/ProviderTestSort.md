@@ -211,6 +211,7 @@ A test that reaches the provider only at run time, through the application's com
 | `ViewModels/GuardedWritersTests.cs` | split |
 | `ViewModels/LastPositionTests.cs` | split |
 | `ViewModels/LineMoveUndoTests.cs` | split |
+| `ViewModels/MainViewViewModelTests.ProjectOpen.cs` | split |
 | `ViewModels/MainViewViewModelTests.cs` | split |
 | `ViewModels/MemberAttributesFollowARenameTests.cs` | split |
 | `ViewModels/MemberRunFollowsItsLineTests.cs` | split |
