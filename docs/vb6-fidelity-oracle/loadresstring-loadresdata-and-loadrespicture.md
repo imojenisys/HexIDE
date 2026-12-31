@@ -151,3 +151,21 @@ The alpha is ignored and the mask decides, as from a file. **A cursor keeps its 
 | as a form's `Icon` or `MouseIcon` | an icon and a cursor are taken, a bitmap is 380 |
 
 **Not measured:** animated cursors; a display with fewer colours.
+
+### A group that gives another byte count than its image has (2026-12-31, #2626, `/make`, native and p-code, SP6)
+
+**The question.** Each entry of an icon or cursor group gives its image's length. What does `LoadResPicture` do when that number is wrong? And `LoadPicture`, when a file's is?
+
+**The probe:** three icons and two cursors, nine counts each, in the resources and in a file, 186 rows. The count of a cursor includes its hotspot, four bytes.
+
+| The count | `LoadResPicture` | `LoadPicture` |
+|---|---|---|
+| the image's length | the picture | the picture |
+| 0 | **the picture** | 481 |
+| 4 more | **the picture** | 50003, "Unexpected error" |
+| 4 billion, or -1 | **the picture** | -2147024882, "Out of memory" |
+| 4 less | the picture **without its mask:** nothing is see-through, and black shows there | 481 |
+| half of it, 40, or 1 | 326, "Resource with identifier '…' not found" | 481 |
+
+- A cursor whose count leaves out the hotspot is the row "4 less".
+- **The count doesn't choose:** of two images alike in size and colours, the first was taken, also when the second's count was larger by 1000.

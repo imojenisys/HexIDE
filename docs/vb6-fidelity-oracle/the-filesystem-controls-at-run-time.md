@@ -364,3 +364,34 @@ events logged themselves. The two builds logged the same lines in each project.
 - **It raises nothing of its own:** no `PathChange`, `PatternChange`, `Click`, `Scroll` or `Change`, but for that one `Drive1_Change`.
 - **It works on a list that isn't showing:** before the form is shown, with `Visible` False and with `Enabled` False.
 - **Late bound,** `v = o.Refresh` is error 438 and `o.Refresh 1` is 450. `CallByName(o, "Refresh", vbMethod)` gives Empty.
+
+## A FileListBox with MultiSelect (2026-12-31, #164, `/make`, native and p-code, SP6)
+
+**The question.** Does a FileListBox with `MultiSelect` 1 or 2 work as a ListBox with the same?
+
+**The probe:** a form with both, the same eight names in each, and one list of 38 steps run on one and then on the other: nine with a real mouse, 14 with real keys, the rest from code. Each step read `ListIndex`, every `Selected`, `TopIndex` and all events with the selection inside them. Native and p-code alike.
+
+**It does, in 32 of the 38 steps:** clicks with and without Shift and Ctrl, a double click, a drag, a click below the last item, the arrows, Home, End, PageDown, Space and letters with Shift and Ctrl, `Selected =` with its error 381, and `MultiSelect =`, which is 382. For what those do, see [a ListBox's Selected, SelCount and Text](a-listboxs-selected-selcount-and-text-with-multiselect-and-without.md).
+
+**The others:**
+
+| Statement | FileListBox | ListBox |
+|---|---|---|
+| **`ListIndex = 0`, `ListIndex = 4`,** each a file of the list | **error 381,** nothing changes, no event | moves, `Click` |
+| `ListIndex = -1` | `Click`, and nothing changes | -1, `Click` |
+| `SelCount`, `Text` | error 438 | |
+
+(`ListIndex = 4` was asked twice. The sixth is `TopIndex = 1`, which did nothing on either, as all eight names fitted; only `ListIndex` still differed.)
+
+**What only a FileListBox has,** with either `MultiSelect`:
+
+| | |
+|---|---|
+| filled | `ListIndex` 0 and `FileName` the first file's, with nothing selected |
+| several selected | `FileName` is the one at `ListIndex` |
+| `Pattern =` the value it has | nothing: no event, the selection stays |
+| `Pattern =` another | nothing selected, `ListIndex` 0, then `PatternChange` |
+| `Path =` another folder | `PathChange`, with the new list already there; asked with nothing selected |
+| `FileName = "dog.txt"` | `Pattern` is `dog.txt`, the list has that file alone, **not selected**; `PatternChange`, then `DblClick` |
+| `FileName =` a file that isn't there | error 53, nothing changes |
+| `Refresh` | nothing selected, `ListIndex` 0 |

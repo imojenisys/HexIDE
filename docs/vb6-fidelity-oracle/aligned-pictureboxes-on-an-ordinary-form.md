@@ -387,3 +387,52 @@ with its own Resize, and keeps its `Left` until it's shown, when it moves to the
 
 **HexIDE.** #7261, open for #7168, lays out a hidden right box this way, as an inference from the hidden left box.
 These rows measure it.
+
+## PictureBoxes beside a Toolbar and a StatusBar, statement by statement (2026-12-31, #7168, `/make`, native and p-code, SP6)
+
+**The question.** FormT above has one row for each bar hidden and one for a wider form. What do the other statements do to boxes beside bars, and which `Resize` events come?
+
+**The probe:** 92 rows, native and p-code alike, each with a new form of 7005 by 6000 inside, saved at the layout. `Resize` events are given with the size read in them, in order. X is a Toolbar 630 high, SB1 a StatusBar of 375.
+
+| Form | Top | Bottom | Side |
+|---|---|---|---|
+| one | X, then P1 (600) | SB1 | P2 left, 900 |
+| two | P1 (600), then X | SB1, over it P3 (450) | P2 right, 900 |
+| three | | SB1 | P2 left, 900 |
+| four | X | P1 (600) | P2 left, 900 |
+
+**Form one, after `Show`:**
+
+| Statement | `Resize` | Then |
+|---|---|---|
+| `Show` | the form; P1, 7005 by 600; P2, 900 by 4395 | P1 at 0, 630; P2 at 0, 1230 |
+| `X.Visible = False` | P2, 900 by 5025 | P1 at 0, 0 |
+| and `True` again | P2, 900 by 4395 | X outermost again |
+| `SB1.Visible = False` | P2, 900 by 4770 | |
+| `SB1.Height = 600` | P2, 900 by 4170 | SB1 at 0, 5400 |
+| `X.Align = 2` | none | X at 0, 4995, inside SB1; P1 at 0, 0; P2 at 0, 600, 4395 high as before |
+| `X.Align = 3` | P2, 900 by 5025 | X at 900, 600, 630 by 5025, inside P2 |
+| `X.Align = 0` | P2, 900 by 5025 | X stays at 0, 0, 7005 by 630, over P1 |
+| `SB1.Align = 1` | none | SB1 at 0, 1230, inside P1; P2 at 0, 1605 |
+| ten more buttons, a second row | P2, 900 by 3855 | X 1170 high; P1 at 0, 1170 |
+| the form 1500 wider | the form; P1, 8505 by 600 | |
+| the form 600 higher | the form; P2, 900 by 4995 | |
+| `P1.Height = 900` | P2, 900 by 4095; P1, 7005 by 900 | |
+| `P2.Width = 1500` | P2, 1500 by 4395 | |
+| `P1.Width`, `P1.Left`, `P2.Height`, `P2.Top` | none | error 387, nothing moved |
+| **`P1.Move 0, 0, 3000, 900`** | P2, 900 by 4095; P1, 7005 by 900 | **P1 at 0, 0 and X at 0, 900: the box went over the bar** |
+| `P1.Visible = False`, then `True` | P2, 900 by 4995, then 4395 | P1 where it was, inside X |
+
+**Before `Show`,** the form loaded:
+
+| Statement | `Resize` in it | At `Show` |
+|---|---|---|
+| `X.Visible = False` | P1, 7005 by 600; P2, 900 by 5025 | the form |
+| `SB1.Visible = False` | P1, 7005 by 600; P2, 900 by 4770 | the form |
+| the form 1500 wider | the form; P1, 8505 by 600; P2, 900 by 4395 | the form |
+| `P1.Height = 900` | P1, 7005 by 900; P2, 900 by 4095; P1 again | the form |
+| `P1.Width = 3000` | none, error 387 | the form; P1; P2 |
+
+- **On the bottom edge, one shown again goes inside.** Form two, SB1 hidden and shown: P3 at 5550, at the edge, and SB1 at 5175. On the top edge each went back to its place, bar and box.
+- **The bars have no event for any of this,** and a box that only moves has none either.
+- The other forms' rows follow the same rules.

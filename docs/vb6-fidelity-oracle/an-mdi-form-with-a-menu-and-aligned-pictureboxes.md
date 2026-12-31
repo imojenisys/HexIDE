@@ -400,7 +400,7 @@ statement, and the rest came after it, at the `DoEvents`.
 - several controls on the left edge, or on an edge with a Toolbar or StatusBar between boxes;
 - the Window menu opened by the keyboard or mouse, choosing one of its items, `More Windows...` and the dialog it
   opens;
-- a `WindowList` menu below the top level, or on an MDI child's menu bar;
+- a `WindowList` menu below the top level, or on an MDI child's menu bar (measured since, [below](#a-windowlist-menu-below-the-menu-bar-and-on-an-mdi-child-2026-12-31-9358-make-native-and-p-code-sp6));
 - a screenshot of any of it.
 
 **HexIDE, on main at `0c1ee857c` (2026-12-16).** Each of these refuses before Initialize:
@@ -729,3 +729,26 @@ the four layouts. No box had a picture, so `AutoSize` with one isn't settled her
   the third wrapped,** to `Left` 0 and `Top` 360. They read the same after the form grew.
 
 A Toolbar on an ordinary form's side is in [the Toolbar page](in-box-controls-the-toolbar.md).
+
+## A `WindowList` menu below the menu bar, and on an MDI child (2026-12-31, #9358, `/make`, native and p-code, SP6)
+
+**The question.** The rows above have the list on a menu of the MDI form's bar. A project may have it on an item of the Window menu instead, or on a child's own menu. What do those hold?
+
+**The probe:** nine programs, native and p-code alike. An MDI form and a child shown twice, "Kid" and "Second". At each step every menu of the MDI form's bar got `WM_INITMENUPOPUP`, a menu before its submenus, and the whole bar was read before and after. Braces hold a menu's items, `*` is a check mark, `-` a separator.
+
+| `WindowList` on | Before it's opened the first time | Opened, both shown, the second active |
+|---|---|---|
+| List in the MDI form's `Win{Casc, List}` | `Win{Casc, List{}}` | `Win{Casc, List{&1 Kid, &2 Second*}}` |
+| List in the MDI form's `Win{Casc, List{A, B}}` | as saved | `Win{Casc, List{A, B, -, &1 Kid, &2 Second*}}` |
+| List in the MDI form's `Win{More{List}}` | `Win{More{List{}}}` | `Win{More{List{&1 Kid, &2 Second*}}}` |
+| Win and List, both, in the MDI form's `Win{List}` | `Win{List{}}` | `Win{List{&1 Kid, &2 Second*}, -, &1 Kid, &2 Second*}` |
+| Win in the child's `Win{Casc}` | as saved | `Win{Casc, -, &1 Kid, &2 Second*}` |
+| List in the child's `Win{Casc, List}` | `Win{Casc, List{}}` | `Win{Casc, List{&1 Kid, &2 Second*}}` |
+| List in the child's `Win{Casc, List{A, B}}` | as saved | `Win{Casc, List{A, B, -, &1 Kid, &2 Second*}}` |
+| Win in the MDI form's, and List in the child's | the child's menus are on the bar | the child's list alone |
+
+- **An item without items of its own is a submenu,** also with no child open; then it's empty.
+- **`Click`** came for each menu as it opened, the list's own included, outer before inner.
+- `Form1.SetFocus` moved the check mark. `WM_COMMAND` with a listed window's identifier made that window the active one.
+
+**Not measured:** more than nine windows and hidden children there; a list opened by hand.
