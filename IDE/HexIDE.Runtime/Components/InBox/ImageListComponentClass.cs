@@ -49,4 +49,6 @@ public sealed class ImageListComponentClass : InBoxComponentClass, IDesignerAdde
     protected override Control InstantiateInternal(ComponentInstance instance) => new VBImageList(instance);
 }
 
-internal sealed record ImageListPicture(byte[] Record, string Key, string Tag);
+/// <param name="KeyRecord">The companion's record of <paramref name="Key"/>, where the file cites one (#6731).</param>
+/// <param name="TagRecord">The same of <paramref name="Tag"/>.</param>
+internal sealed record ImageListPicture(byte[] Record, string Key, string Tag, byte[]? KeyRecord = null, byte[]? TagRecord = null);

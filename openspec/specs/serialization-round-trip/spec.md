@@ -564,7 +564,7 @@ page's bytes with the line break, measured at 1252 and 932 in [oracle PR #7018](
 
 #### Scenario: Loading a form with an unreadable TextBox record at run time
 - **WHEN** a run loads a form whose TextBox cites a companion record HexIDE cannot decode
-- **THEN** form loading refuses and names the TextBox, its `Text` property and the cause, with [#6771](https://github.com/hexide-io/HexIDE/issues/6771) for an encoding refusal and [#6731](https://github.com/hexide-io/HexIDE/issues/6731) for other causes
+- **THEN** form loading refuses and names the TextBox, its `Text` property and the cause, with [#6771](https://github.com/hexide-io/HexIDE/issues/6771) for an encoding refusal and [#9330](https://github.com/hexide-io/HexIDE/issues/9330) for other causes
 
 ### Requirement: Captions, tags, tooltips and ComboBox text in a form companion
 
@@ -597,6 +597,13 @@ Saves SHALL use the single-line TextBox encoding for these strings, except for a
 - **THEN** the designer can edit the pattern and the running control filters files by the whole value
 - **AND** a short single-line replacement saves quoted, with embedded quotes doubled and the record removed
 
+#### Scenario: A library control's own text in a companion
+- **WHEN** a property of a library control, or of one of its items, cites a dollar-prefixed record, such as a CommonDialog's `Filter` or a TabStrip tab's `Caption`
+- **THEN** a run and the designer hold the whole text of the record, and the save writes the same citation over the same bytes
+- **AND** a quoted value that spells out a citation stays that text
+- **WHEN** the record is missing, runs past the end of the companion or cannot be decoded
+- **THEN** a run refuses at form load, before any of the form's code, and names the control, the property with its item (`Panel1.Text`) and the cause
+
 #### Scenario: A menu caption exceeds 235 bytes
 - **WHEN** a menu's dollar-prefixed `Caption` record decodes to text whose byte count in the form's code page exceeds 235
 - **THEN** the menu holds the longest whole-character prefix that fits in 235 bytes
@@ -612,7 +619,7 @@ Saves SHALL use the single-line TextBox encoding for these strings, except for a
 - **WHEN** the record cannot be decoded or when quoting the decoded text would write a NUL
 - **THEN** a dollar-prefixed `Caption` or `Tag` stays unset and its line and record are carried through save
 - **AND** an unreadable `ToolTipText`, ComboBox `Text` or FileListBox `Pattern` stays unset and keeps the form unsaveable
-- **AND** a run refuses an unreadable `Caption`, editable ComboBox `Text` or FileListBox `Pattern` during form load and names the cause ([#6731](https://github.com/hexide-io/HexIDE/issues/6731))
+- **AND** a run refuses an unreadable `Caption`, editable ComboBox `Text` or FileListBox `Pattern` during form load and names the cause ([#9330](https://github.com/hexide-io/HexIDE/issues/9330))
 
 #### Scenario: Reading a Tag from an unreadable citation
 - **WHEN** a run loads a form whose `Tag` cites a record HexIDE cannot decode, including a carried dollar-prefixed record

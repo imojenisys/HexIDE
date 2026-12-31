@@ -121,7 +121,9 @@ internal sealed class SSTabDesignerPages
             owner.UnknownRawProperties.RemoveAll(p => p.Name.Equals("Tab", StringComparison.OrdinalIgnoreCase));
         for (var page = 0; page < pages.Count; page++)
         {
-            if (!properties.ContainsKey($"TabCaption({page})"))
+            // One that the file cites and that can't be read keeps its line (#6731).
+            if (!properties.ContainsKey($"TabCaption({page})")
+                && !owner.UnknownRawProperties.Any(p => p.Name.Equals($"TabCaption({page})", StringComparison.OrdinalIgnoreCase)))
                 Set($"TabCaption({page})", $"Tab {page}");
             Set($"Tab({page}).ControlEnabled", showing == page ? -1 : 0);
             var live = pages[page].Where(children.Contains).ToList();

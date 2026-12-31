@@ -126,7 +126,7 @@ public class UncreatableControlTests
     }
 
     private const string OutsideAscii = "its text is outside ASCII (#6771)";
-    private const string Unsupported = "HexIDE doesn't read this property from a record (#6731)";
+    private const string Unsupported = "HexIDE doesn't read this property from a record (#9330)";
 
     private static string Refusal(string property, string cause) =>
         $"HexIDE can't read Ctl1's {property} from the form's .frx file: {cause}.";
@@ -151,7 +151,7 @@ public class UncreatableControlTests
     // The unreadable property cases in #6731. These are HexIDE load refusals.
     [AvaloniaTheory]
     [InlineData("TextBox", "Text", "$", "040000006162E963", OutsideAscii)]
-    [InlineData("TextBox", "Text", "$", "03000000610062", "its text holds a NUL HexIDE can't save (#6731)")] // #6750
+    [InlineData("TextBox", "Text", "$", "03000000610062", "its text holds a NUL HexIDE can't save (#9330)")] // #6750
     [InlineData("Label", "Caption", "", "0661620D0A6364", Unsupported)]
     [InlineData("Label", "Caption", "$", "01000000E9", OutsideAscii)]
     [InlineData("ComboBox", "Text", "$", "01000000E9", OutsideAscii)]

@@ -473,7 +473,7 @@ The Properties window SHALL show a property that the form's format reports as un
 companion record in its usual place in both tabs. The row SHALL retain the property's name, accessible
 name and description, show the localized `(binary)` value and offer no editor. Any carried raw line
 for the same property SHALL stay available to the save without appearing as a second row.
-[#6731](https://github.com/hexide-io/HexIDE/issues/6731)
+[#9330](https://github.com/hexide-io/HexIDE/issues/9330)
 
 #### Scenario: Inspect an unreadable caption
 

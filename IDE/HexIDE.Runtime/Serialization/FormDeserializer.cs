@@ -54,7 +54,7 @@ public class FormDeserializer
                 yield return property;
     }
 
-    internal const string UnsupportedCompanionPropertyCause = "HexIDE doesn't read this property from a record (#6731)";
+    internal const string UnsupportedCompanionPropertyCause = "HexIDE doesn't read this property from a record (#9330)";
 
     internal static string UnreadableCompanionMessage(string? name, string property, string cause) =>
         $"HexIDE can't read {name}'s {property} from the form's .frx file: {cause}.";
@@ -309,6 +309,7 @@ public class FormDeserializer
         // file's to choose.
         var dropped = new List<VBSerializedComponent>();
         var hasMenu = false;
+        var unreadableTexts = new Dictionary<VBSerializedComponent, List<(string Property, string Cause)>>(ReferenceEqualityComparer.Instance);
         var below = new Stack<(VBSerializedComponent Component, VBSerializedComponent Parent, int Depth)>();
         foreach (var child in rootComponent.SubComponents)
             below.Push((child, rootComponent, 2));
@@ -329,6 +330,10 @@ public class FormDeserializer
                 errorSink.LogError("Str.ProjectLoad.InvalidForm", "This is not a valid form file");
                 return null;
             }
+            // A TextBox's PasswordChar is read from its line, too. A RichTextBox's file has a reader of its own (#1100).
+            if (childClass is TextBoxComponentClass or Components.InBox.TreeViewComponentClass
+                || childClass is Components.InBox.InBoxComponentClass and not RichTextBoxComponentClass)
+                unreadableTexts[child] = CitedTexts.Read(child, frxBlobs, companionEncoding, childClass.PropertiesByName.ContainsKey);
             foreach (var grandchild in child.SubComponents)
                 below.Push((grandchild, child, depth + 1));
         }
@@ -480,6 +485,12 @@ public class FormDeserializer
                 // FormComponentClass — so parent is never null here.
                 parent!.AddPreservedChildSubtree(ordinal, documentOrder, string.Join("\r\n", subtreeLines),
                     subtreeRecords.Count > 0 ? subtreeRecords : null);
+                if (CitedTexts.Missing(serializedComponent, frxBlobs).ToList() is { Count: > 0 } missing)
+                {
+                    if (parent.GetPropertyOrDefault(CitedTexts.MissingFromBlocks) is not { } fromBlocks)
+                        parent.SetProperty(CitedTexts.MissingFromBlocks, fromBlocks = []);
+                    fromBlocks.Add(documentOrder, missing);
+                }
                 if (exceededLimit is { } reason)
                 {
                     var blocked = parent.GetPropertyOrDefault(OverLimitUserControlBlocksProperty);
@@ -908,14 +919,14 @@ public class FormDeserializer
                             && HasSavedDropdownListStyle(serializedComponent, assignments, duplicatedNames.Contains("Style"))))
                         companionRefusal = UnsupportedCompanionPropertyCause;
                     else if (frxBlobs is null || !frxBlobs.TryGetValue(citation.Offset, out var record))
-                        companionRefusal = "the .frx file has no record there (#6731)";
+                        companionRefusal = CitedTexts.NoRecord;
                     else if (TextBoxTextPersistence.Decode(record, citation.Start == 1, companionEncoding, out companionRefusal) is { } decoded)
                     {
                         if (isMenu && decoded.Contains('\0'))
                             companionRefusal = UnsupportedCompanionPropertyCause;
                         else if (!TextBoxTextPersistence.CanSaveDecodedText(decoded,
                             isTextBoxText && HasSavedMultiLine(serializedComponent), companionEncoding))
-                            companionRefusal = "its text holds a NUL HexIDE can't save (#6731)";
+                            companionRefusal = "its text holds a NUL HexIDE can't save (#9330)";
                         else
                         {
                             if (isMenu && propertyClass == VBProperties.CaptionProperty)
@@ -1293,6 +1304,10 @@ public class FormDeserializer
 
             if (loadedPositions is { Count: > 0 })
                 instance.SetProperty(LoadedPositionsProperty, loadedPositions);
+            foreach (var (property, cause) in unreadableTexts.GetValueOrDefault(serializedComponent) ?? [])
+                (unreadableCompanionProperties ??= [])[property] = cause;
+            if (CitedTexts.ByOffset(serializedComponent) is { } citedTexts)
+                instance.SetProperty(CitedTexts.Property, citedTexts);
             if (unreadableCompanionProperties is not null)
                 instance.SetProperty(UnreadableCompanionPropertiesProperty, unreadableCompanionProperties);
             if (carriedUnreadableCompanionProperties is not null)
@@ -1391,7 +1406,9 @@ public class FormDeserializer
                     {
                         pictures.Add(new Components.InBox.ImageListPicture(record,
                             image.GetValueOrDefault("Key") as string ?? "",
-                            image.GetValueOrDefault("Object.Tag") as string ?? ""));
+                            image.GetValueOrDefault("Object.Tag") as string ?? "",
+                            CitedTexts.RecordOf(serializedComponent, image, "Key"),
+                            CitedTexts.RecordOf(serializedComponent, image, "Object.Tag")));
                     }
                 // Unknown group members stay in the carried block, rather than disappearing on the next save.
                 var knownImages = imageProperties.Keys.All(k => k == "NumListImages" || k.StartsWith("ListImage", StringComparison.Ordinal))

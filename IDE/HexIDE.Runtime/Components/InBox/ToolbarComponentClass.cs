@@ -110,6 +110,7 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
         var lines = instance.UnknownRawProperties.SelectMany(p => p.Lines);
         var (bag, _) = new VbFrmFormatDeserializer().Deserialize(
             "VERSION 5.00\r\nBegin MSComctlLib.Toolbar Toolbar1\r\n" + string.Join("\r\n", lines) + "\r\nEnd\r\n");
+        CitedTexts.PutInto(bag, instance);
         foreach (var (name, value) in bag.Properties)
         {
             switch (name.ToLowerInvariant())

@@ -90,7 +90,7 @@ internal static class TabStripPersistence
                 if (name is "Caption" or "Key" or "Object.Tag" or "Object.ToolTipText" or "ImageKey")
                 {
                     if (value is not string text) return false;
-                    if ((name is "Object.Tag" or "Object.ToolTipText") && text.Length == 0) return false;
+                    if ((name is "Object.Tag" or "Object.ToolTipText") && text.Length == 0 && CitedTexts.RecordOf(saved, tab, name) is null) return false;
                 }
                 else if (name is "ImageIndex" or "ImageVarType")
                 { if (value is not int) return false; }
@@ -124,14 +124,22 @@ internal static class TabStripPersistence
         {
             var tab = tabs?.GetValueOrDefault($"Tab{i}") as Dictionary<string, object>;
             vb.BeginProperty($"Tab{i}", "{1EFB659A-857C-11D1-B16A-00C0F0283628}");
-            foreach (var name in new[] { "Caption", "Key", "Object.Tag", "Object.ToolTipText" })
-                if (tab?.GetValueOrDefault(name) is string text && text.Length > 0)
-                    vb.WriteProperty(name == "Object.Tag" ? "Object.Tag             " : name == "Object.ToolTipText" ? "Object.ToolTipText     " : name,
-                        typeof(string), text);
+            // Nothing edits a tab in the designer, so a text the file cites goes back to its record.
+            void Text(string name, string written, bool evenEmpty = false)
+            {
+                if (tab is not null && saved is not null && CitedTexts.RecordOf(saved, tab, name) is { } record)
+                    vb.WriteRawProperty(written, "$" + citations.Cite(record));
+                else if (tab?.GetValueOrDefault(name) is string text && (evenEmpty || text.Length > 0))
+                    vb.WriteProperty(written, typeof(string), text);
+            }
+            Text("Caption", "Caption");
+            Text("Key", "Key");
+            Text("Object.Tag", "Object.Tag             ");
+            Text("Object.ToolTipText", "Object.ToolTipText     ");
             var imageType = tab?.GetValueOrDefault("ImageVarType") as int? ?? 2;
             vb.WriteProperty("ImageVarType", typeof(int), imageType);
-            if (imageType == 8 && tab?.GetValueOrDefault("ImageKey") is string key)
-                vb.WriteProperty("ImageKey", typeof(string), key);
+            if (imageType == 8)
+                Text("ImageKey", "ImageKey", evenEmpty: true);
             else if (imageType == 2 && tab?.GetValueOrDefault("ImageIndex") is int index && index != 0)
                 vb.WriteProperty("ImageIndex", typeof(int), index);
             vb.EndProperty();

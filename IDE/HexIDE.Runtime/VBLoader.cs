@@ -82,7 +82,7 @@ public class VBLoader
             .Where(pair => pair.Form is not null).ToDictionary(pair => pair.Text, pair => pair.Form!);
         var runtimeBlocks = carriedByForm.Select(block => (block.Text, Component: (toolbarForms.TryGetValue(block.Text, out var read)
                 ? read.Components.First(c => c.BaseClass is Components.InBox.ToolbarComponentClass)
-                : Components.InBox.MonthViewComponentClass.ReadForRuntime(block.Text))))
+                : Components.InBox.MonthViewComponentClass.ReadForRuntime(block.Text, block.Records))))
             .Where(pair => pair.Component is not null).ToDictionary(pair => pair.Text, pair => pair.Component!);
         var runtimeComponents = element.Components.Concat(toolbarForms.Values.SelectMany(definition => definition.Components.Skip(1)))
             .Where(KeepComponent).ToArray();
@@ -312,7 +312,7 @@ public class VBLoader
             {
                 var upDown = (VBUpDown)Components.InBox.UpDownComponentClass.Instance.Instantiate(
                     new ComponentInstance(Components.InBox.UpDownComponentClass.Instance, upDownBlock.Name));
-                var upDownProperties = OwnProperties(upDown, upDownBlock.Properties);
+                var upDownProperties = OwnProperties(upDown, upDownBlock.Name, upDownBlock.Properties);
                 foreach (var (property, value) in upDownProperties)
                 {
                     double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
@@ -340,7 +340,7 @@ public class VBLoader
             if (RawRuntimeControlBlock(block, "MSComCtl2.Animation") is { } animationBlock)
             {
                 var animation = new VBAnimation();
-                animation.LoadProperties(OwnProperties(animation, animationBlock.Properties));
+                animation.LoadProperties(OwnProperties(animation, animationBlock.Name, animationBlock.Properties));
                 VBProps.SetName(animation, animationBlock.Name);
                 VBProps.SetRunTimeId(animation);
                 PlaceCarriedControl(placement, animation, block, animationBlock.Name);
@@ -351,7 +351,7 @@ public class VBLoader
             {
                 var bar = (VBFlatScrollBar)Components.InBox.FlatScrollBarComponentClass.Instance.Instantiate(
                     new ComponentInstance(Components.InBox.FlatScrollBarComponentClass.Instance, savedFlat.Name));
-                var properties = OwnProperties(bar, savedFlat.Properties);
+                var properties = OwnProperties(bar, savedFlat.Name, savedFlat.Properties);
                 foreach (var (property, value) in properties)
                 {
                     double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
@@ -374,6 +374,7 @@ public class VBLoader
         foreach (var (block, placement, records) in carried)
             if (ReadDTPickerBlock(block) is { } pickerBlock)
             {
+                CitedTexts.Read(pickerBlock, records, FormDeserializer.CompanionPageOf(element));
                 var componentClass = Components.InBox.DTPickerComponentClass.Instance;
                 var component = new ComponentInstance(componentClass, pickerBlock.Name);
                 var picker = (VBDTPicker)componentClass.Instantiate(component);
@@ -489,9 +490,10 @@ public class VBLoader
             : component.GetPropertyOrDefault(VBProperties.AlignProperty) != VBAlign.vbNone
                 || component.UnknownRawProperties.Any(property => property.Lines.Any(FormPictureBoxLayout.HasSavedAlignment));
 
-        foreach (var (block, placement, _) in carried)
+        foreach (var (block, placement, records) in carried)
             if (ImageComboBlock(block) is { } comboBlock)
             {
+                CitedTexts.Read(comboBlock, records, FormDeserializer.CompanionPageOf(element));
                 VBImageCombo? combo = null;
                 combo = new VBImageCombo(windowContext?.Events ?? new EventPump(), () =>
                 {
@@ -1543,7 +1545,7 @@ public class VBLoader
     {
         foreach (var property in component.UnknownRawProperties)
             if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && property.Lines.Count > 0
-                && DesignTimeValue(property.Lines[0][(property.Lines[0].IndexOf('=') + 1)..].Trim()) is { Value: string text })
+                && CitedTexts.ValueOf(component, property.Lines[0][(property.Lines[0].IndexOf('=') + 1)..].Trim()) is { Value: string text })
                 return text;
         return null;
     }
@@ -1588,11 +1590,21 @@ public class VBLoader
                 ? (owner.BaseClass is Components.InBox.InBoxComponentClass inBox ? inBox.TypeNameOf(owner) : owner.VBTypeName,
                     owner.GetPropertyOrDefault(VBProperties.NameProperty) ?? "")
                 : null;
+            var picker = ReadDTPickerBlock(block.Text);
             // An over-limit project control is refused even when its type name matches an in-box runtime reader.
-            if (limit is not null || !runtimeBlocks.ContainsKey(block.Text) && RuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is null
-                && RuntimeControlBlock(block.Text, "MSComCtl2.FlatScrollBar") is null
-                && RuntimeControlBlock(block.Text, "MSComCtl2.Animation") is null
-                && ReadDTPickerBlock(block.Text) is null)
+            var isMade = limit is null && (runtimeBlocks.ContainsKey(block.Text) || RawRuntimeControlBlock(block.Text, "MSComCtl2.UpDown") is not null
+                || RawRuntimeControlBlock(block.Text, "MSComCtl2.FlatScrollBar") is not null
+                || RawRuntimeControlBlock(block.Text, "MSComCtl2.Animation") is not null || picker is not null);
+            if (isMade)
+            {
+                foreach (var (name, property) in owner.GetPropertyOrDefault(CitedTexts.MissingFromBlocks)?.GetValueOrDefault(block.DocumentOrder) ?? [])
+                    lines.Add((FormDeserializer.UnreadableCompanionMessage(name, property, CitedTexts.NoRecord), null));
+                // The other blocks' texts are among the components below.
+                if (picker is not null)
+                    foreach (var (property, cause) in CitedTexts.Read(picker, block.Records, FormDeserializer.CompanionPageOf(element), ExtenderMembers.IsText))
+                        lines.Add((FormDeserializer.UnreadableCompanionMessage(picker.Name, property, cause), null));
+            }
+            if (!isMade)
                 DescribeUncreatable(block.Text, lines, limit, excluded, savedOwner);
             else if (savedOwner is not null && (!owner.BaseClass.IsContainer
                 || !(placeable ??= CanvasComponents(element, runtimeBlocks.Values)).Contains(owner)))
@@ -1634,9 +1646,9 @@ public class VBLoader
                 if (property.Name.Equals("DataSource", StringComparison.OrdinalIgnoreCase))
                 {
                     var line = property.Lines.FirstOrDefault() ?? "";
-                    var source = DesignTimeValue(line[(line.IndexOf('=') + 1)..].Trim());
+                    var source = CitedTexts.ValueOf(component, line[(line.IndexOf('=') + 1)..].Trim());
                     var name = component.GetPropertyOrDefault(VBProperties.NameProperty);
-                    lines.Add(($"HexIDE does not implement data binding: {name} has DataSource {source.Value}.", null));
+                    lines.Add(($"HexIDE does not implement data binding: {name} has DataSource {source?.Value ?? "in the .frx file"}.", null));
                 }
         }
         if (lines.Any(line => line.Expansion is not null))
@@ -1709,7 +1721,8 @@ public class VBLoader
 
         foreach (var (property, text) in ExtenderMembers.Load(picker, properties))
         {
-            var value = DesignTimeValue(text);
+            var value = FormDeserializer.WholeCompanionCitation(text) is { Start: 1 } && saved.Properties.GetValueOrDefault(property) is string cited
+                ? new Vb6Value(cited) : DesignTimeValue(text, saved.Name, property);
             double Pixels() => Convert.ToDouble(value.Value, CultureInfo.InvariantCulture) / 15;
             try
             {
@@ -1760,7 +1773,8 @@ public class VBLoader
     /// <remarks>The OCX's own properties, <c>_ExtentX</c>, <c>_ExtentY</c> and <c>_Version</c>, mean nothing to a running program.</remarks>
     private static (string Name, List<(string Property, Vb6Value Value)> Properties)? RuntimeControlBlock(string block, string typeName) =>
         RawRuntimeControlBlock(block, typeName) is { } saved
-            ? (saved.Name, saved.Properties.Select(p => (p.Property, DesignTimeValue(p.Text))).ToList())
+            ? (saved.Name, saved.Properties.Where(p => !ExtenderMembers.IsText(p.Property))
+                .Select(p => (p.Property, DesignTimeValue(p.Text, saved.Name, p.Property))).ToList())
             : null;
 
     private static (string Name, List<(string Property, string Text)> Properties)? RawRuntimeControlBlock(string block, string typeName)
@@ -1792,13 +1806,16 @@ public class VBLoader
     }
 
     // Gives the control what VB6 gives every control, and returns the lines that are its own.
-    private static List<(string Property, Vb6Value Value)> OwnProperties(Control control, List<(string Property, string Text)> saved) =>
-        ExtenderMembers.Load(control, saved).Select(p => (p.Property, DesignTimeValue(p.Text))).ToList();
+    private static List<(string Property, Vb6Value Value)> OwnProperties(Control control, string name, List<(string Property, string Text)> saved) =>
+        ExtenderMembers.Load(control, saved).Select(p => (p.Property, DesignTimeValue(p.Text, name, p.Property))).ToList();
 
     // A value as the .frm writes it: a quoted string, -1 or 0 for a Boolean, or a number, with any trailing comment
-    // dropped. The control's own setter converts it to the property's type, as an assignment would.
-    internal static Vb6Value DesignTimeValue(string text)
+    // dropped. The control's own setter converts it to the property's type, as an assignment would. A text the line cites from the
+    // companion isn't in it: CitedTexts has those, and a program must never get the citation instead (#6731).
+    internal static Vb6Value DesignTimeValue(string text, string? control = null, string? property = null)
     {
+        if (FormDeserializer.WholeCompanionCitation(text) is { Start: 1 })
+            throw new NotImplementedException(FormDeserializer.UnreadableCompanionMessage(control, property ?? "text", FormDeserializer.UnsupportedCompanionPropertyCause));
         if (text.StartsWith('"'))
         {
             var end = text.LastIndexOf('"');

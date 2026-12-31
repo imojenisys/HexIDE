@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.Components.InBox;
 
@@ -87,8 +88,8 @@ public sealed class CommonDialogComponentClass : InBoxComponentClass
             foreach (var line in property.Lines)
             {
                 var equals = line.IndexOf('=');
-                if (equals >= 0)
-                    dialog.SetDesignTime(property.Name, VBLoader.DesignTimeValue(line[(equals + 1)..].Trim()));
+                if (equals >= 0 && CitedTexts.ValueOf(instance, line[(equals + 1)..].Trim()) is { } value)
+                    dialog.SetDesignTime(property.Name, value);
             }
         }
         return dialog;

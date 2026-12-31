@@ -68,9 +68,19 @@ internal static class MaskedEdBoxPersistence
         foreach (var raw in instance.UnknownRawProperties)
             if (raw.Name.Equals("Font", StringComparison.OrdinalIgnoreCase) || raw.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase))
                 FormSerializer.WriteCarriedProperty(vb, raw, citations);
-        Scalar("Format", "");
-        Scalar("Mask", "");
-        vb.WriteProperty("PromptChar", typeof(string), saved?.Properties.GetValueOrDefault("PromptChar") ?? "_");
+        // A text that the file cites goes back to its record.
+        void Text(string name, string fallback, bool always = false)
+        {
+            if (saved is not null && CitedTexts.RecordOf(saved, saved.Properties, name) is { } record)
+                vb.WriteRawProperty(name, "$" + citations.Cite(record));
+            else if (always)
+                vb.WriteProperty(name, typeof(string), saved?.Properties.GetValueOrDefault(name) ?? fallback);
+            else
+                Scalar(name, fallback);
+        }
+        Text("Format", "");
+        Text("Mask", "");
+        Text("PromptChar", "_", always: true);
         // VB6 writes the two non-default OLE modes a second time, after PromptChar.
         Scalar("OLEDragMode", 0);
         Scalar("OLEDropMode", 0);
