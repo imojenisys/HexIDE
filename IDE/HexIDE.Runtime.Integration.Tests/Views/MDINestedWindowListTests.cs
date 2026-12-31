@@ -11,8 +11,15 @@ using static HexIDE.Runtime.Integration.Tests.Views.MDIWindowListTests;
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
 // VB6 SP6, native and p-code: the WindowList table and notes in #9358.
-public class MDINestedWindowListTests
+public sealed class MDINestedWindowListTests : IDisposable
 {
+    // On a Mac the menus stand in the system's bar, and a child with menus is refused there (#5313).
+    private readonly bool systemMenuBar = FormNativeMenu.UseSystemMenuBar;
+
+    public MDINestedWindowListTests() => FormNativeMenu.UseSystemMenuBar = false;
+
+    public void Dispose() => FormNativeMenu.UseSystemMenuBar = systemMenuBar;
+
     private const string ShowPair = """
         Dim second As Form1
         Form1.Caption = "Kid"

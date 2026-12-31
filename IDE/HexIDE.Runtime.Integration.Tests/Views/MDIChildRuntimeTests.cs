@@ -1238,17 +1238,26 @@ public class MDIChildRuntimeTests
     [AvaloniaFact]
     public void A_saved_WindowList_on_a_childs_bar_runs()
     {
-        // #9358 measures a checked entry for the active child in its own bar.
-        var run = Run("""
-            Form1.Caption = "Kid"
-            Form1.Show
-            DoEvents
-            """, designerLines: MDIWindowListTests.Menus(), input: window =>
+        // #9358 measures a checked entry for the active child in its own bar. A child with menus is refused in a Mac's system bar (#5313).
+        var systemMenuBar = FormNativeMenu.UseSystemMenuBar;
+        FormNativeMenu.UseSystemMenuBar = false;
+        try
         {
-            MDIWindowListTests.OpenAndReadWindowList(window).Should().Equal("_1 Kid (checked)");
-        });
+            var run = Run("""
+                Form1.Caption = "Kid"
+                Form1.Show
+                DoEvents
+                """, designerLines: MDIWindowListTests.Menus(), input: window =>
+            {
+                MDIWindowListTests.OpenAndReadWindowList(window).Should().Equal("_1 Kid (checked)");
+            });
 
-        run.Errors.Should().BeEmpty();
+            run.Errors.Should().BeEmpty();
+        }
+        finally
+        {
+            FormNativeMenu.UseSystemMenuBar = systemMenuBar;
+        }
     }
 
     [AvaloniaFact]
