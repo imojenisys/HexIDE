@@ -254,7 +254,7 @@ though a tool window's caption is shorter. These are VB6's designer numbers as r
 
 **The question.** Generic code asks a form for its `BorderStyle` or `ControlBox`, and some of it assigns them. What type do they have, which take a value while the program runs, and what do the others say?
 
-**The probe:** 14 forms saved with different values, one of them an MDI child, each read early, through `Object` with `CallByName` after `Load`, and again once shown; an MDI form through `Object`. Then 60 assignments, early where they compile and through `Object`, before and after `Show`. A line that might not compile had a project of its own, 50 of them. Native and p-code agreed, but for the place Windows gave a form.
+**The probe:** 14 forms saved with different values, one of them an MDI child, each read early, through `Object` with `CallByName` after `Load`, and again once shown; an MDI form through `Object`. Then 100 assignments, early where they compile and through `Object`, each before and after `Show`. A line that might not compile had a project of its own, 50 of them. Native and p-code agreed, but for the place Windows gave a form.
 
 **Reading gives what the file says, before and after `Show`.** A new form, as New Project makes it:
 
