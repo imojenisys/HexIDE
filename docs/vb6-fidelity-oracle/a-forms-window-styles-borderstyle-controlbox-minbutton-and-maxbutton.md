@@ -249,3 +249,63 @@ though a tool window's caption is shorter. These are VB6's designer numbers as r
 - **The designer at a DPI other than 96.**
 - **Left and Top in the Properties window** after each change. Only the position box's reading before the first change
   was taken, and the saved file holds only the client values.
+
+## A form's own properties read and assigned at run time, and `PrintForm`, `WhatsThisMode`, `OLEDrag` (2026-12-31, #8068, #9114, `/make`, native and p-code, SP6)
+
+**The question.** Generic code asks a form for its `BorderStyle` or `ControlBox`, and some of it assigns them. What type do they have, which take a value while the program runs, and what do the others say?
+
+**The probe:** 14 forms saved with different values, one of them an MDI child, each read early, through `Object` with `CallByName` after `Load`, and again once shown; an MDI form through `Object`. Then 60 assignments, early where they compile and through `Object`, before and after `Show`. A line that might not compile had a project of its own, 50 of them. Native and p-code agreed, but for the place Windows gave a form.
+
+**Reading gives what the file says, before and after `Show`.** A new form, as New Project makes it:
+
+| | Type | New form | Assigned in code |
+|---|---|---|---|
+| `BorderStyle` | Integer | 2 | 0 to 5; 6, -1 and True are 380; "1" and 1.5 convert (1 and 2), "a" is 13 |
+| `ClipControls` | Boolean | True | yes; "a" is 13 |
+| `KeyPreview` | Boolean | False | yes |
+| `PaletteMode` | Integer | 0 | 0 to 2; 3 and -1 are 380 |
+| `Palette` | Picture | `Type` 0 | with `Set`, a picture, `LoadPicture()` or `Nothing`; after `Nothing` it reads as a Picture of `Type` 0; `PaletteMode` stays |
+| `OLEDropMode` | Integer | 0 | 0 and 1; 2, 3 and -1 are 380 |
+| `LinkTopic` | String | "" | any text; 5 becomes "5" |
+| `LinkMode` | Integer | 0 | **382 with 0 and 1,** also with the value it has; 380 with 2 and 3 |
+| `StartUpPosition` | Integer | 3; 0 where the file has no line | **no** |
+| `ControlBox`, `MinButton`, `MaxButton`, `ShowInTaskbar`, `Moveable`, `HasDC` | Boolean | True | **no** |
+| `WhatsThisHelp`, `WhatsThisButton`, `MDIChild` | Boolean | False | **no** |
+
+- **"No" means:** early it doesn't compile, *Function or interface marked as restricted, or the function uses an Automation type not supported in Visual Basic*. Through `Object` it's **382**, *'ControlBox' property cannot be set at run time*, with the property's name, whatever the value.
+- `Null` is 94 early and 13 through `Object`, for `BorderStyle` and `LinkTopic`.
+- **`NegotiateMenus`** is no member: *Method or data member not found*. Through `Object` reading is 393, *Get not supported at runtime*, and assigning 382.
+- A Fixed Dialog reads `ShowInTaskbar`, `MinButton` and `MaxButton` True unless the file says 0, which the designer writes for it.
+- `MDIChild = -1` with a `StartUpPosition` line in the file: VB6 doesn't load that form at all, *Property StartUpPosition in FCh could not be set*.
+
+### A `BorderStyle` given in code waits for the next `Caption`
+
+`FNew.BorderStyle = 0` reads back 0 at once, and **the window stays as it is.** `Refresh`, `Width`, `Move`, `DoEvents`, `Hide` and `Show`, maximising and restoring, and showing it for the first time didn't change that. **The next assignment to `Caption` does it,** also of the same text, before and after `Show`:
+
+| Then `Caption = Caption` | Window style, extended style |
+|---|---|
+| as it was, 2 | `6CF0000`, `40100` |
+| 0 | `6000000`, `40000`; `Width` and `Height` go from 4920 x 3675 to 4680 x 3090, the client area stays |
+| 1 | `6CB0000`, `40100` |
+| 3 | `6C80080`, `40101` |
+| 4 | `6CB0000`, `40180` |
+| 5 | `6CF0000`, `40180` |
+
+They are the styles of a form saved with that value. For 1 and 3 to 5 `Width`, `Height` and the client area stayed.
+
+### The same names on an MDI form
+
+It has `StartUpPosition`, `Moveable`, `LinkMode`, `LinkTopic`, `OLEDropMode` and `WhatsThisHelp`, with the rules above. The other 13 are *Method or data member not found*, and 438 through `Object`.
+
+### The three methods
+
+| | |
+|---|---|
+| `OLEDrag` | `Form_OLEStartDrag` runs before the statement returns, `AllowedEffects` 0; no error, no `OLECompleteDrag` |
+| `WhatsThisMode`, `WhatsThisHelp` False | nothing, no error, returns at once |
+| `WhatsThisMode`, `WhatsThisHelp` True | **waits** for a click or Esc, no error; the form has no MouseDown and no `Click` of that click, only of the next |
+| `PrintForm`, the default printer being Microsoft Print to PDF | Windows' dialog "Save Print Output As"; Esc there: **error 482** *Printer error*, and the program goes on |
+| each with an argument through `Object` | 450 |
+| `v = o.OLEDrag` | 438 |
+
+**Not measured:** `PrintForm` with a real printer or none; `WhatsThisMode` with a help file; `OLEDrag` with data and a mouse button down.
