@@ -15,7 +15,8 @@ public sealed partial class VBListView
     private bool secondPress;
     private ListViewItem? anchor;
 
-    private double RowHeight => Math.Max(FontPixelHeight, SmallIconSize?.Height ?? 0) + 1;
+    // A box is 16 high (measured, #9308).
+    private double RowHeight => Math.Max(Math.Max(FontPixelHeight, SmallIconSize?.Height ?? 0), Checkboxes ? 16 : 0) + 1;
 
     private double HeaderHeight => ImageSize("ColumnHeaderIcons") is { } size
         ? size.Height + 4 + FontHeightGrowth : FontPixelHeight + 4;
@@ -41,22 +42,14 @@ public sealed partial class VBListView
             return new Size(size.Width + 43, size.Height + 43);
         }
 
-        var smallWidth = SmallIconSize?.Width ?? 0;
-        if (view == 2)
-            return new Size(listColumnWidth ?? DefaultListColumnWidth, rowHeight);
-        // VB6's small-icon cell is the picture's width + 96 (#9272), with room for longer labels.
-        // #9308 measures the font's contribution and the narrower spacing when SmallIcons precedes View.
-        return new Size(smallWidth + (compactSmallIcons ? 8 : 16 * ZeroWidth), rowHeight);
+        return new Size(CellWidth, rowHeight);
     }
 
     private ItemGrid GetItemGrid(long view, Size cell, double width, double height)
     {
         var across = Math.Max(1, (int)(width / cell.Width));
         var down = Math.Max(1, (int)(height / cell.Height));
-        var columnsFirst = view == 2 || Number("Arrange") == 1;
-        if (view != 2 && columnsFirst)
-            down = Math.Max(down, (int)Math.Ceiling((double)Items.Entries.Count / across));
-        return new(cell, across, down, columnsFirst);
+        return new(cell, across, down, ColumnsFirst: view == 2 || Number("Arrange") == 1);
     }
 
     private IEnumerable<(ListViewItem Item, Rect Cell, Rect Row)> ItemCells() => ItemCells(GetViewport(Bounds.Size));
@@ -133,12 +126,18 @@ public sealed partial class VBListView
         if (SmallIconSize is { } small)
             label = new Rect(label.X + small.Width, label.Y, Math.Max(0, label.Width - small.Width), label.Height);
         if (view == 1)
-        {
             label = label.WithWidth(Math.Max(label.Width, TextWidth(item.Caption) + 4 + (Checkboxes ? 16 : 0)));
-            label = label.WithHeight(Math.Max(0, label.Height + FontPixelHeight - layoutFontHeight));
-        }
         return label;
     }
+
+    // Where a press or HitTest finds the box, which is more than what's drawn of it (measured, #9308). Icon view keeps to what's drawn.
+    private Rect CheckboxArea(ListViewItem item, Rect cell) => Number("View") switch
+    {
+        3 => new(cell.X + 3, cell.Y, 13, cell.Height),
+        2 => new(cell.X, cell.Y, 16, cell.Height),
+        1 => new(cell.X, cell.Bottom - 16, 16, 16),
+        _ => CheckboxBounds(item, cell),
+    };
 
     private Rect CheckboxBounds(ListViewItem item, Rect cell)
     {
@@ -217,8 +216,7 @@ public sealed partial class VBListView
             var rows = viewport.Rows.Contains(point) ? ItemCells(viewport) : [];
             foreach (var (item, cell, row) in rows)
             {
-                var box = CheckboxBounds(item, cell);
-                if (Checkboxes && item.HasCheckbox && cell.Contains(point) && box.Contains(point))
+                if (Checkboxes && item.HasCheckbox && cell.Contains(point) && CheckboxArea(item, cell).ContainsExclusive(point))
                 {
                     item.Checked = !item.Checked;
                     RaiseItemEvent("ItemCheck", item);

@@ -23,7 +23,7 @@ public class ListViewLayoutTests
     private static VBListView Create(long view = 0, int picture = 0, int height = 750)
     {
         var list = new VBListView { Width = 300, Height = height };
-        list.TrySetProperty("View", new(view));
+        list.LoadView(view);
         if (picture != 0)
         {
             var images = ToolbarImageListTests.Images();
@@ -157,7 +157,7 @@ public class ListViewLayoutTests
     [InlineData("Arial", 14, true, 23, 176)]
     public async Task List_columns_and_rows_use_the_measured_font(string face, double points, bool bold, int row, int column)
     {
-        var list = Create(2, height: 6 + 3 * row);
+        var list = Create(2, height: 6 + 3 * row + 17);
         list.Width = 800;
         AttachedProperties.SetFont(list, new VBFont(face, points, bold: bold));
         for (var n = 0; n < 4; n++)
@@ -288,33 +288,83 @@ public class ListViewLayoutTests
         finally { window.Close(); }
     }
 
-    [AvaloniaTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Compact_small_icons_use_picture_width_plus_eight(bool fromReport)
+    // Each line is a list of steps on a form in VB6 SP6, native and p-code, with what the control said after each: the cell's width (LVM_GETITEMSPACING), and in Icon and SmallIcon
+    // the places of items 2 to 5 (LVM_GETITEMPOSITION).
+    [AvaloniaFact]
+    public async Task Cells_and_places_follow_VB6_through_the_order_of_the_steps()
     {
-        var list = Create(fromReport ? 3 : 0);
-        var images = ToolbarImageListTests.Images();
-        images.ImageWidth = images.ImageHeight = 16;
-        list.TrySetProperty("SmallIcons", new((Control)images));
-        if (fromReport)
+        var wrong = new System.Collections.Generic.List<string>();
+        var lines = System.IO.File.ReadAllLines(System.IO.Path.Join(HexIDE.Integration.Tests.RepoTree.Root(), "IDE", "HexIDE.Runtime.Integration.Tests", "TestData", "ListViewCells.txt"))
+            .Where(line => line.StartsWith("saved ", StringComparison.Ordinal)).ToArray();
+        lines.Length.Should().Be(234);
+        foreach (var line in lines)
         {
-            await Add(list, "Quarterly report 1");
-            await Add(list, "Quarterly report 2");
+            var parts = line.Split('|', StringSplitOptions.TrimEntries);
+            var name = parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var was = await Steps(long.Parse(name[1]), name[2]);
+            if (was != parts[1])
+                wrong.Add($"{parts[0]}\n  VB6    {parts[1]}\n  HexIDE {was}");
         }
-        list.TrySetProperty("View", new(1L));
-        if (!fromReport)
+        wrong.Should().BeEmpty("{0} of {1} lines are wrong:\n{2}", wrong.Count, lines.Length, string.Join("\n", wrong));
+    }
+
+    private static async Task<string> Steps(long saved, string steps)
+    {
+        var list = Create(saved, height: 0);
+        var inset = 2 * VBProps.GetClientInset(list);
+        (list.Width, list.Height) = (396 + inset, 96 + inset);
+        var window = new Window { Content = list, Width = 500, Height = 300 };
+        var said = new System.Collections.Generic.List<string>();
+        try
         {
-            await Add(list, "i");
-            await Add(list, "i");
+            foreach (var step in steps)
+            {
+                switch (step)
+                {
+                    case 'V': list.TrySetProperty("View", new(1L)); break;
+                    case 'I': list.TrySetProperty("View", new(0L)); break;
+                    case 'L': list.TrySetProperty("View", new(2L)); break;
+                    case 'R': list.TrySetProperty("View", new(3L)); break;
+                    case 'm': await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("N"), new(1500)]); break;
+                    case 'P':
+                        var images = ToolbarImageListTests.Images();
+                        images.ImageWidth = images.ImageHeight = 16;
+                        list.TrySetProperty("SmallIcons", new((Control)images));
+                        break;
+                    case 's' or 'p':
+                        foreach (var text in new[] { "abc", "de", "x", "file 10", "abc", "abc" })
+                            await list.Items.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new(text), Vb6Value.Missing, step == 'p' ? new(1) : Vb6Value.Missing]);
+                        break;
+                    case 'q': foreach (var item in list.Items.Entries) ((ICSharpPropertyBag)item).TrySetProperty("SmallIcon", new(1)); break;
+                    case 'a': await Add(list, "abc"); break;
+                    case 'c': await list.Items.CallAsync("Clear", []); break;
+                    case 'o': list.TrySetProperty("Arrange", new(2L)); break;
+                    case 'f': list.CallMember("Refresh", []); break;
+                    case 'w': list.Width = 300 + inset; break;
+                    case 'S': window.Show(); break;
+                    case 'D': break;
+                    default: throw new NotSupportedException(step.ToString());
+                }
+                if (step is 'S' or 'D')
+                {
+                    window.UpdateLayout();
+                    using (window.CaptureRenderedFrame()) { }
+                    Dispatcher.UIThread.RunJobs();
+                }
+                list.TryGetProperty("View", out var view);
+                var icon = Convert.ToInt64(view.Value) == 0;
+                var places = icon || Convert.ToInt64(view.Value) == 1
+                    ? Enumerable.Range(1, Math.Max(0, Math.Min(5, list.Items.Entries.Count) - 1)).Select(index => list.IconPosition(index) + (icon ? new Vector(21, 2) : default))
+                        .Select(at => at.Y == 0 ? $"{at.X}" : $"{at.X},{at.Y}").ToArray() : [];
+                said.Add($"{step}{list.CellWidth}" + (places.Length == 0 ? "" : $"({string.Join(' ', places)})"));
+            }
         }
-        var window = Open(list);
-        try { Picture(list, 1).Should().Be(new Point(24, 0)); }
         finally { window.Close(); }
+        return string.Join(' ', said);
     }
 
     [AvaloniaFact]
-    public async Task List_with_saved_View_has_a_column_minimum_until_View_is_assigned()
+    public async Task List_with_saved_View_has_a_column_minimum_until_it_leaves_Icon_view()
     {
         var (root, canvas, _, _) = ContainerRuntimeHarness.Spawn("""
             VERSION 5.00
@@ -340,6 +390,10 @@ public class ListViewLayoutTests
         {
             using (window.CaptureRenderedFrame()) { }
             Pixels(item, "Width").Should().Be(112);
+            list.TrySetProperty("View", new(3L));
+            list.TrySetProperty("View", new(2L));
+            Pixels(item, "Width").Should().Be(112);
+            list.TrySetProperty("View", new(0L));
             list.TrySetProperty("View", new(2L));
             Pixels(item, "Width").Should().Be(33);
             await list.Items.CallAsync("Clear", []);
@@ -412,6 +466,76 @@ public class ListViewLayoutTests
         {
             Pixels(last, "Left").Should().Be(171);
             Pixels(last, "Top").Should().Be(527);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("i1")]
+    [InlineData("Quarterly report 1")]
+    public async Task Without_pictures_an_icon_has_the_first_places_Left_and_Top(string text)
+    {
+        var list = Create();
+        var item = await Add(list, text);
+        var window = Open(list);
+        try { (Pixels(item, "Left"), Pixels(item, "Top")).Should().Be((21, 2)); }
+        finally { window.Close(); }
+    }
+
+    // The room beside a cell's name doesn't count: three of 75 end at 225, and what's in the last one ends at 211 with a short name (measured, #9308).
+    [AvaloniaTheory]
+    [InlineData("i1", 212, false)]
+    [InlineData("i1", 210, true)]
+    public async Task A_bar_comes_at_the_bottom_where_an_icon_reaches_over_the_edge(string text, int inside, bool bar)
+    {
+        var list = Create(picture: 32, height: 306);
+        list.Width = 231;
+        for (var n = 0; n < 3; n++)
+            await Add(list, text, picture: true);
+        var window = Open(list);
+        try
+        {
+            Picture(list, 2).Should().Be(new Point(171, 2));
+            list.Width = inside + 6;
+            window.UpdateLayout();
+            list.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Any(one => one.IsVisible).Should().Be(bar);
+        }
+        finally { window.Close(); }
+    }
+
+    // As many below each other as fit, and then the next column, also past the right edge (measured, #9308).
+    [AvaloniaFact]
+    public async Task Arranged_on_the_left_a_column_ends_where_the_list_does()
+    {
+        var list = Create(picture: 16, height: 206);
+        list.TrySetProperty("Arrange", new(1L));
+        for (var n = 1; n <= 16; n++)
+            await Add(list, $"i{n}");
+        var window = Open(list);
+        try
+        {
+            list.IconPosition(2).Should().Be(new Point(0, 118));
+            list.IconPosition(3).Should().Be(new Point(59, 0));
+            list.IconPosition(15).Should().Be(new Point(5 * 59, 0));
+            list.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Single(bar => bar.IsVisible).Orientation
+                .Should().Be(Avalonia.Layout.Orientation.Horizontal);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task In_List_a_column_leaves_room_for_a_bar_that_isnt_there()
+    {
+        var list = Create(2, height: 200);
+        for (var n = 1; n <= 13; n++)
+            await Add(list, $"i{n}");
+        var window = Open(list);
+        try
+        {
+            list.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Should().NotContain(bar => bar.IsVisible);
+            var first = list.GetItemLabelBounds(0);
+            (list.GetItemLabelBounds(11).X, list.GetItemLabelBounds(11).Y - first.Y).Should().Be((first.X, 11 * 14));
+            (list.GetItemLabelBounds(12).X - first.X, list.GetItemLabelBounds(12).Y).Should().Be((96, first.Y));
         }
         finally { window.Close(); }
     }

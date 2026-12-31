@@ -45,6 +45,9 @@ public sealed partial class VBListView
         static bool UsesImage(Vb6Value icon) => !IsNoImage(icon);
     }
 
+    // A view that the form's file has is no change by code: it leaves the cells' width alone (#9308).
+    internal void LoadView(long view) => properties["View"] = new(view);
+
     // Keep the file reader separate from runtime setters: their conversions and defaults differ (#1085).
     internal void LoadProperties(ComponentInstance instance)
     {

@@ -84,12 +84,11 @@ public sealed partial class VBListView
             if (view == 2)
             {
                 var cell = ItemCellSize(view, rowHeight);
-                grid = GetItemGrid(view, cell, width, height);
+                // A column leaves room for the bar at the bottom also while there's none (measured, #9308).
+                grid = GetItemGrid(view, cell, width, Math.Max(0, height - BarSize));
                 var columns = (int)Math.Ceiling((double)count / grid.Down);
                 if (columns > grid.Across && width > 0)
                     bottom = Math.Min(BarSize, height);
-                grid = GetItemGrid(view, cell, width, height - bottom);
-                columns = (int)Math.Ceiling((double)count / grid.Down);
                 horizontal = new(Math.Max(0, columns - grid.Across), grid.Across, 1);
             }
             else
@@ -98,7 +97,7 @@ public sealed partial class VBListView
                 // the last one, there's a bar at the bottom too (measured, #9272).
                 // #9308 measures which bar matters: the one already there at insertion, in either icon view.
                 grid = IconGrid(view, width, height);
-                var extent = new Size(view == 1 ? SmallIconsEnd : iconColumns * grid.Size.Width, iconRows * grid.Size.Height);
+                var extent = IconExtent;
                 for (var pass = 0; pass < 2; pass++)
                 {
                     if (extent.Height > height - bottom && height > 0)
@@ -162,14 +161,16 @@ public sealed partial class VBListView
 
     internal void ItemLabelChanged()
     {
-        widestLabel = namesEnd = null;
-        if (Number("View") is 1 or 2)
+        widestLabel = null;
+        iconExtent = null;
+        if (Number("View") != 3)
             UpdateScrollExtent();
     }
 
     internal void UpdateScrollExtent()
     {
-        widestLabel = namesEnd = null;
+        widestLabel = null;
+        iconExtent = null;
         SettleScroll();
     }
 
@@ -331,15 +332,18 @@ public sealed partial class VBListView
             }
             return target;
         }
-        var (column, row) = iconPlaces[Items.Entries[selected]].Cell;
-        var step = Math.Max(1, (int)(height / grid.Size.Height));
-        row += key == Key.PageUp ? -step : step;
-        if (row < 0)
+        var at = iconPlaces[Items.Entries[selected]].At;
+        var step = Math.Max(1, (int)(height / grid.Size.Height)) * grid.Size.Height;
+        var goal = new Point(at.X, at.Y + (key == Key.PageUp ? -step : step));
+        if (goal.Y < 0)
             return 0;
-        if (row >= iconRows)
+        if (goal.Y >= IconExtent.Height)
             return last;
-        var pageTarget = Items.Entries.FindIndex(item => iconPlaces[item].Cell == new IconCell(column, row));
-        return pageTarget >= 0 ? pageTarget : Math.Min(grid.ColumnsFirst ? column * grid.Down + row : row * grid.Across + column, last);
+        var pageTarget = Items.Entries.FindIndex(item => iconPlaces[item].At == goal);
+        if (pageTarget >= 0)
+            return pageTarget;
+        var (column, row) = ((int)(goal.X / grid.Size.Width), (int)(goal.Y / grid.Size.Height));
+        return Math.Min(grid.ColumnsFirst ? column * grid.Down + row : row * grid.Across + column, last);
     }
 
     private ListViewItem? FirstVisibleItem()
@@ -352,14 +356,14 @@ public sealed partial class VBListView
         if (view is 0 or 1)
         {
             // At exactly half, the cut line still counts.
-            var firstRow = (int)Math.Ceiling(viewport.Position.Y / grid.Size.Height - .5);
+            var top = Math.Ceiling(viewport.Position.Y / grid.Size.Height - .5) * grid.Size.Height;
             ListViewItem? first = null;
-            var best = new IconCell(int.MaxValue, int.MaxValue);
+            var best = new Point(double.MaxValue, double.MaxValue);
             foreach (var item in Items.Entries)
             {
-                var cell = iconPlaces[item].Cell;
-                if (cell.Row >= firstRow && (cell.Row < best.Row || cell.Row == best.Row && cell.Column < best.Column))
-                    (first, best) = (item, cell);
+                var at = iconPlaces[item].At;
+                if (at.Y >= top && (at.Y < best.Y || at.Y == best.Y && at.X < best.X))
+                    (first, best) = (item, at);
             }
             return first ?? Items.Entries[^1];
         }

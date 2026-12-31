@@ -492,20 +492,14 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             {
                 var sortKey = property == "sortkey";
                 var number = InBoxValues.Within(value, maximum, asInteger: sortKey);
+                var barAtTheRight = property == "view" && Number("View") == 3 && ReportHasBarAtTheRight;
                 properties[name] = sortKey ? new Vb6Value(number) : new Vb6Value((long)number);
-                if (property == "view" && number == 2)
-                {
-                    listWidthByCode = SmallIconSize is not null;
-                    if (Items.Entries.Count > 0 && (listWidthByCode || paintedListItems))
-                        UpdateListColumnWidth();
-                    UpdateScrollExtent();
-                }
                 if (number != (sortKey ? (int)previous.Value! : (long)previous.Value!) || property == "arrange" && number == 2)
                 {
                     if (property == "view")
                     {
                         SettlePaint();
-                        ChangeLayoutView((long)previous.Value!, number);
+                        ChangeLayoutView((long)previous.Value!, number, barAtTheRight);
                         ResetScrollPosition();
                     }
                     else if (property == "arrange")

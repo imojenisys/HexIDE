@@ -66,14 +66,14 @@ public sealed partial class VBListView
 
     private bool HitsItem(ListViewItem item, Rect cell, Point point)
     {
-        if (Checkboxes && item.HasCheckbox && cell.ContainsExclusive(point) && CheckboxBounds(item, cell).ContainsExclusive(point))
+        if (Checkboxes && item.HasCheckbox && cell.ContainsExclusive(point) && CheckboxArea(item, cell).ContainsExclusive(point))
             return true;
         var label = ItemLabelBounds(item, cell);
         if (View != 0)
             return ItemTextSpan(cell, label).ContainsExclusive(point);
         // The large-picture target includes the margins measured in #9280, with a gap before the label.
-        return label.ContainsExclusive(point) || ItemIconBounds(cell).Inflate(new Thickness(8, 2)).ContainsExclusive(point)
-            && FindImage("Icons", item.Icon) is not null;
+        return label.ContainsExclusive(point)
+            || new Rect(new Point(cell.X + 21, cell.Y + 2), IconSize ?? default).Inflate(new Thickness(8, 2)).ContainsExclusive(point);
     }
 
     // From the picture's place, also where an item has none in a list that has pictures. A small icon's label goes on over the next cells (measured, #9308).
@@ -90,15 +90,18 @@ public sealed partial class VBListView
 
     private Rect ItemGeometry(ListViewItem item, Rect cell)
     {
+        var box = Checkboxes ? 16 : 0;
         if (View == 2)
-            return cell;
+            return new(cell.X + box, cell.Y, cell.Width - box, cell.Height);
         var large = View == 0;
         var label = ItemLabelBounds(item, cell);
         // 53 high for a picture of 32 with a label of one line that ends at 53, though Top is 2: the height counts from the cell's top (measured).
         if (large)
-            return FindImage("Icons", item.Icon) is not null && ItemIconBounds(cell) is var icon
-                ? new Rect(icon.X, icon.Y, Math.Max(icon.Width + 16, label.Width), label.Bottom - cell.Y) : label;
+            return new(cell.X + 21, cell.Y + 2, Math.Max((IconSize?.Width ?? 0) + 16, label.Width), label.Bottom - cell.Y);
         var span = ItemTextSpan(cell, label);
+        // The box doesn't count in a small icon's width, and its Left is the cell's all the same (measured, #9308).
+        if (View == 1)
+            return span.Translate(new Vector(-box, 0));
         return View == 3 && Flag("FullRowSelect") ? span.WithWidth(ReportColumnsWidth) : span;
     }
 

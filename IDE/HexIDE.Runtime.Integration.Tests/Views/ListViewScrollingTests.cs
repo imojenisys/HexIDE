@@ -51,7 +51,7 @@ public class ListViewScrollingTests
     private static async Task<VBListView> Report(int count, int rows = 5, bool header = true, int remainder = 9)
     {
         var list = new VBListView { Width = 300, Height = 6 + rows * 14 + (header ? 17 : 0) + remainder };
-        list.TrySetProperty("View", new(3L));
+        list.LoadView(3);
         VBProps.SetName(list, "ListView1");
         if (header)
             await AddColumn(list);
@@ -658,15 +658,15 @@ public class ListViewScrollingTests
     [InlineData(Key.PageDown, 97, 99, 72, 0)]
     [InlineData(Key.End, 25, 99, 72, 0)]
     [InlineData(Key.Home, 49, 0, 0, 0)]
-    // Three in a line, as the bar at the side isn't there yet when they're added, and no bar at the bottom: the names of the third column end before the edge (#9308).
-    [InlineData(Key.Up, 28, 25, 0, 1)]
-    [InlineData(Key.Down, 28, 31, 0, 1)]
-    [InlineData(Key.Left, 28, 27, 0, 1)]
-    [InlineData(Key.Right, 27, 28, 0, 1)]
-    [InlineData(Key.PageDown, 1, 40, 0, 1)]
-    [InlineData(Key.PageUp, 40, 1, 0, 1)]
-    [InlineData(Key.PageDown, 97, 99, 60, 1)]
-    [InlineData(Key.End, 28, 99, 60, 1)]
+    // Two in a line: the bar that Report had counts for the first places (#9308).
+    [InlineData(Key.Up, 27, 25, 0, 1)]
+    [InlineData(Key.Down, 27, 29, 2, 1)]
+    [InlineData(Key.Left, 27, 26, 0, 1)]
+    [InlineData(Key.Right, 26, 27, 0, 1)]
+    [InlineData(Key.PageDown, 1, 27, 0, 1)]
+    [InlineData(Key.PageUp, 27, 1, 0, 1)]
+    [InlineData(Key.PageDown, 97, 99, 72, 1)]
+    [InlineData(Key.End, 27, 99, 72, 1)]
     [InlineData(Key.Home, 49, 0, 0, 1)]
     public async Task Other_views_use_their_own_arrow_and_page_targets(Key key, int select, int selected, int after, int view)
     {
@@ -740,14 +740,16 @@ public class ListViewScrollingTests
             list.GetItemLabelBounds(4).Y.Should().Be(list.GetItemLabelBounds(0).Y);
             var before = list.GetItemLabelBounds(4).X;
             await Ensure(list.Items.Entries[4]);
-            list.GetItemLabelBounds(4).X.Should().Be(before - 16);
+            // Its picture + 16 about the cell's middle ends 13 before the cell does, and the bar takes 17 of a line that has 1 to spare: 16 - 13 = 3, or the name's half where that's wider.
+            var reach = Math.Max(16 + 16, list.GetItemLabelBounds(4).Width) / 2;
+            list.GetItemLabelBounds(4).X.Should().Be(before - (4 * 59 + 29.5 + reach - (5 * 59 + 1 - 17)));
         }
         finally { window.Close(); }
     }
 
     [AvaloniaTheory]
     [InlineData(0, 6)]
-    [InlineData(1, 12)]
+    [InlineData(1, 8)]
     public async Task Icon_bars_and_wheel_scroll_by_pixels_and_find_the_half_visible_line(int view, int first)
     {
         var list = await OverflowingView(view);
@@ -769,7 +771,7 @@ public class ListViewScrollingTests
             if (view == 1)
             {
                 bar.Value = 65;
-                First(list).Should().BeSameAs(list.Items.Entries[15]);
+                First(list).Should().BeSameAs(list.Items.Entries[10]);
             }
             var firstPlaced = list.Items.Entries[0];
             await Add(list, "New first", new(1));
@@ -797,7 +799,7 @@ public class ListViewScrollingTests
         finally { window.Close(); }
     }
 
-    // Three columns of 96 are wider than the 277 beside the bar, but no name ends that far out (measured, #9308). One that does brings the bar at the bottom.
+    // It goes by the names, not by the cells (measured, #9308).
     [AvaloniaFact]
     public async Task Small_icons_have_a_bar_at_the_bottom_only_for_a_name_that_goes_over_the_edge()
     {
@@ -811,10 +813,10 @@ public class ListViewScrollingTests
                 return Bar(list, Orientation.Horizontal).IsVisible;
             }
             Bottom().Should().BeFalse();
-            var third = list.Items.Entries[2];
-            third.TrySetProperty("Text", new("A name that is a good deal longer than the others")).Should().BeTrue();
+            var second = list.Items.Entries[1];
+            second.TrySetProperty("Text", new("A name that is a good deal longer than the others")).Should().BeTrue();
             Bottom().Should().BeTrue();
-            third.TrySetProperty("Text", new("Row 003")).Should().BeTrue();
+            second.TrySetProperty("Text", new("Row 002")).Should().BeTrue();
             Bottom().Should().BeFalse();
         }
         finally { window.Close(); }
@@ -832,7 +834,7 @@ public class ListViewScrollingTests
         try
         {
             (await Ensure(items[^1])).Should().BeTrue();
-            First(list).Should().BeSameAs(items[view == 1 ? 60 : 72]);
+            First(list).Should().BeSameAs(items[72]);
             list.SelectedItem.Should().BeSameAs(items[0]);
             (await Ensure(items[0])).Should().BeTrue();
             First(list).Should().BeSameAs(items[0]);
@@ -847,11 +849,12 @@ public class ListViewScrollingTests
     [AvaloniaFact]
     public async Task Small_icon_with_sixteen_pixel_images_places_two_across_and_the_last_one_can_be_clicked()
     {
-        var list = await OverflowingView(1);
-        list.Width = 302;
+        var list = await Report(100, header: false);
+        (list.Width, list.Height) = (302, 200);
         var images = ToolbarImageListTests.Images();
         images.ImageWidth = images.ImageHeight = 16;
         list.TrySetProperty("SmallIcons", new((Control)images));
+        list.TrySetProperty("View", new(1L));
         var window = Open(list, 1.5);
         try
         {

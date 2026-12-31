@@ -48,7 +48,7 @@ public class ListViewHitTestTests
         bool fullRow = false, bool checkboxes = false)
     {
         var list = new VBListView { Width = 300, Height = height };
-        list.TrySetProperty("View", new(view));
+        list.LoadView(view);
         list.TrySetProperty("FullRowSelect", new(fullRow));
         list.TrySetProperty("Checkboxes", new(checkboxes));
         list.TrySetProperty(view == 0 ? "Icons" : "SmallIcons", new Vb6Value((Control)ToolbarImageListTests.Images()));
@@ -120,9 +120,11 @@ public class ListViewHitTestTests
                 Hit(list, 100, icon.Top + 8).Should().BeNull();
             if (checkboxes)
             {
-                Hit(list, 2, icon.Top + 8).Should().BeSameAs(item);
-                Hit(list, 13, icon.Top + 8).Should().BeSameAs(item);
-                Hit(list, 14, icon.Top + 8).Should().BeNull();
+                // VB6 finds the item from 3 to 15 of its box in Report, at any height of the row, and the label from 18 on.
+                Hit(list, 2, icon.Top + 8).Should().BeNull();
+                Hit(list, 3, icon.Top).Should().BeSameAs(item);
+                Hit(list, 15, icon.Top + 16).Should().BeSameAs(item);
+                Hit(list, 16, icon.Top + 8).Should().BeNull();
                 Hit(list, 17, icon.Top + 8).Should().BeNull();
             }
         }
@@ -158,6 +160,39 @@ public class ListViewHitTestTests
             Read(item, "Width").Should().BeApproximately(MetricTwips(width), 0.0003f);
             Read(item, "Height").Should().BeApproximately(MetricTwips(height), 0.0001f);
             Hit(list, Read(item, "Left") / 15 + 8, Read(item, "Top") / 15 + 8).Should().BeSameAs(item);
+        }
+        finally { window.Close(); }
+    }
+
+    // VB6 SP6, #9308. Left, Top, Width and Height in pixels, then where HitTest finds the item in the line at y.
+    [AvaloniaTheory]
+    [InlineData(3L, false, 18, 17, 29, 17, 24, "3-15 18-46")]
+    [InlineData(3L, true, 18, 17, 45, 17, 24, "3-15 18-62")]
+    [InlineData(2L, true, 16, 0, 96, 17, 5, "0-56")]
+    [InlineData(1L, true, 0, 0, 41, 17, 5, "0-56")]
+    public async Task With_checkboxes_the_box_is_found_and_the_places_leave_it_out(long view, bool pictures, int left, int top, int width, int height, int y, string found)
+    {
+        var list = new VBListView { Width = 300, Height = 180 };
+        list.LoadView(view);
+        if (pictures)
+        {
+            var images = ToolbarImageListTests.Images();
+            images.ImageWidth = images.ImageHeight = 16;
+            list.TrySetProperty("SmallIcons", new Vb6Value((Control)images));
+        }
+        list.TrySetProperty("Checkboxes", new(true));
+        await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Column"), new(3000)]);
+        // 21 pixels wide in the usual font, as the first item of VB6's rows.
+        var item = (ListViewItem)(await list.Items.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Kiwi")]))!.Value.Value!;
+        var window = Open(list, 1);
+        try
+        {
+            var wide = CaptionWidths.Of(HexIDE.Runtime.BuiltinTypes.VBFont.Default, "Kiwi") - 21;
+            new[] { "Left", "Top", "Width", "Height" }.Select(name => Math.Round(Read(item, name) / 15))
+                .Should().Equal(left, top, width + (view == 2 ? 0 : wide), height);
+            var line = string.Concat(Enumerable.Range(0, 100).Select(x => Hit(list, x, y) is null ? ' ' : 'x'));
+            string.Join(' ', System.Text.RegularExpressions.Regex.Matches(line, "x+").Select(run => $"{run.Index}-{run.Index + run.Length - 1 - (run.Index + run.Length > 30 ? wide : 0)}"))
+                .Should().Be(found);
         }
         finally { window.Close(); }
     }

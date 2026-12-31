@@ -71,6 +71,8 @@ public sealed partial class VBListView
                 lastSmallIconSize = size;
         }
         properties[member] = images is null ? Vb6Value.Nothing : new Vb6Value((Control)images);
+        if (member.Equals("SmallIcons", StringComparison.OrdinalIgnoreCase))
+            ResetCellWidth();
         UnresolvedImageLists.Remove(member);
         if (previous is not null && !UsesImages(previous))
             previous.BoundListViews.RemoveAll(reference => !reference.TryGetTarget(out var list) || list == this);

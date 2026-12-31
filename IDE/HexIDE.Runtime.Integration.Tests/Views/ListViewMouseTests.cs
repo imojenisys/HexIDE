@@ -62,7 +62,7 @@ public class ListViewMouseTests
     {
         var list = new VBListView();
         VBProps.SetName(list, "ListView1");
-        list.TrySetProperty("View", new(view));
+        list.LoadView(view);
         await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Name")]);
         await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("Detail")]);
         list.TrySetProperty("Checkboxes", new(true));
@@ -207,7 +207,7 @@ public class ListViewMouseTests
         try
         {
             list.TrySetProperty("MultiSelect", new(true));
-            Click(window, new Point(30, 69), modifiers: shift ? KeyModifiers.Shift : Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
+            Click(window, new Point(30, 83), modifiers: shift ? KeyModifiers.Shift : Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
             recorder.Calls.Should().Equal(shift
                 ? ["MouseDown", "ItemClick", "ItemClick", "ItemClick", "MouseUp", "Click"]
                 : ["MouseDown", "ItemClick", "MouseUp", "Click"]);
