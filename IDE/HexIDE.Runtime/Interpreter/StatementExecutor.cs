@@ -4011,6 +4011,31 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return true;
     }
 
+    private async ValueTask<(Vb6Value Root, int NextMember)?> ReadQualifiedStoreRoot(string lead,
+        VB6Parser.ICS_S_MemberCallContext[] members, ParserRuleContext context)
+    {
+        if (TryResolveModuleReceiver(lead, members, out var qualifier, out var firstMember))
+        {
+            if (members.Length <= firstMember + 1)
+                return null;
+            if (context is VB6Parser.LetStmtContext let)
+                return await ReadModuleChainRoot(qualifier, members[firstMember], let) is { } root ? (root, firstMember + 1) : null;
+            var holder = (Vb6Value)(await expressionExecutor.ResolveQualifiedMemberValue(qualifier, members[firstMember..^1], context))!;
+            return (holder, members.Length - 1);
+        }
+
+        // A project's own form or predeclared class is an object lead. Use the read's lookup for the shared instance
+        // and any bang on that segment. The remaining members use the same store path as the unqualified form (#9356).
+        if (qualifier.Kind == BasicInterpreter.QualifierKind.Project
+            && members[0].iCS_S_VariableOrProcedureCall() is { } instance && instance.typeHint() is null
+            && instance.ambiguousIdentifier().CachedText() is var name
+            && interpreter.Modules.TryGet(name, out var module)
+            && (module.Kind == InterpreterModuleKind.Form || module.Kind == InterpreterModuleKind.Class && module.PrePass.PredeclaredId)
+            && !interpreter.TryResolveQualifier(name, currentModule, out _))
+            return ((Vb6Value)(await expressionExecutor.ResolveQualifiedMemberValue(qualifier, [members[0]], context))!, 1);
+        return null;
+    }
+
     // Resolve only the measured standard-module targets (#1006, #965, #173), at the statement's point of use.
     // Keep the existing variable-first precedence; other qualifiers and unmeasured targets use the old path.
     private async ValueTask<bool> TryStoreModuleMember(VB6Parser.ICS_S_MembersCallContext target, (ModuleInfo Module, int First)? receiver, Vb6Value value,
@@ -4172,12 +4197,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 leadFound = true;
             }
             else if (members.Length > 1
-                && TryResolveModuleReceiver(identifier, members, out var qualifier, out var firstMember)
-                && members.Length > firstMember + 1
-                && await ReadModuleChainRoot(qualifier, members[firstMember], context) is { } root)
+                && await ReadQualifiedStoreRoot(identifier, members, context) is var (root, nextMember))
             {
                 variable = root;
-                members = members[(firstMember + 1)..];
+                members = members[nextMember..];
                 leadFound = true;
             }
             else if (!interpreter.TryReadNow(currentEnv, identifier, out leadFound, out variable, out var leadNeed))
@@ -6228,10 +6251,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 if (setLead)
                     (target, chainMembers) = (await expressionExecutor.ResolveMemberChain(target, chainMembers[..^1], 0, context), chainMembers[^1..]);
                 else if (leadPart is not null
-                    && TryResolveModuleReceiver(leadPart.GetText(), chainMembers, out var qualifier, out var firstMember)
-                    && chainMembers.Length > firstMember + 1)
+                    && await ReadQualifiedStoreRoot(leadPart.GetText(), chainMembers, context) is var (root, nextMember))
                 {
-                    target = (Vb6Value)(await expressionExecutor.ResolveQualifiedMemberValue(qualifier, chainMembers[firstMember..^1], context))!;
+                    target = nextMember == chainMembers.Length - 1 ? root
+                        : await expressionExecutor.ResolveMemberChain(root, chainMembers[..^1], nextMember, context);
                     (setLead, chainMembers) = (true, chainMembers[^1..]);
                 }
             }

@@ -256,8 +256,7 @@ native code and as p-code, the two wrote the same file. The rows are in `Control
 **Overturned:** the table above gives a Shape and a Line as written through As Object, which is all that had been run. `F1.Sh1 = 3`, `s = 2` with `s` As Shape, and
 `F1.Ln1 = False` work as well.
 
-**Not in HexIDE yet:** `k.Box = 5` and `o.Box = 5`, where `Box` is a Property Get that gives a TextBox and has no Let. VB6 sets the box's `Text`. And
-`P.F1.Text1 = 5`, with the project's name before the form's.
+**Not in HexIDE yet:** `k.Box = 5` and `o.Box = 5`, where `Box` is a Property Get that gives a TextBox and has no Let. VB6 sets the box's `Text`.
 
 ### `Nothing` in a Variant is 13 in a sum and 91 elsewhere (2026-12-25, `/make`, native and p-code, SP6)
 
