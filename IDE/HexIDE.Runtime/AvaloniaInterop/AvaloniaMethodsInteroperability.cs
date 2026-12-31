@@ -303,34 +303,26 @@ public static class AvaloniaMethodsInteroperability
         // Unmeasured omissions, and Move with none at all, retain their refusal.
         if (args.Count is 0 or > 4 || args.Any(a => a.IsMissing))
             throw new NotImplementedException($"The Move method with {args.Count} arguments, or with one omitted, is not implemented");
+        Span<double> positions = stackalloc double[args.Count];
         for (var i = 0; i < args.Count; i++)
         {
             if (i > 0 && args[i].IsNull || AvaloniaInteroperability.ConvertForAssignment(MoveOrder[i], args[i]) is not double value)
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);
             if (i >= 2 && value < 0)
                 throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
-            ControlPositions.ToPixels(c, MoveOrder[i], value);
+            // Keep the coordinate validation for arguments whose invalid values were not measured.
+            positions[i] = ControlPositions.ToPixels(c, MoveOrder[i], value);
         }
-        // #7168: an aligned PictureBox on an ordinary form takes only the thickness supplied to Move.
-        // For the right box that is Width, inferred from the measured Move on the left box.
-        var thickness = c is VBPictureBox picture
-            ? FormPictureBoxLayout.Of(picture)?.MoveThicknessProperty(picture, includesTop: args.Count >= 2)
-            : null;
+        if (c is VBPictureBox picture && FormPictureBoxLayout.Of(picture)?.TryMove(picture, positions) == true)
+            return Vb6Value.Nothing;
+
         // A UserControl's new Width and Height raise one Resize (measured, #7123).
         using var once = (c as VBUserControl)?.Moving();
         // So do a PictureBox's (measured, #9117).
-        using var resize = c is VBPictureBox moving && args.Count == 4 && thickness is null && layout is null
-            ? moving.ResizeOnce() : null;
+        using var resize = c is VBPictureBox moving && args.Count == 4 && layout is null ? moving.ResizeOnce() : null;
         for (var i = 0; i < args.Count; i++)
         {
             var property = MoveOrder[i];
-            if (thickness is not null && property != thickness)
-            {
-                // Keep the coordinate validation for arguments whose invalid values were not measured.
-                if (AvaloniaInteroperability.ConvertForAssignment(property, args[i]) is double position)
-                    ControlPositions.ToPixels(c, property, position);
-                continue;
-            }
             if (!AvaloniaInteroperability.TrySetFromMove(c, property, args[i]))
                 throw new NotImplementedException($"The Move method is not implemented for {VBProps.GetName(c) ?? c.GetType().Name}");
         }

@@ -8304,6 +8304,27 @@ its top or bottom position from that client. The measurements come from [VB6 SP6
 - **AND** a bottom bar switched to `Align` 1 SHALL leave this layout if there is a top-aligned Toolbar or a Toolbar
   saved with buttons at any alignment
 
+### Requirement: PictureBoxes and bars can reorder on a shared edge of an ordinary form
+
+An ordinary form SHALL stack its aligned PictureBoxes and non-array Toolbars or StatusBars by saved edge
+position at load when those positions are distinct. On a shown form, a visible PictureBox SHALL use its
+assigned across-edge coordinate to find its place. A control shown again SHALL use its last edge position
+if its Align stayed the same. At a tie, the changed control SHALL be outside at the top or left and inside
+at the bottom.
+
+#### Scenario: Move a top PictureBox ahead of the Toolbar
+
+- **WHEN** a visible PictureBox below a top Toolbar receives `Move 0, 0, 3000, 900`
+- **THEN** the box SHALL move to Top 0, span the client, and take height 900, with the Toolbar below it
+- **AND** a side PictureBox whose height changes SHALL raise Resize before the box whose thickness changed
+  ([SP6 measurements, #9362](https://github.com/hexide-io/HexIDE/issues/9362))
+
+#### Scenario: Show the StatusBar again on a shared bottom edge
+
+- **WHEN** a bottom StatusBar is hidden and then shown, and a bottom PictureBox has taken its place at the edge
+- **THEN** the PictureBox SHALL stay at the edge and the StatusBar SHALL return above it
+- **AND** any side PictureBox whose height changes SHALL raise Resize at each visibility assignment
+
 ### Requirement: An unaligned Toolbar on an ordinary form sizes to its own buttons
 
 The runtime SHALL read an omitted Align on a top-level, unindexed MSComctlLib Toolbar on an ordinary form as 0.
