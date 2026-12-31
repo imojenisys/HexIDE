@@ -236,4 +236,6 @@ back, as `&HBBGGRR`, at (5, 5), (20, 20), (40, 40) and (60, 60). The box's backg
 - **Overturned, and ours:** "the first 32-by-32 one, whatever the bit depths of the others", and "with no 32-by-32 image, it takes the first". The measured rows stand; they're this rule with equal counts.
 - An image without a usable mask is still 481 if it's the one taken.
 
+**An icon saved in a form's `.frx` and a cursor file go by the same rule,** 11 and 8 files more. `ListImages.Add` with the form's icon takes the size of the image that the icon has, so there too it's this rule and not "the first".
+
 **The alpha channel plays no part.** An icon of 32 bits whose alpha is 0, 100 or 128 in every pixel is painted in full colour wherever the mask says so.
