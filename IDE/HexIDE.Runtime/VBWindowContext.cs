@@ -311,6 +311,9 @@ public class VBWindowContext : IModuleExecutionRoot
     /// <summary>The first stop for Tab on the form, or null if there's none.</summary>
     internal Control? FirstTabStop() => Focusables().FirstOrDefault(TabOrder.GetTabStop);
 
+    /// <summary>Whether another control than <paramref name="control"/> is a stop for Tab.</summary>
+    internal bool HasOtherTabStop(Control control) => Focusables().Any(other => !ReferenceEquals(other, control) && TabOrder.GetTabStop(other));
+
     // The form's own, in the order of TabIndex, and none that's inside a UserControl: its TabIndex is its own (#8063). A child has the focus instead of its MDI form.
     private IEnumerable<Control> Focusables() =>
         Window is null ? []

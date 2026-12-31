@@ -81,8 +81,26 @@ public class TabInTheOnlyControlTests
     [InlineData("CommandButton")]
     public void It_goes_on_to_another_control_unheard(string type) => Tabs(type, "", "TabStop = -1", twoKeys: false).Should().Be("other");
 
+    // From the last control Tab goes on to the first, past the menu bar, and Shift+Tab the other way.
+    [AvaloniaTheory]
+    [InlineData("TextBox", Menu)]
+    [InlineData("ListBox", Menu)]
+    [InlineData("ComboBox", Menu)]
+    [InlineData("CommandButton", Menu)]
+    [InlineData("TextBox", "")]
+    public void It_goes_round_a_form_with_a_menu(string type, string beside)
+    {
+        Tabs(type, "", "TabStop = -1", beside, twoKeys: false, tabs: 2).Should().Be("x");
+        Tabs(type, "", "TabStop = -1", beside, twoKeys: false, tabs: 3).Should().Be("other");
+        Tabs(type, "", "TabStop = -1", beside, twoKeys: false, tabs: 1, tab: RawInputModifiers.Shift).Should().Be("other");
+        Tabs(type, "", "TabStop = -1", beside, twoKeys: false, tabs: 2, tab: RawInputModifiers.Shift).Should().Be("x");
+    }
+
+    private const string Menu = "Begin VB.Menu mnuFile\r\nCaption = \"&File\"\r\nBegin VB.Menu mnuOpen\r\nCaption = \"&Open\"\r\nEnd\r\nEnd";
+
     // Tab, Shift+Tab, and then an x to see who has the focus.
-    private static string Tabs(string type, string properties, string? other = null, string beside = "", string keyDown = "", string keyPress = "", bool preview = false, bool sliced = false, bool twoKeys = true)
+    private static string Tabs(string type, string properties, string? other = null, string beside = "", string keyDown = "", string keyPress = "", bool preview = false, bool sliced = false, bool twoKeys = true,
+        int tabs = 1, RawInputModifiers tab = RawInputModifiers.None)
     {
         var code = $"""
             VERSION 5.00
@@ -141,7 +159,8 @@ public class TabInTheOnlyControlTests
             VBLoader.RunForm(form, CancellationToken.None, out window, sliced ? new DebugController { TimeSliceMs = -1 } : null);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Press(Key.Tab);
+            for (var i = 0; i < tabs; i++)
+                Press(Key.Tab, tab);
             if (twoKeys)
             {
                 window.KeyPress(Key.LeftShift, RawInputModifiers.Shift, PhysicalKey.None, null);

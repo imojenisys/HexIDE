@@ -376,7 +376,7 @@ internal static class ControlKeyEvents
     }
 
     // The form's control that has the focus, where Tab, or Shift+Tab, would come back to it. An open list closes on Tab instead, and a UserControl has controls of its own.
-    private static Control? OnlyStop(Control form, KeyModifiers modifiers)
+    private static Control? OnlyStop(Control form, VBWindowContext context, KeyModifiers modifiers)
     {
         if (modifiers is not (KeyModifiers.None or KeyModifiers.Shift) || TopLevel.GetTopLevel(form)?.FocusManager is not FocusManager focus
             || focus.GetFocusedElement() is not ILogical focused || VBFormRuntime.FindControl(form, focused) is not { } control
@@ -390,8 +390,9 @@ internal static class ControlKeyEvents
         while (true)
         {
             at = focus.FindNextElement(direction, new FindNextElementOptions { FocusedElement = at });
+            // Behind the last control of a form with a menu bar there's nothing, and Tab goes on from the first one.
             if (at is null || !seen.Add(at))
-                return control;
+                return context.HasOtherTabStop(control) ? null : control;
             // On the way it passes parts of the control itself, disabled and hidden ones, and what isn't one of the form's, as its menu.
             if (at.IsEffectivelyEnabled && VBFormRuntime.FindControl(form, at as ILogical) is { } next && !ReferenceEquals(next, control) && UserControlKeys.Shows(next))
                 return null;
@@ -416,7 +417,7 @@ internal static class ControlKeyEvents
         form.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
             // Tab with nowhere to go is heard by the control that has the focus, which keeps it, and its handlers have no say. No KeyUp follows (measured, #9146).
-            if (!e.Handled && !HeldKey.IsGoing(e) && e.Key == Key.Tab && OnlyStop(form, e.KeyModifiers) is { } only)
+            if (!e.Handled && !HeldKey.IsGoing(e) && e.Key == Key.Tab && OnlyStop(form, context, e.KeyModifiers) is { } only)
             {
                 e.Handled = true;
                 TextBoxKeyEvents.Deliver(only, ComponentBaseClass.KeyDownEvent, 9, Shift(e.KeyModifiers), _ => { });
