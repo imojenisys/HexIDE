@@ -15,37 +15,59 @@ namespace HexIDE.Runtime;
 internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canvas, (VBPictureBox Control, VBAlign Edge)[] pictures)
 {
     private bool raisedInitialResize;
+    internal FormToolbarLayout? BarLayout { get; private set; }
+    internal bool AllowsAlignTop { get; private init; }
 
     internal static FormPictureBoxLayout? Create(Window window, Menu menu, Canvas canvas,
         IReadOnlyDictionary<ComponentInstance, Control> placed, IReadOnlyList<string> carriedBlocks)
     {
-        var pictures = new SortedDictionary<(VBAlign Edge, double Position), VBPictureBox>();
+        var aligned = new SortedDictionary<(VBAlign Edge, double Position), Control>();
+        var bars = new List<Control>();
         foreach (var (component, control) in placed)
         {
             // #7168 measured that a Frame drops its PictureBox's Align. It therefore leaves the form's own
             // alignment alone, inferred because the measured form had no boxes outside the Frame.
             if (control is VBPictureBox { IsInFrame: true })
                 continue;
-            var edge = component.GetPropertyOrDefault(VBProperties.AlignProperty);
+            var edge = control is VBToolbar toolbar ? (VBAlign)toolbar.LoadedAlign
+                : component.GetPropertyOrDefault(VBProperties.AlignProperty);
             if (control is VBPictureBox picture && edge != VBAlign.vbNone)
             {
                 if (picture.Parent != canvas
-                    || edge is not (VBAlign.vbAlignTop or VBAlign.vbAlignBottom or VBAlign.vbAlignLeft or VBAlign.vbAlignRight)
-                    || !pictures.TryAdd((edge, AlignedControlLayout.SavedPosition(component, edge)), picture))
+                    || edge is not (VBAlign.vbAlignTop or VBAlign.vbAlignBottom or VBAlign.vbAlignLeft or VBAlign.vbAlignRight))
                     return null;
             }
+            else if (control.Parent == canvas && VBProps.GetIndex(control) is null
+                && control is VBToolbar or VBStatusBar
+                && (control is VBToolbar || edge is VBAlign.vbNone or VBAlign.vbAlignTop or VBAlign.vbAlignBottom))
+                bars.Add(control);
             else if (edge != VBAlign.vbNone
-                || control is VBToolbar { LoadedAlign: not 0 }
                 || UserControlMembers.TryGet(control, "Align", out var align) && align.Value is short value && value != 0
                 || component.UnknownRawProperties.Any(property => property.Lines.Any(HasSavedAlignment)))
                 return null;
+
+            if (edge != VBAlign.vbNone && !aligned.TryAdd((edge, AlignedControlLayout.SavedPosition(component, edge)), control))
+                return null;
         }
 
-        if (pictures.Count == 0 && !placed.Values.Any(control => control is VBPictureBox && control.Parent == canvas))
+        var pictures = aligned.Where(entry => entry.Value is VBPictureBox)
+            .Select(entry => ((VBPictureBox)entry.Value, entry.Key.Edge)).ToArray();
+        if (pictures.Length == 0 && (aligned.Count != 0
+            || !placed.Values.Any(control => control is VBPictureBox && control.Parent == canvas)))
             return null;
-        return carriedBlocks.Any(block => block.Split('\n').Any(HasSavedAlignment))
-            ? null
-            : new FormPictureBoxLayout(window, menu, canvas, pictures.Select(picture => (picture.Value, picture.Key.Edge)).ToArray());
+        if (carriedBlocks.Any(block => block.Split('\n').Any(HasSavedAlignment)))
+            return null;
+
+        // #9117 measured assigning a PictureBox's Align on a form whose aligned controls were all boxes.
+        var layout = new FormPictureBoxLayout(window, menu, canvas, pictures) { AllowsAlignTop = aligned.Count == pictures.Length };
+        // FormT (#7168) shares the saved edge stacks between the bars and the boxes from load onward.
+        if (pictures.Length > 0 && bars.Count > 0)
+        {
+            var barLayout = new FormToolbarLayout(window, menu, canvas, hasUnsupportedAlignment: false);
+            barLayout.StartAtLoad(layout, aligned.Values.Concat(bars.Where(bar => FormToolbarLayout.EdgeOf(bar) == VBAlign.vbNone)));
+            layout.BarLayout = barLayout;
+        }
+        return layout;
     }
 
     internal static bool HasSavedAlignment(string line)
@@ -64,6 +86,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         control.LoadedAlign = VBAlign.vbAlignTop;
         var index = Array.FindLastIndex(pictures, picture => picture.Edge == VBAlign.vbAlignTop) + 1;
         pictures = [.. pictures[..index], (control, VBAlign.vbAlignTop), .. pictures[index..]];
+        BarLayout?.AddAlignedPicture(control);
         Layout(raiseEvents: true);
     }
 
@@ -109,6 +132,8 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
     internal void ResizeClient(bool raiseEvents) => Layout(raiseEvents);
 
+    internal void ResizeForBars(Action? change) => Layout(raiseEvents: true, change: change);
+
     internal PropertyClass? MoveThicknessProperty(VBPictureBox control, bool includesTop)
     {
         var index = Array.FindIndex(pictures, picture => picture.Control == control);
@@ -126,7 +151,8 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
     private bool SharesEdge(int index) =>
         (index > 0 && pictures[index - 1].Edge == pictures[index].Edge)
-        || (index + 1 < pictures.Length && pictures[index + 1].Edge == pictures[index].Edge);
+        || (index + 1 < pictures.Length && pictures[index + 1].Edge == pictures[index].Edge)
+        || BarLayout?.HasBarOn(pictures[index].Edge) == true;
 
     private static NotImplementedException SharedEdgeRefusal(string member) =>
         new($"PictureBox.{member} (Align, #7168)");
@@ -168,7 +194,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         return acrossEdge;
     }
 
-    private void Layout(bool raiseEvents, int assigned = -1, double? thickness = null)
+    private void Layout(bool raiseEvents, int assigned = -1, double? thickness = null, Action? change = null)
     {
         if (pictures.Length == 0)
             return;
@@ -187,12 +213,12 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
             entries[i] = new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), size);
         }
 
-        var toolbarLayout = FormToolbarLayout.Of(pictures[0].Control);
+        var toolbarLayout = BarLayout ?? FormToolbarLayout.Of(pictures[0].Control);
         Size[]? previous = null;
         if (toolbarLayout is { IsActive: true })
         {
             previous = pictures.Select(entry => new Size(entry.Control.Width, entry.Control.Height)).ToArray();
-            toolbarLayout.PlacePictureBox(assigned >= 0 ? pictures[assigned].Control : null, thickness);
+            toolbarLayout.PlacePictureBox(assigned >= 0 ? pictures[assigned].Control : null, thickness, change);
             for (var i = 0; i < pictures.Length; i++)
                 bounds[i] = new Rect(new Size(pictures[i].Control.Width, pictures[i].Control.Height));
         }

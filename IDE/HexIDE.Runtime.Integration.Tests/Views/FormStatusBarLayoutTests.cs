@@ -412,7 +412,6 @@ public class FormStatusBarLayoutTests
     [InlineData("Align 4")]
     [InlineData("control array")]
     [InlineData("inside Frame")]
-    [InlineData("aligned PictureBox")]
     [InlineData("bottom Toolbar")]
     [InlineData("top Toolbar and top StatusBar")]
     [InlineData("second StatusBar")]
@@ -434,13 +433,6 @@ public class FormStatusBarLayoutTests
                       Width = 4500
                       Height = 3000
                 {bar}
-                   End
-                """,
-            "aligned PictureBox" => bar + "\n" + """
-                   Begin VB.PictureBox Picture1
-                      Align = 2
-                      Width = 6000
-                      Height = 375
                    End
                 """,
             "bottom Toolbar" => bar + "\n" + Toolbar(2),
@@ -470,6 +462,39 @@ public class FormStatusBarLayoutTests
         run.Errors.Should().BeEmpty();
         run.Log.Where(line => line.StartsWith("bounds|", StringComparison.Ordinal)).Should().Equal(
             "bounds|300|2055|3000|375", "bounds|300|0|1000|375");
+    }
+
+    // FormT (#7168) puts the StatusBar in the common layout. Apply its saved-position rule to a shared bottom edge.
+    [AvaloniaFact]
+    public void A_StatusBar_on_the_same_edge_as_a_PictureBox_follows_the_client()
+    {
+        var blocks = Bar(left: 300, top: 2055, width: 3000) + "\n" + """
+               Begin VB.PictureBox Picture1
+                  Align = 2
+                  Width = 6000
+                  Height = 375
+               End
+            """;
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            DoEvents
+            Form1.Move Form1.Left, Form1.Top, Form1.Width + 1500, Form1.Height + 600
+            DoEvents
+            Form1.ExerciseBar
+            """, blocks, ordinaryForm: true, clientWidth: 6000, clientHeight: 4005, form1Events: """
+            Public Sub ExerciseBar()
+                With StatusBar1
+                    Debug.Print "bounds|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height
+                    .Width = 1000
+                    .Top = 0
+                    Debug.Print "bounds|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height
+                End With
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Where(line => line.StartsWith("bounds|", StringComparison.Ordinal)).Should().Equal(
+            "bounds|0|4230|7500|375", "bounds|0|0|1000|375");
     }
 
     [AvaloniaFact]
