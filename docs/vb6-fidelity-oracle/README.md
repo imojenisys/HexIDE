@@ -1923,6 +1923,7 @@ added afterwards.
 - [With Doubles, the leftmost part is evaluated last (2026-12-24, #8271, `/make`, p-code, SP6)](the-order-a-statement-evaluates-its-parts-in.md#with-doubles-the-leftmost-part-is-evaluated-last-2026-12-24-8271-make-p-code-sp6)
 - [A variable to the left of a call that changes it (2026-12-24, #8271, `/make`, p-code, SP6)](the-order-a-statement-evaluates-its-parts-in.md#a-variable-to-the-left-of-a-call-that-changes-it-2026-12-24-8271-make-p-code-sp6)
 - [Where the expression stands decides too (2026-12-24, #8271, `/make`, p-code, SP6)](the-order-a-statement-evaluates-its-parts-in.md#where-the-expression-stands-decides-too-2026-12-24-8271-make-p-code-sp6)
+- [An object's default property beside a call that changes it (2026-12-31, #8271, `/make`, p-code unless it says native, SP6)](the-order-a-statement-evaluates-its-parts-in.md#an-objects-default-property-beside-a-call-that-changes-it-2026-12-31-8271-make-p-code-unless-it-says-native-sp6)
 - [An object's array really is copied (2026-12-24, #7998, `/make`, native and p-code, SP6)](for-each-locks-its-array.md#an-objects-array-really-is-copied-2026-12-24-7998-make-native-and-p-code-sp6)
 - [A Shape's members at run time (2026-12-24, #8351, #8006, `/make`, native and p-code, SP6)](a-shapes-members-at-run-time.md)
 - [What FileName and Pattern take, and where a relative one goes (2026-12-24, #8002, `/make`, native and p-code, SP6)](the-filesystem-controls-at-run-time.md#what-filename-and-pattern-take-and-where-a-relative-one-goes-2026-12-24-8002-make-native-and-p-code-sp6)

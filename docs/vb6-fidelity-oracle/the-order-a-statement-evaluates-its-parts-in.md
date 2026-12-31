@@ -269,3 +269,27 @@ one object, early- and late-bound. `One` and `Two` take `ByVal` Variants, `TwoR`
 - **So `Push Pop() - Pop()` depends on how `Push` declares its parameter:** `ByVal`, it runs right to left, and `ByRef`, which is the default, left to right.
 - `fD(fL(1)) - fD(fL(2))` is 2211: a call takes its own arguments with it. For an object's method, `h.D(fL(1)) - h.D(fL(2))`, it's 1221.
 - **An error on the left comes after the right has run:** `d(9) - fD(1)`, past the array's end, logs 1 and then raises 9.
+
+## An object's default property beside a call that changes it (2026-12-31, #8271, `/make`, p-code unless it says native, SP6)
+
+**The question.** `Print #1, t & "", Change(t)` with `t As TextBox`: does the first item have the text from before `Change`? Is that the same for every type, and however the object is held?
+
+**The probe:** 359 rows. TextBox, Label, ComboBox, CheckBox, OptionButton, HScrollBar, Timer, StdFont, StdPicture and a class of the project with a default property; held as a parameter or a variable of their type, as `Form1.T1`, `As Object`, `As Control` and `As Variant`; in up to 15 statements.
+
+| Statement | Declared type, `Form1.T1`, `As Object`, `As Control` | `As Variant` |
+|---|---|---|
+| `Print #1, t & "", C()`; `(t), C()`; `(t = "a"), C()` | **the old value** | **the new one** |
+| `F2(t & "", C())` | the old value | the new one |
+| `r = t & C()` | the old value | the new one |
+| `r = t & "" & C()`; `r = (t = "a") & C()`; `r = Len(t) & C()`; `Array(t & "", C())(0)` | the old value | the old value |
+| `Print #1, t.Text, C()`; `r = t.Text & C()` | the old value | the old value |
+| **`Print #1, t, C()`**, the object bare | **the new one** | the new one |
+| `F2(t, C())`, `ByVal` Variants | the new one | the new one |
+| `Print #1, C(), t & ""`; `r = C() & t` | the new one | the new one |
+
+- **So a default property is a call in its turn,** whatever the type. All ten gave the same.
+- **A Variant holding the object isn't.** It's read when the operator gets to it, after the calls.
+- **A bare object in a `Print` list** is read when it's printed, and as a `ByVal` Variant when the procedure runs.
+- **Native code** gives the new value for `As Object`, `As Control` and `As Variant` in each `r = … & C()`, and the old one in `r = C() & t` with a declared type. The `Print` rows are the same in both.
+
+**In HexIDE** (2026-12-31, the tree for the release of 11 January) 306 of the 359 are right. The bare object in `Print` has the old value there, and `As Variant` is read in its turn like the others.
