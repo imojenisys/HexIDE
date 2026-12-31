@@ -752,7 +752,7 @@ public class PropertyBagTests : BaseVBTestFixture
         {
             if (hasPixels)
             {
-                Avalonia.Skia.SkiaPlatform.Initialize();
+                Skia.Start();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllBytes(path, Convert.FromHexString(PictureBmp));
             }
@@ -777,7 +777,7 @@ public class PropertyBagTests : BaseVBTestFixture
     public async Task A_picture_reads_from_Contents_and_writes_the_same_bytes(bool hasPixels, long extent)
     {
         // The empty picture's Long zero extents are measured in loadpicture-file-kinds-and-file-errors.md (#992).
-        if (hasPixels) Avalonia.Skia.SkiaPlatform.Initialize();
+        if (hasPixels) Skia.Start();
         var hex = PictureBag(hasPixels);
         await Run($"""
             {HexHelper}

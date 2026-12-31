@@ -1795,7 +1795,7 @@ following [#2626's 2026-12-31 measurements](https://github.com/hexide-io/HexIDE/
 accept the measured 1-, 4-, 8-, 16-, 24- and 32-bit layouts, palettes, RLE4/RLE8 and bit fields. Top-down bitmaps,
 1-bit core headers, resource data starting with a BMP file header and the measured half-length bitmap SHALL raise
 481. Zero planes and PNG embedded in a bitmap SHALL raise -2147024882. Extended bitmap headers with bit fields
-and the measured slight truncation SHALL refuse. Resource pictures SHALL be checked against the program's
+SHALL refuse. A bitmap that lacks less than a row SHALL load, with zeros for what is missing. Resource pictures SHALL be checked against the program's
 picture-size limit before decoding.
 Icon and cursor groups SHALL choose the entry whose width is nearest 32, breaking ties by greater entry depth,
 then larger width, then first entry. Groups SHALL return a 32×32 Picture, Type Integer 3 and Width/Height Long

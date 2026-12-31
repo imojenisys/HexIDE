@@ -8,7 +8,7 @@ namespace HexIDE.Runtime.Tests;
 // vb6.exe SP6, native and p-code: docs/vb6-fidelity-oracle/loadresstring-loadresdata-and-loadrespicture.md.
 public class LoadResourceTests : BaseVBTestFixture
 {
-    static LoadResourceTests() => Avalonia.Skia.SkiaPlatform.Initialize();
+    static LoadResourceTests() => Skia.Start();
     internal static readonly byte[] Dib = [40,0,0,0,2,0,0,0,2,0,0,0,1,0,24,0,0,0,0,0,16,0,0,0,19,11,0,0,19,11,0,0,0,0,0,0,0,0,0,0,0,0,255,0,255,0,0,0,255,0,0,255,255,255,0,0];
 
     internal static byte[] Entry(object type, object name, byte[] data, ushort language = 0x409)

@@ -581,9 +581,11 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         {
             var expected = DibStride(width, depth) * height;
             var available = dib.Length - offset;
-            // VB6 rejects the half-length probe. A small truncation reads past the resource, so keep that refused.
+            // VB6 rejects the half-length probe. One that's two bytes short loads, and what's missing shows the memory
+            // behind the resource. Here that's zeros, and only within the last row (#2626, 2026-12-31).
             if (available == expected / 2) throw new VBRunTimeException(VBStandardError.InvalidPicture);
-            if (available < expected) throw UnsupportedResourceBitmap();
+            if (expected - available >= DibStride(width, depth)) throw UnsupportedResourceBitmap();
+            if (available < expected) Array.Resize(ref dib, checked((int)(offset + expected)));
         }
         else if (!CompleteResourceRuns(dib.AsSpan((int)offset), width, height, depth))
             throw UnsupportedResourceBitmap();

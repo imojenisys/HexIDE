@@ -13,7 +13,7 @@ public class LoadResPictureLayoutTests : BaseVBTestFixture
     private const int Black = unchecked((int)0xff000000);
     private static readonly int[] Palette = [0x123456, 0xd03020, 0x1ac87a, 0xf1b210, 0x702be7, 0xabcdef];
 
-    static LoadResPictureLayoutTests() => Avalonia.Skia.SkiaPlatform.Initialize();
+    static LoadResPictureLayoutTests() => Skia.Start();
 
     [Theory]
     [InlineData(1)]
@@ -150,11 +150,27 @@ public class LoadResPictureLayoutTests : BaseVBTestFixture
         await Refuses("301, vbResBitmap", Entry(2, 301, dib));
     }
 
+    // VB6 shows the memory behind the resource in the pixel that's missing. That one is black here, and the others are right.
+    [Theory]
+    [InlineData(24)]
+    [InlineData(32)]
+    public async Task BitmapAFewBytesShortLoads(int depth)
+    {
+        var dib = Dib(9, 6, depth, (_, _) => 0x808080);
+        var picture = await Load("301, vbResBitmap", Entry(2, 301, dib[..^2]));
+        CheckProperties(1, 238, 159);
+        var (_, read, _) = picture.ForPainting();
+        for (var y = 0; y < 6; y++)
+            for (var x = 0; x < 9; x++)
+                if ((x, y) != (8, 0))
+                    read(x, y).Should().Be(Black | 0x808080);
+    }
+
     [Fact]
-    public async Task BitmapAFewBytesShortStaysRefused()
+    public async Task BitmapARowShortStaysRefused()
     {
         var dib = Dib(9, 6, 24, (_, _) => 0);
-        await Refuses("301, vbResBitmap", Entry(2, 301, dib[..^2]));
+        await Refuses("301, vbResBitmap", Entry(2, 301, dib[..^28]));
     }
 
     [Theory]
