@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using HexIDE.IDE;
+using HexIDE.IO;
 using HexIDE.Tests.Projects;
 using HexIDE.Localization;
 using HexIDE.Projects;
@@ -48,12 +49,6 @@ internal static class ProjectSmokeService
         var messages = new List<string>();
         windows.MessageBox(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<MessageBoxButtons>(), Arg.Any<MessageBoxIcon>())
             .Returns(ci => { messages.Add(ci.ArgAt<string>(0)); return Task.FromResult(MessageBoxResult.Ok); });
-        // A project with members in a sibling folder (#5845) saves them outside its own folder, which asks first (#5920).
-        // This works on a scratch copy of the project, so writing there is safe, and the copy is the only place it saves.
-        windows.MessageBox(Arg.Is<string>(text => text.StartsWith("Str.Dialog.SaveOutside.Prompt", StringComparison.Ordinal)),
-                Arg.Any<string?>(), Arg.Any<MessageBoxButtons>(), Arg.Any<MessageBoxIcon>(), Arg.Any<Avalonia.Controls.Window?>(),
-                Arg.Any<MessageBoxLayout>())
-            .Returns(ci => { messages.Add(ci.ArgAt<string>(0)); return Task.FromResult(MessageBoxResult.Yes); });
         var localization = Substitute.For<ILocalizationService>();
         localization.GetString(Arg.Any<string>()).Returns(ci => ci.Arg<string>() + " {0}");
         var sidecar = Substitute.For<IUserSidecarService>();
@@ -96,12 +91,22 @@ internal static class ProjectSmokeService
                 if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                     return $"refused: member is outside {place}: " + member;
             }
+            // A project with members in a sibling folder (#5845) saves them outside its own folder with consent only (#5920). A save asks for a member
+            // that has changed, and leaves any other unwritten without a word, so the consent is given here: this is a scratch copy, and nothing else is written.
+            var members = project.Forms.Select(form => form.AbsolutePath!).Concat(project.Modules.Select(module => module.AbsolutePath!)).Distinct().ToArray();
+            foreach (var file in members.SelectMany(member => new[] { ".frx", ".ctx", ".pgx", ".dsx", ".dox" }.Select(companion => Path.ChangeExtension(member, companion)).Append(member)))
+                if (ConfinedPath.Landing(Path.GetDirectoryName(path)!, file) is { } outside)
+                    service.OutsideSaves.Grant(path, outside);
+            var times = members.Select(File.GetLastWriteTimeUtc).ToArray();
             var reasons = project.Forms.Concat(project.Modules.Where(module => module.FormPart is not null)
                 .Select(module => module.FormPart!)).Where(form => !form.CanSaveFaithfully)
                 .Select(form => form.Name + ": " + form.UnfaithfulSaveReason).ToArray();
             // Exercise the writer for every member in the copy, with the project save's qualifier rules (#6711).
             await service.SaveProject(project, saveAs: false, writeUnchangedMembers: true);
-            return messages.Count == 0 ? null : "refused: " + string.Join("; ", reasons.Concat(messages));
+            if (messages.Count != 0) return "refused: " + string.Join("; ", reasons.Concat(messages));
+            // A file that wasn't written is the same as before, which isn't what "identical" is to say.
+            var left = members.Where((member, i) => File.GetLastWriteTimeUtc(member) == times[i]).ToArray();
+            return left.Length == 0 ? null : "refused: not written: " + string.Join("; ", left);
         };
     }
 }

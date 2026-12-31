@@ -74,7 +74,10 @@ public class ProjectSmokeServiceTests : IDisposable
     [Fact]
     public async Task A_member_in_a_sibling_folder_is_saved_in_the_copy()
     {
-        var path = Write(Path.Join("App", "App.vbp"), "Type=Exe\r\nModule=Util; ..\\Shared\\Util.bas\r\nName=\"App\"\r\n");
+        var path = Write(Path.Join("App", "App.vbp"), "Type=Exe\r\nForm=..\\Shared\\Form1.frm\r\nModule=Util; ..\\Shared\\Util.bas\r\nStartup=\"Form1\"\r\nName=\"App\"\r\n");
+        // A save rewrites this one, so that it was written shows, as above.
+        Write(Path.Join("Shared", "Form1.frm"), "VERSION 5.00\r\nBegin VB.Form Form1\r\n   Caption = \"Form1\"\r\n"
+            + "   ClientLeft = 60\r\n   ClientTop = 345\r\n   ClientWidth = 4560\r\nEnd\r\nAttribute VB_Name = \"Form1\"\r\n");
         Write(Path.Join("Shared", "Util.bas"), "Attribute VB_Name = \"Util\"\r\nOption Explicit\r\n");
         var before = Originals();
 
@@ -82,7 +85,8 @@ public class ProjectSmokeServiceTests : IDisposable
 
         result.Crash.Should().BeNull();
         result.Opened.Should().BeTrue();
-        result.Save.Should().Be("identical", string.Join(", ", result.Differences));
+        result.Save.Should().Be("different");
+        result.Differences.Should().Equal(Path.Join("Shared", "Form1.frm"));
         Originals().Should().BeEquivalentTo(before);
     }
 
