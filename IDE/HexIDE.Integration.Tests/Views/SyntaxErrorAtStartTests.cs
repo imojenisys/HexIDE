@@ -124,13 +124,26 @@ public class SyntaxErrorAtStartTests
     public Task F5_shows_the_deferred_error_location_in_the_dialog() =>
         CheckF5Error("frm", true, "If Then", "Form1", 9, deferred: true);
 
+    // #8307: the next procedure exposes the missing End Sub. The error belongs at the open Sub's declaration.
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task F5_reports_the_open_sub_when_the_next_procedure_exposes_a_missing_end(bool loaded) =>
+        CheckF5Error("bas", loaded, "Sub First()", "Broken", 2, deferred: false);
+
+    // #8305: the compile error belongs to the Next, even in a procedure that Main never calls.
+    [AvaloniaFact]
+    public Task F5_reports_the_wrong_next_in_an_uncalled_procedure() =>
+        CheckF5Error("bas", true, "Next j", "Broken", 5, deferred: false);
+
     private static async Task CheckF5Error(string kind, bool loaded, string statement, string module, int line, bool deferred)
     {
         await using var owned = new RealComposition();
         var c = owned.Composition;
         var root = c.Root;
         c.LocalizationService.Apply("en");
-        var isParseFailure = statement == "End Sub" || deferred;
+        var missingEndSub = statement == "Sub First()";
+        var isParseFailure = statement == "End Sub" || deferred || missingEndSub;
         var project = kind != "frm" ? SubMainProject()
             : deferred ? FormProject($"    {statement}\r\n") : FormProject(beforeLoad: statement + "\r\n");
         if (kind == "bas")
@@ -175,8 +188,14 @@ public class SyntaxErrorAtStartTests
             var result = await new HexIdeTools(context).GetLastRuntimeErrorAsync(TestContext.Current.CancellationToken);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(result, ReplyJson.Options));
             using var assertions = new AwesomeAssertions.Execution.AssertionScope();
-            var message = deferred ? "Syntax error" : isParseFailure ? "Invalid outside procedure"
-                : "+= isn't part of VB6, VBA or VBScript, so this interpreter doesn't run it.";
+            var message = statement switch
+            {
+                "Sub First()" => "Expected End Sub",
+                "Next j" => "Invalid Next control variable reference",
+                "End Sub" => "Invalid outside procedure",
+                _ when deferred => "Syntax error",
+                _ => "+= isn't part of VB6, VBA or VBScript, so this interpreter doesn't run it."
+            };
             var expected = $"Compile error:\n\n{message}";
             if (loaded && !deferred)
                 caret.Should().Be((module, line, statement));
@@ -197,6 +216,8 @@ public class SyntaxErrorAtStartTests
                 dialog.CanDebug(null).Should().BeTrue();
                 result.ParserDetail.Should().Contain($"in {module}, line {line}:");
             }
+            else if (hasDetail && missingEndSub)
+                detail.GetString()!.Should().StartWith("Parser: ").And.Contain($"in {module}, line ");
             else if (hasDetail && isParseFailure)
                 detail.GetString()!.ReplaceLineEndings("\n").Should().Be(EndSubDetail(module, line));
         }
@@ -213,9 +234,13 @@ public class SyntaxErrorAtStartTests
         }
     }
 
-    private static string FailedModule(string statement) => statement == "End Sub"
-        ? "End Sub\r\nSub Main()\r\nEnd Sub\r\n"
-        : $"Sub Main()\r\n    {statement}\r\nEnd Sub\r\n";
+    private static string FailedModule(string statement) => statement switch
+    {
+        "End Sub" => "End Sub\r\nSub Main()\r\nEnd Sub\r\n",
+        "Sub First()" => "Sub First()\r\n    Debug.Print 1\r\nSub Main()\r\nEnd Sub\r\n",
+        "Next j" => "Sub First()\r\n    Dim i As Integer, j As Integer\r\n    For i = 1 To 2\r\n    Next j\r\nEnd Sub\r\nSub Main()\r\nEnd Sub\r\n",
+        _ => $"Sub Main()\r\n    {statement}\r\nEnd Sub\r\n"
+    };
 
     // #3960: the same whole-file line the code window shows, through a real failed start.
     [AvaloniaTheory]

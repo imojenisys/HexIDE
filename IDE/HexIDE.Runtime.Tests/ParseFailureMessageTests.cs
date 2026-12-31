@@ -44,6 +44,11 @@ public class ParseFailureMessageTests : BaseVBTestFixture
     public async Task Module_failures_keep_the_measured_message_and_line(string code, string message, int line)
         => await Check(code, message, line);
 
+    // #8307: a missing End Sub with another procedure below it.
+    [Fact]
+    public async Task A_following_procedure_reports_the_missing_end_on_the_open_sub()
+        => await Check("\nPrivate Sub First()\nx = 1\nPrivate Sub Second()\nEnd Sub\n", "Expected End Sub", 2);
+
     // The decision uses Syntax error for unmeasured inputs. These guard keyword pairing, not new VB6 measurements.
     [Theory]
     [InlineData("If True Then x = 1")]

@@ -2938,6 +2938,13 @@ Language-server diagnostics SHALL stay unchanged.
 
 [VB6 measurements for #4415 and #830](../../../docs/vb6-fidelity-oracle/what-make-says-for-a-syntax-error-or-an-unbalanced-block.md).
 
+#### Scenario: The next procedure exposes a missing End Sub
+- **WHEN** a procedure starts before the preceding Sub ends and the Sub has no open block
+- **THEN** the interpreter SHALL report `Expected End Sub` on the preceding Sub's declaration
+- **AND** the parser detail SHALL retain the parser's position
+
+[#8307](https://github.com/hexide-io/HexIDE/issues/8307).
+
 ### Requirement: Saved designer property names parse at startup
 
 When parsing a form or UserControl's designer block, the interpreter SHALL accept the saved property names
@@ -3272,6 +3279,18 @@ The element types, diagnostic messages and named Next behavior were measured in 
 - **AND** `!Text1(0) = "a"` inside `With p` sets the element's default Text property to `"a"`
 
 Measured on VB6 SP6, native and p-code. [Oracle measurements](https://github.com/hexide-io/HexIDE/pull/6982)
+
+### Requirement: Next names the plain counter of its own loop
+
+In a module without `Option Explicit`, the interpreter SHALL reject a `Next` with a different plain name
+from its loop's `For` or `For Each` before any code runs. The language server SHALL diagnose the same
+mismatch in the document. Both disregard case, brackets and type characters when comparing the names.
+[#8305](https://github.com/hexide-io/HexIDE/issues/8305),
+[SP6 list measurements](../../../docs/vb6-fidelity-oracle/next-closing-several-loops.md).
+
+#### Scenario: A Next list names the outer counter first
+- **WHEN** `For i` surrounds `For j` and the list is `Next i, j`
+- **THEN** the first mismatch is on that `Next` and gives `Invalid Next control variable reference`
 
 ### Requirement: A direct Type field as a For counter
 

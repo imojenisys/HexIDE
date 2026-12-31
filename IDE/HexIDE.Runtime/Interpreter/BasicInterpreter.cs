@@ -1903,7 +1903,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             VbaBitness = compilationConstants.VbaBitness
         };
         var source = ConditionalCompiler.Preprocess(moduleCode, compilationConstants, name).Text;
-        pp.Visit(compileOnDemand ? ParseOnDemand(source, name, pp) : Parse(source, name));
+        var tree = compileOnDemand ? ParseOnDemand(source, name, pp) : Parse(source, name);
+        pp.Visit(tree);
+        StatementExecutor.CheckPlainNextNames(tree, name, pp.RequireVariableDefinitions);
         if (compileOnDemand)
         {
             foreach (var procedure in pp.Procedures.Values)

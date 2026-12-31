@@ -136,6 +136,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
         Check(build.Should().Throw<VBCompileErrorException>().Which, message, "Module1", line);
     }
 
+    // #8307: the following procedure exposes the missing End Sub on the open Sub's declaration.
     [Fact]
     public void A_second_declaration_instead_of_an_end_fails_the_build()
     {
@@ -146,7 +147,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
             End Sub
             """);
 
-        Check(build.Should().Throw<VBCompileErrorException>().Which, "Syntax error", "Module1", 3);
+        Check(build.Should().Throw<VBCompileErrorException>().Which, "Expected End Sub", "Module1", 1);
     }
 
     [Fact]

@@ -428,7 +428,11 @@ public static class VbDiagnosticsProvider
         {
             var tree = TimedParse(parser, stage);
             if (diagnostics is not null)
+            {
                 VbFileNumberSyntax.Check(tree, tokenStream.GetTokens(), diagnostics, protectedRegions);
+                if (parser.NumberOfSyntaxErrors == 0)
+                    VbNextCounterList.CheckNames(tree, tokenStream.GetTokens(), diagnostics, protectedRegions);
+            }
             return tree;
         }
     }

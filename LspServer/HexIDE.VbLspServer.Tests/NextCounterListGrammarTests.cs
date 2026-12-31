@@ -13,6 +13,42 @@ public class NextCounterListGrammarTests
         Trees.FindAllRuleNodes(tree, VisualBasic6Parser.RULE_forNextStmt).Count
         + Trees.FindAllRuleNodes(tree, VisualBasic6Parser.RULE_forEachStmt).Count;
 
+    // #8305 and the measured counter-order and non-counter rows in next-closing-several-loops.md (#2393).
+    [Theory]
+    [InlineData("For i = 1 To 2\n    For j = 1 To 2\n    Next i\nNext j", 4, 4, 10)]
+    [InlineData("For i = 1 To 2\nNext j", 3, 0, 6)]
+    [InlineData("For Each v In values\nNext i", 3, 0, 6)]
+    [InlineData("For i = 1 To 2\nFor j = 1 To 2\nNext i, j", 4, 0, 6)]
+    [InlineData("For i = 1 To 2\nFor j = 1 To 2\nNext j, k", 4, 8, 9)]
+    public void Wrong_plain_names_are_reported_at_the_Next(string loops, int line, int start, int end)
+    {
+        var diagnostics = VbDiagnosticsProvider.GetDiagnostics(
+            $"Sub Foo()\nDim i As Integer, j As Integer, v As Variant, values As Variant\n{loops}\nEnd Sub\n");
+
+        var first = diagnostics.OrderBy(d => d.Range.Start.Line).ThenBy(d => d.Range.Start.Character).FirstOrDefault();
+        first.Should().NotBeNull();
+        first!.Message.Should().Be("Invalid Next control variable reference");
+        first.Severity.Should().Be(1);
+        first.Range.Should().Be(new LspRange(new LspPosition(line, start), new LspPosition(line, end)));
+    }
+
+    // Matched type characters are measured in a-for-counter-written-with-a-type-character.md (#739).
+    [Theory]
+    [InlineData("i", "Next I")]
+    [InlineData("i", "Next i%")]
+    [InlineData("i%", "Next i")]
+    [InlineData("i", "Next [i]")]
+    [InlineData("[i]", "Next i")]
+    [InlineData("i", "Next")]
+    public void Matching_plain_names_and_bare_next_have_no_diagnostic(string counter, string next)
+        => VbDiagnosticsProvider.GetDiagnostics($"Sub Foo()\nDim i As Integer\nFor {counter} = 1 To 2\n{next}\nEnd Sub\n")
+            .Should().BeEmpty();
+
+    [Fact]
+    public void Option_Explicit_names_are_outside_the_syntax_check()
+        => VbDiagnosticsProvider.GetDiagnostics("Option Explicit\nSub Foo()\nDim i As Integer\nFor i = 1 To 2\nNext q\nEnd Sub\n")
+            .Should().BeEmpty();
+
     [Theory]
     [InlineData("Sub Foo()\n    For i = 1 To 2\n        For j = 1 To 2\n            s = s & i & j\n        Next j, i\nEnd Sub\n", 2)]
     [InlineData("Sub Foo()\n    For i = 1 To 2\n        For j = 1 To 2\n        Next j,i\nEnd Sub\n", 2)]
