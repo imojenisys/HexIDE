@@ -3354,22 +3354,22 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (qualifier is not null)
         {
             // Named its module. Private stays invisible unless that module IS the asking one.
-            if (!Modules.TryGet(qualifier, out var owner) || !owner.PrePass.Types.TryGetValue(owner.PrePass.DeclaredTypeKey(name), out var q))
+            if (!Modules.TryGet(qualifier, out var owner) || !owner.PrePass.Types.TryGetValue(name, out var q))
                 return false;
             if (q.IsPrivate && !ReferenceEquals(owner, from)) return false;
             def = q;
             return true;
         }
 
-        if (from.PrePass.Types.TryGetValue(from.PrePass.DeclaredTypeKey(name), out var mine)) { def = mine; return true; }
+        if (from.PrePass.Types.TryGetValue(name, out var mine)) { def = mine; return true; }
         // The module's own Enum of the name hides another's Public Type (measured, #8021).
-        if (from.PrePass.Enums.ContainsKey(from.PrePass.DeclaredTypeKey(name))) return false;
+        if (from.PrePass.Enums.ContainsKey(name)) return false;
 
         UdtTypeDef? found = null;
         foreach (var m in Modules.All)
         {
             if (ReferenceEquals(m, from)) continue;
-            if (m.PrePass.Types.TryGetValue(m.PrePass.DeclaredTypeKey(name), out var t) && !t.IsPrivate)
+            if (m.PrePass.Types.TryGetValue(name, out var t) && !t.IsPrivate)
             {
                 if (found != null) throw new VBCompileErrorException("Ambiguous name detected: " + name);
                 found = t;
@@ -3386,12 +3386,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     public bool TryResolveEnum(string name, ModuleInfo from, out Dictionary<string, long> members)
     {
         members = null!;
-        if (from.PrePass.Enums.TryGetValue(from.PrePass.DeclaredTypeKey(name), out members!)) return true;
+        if (from.PrePass.Enums.TryGetValue(name, out members!)) return true;
         foreach (var m in Modules.All)
         {
             if (ReferenceEquals(m, from)) continue;
-            var key = m.PrePass.DeclaredTypeKey(name);
-            if (m.PrePass.Enums.TryGetValue(key, out members!) && !m.PrePass.PrivateEnums.Contains(key))
+            if (m.PrePass.Enums.TryGetValue(name, out members!) && !m.PrePass.PrivateEnums.Contains(name))
                 return true;
         }
         return false;
@@ -3458,6 +3457,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// qualifier).</summary>
     public bool TryResolveQualifier(string name, ModuleInfo from, out QualifierTarget target)
     {
+        name = ParseContextCache.UnbracketName(name);
         // Only Standard modules are namespace qualifiers — a class name is not usable as a static call qualifier
         // (`ClassName.Method` needs an instance), so class modules are excluded here.
         if (Modules.TryGet(name, out var m) && m.Kind == InterpreterModuleKind.Standard) { target = new QualifierTarget(QualifierKind.Module, m, null); return true; }

@@ -212,12 +212,13 @@ public class BracketedNameTests : BaseVBTestFixture
 
     [Theory]
     [InlineData("RecordType")]
-    [InlineData("[RecordType]")] // Preserves HexIDE's existing lookup when the declaration also has brackets.
-    public async Task BracketedTypeDeclaration(string type)
+    [InlineData("[RecordType]")]
+    [InlineData("[RecordType]", "RecordType")]
+    public async Task BracketedTypeDeclaration(string type, string declared = "[RecordType]")
     {
         await Run($"""
             Option Explicit
-            Private Type [RecordType]
+            Private Type {declared}
                 Value As Long
             End Type
             Sub Main()
@@ -384,5 +385,32 @@ public class BracketedNameTests : BaseVBTestFixture
             Main
             """);
         AssertDebugLog([new(7L), new(7L)]);
+    }
+
+    // The places that VB6 was asked about on 31 December and that weren't in the tables above.
+    [Theory]
+    [InlineData("Dim g As [K]: Set g = New K: Debug.Print g.V", 9)]
+    [InlineData("Dim g As K: Set g = New [K]: Debug.Print g.V", 9)]
+    [InlineData("Dim g As New [K]: Debug.Print g.V", 9)]
+    [InlineData("Dim g As Object: Set g = New K: Debug.Print TypeOf g Is [K]", true)]
+    [InlineData("Dim c As [Collection]: Set c = New [Collection]: c.Add 1: Debug.Print c.Count", 1)]
+    [InlineData("Debug.Print [VBA].Len(\"abc\")", 3)]
+    [InlineData("Debug.Print VBA.[Len](\"abc\")", 3)]
+    [InlineData("Debug.Print [M1].Total", 5)]
+    [InlineData("[M1].Total = 6: Debug.Print M1.Total", 6)]
+    [InlineData("Debug.Print Read(New K)", 9)]
+    public async Task Types_classes_and_what_stands_before_a_dot(string statements, object expected)
+    {
+        await RunModulesAndClasses($"""
+            Private Function Read(ByVal x As [K]) As Long
+                Read = x.V
+            End Function
+            Sub Main()
+                M1.Total = 5
+                {statements}
+            End Sub
+            Main
+            """, [("M1", "Public Total As Long")], [("K", "Public Property Get V() As Long\nV = 9\nEnd Property")]);
+        AssertDebugLog([expected is int whole ? new Vb6Value((long)whole) : new Vb6Value((bool)expected)]);
     }
 }

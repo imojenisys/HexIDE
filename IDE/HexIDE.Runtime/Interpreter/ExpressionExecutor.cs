@@ -2259,10 +2259,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     // A members call's value, as ResolveImplicitCall gives it, for one that ends in `!name`.
     private async Task<Vb6Value> ResolveImplicitCallWithoutBang(VB6Parser.ImplicitCallStmt_InStmtContext ctx, VB6Parser.ICS_S_MembersCallContext membersCall)
     {
-        if (membersCall.iCS_S_VariableOrProcedureCall() is { } leadPart
-            && (interpreter.EnumIsQualifier(leadPart.GetText(), env, currentModule)
-                    || !interpreter.ExecutionContext.TryInspectVariable(env, leadPart.GetText(), out _))
-            && interpreter.TryResolveQualifier(leadPart.GetText(), currentModule, out _))
+        if (membersCall.iCS_S_VariableOrProcedureCall() is { } leadPart && TryResolveExpressionQualifier(leadPart, out _))
             throw new NotImplementedException($"`{ctx.GetText()}` is supported only on a Collection");
         return await ResolveMemberChain(await MembersLead(membersCall), membersCall.iCS_S_MemberCall(), 0, ctx);
     }
@@ -2271,17 +2268,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         out BasicInterpreter.QualifierTarget qualifier)
     {
         qualifier = default;
-        var spelling = lead.CachedText();
-        var name = ParseContextCache.UnbracketName(spelling);
-        if (name != spelling && interpreter.EnumIsQualifier(name, env, currentModule)
-            && interpreter.TryResolveEnum(name, currentModule, out var members))
-        {
-            qualifier = new(BasicInterpreter.QualifierKind.Enum, null, members);
-            return true;
-        }
+        var name = ParseContextCache.UnbracketName(lead.CachedText());
         return (interpreter.EnumIsQualifier(name, env, currentModule)
                 || !interpreter.ExecutionContext.TryInspectVariable(env, name, out _))
-            && interpreter.TryResolveQualifier(spelling, currentModule, out qualifier);
+            && interpreter.TryResolveQualifier(name, currentModule, out qualifier);
     }
 
     // What a members call's first member is read on: its leading part's value, or the innermost With's object.
@@ -3407,13 +3397,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             // The next segment may itself be a qualifier (a module, or an enum) — `Project1.Module1.…` and
             // `Project1.MyEnum.Foo` — so re-enter with it and the rest of the chain.
-            if (idx + 1 < members.Length)
-            {
-                if (interpreter.TryResolveQualifier(written, currentModule, out var inner))
-                    return await ResolveQualifiedMemberValue(inner, members[(idx + 1)..], ctx);
-                if (memberName != written && interpreter.TryResolveEnum(memberName, currentModule, out var enumMembers))
-                    return await ResolveQualifiedMemberValue(new(BasicInterpreter.QualifierKind.Enum, null, enumMembers), members[(idx + 1)..], ctx);
-            }
+            if (idx + 1 < members.Length && interpreter.TryResolveQualifier(memberName, currentModule, out var inner))
+                return await ResolveQualifiedMemberValue(inner, members[(idx + 1)..], ctx);
             // Otherwise it is a name that every module can see, and is read as `Module1.Foo` is, whatever the caller calls its own (measured, #9007).
             // Inside F its name is its result, but `Project1.F` calls it, with arguments or without (measured, #8453).
             var exporter = interpreter.ExporterOf(memberName);
@@ -4323,18 +4308,19 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     {
         // `New ClassName` — the class name is a nested bare identifier; extract it SYNTACTICALLY (evaluating it
         // would try to resolve a variable and throw). `Dim o As New C1` makes its object where it is read (#435).
-        if (call is not null && interpreter.LibraryClassFor(call.GetText()) is { } libraryClass)
+        var named = call is null ? "" : ParseContextCache.UnbracketName(call.GetText());
+        if (call is not null && interpreter.LibraryClassFor(named) is { } libraryClass)
             return interpreter.AdoptNewTemp(interpreter.NewLibraryObject(libraryClass), stmtFrames);
-        if (call is not null && interpreter.IsStandaloneFont(call.GetText()))
+        if (call is not null && interpreter.IsStandaloneFont(named))
             return new Vb6Value(ControlFont.CreateStandalone());
-        if (call is not null && interpreter.IsStandalonePicture(call.GetText()))
+        if (call is not null && interpreter.IsStandalonePicture(named))
             return new Vb6Value(PanelPicture.NewStdPicture());
-        if (call is not null && interpreter.IsPictureInterface(call.GetText()))
+        if (call is not null && interpreter.IsPictureInterface(named))
             throw new VBCompileErrorException("Invalid use of New keyword");
         // `New Collection`, and `New VBA.Collection`, the library's own (#1471).
         if (call?.iCS_S_MembersCall() is { } qualified && IsCollectionType(qualified.GetText()))
             return interpreter.AdoptNewTemp(new Vb6Value(interpreter.NewCollection()), stmtFrames);
-        var className = call?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText()
+        var className = call?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.LookupName()
             ?? ProjectQualifiedClassName(call?.iCS_S_MembersCall());
         if (className is null)
         {
@@ -4367,12 +4353,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     private string? ProjectQualifiedClassName(VB6Parser.ICS_S_MembersCallContext? qualified)
     {
         if (qualified?.iCS_S_VariableOrProcedureCall() is not { } project
-            || !project.GetText().Equals(interpreter.ProjectName, StringComparison.OrdinalIgnoreCase)
+            || !ParseContextCache.UnbracketName(project.GetText()).Equals(interpreter.ProjectName, StringComparison.OrdinalIgnoreCase)
             || qualified.dictionaryCallStmt() is not null
             || qualified.iCS_S_MemberCall() is not [{ } member]
             || member.iCS_S_VariableOrProcedureCall() is not { } name)
             return null;
-        return interpreter.ProjectClassFor(name.GetText())?.Name;
+        return interpreter.ProjectClassFor(ParseContextCache.UnbracketName(name.GetText()))?.Name;
     }
 
     /// <summary>Whether a type name is VB6's Collection: <c>Collection</c> or <c>VBA.Collection</c>.</summary>

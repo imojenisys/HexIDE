@@ -90,20 +90,6 @@ public class PrePass : VB6BaseVisitor<object?>
             yield return member.ambiguousIdentifier().CachedText();
     }
 
-    // A type already declared with brackets could be used with that spelling in an As clause.
-    private Dictionary<string, string>? bracketedTypeDeclarations;
-
-    private string DeclareTypeSpelling(VB6Parser.AmbiguousIdentifierContext identifier)
-    {
-        var spelling = identifier.CachedText();
-        var name = identifier.LookupName();
-        if (name != spelling)
-            (bracketedTypeDeclarations ??= new(StringComparer.OrdinalIgnoreCase))[spelling] = name;
-        return name;
-    }
-
-    internal string DeclaredTypeKey(string spelling) => bracketedTypeDeclarations?.GetValueOrDefault(spelling) ?? spelling;
-
     internal bool HasPendingEnumMember(string name, bool publicOnly = false) => DeferredEnums.Any(p =>
         (!publicOnly || !PrivateEnums.Contains(p.Key)) && p.Value.Statement.enumerationStmt_Constant().Skip(p.Value.First)
             .Any(m => EnumMemberName(m.ambiguousIdentifier().CachedText()).Equals(name, StringComparison.OrdinalIgnoreCase)));
@@ -500,7 +486,7 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitImplementsStmt(VB6Parser.ImplementsStmtContext context)
     {
-        Implemented.Add(context.ambiguousIdentifier().GetText());
+        Implemented.Add(context.ambiguousIdentifier().LookupName());
         return default;
     }
 
@@ -743,7 +729,7 @@ public class PrePass : VB6BaseVisitor<object?>
         // the module's declarations, in the same source order. A class's or a form's complete once, at the program's start,
         // because VB6 reads them as constants of the project before any instance exists (#6510).
         // #7130 uses the same startup walk to fill the hosted control's shared Enum slots before its events can run.
-        var enumName = DeclareTypeSpelling(context.ambiguousIdentifier());
+        var enumName = context.ambiguousIdentifier().LookupName();
         DeclareModuleTypeName(enumName);
         var members = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         enumStatements[enumName] = context;
@@ -1144,7 +1130,7 @@ public class PrePass : VB6BaseVisitor<object?>
         // A `Type … End Type` definition: parse each field to a scalar ValueType or a nested-type NAME (resolved
         // — UDT vs Enum — at instantiation, once the program-wide tables exist). Array bounds and fixed-string
         // width syntax are collected here; widths resolve when storage is allocated.
-        var name = DeclareTypeSpelling(context.ambiguousIdentifier());
+        var name = context.ambiguousIdentifier().LookupName();
         DeclareModuleTypeName(name);
         var fields = new List<UdtField>();
         foreach (var el in context.typeStmt_Element())
