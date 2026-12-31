@@ -233,3 +233,36 @@ another `Align`; a Data control; a control moved while one of its own handlers r
 
 **In HexIDE,** by #8181, run on main on 2026-12-23: none of `Change`, `Click` and `KeyDown` runs for an element made by `Load` once it
 stands in a UserControl.
+
+## An aligned PictureBox that leaves the form, and the focus once more (2026-12-31, #7857, `/make`, native and p-code, SP6)
+
+**The question.** The first section says that a PictureBox with `Align` keeps its place when it goes into another container and comes back. What do the other aligned boxes do meanwhile? And where does the focus go in the cases that section doesn't have?
+
+**The probe:** 54 cases, each on a new form of 7500 by 6000. Five aligned boxes, A1 and A2 at the top, A3 at the bottom, A4 and A5 at the left and right, and a program that wrote down the place of all of them after each statement.
+
+### The others close the gap at once
+
+| | A2 | A4 |
+|---|---|---|
+| before | 0, 300, 7500 by 450 | 0, 750, 600 by 4650 |
+| `Set A1.Container = P1`, A1 being 300 high | 0, **0** | 0, **450**, 600 by **4950** |
+| `Set A1.Container = Form1` | 0, 300 | 0, 750, 600 by 4650 |
+
+- **It's done within the statement:** `A4_Resize` and `A5_Resize` come before the next one runs. A2 only moves, and has none.
+- **The box takes its old place at the edge again,** the outermost for A1, the second for A2, also when both had left and came back in the other order.
+- It's the same for a PictureBox in twips, one in pixels, a Frame, and another aligned box as the container.
+- **Inside the other container `Align` rules on:** `A1.Left = 200` is error 387, and `A1.Height = 500` is taken.
+- When the form got 600 wider in between, A1 was stretched to 8100 as it came back, with `A1_Resize`.
+
+### The focus
+
+| The control with the focus | |
+|---|---|
+| T1 in P1, **`Set T1.Container = P1` once more** | `T1_LostFocus`, `P1_GotFocus`, as if it had left |
+| T1 in P1, and P1 itself goes into P2, a Frame or back | T1 keeps it, no event |
+| a TextBox in a Frame, out of it | `LostFocus`, and `ActiveControl` is the Frame |
+| moved in its own `Click`, `GotFocus` or `LostFocus` | moved, no error and no further event |
+| into a PictureBox that's hidden or disabled | moved, no error |
+| moved in and out with no `DoEvents` between | keeps it |
+
+**One point varied from run to run, and I have no rule for it.** Each program ran twice as native code and twice as p-code. Where a control with the focus leaves P1, a Frame or A1, it lost the focus in most rows, as above and in the first section. In six rows of the native runs and in one of p-code it kept it, with no event, and in another run of the same program the same row lost it. Everything else was the same in all four runs.

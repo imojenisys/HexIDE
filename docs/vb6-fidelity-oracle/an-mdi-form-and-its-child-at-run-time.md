@@ -514,7 +514,7 @@ form read a `ScaleHeight` of 5640 before and after, and maximizing the child rai
 - **`WindowState` assigned in the child's Load,** or saved in its file, takes effect at Show. Saved or assigned as
   minimized, the child is activated with no GotFocus.
 
-**`Show vbModal` on a child is error 404,** "MDI child forms cannot be shown modally". The child was shown all the same.
+**`Show vbModal` on a child is error 404,** "MDI child forms cannot be shown modally". This child was shown all the same, because the call was the first to load it *(2026-12-31: a child that's loaded already isn't shown or activated, [below](#arrange-with-four-children-and-more-show-vbmodal-on-a-child-and-typeof-of-an-mdi-form-2026-12-31-7850-make-native-and-p-code-sp6))*.
 
 **A child saved with `StartUpPosition` 1, 2 or 3 doesn't load in VB6:** "Property StartUpPosition in Form1 could not be
 set". With 0 it does.
@@ -670,3 +670,73 @@ children of one MDI form, with no controls. Native and p-code logged the same li
 - **Unloading the last visible child goes as hiding it does:** the child minimized first is activated, and has no GotFocus until it's restored. The unloaded one had no Deactivate.
 
 **Not measured:** the same with `Form_Resize` run by the person dragging an edge; a maximized child.
+
+## `Arrange` with four children and more, `Show vbModal` on a child, and `TypeOf` of an MDI form (2026-12-31, #7850, `/make`, native and p-code, SP6)
+
+**The question.** The section on `Arrange` above has three children. What becomes of the strips with more of them? And two rows that needed a second look: a child shown with `vbModal`, and whether an MDI form is a `Form`.
+
+**The probe:** 42 cases: 27 with 4 to 12 children, the first, a middle one or the last active, then some with minimised, hidden, maximised and fixed ones among them, in a workspace of 8940 by 5940. Place and size of every child after each `Arrange`.
+
+### The grid
+
+With n children and r the whole part of √n:
+
+| | Columns | Rows in a column |
+|---|---|---|
+| `Arrange 1`, horizontal | r | n \ r, and the last n Mod r columns have one more |
+| `Arrange 2`, vertical | n \ r | r, and the last n Mod r columns have one more |
+
+| n | `Arrange 1`, children in each column | `Arrange 2` |
+|---|---|---|
+| 2, 3 | one column | one row |
+| 4 | 2, 2 | 2, 2 |
+| 5 | 2, 3 | 2, 3 |
+| 6 | 3, 3 | 2, 2, 2 |
+| 7 | 3, 4 | 2, 2, 3 |
+| 8 | 4, 4 | 2, 2, 2, 2 |
+| 9 | 3, 3, 3 | 3, 3, 3 |
+| 10 | 3, 3, 4 | 3, 3, 4 |
+| 11 | 3, 4, 4 | 3, 4, 4 |
+| 12 | 4, 4, 4 | 3, 3, 3, 3 |
+
+- **The active child comes first, at the top left,** then the others in their order in front, down each column and on to the next.
+- A column is the workspace's width divided by the columns, a row its height divided by the rows of that column, in whole pixels.
+- `Resize` comes in the same order, and not for a child whose size stays.
+- **The rule fits all 432 windows** of the cases with ordinary children.
+
+| Among them | |
+|---|---|
+| minimised ones | aren't counted and keep their place at the bottom, side by side, 2400 apart. The others share what's above them, 5520 of 5940 |
+| hidden ones | aren't counted |
+| one with `BorderStyle` 1 | counted. It gets its place and **keeps its size** |
+| a maximised one | is restored first, `MDIForm_Resize`, then as usual |
+
+**`Arrange 0`** puts them 390 apart from the back to the front, so the active one is last. The seventh began at 0, 0 again. Without a change of size there's no `Resize`.
+
+**Other values, late-bound:** `"1"` and 1.6 are 1 and 2. 4, -1 and True are 5, "a" and Null 13, none and two arguments 450, `v = o.Arrange(1)` 438, and on a child 438.
+
+**Not measured without a doubt:** a workspace whose children stand out of it, so that it has scroll bars. In a high and narrow one the columns were shared out of the width with a scroll bar and the rows out of the height without one.
+
+### `Show vbModal`
+
+| | Error | What else |
+|---|---|---|
+| a child that's shown | 404 | nothing, it isn't activated |
+| a child that's loaded and hidden | 404 | it stays hidden |
+| **a child that isn't loaded** | 404 | **`Form_Load` runs, and it's there and visible,** as after `Load` with `AutoShowChildren` True |
+| `Show 1, MDIForm1` | 404 | nothing |
+| the MDI form | **403** | nothing |
+
+So it's the loading that shows it, not `Show`.
+
+### `TypeOf x Is …`
+
+With x an ordinary form, an MDI form and an MDI child, each by its name, as `Me`, in a variable `As Form`, `As Object` and `As Variant`, as `Forms(k)` and in `For Each`. All of it compiles, and the way made no difference:
+
+| | `Form` | `MDIForm` | `Object` | `Control` | its own name | another form's name |
+|---|---|---|---|---|---|---|
+| the ordinary form | True | False | True | False | True | False |
+| **the MDI form** | **True** | True | True | False | True | False |
+| the MDI child | True | False | True | False | True | False |
+
+`VB.Form`, `VB.MDIForm` and `VB.Control` are the same as without `VB.`. `Set m = o`, with `m As MDIForm`, takes the MDI form and is 13 for a child.
