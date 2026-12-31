@@ -762,6 +762,7 @@ added afterwards.
 - [A Double or a Single converted to Decimal (2026-11-15, #4012)](a-double-or-a-single-converted-to-decimal.md#a-double-or-a-single-converted-to-decimal-2026-11-15-4012)
 - [The members every control has, on thirty-seven of them (2026-12-26, #9011, `/make`, native and p-code, SP6)](the-members-every-control-has.md#the-members-every-control-has-on-thirty-seven-of-them-2026-12-26-9011-make-native-and-p-code-sp6)
 - [`MouseIcon` of every control (2026-12-31, #9379, `/make`, native and p-code, SP6)](the-members-every-control-has.md#mouseicon-of-every-control-2026-12-31-9379-make-native-and-p-code-sp6)
+- [Files dropped on a form and its controls (2026-12-31, `/make`, native and p-code, SP6)](files-dropped-on-a-form-and-its-controls.md#files-dropped-on-a-form-and-its-controls-2026-12-31-make-native-and-p-code-sp6)
 - [A control where a value is wanted is its default member (2026-10-12, #790)](a-control-where-a-value-is-wanted-is-its-default-member.md#a-control-where-a-value-is-wanted-is-its-default-member-2026-10-12-790)
 - [Each intrinsic control's default member (2026-11-21, #790, SP6)](a-control-where-a-value-is-wanted-is-its-default-member.md#each-intrinsic-controls-default-member-2026-11-21-790-sp6)
 - [A control printed, written to a file, and joined with `&` (2026-11-23, #5385, SP6)](a-control-where-a-value-is-wanted-is-its-default-member.md#a-control-printed-written-to-a-file-and-joined-with--2026-11-23-5385-sp6)
