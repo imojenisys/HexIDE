@@ -15,6 +15,7 @@ namespace HexIDE.Runtime;
 internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas, bool hasUnsupportedAlignment)
 {
     private readonly List<Control> controls = [];
+    private readonly HashSet<VBToolbar> joinInsideOnShow = [];
     private FormPictureBoxLayout? pictures;
     private bool placing;
     internal bool IsActive { get; private set; }
@@ -86,7 +87,11 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
         // A bar assigned to an occupied edge goes inside its neighbours, even if it came from that edge before.
         controls.Remove(bar);
         controls.Add(bar);
-        Relayout(() => bar.ApplyAlign(align));
+        if (pictures is not null && align != 0 && !VBVisibility.GetOwn(bar))
+            joinInsideOnShow.Add(bar);
+        else
+            joinInsideOnShow.Remove(bar);
+        Relayout(() => bar.ApplyAlign(align), bar, double.PositiveInfinity);
     }
 
     internal void AddArrayElement(VBToolbar bar)
@@ -102,6 +107,7 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
     {
         if (!controls.Remove(bar))
             return;
+        joinInsideOnShow.Remove(bar);
         bar.PropertyChanged -= ControlChanged;
         Place();
     }
@@ -120,38 +126,40 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
     {
         if (placing)
             return;
-        var edge = EdgeOf((Control)sender!);
-        if (edge != VBAlign.vbNone && (e.Property == Visual.IsVisibleProperty || e.Property == VBVisibility.HiddenProperty
-            || e.Property == (IsSide(edge) ? Layoutable.WidthProperty : Layoutable.HeightProperty)))
+        var control = (Control)sender!;
+        var edge = EdgeOf(control);
+        if (edge == VBAlign.vbNone)
+            return;
+        if (e.Property == Visual.IsVisibleProperty || e.Property == VBVisibility.HiddenProperty)
+        {
+            var showing = VBVisibility.GetOwn(control);
+            // A hidden Toolbar's Align assignment still joins the inside when the Toolbar is shown (#9319).
+            var joinInside = showing && control is VBToolbar bar && joinInsideOnShow.Remove(bar);
+            var preferred = showing && (window.IsVisible || joinInside) ? control : null;
+            Relayout(null, preferred, joinInside ? double.PositiveInfinity : null);
+        }
+        else if (e.Property == (IsSide(edge) ? Layoutable.WidthProperty : Layoutable.HeightProperty))
             Place();
     }
 
     internal void Place() => Relayout(null);
 
-    private void Relayout(Action? change)
+    private void Relayout(Action? change, Control? preferred = null, double? position = null)
     {
         if (pictures is { } layout)
-            layout.ResizeForBars(change);
+            layout.ResizeForBars(change, preferred, position);
         else
             Place(change);
     }
 
-    internal void PlacePictureBox(VBPictureBox? box, double? thickness, Action? change = null)
-    {
-        Place(() =>
-        {
-            change?.Invoke();
-            if (box is null || thickness is not { } size)
-                return;
-            var side = IsSide(EdgeOf(box));
-            box.SetAlignedBounds(new Rect(Canvas.GetLeft(box), Canvas.GetTop(box), side ? size : box.Width, side ? box.Height : size));
-        });
-    }
+    internal AlignedControlLayout.Entry[] PlacePictureBox(VBPictureBox? box, double? thickness, Action? change,
+        Control? preferred, double? position) => Place(change, orderByPosition: true, box, thickness, preferred, position);
 
-    private void Place(Action? change)
+    private AlignedControlLayout.Entry[] Place(Action? change, bool orderByPosition = false, VBPictureBox? box = null,
+        double? thickness = null, Control? preferred = null, double? position = null)
     {
         if (placing)
-            return;
+            return [];
         placing = true;
         try
         {
@@ -163,16 +171,34 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
                 var edge = EdgeOf(control);
                 if (edge == VBAlign.vbNone || control.Parent != canvas)
                     continue;
-                if (control is VBToolbar bar)
-                    bar.SetFormWidth(IsSide(edge) ? bar.AlignmentThickness : client.Width, window.IsVisible);
-                var thickness = control is VBToolbar toolbar ? toolbar.AlignmentThickness : IsSide(edge) ? control.Width : control.Height;
-                entries.Add(new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), thickness));
+                var size = control == box && thickness is { } sizeAssigned ? sizeAssigned
+                    : control is VBToolbar toolbar ? toolbar.AlignmentThickness
+                    : IsSide(edge) ? control.Width : control.Height;
+                entries.Add(new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), size));
             }
-            var bounds = new Rect[entries.Count];
-            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: pictures is not null);
-            for (var i = 0; i < entries.Count; i++)
+
+            var ordered = orderByPosition ? AlignedControlLayout.OrderOnForm(entries, preferred, position) : entries.ToArray();
+            for (var i = 0; i < ordered.Length; i++)
             {
-                var control = entries[i].Control;
+                var entry = ordered[i];
+                if (entry.Control is VBToolbar bar)
+                {
+                    bar.SetFormWidth(IsSide(entry.Edge) ? entry.Thickness : client.Width, window.IsVisible);
+                    ordered[i] = entry with { Thickness = bar.AlignmentThickness };
+                }
+                if (entry.Control == box && !entry.Visible && thickness is { } size)
+                {
+                    var side = IsSide(entry.Edge);
+                    box.SetAlignedBounds(new Rect(Canvas.GetLeft(box), Canvas.GetTop(box),
+                        side ? size : box.Width, side ? box.Height : size));
+                }
+            }
+
+            var bounds = new Rect[ordered.Length];
+            AlignedControlLayout.Place(client, ordered, bounds, resizeHidden: true, repositionHiddenVertical: pictures is not null);
+            for (var i = 0; i < ordered.Length; i++)
+            {
+                var control = ordered[i].Control;
                 var rect = bounds[i];
                 if (control is VBPictureBox picture)
                     picture.SetAlignedBounds(rect);
@@ -184,6 +210,7 @@ internal sealed class FormToolbarLayout(Window window, Menu menu, Canvas canvas,
                     control.Height = rect.Height;
                 }
             }
+            return ordered;
         }
         finally
         {

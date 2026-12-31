@@ -532,6 +532,15 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
 
 ## Partial
 
+- **PictureBoxes sharing an ordinary form edge** ([#9362](https://github.com/hexide-io/HexIDE/issues/9362)):
+  on a shown form, a visible box can change places with Top, Left or Move with two or four arguments. A box
+  or bar shown again uses its last edge position, including the StatusBar that returns inside a bottom box.
+  The right-edge reorder follows the left by inference. Across-edge changes and showing a shared-edge box
+  before the form is shown remain unmeasured, as do across-edge changes to a hidden box and previously
+  refused one- and three-argument Move calls on a shared edge. The
+  [SP6 oracle](vb6-fidelity-oracle/aligned-pictureboxes-on-an-ordinary-form.md#more-aligned-shapes-on-an-ordinary-form-2026-12-15-7168)
+  also records that saved ties and same-edge combinations with an alignable UserControl or ProgressBar are unmeasured.
+
 - **An object in parentheses** ([#8155](https://github.com/hexide-io/HexIDE/issues/8155), measured in the oracle's
   [what-parentheses-give-of-an-object.md](vb6-fidelity-oracle/what-parentheses-give-of-an-object.md)): each measured place reads as in VB6.
 

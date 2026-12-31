@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using HexIDE.Runtime.BuiltinTypes;
@@ -30,6 +31,16 @@ internal static class AlignedControlLayout
         // Match the .frm writer's twip precision so floating-point noise does not break a saved tie.
         return Math.Round(position * VBScaleModeExtensions.PixelToTwips, 6);
     }
+
+    // #9362 uses the saved-position rule again for the bounds the controls have now, hidden controls included.
+    // On a tie the assignment or re-show wins in ascending order: inside at the bottom, outside at the top
+    // and left. The right mirrors the left.
+    internal static Entry[] OrderOnForm(IEnumerable<Entry> entries, Control? preferred, double? position) =>
+        entries.OrderBy(entry => entry.Edge)
+            .ThenBy(entry => entry.Control == preferred && position.HasValue ? position.Value : SavedPosition(
+                entry.Edge, Canvas.GetTop(entry.Control), entry.Control.Height, Canvas.GetLeft(entry.Control), entry.Control.Width))
+            .ThenBy(entry => entry.Edge == VBAlign.vbAlignBottom ? entry.Control == preferred : entry.Control != preferred)
+            .ToArray();
 
     internal static Rect Place(Size client, IReadOnlyList<Entry> controls, Span<Rect> bounds, bool resizeHidden,
         bool repositionHiddenVertical = false, IReadOnlySet<VBAlign>? stackHiddenOnEdges = null)

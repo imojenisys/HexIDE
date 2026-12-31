@@ -87,7 +87,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         var index = Array.FindLastIndex(pictures, picture => picture.Edge == VBAlign.vbAlignTop) + 1;
         pictures = [.. pictures[..index], (control, VBAlign.vbAlignTop), .. pictures[index..]];
         BarLayout?.AddAlignedPicture(control);
-        Layout(raiseEvents: true);
+        Layout(raiseEvents: true, preferred: control, position: double.PositiveInfinity);
     }
 
     // Apply the saved client's layout at load. The first event pass is at Show or a size assignment from VB.
@@ -132,18 +132,41 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
     internal void ResizeClient(bool raiseEvents) => Layout(raiseEvents);
 
-    internal void ResizeForBars(Action? change) => Layout(raiseEvents: true, change: change);
+    internal void ResizeForBars(Action? change, Control? preferred, double? position) =>
+        Layout(raiseEvents: true, change: change, preferred: preferred, position: position);
 
-    internal PropertyClass? MoveThicknessProperty(VBPictureBox control, bool includesTop)
+    internal bool TryMove(VBPictureBox control, ReadOnlySpan<double> values)
     {
         var index = Array.FindIndex(pictures, picture => picture.Control == control);
         if (index < 0)
-            return null;
+            return false;
 
-        var thickness = ThicknessProperty(pictures[index].Edge);
-        if (SharesEdge(index) && (thickness == VBProperties.WidthProperty || includesTop))
-            throw SharedEdgeRefusal("Move");
-        return thickness;
+        var edge = pictures[index].Edge;
+        var side = ThicknessProperty(edge) == VBProperties.WidthProperty;
+        var thicknessIndex = side ? 2 : 3;
+        double? thickness = values.Length > thicknessIndex ? values[thicknessIndex] : null;
+        // #7168: an aligned PictureBox on an ordinary form takes only the thickness supplied to Move.
+        // For the right box that is Width, inferred from the measured Move on the left box.
+        // #9362 also takes the across-edge position on a shared edge.
+        if (SharesEdge(index) && (side || values.Length >= 2))
+        {
+            if (values.Length is not (2 or 4) || !window.IsVisible || !VBVisibility.GetOwn(control))
+                throw SharedEdgeRefusal("Move");
+            PlaceAcrossEdge(index, values[side ? 0 : 1], thickness);
+        }
+        else if (thickness.HasValue)
+            Layout(raiseEvents: true, index, thickness);
+        return true;
+    }
+
+    private void PlaceAcrossEdge(int index, double coordinate, double? thickness = null)
+    {
+        var (control, edge) = pictures[index];
+        var side = ThicknessProperty(edge) == VBProperties.WidthProperty;
+        var position = AlignedControlLayout.SavedPosition(edge, side ? Canvas.GetTop(control) : coordinate,
+            side ? control.Height : thickness ?? control.Height, side ? coordinate : Canvas.GetLeft(control),
+            side ? thickness ?? control.Width : control.Width);
+        Layout(raiseEvents: true, index, thickness, preferred: control, position: position);
     }
 
     private static PropertyClass ThicknessProperty(VBAlign edge) =>
@@ -155,7 +178,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         || BarLayout?.HasBarOn(pictures[index].Edge) == true;
 
     private static NotImplementedException SharedEdgeRefusal(string member) =>
-        new($"PictureBox.{member} (Align, #7168)");
+        new($"PictureBox.{member} (Align, #9362)");
 
     internal bool TryAssign(VBPictureBox control, PropertyClass property, object? value)
     {
@@ -166,11 +189,12 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         if (property == VBProperties.VisibleProperty)
         {
             var visible = (bool)value!;
-            // Only a re-show is unsettled: a box already showing keeps its place, inferred in #7168.
-            if (visible && SharesEdge(index) && !VBVisibility.GetOwn(control))
+            // A box already showing keeps its place, inferred in #7168.
+            var showing = visible && !VBVisibility.GetOwn(control);
+            if (showing && !window.IsVisible && SharesEdge(index))
                 throw SharedEdgeRefusal("Visible = True");
             VBVisibility.Set(control, visible);
-            Layout(raiseEvents: true, index);
+            Layout(raiseEvents: true, index, preferred: showing ? control : null);
             return true;
         }
 
@@ -182,7 +206,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
             return true;
         }
 
-        // #7168 measured error 387 along the edge and ignored position changes across it.
+        // #7168 measured error 387 along the edge and ignored position changes across an edge with one box.
         var vertical = thickness == VBProperties.WidthProperty;
         if (property == (vertical ? VBProperties.HeightProperty : VBProperties.WidthProperty)
             || property == (vertical ? VBProperties.TopProperty : VBProperties.LeftProperty))
@@ -190,55 +214,63 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
         var acrossEdge = property == (vertical ? VBProperties.LeftProperty : VBProperties.TopProperty);
         if (acrossEdge && SharesEdge(index))
-            throw SharedEdgeRefusal(property.Name);
+        {
+            if (!window.IsVisible || !VBVisibility.GetOwn(control))
+                throw SharedEdgeRefusal(property.Name);
+            PlaceAcrossEdge(index, (double)value!);
+        }
         return acrossEdge;
     }
 
-    private void Layout(bool raiseEvents, int assigned = -1, double? thickness = null, Action? change = null)
+    private void Layout(bool raiseEvents, int assigned = -1, double? thickness = null, Action? change = null,
+        Control? preferred = null, double? position = null)
     {
         if (pictures.Length == 0)
             return;
-        var client = new Size(ControlPositions.ClientPixels(window, false, menu), ControlPositions.ClientPixels(window, true, menu));
-        var entries = new AlignedControlLayout.Entry[pictures.Length];
-        var bounds = new Rect[pictures.Length];
-        var resized = new bool[pictures.Length];
-        // The box that's assigned to raises one Resize where the form gives it another length, in its turn, and one at the end for its new thickness (measured, #9131).
-        bool relaid = false, thicker = false;
-        for (var i = 0; i < pictures.Length; i++)
-        {
-            var (control, edge) = pictures[i];
-            var size = i == assigned && thickness is { } sizeAssigned ? sizeAssigned
-                : ThicknessProperty(edge) == VBProperties.WidthProperty ? control.Width : control.Height;
-            // #7168 infers that a box saved hidden on a shared edge takes no space, as a box hidden later does.
-            entries[i] = new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), size);
-        }
 
+        var box = assigned >= 0 ? pictures[assigned].Control : null;
+        var previous = pictures.ToDictionary(entry => (Control)entry.Control,
+            entry => new Size(entry.Control.Width, entry.Control.Height));
+        AlignedControlLayout.Entry[] entries;
         var toolbarLayout = BarLayout ?? FormToolbarLayout.Of(pictures[0].Control);
-        Size[]? previous = null;
         if (toolbarLayout is { IsActive: true })
-        {
-            previous = pictures.Select(entry => new Size(entry.Control.Width, entry.Control.Height)).ToArray();
-            toolbarLayout.PlacePictureBox(assigned >= 0 ? pictures[assigned].Control : null, thickness, change);
-            for (var i = 0; i < pictures.Length; i++)
-                bounds[i] = new Rect(new Size(pictures[i].Control.Width, pictures[i].Control.Height));
-        }
+            entries = toolbarLayout.PlacePictureBox(box, thickness, change, preferred, position)
+                .Where(entry => previous.ContainsKey(entry.Control)).ToArray();
         else
-            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: true);
-        for (var i = 0; i < pictures.Length; i++)
         {
-            var control = pictures[i].Control;
-            var old = previous?[i] ?? new Size(control.Width, control.Height);
-            resized[i] = bounds[i].Size != old;
-            if (i == assigned)
-                (thicker, relaid) = ThicknessProperty(pictures[i].Edge) == VBProperties.WidthProperty
-                    ? (bounds[i].Width != old.Width, bounds[i].Height != old.Height)
-                    : (bounds[i].Height != old.Height, bounds[i].Width != old.Width);
-            if (previous is null)
-                control.SetAlignedBounds(bounds[i]);
+            var client = new Size(ControlPositions.ClientPixels(window, false, menu), ControlPositions.ClientPixels(window, true, menu));
+            entries = AlignedControlLayout.OrderOnForm(pictures.Select(entry =>
+            {
+                var (control, edge) = entry;
+                var size = control == box && thickness is { } sizeAssigned ? sizeAssigned
+                    : ThicknessProperty(edge) == VBProperties.WidthProperty ? control.Width : control.Height;
+                // #7168 infers that a box saved hidden on a shared edge takes no space, as a box hidden later does.
+                return new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), size);
+            }), preferred, position);
+            var bounds = new Rect[entries.Length];
+            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: true);
+            for (var i = 0; i < entries.Length; i++)
+                ((VBPictureBox)entries[i].Control).SetAlignedBounds(bounds[i]);
         }
 
-        if (!raiseEvents)
+        if (!raiseEvents || entries.Length == 0)
             return;
+
+        // The box that's assigned to raises one Resize where the form gives it another length, in its turn, and one at the end for its new thickness (measured, #9131).
+        var resized = new bool[entries.Length];
+        var thicker = false;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var (control, edge, _, _) = entries[i];
+            var old = previous[control];
+            var newSize = new Size(control.Width, control.Height);
+            if (control != box)
+                resized[i] = newSize != old;
+            else if (ThicknessProperty(edge) == VBProperties.WidthProperty)
+                (thicker, resized[i]) = (newSize.Width != old.Width, newSize.Height != old.Height);
+            else
+                (thicker, resized[i]) = (newSize.Height != old.Height, newSize.Width != old.Width);
+        }
 
         var initialResize = !raisedInitialResize;
         raisedInitialResize = true;
@@ -255,12 +287,12 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         }
 
         if (thicker)
-            entries[assigned].Control.ExecuteSub(RuntimePaint.ResizeEvent);
+            box!.ExecuteSub(RuntimePaint.ResizeEvent);
 
         void RaiseResize(int start, int end, bool visible)
         {
             for (var i = start; i < end; i++)
-                if (entries[i].Visible == visible && (initialResize || (i == assigned ? relaid : resized[i])))
+                if (entries[i].Visible == visible && (initialResize || resized[i]))
                     entries[i].Control.ExecuteSub(RuntimePaint.ResizeEvent);
         }
     }
