@@ -131,3 +131,20 @@ In native code Byte, Integer, Long and Currency take the new value as well. With
 **Late-bound,** `o.Take(5) & " " & …`: the same, but `o.Fmt(o.Cost, 2)` shows 105.
 
 **Native code** gives another value in 7 of the 1,172 rows, all of them with one argument: `Take(5) & " " & Format$(Tot())`, both Functions of the module, shows 100, and so do `FormatNumber`, `FormatCurrency` and a method with one argument there, and late-bound `Format$(o.Cost)`, `CStr(o.Cost)` and a Function with one argument.
+
+## The order once more: 54 statements, and `IIf` behind a text (2026-12-31, #8861, `/make`, native and p-code, SP6)
+
+**The question.** Do ordinary statements with calls of eight types follow the rule above, `IIf` among them? And what does `Ms & Ch()` give when `Ch` changes `Ms`?
+
+**All 54 follow it in p-code,** also these two, which look odd without it:
+
+| Statement | Order | |
+|---|---|---|
+| `S1() & S2() & IIf(True, V1(), V2())` | V1 S1 S2 V2 | all arguments but the last are made beforehand |
+| `"" & S1() & S2() & IIf(L1(), V1(), "")` | L1 V1 S1 S2 | the last one is a constant, so both calls are |
+
+Native code had another order in 5 of them, `L1() + L2()` and `L1() * L2()` among them.
+
+**A String that a call in the same statement changes,** with `Ms` "a" and a `Ch()` that sets it to "b" and gives "|": `"x" & Ms & Ch()` has the old text, `"x" & Ms & IIf(True, Ch(), "")` the new one, as `Ch` is called beforehand there. `Ms & Ch()` is "||", the fault described above.
+
+**In HexIDE** (2026-12-31, the tree for the release of 11 January) these calls all run from left to right. That's #8861.

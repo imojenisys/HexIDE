@@ -57,7 +57,7 @@ The obvious reading of `"12.5"`, "an object's default value is always in quotes"
 
 [The same statements with an object from nine places](print-and-write-an-object-to-a-file.md) have a page of their own.
 
-**Not measured:** `Debug.Print`, which a compiled program leaves out; a form's `Print`; a file opened For Random or Binary.
+**Not measured:** a form's `Print`; `Debug.Print` is [below](#debugprint-works-out-its-list-the-same-way-2026-12-31-the-ides-immediate-window-and-print--in-the-ide-native-and-as-p-code-sp6); a file opened For Random or Binary.
 
 ### When Spc and Tab read an object's default member (2026-12-30, #9233, `/make`, native and p-code, SP6)
 
@@ -81,3 +81,21 @@ The obvious reading of `"12.5"`, "an object's default value is always in quotes"
 - **An object in `Spc` or `Tab` declared As Object is read in step 1, at its place among the calls.** One in a Variant is read after the last call. (discriminating: `Spc(o)` and `Spc(u)` with the same object; rules out one rule for both)
 - **The counts are turned into numbers after the last call and before anything is written.** So an error there leaves the file empty, also for the items in front.
 - An object that's an item is read as it's written, as above.
+
+## `Debug.Print` works out its list the same way (2026-12-31, the IDE's Immediate window, and `Print #` in the IDE, native and as p-code, SP6)
+
+**The question.** `Debug.Print (p = 0), p.Type` with a new StdPicture: its `Type` is -1 the first time something is read of it, and 0 after that ([a page of its own](new-stdpicture-extracticon-and-a-saved-icon.md)). So the line shows which item is worked out first (asked by hexide-read).
+
+**From left to right, as with `Print #`.** 13 lists, each with `Dim p As New StdPicture` and with `Set p = New StdPicture`; `Debug.Print` and `Print #1` gave the same in all 26:
+
+| List | Prints |
+|---|---|
+| `(p = 0), p.Type`, also with `;` and with `CStr` | True 0 |
+| `p.Type, (p = 0)`; `(p.Type), (p = 0)` | -1 True |
+| `p.Type, p.Type` | -1 0 |
+| `"a", p.Type, (p = 0), p.Type` | a -1 True 0 |
+| `p.Handle, p.Type`; `p.Type, p.Handle` | 0 0; -1 0 |
+| **`p, p.Type`** | **0 -1**: a bare object is read when its turn to be printed comes, after all the rest |
+| `p.Type, p` | -1 0 |
+
+A joined text, `(p = 0) & " " & p.Type`, goes from left to right as well.
