@@ -32,6 +32,7 @@ public interface IProjectService
     void TakeOut(DocumentIdentity document);
     Task OpenProject();
     Task OpenProject(string path);
+    internal Task OpenRecentProject(string path) => OpenProject(path);
     Task SaveProject(ProjectDefinition project, bool saveAs);
     Task SaveProjectToDirectory(ProjectDefinition project, string directory);
     Task SaveAllProjects(bool saveAs);

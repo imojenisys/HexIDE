@@ -101,7 +101,8 @@ public partial class ProjectService
         async Task<List<(string File, string Folder)>> StillToComeInGroup(string group, Vb6TextEncoding read)
         {
             var folder = Path.GetDirectoryName(LocalPath.FullPath(group))!;
-            var named = GroupType(group)!.Type.Format!.ReadGroup(Vb6TextFile.Decode(RegularFile.ReadAllBytes(group), read)).ProjectRelativePaths;
+            var named = ReadGroupContents(group, GroupType(group)!.Type.Format!,
+                Vb6TextFile.Decode(RegularFile.ReadAllBytes(group), read)).ProjectRelativePaths;
             var toCome = new List<(string, string)>();
             foreach (var written in named)
             {
@@ -119,7 +120,7 @@ public partial class ProjectService
 
         void Look(string now)
         {
-            if (GroupType(path)?.Type.Format is { } format && format.ReadGroup(now).ProjectRelativePaths.Count == 0)
+            if (GroupType(path)?.Type.Format is { } format && ReadGroupContents(path, format, now).ProjectRelativePaths.Count == 0)
                 throw new UnreadableProjectFileException(path, null);
         }
     }

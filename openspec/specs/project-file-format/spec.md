@@ -76,6 +76,33 @@ is as it was. A save can take as long as a language server takes to start again,
 - **WHEN** a file can't be written as the projects close
 - **THEN** nothing closes, and the question doesn't come again by itself
 
+### Requirement: Opening a replacement project SHALL read it before closing the workspace
+
+File > Open Project, File > Recent Projects, and New Project's Existing and Recent pages SHALL read the selected
+project or group file before asking about unsaved work or closing the workspace. A failed read SHALL name the file
+and reason and preserve the workspace. When a recent project or group file is missing, the warning SHALL offer to
+remove its entry, with No as the default (#8488).
+
+#### Scenario: A replacement is ready
+- **WHEN** the selected replacement project or group file has been read
+- **THEN** the existing close flow asks about unsaved work
+- **AND** on confirmation the IDE opens the result of that read
+
+#### Scenario: Work saved on the way is in the project that opens
+- **GIVEN** the replacement lists a module that the open project has as well, or is the open project itself
+- **WHEN** the developer answers the question with Yes
+- **THEN** the IDE reads the replacement again after the save, and the module opens with what was saved
+- **AND** what was typed during that read is asked about too
+- **AND** a replacement that can't be read any more leaves the workspace open
+
+#### Scenario: An add-in's project that is open already
+- **WHEN** the developer opens the project of an add-in's type that is the open one
+- **THEN** the IDE checks that its file can be read, closes it, and only then asks the add-in to open it again
+
+#### Scenario: A project that opens alongside the workspace
+- **WHEN** the developer opens a container project through any of those entry points
+- **THEN** the IDE keeps the existing projects open
+
 ### Requirement: Unattended shared saves SHALL refuse when consent is needed
 An unattended save SHALL refuse before writing a shared file that needs a question, with an English reason for its
 program caller (#2756).

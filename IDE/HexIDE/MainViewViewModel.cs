@@ -2887,19 +2887,10 @@ public partial class MainViewViewModel : ObservableObject
             var path = recent[i];
             var index = i + 1;
             var header = $"_{index} {path}";
-            var cmd = new DelegateCommand(() => OpenRecentProject(path));
+            var cmd = new DelegateCommand(() => projectService.OpenRecentProject(path));
             RecentProjects.Add(new RecentProjectItemViewModel(header, cmd));
         }
         OnPropertyChanged(nameof(HasRecentProjects));
-    }
-
-    private void OpenRecentProject(string path)
-        => OpenRecentProjectAsync(path).ListenErrors();
-
-    private async Task OpenRecentProjectAsync(string path)
-    {
-        await projectService.UnloadAllProjects();
-        await projectService.OpenProject(path);
     }
 
     /// <summary>

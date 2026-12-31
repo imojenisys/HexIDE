@@ -5,8 +5,11 @@ namespace HexIDE.Runtime.Serialization;
 
 public class GroupDeserializer
 {
-    public SerializedProjectGroup Deserialize(string source)
+    public SerializedProjectGroup Deserialize(string source) => Deserialize(source, requireGroup: false);
+
+    internal SerializedProjectGroup Deserialize(string source, bool requireGroup)
     {
+        var hasHeader = false;
         string? startupRelPath = null;
         var startupPosition = 0;
         var projectPaths = new List<string>();
@@ -15,10 +18,12 @@ public class GroupDeserializer
         foreach (var line in source.Split('\n'))
         {
             var trimmed = line.Trim();
-            if (string.IsNullOrEmpty(trimmed) || trimmed.Equals("VBGROUP 5.0", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.Equals("VBGROUP 5.00", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(trimmed))
                 continue;
-            if (trimmed.StartsWith("StartupProject=", StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Equals("VBGROUP 5.0", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Equals("VBGROUP 5.00", StringComparison.OrdinalIgnoreCase))
+                hasHeader = true;
+            else if (trimmed.StartsWith("StartupProject=", StringComparison.OrdinalIgnoreCase))
             {
                 startupRelPath = trimmed[15..];
                 startupPosition = projectPaths.Count;
@@ -33,6 +38,9 @@ public class GroupDeserializer
         if (startupRelPath != null && !projectPaths.Exists(path =>
                 string.Equals(path, startupRelPath, StringComparison.OrdinalIgnoreCase)))
             projectPaths.Insert(startupPosition, startupRelPath);
+
+        if (requireGroup && !hasHeader && !projectPaths.Exists(path => path.Length != 0))
+            throw new System.IO.InvalidDataException("The file contains no project group header or project entry.");
 
         return new SerializedProjectGroup(startupRelPath, projectPaths, unknownLines);
     }
