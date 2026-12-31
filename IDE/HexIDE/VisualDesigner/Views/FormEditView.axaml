@@ -76,6 +76,8 @@
                               ExecutingCommand="{CompiledBinding ToggleLockControls}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.DeleteCommand}"
                               ExecutingCommand="{CompiledBinding DeleteSelected}" />
+        <input:CommandBinding Command="{x:Static vb:ApplicationCommands.SelectAllCommand}"
+                              CanExecute="CanSelectAll" Executed="OnSelectAll" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.CopyCommand}"
                               ExecutingCommand="{CompiledBinding CopySelectedControls}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.CutCommand}"

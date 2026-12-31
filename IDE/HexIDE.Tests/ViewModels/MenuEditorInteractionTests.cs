@@ -157,16 +157,62 @@ public class MenuEditorInteractionTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Insert_and_Next_select_the_expected_row_through_the_view(bool insert)
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Insert_and_Next_select_the_expected_row_through_the_view(bool insert, int expectedIndex)
     {
         using var editor = new Editor();
         editor.Model.SelectedMenu!.Caption = "File";
         SelectRow(editor, 0);
         Click(editor, editor.Field<Button>(insert ? "InsertButton" : "NextButton"));
-        editor.Field<ListBox>("MenuList").SelectedIndex.Should().Be(1);
-        editor.Model.SelectedMenu.Should().BeSameAs(editor.Model.FlatMenu[1]);
+        editor.Field<ListBox>("MenuList").SelectedIndex.Should().Be(expectedIndex);
+        editor.Model.SelectedMenu.Should().BeSameAs(editor.Model.FlatMenu[expectedIndex]);
+        editor.Model.SelectedMenu!.Caption.Should().BeEmpty();
+    }
+
+    // #8576: with Two selected, Insert gives One, a new row, Two, Three. The new row keeps Two's indent.
+    [AvaloniaTheory]
+    [InlineData(1, 0)]
+    [InlineData(2, 0)]
+    [InlineData(1, 1)]
+    public void Insert_adds_a_selected_row_above_the_current_item(int index, int indent)
+    {
+        using var editor = new Editor();
+        SetThreeCaptions(editor);
+        SelectRow(editor, index);
+        var current = editor.Model.SelectedMenu!;
+        current.Indent = indent;
+        var before = editor.Model.FlatMenu.ToArray();
+
+        Click(editor, editor.Field<Button>("InsertButton"));
+
+        var inserted = editor.Model.SelectedMenu!;
+        editor.Field<ListBox>("MenuList").SelectedIndex.Should().Be(index);
+        editor.Field<ListBox>("MenuList").SelectedItem.Should().BeSameAs(inserted);
+        inserted.Caption.Should().BeEmpty();
+        inserted.Indent.Should().Be(indent);
+        editor.Model.FlatMenu.Should().Equal(before.Take(index).Append(inserted).Concat(before.Skip(index)));
+    }
+
+    [AvaloniaFact]
+    public void Insert_on_the_trailing_blank_leaves_the_list_and_selection_alone()
+    {
+        using var editor = new Editor();
+        SetThreeCaptions(editor);
+        var before = editor.Model.FlatMenu.ToArray();
+        SelectRow(editor, before.Length - 1);
+
+        Click(editor, editor.Field<Button>("InsertButton"));
+
+        editor.Model.FlatMenu.Should().Equal(before);
+        editor.Model.SelectedMenu.Should().BeSameAs(before[^1]);
+        editor.Field<ListBox>("MenuList").SelectedItem.Should().BeSameAs(before[^1]);
+    }
+
+    private static void SetThreeCaptions(Editor editor)
+    {
+        foreach (var caption in new[] { "One", "Two", "Three" })
+            editor.Model.FlatMenu[^1].Caption = caption;
     }
 
     // VB6 SP6 puts the caret at the start of Caption after Next, by Enter, a click or Alt+N (#8287).

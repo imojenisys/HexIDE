@@ -47,7 +47,7 @@ public class FormControlsSummaryTests : IClassFixture<Vb6FormatFixture>
                 help.Name = "mnuHelp";
                 if (check == "submenu")
                 {
-                    editor.SelectedMenu = editor.FlatMenu[0];
+                    editor.SelectedMenu = help;
                     editor.Insert();
                     editor.SelectedMenu!.Caption = "Open";
                     editor.SelectedMenu.Name = "mnuOpen";

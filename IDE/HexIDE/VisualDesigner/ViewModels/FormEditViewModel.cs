@@ -249,6 +249,9 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
     /// </summary>
     public ObservableCollection<ComponentInstanceViewModel> Components { get; } = new();
 
+    internal IEnumerable<ComponentInstanceViewModel> FormLevelControlsInFileOrder =>
+        Components.Where(c => c.HasDesignerPreview && IsContentOf(c, Form.Instance)).Reverse();
+
     /// <summary>
     /// The controls on this form HexIDE does not model, each drawn where VB6 draws the box it puts in such a control's
     /// place (#157). Built from the blocks they were preserved as, and in neither <see cref="Components"/> nor

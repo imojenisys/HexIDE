@@ -637,6 +637,21 @@ both are deferred together rather than half-built.
 - **WHEN** a dragged region crosses a container and the controls it holds
 - **THEN** both the container and those controls are selected
 
+### Requirement: Select All in the designer selects controls directly on the form
+
+With the designer focused, the Select All shortcut from the active keymap and Edit > Select All SHALL select
+the editable controls directly on the form. The first selected control in file order SHALL be the alignment
+reference, a HexIDE choice. Copy and Delete SHALL include the contents of selected containers.
+
+#### Scenario: Selecting controls on a form with containers
+- **GIVEN** a form has a Frame containing a TextBox and an SSTab containing a CheckBox
+- **WHEN** the developer chooses Select All
+- **THEN** the Frame and SSTab are the only selected controls, as measured in [#8575](https://github.com/hexide-io/HexIDE/issues/8575)
+
+#### Scenario: Selecting all on an empty form
+- **WHEN** the developer chooses Select All on a form with no editable controls
+- **THEN** the form remains selected
+
 ### Requirement: Rendering preserves stored control geometry
 
 The designer SHALL ignore binding updates that echo the current position or size (#7085).
@@ -1402,6 +1417,16 @@ item's name.
 #### Scenario: Typing a menu without the mouse
 - **WHEN** the developer types a caption, Tab, a name, Enter and another caption
 - **THEN** the second item has that caption and no name yet
+
+### Requirement: Insert in the Menu Editor adds an item above the selected row
+
+The Menu Editor SHALL insert an empty row at the selected item's position, with the same indent, and select
+the new row. With the trailing blank row selected, Insert SHALL leave the list and selection as they are.
+
+#### Scenario: Inserting a menu item
+- **GIVEN** the rows read One, Two and Three, and Two is selected
+- **WHEN** the developer presses Insert
+- **THEN** the rows read One, an empty row, Two and Three, and the empty row is selected, as measured in [#8576](https://github.com/hexide-io/HexIDE/issues/8576)
 
 ### Requirement: Menu Editor name validation
 

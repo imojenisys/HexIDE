@@ -150,11 +150,12 @@ public partial class MenuEditorViewModel : ObservableObject, IDialog
 
     public void Insert()
     {
-        var indexOf = selectedMenu == null ? Math.Max(0, FlatMenu.Count - 1) : FlatMenu.IndexOf(selectedMenu) + 1;
-        indexOf = Math.Min(indexOf, FlatMenu.Count - 1);
-        var newMenu = new MenuViewModel();
+        if (selectedMenu == blankMenu)
+            return;
+
+        var indexOf = selectedMenu == null ? FlatMenu.Count - 1 : Math.Max(0, FlatMenu.IndexOf(selectedMenu));
+        var newMenu = new MenuViewModel { Indent = selectedMenu?.Indent ?? 0 };
         FlatMenu.Insert(indexOf, newMenu);
-        newMenu.Indent = selectedMenu?.Indent ?? 0;
         SelectedMenu = newMenu;
     }
 

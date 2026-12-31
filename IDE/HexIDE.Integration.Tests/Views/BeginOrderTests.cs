@@ -816,7 +816,7 @@ public class BeginOrderTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false, "Command1,mnuFile(mnuOpen,mnuExit,mnuHelp),mnuEdit")]
+    [InlineData(false, "Command1,mnuFile(mnuOpen,mnuHelp,mnuExit),mnuEdit")]
     [InlineData(true, "Command1,mnuFile(mnuExit,mnuOpen),mnuEdit")]
     public async Task Submenus_are_written_in_the_editors_order(bool move, string saved)
     {
