@@ -60,7 +60,7 @@ public static class AvaloniaMethodsInteroperability
         if (control is ItemsControl && !FileSystemListMembers.IsFileSystemList(control)
             && ListMethods.TryGetValue(name, out var listMethod)) return listMethod;
         if (CommonMethods.TryGetValue(name, out var method)
-            && !(name.Equals("ZOrder", StringComparison.OrdinalIgnoreCase) && control is Window)
+            && !(name.Equals("ZOrder", StringComparison.OrdinalIgnoreCase) && control is Window && FormRoot.View(control) is null)
             && !(name.Equals("SetFocus", StringComparison.OrdinalIgnoreCase) && FormRoot.View(control) is null && !VBVisibility.CanFocus(control)))
             return method;
         return null;
@@ -186,7 +186,7 @@ public static class AvaloniaMethodsInteroperability
                     throw new NotImplementedException("Show vbModal is not implemented here, only as a statement (#822).");
                 }
                 if (view.Context.Program is { } program)
-                    program.Show(view);
+                    program.Show(view, args.Count > 1 ? ShownOwner(args[1].Value as VbObject) : null);
                 else
                     view.ShowForm();
                 return Vb6Value.Nothing;
@@ -445,10 +445,18 @@ public static class AvaloniaMethodsInteroperability
     /// </summary>
     private static Vb6Value ZOrder(Control c, IReadOnlyList<Vb6Value> args)
     {
-        RefuseLeftOut(c, args);
-        MdiFormLayout.Of(c)?.RefuseRightBoxChange(c, "ZOrder");
+        var form = FormRoot.View(c);
+        if (form is null)
+        {
+            RefuseLeftOut(c, args);
+            MdiFormLayout.Of(c)?.RefuseRightBoxChange(c, "ZOrder");
+        }
         if (args.Count > 1)
+        {
+            if (form is not null)
+                throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
             throw new NotImplementedException("The ZOrder method with more than one argument is not implemented");
+        }
         var position = 0;
         if (args.Count == 1 && !args[0].IsMissing)
         {
@@ -458,7 +466,9 @@ public static class AvaloniaMethodsInteroperability
         }
         if (position is not (0 or 1))
             throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
-        if (c.Parent is Panel container)
+        if (form is not null)
+            form.Context.Program?.SetFormZOrder(form, position == 1);
+        else if (c.Parent is Panel container)
         {
             var windowless = ControlStacking.IsWindowless(c);
             if (position == 0)
@@ -504,8 +514,7 @@ public static class AvaloniaMethodsInteroperability
             var program = view.Context.Program
                           ?? throw new NotImplementedException("Show vbModal needs a program of forms, which this host doesn't run (#822).");
             var owner = args.Count > 1 && !args[1].IsMissing ? args[1].Value as VbObject : callingForm;
-            await program.ShowModal(view, owner is { FormLoaded: true, FormWindow: IRuntimeFormView { NativeWindow: { IsVisible: true } window } }
-                ? window : null);
+            await program.ShowModal(view, ShownOwner(owner));
             return Vb6Value.Nothing;
         }
         // Early-bound, late-bound and as a statement alike. A Validate that cancels is 380 (measured, #7947).
@@ -518,6 +527,10 @@ public static class AvaloniaMethodsInteroperability
         }
         return Call(c, method, args, receiver);
     }
+
+    private static Window? ShownOwner(VbObject? owner) =>
+        owner is { FormLoaded: true, FormWindow: IRuntimeFormView { NativeWindow: { IsVisible: true } window } }
+            ? window : null;
 
     // Show's style: 0 is modeless and 1 modal, converted as CInt converts it, so 0.6 is modal and 1.5 is 2. Anything else is
     // 5, "Invalid procedure call or argument", after the form has loaded (measured, #822).

@@ -2358,8 +2358,11 @@ refusals. Unmeasured names SHALL remain unimplemented under [#7723](https://gith
 #### Scenario: Measured method signatures
 - **WHEN** an early-bound control or form method receives named arguments
 - **THEN** ListBox/ComboBox AddItem takes Item/Index and RemoveItem takes Index; TextBox/form Move takes Left/Top/Width/Height; ZOrder takes Position; form TextWidth takes Str; PictureBox ScaleX takes Width/FromScale/ToScale
-- **AND** form TextWidth and form ZOrder execution remain explicitly unimplemented
 - **AND** the additional early-bound control, form and Clipboard methods use the [measured signatures](../../../docs/MISSING_LANGUAGE.md#named-control-and-form-method-arguments-outside-the-baseline-inventory) from [#7584](https://github.com/hexide-io/HexIDE/issues/7584)
+
+#### Scenario: A form takes Position by name
+- **WHEN** a form receives `ZOrder Position:=0`
+- **THEN** the call SHALL reorder the form as `ZOrder 0` does
 
 #### Scenario: A named call has a compile error
 - **WHEN** an early-bound call uses an unknown or repeated name, or omits a required parameter

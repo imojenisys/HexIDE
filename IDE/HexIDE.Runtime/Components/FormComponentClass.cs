@@ -166,7 +166,7 @@ public class FormComponentClass : ComponentBaseClass, IComponentMemberTable, IDe
         new("WhatsThisMode", InBox.MemberKind.Method, InBox.MemberOrigin.VB6, false, false),
         new("Width", InBox.MemberKind.Property, InBox.MemberOrigin.VB6, true, true),
         new("WindowState", InBox.MemberKind.Property, InBox.MemberOrigin.VB6, false, true),
-        new("ZOrder", InBox.MemberKind.Method, InBox.MemberOrigin.VB6, false, false),
+        new("ZOrder", InBox.MemberKind.Method, InBox.MemberOrigin.VB6, false, true),
     ];
 
     /// <summary>

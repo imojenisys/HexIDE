@@ -354,6 +354,18 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
     // waits for the running handler even inside the parent's own Load, as the child's does (oracle PR #7187, qj and qk).
     internal void ShowForMdiChild() => ShowForm(null, activate: !positioned);
 
+    // #9378 measured a modeless form shown with a visible owner.
+    internal void ShowOwnedForm(Window owner)
+    {
+        for (WindowBase? ancestor = owner; ancestor is not null; ancestor = ancestor.Owner)
+            if (ReferenceEquals(ancestor, this))
+            {
+                ShowForm();
+                return;
+            }
+        ShowForm(IsShown ? null : owner);
+    }
+
     internal void ShowModalForm(Window? owner)
     {
         ShowInTaskbar = false;
@@ -388,6 +400,8 @@ public class VBFormRuntime : Window, IModuleExecutionRoot, IRuntimeFormView
             Owner = owner;
             Show(owner);
         }
+        if (!wasShown)
+            windowContext.Program?.FormShown(windowContext);
         // The last visible form hidden and re-shown keeps its VB focus, without another GotFocus (#3936).
         if (activate && ReferenceEquals(windowContext.Program?.ActiveForm, windowContext.FormInstance))
             ActiveControl?.Focus();

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using HexIDE.Runtime.Interpreter.ConditionalCompilation;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
@@ -73,6 +75,7 @@ public sealed class VBProgram : IFormProgram
     // The modal forms displayed, innermost last.
     private readonly List<VBWindowContext> modals = [];
     // Most recently activated last, for choosing the next shown form when the active one hides (#3920).
+    // ZOrder can move a form without activating it (#9378).
     private readonly List<VBWindowContext> activationOrder = [];
     // The form Activate was last raised for, until another is activated or it unloads.
     private VBWindowContext? active;
@@ -553,7 +556,9 @@ public sealed class VBProgram : IFormProgram
     /// Show a form modelessly. While a modal form is displayed that is 401, "Can't show non-modal form when modal form is
     /// displayed", for any form, one already shown and the modal form itself included (measured, #822).
     /// </summary>
-    internal void Show(IFormView view)
+    internal void Show(IFormView view) => Show(view, null);
+
+    internal void Show(IFormView view, Window? owner)
     {
         if (modals.Count > 0)
             throw new VBRunTimeException(VBStandardError.CantShowNonModalFormWhenModalFormIsDisplayed);
@@ -563,7 +568,10 @@ public sealed class VBProgram : IFormProgram
             parent.ShowForMdiChild();
         }
         view.Context.HiddenByCode = false;
-        view.ShowForm();
+        if (owner is not null && view is VBFormRuntime form)
+            form.ShowOwnedForm(owner);
+        else
+            view.ShowForm();
     }
 
     /// <summary>
@@ -594,7 +602,7 @@ public sealed class VBProgram : IFormProgram
         ActivateNext(next);
     }
 
-    /// <summary>Shown, non-minimised windows, least recently activated first, for Continue to restack (#4667).</summary>
+    /// <summary>Shown, non-minimised windows, back to front, for Continue to restack (#4667).</summary>
     public IReadOnlyList<object> ShownWindows()
     {
         var windows = new List<object>();
@@ -609,7 +617,107 @@ public sealed class VBProgram : IFormProgram
 
     private VBWindowContext? NextShown(VBWindowContext leaving) =>
         activationOrder.LastOrDefault(context => !ReferenceEquals(context, leaving)
-            && context.FormInstance is { FormLoaded: true } && FormRoot.View(context.Window) is { IsShown: true });
+            && context.FormInstance is { FormLoaded: true } && context.Window is not Control { IsEnabled: false }
+            && FormRoot.View(context.Window) is { IsShown: true });
+
+    internal void FormShown(VBWindowContext context) => MoveToFront(context);
+
+    // #9378: the order and active form are visible to the next statement, while the activation and focus events are posted.
+    internal void SetFormZOrder(IFormView view, bool toBack)
+    {
+        var context = view.Context;
+        if (toBack && IsShowingModal(context))
+            return;
+
+        using var together = Events.Together();
+        using var posting = Events.PostingWithFocus();
+        if (view is MdiChildFrame child)
+        {
+            if (child.Workspace is not { } workspace)
+                return;
+            var parent = workspace.ParentForm;
+            var canActivate = child.IsEnabled && parent.IsEnabled && parent.IsShown && modals.Count == 0;
+            var parentWasActive = ReferenceEquals(active, parent.Context);
+            if (!toBack && child.IsShown && parent.IsShown)
+                BringToFront(parent, canActivate);
+            workspace.SetZOrder(child, toBack, canActivate, restoreFocus: !parentWasActive);
+            return;
+        }
+
+        if (!toBack)
+        {
+            BringToFront(view, view.HeldBy is null && (modals.Count == 0 || ReferenceEquals(modals[^1], context))
+                && context.Window is not Control { IsEnabled: false });
+            return;
+        }
+
+        SendToBack(context);
+        if (view.IsShown && ReferenceEquals(active, context) && modals.Count == 0)
+            ActivateNext(NextShown(context));
+    }
+
+    private void SendToBack(VBWindowContext context)
+    {
+        // Lower the owned window, then its owners, keeping the owner below it at the back.
+        for (VBWindowContext? lowered = context; lowered is not null;)
+        {
+            activationOrder.Remove(lowered);
+            activationOrder.Insert(0, lowered);
+            var window = NativeWindow(lowered);
+            if (window is { IsVisible: true })
+                FormWindowStacking.SendToBack(window);
+            lowered = window?.Owner is VBFormRuntime owner && owner.Context.Program == this ? owner.Context : null;
+        }
+    }
+
+    private void BringToFront(IFormView view, bool canActivate)
+    {
+        var context = view.Context;
+        if (ReferenceEquals(active, context)
+            && ReferenceEquals(activationOrder.LastOrDefault(stacked => FormRoot.View(stacked.Window) is { IsShown: true }), context))
+            return;
+        var moved = MoveToFront(context);
+        if (!view.IsShown)
+            return;
+
+        if (canActivate && !ReferenceEquals(active, context))
+        {
+            // Windows can activate a minimized window without a restore. Elsewhere keep the VB activation and state.
+            if (view.Extent.State != WindowState.Minimized || OperatingSystem.IsWindows())
+                view.ActivateForm();
+            Activated(context);
+        }
+        foreach (var raised in moved)
+            if (NativeWindow(raised) is { IsVisible: true } window)
+                FormWindowStacking.BringToFront(window);
+    }
+
+    private List<VBWindowContext> MoveToFront(VBWindowContext context)
+    {
+        var moved = StackGroup(context);
+        activationOrder.AddRange(moved);
+        return moved;
+    }
+
+    // Back-to-front order within the group matters: an owned form stays above its owner.
+    private List<VBWindowContext> StackGroup(VBWindowContext context)
+    {
+        var group = new List<VBWindowContext> { context };
+        var window = NativeWindow(context);
+        if (window is not null && window.OwnedWindows.Count > 0)
+            foreach (var stacked in activationOrder)
+                for (var owner = NativeWindow(stacked)?.Owner; owner is not null; owner = owner.Owner)
+                    if (ReferenceEquals(owner, window))
+                    {
+                        group.Add(stacked);
+                        break;
+                    }
+        foreach (var stacked in group)
+            activationOrder.Remove(stacked);
+        return group;
+    }
+
+    private static Window? NativeWindow(VBWindowContext context) => (context.Window as IRuntimeFormView)?.NativeWindow;
 
     private void ActivateNext(VBWindowContext? next)
     {
@@ -725,8 +833,7 @@ public sealed class VBProgram : IFormProgram
             return;
         var previous = active;
         active = context;
-        activationOrder.Remove(context);
-        activationOrder.Add(context);
+        MoveToFront(context);
         // Posted: they wait for the handler that is running, the form's own Load included (measured, #8066), or for its DoEvents.
         // Win32 activates the window inside Show, and without this the pair ran there, before the statement after the Show;
         // headless, the activation comes after the handler anyway.

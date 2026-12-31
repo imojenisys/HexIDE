@@ -460,8 +460,8 @@ public sealed class NamedControlArgumentsTests
     public void Scale_conversions_raise_448_for_optional_gaps(string expression) => CheckScaleGap(expression);
 
     [AvaloniaFact]
-    public void Form_ZOrder_binds_Position_before_the_existing_execution_refusal() =>
-        CheckRefusal("Form1.ZOrder Position:=F(0)", "Form1.ZOrder 0", ["0"]);
+    public void Form_ZOrder_binds_Position_and_returns() =>
+        Check("Form1.ZOrder Position:=F(0)\nDebug.Print Me.Visible", "0", "False"); // #9378, loaded form
 
     [AvaloniaTheory]
     [InlineData("Target.Move Top:=100", "Argument not optional")]

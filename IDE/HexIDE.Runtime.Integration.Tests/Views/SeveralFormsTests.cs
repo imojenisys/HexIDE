@@ -193,6 +193,244 @@ public class SeveralFormsTests
             Dispatcher.UIThread.RunJobs();
     }
 
+    // #9378, VB6 SP6 native and p-code. Run the calls in a VB event and let the actual dispatcher deliver focus.
+    private const string ZOrderEvents = """
+        Private Sub Form_Load()
+            Debug.Print Me.Name & " load"
+        End Sub
+        Private Sub Form_Activate()
+            Debug.Print Me.Name & " activate"
+        End Sub
+        Private Sub Form_Deactivate()
+            Debug.Print Me.Name & " deactivate"
+        End Sub
+        Private Sub Text1_GotFocus()
+            Debug.Print Me.Name & " got focus"
+        End Sub
+        Private Sub Text1_LostFocus()
+            Debug.Print Me.Name & " lost focus"
+        End Sub
+
+        """;
+
+    [AvaloniaTheory]
+    [InlineData("Form2.ZOrder")]
+    [InlineData("Form2.ZOrder 0")]
+    [InlineData("Form2.ZOrder \"0\"")]
+    [InlineData("Form2.ZOrder 0.4")]
+    [InlineData("f.ZOrder 0")]
+    [InlineData("CallByName f, \"ZOrder\", VbMethod, 0")]
+    [InlineData("Forms(1).ZOrder")]
+    [InlineData("Form2.BringMeForward")]
+    public void Form_ZOrder_front_posts_the_focus_and_activation_events(string statement)
+    {
+        using var run = Start($$"""
+            Private Sub Command1_Click()
+                Form2.Show
+                Me.SetFocus
+                DoEvents
+                Dim f As Object
+                Set f = Form2
+                Debug.Print "before"
+                {{statement}}: Debug.Print "after"
+            End Sub
+            """ + Environment.NewLine + ZOrderEvents,
+            ZOrderEvents + "Public Sub BringMeForward()\nMe.ZOrder 0\nEnd Sub\n");
+
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.SkipWhile(line => line != "before").Should().Equal("before", "after",
+            "Form1 lost focus", "Form1 deactivate", "Form2 activate", "Form2 got focus");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form2.ZOrder 2", "5")]
+    [InlineData("Form2.ZOrder -1", "5")]
+    [InlineData("Form2.ZOrder True", "5")]
+    [InlineData("Form2.ZOrder \"a\"", "13")]
+    [InlineData("Form2.ZOrder Null", "13")]
+    [InlineData("Form2.ZOrder 0, 1", "450")]
+    [InlineData("x = Form2.ZOrder(0)", "438")]
+    [InlineData("x = f.ZOrder(0)", "438")]
+    public void Form_ZOrder_reports_the_measured_errors(string statement, string number)
+    {
+        using var run = Start($$"""
+            Private Sub Command1_Click()
+                Dim f As Object, x
+                Set f = Form2
+                On Error Resume Next
+                {{statement}}
+                Debug.Print CStr(Err.Number)
+            End Sub
+            """, "");
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal(number);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form3", false)]
+    [InlineData("Form2", false)]
+    [InlineData("Form3", true)]
+    [InlineData("Form2", true)]
+    public void Form_ZOrder_back_selects_the_next_shown_form_and_keeps_that_order(string sentBack, bool unload)
+    {
+        using var run = Start($$"""
+            Private Sub Command1_Click()
+                Form2.Show
+                Form3.Show
+                DoEvents
+                Debug.Print "before"
+                {{sentBack}}.ZOrder 1: Debug.Print "after"
+                DoEvents
+                Debug.Print Screen.ActiveForm.Name
+                {{(unload ? "Unload" : "")}} {{(sentBack == "Form3" ? "Form2" : "Form3")}}{{(unload ? "" : ".Hide")}}
+                Debug.Print Screen.ActiveForm.Name
+            End Sub
+            """ + Environment.NewLine + ZOrderEvents, ZOrderEvents, ZOrderEvents);
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        var lines = run.Printed.SkipWhile(line => line != "before");
+        if (sentBack == "Form3")
+            lines.Take(8).Should().Equal("before", "after", "Form3 lost focus", "Form3 deactivate",
+                "Form2 activate", "Form2 got focus", "Form2", "Form1");
+        else
+            lines.Take(4).Should().Equal("before", "after", "Form3", "Form1");
+        ZOrderWindows(run).Should().Equal(sentBack, "Form1");
+    }
+
+    [AvaloniaFact]
+    public void Form_ZOrder_loads_without_showing_and_a_later_Show_goes_to_the_front()
+    {
+        using var run = Start("""
+            Private Sub Command1_Click()
+                Form2.ZOrder: Debug.Print "returned " & Form2.Visible
+                Form2.ZOrder 1
+                Form2.Show
+                DoEvents
+                Form2.Hide
+                DoEvents
+                Form2.ZOrder 0
+                Form2.ZOrder 1: Debug.Print "hidden " & Form2.Visible
+                Form2.Show
+                DoEvents
+            End Sub
+            """, ZOrderEvents);
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Form2 load", "returned False", "Form2 activate", "Form2 got focus",
+            "Form2 lost focus", "Form2 deactivate", "hidden False", "Form2 activate", "Form2 got focus");
+        ZOrderWindows(run).Should().Equal("Form1", "Form2");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Me.ZOrder 0", "Form1", "Form1")]
+    [InlineData("Form2.Enabled = False: Form2.ZOrder", "Form1", "Form2")]
+    public void Form_ZOrder_on_the_front_or_a_disabled_form_raises_no_events(string statement, string active, string front)
+    {
+        using var run = Start($$"""
+            Private Sub Command1_Click()
+                Form2.Show
+                Me.SetFocus
+                DoEvents
+                Debug.Print "before"
+                {{statement}}
+                DoEvents
+                Debug.Print Screen.ActiveForm.Name
+            End Sub
+            """ + Environment.NewLine + ZOrderEvents, ZOrderEvents);
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.SkipWhile(line => line != "before").Should().Equal("before", active);
+        ZOrderWindows(run).Last().Should().Be(front);
+    }
+
+    [AvaloniaFact]
+    public void Form_ZOrder_activates_a_minimized_form_without_restoring_it()
+    {
+        using var run = Start("""
+            Private Sub Command1_Click()
+                Form2.Show
+                Form2.WindowState = vbMinimized
+                Form3.Show
+                Me.SetFocus
+                DoEvents
+                Form2.ZOrder
+                DoEvents
+                Debug.Print Screen.ActiveForm.Name & "|" & Form2.WindowState
+                Form3.ZOrder
+                Form3.Hide
+                Debug.Print Screen.ActiveForm.Name & "|" & Form2.WindowState
+            End Sub
+            """, "", "");
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Form2|1", "Form2|1");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Me.ZOrder 1", "Form3", "Form2")]
+    [InlineData("Form3.ZOrder 0", "Form2", "Form3")]
+    public void Form_ZOrder_obeys_modal_activation(string statement, string middle, string front)
+    {
+        using var run = Start("""
+            Private Sub Command1_Click()
+                Form3.Show
+                Form2.Show vbModal, Me
+            End Sub
+            """, $$"""
+            Private Sub Form_Activate()
+                {{statement}}
+                Debug.Print Screen.ActiveForm.Name
+            End Sub
+            """, ZOrderEvents);
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Form3 load", "Form3 activate", "Form3 got focus", "Form3 lost focus",
+            "Form3 deactivate", "Form2");
+        ZOrderWindows(run).Should().Equal("Form1", middle, front);
+    }
+
+    [AvaloniaFact]
+    public void Form_ZOrder_keeps_the_owned_form_above_its_owner_and_lowers_them_together()
+    {
+        using var run = Start("""
+            Private Sub Command1_Click()
+                Form3.Show , Me
+                Form2.Show
+                Me.ZOrder 0
+                DoEvents
+                Debug.Print Screen.ActiveForm.Name
+                Form3.ZOrder 1
+                DoEvents
+            End Sub
+            """, "", "");
+        run.Click("Form1");
+        Pump();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("Form1");
+        run.Opened["Form3"].Owner.Should().BeSameAs(run.Opened["Form1"]);
+        ZOrderWindows(run).Should().Equal("Form1", "Form3", "Form2");
+    }
+
+    private static IEnumerable<string?> ZOrderWindows(Run run) =>
+        run.Opened["Form1"].Context.Program!.ShownWindows().Cast<VBFormRuntime>().Select(window => window.Title);
+
     // Measured VB6 SP6, native and p-code: https://github.com/hexide-io/HexIDE/issues/4640.
     [AvaloniaTheory]
     [InlineData("Debug.Print g Is Nothing", "False")]

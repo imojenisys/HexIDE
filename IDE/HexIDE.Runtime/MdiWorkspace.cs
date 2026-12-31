@@ -199,10 +199,45 @@ internal sealed class MdiWorkspace : Canvas
     {
         if (Unloading || ReferenceEquals(ActiveChild, next))
             return;
+        PlaceInFront(next);
+        SwitchTo(next);
+    }
+
+    private void PlaceInFront(MdiChildFrame next)
+    {
         activationOrder.Remove(next);
         activationOrder.Add(next);
         next.ZIndex = ++zOrder;
-        SwitchTo(next);
+    }
+
+    // #9378: child frames stack within their workspace, independently of the parent window's order.
+    internal void SetZOrder(MdiChildFrame child, bool toBack, bool canActivate, bool restoreFocus)
+    {
+        if (Unloading)
+            return;
+        if (!toBack)
+        {
+            if (child.ZIndex != zOrder || !ReferenceEquals(activationOrder.LastOrDefault(), child))
+                PlaceInFront(child);
+            if (canActivate && child.IsShown)
+            {
+                if (!ReferenceEquals(child, ActiveChild))
+                    SwitchTo(child);
+                else if (restoreFocus)
+                    child.RestoreControlFocus();
+            }
+            return;
+        }
+
+        activationOrder.Remove(child);
+        activationOrder.Insert(0, child);
+        var bottom = Children.OfType<MdiChildFrame>().Where(frame => frame != child)
+            .Select(frame => frame.ZIndex).DefaultIfEmpty(0).Min();
+        if (child.ZIndex >= bottom)
+            child.ZIndex = bottom - 1;
+        if (canActivate && child.IsShown && ReferenceEquals(child, ActiveChild)
+            && activationOrder.LastOrDefault(frame => frame != child && frame.IsShown && frame.IsEnabled) is { } next)
+            SwitchTo(next);
     }
 
     internal void ChildShown(MdiChildFrame child)
@@ -285,7 +320,7 @@ internal sealed class MdiWorkspace : Canvas
     }
 
     private MdiChildFrame? NextChild(MdiChildFrame leaving) => activationOrder.LastOrDefault(child =>
-        !ReferenceEquals(child, leaving) && child.IsShown && child.State != WindowState.Minimized);
+        !ReferenceEquals(child, leaving) && child.IsShown && child.IsEnabled && child.State != WindowState.Minimized);
 
     private void SwitchTo(MdiChildFrame? next, bool unloading = false)
     {

@@ -45,7 +45,7 @@ stmt	Form1.Visible = v: r = 1	err 13	err 13
 stmt	Form1.Font.Size = v: r = 1	err 13	err 13
 stmt	Form1.Font.Name = v: r = 1	err 13	err 13
 stmt	Form1.Text1.ZOrder v: r = 1	Integer [1]	err 13
-stmt!b	Form1.ZOrder v: r = 1	Integer [1]	err 13
+stmt	Form1.ZOrder v: r = 1	Integer [1]	err 13
 stmt	Form1.Text1.Refresh: r = 1	Integer [1]	Integer [1]
 stmt	Form1.CurrentX = v: r = 1	err 13	err 13
 stmt!v	Form1.Text1.Drag v: r = 1	Integer [1]	err 13

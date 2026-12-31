@@ -114,13 +114,15 @@ public class MDIFormRuntimeTests
         run.Printed.Should().Equal("448|True|True");
     }
 
-    [AvaloniaFact]
-    public void ZOrder_by_name_refuses_as_it_does_by_position()
+    [AvaloniaTheory]
+    [InlineData("Me.ZOrder Position:=0")]
+    [InlineData("Me.ZOrder 0")]
+    public void ZOrder_on_a_loaded_MDI_form_returns_without_showing_it(string call)
     {
-        string Refusal(string call) => Run("Load MDIForm1", $"Private Sub MDIForm_Load()\n{call}\nEnd Sub")
-            .Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message;
-
-        Refusal("Me.ZOrder Position:=0").Should().Be(Refusal("Me.ZOrder 0"));
+        // #9378, a loaded MDI form behaves like any other form.
+        var run = Run("Load MDIForm1", $"Private Sub MDIForm_Load()\n{call}\nDebug.Print Me.Visible\nEnd Sub");
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("False");
     }
 
     [AvaloniaTheory]

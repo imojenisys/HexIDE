@@ -1764,6 +1764,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
     private static Vb6Value ReadFormMethod(VbObject form, string name, IReadOnlyList<Vb6Value> args, bool lateBound = false)
     {
+        if (!form.ClassDef.HostedControl && name.Equals("ZOrder", StringComparison.OrdinalIgnoreCase))
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod); // #9378
         var result = FormMembers.Call(form, name, args, lateBound);
         return RuntimeScale.IsConversion(name) || name.Equals("Point", StringComparison.OrdinalIgnoreCase)
             ? FixedNumericMember(form, result) : result;
@@ -2067,7 +2069,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                     if (formMember.CanGet && formMember.RequiredArgs == 0)
                         return await interpreter.Loading((Form: form, Name: identifier), static s => ReadFormProperty(s.Form, s.Name));
                     if (formMember.IsMethod && formMember.RequiredArgs == 0)
-                        return await interpreter.Loading((Form: form, Name: identifier), static s => FormMembers.Call(s.Form, s.Name, []));
+                        return await interpreter.Loading((Form: form, Name: identifier), static s => ReadFormMethod(s.Form, s.Name, []));
                 }
                 var hasBuiltInConst = interpreter.BuiltIns.TryGetBuiltInConstant(identifier, out var builtInConst);
                 // #7925: a callable project name wins. The declaration index keeps ordinary constant reads out of

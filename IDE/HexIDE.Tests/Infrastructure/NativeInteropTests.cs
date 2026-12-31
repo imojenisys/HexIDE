@@ -40,6 +40,7 @@ public class NativeInteropTests
     [InlineData("HexIDE", "TypeLibrary/TypeLibReader.cs", 2)]
     [InlineData("HexIDE.Core", "IO/DownloadMark.cs", 4)]
     [InlineData("HexIDE", "IDE/WindowRaiser.cs", 7)]
+    [InlineData("HexIDE.Runtime", "AvaloniaInterop/FormWindowStacking.cs", 7)]
     [InlineData("HexIDE.Runtime", "BuiltinControls/ToolbarCaptionMetrics.cs", 7)]
     [InlineData("HexIDE.Runtime", "BuiltinControls/GdiCaptionMetrics.cs", 2)]
     [InlineData("HexIDE.Runtime", "BuiltinControls/DroppedLetters.cs", 2)]

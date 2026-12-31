@@ -283,6 +283,57 @@ public class MDIChildRuntimeTests
             "Form2 LostFocus", "Form2 Deactivate", "Form1 Activate", "Form1 GotFocus", "Form2", "fresh"]
         : ["before DoEvents", "Form2 Activate", "Form2 GotFocus", "Form2"];
 
+    // #9378, VB6 SP6 native and p-code: child stacking follows the same rules within the workspace.
+    [AvaloniaTheory]
+    [InlineData("Form1.ZOrder 0", "Form1", "Form2")]
+    [InlineData("Form2.ZOrder 1", "Form1", "Form2")]
+    [InlineData("Form1.ZOrder 1", "Form2", "Form1")]
+    public void MDI_child_ZOrder_reorders_the_frames_and_posts_activation(string statement, string front, string back)
+    {
+        var run = Run($$"""
+            Form1.Show
+            Form2.Show
+            DoEvents
+            Debug.Print "before"
+            {{statement}}: Debug.Print "after"
+            DoEvents
+            Debug.Print MDIForm1.ActiveForm.Name
+            """, logQueuedActivation: true, input: parent =>
+        {
+            var children = parent.Context.MdiWorkspace!.Children.OfType<MdiChildFrame>();
+            children.OrderBy(frame => frame.ZIndex).Select(frame => frame.Context.FormInstance!.ClassName)
+                .Should().Equal(back, front);
+        });
+        run.Errors.Should().BeEmpty();
+        run.Log.SkipWhile(line => line != "before").Should().Equal(front == "Form1"
+            ? ["before", "after", "Form2 LostFocus", "Form2 Deactivate", "Form1 Activate", "Form1 GotFocus", "Form1"]
+            : ["before", "after", "Form2"]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Form1.ZOrder")]
+    [InlineData("MDIForm1.ZOrder")]
+    public void ZOrder_of_the_MDI_form_or_child_brings_the_parent_before_other_windows(string statement)
+    {
+        var run = Run($$"""
+            Form1.Show
+            Ordinary.Show
+            DoEvents
+            {{statement}}
+            DoEvents
+            """, input: parent => parent.Context.Program!.ShownWindows().Cast<VBFormRuntime>().Select(window => window.Title)
+                .Should().Equal("Ordinary", "MDIForm1"), extraForms: ["""
+            VERSION 5.00
+            Begin VB.Form Ordinary
+               Caption = "Ordinary"
+               ClientWidth = 3000
+               ClientHeight = 2000
+            End
+            Attribute VB_Name = "Ordinary"
+            """]);
+        run.Errors.Should().BeEmpty();
+    }
+
     [AvaloniaFact]
     public void A_child_reloaded_with_no_pending_events_raises_its_new_events()
     {
