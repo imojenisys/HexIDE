@@ -2724,6 +2724,15 @@ VB6 raises Change once more for a new Alignment, before the box has its text bac
 - **THEN** SelStart and SelLength read 0
 - **AND** Text1_Change runs once
 
+### Requirement: A TextBox SHALL keep CR and LF in its text when laying out lines
+When a TextBox shows its text, of the CR and LF sequences it contains, only CR LF SHALL start a new line, and only with MultiLine on.
+Text and SelText SHALL return the original characters, and SelStart and SelLength SHALL count those characters ([VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/a-textboxs-multiline-and-scrollbars.md), [#7918](https://github.com/hexide-io/HexIDE/issues/7918)).
+
+#### Scenario: A box displays mixed line endings
+- **WHEN** a program assigns `"a" & vbCrLf & "b" & vbLf & "c" & vbCr & "d"` to Text and the box is wide enough for the text
+- **THEN** the text occupies two lines with MultiLine on, or one with MultiLine off
+- **AND** Text still contains all eight characters in their original order
+
 ### Requirement: A TextBox's PasswordChar SHALL hide its text
 A TextBox whose PasswordChar holds a character SHALL draw that character for each one of its text, whether the form saves it or code sets it, and in a
 MultiLine box too. Text and SelText SHALL stay the real text, and Copy and Cut SHALL leave the text and the clipboard as they were. PasswordChar SHALL

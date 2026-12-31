@@ -26,21 +26,22 @@
                                   VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
                         <!-- FontDecorationDrawing adds underline/strikethrough in this scrolling panel. -->
                         <Panel>
-                            <TextPresenter Name="PART_TextPresenter"
-                                           CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
-                                           CaretBrush="{TemplateBinding CaretBrush}"
-                                           CaretIndex="{TemplateBinding CaretIndex}"
-                                           LineHeight="{TemplateBinding LineHeight}"
-                                           LetterSpacing="{TemplateBinding LetterSpacing}"
-                                           PasswordChar="{TemplateBinding PasswordChar}"
-                                           RevealPassword="{TemplateBinding RevealPassword}"
-                                           SelectionBrush="{TemplateBinding SelectionBrush}"
-                                           SelectionEnd="{TemplateBinding SelectionEnd}"
-                                           SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
-                                           SelectionStart="{TemplateBinding SelectionStart}"
-                                           Text="{TemplateBinding Text, Mode=TwoWay}"
-                                           TextAlignment="{TemplateBinding TextAlignment}"
-                                           TextWrapping="{TemplateBinding TextWrapping}" />
+                            <builtinControls:VBTextPresenter Name="PART_TextPresenter"
+                                                             CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                                             CaretBrush="{TemplateBinding CaretBrush}"
+                                                             CaretIndex="{TemplateBinding CaretIndex}"
+                                                             LineHeight="{TemplateBinding LineHeight}"
+                                                             LetterSpacing="{TemplateBinding LetterSpacing}"
+                                                             MultiLine="{TemplateBinding AcceptsReturn}"
+                                                             PasswordChar="{TemplateBinding PasswordChar}"
+                                                             RevealPassword="{TemplateBinding RevealPassword}"
+                                                             SelectionBrush="{TemplateBinding SelectionBrush}"
+                                                             SelectionEnd="{TemplateBinding SelectionEnd}"
+                                                             SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                                             SelectionStart="{TemplateBinding SelectionStart}"
+                                                             Text="{TemplateBinding Text, Mode=OneWay}"
+                                                             TextAlignment="{TemplateBinding TextAlignment}"
+                                                             TextWrapping="{TemplateBinding TextWrapping}" />
                         </Panel>
                         <ScrollViewer.Styles>
                             <Style Selector="ScrollContentPresenter#PART_ContentPresenter">
