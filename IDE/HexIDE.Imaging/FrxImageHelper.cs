@@ -145,9 +145,11 @@ public static class FrxImageHelper
         }
     }
 
-    // A selected 32-bit ICO image with an unused alpha channel takes its transparency from the AND mask (#9350).
-    // Supply that alpha to the decoder in a copy so the original image can still be saved.
-    internal static byte[] IconBytesForDecoding(byte[] file)
+    /// <summary>
+    /// An icon file's bytes as a decoder should get them. A 32-bit image with an unused alpha channel takes its transparency from the
+    /// AND mask (#9350), in a copy, so that the original can still be saved. Every other file comes back as it is.
+    /// </summary>
+    public static byte[] IconBytesForDecoding(byte[] file)
     {
         const int iconHeader = 22, dibHeader = 40;
         if (file.Length < iconHeader + dibHeader || !file.AsSpan(0, 4).SequenceEqual(IcoMagic)
