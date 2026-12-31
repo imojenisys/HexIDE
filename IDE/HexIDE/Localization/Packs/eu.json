@@ -255,6 +255,7 @@
     "Str.Menu.Edit.PasteLink": "Itsatsi este_ka",
     "Str.Menu.Edit.Remove": "Kendu",
     "Str.Options.Keymap.DeleteLine": "Ezabatu lerroa",
+    "Str.Options.Keymap.CloseDocument": "Itxi dokumentua",
     "Str.Menu.Edit.Delete": "E_zabatu",
     "Str.Menu.Edit.SelectAll": "Hautatu _dena",
     "Str.Menu.Edit.Find": "_Bilatu...",

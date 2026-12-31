@@ -105,7 +105,10 @@ open is a request to look at it, not to open it twice.
 - **THEN** that tab is activated and no second tab is created
 
 ### Requirement: A document SHALL be closable from its tab
-Each tab SHALL offer closing the document it hosts.
+Each tab SHALL offer closing the document it hosts. The rebindable Close Document command SHALL
+default to the platform command modifier plus F4 and use the same close path for the front tab in the
+last-used document area, including from a docked tool pane. Any applicable save question SHALL keep
+the tab and its activation order on Cancel.
 
 Closing from the tab is where every developer reaches for it. It also matters that the affordance belongs to
 the tab rather than to a menu: with several documents open, a close command that acts on "the current one"
@@ -113,7 +116,21 @@ requires knowing which that is, whereas a control on the tab is unambiguous.
 
 #### Scenario: Closing a document
 - **WHEN** the developer closes a document from its tab
-- **THEN** the tab is removed and the remaining documents are unaffected
+- **THEN** that tab is removed, with the selection unchanged if it was behind another tab
+
+#### Scenario: Closing the front tab
+- **GIVEN** A, B and C were opened in that order in a document area and A was then selected
+- **WHEN** A is closed
+- **THEN** C comes forward in its area and receives keyboard focus if it is the next code window in use
+- **AND** the selection in other document areas stays in place
+
+#### Scenario: Closing from a docked tool pane
+- **WHEN** the developer presses the Close Document shortcut while a docked tool pane has focus
+- **THEN** the front document closes, if there is one, and the tool pane stays open
+
+The close order and code-window focus follow the
+[VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/what-ctrlf4-and-a-windows-x-close-in-the-ide.md)
+for [#9278](https://github.com/hexide-io/HexIDE/issues/9278) and [#9279](https://github.com/hexide-io/HexIDE/issues/9279).
 
 ### Requirement: Tool windows SHALL remain distinct from documents
 Tool windows SHALL continue to dock, float and resize independently, and SHALL NOT be presented as document

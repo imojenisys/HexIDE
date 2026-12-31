@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "연결하여 붙여넣기",
     "Str.Menu.Edit.Remove": "제거",
     "Str.Options.Keymap.DeleteLine": "줄 삭제",
+    "Str.Options.Keymap.CloseDocument": "문서 닫기",
     "Str.Menu.Edit.Delete": "삭제",
     "Str.Menu.Edit.SelectAll": "모두 선택",
     "Str.Menu.Edit.Find": "찾기...",

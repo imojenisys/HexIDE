@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Wklej łą_cze",
     "Str.Menu.Edit.Remove": "Usuń",
     "Str.Options.Keymap.DeleteLine": "Usuń wiersz",
+    "Str.Options.Keymap.CloseDocument": "Zamknij dokument",
     "Str.Menu.Edit.Delete": "_Usuń",
     "Str.Menu.Edit.SelectAll": "Zaznacz _wszystko",
     "Str.Menu.Edit.Find": "_Znajdź...",

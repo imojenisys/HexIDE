@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.IO;
 using Avalonia;
@@ -387,7 +388,8 @@ public partial class MainViewViewModel : ObservableObject
         private bool placingUnasked;
 
         // Dock makes a pane the one in use whenever one of its tabs comes to the front, and the document in use goes with it.
-        protected override bool ShouldFocusActiveDockable(IDockable dockable, IDock owner) => !placingUnasked && base.ShouldFocusActiveDockable(dockable, owner);
+        protected override bool ShouldFocusActiveDockable(IDockable dockable, IDock owner) =>
+            !placingUnasked && !ReferenceEquals(owner, closingBackgroundArea) && base.ShouldFocusActiveDockable(dockable, owner);
 
         /// <summary>Gives a window that floats tools the look the main one has (#7491), or null with the core look.</summary>
         internal Action<Window>? DressFloating { get; set; }
@@ -440,6 +442,57 @@ public partial class MainViewViewModel : ObservableObject
         internal IRootDock? DocumentLayout => liveLayout;
 
         internal IEnumerable<IDocumentDock> DocumentAreas => Walk(liveLayout).OfType<IDocumentDock>();
+
+        // The document area that last held focus, so focus moving to a tool pane doesn't hand the active tab back to the first area.
+        private IDocumentDock? lastFocusedArea;
+
+        internal IDocumentDock? FocusedDocumentArea
+        {
+            get
+            {
+                var areas = DocumentAreas.ToList();
+                var focused = liveLayout?.FocusedDockable;
+                var area = areas.FirstOrDefault(d => ReferenceEquals(d, focused?.Owner) || ReferenceEquals(d, focused));
+                if (area is not null) lastFocusedArea = area;
+                else if (lastFocusedArea is not null && !areas.Contains(lastFocusedArea)) lastFocusedArea = null;
+                return lastFocusedArea ?? DocumentDock;
+            }
+        }
+
+        private readonly ConditionalWeakTable<IDocumentDock, ConditionalWeakTable<IDockable, StrongBox<long>>> documentUse = new();
+        private long documentUseOrder;
+        private IDocumentDock? closingArea;
+        private IDocumentDock? closingBackgroundArea;
+
+        internal event Action? DocumentSelectionChanged;
+
+        private void OnDocumentAreaPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(IDocumentDock.ActiveDockable) ||
+                sender is not IDocumentDock area || ReferenceEquals(area, closingArea)) return;
+            RecordDocumentSelection(area);
+        }
+
+        private void RecordDocumentSelection(IDocumentDock area)
+        {
+            if (area.ActiveDockable is { } tab)
+                documentUse.GetOrCreateValue(area).GetOrCreateValue(tab).Value = ++documentUseOrder;
+            DocumentSelectionChanged?.Invoke();
+        }
+
+        private IDockable? PreviousDocument(IDocumentDock area, IDockable closing)
+        {
+            if (!documentUse.TryGetValue(area, out var used) || area.VisibleDockables is not { } tabs) return null;
+            IDockable? previous = null;
+            long latest = 0;
+            foreach (var tab in tabs)
+            {
+                if (ReferenceEquals(tab, closing) || !used.TryGetValue(tab, out var entry) || entry.Value <= latest) continue;
+                previous = tab;
+                latest = entry.Value;
+            }
+            return previous;
+        }
 
         private static IEnumerable<IDockable> Walk(IDockable? node)
         {
@@ -544,8 +597,9 @@ public partial class MainViewViewModel : ObservableObject
 
         public override IDocumentDock CreateDocumentDock()
         {
-            var dock = base.CreateDocumentDock();
+            var dock = (DocumentDock)base.CreateDocumentDock();
             dock.EmptyContent = localization.GetString("Str.Dock.NoDocumentsOpen");
+            dock.PropertyChanged += OnDocumentAreaPropertyChanged;
             return dock;
         }
 
@@ -941,8 +995,41 @@ public partial class MainViewViewModel : ObservableObject
             }
             if (dockable == null) return; // Dock's close command can lose its parameter during teardown.
             RememberToolSlots(dockable);
-            base.CloseDockable(dockable);
+            if (dockable.Owner is IDocumentDock area) CloseDocumentTab(dockable, area);
+            else base.CloseDockable(dockable);
             LayoutChanged?.Invoke();
+        }
+
+        private void CloseDocumentTab(IDockable tab, IDocumentDock area)
+        {
+            var selected = area.ActiveDockable;
+            var wasSelected = ReferenceEquals(selected, tab);
+            var front = wasSelected && ReferenceEquals(FocusedDocumentArea, area);
+            // The tab strip can select a neighbour during removal. It has not been used (#9279).
+            var previous = wasSelected ? PreviousDocument(area, tab) : selected;
+            var previousClosing = closingArea;
+            var previousBackground = closingBackgroundArea;
+            closingArea = area;
+            closingBackgroundArea = front ? null : area;
+            try
+            {
+                base.CloseDockable(tab);
+                if (area.VisibleDockables?.Contains(tab) == true) return;
+                if (documentUse.TryGetValue(area, out var used)) used.Remove(tab);
+                if (previous is not null && area.VisibleDockables?.Contains(previous) == true)
+                    area.ActiveDockable = previous;
+            }
+            finally
+            {
+                closingArea = previousClosing;
+                closingBackgroundArea = previousBackground;
+            }
+            if (wasSelected) RecordDocumentSelection(area);
+            if (!front) return;
+
+            var next = area.ActiveDockable ?? DocumentAreas.Select(d => d.ActiveDockable).FirstOrDefault(tab => tab is not null);
+            if (next?.Owner is IDocumentDock nextArea)
+                FocusDockable(nextArea, next, reactivating: true);
         }
 
         /// <summary>Discard the saved manifest and rebuild the default arrangement, reusing the live
@@ -3612,6 +3699,12 @@ public partial class MainViewViewModel : ObservableObject
         dockFactory.FocusDockable(docDock, tool);
         docDock.ActiveDockable = tool;
         ScheduleLayoutSave();
+    }
+
+    internal void CloseActiveDocument()
+    {
+        if (documentDockService.ActiveTab is { } tab)
+            documentDockService.TryCloseAny(candidate => ReferenceEquals(candidate, tab));
     }
 
     public void OpenObjectBrowserTool() => OpenOrActivateToolDocument(ObjectBrowser);

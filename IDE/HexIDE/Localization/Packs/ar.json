@@ -333,6 +333,7 @@
     "Str.Menu.Edit.PasteLink": "لصق ارتباط",
     "Str.Menu.Edit.Remove": "إزالة",
     "Str.Options.Keymap.DeleteLine": "حذف السطر",
+    "Str.Options.Keymap.CloseDocument": "إغلاق المستند",
     "Str.Menu.Edit.Delete": "حذف",
     "Str.Menu.Edit.SelectAll": "تحديد الكل",
     "Str.Menu.Edit.Find": "بحث...",

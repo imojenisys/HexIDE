@@ -294,6 +294,7 @@
     "Str.Menu.Edit.PasteLink": "Поставяне на връзка",
     "Str.Menu.Edit.Remove": "Премахване",
     "Str.Options.Keymap.DeleteLine": "Изтриване на ред",
+    "Str.Options.Keymap.CloseDocument": "Затваряне на документа",
     "Str.Menu.Edit.Delete": "Изтриване",
     "Str.Menu.Edit.SelectAll": "Избиране на всичко",
     "Str.Menu.Edit.Find": "Търсене...",

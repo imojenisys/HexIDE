@@ -250,6 +250,7 @@
     "Str.Menu.Edit.PasteLink": "Prilepiť prepo_jenie",
     "Str.Menu.Edit.Remove": "Odstrániť",
     "Str.Options.Keymap.DeleteLine": "Odstrániť riadok",
+    "Str.Options.Keymap.CloseDocument": "Zavrieť dokument",
     "Str.Menu.Edit.Delete": "_Odstrániť",
     "Str.Menu.Edit.SelectAll": "Vybrať _všetko",
     "Str.Menu.Edit.Find": "_Hľadať...",

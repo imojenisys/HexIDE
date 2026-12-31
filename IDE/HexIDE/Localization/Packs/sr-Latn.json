@@ -250,6 +250,7 @@
     "Str.Menu.Edit.PasteLink": "Nalepi _vezu",
     "Str.Menu.Edit.Remove": "Ukloni",
     "Str.Options.Keymap.DeleteLine": "Obriši red",
+    "Str.Options.Keymap.CloseDocument": "Zatvori dokument",
     "Str.Menu.Edit.Delete": "_Obriši",
     "Str.Menu.Edit.SelectAll": "Izaberi _sve",
     "Str.Menu.Edit.Find": "_Pronađi...",

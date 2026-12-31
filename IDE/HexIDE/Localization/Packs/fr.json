@@ -333,6 +333,7 @@
     "Str.Menu.Edit.PasteLink": "Coller le _lien",
     "Str.Menu.Edit.Remove": "Supprimer",
     "Str.Options.Keymap.DeleteLine": "Effacer la ligne",
+    "Str.Options.Keymap.CloseDocument": "Fermer le document",
     "Str.Menu.Edit.Delete": "_Effacer",
     "Str.Menu.Edit.SelectAll": "Sélectionner _tout",
     "Str.Menu.Edit.Find": "_Rechercher...",

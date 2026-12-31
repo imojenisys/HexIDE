@@ -290,6 +290,7 @@
     "Str.Menu.Edit.PasteLink": "Paste Lin_k",
     "Str.Menu.Edit.Remove": "Remove",
     "Str.Options.Keymap.DeleteLine": "Delete Line",
+    "Str.Options.Keymap.CloseDocument": "Close Document",
     "Str.Menu.Edit.Delete": "_Delete",
     "Str.Menu.Edit.SelectAll": "Select _All",
     "Str.Menu.Edit.Find": "_Find...",

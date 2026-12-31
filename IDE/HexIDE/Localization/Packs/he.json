@@ -367,6 +367,7 @@
     "Str.Menu.Edit.PasteLink": "הדבק קישור",
     "Str.Menu.Edit.Remove": "הסר",
     "Str.Options.Keymap.DeleteLine": "מחק שורה",
+    "Str.Options.Keymap.CloseDocument": "סגור מסמך",
     "Str.Menu.Edit.Delete": "מחק",
     "Str.Menu.Edit.SelectAll": "בחר הכל",
     "Str.Menu.Edit.Find": "חפש...",

@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Koppeling pla_kken",
     "Str.Menu.Edit.Remove": "Verwijderen",
     "Str.Options.Keymap.DeleteLine": "Regel verwijderen",
+    "Str.Options.Keymap.CloseDocument": "Document sluiten",
     "Str.Menu.Edit.Delete": "_Verwijderen",
     "Str.Menu.Edit.SelectAll": "_Alles selecteren",
     "Str.Menu.Edit.Find": "_Zoeken...",

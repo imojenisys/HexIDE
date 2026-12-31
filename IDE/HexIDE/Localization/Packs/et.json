@@ -255,6 +255,7 @@
     "Str.Menu.Edit.PasteLink": "Aseta _link",
     "Str.Menu.Edit.Remove": "Eemalda",
     "Str.Options.Keymap.DeleteLine": "Kustuta rida",
+    "Str.Options.Keymap.CloseDocument": "Sule dokument",
     "Str.Menu.Edit.Delete": "_Kustuta",
     "Str.Menu.Edit.SelectAll": "Vali _kõik",
     "Str.Menu.Edit.Find": "_Otsi...",

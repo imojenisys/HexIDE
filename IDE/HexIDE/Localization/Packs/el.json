@@ -294,6 +294,7 @@
     "Str.Menu.Edit.PasteLink": "Επικόλληση σύνδεσης",
     "Str.Menu.Edit.Remove": "Κατάργηση",
     "Str.Options.Keymap.DeleteLine": "Διαγραφή γραμμής",
+    "Str.Options.Keymap.CloseDocument": "Κλείσιμο εγγράφου",
     "Str.Menu.Edit.Delete": "Διαγραφή",
     "Str.Menu.Edit.SelectAll": "Επιλογή όλων",
     "Str.Menu.Edit.Find": "Εύρεση...",

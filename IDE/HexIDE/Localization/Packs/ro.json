@@ -250,6 +250,7 @@
     "Str.Menu.Edit.PasteLink": "Lipește _legătura",
     "Str.Menu.Edit.Remove": "Elimină",
     "Str.Options.Keymap.DeleteLine": "Șterge linia",
+    "Str.Options.Keymap.CloseDocument": "Închide documentul",
     "Str.Menu.Edit.Delete": "_Șterge",
     "Str.Menu.Edit.SelectAll": "Selectează _tot",
     "Str.Menu.Edit.Find": "_Caută...",

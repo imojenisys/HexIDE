@@ -289,6 +289,7 @@
     "Str.Menu.Edit.PasteLink": "Klistra in län_k",
     "Str.Menu.Edit.Remove": "Ta bort",
     "Str.Options.Keymap.DeleteLine": "Radera rad",
+    "Str.Options.Keymap.CloseDocument": "Stäng dokument",
     "Str.Menu.Edit.Delete": "_Radera",
     "Str.Menu.Edit.SelectAll": "Markera _allt",
     "Str.Menu.Edit.Find": "_Sök...",

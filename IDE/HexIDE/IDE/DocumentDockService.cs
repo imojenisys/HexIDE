@@ -22,8 +22,6 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
     private bool subscribedToDock;
     private BaseEditorWindowViewModel? activeDocument;
     internal Func<CodeEditorViewModel, Task>? SharedCodeClosing { get; set; }
-    // The document area that last held focus, so focus moving to a tool pane doesn't hand the active tab back to the first area.
-    private IDocumentDock? lastFocusedArea;
     private readonly List<(BaseEditorWindowViewModel Tab, IDocumentDock Area, int Index, IDockable[] Following)> suspendedDesigners = [];
 
     // Collection removal keeps the area and the view model alive; CloseDockable would dispose it and record a close.
@@ -68,7 +66,7 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
 
     public void TrackTabs()
     {
-        if (Dock is { } dock) EnsureDockSubscription(dock);
+        if (Dock is not null) EnsureDockSubscription();
     }
 
     public void ReopenClosedDocument(IEditorService editors, ClosedDocument? entry = null)
@@ -116,19 +114,7 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
         }
     }
 
-    public IDocumentDock? FocusedArea
-    {
-        get
-        {
-            if (factory.Value is not { } f) return Dock;
-            var areas = f.DocumentAreas.ToList();
-            var focused = f.DocumentLayout?.FocusedDockable;
-            var area = areas.FirstOrDefault(d => ReferenceEquals(d, focused?.Owner) || ReferenceEquals(d, focused));
-            if (area is not null) lastFocusedArea = area;
-            else if (lastFocusedArea is not null && areas.Contains(lastFocusedArea)) area = lastFocusedArea;
-            return area ?? Dock;
-        }
-    }
+    public IDocumentDock? FocusedArea => factory.Value?.FocusedDocumentArea;
 
     public int AreaOf(IDockable tab) => factory.Value is { } f
         ? f.DocumentAreas.TakeWhile(d => d.VisibleDockables?.Contains(tab) != true).Count() : 0;
@@ -183,7 +169,7 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
 
     public void OpenDocument(BaseEditorWindowViewModel vm, bool takeFocus = true)
     {
-        if (Dock is { } first) EnsureDockSubscription(first);
+        if (Dock is not null) EnsureDockSubscription();
         var dock = FocusedArea;
         if (dock is null)
         {
@@ -207,14 +193,14 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
         }
     }
 
-    private void EnsureDockSubscription(DocumentDock dock)
+    private void EnsureDockSubscription()
     {
         if (subscribedToDock) return;
         // Collection removal also happens during a split or a move. Only a real close disposes an editor.
         factory.Value!.DockableClosed += OnDockableClosed;
         factory.Value.SharedCodeClosing = editor => SharedCodeClosing?.Invoke(editor) ?? Task.CompletedTask;
         factory.Value.FocusedDockableChanged += OnFocusedDockableChanged;
-        dock.PropertyChanged += OnDockPropertyChanged;
+        factory.Value.DocumentSelectionChanged += UpdateActiveDocument;
         subscribedToDock = true;
     }
 
@@ -225,11 +211,6 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
     }
 
     private void OnFocusedDockableChanged(object? sender, FocusedDockableChangedEventArgs e) => UpdateActiveDocument();
-
-    private void OnDockPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(DocumentDock.ActiveDockable)) UpdateActiveDocument();
-    }
 
     private void OnCloseRequest(IMdiWindow window)
     {
@@ -277,8 +258,7 @@ public sealed class DocumentDockService : IDocumentDockService, IDisposable
             f.DockableClosed -= OnDockableClosed;
             f.SharedCodeClosing = null;
             f.FocusedDockableChanged -= OnFocusedDockableChanged;
+            f.DocumentSelectionChanged -= UpdateActiveDocument;
         }
-        if (Dock is { } dock)
-            dock.PropertyChanged -= OnDockPropertyChanged;
     }
 }

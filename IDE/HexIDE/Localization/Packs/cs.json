@@ -333,6 +333,7 @@
     "Str.Menu.Edit.PasteLink": "Vložit _odkaz",
     "Str.Menu.Edit.Remove": "Odebrat",
     "Str.Options.Keymap.DeleteLine": "Smazat řádek",
+    "Str.Options.Keymap.CloseDocument": "Zavřít dokument",
     "Str.Menu.Edit.Delete": "_Smazat",
     "Str.Menu.Edit.SelectAll": "Vybrat _vše",
     "Str.Menu.Edit.Find": "_Najít...",

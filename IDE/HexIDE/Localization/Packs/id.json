@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Tempel Tau_tan",
     "Str.Menu.Edit.Remove": "Hapus",
     "Str.Options.Keymap.DeleteLine": "Hapus Baris",
+    "Str.Options.Keymap.CloseDocument": "Tutup Dokumen",
     "Str.Menu.Edit.Delete": "_Hapus",
     "Str.Menu.Edit.SelectAll": "Pilih Sem_ua",
     "Str.Menu.Edit.Find": "_Cari...",

@@ -289,6 +289,7 @@
     "Str.Menu.Edit.PasteLink": "Вставить связь",
     "Str.Menu.Edit.Remove": "Удалить",
     "Str.Options.Keymap.DeleteLine": "Удалить строку",
+    "Str.Options.Keymap.CloseDocument": "Закрыть документ",
     "Str.Menu.Edit.Delete": "Удалить",
     "Str.Menu.Edit.SelectAll": "Выделить всё",
     "Str.Menu.Edit.Find": "Найти...",

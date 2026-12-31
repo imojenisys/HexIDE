@@ -294,6 +294,7 @@
     "Str.Menu.Edit.PasteLink": "Liitä lin_kki",
     "Str.Menu.Edit.Remove": "Poista",
     "Str.Options.Keymap.DeleteLine": "Poista rivi",
+    "Str.Options.Keymap.CloseDocument": "Sulje asiakirja",
     "Str.Menu.Edit.Delete": "_Poista",
     "Str.Menu.Edit.SelectAll": "Valitse k_aikki",
     "Str.Menu.Edit.Find": "_Etsi...",

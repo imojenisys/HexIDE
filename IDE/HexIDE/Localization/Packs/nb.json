@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Lim inn _kobling",
     "Str.Menu.Edit.Remove": "Fjern",
     "Str.Options.Keymap.DeleteLine": "Slett linje",
+    "Str.Options.Keymap.CloseDocument": "Lukk dokument",
     "Str.Menu.Edit.Delete": "_Slett",
     "Str.Menu.Edit.SelectAll": "Merk _alt",
     "Str.Menu.Edit.Find": "_Finn...",

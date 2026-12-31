@@ -27,6 +27,7 @@ internal static class CommandDisplayNames
         ["CenterVerticallyCommand"] = "Str.Menu.Format.CenterInForm.Vertically",
         ["ClearAllBookmarksCommand"] = "Str.Menu.Edit.Bookmarks.ClearAll",
         ["ClearAllBreakpointsCommand"] = "Str.Menu.Debug.ClearAllBreakpoints",
+        ["CloseDocumentCommand"] = "Str.Options.Keymap.CloseDocument",
         ["CompleteWordCommand"] = "Str.Menu.Edit.CompleteWord",
         ["CopyCommand"] = "Str.Menu.Edit.Copy",
         ["CutCommand"] = "Str.Menu.Edit.Cut",

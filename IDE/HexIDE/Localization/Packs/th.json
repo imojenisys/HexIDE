@@ -250,6 +250,7 @@
     "Str.Menu.Edit.PasteLink": "วางลิงก์",
     "Str.Menu.Edit.Remove": "เอาออก",
     "Str.Options.Keymap.DeleteLine": "ลบบรรทัด",
+    "Str.Options.Keymap.CloseDocument": "ปิดเอกสาร",
     "Str.Menu.Edit.Delete": "ลบ",
     "Str.Menu.Edit.SelectAll": "เลือกทั้งหมด",
     "Str.Menu.Edit.Find": "ค้นหา...",

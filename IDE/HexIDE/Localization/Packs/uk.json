@@ -289,6 +289,7 @@
     "Str.Menu.Edit.PasteLink": "Вставити посилання",
     "Str.Menu.Edit.Remove": "Вилучити",
     "Str.Options.Keymap.DeleteLine": "Видалити рядок",
+    "Str.Options.Keymap.CloseDocument": "Закрити документ",
     "Str.Menu.Edit.Delete": "Видалити",
     "Str.Menu.Edit.SelectAll": "Виділити все",
     "Str.Menu.Edit.Find": "Знайти...",

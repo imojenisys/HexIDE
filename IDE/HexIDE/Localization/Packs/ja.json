@@ -367,6 +367,7 @@
     "Str.Menu.Edit.PasteLink": "リンクの貼り付け(_K)",
     "Str.Menu.Edit.Remove": "削除",
     "Str.Options.Keymap.DeleteLine": "行の削除",
+    "Str.Options.Keymap.CloseDocument": "ドキュメントを閉じる",
     "Str.Menu.Edit.Delete": "削除(_D)",
     "Str.Menu.Edit.SelectAll": "すべて選択(_A)",
     "Str.Menu.Edit.Find": "検索(_F)...",

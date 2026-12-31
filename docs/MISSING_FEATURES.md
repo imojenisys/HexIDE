@@ -205,6 +205,11 @@
 | Named Panel Layouts | — | Partial | **HexIDE addition** — Window → Panel Layouts opens on first use and saves, lists, switches, renames and deletes named arrangements; built-in Full Editor hides all panels. Add-in windows use the same `addin:<id>` keys as the current layout; unavailable windows are deferred and reported. Saved-layout entries and their parent menu have accessible names; legacy add-in keys migrate when their add-in loads. The IDE and headless integration test suites passed on Windows (#2006, PR #2140). Live verification remains pending |
 | Window list | — | Missing | Not in the Window menu; the document tabs list what is open, and Recently Closed Windows lists what was closed |
 
+Closing the front document brings the last-used tab in its area forward. Its code window takes the keyboard,
+including when the close was made from Immediate, Project Explorer or Properties. Closing a tab behind it
+leaves the front tab in place. See the [VB6 SP6 measurements](vb6-fidelity-oracle/what-ctrlf4-and-a-windows-x-close-in-the-ide.md)
+and [#9278](https://github.com/hexide-io/HexIDE/issues/9278), [#9279](https://github.com/hexide-io/HexIDE/issues/9279).
+
 ---
 
 ## Help Menu
@@ -544,6 +549,7 @@ The former Add-In Manager dialog has been replaced by Options → Add-Ins, which
 | Ctrl+Shift+I | Parameter Info | Done | |
 | Ctrl+Space | Complete Word | Done | |
 | F4 | Properties Window | Done | |
+| Ctrl+F4 (Cmd+F4 on macOS) | Close Document | Done | Rebindable. Closes the front tab through its usual close path, including any save question. [#9278](https://github.com/hexide-io/HexIDE/issues/9278) |
 | Shift+F7 | View Object | Done | |
 | Ctrl+G | Immediate Window | Done | |
 | Ctrl+R | Project Explorer | Done | Functional; Replace is Ctrl+H (Cmd+Alt+F on macOS) |

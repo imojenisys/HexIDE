@@ -28,6 +28,56 @@ public sealed class SplitDocumentTabsTests
     }
 
     [AvaloniaFact]
+    public void ClosingUsesEachSplitAreasOwnHistory()
+    {
+        var (factory, _) = DockFactoryTests.CreateFactory();
+        factory.InitLayout(factory.CreateLayout());
+        using var service = new DocumentDockService(new DockFactoryReference { Value = factory }, new EventBus());
+        service.TrackTabs();
+        var first = factory.DocumentDock!;
+        var moved = new Document { Title = "Moved" };
+        factory.AddDockable(first, moved);
+        var firstFront = Open(first, "First front");
+        Open(first, "First middle");
+        var firstPrevious = Open(first, "First previous");
+        first.ActiveDockable = firstFront;
+        var second = Split(factory, moved);
+        var secondMiddle = Open(second, "Second middle");
+        var secondPrevious = Open(second, "Second previous");
+        second.ActiveDockable = moved;
+        factory.SetFocusedDockable(second, moved);
+        var requests = new List<IDockable>();
+        factory.KeyboardFocusRequested += (tab, _) => requests.Add(tab);
+
+        factory.CloseDockable(firstFront);
+
+        first.ActiveDockable.Should().BeSameAs(firstPrevious);
+        service.ActiveTab.Should().BeSameAs(moved);
+        requests.Should().BeEmpty();
+
+        factory.CloseDockable(moved);
+
+        first.ActiveDockable.Should().BeSameAs(firstPrevious);
+        second.ActiveDockable.Should().BeSameAs(secondPrevious);
+        service.ActiveTab.Should().BeSameAs(secondPrevious);
+        requests.Should().Equal(secondPrevious);
+
+        factory.CloseDockable(secondPrevious);
+        factory.CloseDockable(secondMiddle);
+
+        service.ActiveTab.Should().BeSameAs(firstPrevious);
+        requests.Should().Equal(secondPrevious, secondMiddle, firstPrevious);
+
+        Document Open(Dock.Model.Controls.IDocumentDock area, string title)
+        {
+            var tab = new Document { Title = title };
+            factory.AddDockable(area, tab);
+            area.ActiveDockable = tab;
+            return tab;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RepliesIncludeSplitAreaAndClosingNoteCountsAllAreas()
     {
         var (factory, _) = DockFactoryTests.CreateFactory();

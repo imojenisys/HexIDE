@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "粘贴链接(_K)",
     "Str.Menu.Edit.Remove": "移除",
     "Str.Options.Keymap.DeleteLine": "删除行",
+    "Str.Options.Keymap.CloseDocument": "关闭文档",
     "Str.Menu.Edit.Delete": "删除(_D)",
     "Str.Menu.Edit.SelectAll": "全选(_A)",
     "Str.Menu.Edit.Find": "查找(_F)...",

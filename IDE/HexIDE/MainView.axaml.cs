@@ -254,7 +254,7 @@ public partial class MainView : UserControl
         QueueDockableFocus(dockable is CodeEditorViewModel or FormEditViewModel or ImmediateToolViewModel or ProjectToolViewModel
             or PropertiesToolViewModel or ObjectBrowserToolViewModel
             || _executingViewCode && dockable is ArchiveDocumentViewModel or ProjectFileDocumentViewModel or RelatedDocumentEditorViewModel
-            || reactivating && dockable is LanguageServersToolViewModel or DiagnosticsToolViewModel or ProtocolInspectorToolViewModel
+            || reactivating && dockable.Owner is IDocumentDock
             || dockable is Addins.AddinToolWindowViewModel { ForDocuments: true, Owner: Dock.Model.Controls.IDocumentDock }
             ? dockable : null);
     }

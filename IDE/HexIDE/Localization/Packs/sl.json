@@ -250,6 +250,7 @@
     "Str.Menu.Edit.PasteLink": "Prilepi pove_zavo",
     "Str.Menu.Edit.Remove": "Odstrani",
     "Str.Options.Keymap.DeleteLine": "Izbriši vrstico",
+    "Str.Options.Keymap.CloseDocument": "Zapri dokument",
     "Str.Menu.Edit.Delete": "_Izbriši",
     "Str.Menu.Edit.SelectAll": "Izberi _vse",
     "Str.Menu.Edit.Find": "_Najdi...",

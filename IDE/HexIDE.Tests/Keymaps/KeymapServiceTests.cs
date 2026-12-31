@@ -22,6 +22,26 @@ public sealed class KeymapServiceTests : IDisposable
     public KeymapServiceTests() => Directory.CreateDirectory(_directory);
 
     [AvaloniaFact]
+    public void CloseDocumentHasANameAndCanBeRebound()
+    {
+        const string command = "CloseDocumentCommand";
+        var service = new KeymapService(_directory);
+        var modifier = ApplicationCommands.OpenProjectCommand.Gestures.Single().KeyModifiers;
+        var locale = new LocalizationService();
+        locale.Apply("en");
+
+        foreach (var keymap in service.AvailableKeymaps)
+            service.GetPackBindings(keymap).Should().ContainKey(command)
+                .WhoseValue.Should().Equal(new KeyGesture(Key.F4, modifier));
+        CommandDisplayNames.DisplayName(command, locale.GetString).Should().Be("Close Document");
+
+        WriteOverrides("\"CloseDocumentCommand\":\"Alt+F12\"");
+        service.Apply("Default");
+
+        CommandKeyMapping.Table[command].Gestures.Should().Equal(new KeyGesture(Key.F12, KeyModifiers.Alt));
+    }
+
+    [AvaloniaFact]
     public void SavingRetainsPreviousKeymapBytesForRecovery()
     {
         WriteOverrides("\"CopyCommand\":\"F12\"");

@@ -294,6 +294,7 @@
     "Str.Menu.Edit.PasteLink": "Sæt _kæde ind",
     "Str.Menu.Edit.Remove": "Fjern",
     "Str.Options.Keymap.DeleteLine": "Slet linje",
+    "Str.Options.Keymap.CloseDocument": "Luk dokument",
     "Str.Menu.Edit.Delete": "_Slet",
     "Str.Menu.Edit.SelectAll": "Markér _alt",
     "Str.Menu.Edit.Find": "_Søg...",

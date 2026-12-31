@@ -56,6 +56,8 @@
                               ExecutingCommand="{CompiledBinding OpenCallStackCommand}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.OpenColorPaletteCommand}"
                               ExecutingCommand="{CompiledBinding OpenColorPaletteTool}" />
+        <input:CommandBinding Command="{x:Static vb:ApplicationCommands.CloseDocumentCommand}"
+                              ExecutingCommand="{CompiledBinding CloseActiveDocument}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.ReopenClosedDocumentCommand}"
                               ExecutingCommand="{CompiledBinding ReopenClosedDocumentCommand}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.LastPositionCommand}"

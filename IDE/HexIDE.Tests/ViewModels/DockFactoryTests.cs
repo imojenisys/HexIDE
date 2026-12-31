@@ -24,6 +24,59 @@ namespace HexIDE.Tests.ViewModels;
 
 public class DockFactoryTests
 {
+    // VB6 SP6, #9279: docs/vb6-fidelity-oracle/what-ctrlf4-and-a-windows-x-close-in-the-ide.md.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingTheFrontTabReturnsToTheLastTabUsed(bool revisitThird)
+    {
+        var (factory, _) = CreateFactory();
+        factory.InitLayout(factory.CreateLayout());
+        var area = factory.DocumentDock!;
+        var a = Open("A");
+        var b = Open("B");
+        var c = Open("C");
+        area.ActiveDockable = a;
+        if (revisitThird) area.ActiveDockable = c;
+
+        if (revisitThird) factory.CloseRightDockables(b);
+        else factory.CloseDockable(a);
+        area.ActiveDockable.Should().BeSameAs(revisitThird ? a : c);
+        factory.CloseDockable(area.ActiveDockable);
+        area.ActiveDockable.Should().BeSameAs(b);
+
+        Document Open(string title)
+        {
+            var tab = new Document { Title = title };
+            factory.AddDockable(area, tab);
+            area.ActiveDockable = tab;
+            return tab;
+        }
+    }
+
+    [AvaloniaFact]
+    public void ClosingABackgroundTabKeepsTheFrontTabAndItsFocus()
+    {
+        var (factory, _) = CreateFactory();
+        factory.InitLayout(factory.CreateLayout());
+        var area = factory.DocumentDock!;
+        var behind = new Document { Title = "Behind" };
+        var front = new Document { Title = "Front" };
+        factory.AddDockable(area, behind);
+        factory.AddDockable(area, front);
+        area.ActiveDockable = front;
+        factory.SetFocusedDockable(area, front);
+        var requests = new List<IDockable>();
+        factory.KeyboardFocusRequested += (tab, _) => requests.Add(tab);
+
+        factory.CloseDockable(behind);
+
+        area.VisibleDockables.Should().Equal(front);
+        area.ActiveDockable.Should().BeSameAs(front);
+        factory.DocumentLayout!.FocusedDockable.Should().BeSameAs(front);
+        requests.Should().BeEmpty();
+    }
+
     private static LayoutManifest RoundTripManifest(LayoutManifest manifest) =>
         ReadManifest(LayoutManifestJson.Serialize(manifest));
 

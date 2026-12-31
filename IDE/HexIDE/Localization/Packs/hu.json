@@ -289,6 +289,7 @@
     "Str.Menu.Edit.PasteLink": "_Hivatkozás beillesztése",
     "Str.Menu.Edit.Remove": "Eltávolítás",
     "Str.Options.Keymap.DeleteLine": "Sor törlése",
+    "Str.Options.Keymap.CloseDocument": "Dokumentum bezárása",
     "Str.Menu.Edit.Delete": "_Törlés",
     "Str.Menu.Edit.SelectAll": "Minden ki_jelölése",
     "Str.Menu.Edit.Find": "_Keresés...",

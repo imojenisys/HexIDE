@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Incolla colle_gamento",
     "Str.Menu.Edit.Remove": "Rimuovi",
     "Str.Options.Keymap.DeleteLine": "Elimina riga",
+    "Str.Options.Keymap.CloseDocument": "Chiudi documento",
     "Str.Menu.Edit.Delete": "_Elimina",
     "Str.Menu.Edit.SelectAll": "Seleziona _tutto",
     "Str.Menu.Edit.Find": "_Trova...",

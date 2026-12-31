@@ -289,6 +289,7 @@
     "Str.Menu.Edit.PasteLink": "Dán liên _kết",
     "Str.Menu.Edit.Remove": "Gỡ bỏ",
     "Str.Options.Keymap.DeleteLine": "Xóa dòng",
+    "Str.Options.Keymap.CloseDocument": "Đóng tài liệu",
     "Str.Menu.Edit.Delete": "_Xóa",
     "Str.Menu.Edit.SelectAll": "Chọn tất _cả",
     "Str.Menu.Edit.Find": "_Tìm...",

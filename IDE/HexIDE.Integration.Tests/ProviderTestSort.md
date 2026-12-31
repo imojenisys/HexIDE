@@ -111,6 +111,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Views/CarriedBoxStackingTests.cs` | split |
 | `Views/CarriedFileStopMarkTests.cs` | split |
 | `Views/CarriedPasteTests.cs` | split |
+| `Views/CloseDocumentShortcutTests.cs` | split |
 | `Views/CodeEditorSplitTests.cs` | split |
 | `Views/CodeLensTests.cs` | split |
 | `Views/CodeWindowCompositionTests.cs` | split |

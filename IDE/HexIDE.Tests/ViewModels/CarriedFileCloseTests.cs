@@ -181,6 +181,29 @@ public class CarriedFileCloseTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void CancelLeavesTheFrontTabAndItsActivationOrder()
+    {
+        var dirty = Open("README.md");
+        var middle = Open("middle.txt", typed: null);
+        var previous = Open("previous.txt", typed: null);
+        dock.TryActivateAny(tab => ReferenceEquals(tab, dirty)).Should().BeTrue();
+        Answers(Answer.Cancel, Answer.No);
+
+        Close("automation", dirty);
+
+        dock.ActiveTab.Should().BeSameAs(dirty);
+        dock.RecentlyClosed.Entries.Should().BeEmpty();
+        dirty.Document.Text.Should().Be("typed");
+
+        Close("automation", dirty);
+
+        asked.Should().HaveCount(2);
+        dock.ActiveTab.Should().BeSameAs(previous);
+        factory.CloseDockable(previous);
+        dock.ActiveTab.Should().BeSameAs(middle);
+    }
+
+    [AvaloniaFact]
     public void A_tab_with_nothing_unsaved_closes_without_a_question()
     {
         var editor = Open("README.md", typed: null);

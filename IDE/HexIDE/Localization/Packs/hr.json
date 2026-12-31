@@ -328,6 +328,7 @@
     "Str.Menu.Edit.PasteLink": "Zalijepi po_veznicu",
     "Str.Menu.Edit.Remove": "Ukloni",
     "Str.Options.Keymap.DeleteLine": "Izbriši redak",
+    "Str.Options.Keymap.CloseDocument": "Zatvori dokument",
     "Str.Menu.Edit.Delete": "_Izbriši",
     "Str.Menu.Edit.SelectAll": "Odaberi _sve",
     "Str.Menu.Edit.Find": "_Pronađi...",
