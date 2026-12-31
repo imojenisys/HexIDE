@@ -81,6 +81,67 @@ public partial class StatementExecutor
     private UdtTypeDef? WithRecordType() =>
         withTargets.TryPeek(out var target) && !target.HeldAsVariant && target.Value is VbUdt record ? record.Definition : null;
 
+    private const string InvalidNextReference = "Invalid Next control variable reference";
+
+    // #8305 and #2393: the parsed Next already belongs to one loop. Visit its token in source order,
+    // so if two names in a list are wrong the inner loop is reported first.
+    internal static void CheckPlainNextNames(IParseTree tree, string module, PrePass declared)
+    {
+        var pending = new Stack<IParseTree>();
+        pending.Push(tree);
+        while (pending.TryPop(out var node))
+        {
+            if (node is ITerminalNode { Symbol: { Type: VB6Lexer.NEXT } next, Parent: var loop }
+                && PlainNamesOf(loop) is ({ } counter, { } named)
+                && !counter.LookupName().Equals(named.LookupName(), StringComparison.OrdinalIgnoreCase))
+            {
+                var error = declared.RequireVariableDefinitions && !IsDeclared(named.LookupName(), loop, declared)
+                    ? new VBVariableNotDefinedException(named.LookupName()) { Line = next.Line }
+                    : new VBCompileErrorException(InvalidNextReference) { Line = next.Line };
+                ErrorPlace.Note(error, module, next.Line, procedure: null);
+                throw error;
+            }
+
+            if (node is VB6Parser.ValueStmtContext)
+                continue;
+            for (var i = node.ChildCount - 1; i >= 0; i--)
+                pending.Push(node.GetChild(i));
+        }
+    }
+
+    // Only for the words of an error that's raised either way. Another module's Public variable isn't known here, and gets the words of a name that isn't declared.
+    private static bool IsDeclared(string name, IParseTree loop, PrePass declared)
+    {
+        if (declared.PublicVariables.Contains(name) || declared.PrivateVariables.Contains(name) || declared.ModuleConsts.ContainsKey(name))
+            return true;
+        while (loop.Parent is not null and not VB6Parser.ModuleBodyElementContext)
+            loop = loop.Parent;
+        var pending = new Stack<IParseTree>();
+        pending.Push(loop);
+        while (pending.TryPop(out var node))
+        {
+            if ((node is VB6Parser.VariableSubStmtContext variable ? variable.ambiguousIdentifier()
+                    : node is VB6Parser.ArgContext parameter ? parameter.ambiguousIdentifier()
+                    : node is VB6Parser.ConstSubStmtContext constant ? constant.ambiguousIdentifier() : null) is { } declaration
+                && declaration.LookupName().Equals(name, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (node is VB6Parser.ValueStmtContext)
+                continue;
+            for (var i = 0; i < node.ChildCount; i++)
+                pending.Push(node.GetChild(i));
+        }
+        return false;
+    }
+
+    private static (VB6Parser.AmbiguousIdentifierContext?, VB6Parser.AmbiguousIdentifierContext?) PlainNamesOf(IParseTree loop) => loop switch
+    {
+        VB6Parser.ForNextStmtContext { } counted when counted.iCS_S_VariableOrProcedureCall() is { } counter
+            && counter.dictionaryCallStmt() is null && counted.asTypeClause() is null =>
+            (counter.ambiguousIdentifier(), counted.ambiguousIdentifier()),
+        VB6Parser.ForEachStmtContext { element: { } element } each => (element, each.ambiguousIdentifier(1)),
+        _ => default,
+    };
+
     // Whether Next names this loop's counter, and whether a loop around this one has it already. Two plain names aren't compared.
     private void CheckForCounter(VB6Parser.ForNextStmtContext loop)
     {
@@ -112,7 +173,7 @@ public partial class StatementExecutor
         var next = named == default ? own : DeclarationOf(named);
         // A With's counter was accepted with a Next through an object or a Variant, whose member isn't declared (#6959).
         if (next != own && (next is not null || variable.With is null))
-            throw new VBCompileErrorException("Invalid Next control variable reference") { Line = nextWord.Symbol.Line };
+            throw new VBCompileErrorException(InvalidNextReference) { Line = nextWord.Symbol.Line };
         if (variable.Member is null)
             return;
         for (var parent = loop.Parent; parent is not null; parent = parent.Parent)

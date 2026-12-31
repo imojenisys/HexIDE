@@ -16,6 +16,7 @@ internal static class ParseFailureMessage
         var statements = SplitStatements(stream.GetTokens());
         var blocks = new List<(int Kind, int Line)>();
         int? procedure = null;
+        var procedureLine = 0;
         foreach (var (tokens, _) in statements)
         {
             var first = tokens[0];
@@ -27,7 +28,11 @@ internal static class ParseFailureMessage
                     return ("Expected: identifier", first.Line);
                 if (types[declaration] == VB6Lexer.FUNCTION && types[^1] == VB6Lexer.AS)
                     return ("Expected: type name", first.Line);
+                // #8307: a following declaration exposes the missing End Sub. Report the open Sub.
+                if (procedure == VB6Lexer.SUB && blocks.Count == 0 && line >= first.Line)
+                    return ("Expected End Sub", procedureLine);
                 procedure = types[declaration];
+                procedureLine = first.Line;
                 blocks.Clear();
                 continue;
             }

@@ -264,6 +264,7 @@ public partial class BasicInterpreter
                 Blank(extent, offset, extent.Length);
 
                 var tree = (VB6Parser.StartRuleContext)Parse(new string(extent), module.Name);
+                StatementExecutor.CheckPlainNextNames(tree, module.Name, module.PrePass);
                 if (tree.module().moduleBody() is not { } moduleBody || moduleBody.moduleBlock().Length != 0 ||
                     moduleBody.moduleBodyElement() is not [var element])
                     return (null, "The edited body no longer belongs to a single deferred procedure.");

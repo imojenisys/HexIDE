@@ -1,3 +1,4 @@
+using HexIDE.IDE;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
@@ -10,6 +11,89 @@ namespace HexIDE.Runtime.Tests;
 public class NextCounterListTests : BaseVBTestFixture
 {
     private static List<Vb6Value> Lines(params string[] lines) => [.. lines.Select(l => new Vb6Value(l))];
+
+    // #8305 for one name, and the #2393 oracle rows for a list in the wrong order or naming another counter.
+    [Theory]
+    [InlineData("For i = 1 To 2\nFor j = 1 To 2\nNext i\nNext j", 6)]
+    [InlineData("For i = 1 To 2\nNext j", 5)]
+    [InlineData("For Each v In values\nNext i", 5)]
+    [InlineData("For i = 1 To 2\nFor j = 1 To 2\nNext i, j", 6)]
+    [InlineData("For i = 1 To 2\nFor j = 1 To 2\nNext j, k", 6)]
+    [InlineData("For i = 1 To 3: Next k$", 4)] // a-for-counter-written-with-a-type-character.md, #7583
+    public async Task Wrong_plain_names_fail_before_module_code_runs(string loops, int line)
+    {
+        var run = () => Run($"""
+            Sub Uncalled()
+                Dim i As Integer, j As Integer, v As Variant, values As Variant
+                values = Array(1, 2)
+                {loops}
+            End Sub
+            Debug.Print "started"
+            """);
+
+        var error = (await run.Should().ThrowAsync<VBCompileErrorException>()).Which;
+        error.Message.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nInvalid Next control variable reference");
+        error.Line.Should().Be(line);
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", line));
+        debug.Should().BeEmpty();
+    }
+
+    // Matched type characters are measured in a-for-counter-written-with-a-type-character.md (#739).
+    [Theory]
+    [InlineData("i", "Next I")]
+    [InlineData("i", "Next i%")]
+    [InlineData("i%", "Next i")]
+    [InlineData("i", "Next [i]")]
+    [InlineData("[i]", "Next i")]
+    [InlineData("i", "Next")]
+    public async Task Matching_plain_names_and_bare_next_step_the_counter(string counter, string next)
+    {
+        await Run($"""
+            Sub Main()
+                Dim i As Integer
+                For {counter} = 1 To 2
+                    Debug.Print i
+                {next}
+                Debug.Print i
+            End Sub
+            Main
+            """);
+        AssertDebugLog([1, 2, 3]);
+    }
+
+    // q is measured in #8305. The others are declared, each in another way, and are the issue's second row.
+    [Theory]
+    [InlineData("j", "Invalid Next control variable reference")]
+    [InlineData("J%", "Invalid Next control variable reference")]
+    [InlineData("p", "Invalid Next control variable reference")]
+    [InlineData("s", "Invalid Next control variable reference")]
+    [InlineData("m", "Invalid Next control variable reference")]
+    [InlineData("g", "Invalid Next control variable reference")]
+    [InlineData("q", "Variable not defined (q)")]
+    [InlineData("other", "Variable not defined (other)")]
+    public async Task Under_Option_Explicit_a_name_that_is_not_declared_is_told_as_such(string next, string message)
+    {
+        var run = () => Run($"""
+            Option Explicit
+            Private m As Integer
+            Public g As Integer
+            Sub Another()
+                Dim other As Integer
+            End Sub
+            Sub Uncalled(ByVal p As Integer)
+                Static s As Integer
+                Dim i As Integer, j As Integer
+                For i = 1 To 2
+                Next {next}
+            End Sub
+            Debug.Print "started"
+            """);
+
+        var error = (await run.Should().ThrowAsync<VBCompileErrorException>()).Which;
+        error.Message.ReplaceLineEndings("\n").Should().Be("Compile error:\n\n" + message);
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", 11));
+        debug.Should().BeEmpty();
+    }
 
     [Theory]
     [InlineData("Next j, i")]

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 The HexIDE Authors
 
 using Antlr4.Runtime;
+using Antlr4.Runtime.Tree;
+using static VisualBasic6Parser;
 
 namespace HexIDE.VbLspServer;
 
@@ -18,6 +20,58 @@ namespace HexIDE.VbLspServer;
 /// </remarks>
 internal static class VbNextCounterList
 {
+    // #8305 and #2393: the parse pairs every Next, including those expanded from a list, with the loop it closes.
+    internal static void CheckNames(StartRuleContext tree, IList<IToken> tokens, List<LspDiagnostic> diagnostics,
+        VbProtectedRegions? protectedRegions)
+    {
+        if (!tokens.Any(token => token.Type == NEXT))
+            return;
+
+        var pending = new Stack<IParseTree>();
+        pending.Push(tree);
+        while (pending.TryPop(out var node))
+        {
+            if (node is ITerminalNode { Symbol: { Type: NEXT } next, Parent: var loop }
+                && NamesOf(loop) is ({ } counter, { } named)
+                && !PlainName(counter).Equals(PlainName(named), StringComparison.OrdinalIgnoreCase))
+            {
+                // A synthetic Next occupies a comma. In that case underline its name in the source list.
+                var first = next.StartIndex == next.StopIndex ? named.Start : next;
+                var last = named.Stop;
+                if (protectedRegions?.IsProtected(first.Line - 1) != true)
+                    diagnostics.Add(new LspDiagnostic(
+                        new LspRange(new LspPosition(first.Line - 1, first.Column),
+                            new LspPosition(last.Line - 1, last.Column + last.Text.Length)),
+                        "Invalid Next control variable reference", 1));
+            }
+
+            if (node is ValueStmtContext)
+                continue;
+            for (var i = node.ChildCount - 1; i >= 0; i--)
+                pending.Push(node.GetChild(i));
+        }
+    }
+
+    private static (AmbiguousIdentifierContext?, AmbiguousIdentifierContext?) NamesOf(IParseTree loop) => loop switch
+    {
+        ForNextStmtContext { } counted when counted.iCS_S_VariableOrProcedureCall() is { } counter
+            && counter.dictionaryCallStmt() is null && counted.asTypeClause() is null =>
+            (counter.ambiguousIdentifier(), counted.ambiguousIdentifier()),
+        ForEachStmtContext { element: { } element } each => (element, each.ambiguousIdentifier(1)),
+        _ => default,
+    };
+
+    private static ReadOnlySpan<char> PlainName(AmbiguousIdentifierContext identifier)
+    {
+        var name = identifier.GetText().AsSpan();
+        if (name.Length < 3 || name[0] != '[' || name[^1] != ']' || !char.IsLetter(name[1]))
+            return name;
+        foreach (var character in name[2..^1])
+            if (!char.IsLetterOrDigit(character) && character != '_')
+                return name;
+        return name[1..^1];
+    }
+
     /// <summary>The lexer's tokens, with each comma of a Next's counter list expanded, and a line number on a closing line
     /// hidden (<see cref="VbClosingLineNumbers"/>). Lexing happens here, so the lexer's error listeners must be attached
     /// first.</summary>

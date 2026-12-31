@@ -169,6 +169,11 @@ bang keys with hyphens or dots, including inside `With`. File statements accept 
 `For t.n = 1 To 3` accepts a bare `Next`. The interpreter checks that the qualified member belongs
 to a Type variable when the statement executes. See [oracle PR #7206](https://github.com/hexide-io/HexIDE/pull/7206).
 
+A named `Next` with a different plain name from its `For` or `For Each`
+gets “Invalid Next control variable reference”. A list is checked innermost first, and matching names may
+differ in case, brackets or type characters. [#8305](https://github.com/hexide-io/HexIDE/issues/8305),
+[SP6 list measurements](vb6-fidelity-oracle/next-closing-several-loops.md).
+
 Bracketed bang keys can also contain an apostrophe, double quote, question mark, backtick, vertical bar
 or tilde. The server reports a syntax diagnostic for an opening bracket inside a bang key.
 See [oracle PR #7224](https://github.com/hexide-io/HexIDE/pull/7224).

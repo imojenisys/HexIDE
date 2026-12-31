@@ -35,5 +35,6 @@ loops. Native and p-code logged the same lines for every project.
 - Before the parse, each comma in a list like these becomes a statement separator and a `Next` of its own, at the
   comma's position, in the interpreter and in the LSP server alike. So both read `Next j, i` as `Next j: Next i`.
 - `Next j,` and `Next , i` are left as written, and stay syntax errors.
-- The names on a `Next` are not checked against the open loops, with or without a list. So the four refusals above
-  that name a counter are missing errors here: `Next i, j` runs as `Next i: Next j`.
+- [#8305](https://github.com/hexide-io/HexIDE/issues/8305) checks plain counter names,
+  with or without a list. The interpreter rejects `Next i, j` before the module runs,
+  and the server marks the mismatched names while typing.
