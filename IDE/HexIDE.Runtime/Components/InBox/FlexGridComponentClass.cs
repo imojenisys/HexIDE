@@ -111,7 +111,7 @@ public sealed class FlexGridComponentClass : InBoxComponentClass
         new("PictureType", MemberKind.Property, MemberOrigin.Version6, true, true),
         new("RightToLeft", MemberKind.Property, MemberOrigin.Version6, true, false),
         new("MousePointer", MemberKind.Property, MemberOrigin.Version6, true, true),
-        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, false, false),
+        new("MouseIcon", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("MouseRow", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("MouseCol", MemberKind.Property, MemberOrigin.Version6, false, true),
         new("OLEDropMode", MemberKind.Property, MemberOrigin.Version6, true, true),
@@ -157,7 +157,7 @@ public sealed class FlexGridComponentClass : InBoxComponentClass
             if (name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
-                || ExtenderMembers.IsSaved(grid, name)) continue;
+                || ExtenderMembers.IsSaved(grid, name) || ControlDragIcon.HasSavedMouseIconRecord(property)) continue;
             // The form loader supplies the saved control-array index to event handlers (#7866).
             if (name.Equals("Index", StringComparison.OrdinalIgnoreCase)
                 && VBLoader.TryParseControlArrayIndex(instance, out var index) && index is >= 0 and <= short.MaxValue) continue;

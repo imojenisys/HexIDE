@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.Interpreter;
@@ -181,6 +182,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
             "ClipMode" => new((long)Model.ClipMode),
             "MaxLength" when Model.MaxLength <= short.MaxValue && !Model.Mask.Any(c => c is '<' or '>' or '\\') => new(Model.MaxLength),
             "Enabled" => new(VBEnabled.Get(this)),
+            "MouseIcon" => new(ControlDragIcon.ReadMouseIcon(this) ?? throw Refused(name)),
             "SelStart" => new((long)Model.SelStart),
             "SelLength" => new((long)Model.SelLength),
             "SelText" => new(Model.SelText),
@@ -199,6 +201,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
         }
         switch (member.Name)
         {
+            case "MouseIcon" when ControlDragIcon.TrySetMouseIcon(this, value): return true;
             case "Text": Model.Text = String(value); break;
             case "Mask": Model.Mask = String(value); break;
             case "PromptChar": Model.PromptChar = String(value); break;

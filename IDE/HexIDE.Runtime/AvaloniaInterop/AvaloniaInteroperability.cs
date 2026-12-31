@@ -793,14 +793,10 @@ public static class AvaloniaInteroperability
             value = new Vb6Value(dragIcon);
             return true;
         }
-        if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.Assigned(c, mouse: true) is { } mouseIcon)
+        if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.HasMeasuredMouseIcon(c)
+            && ControlDragIcon.ReadMouseIcon(c) is { } mouseIcon)
         {
             value = new Vb6Value(mouseIcon);
-            return true;
-        }
-        if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.HasMeasuredEmptyMouseIcon(c))
-        {
-            value = new Vb6Value(ControlDragIcon.ReadEmptyMouseIcon(c));
             return true;
         }
         if (c is VBShape shape && ShapeMembers.TryGet(shape, property, out value) is { } shapeMember)

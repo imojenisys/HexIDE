@@ -163,7 +163,7 @@ internal static class ProgressBarMembers
     // A member VB6's ProgressBar has that HexIDE doesn't: refused as not implemented, not as a member it lacks.
     private static void RefuseUnimplemented(VBProgressBar bar, string name)
     {
-        if (ExtenderNotImplemented.Contains(name)
+        if (FormMembers.IsMouseIcon(name) || ExtenderNotImplemented.Contains(name)
             || ProgressBarComponentClass.Instance.Member(name) is { Implemented: false } member && member.IsIn(bar.Library))
             throw new NotImplementedException($"The ProgressBar's {name} is not implemented");
     }

@@ -60,7 +60,7 @@ internal sealed class MonthViewState : ICSharpPropertyBag
             {
                 var pointer = Integer(incoming, name);
                 if (pointer == -1) throw InvalidValue();
-                if (pointer is < 0 or > 2) throw Unmeasured(name);
+                if (pointer is not (0 or 1 or 2 or 99)) throw Unmeasured(name);
                 mousePointer = pointer;
                 break;
             }

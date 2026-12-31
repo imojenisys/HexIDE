@@ -489,6 +489,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 return true;
             }
             var property = name.ToLowerInvariant();
+            if (property == "mousepointer" && ControlDragIcon.IsCustomMousePointer(value))
+            {
+                properties[name] = new Vb6Value(99L);
+                return true;
+            }
             if (property == "picture" && value.Value is PanelPicture { IsEmpty: false })
             {
                 properties[name] = value;

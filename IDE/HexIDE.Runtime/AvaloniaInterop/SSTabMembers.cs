@@ -164,7 +164,7 @@ internal static class SSTabMembers
 
     private static void RefuseUnimplemented(string name)
     {
-        if (SSTabComponentClass.Instance.Member(name) is { Implemented: false })
+        if (FormMembers.IsMouseIcon(name) || SSTabComponentClass.Instance.Member(name) is { Implemented: false })
             throw new NotImplementedException($"SSTab {name} is not implemented");
     }
 }

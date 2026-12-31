@@ -768,6 +768,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             "helpcontextid" => new((long)AttachedProperties.GetHelpContextID(this)),
             "helpfile" => new(helpFile),
             "mousepointer" => new(mousePointer),
+            "mouseicon" => new(ControlDragIcon.ReadMouseIcon(this) ?? throw new NotImplementedException($"The Toolbar's {name} is not implemented (#1088)")),
             "oledropmode" => new(oleDropMode),
             _ => default,
         };
@@ -869,7 +870,10 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             case "helpfile":
                 helpFile = InBoxValues.Shown(InBoxValues.Text(value));
                 return true;
+            case "mousepointer" when ControlDragIcon.IsCustomMousePointer(value): mousePointer = 99; return true;
             case "mousepointer": mousePointer = OnlyZero(value, number => number is <= 15 or 99); return true;
+            case "mouseicon" when ControlDragIcon.TrySetMouseIcon(this, value): return true;
+            case "mouseicon": throw new NotImplementedException($"The Toolbar's {name} is not implemented (#1088)");
             case "oledropmode": oleDropMode = OnlyZero(value, number => number <= 1); return true;
             case "allowcustomize": allowCustomize = Boolean(value); return true;
             // Only read while the program runs. A value that's no Boolean is refused for that first (measured, #8913).

@@ -241,7 +241,6 @@ public class ProgressBarRuntimeTests
     // Members VB6's ProgressBar has and HexIDE doesn't: refused as not implemented, not as members it lacks.
     [AvaloniaTheory]
     [InlineData("Debug.Print ProgressBar1.hWnd")]
-    [InlineData("Debug.Print ProgressBar1.MouseIcon Is Nothing")]
     [InlineData("ProgressBar1.OLEDrag")]
     [InlineData("Debug.Print ProgressBar1.Align")]
     [InlineData("ProgressBar1.DragMode = 1")]
@@ -251,6 +250,11 @@ public class ProgressBarRuntimeTests
 
         await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*ProgressBar*not implemented*");
     }
+
+    // The default in in-box-controls-the-progressbar.md.
+    [AvaloniaFact]
+    public async Task An_untouched_MouseIcon_is_not_Nothing() =>
+        (await Run("Debug.Print ProgressBar1.MouseIcon Is Nothing")).Should().Equal("False");
 
     [AvaloniaFact]
     public async Task The_running_bar_is_the_one_the_form_declared()

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
@@ -54,6 +55,8 @@ public sealed partial class VBListView
         if (instance.GetPropertyOrDefault(ListViewComponentClass.FilePropertiesProperty) is not { } component)
             return;
         var fields = new Dictionary<string, object>(component.Properties, StringComparer.OrdinalIgnoreCase);
+        if (instance.UnknownRawProperties.Any(ControlDragIcon.HasSavedMouseIconRecord))
+            fields.Remove("MouseIcon");
         static long Number(object value) => value switch
         {
             VBColor color => color.ToOle(),

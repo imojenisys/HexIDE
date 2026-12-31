@@ -2492,7 +2492,6 @@ public class ToolbarRuntimeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("MousePointer = 99")]
     [InlineData("MousePointer = \"2\"")]
     [InlineData("OLEDropMode = 1")]
     public async Task Unmeasured_property_values_and_conversions_are_refused(string assignment)
@@ -2500,6 +2499,11 @@ public class ToolbarRuntimeTests
         var act = () => Run($"Toolbar1.{assignment}");
         await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*Toolbar property conversions*");
     }
+
+    // #9379: assigning 99 succeeds even without a MouseIcon.
+    [AvaloniaFact]
+    public async Task MousePointer_accepts_99_without_an_icon() =>
+        (await Run("Toolbar1.MousePointer = 99\nDebug.Print Toolbar1.MousePointer")).Should().Equal("99");
 
     // Measured in #8913.
     [AvaloniaTheory]

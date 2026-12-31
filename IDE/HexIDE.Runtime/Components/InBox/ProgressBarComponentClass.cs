@@ -41,7 +41,7 @@ public sealed class ProgressBarComponentClass : InBoxComponentClass
 
     /// <summary>
     /// The ProgressBar's own members, as MSCOMCTL.OCX's and COMCTL32.OCX's type libraries declare them (the oracle's "In-box
-    /// controls: the ProgressBar"). 6.0 added Orientation, Scrolling and Refresh. Not implemented: MouseIcon and hWnd, OLEDrag,
+    /// controls: the ProgressBar"). 6.0 added Orientation, Scrolling and Refresh. Not implemented: hWnd, OLEDrag,
     /// and the OLE drag-and-drop events, which HexIDE never raises. Increment is a code-only HexIDE extension (#1116).
     /// </summary>
     public override IReadOnlyList<InBoxMember> Members { get; } =
@@ -49,7 +49,7 @@ public sealed class ProgressBarComponentClass : InBoxComponentClass
         new("Max", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("Min", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("MousePointer", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
-        new("MouseIcon", MemberKind.Property, Both, IsFrmProperty: true, Implemented: false),
+        new("MouseIcon", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("Value", MemberKind.Property, Both, IsFrmProperty: false, Implemented: true),
         new("OLEDropMode", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),
         new("Appearance", MemberKind.Property, Both, IsFrmProperty: true, Implemented: true),

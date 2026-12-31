@@ -1,5 +1,5 @@
 using System.Globalization;
-using HexIDE.Imaging;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Interpreter;
 
@@ -63,15 +63,5 @@ public sealed partial class VBDTPicker
         AttachedProperties.SetFont(this, descriptor);
     }
 
-    internal void LoadMouseIcon(byte[]? record)
-    {
-        if (FrxImageHelper.PicturePayload(record) is not { } file
-            || FrxImageHelper.DetectKind(file) is not (FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor))
-            return;
-        savedMouseIcon = file;
-        mouseIcon = null;
-    }
-
-    private PanelPicture ReadMouseIcon(string name) => mouseIcon ??= savedMouseIcon is { } file
-        ? PanelPicture.FromFile(file, loadPicture: true) : throw Unimplemented(name);
+    internal void LoadMouseIcon(byte[]? record) => ControlDragIcon.MarkSavedMouseIcon(this, ControlDragIcon.SavedMouseIconPayload(record));
 }

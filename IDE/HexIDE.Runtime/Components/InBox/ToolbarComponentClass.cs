@@ -32,7 +32,7 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
         Property("ButtonWidth"), Property("Enabled"), Property("ShowTips"), Property("Style"), Property("TextAlignment"),
         Property("Wrappable"), Property("HelpContextID"), Property("HelpFile"), Property("MousePointer"), Property("OLEDropMode"),
         Property("Buttons"), Property("Controls", false), Property("ImageList"),
-        Property("DisabledImageList"), Property("HotImageList"), Property("MouseIcon", false), Property("hWnd", false),
+        Property("DisabledImageList"), Property("HotImageList"), Property("MouseIcon"), Property("hWnd", false),
         new("Refresh", MemberKind.Method, MemberOrigin.Version6, false, true),
         new("Customize", MemberKind.Method, MemberOrigin.Version6, false, false),
         new("SaveToolbar", MemberKind.Method, MemberOrigin.Version6, false, false),

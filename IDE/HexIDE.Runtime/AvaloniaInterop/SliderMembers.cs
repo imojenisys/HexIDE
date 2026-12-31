@@ -135,7 +135,7 @@ internal static class SliderMembers
     private static VBRunTimeException Invalid() => new(VBStandardError.InvalidPropertyValue);
     private static void Refuse(string name)
     {
-        if (SliderComponentClass.Instance.Member(name) is { Implemented: false, Kind: not MemberKind.Event })
+        if (FormMembers.IsMouseIcon(name) || SliderComponentClass.Instance.Member(name) is { Implemented: false, Kind: not MemberKind.Event })
             throw new NotImplementedException($"Slider {name} is not implemented (#1091).");
     }
 }

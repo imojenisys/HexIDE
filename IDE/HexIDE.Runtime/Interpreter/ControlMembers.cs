@@ -122,6 +122,20 @@ internal static class ControlMembers
         if (!hasArgs && variable.Value is Control shared && ExtenderMembers.TryRead(variable, shared, memberName, out var sharedValue))
             return sharedValue;
 
+        if (!hasArgs)
+        {
+            ControlDragIcon.RefuseAbsentMouseMember(variable, memberName);
+            if (variable.Value is Control mouseControl && FormMembers.IsMouseIcon(memberName)
+                && AvaloniaInteroperability.TryGet(mouseControl, VBProperties.MouseIconProperty, out var mouseIcon))
+                return mouseIcon;
+            if (variable.Value is Control pointerControl && ControlDragIcon.HasCustomMousePointerOnly(pointerControl, memberName)
+                && AttachedProperties.GetMousePointer(pointerControl) == VBCursorType.Custom)
+            {
+                VBProps.RefuseIfRemoved(pointerControl);
+                return new Vb6Value((long)VBCursorType.Custom);
+            }
+        }
+
         if (variable.Value is PendingControl pending)
         {
             VBProps.RefuseIfRemoved(pending);
@@ -420,6 +434,15 @@ internal static class ControlMembers
                 throw new VBRunTimeException(ExpressionExecutor.IsLateBoundMemberRead(variable) ? VBStandardError.InvalidProcedureCall : VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         }
         if (args is null && ExtenderMembers.TryWrite(variable, control, memberIdentifier, value)) return true;
+        if (args is null)
+        {
+            ControlDragIcon.RefuseAbsentMouseMember(variable, memberIdentifier);
+            if (ControlDragIcon.HasCustomMousePointerOnly(control, memberIdentifier) && ControlDragIcon.IsCustomMousePointer(value))
+            {
+                VBProps.RefuseIfRemoved(control);
+                return AvaloniaInteroperability.TrySet(control, VBProperties.MousePointerProperty, value);
+            }
+        }
         if (control is PendingControl pending)
         {
             VBProps.RefuseIfRemoved(pending);

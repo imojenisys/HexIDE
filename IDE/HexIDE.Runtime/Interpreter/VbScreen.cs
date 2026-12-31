@@ -118,7 +118,7 @@ public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary
                 mouseIcon = new PanelPicture([]);
             else if (value.Value is PanelPicture picture && ControlDragIcon.IsMeasuredMouseIconValue(value))
             {
-                if (ControlDragIcon.IsBitmap(value))
+                if (picture.Touch() || ControlDragIcon.IsBitmap(value))
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
                 mouseIcon = picture;
             }

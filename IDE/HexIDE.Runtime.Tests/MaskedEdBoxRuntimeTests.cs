@@ -144,12 +144,20 @@ public class MaskedEdBoxRuntimeTests : BaseVBTestFixture
     [InlineData("Format")]
     [InlineData("hWnd")]
     [InlineData("HideSelection")]
-    [InlineData("MouseIcon")]
     [InlineData("FontName")]
     public void Unfinished_members_refuse_instead_of_guessing(string name)
     {
         var bag = (ICSharpPropertyBag)Create();
         Action read = () => bag.TryGetProperty(name, out _);
         read.Should().Throw<NotImplementedException>();
+    }
+
+    // Defaults in maskedbox-autotab-format-and-leaving-it.md.
+    [Fact]
+    public void An_untouched_MouseIcon_is_not_Nothing()
+    {
+        var bag = (ICSharpPropertyBag)Create();
+        bag.TryGetProperty("MouseIcon", out var value).Should().BeTrue();
+        value.Should().NotBe(Vb6Value.Nothing);
     }
 }
