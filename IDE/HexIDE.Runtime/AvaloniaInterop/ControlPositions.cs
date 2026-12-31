@@ -63,8 +63,14 @@ internal static class ControlPositions
         return ReadTwips(control, property, twips);
     }
 
-    internal static Vb6Value ReadTwips(Control control, PropertyClass property, double twips) =>
-        new((float)(Origin(control, property) + twips / TwipsPerUnit(control, property)));
+    internal static Vb6Value ReadTwips(Control control, PropertyClass property, double twips)
+    {
+        var unit = TwipsPerUnit(control, property);
+        // #7857: with Scale (0, 0)-(100, 100), 707 twips reads 17.65294 on the form.
+        if (control.Parent is Control host && RuntimeScale.Of(host) is { CurrentMode: VBScaleMode.User })
+            unit = (float)unit;
+        return new Vb6Value((float)(Origin(control, property) + twips / unit));
+    }
 
     // #9282: return a Single through whole hundredths of a millimetre without the extender's whole-twip rounding.
     internal static Vb6Value ReadHimetricPixels(Control control, PropertyClass property, double pixels) =>

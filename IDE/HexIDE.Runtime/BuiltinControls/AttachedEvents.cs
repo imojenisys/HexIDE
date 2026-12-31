@@ -27,6 +27,7 @@ public static class AttachedEvents
         {
             // Raised from here, an option's Click still comes after its GotFocus.
             if (e is FocusChangedEventArgs moved && moved.NewFocusedElement is not LabelEditor { DeferredOwnerFocus: true }
+                && !ContainerMembers.KeepsFocus(moved)
                 && !UserControlFocus.Got(moved)
                 && OwnsTheFocus(control, moved.NewFocusedElement) && !OwnsTheFocus(control, moved.OldFocusedElement))
             {
@@ -39,6 +40,7 @@ public static class AttachedEvents
         InputElement.LostFocusEvent.AddClassHandler<T>((control, e) =>
         {
             if (e is FocusChangedEventArgs moved && moved.NewFocusedElement is not LabelEditor { DeferredOwnerFocus: true }
+                && !ContainerMembers.KeepsFocus(moved)
                 && OwnsTheFocus(control, moved.OldFocusedElement) && !OwnsTheFocus(control, moved.NewFocusedElement))
             {
                 (control as VBComboBox)?.CloseLeftList();
@@ -419,11 +421,12 @@ public static class AttachedEvents
                 VBTreeView tree => tree.ClientEdge,
                 VBMSFlexGrid grid => grid.Model.Border,
                 _ => VBProps.GetClientInset(control),
-            }, when, root, ControlEvents.NameOf(control, eventClass.Name));
+            }, when, root, ControlEvents.NameOf(control, eventClass.Name), control);
     }
 
     private static void Raise(PointerEventArgs e, EventClass eventClass, IReadOnlyList<ControlEvents.Handler> all, int? index,
-        Visual origin, VBScaleMode mode, double inset, Func<bool>? when = null, IModuleExecutionRoot? controlRoot = null, string? itsName = null)
+        Visual origin, VBScaleMode mode, double inset, Func<bool>? when = null, IModuleExecutionRoot? controlRoot = null, string? itsName = null,
+        Control? eventSource = null)
     {
         var handlers = all.Where(h => h.Root.Handles(h.Name)).ToList();
         if (handlers.Count == 0)
@@ -455,7 +458,7 @@ public static class AttachedEvents
                 new Vb6Value(button), new Vb6Value(shift),
                 new Vb6Value(ControlPositions.MouseCoordinate(x, mode, vertical: false, origin as Control)),
                 new Vb6Value(ControlPositions.MouseCoordinate(y, mode, vertical: true, origin as Control)),
-            ], coalescing, when, writableFrom: 0, itsName: itsName);
+            ], coalescing, when, writableFrom: 0, scope: eventSource, itsName: itsName);
             return;
         }
         foreach (var handler in handlers)

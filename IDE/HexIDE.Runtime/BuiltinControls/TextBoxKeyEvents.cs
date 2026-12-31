@@ -78,7 +78,7 @@ internal static class TextBoxKeyEvents
     {
         var (root, _) = ModuleOf(box);
         return root?.Events is { MakesInputWait: true }
-            || root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing) && root.Handles($"Form_{ev.Name}")
+            || PreviewHandler(box, root, ev) is { } handler && root!.Handles(handler)
             || HasHandler(box, ev);
     }
 
@@ -151,6 +151,8 @@ internal static class TextBoxKeyEvents
     // form, or the UserControl, that UserControl is on (#7939). Where none declares it, the nearest.
     private static (IModuleExecutionRoot? Root, bool Declares) ModuleOf(Control box)
     {
+        if (FormControls.TryOf(box, out var controls) && controls.DeclaringRoot is { } declaring)
+            return (declaring, !VBProps.GetAddedAtRunTime(box));
         var name = VBProps.GetName(box) ?? "";
         IModuleExecutionRoot? nearest = null;
         foreach (var root in box.GetLogicalAncestors().OfType<IModuleExecutionRoot>())
@@ -169,10 +171,10 @@ internal static class TextBoxKeyEvents
     internal static void Deliver(Control box, EventClass ev, int code, int? shift, Action<int> completed, Action? changed = null)
     {
         var module = ModuleOf(box);
-        DeliverToForm(module.Root, ev, code, shift, (result, formHeard) =>
+        DeliverToForm(box, module.Root, ev, code, shift, (result, formHeard) =>
         {
             // The control hears the code the form's handler leaves (measured, #9058). A KeyUp keeps its own.
-            var next = ev == ComponentBaseClass.KeyUpEvent ? code : result;
+            var next = ev == ComponentBaseClass.KeyUpEvent && module.Root is not VBUserControl ? code : result;
             if (next != code)
                 changed?.Invoke();
             DeliverToControl(box, module, ev, next, shift, (last, heard) => Answered(module.Root, ev, last, formHeard || heard, completed), changed);
@@ -190,7 +192,7 @@ internal static class TextBoxKeyEvents
     internal static void DeliverToForm(Control box, EventClass ev, int code, int? shift, Action<int> completed)
     {
         var root = ModuleOf(box).Root;
-        DeliverToForm(root, ev, code, shift, (result, heard) => Answered(root, ev, result, heard, completed));
+        DeliverToForm(box, root, ev, code, shift, (result, heard) => Answered(root, ev, result, heard, completed));
     }
 
     // Where nothing heard it, the control still does its work after a handler that's running, its own KeyDown above all, which gives the thread back now and
@@ -207,14 +209,24 @@ internal static class TextBoxKeyEvents
             });
     }
 
-    // Both say with the code whether a handler has run for it.
-    private static void DeliverToForm(IModuleExecutionRoot? root, EventClass ev, int code, int? shift, Action<int, bool> completed)
+    // #7857 measures preview for a UserControl's own TextBox. A TextBox the form placed into it still has the form's preview.
+    private static string? PreviewHandler(Control box, IModuleExecutionRoot? root, EventClass ev)
     {
-        if (root is AvaloniaObject previewing && AttachedProperties.GetKeyPreview(previewing))
+        if (root is not AvaloniaObject previewing || !AttachedProperties.GetKeyPreview(previewing))
+            return null;
+        if (root is not VBUserControl)
+            return $"Form_{ev.Name}";
+        return box is VBTextBox ? $"UserControl_{ev.Name}" : null;
+    }
+
+    // Both say with the code whether a handler has run for it.
+    private static void DeliverToForm(Control box, IModuleExecutionRoot? root, EventClass ev, int code, int? shift, Action<int, bool> completed)
+    {
+        if (PreviewHandler(box, root, ev) is { } handler)
         {
             IReadOnlyList<Vb6Value> args = shift is { } mask
                 ? [new Vb6Value(code), new Vb6Value(mask)] : [new Vb6Value(code)];
-            root.ExecuteKeyboardEvent($"Form_{ev.Name}", args, 0, result => completed(result, true));
+            root!.ExecuteKeyboardEvent(handler, args, 0, result => completed(result, true));
         }
         else
             completed(code, false);
@@ -234,7 +246,7 @@ internal static class TextBoxKeyEvents
             var hears = handlers.Exists(handler => handler.Root.Handles(handler.Name));
             ControlEvents.Raise(ControlEvents.DeclaringRoot(box) ?? module.Root, handlers, VBProps.GetIndex(box),
                 () => shift is { } mask ? [new Vb6Value(code), new Vb6Value(mask)] : [new Vb6Value(code)],
-                writableFrom: 0, completed: args => completed(Convert.ToInt32(args[0].Value), hears), keyboard: true, itsName: ControlEvents.NameOf(box, ev.Name),
+                writableFrom: 0, completed: args => completed(Convert.ToInt32(args[0].Value), hears), scope: box, keyboard: true, itsName: ControlEvents.NameOf(box, ev.Name),
                 changed: changed is null ? null : (before, after) =>
                 {
                     if (Convert.ToInt32(before.Value) != Convert.ToInt32(after.Value))

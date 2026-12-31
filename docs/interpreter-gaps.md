@@ -11,6 +11,17 @@
 > real language engine or compiler backend takes over, not oversights.
 
 **Corrections applied after the audit (things the audit got slightly wrong):**
+- **Runtime Container assignment (#7857):** Set and CallByName share the
+  [measured reparenting rules](vb6-fidelity-oracle/a-controls-container-set-at-run-time.md).
+  A move on an MDI form, a move of an aligned Toolbar or a StatusBar, and moving a UserControl into another
+  still refuse by name. A Toolbar with buttons, a move during the moving control's own event, Image stacking
+  among windowless peers and focus outside the measured cases also refuse. The UserControl previews a key
+  typed in its own TextBox, and a moved TextBox still goes through its declaring form's KeyPreview. Other
+  KeyPreview cases, including nested preview ordering, remain tracked by [#8195](https://github.com/hexide-io/HexIDE/issues/8195).
+  VB6 reports 438 for a Data control's Container. HexIDE still refuses loading the Data control itself.
+  The measured TextBox `Controls.Add` call can use an eligible UserControl directly. A class object or a control
+  array name as the destination raises 425 by the issue's decision. The old and new Avalonia hosts redraw after
+  a move. VB6 Paint timing during the move remains unmeasured.
 - **Placed UserControls are partial (#1631 parts A–C):** extender availability and focus/key routing are
   implemented. The container reads the attached instance through the extender's Object property. A placement
   without an attached instance still refuses Object ([#6916](https://github.com/hexide-io/HexIDE/issues/6916),
@@ -41,7 +52,7 @@
   Font assignments (including unchanged values and shared Font mutations) raise "Font", in file order, during
   Form_Load too, without Paint. PictureBox- and Frame-hosted UserControls read the form's ambients and are notified with the rest (both measured)
   ([#4448 measured table](https://github.com/hexide-io/HexIDE/issues/4448), oracle PR #4630).
-  A UserControl's own members, bare and behind `UserControl.`, are measured ([members page](vb6-fidelity-oracle/a-usercontrols-own-members.md)); the rest of VB6's list is refused by name. Part C supplies Container assignment and Count, bottom Align, transparent BackStyle, and measured focus/lifecycle ordering. Align assignments other than 2, taking a control out of a UserControl with `Set x.Container = Form1` (#7857), and UserControl property saving are still refused. `Me.Label1`, for a control placed on it, runs, and VB6 refuses it. Where a control placed on it is called `Tag` or `Image`, the bare name is that control here, and the member in VB6 (#9085). Unmeasured conversions of
+  A UserControl's own members, bare and behind `UserControl.`, are measured ([members page](vb6-fidelity-oracle/a-usercontrols-own-members.md)); the rest of VB6's list is refused by name. Part C supplies Container assignment and Count, bottom Align, transparent BackStyle, and measured focus/lifecycle ordering. Align assignments other than 2 and UserControl property saving are still refused. [#7857](https://github.com/hexide-io/HexIDE/issues/7857) lets a control move back to its form and between the measured containers. Moving a UserControl into another remains refused. `Me.Label1`, for a control placed on it, runs, and VB6 refuses it. Where a control placed on it is called `Tag` or `Image`, the bare name is that control here, and the member in VB6 (#9085). Unmeasured conversions of
   AccessKeys are explicitly refused, rather than assigned invented VB6 semantics. [#7123](https://github.com/hexide-io/HexIDE/issues/7123)
   tracks the runtime refusals for UserControl members and the unsupported Container and Align assignments.
   [#4337](https://github.com/hexide-io/HexIDE/issues/4337) attaches runtime-loaded array elements, defers

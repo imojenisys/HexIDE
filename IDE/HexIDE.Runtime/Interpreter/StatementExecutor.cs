@@ -4323,6 +4323,22 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             (var stored, worked) = await TryLetPicture(context, value);
             if (stored)
                 return default;
+            VBStandardError? containerLetError = value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } ? VBStandardError.InvalidPicture
+                : VbNumeric.IsCoreNumeric(value.Type) ? VBStandardError.TypeMismatch : null;
+            if (containerLetError is { } error && target.iCS_S_MembersCall() is { } containerCall && containerCall.dictionaryCallStmt() is null
+                && containerCall.iCS_S_MemberCall()[^1] is { } containerMember && !MemberHasArgs(containerMember)
+                && UdtFieldName(containerMember).Equals("Container", StringComparison.OrdinalIgnoreCase))
+            {
+                worked ??= await ReadLetReceiver(containerCall, context);
+                if (worked.Value.Holder is { Value: Control control } receiver && ExpressionExecutor.IsLateBoundMemberRead(receiver)
+                    && ContainerMembers.HasContainer(control) && !UserControlMembers.IsUserControl(control))
+                {
+                    UserControlContainers.CheckRightBoxContainerChange(control, value);
+                    VBProps.RefuseIfRemoved(control);
+                    // #7857: a late-bound Let takes neither the form object nor a number.
+                    throw new VBRunTimeException(context, error);
+                }
+            }
         }
         // A fresh object field is the Let target, before the right-hand object's default is read (E7, #3924).
         if (IsNothingObjectField(context.implicitCallStmt_InStmt()))
@@ -6417,6 +6433,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 target = PlacedUserControlMembers.Resolve(target, member, PlacedUserControlMembers.Access.Set);
                 if (target.Value is Control setControl)
                 {
+                    // VB6 moves the control. 91 would say there's no control to move.
+                    if (ownMember && setControl is not VBCommonDialog && member.Equals("Container", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (UserControlMembers.IsInvisibleAtRuntime(setControl))
+                            UserControlMembers.Check(target, member);
+                        if (ContainerMembers.TrySet(setControl, value))
+                            return ControlFlow.Nothing;
+                    }
                     UserControlMembers.Check(target, member);
                     if (setControl is VBPictureBox or VBImage && member.Equals("Picture", StringComparison.OrdinalIgnoreCase))
                     {
@@ -6434,8 +6458,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     }
                     if (FormMembers.IsMouseIcon(member) && ControlDragIcon.HasMeasuredMouseIcon(setControl)
                         && ControlDragIcon.TrySetMouseIcon(setControl, value))
-                        return ControlFlow.Nothing;
-                    if (setControl is not VBTimer && UserControlContainers.TrySet(setControl, member, value))
                         return ControlFlow.Nothing;
                 }
             }
@@ -6575,13 +6597,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 ownRoot.Owner.SetOwn(UdtFieldName(chainMembers[^1]), value);
                 return default;
-            }
-            if (setLead && target.Value is Control containerTarget
-                && UdtFieldName(chainMembers[^1]).Equals("Container", StringComparison.OrdinalIgnoreCase))
-            {
-                UserControlContainers.CheckRightBoxContainerChange(containerTarget, value);
-                // VB6 moves the control. 91 would say there's no control to move.
-                throw new NotImplementedException("Assigning a control's Container is not implemented (#7857)");
             }
             // 91 would say there's no control to give it to.
             if (ownMember && target.Value is Control && UdtFieldName(chainMembers[0]) is var pictureMember

@@ -24,29 +24,6 @@ internal static class UserControlContainers
         return true;
     }
 
-    internal static bool TrySet(Control control, string member, Vb6Value value)
-    {
-        if (!member.Equals("Container", StringComparison.OrdinalIgnoreCase))
-            return false;
-        CheckRightBoxContainerChange(control, value);
-        if (value.Value is not VBUserControl uc)
-            return false;
-        if (!UserControlMembers.IsContainer(uc))
-            throw new VBRunTimeException(VBStandardError.InvalidObjectUse);
-        if (control.Parent is not Panel old)
-            throw new NotImplementedException("Container assignment from this host is not implemented (#7123)");
-        if (control is VBToolbar toolbar)
-            toolbar.RefuseUnmeasuredLayoutChange();
-        old.Children.Remove(control);
-        // In front of what is there (measured, a-controls-container-set-at-run-time.md, and by ContainedControls, #9085).
-        ControlStacking.PlaceOver(control, ControlStacking.IsWindowless(control), uc.ContainerHost);
-        uc.ContainerHost.Children.Add(control);
-        if (control is VBLine line)
-            line.UseTwips();
-        Register(control, uc);
-        return true;
-    }
-
     internal static void CheckRightBoxContainerChange(Control control, Vb6Value value)
     {
         MdiFormLayout.Of(control)?.RefuseRightBoxChange(control, "Container");

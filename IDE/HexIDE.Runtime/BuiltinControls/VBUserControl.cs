@@ -93,7 +93,9 @@ internal sealed partial class VBUserControl : Decorator, IModuleExecutionRoot
         RuntimeScale.Initialize(this, canvas, definition);
         RuntimeDrawing.Initialize(this, canvas, VBLoader.FormComponentOf(definition), Context.ExecutionContext.State.DrawingHandles);
         Context.FormInstance!.UserControlHost = this;
-        ownTag = VBLoader.FormComponentOf(definition).GetPropertyOrDefault(VBProperties.TagProperty)?.ToString() ?? "";
+        var root = VBLoader.FormComponentOf(definition);
+        ownTag = root.GetPropertyOrDefault(VBProperties.TagProperty)?.ToString() ?? "";
+        AttachedProperties.SetKeyPreview(this, root.GetPropertyOrDefault(VBProperties.KeyPreviewProperty));
         area.Children.AddRange([contents, ContainerHost]);
         ApplyBackground();
         var value = new Vb6Value(new RootObject(this));

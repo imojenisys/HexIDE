@@ -447,16 +447,17 @@ public class PictureThroughAFormTests
         Printed(run).Should().Equal(">True");
     }
 
+    // #7857, a-controls-container-set-at-run-time.md: the control reports its new Container, including through its form.
     [AvaloniaTheory]
-    [InlineData("Set Label1.Container = Picture1")]
-    [InlineData("Set Form1.Label1.Container = Form1.Picture1")]
-    [InlineData("Set Me.Controls(\"Text1\").Container = Picture1")]
-    public void Moving_a_control_to_another_container_is_refused(string statement)
+    [InlineData("Set Label1.Container = Picture1", "Label1")]
+    [InlineData("Set Form1.Label1.Container = Form1.Picture1", "Label1")]
+    [InlineData("Set Me.Controls(\"Text1\").Container = Picture1", "Text1")]
+    public void Moving_a_control_through_its_form_sets_Container(string statement, string control)
     {
-        var run = Run($"On Error Resume Next\n{statement}\nDebug.Print \">after\"", inForm: true);
+        var run = Run($"On Error Resume Next\n{statement}\nDebug.Print \">\" & Err.Number & \"|\" & {control}.Container.Name", inForm: true);
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("#7857");
-        Printed(run).Should().BeEmpty();
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">0|Picture1");
     }
 
     // #9348 and a-picture-assigned-without-set.md: MouseIcon takes the picture object.

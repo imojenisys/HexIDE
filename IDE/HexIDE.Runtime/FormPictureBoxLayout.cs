@@ -133,7 +133,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
     internal bool TryMove(VBPictureBox control, ReadOnlySpan<double> values)
     {
-        var index = Array.FindIndex(pictures, picture => picture.Control == control);
+        var index = Array.FindIndex(pictures, picture => picture.Control == control && control.Parent == canvas);
         if (index < 0)
             return false;
 
@@ -169,8 +169,8 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
         edge is VBAlign.vbAlignLeft or VBAlign.vbAlignRight ? VBProperties.WidthProperty : VBProperties.HeightProperty;
 
     private bool SharesEdge(int index) =>
-        (index > 0 && pictures[index - 1].Edge == pictures[index].Edge)
-        || (index + 1 < pictures.Length && pictures[index + 1].Edge == pictures[index].Edge)
+        pictures.Any(entry => entry.Control != pictures[index].Control && entry.Control.Parent == canvas
+            && entry.Edge == pictures[index].Edge)
         || BarLayout?.HasBarOn(pictures[index].Edge) == true;
 
     private static NotImplementedException SharedEdgeRefusal(string member) =>
@@ -178,7 +178,7 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
 
     internal bool TryAssign(VBPictureBox control, PropertyClass property, object? value)
     {
-        var index = Array.FindIndex(pictures, picture => picture.Control == control);
+        var index = Array.FindIndex(pictures, picture => picture.Control == control && control.Parent == canvas);
         if (index < 0)
             return false;
 
@@ -221,21 +221,27 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
     private void Layout(bool raiseEvents, int assigned = -1, double? thickness = null, Action? change = null,
         Control? preferred = null, double? position = null)
     {
-        if (pictures.Length == 0)
+        // Container keeps Align but the form can only lay out the PictureBoxes it currently holds (#7857).
+        var active = pictures.Where(entry => entry.Control.Parent == canvas).ToArray();
+        if (active.Length == 0)
+        {
+            if (BarLayout is { IsActive: true } bars)
+                bars.PlacePictureBox(null, null, change, preferred, position);
             return;
+        }
 
         var box = assigned >= 0 ? pictures[assigned].Control : null;
-        var previous = pictures.ToDictionary(entry => (Control)entry.Control,
+        var previous = active.ToDictionary(entry => (Control)entry.Control,
             entry => new Size(entry.Control.Width, entry.Control.Height));
         AlignedControlLayout.Entry[] entries;
-        var toolbarLayout = BarLayout ?? FormToolbarLayout.Of(pictures[0].Control);
+        var toolbarLayout = BarLayout ?? FormToolbarLayout.Of(active[0].Control);
         if (toolbarLayout is { IsActive: true })
             entries = toolbarLayout.PlacePictureBox(box, thickness, change, preferred, position)
                 .Where(entry => previous.ContainsKey(entry.Control)).ToArray();
         else
         {
             var client = new Size(ControlPositions.ClientPixels(window, false, menu), ControlPositions.ClientPixels(window, true, menu));
-            entries = AlignedControlLayout.OrderOnForm(pictures.Select(entry =>
+            entries = AlignedControlLayout.OrderOnForm(active.Select(entry =>
             {
                 var (control, edge) = entry;
                 var size = control == box && thickness is { } sizeAssigned ? sizeAssigned

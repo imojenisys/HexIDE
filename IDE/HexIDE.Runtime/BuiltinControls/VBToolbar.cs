@@ -38,6 +38,14 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         Content = new Grid { Children = { strip, host } };
     }
 
+    internal Canvas CreateRuntimeHost()
+    {
+        var host = new Canvas { ClipToBounds = true };
+        KeyboardNavigation.SetTabNavigation(host, KeyboardNavigationMode.Continue);
+        HostControls(host);
+        return host;
+    }
+
     private Control? focusBeforeHide;
 
     // th1 (#7309): the hidden bar relinquishes focus, and showing it again lets the held control regain it.
@@ -536,9 +544,11 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
             throw ToolbarItems.Unmeasured(7432);
     }
 
+    internal bool HasMeasuredSideLayout => usesMeasuredSideLayout || isPairedTopBar;
+
     internal void RefuseUnmeasuredLayoutChange()
     {
-        if (usesMeasuredSideLayout || isPairedTopBar)
+        if (HasMeasuredSideLayout)
             throw ToolbarItems.Unmeasured(7432);
         // A bar main already ran still takes the change, but it's no longer where VB6 was measured hiding it.
         measuredSidePlacement = false;

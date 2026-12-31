@@ -54,6 +54,9 @@ public sealed class FormControls : ICSharpAsyncProxy
 
     internal VbObject? Form { get; init; }
 
+    internal IModuleExecutionRoot? DeclaringRoot =>
+        (IModuleExecutionRoot?)Form?.UserControlHost ?? FormRoot.Execution(Form?.FormWindow);
+
     public int Count => controls.Count;
 
     /// <summary>The loader's traversal order for tab order, ambient events and other runtime services.</summary>
@@ -76,6 +79,7 @@ public sealed class FormControls : ICSharpAsyncProxy
     {
         RemoveFromOrders(control);
         Owners.Remove(control);
+        containers.Remove(control);
         CloseTabGap(control);
     }
 
@@ -233,13 +237,14 @@ public sealed class FormControls : ICSharpAsyncProxy
             || !Serialization.FormDeserializer.TryGetComponentClass(progId, out componentClass))
             throw new NotImplementedException($"Controls.Add of an ActiveX control, {progId}, is not implemented (#1556)");
 
-        var container = args.Count == 3 ? ContainerArgument(args[2]) : null;
+        var container = args.Count == 3 ? ContainerArgument(args[2], componentClass) : null;
         CheckControlAddition("Controls.Add");
         var control = (Maker ?? throw new NotImplementedException("Controls.Add on this form is not implemented (#1556)"))
             (componentClass, name, container);
         VBProps.SetAddedAtRunTime(control, true);
-        if (container is not null)
-            containers[control] = container;
+        if (DeclaringRoot is { } root)
+            ControlEvents.RegisterDeclaringRoot(control, root);
+        ContainerChanged(control, container);
         // Last in the tab order, one past the highest on the form (measured), where its class has a TabIndex.
         if (TabOrder.HasTabIndex(control))
             TabOrder.Append(control, this);
@@ -262,7 +267,7 @@ public sealed class FormControls : ICSharpAsyncProxy
     }
 
     // Add's third argument: a Frame or a PictureBox, or the form itself, which is where the control goes without one.
-    private Control? ContainerArgument(Vb6Value value)
+    private Control? ContainerArgument(Vb6Value value, Components.ComponentBaseClass adding)
     {
         if (value.Value is VbObject form)
             return ReferenceEquals(form.Controls, this)
@@ -272,7 +277,9 @@ public sealed class FormControls : ICSharpAsyncProxy
         {
             if (!controls.Contains(control))
                 throw new NotImplementedException("Controls.Add into another form's control is not implemented (#1556)");
+            // #7857 measured adding a TextBox directly to a UserControl that holds controls.
             return control is VBFrame or VBPictureBox
+                || control is VBUserControl && adding is Components.TextBoxComponentClass && UserControlMembers.IsContainer(control)
                 ? control
                 : throw new VBRunTimeException(VBStandardError.NotAValidControlContainer(VB6BuiltIns.DebugTypeName(value)));
         }
@@ -304,7 +311,6 @@ public sealed class FormControls : ICSharpAsyncProxy
         // What it holds first, then itself.
         foreach (var gone in fileOrder.Where(c => !ReferenceEquals(c, target) && IsInside(c, target)).Append(target).ToList())
         {
-            containers.Remove(gone);
             VBProps.SetRemoved(gone, true);
             Unloaded(gone);
         }
@@ -351,6 +357,14 @@ public sealed class FormControls : ICSharpAsyncProxy
         return position >= 0 && position < controls.Count
             ? controls[position]
             : throw new VBRunTimeException(VBStandardError.SubscriptOutOfRange);
+    }
+
+    internal void ContainerChanged(Control control, Control? container)
+    {
+        if (container is null)
+            containers.Remove(control);
+        else
+            containers[control] = container;
     }
 
     private bool IsInside(Control control, Control container)
