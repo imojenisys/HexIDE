@@ -930,23 +930,51 @@ public class MDIAlignedControlsTests
     }
 
     [AvaloniaFact]
-    public void A_saved_WindowList_below_the_top_level_refuses_before_Initialize() =>
-        Refuses(Menu.Replace("Caption = \"E&xit\"", "Caption = \"E&xit\"\r\n         WindowList = -1"), "Menu.WindowList (MDI form)");
+    public void A_saved_WindowList_below_the_top_level_loads_and_reads_true()
+    {
+        // #9358 and the Menu row of every-name-on-every-intrinsic-control-through-callbyname.md.
+        var run = Run("""
+            MDIForm1.Show
+            Debug.Print MDIForm1.mnuExit.WindowList
+            Debug.Print CallByName(MDIForm1.mnuFile, "WindowList", VbGet)
+            """, mdiBlocks: Menu.Replace("Caption = \"E&xit\"", "Caption = \"E&xit\"\r\n         WindowList = -1"));
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().ContainInOrder("MDIForm1 Initialize", "True", "False");
+    }
 
     [AvaloniaFact]
-    public void A_second_saved_WindowList_refuses_before_Initialize() =>
-        Refuses(Blocks(Menu.Replace("Caption = \"&File\"", "Caption = \"&File\"\r\n      WindowList = -1"), """
-               Begin VB.Menu mnuWindow
-                  Caption = "&Window"
-                  WindowList = -1
-               End
-            """), "Menu.WindowList (MDI form)");
+    public void A_WindowList_on_the_bar_and_its_only_item_both_load()
+    {
+        // #9358 measures the pair when it is present in a saved form.
+        var run = Run("""
+            MDIForm1.Show
+            Debug.Print MDIForm1.mnuFile.WindowList & "|" & MDIForm1.mnuExit.WindowList
+            """, mdiBlocks: Menu.Replace("Caption = \"&File\"", "Caption = \"&File\"\r\n      WindowList = -1")
+                .Replace("Caption = \"E&xit\"", "Caption = \"E&xit\"\r\n         WindowList = -1"));
 
-    [AvaloniaTheory]
-    [InlineData("Debug.Print MDIForm1.mnuFile.WindowList")]
-    [InlineData("MDIForm1.mnuFile.WindowList = True")]
-    public void WindowList_access_on_the_MDI_form_refuses_at_the_statement(string statement) =>
-        Refuses(Menu, "Menu.WindowList (MDI form)", $"MDIForm1.Show\r\n{statement}");
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().ContainInOrder("MDIForm1 Initialize", "True|True");
+    }
+
+    [AvaloniaFact]
+    public void WindowList_assignment_on_the_MDI_form_refuses_at_the_statement() =>
+        Refuses(Menu, "Menu.WindowList (MDI form)", "MDIForm1.Show\r\nMDIForm1.mnuFile.WindowList = True");
+
+    [AvaloniaFact]
+    public void WindowList_reads_on_a_menu_array_element_created_at_run_time_still_refuse()
+    {
+        // #9358 measures saved menu items. The value on a run-time copy is unmeasured.
+        var run = Run("""
+            MDIForm1.Show
+            Load MDIForm1.mnuExit(1)
+            Debug.Print MDIForm1.mnuExit(1).Caption
+            Debug.Print MDIForm1.mnuExit(1).WindowList
+            """, mdiBlocks: Menu.Replace("Caption = \"E&xit\"", "Caption = \"E&xit\"\r\n         Index = 0"));
+
+        AssertRefusal(run, "Menu.WindowList (MDI form)");
+        run.Log[^1].Should().Be("E&xit");
+    }
 
     [AvaloniaFact]
     public void On_an_ordinary_form_the_resized_client_resizes_an_aligned_PictureBox()

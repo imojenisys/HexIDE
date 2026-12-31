@@ -52,6 +52,7 @@ internal sealed class MdiChildFrame : UserControl, IRuntimeFormView, IModuleExec
     internal bool IsActive => ReferenceEquals(workspace?.ActiveChild, this);
     internal MdiWorkspace? Workspace => workspace;
     internal Menu? Menus { get; set; }
+    internal IReadOnlyList<MdiWindowListMenu> WindowListMenus { get; set; } = [];
     internal Action<KeyEventArgs>? MenuShortcut { get; set; }
 
     public MdiChildFrame(ComponentInstance form, IBasicStandardLibrary library)

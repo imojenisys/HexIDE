@@ -27,7 +27,7 @@ internal sealed class MdiWorkspace : Canvas
     private readonly List<MdiChildFrame> windowListOrder = [];
     // When the last shown child hides, its Deactivate waits for another child to take over (#7256).
     private MdiChildFrame? pendingDeactivate;
-    private readonly MdiWindowListMenu? windowListMenu;
+    private readonly IReadOnlyList<MdiWindowListMenu> windowListMenus;
     private readonly VBMenuBar menuBar;
     private readonly Menu ownMenus = new();
     private Menu displayedMenus;
@@ -39,11 +39,11 @@ internal sealed class MdiWorkspace : Canvas
     private int created;
     private int zOrder;
 
-    internal MdiWorkspace(VBFormRuntime parent, bool scrollBarsEnabled, MdiWindowListMenu? windowListMenu, VBMenuBar menuBar)
+    internal MdiWorkspace(VBFormRuntime parent, bool scrollBarsEnabled, IReadOnlyList<MdiWindowListMenu> windowListMenus, VBMenuBar menuBar)
     {
         ParentForm = parent;
         this.scrollBarsEnabled = scrollBarsEnabled;
-        this.windowListMenu = windowListMenu;
+        this.windowListMenus = windowListMenus;
         this.menuBar = menuBar;
         displayedMenus = ownMenus;
         UseLayoutRounding = false;
@@ -217,7 +217,16 @@ internal sealed class MdiWorkspace : Canvas
             UpdateWindowList();
     }
 
-    private void UpdateWindowList() => windowListMenu?.Update(windowListOrder, ActiveChild);
+    private void UpdateWindowList()
+    {
+        foreach (var list in windowListMenus)
+            UpdateWindowList(list);
+        foreach (var child in Children.OfType<MdiChildFrame>())
+            foreach (var list in child.WindowListMenus)
+                UpdateWindowList(list);
+    }
+
+    internal void UpdateWindowList(MdiWindowListMenu list) => list.Update(windowListOrder, ActiveChild);
 
     internal void Minimized(MdiChildFrame child)
     {

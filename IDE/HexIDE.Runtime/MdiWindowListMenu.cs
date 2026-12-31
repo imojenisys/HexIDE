@@ -17,17 +17,31 @@ internal sealed class MdiWindowListMenu
     private readonly Separator separator;
     private readonly List<MenuItem> generated = [];
     private HashSet<Control> ownItems = [];
+    private bool opened;
 
-    internal MdiWindowListMenu(MenuItem menu, Separator separator)
+    internal MdiWindowListMenu(MenuItem menu, Separator separator, Func<MdiWorkspace?> workspace)
     {
         this.menu = menu;
         this.separator = separator;
+        // #9358 and #7254: the menu is a popup even before its first opening fills it. Avalonia
+        // requires an item to open the popup, so keep an invisible separator in its item collection.
+        menu.Items.Add(new Separator { IsVisible = false });
         TrackOwnItems();
         menu.Items.CollectionChanged += (_, _) => TrackOwnItems();
+        menu.SubmenuOpened += (_, e) =>
+        {
+            if (!opened && ReferenceEquals(e.Source, menu) && workspace() is { } owner)
+            {
+                opened = true;
+                owner.UpdateWindowList(this);
+            }
+        };
     }
 
     internal void Update(IReadOnlyList<MdiChildFrame> children, MdiChildFrame? active)
     {
+        if (!opened)
+            return;
         menu.Items.Remove(separator);
         foreach (var item in generated)
             menu.Items.Remove(item);

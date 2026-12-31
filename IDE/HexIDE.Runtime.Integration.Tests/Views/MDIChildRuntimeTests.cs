@@ -565,7 +565,7 @@ public class MDIChildRuntimeTests
             onOutput: (window, line) =>
             {
                 if (line is "after Hide" or "after Show")
-                    items.Add(MDIWindowListTests.VisibleItems(window));
+                    items.Add(MDIWindowListTests.OpenAndReadWindowList(window));
             });
 
         run.Errors.Should().BeEmpty();
@@ -1309,7 +1309,6 @@ public class MDIChildRuntimeTests
     [InlineData("StartUpPosition = 0", "Form.StartUpPosition (MDI child)")]
     [InlineData("Left = 100", "Form.StartUpPosition (MDI child)")]
     [InlineData("Top = 100", "Form.StartUpPosition (MDI child)")]
-    [InlineData("   Begin VB.Menu mnuFile\r\n      Caption = \"File\"\r\n      WindowList = -1\r\n   End", "Menu.WindowList (MDI child)")]
     [InlineData("NegotiateMenus = -1", "Form.NegotiateMenus (MDI child)")]
     public void Unimplemented_saved_child_shapes_refuse_before_Initialize(string lines, string feature)
     {
@@ -1317,6 +1316,22 @@ public class MDIChildRuntimeTests
 
         Refusal(run, feature);
         run.Log.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public void A_saved_WindowList_on_a_childs_bar_runs()
+    {
+        // #9358 measures a checked entry for the active child in its own bar.
+        var run = Run("""
+            Form1.Caption = "Kid"
+            Form1.Show
+            DoEvents
+            """, designerLines: MDIWindowListTests.Menus(), input: window =>
+        {
+            MDIWindowListTests.OpenAndReadWindowList(window).Should().Equal("_1 Kid (checked)");
+        });
+
+        run.Errors.Should().BeEmpty();
     }
 
     [AvaloniaFact]

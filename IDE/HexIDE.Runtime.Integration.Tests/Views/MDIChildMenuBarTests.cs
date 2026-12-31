@@ -222,26 +222,44 @@ public sealed class MDIChildMenuBarTests : IDisposable
                 "Form1 Activate", "Game|Form1", "Play|Form1");
     }
 
-    [AvaloniaTheory]
-    [InlineData("Form1.mnuGame.WindowList = True")]
-    [InlineData("Debug.Print Form1.mnuGame.WindowList")]
-    public void An_active_childs_menu_still_refuses_WindowList(string statement)
+    [AvaloniaFact]
+    public void A_childs_menu_reads_its_saved_WindowList_even_off_the_bar()
     {
-        var run = Run($"""
+        // #9358 and the Menu row of every-name-on-every-intrinsic-control-through-callbyname.md.
+        var run = Run("""
+            Form1.Show
+            Form2.Show
+            DoEvents
+            Debug.Print Form1.mnuPlay.WindowList
+            Debug.Print CallByName(Form1.mnuGame, "WindowList", VbGet)
+            """, designerLines: GameMenu.Replace("Caption = \"Play\"", "Caption = \"Play\"\r\n         WindowList = -1"),
+            form2Blocks: HiddenToolsMenu);
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().ContainInOrder("Form2 Activate", "True", "False");
+    }
+
+    [AvaloniaFact]
+    public void An_active_childs_menu_still_refuses_WindowList_assignment()
+    {
+        var run = Run("""
             Form1.Show
             DoEvents
-            {statement}
+            Form1.mnuGame.WindowList = True
             """, designerLines: GameMenu);
 
         run.Errors.Should().ContainSingle().Which.Should().BeAssignableTo<NotImplementedException>()
             .Which.Message.Should().Be("Menu.WindowList (MDI child) is not implemented (#5313).");
     }
 
-    [AvaloniaFact]
-    public void Child_menus_refuse_on_the_system_menu_bar_path()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Child_menus_refuse_on_the_system_menu_bar_path(bool windowList)
     {
         FormNativeMenu.UseSystemMenuBar = true;
-        var run = Run("Form1.Show", designerLines: GameMenu);
+        var run = Run("Form1.Show", designerLines: windowList
+            ? GameMenu.Replace("Caption = \"Game\"", "Caption = \"Game\"\r\n      WindowList = -1") : GameMenu);
 
         run.Errors.Should().ContainSingle().Which.Should().BeAssignableTo<NotImplementedException>()
             .Which.Message.Should().Be("Form.Menu (MDI child, system menu bar) is not implemented (#5313).");
