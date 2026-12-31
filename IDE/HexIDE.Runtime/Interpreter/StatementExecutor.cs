@@ -7982,13 +7982,15 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 }
                 if (bag.IsObjectField(fieldName))
                 {
+                    var declaredClass = bag.DeclaredObjectClassOf(fieldName);
+                    RefuseLibraryFieldLet(declaredClass);
                     // #3924: Let writes the held control's or StdFont's default, preserving the reference.
                     if (field.Value is ControlFont font)
                     {
                         font.TrySetProperty("Name", value);
                         return;
                     }
-                    var seen = field.ViewedAs(bag.DeclaredObjectClassOf(fieldName));
+                    var seen = field.ViewedAs(declaredClass);
                     if (await LetClassDefault(seen, value, interpreter.ProjectClassFor(seen.DeclaredAs ?? "") is not null, ctx, seen.DeclaredAs)
                         || TryLetIntoObject(seen, value, seen.DeclaredAs, fieldName, ctx))
                         return;
@@ -8017,9 +8019,22 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (MemberHasArgs(members[i]) || current.Value is not VbUdt bag || !bag.TryInspect(name, out current))
                 return false;
             if (i == members.Length - 1)
-                return bag.IsObjectField(name) && current.Value is null;
+            {
+                if (!bag.IsObjectField(name))
+                    return false;
+                RefuseLibraryFieldLet(bag.DeclaredObjectClassOf(name));
+                return current.Value is null;
+            }
         }
         return false;
+    }
+
+    // #3924's 31 December rows give a compile error for a whole-field Let of these types, even while Nothing.
+    private static void RefuseLibraryFieldLet(string? type)
+    {
+        if (string.Equals(type, "MSComctlLib.ListItems", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "ADODB.Recordset", StringComparison.OrdinalIgnoreCase))
+            throw new VBCompileErrorException("Assignment to this object field requires Set");
     }
 
     // Inspect only: deciding whether a Let reads an object's default must not evaluate its target twice.

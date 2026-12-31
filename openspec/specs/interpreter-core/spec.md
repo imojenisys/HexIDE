@@ -753,8 +753,14 @@ Type fields declared as Object, Collection, project classes, StdFont, TextBox, C
 - **THEN** it SHALL start as Nothing, hold an object of that type and raise 13 for another
 - **AND** a name that two libraries have SHALL be the first one's in the project, and a class of the project's own SHALL come before both ([measured](../../../docs/vb6-fidelity-oracle/control-library-types-by-their-short-names.md))
 
+#### Scenario: A library object is stored in a Type
+- **WHEN** a Type contains a field or array field of a measured library class
+- **THEN** the slots SHALL start as Nothing and apply the declared object store check before replacing the reference
+- **AND** copying the Type SHALL share the objects while giving the copy its own slots, and Erase SHALL reset fixed array elements to Nothing
+- **AND** constructing an object from an unread library such as ADODB SHALL raise the same refusal for a field as for a variable ([#3924, 31 December measurements](https://github.com/hexide-io/HexIDE/issues/3924))
+
 #### Scenario: An object field type remains unmeasured
-- **WHEN** a scalar field declares another recognised object type, including ADODB.Connection
+- **WHEN** a scalar field declares OLE or another recognised object type whose fields remain unmeasured
 - **THEN** the interpreter SHALL refuse it as not implemented pending measurement
 
 #### Scenario: A Set target remains unmeasured

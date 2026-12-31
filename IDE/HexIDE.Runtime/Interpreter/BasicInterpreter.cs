@@ -931,7 +931,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                             : ControlClassFor(objectType) ?? UnqualifiedVbClass(objectType));
                     // A Type's array field As Form or As VB.Form, whose elements take only a form, as the scalar field does (measured, #3924).
                     if (array.DeclaredClass is not null)
-                        array.ElementObjectType = NamedObjectType(objectType, def.DeclaringModule);
+                        array.ElementObjectType = f.AutoNewClass is null ? FieldObjectStoreType(objectType, def.DeclaringModule)
+                            : NamedObjectType(objectType, def.DeclaringModule);
                     if (f.AutoNewClass is { } arrayNew)
                         array.AutoNew = new AutoNew(arrayNew, f.Name);
                 }
@@ -1007,7 +1008,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         (builtinObjectFields ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(f.Name);
                         continue;
                     }
-                    if (ControlClassFor(objectName) is { } libraryClass)
+                    var libraryClass = ControlClassFor(objectName) ?? (IsMeasuredUnreadFieldClass(objectName) ? objectName : null);
+                    if (libraryClass is not null)
                     {
                         fields[f.Name] = Vb6Value.Nothing;
                         objectFields[f.Name] = libraryClass;
@@ -1067,11 +1069,20 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ObjectStoreTypes = objectFields.Count == 0 && autoNewFields.Count == 0 ? null
                 : def.Fields.Where(f => objectFields.TryGetValue(f.Name, out var fieldClass) && fieldClass != "Object"
                     || autoNewFields.ContainsKey(f.Name))
-                .ToDictionary(f => f.Name, f => NamedObjectType(f.AutoNewClass ?? f.UdtTypeName, def.DeclaringModule), StringComparer.OrdinalIgnoreCase),
+                .ToDictionary(f => f.Name, f => FieldObjectStoreType(f.AutoNewClass ?? f.UdtTypeName, def.DeclaringModule), StringComparer.OrdinalIgnoreCase),
             ScalarAliasFields = scalarAliasFields,
             IsPrivate = def.IsPrivate,
         };
     }
+
+    private static bool IsMeasuredUnreadFieldClass(string name) =>
+        name.Equals("ADODB.Recordset", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("ADODB.Connection", StringComparison.OrdinalIgnoreCase);
+
+    // #3924 measured 13 for another object in these ADODB fields. No first-class ADODB object can be made here (#7120),
+    // so the shared store check can take Nothing and reject every object the runtime can supply for these classes.
+    private ObjectType? FieldObjectStoreType(string? name, ModuleInfo owner) => NamedObjectType(name, owner)
+        ?? (name is not null && IsMeasuredUnreadFieldClass(name) ? new ObjectType(name) : null);
 
     // #4925's 2026-12-14 rows measured arrays and lengths for these stdole scalar aliases.
     private static VB6InBoxTypes.InBoxType? MeasuredUdtAlias(string? qualifier, string name) =>
