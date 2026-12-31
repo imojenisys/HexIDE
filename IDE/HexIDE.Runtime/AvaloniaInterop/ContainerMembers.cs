@@ -34,6 +34,16 @@ internal static class ContainerMembers
     // #7857 measures the shared Set operation in a-controls-container-set-at-run-time.md.
     internal static bool TrySet(Control control, Vb6Value value)
     {
+        var from = control.Parent;
+        Move(control, value);
+        // The Resize of the form's other aligned boxes comes within the statement, and the focus events after it (measured, #7857).
+        if (control is VBPictureBox box && box.Parent != from)
+            FormPictureBoxLayout.Of(box)?.ContainerChanged(box);
+        return true;
+    }
+
+    private static void Move(Control control, Vb6Value value)
+    {
         VBProps.RefuseIfRemoved(control);
         UserControlContainers.CheckRightBoxContainerChange(control, value);
         if (!HasContainer(control))
@@ -74,28 +84,31 @@ internal static class ContainerMembers
 
         var declaring = ControlEvents.DeclaringRoot(control) ?? controls.DeclaringRoot;
         var events = ControlEvents.ContextOf(declaring)?.Events;
-        for (var walk = events?.Current; walk is not null; walk = walk.ReturnsTo)
-            if (ReferenceEquals(walk.Scope, control))
-                throw Refused("while its own event handler is running");
 
         var windowless = ControlStacking.IsWindowless(control);
         if (windowless && control is not (VBLabel or VBLine or VBShape) && host is not null
             && host.Children.Any(other => other != control && ControlStacking.IsWindowless(other)))
             throw Refused("with unmeasured windowless stacking");
 
-        if (host == old)
-        {
-            PutInOrder(control, old, windowless);
-            return true;
-        }
-
         var oldOwner = OwnerOf(old);
         var focus = TopLevel.GetTopLevel(control)?.FocusManager?.GetFocusedElement() as Control;
         var movingFocus = focus is not null && (focus == control || control.IsLogicalAncestorOf(focus)) ? focus : null;
-        if (movingFocus is not null && (movingFocus != control && VBFormRuntime.FindControl(control, movingFocus) is not null
-            || oldOwner is Control and not (VBPictureBox or VBFrame or VBUserControl)
+        // One that's in the moving control keeps the focus, and no event tells of it (measured, #7857).
+        var isInside = movingFocus is not null && movingFocus != control && VBFormRuntime.FindControl(control, movingFocus) is not null;
+        if (movingFocus is not null && (!isInside && oldOwner is Control and not (VBPictureBox or VBFrame or VBUserControl)
             || destination is { IsEffectivelyVisible: false } or { IsEffectivelyEnabled: false }))
             throw Refused("with focus in this placement");
+        var givesFocus = movingFocus is not null && !isInside && oldOwner is Control;
+
+        if (host == old)
+        {
+            // Its own container again takes the focus from it as leaving it does (measured, #7857).
+            using var together = events?.Posting();
+            if (givesFocus)
+                GiveFocus((Control)oldOwner!);
+            PutInOrder(control, old, windowless);
+            return;
+        }
 
         if (host is null)
         {
@@ -105,15 +118,10 @@ internal static class ContainerMembers
         if (declaring is not null)
             ControlEvents.RegisterDeclaringRoot(control, declaring);
         using var posting = events?.Posting();
-        if (movingFocus is not null && oldOwner is Control previous)
-        {
-            if (previous is VBFrame frame)
-                frame.TakeContainerFocus();
-            else
-                previous.Focus();
-        }
+        if (givesFocus)
+            GiveFocus((Control)oldOwner!);
         var wasKeepingFocus = keepingFocus;
-        if (oldOwner is VbObject)
+        if (!givesFocus)
             keepingFocus = movingFocus ?? keepingFocus;
         try
         {
@@ -124,7 +132,7 @@ internal static class ContainerMembers
             controls.ContainerChanged(control, destination);
             PutInOrder(control, host, windowless);
             host.Children.Add(control);
-            if (oldOwner is VbObject)
+            if (!givesFocus)
                 movingFocus?.Focus();
         }
         finally
@@ -132,7 +140,14 @@ internal static class ContainerMembers
             keepingFocus = wasKeepingFocus;
         }
         old.InvalidateVisual();
-        return true;
+    }
+
+    private static void GiveFocus(Control container)
+    {
+        if (container is VBFrame frame)
+            frame.TakeContainerFocus();
+        else
+            container.Focus();
     }
 
     private static void PutInOrder(Control control, Canvas host, bool windowless)

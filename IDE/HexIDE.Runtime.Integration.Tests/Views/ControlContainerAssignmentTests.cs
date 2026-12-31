@@ -735,18 +735,6 @@ public class ControlContainerAssignmentTests
     }
 
     [AvaloniaFact]
-    public void A_move_inside_the_controls_own_handler_refuses_by_name()
-    {
-        var run = Run("Cm.Value = True", formCode: """
-            Private Sub Cm_Click()
-                Set Cm.Container = P1
-            End Sub
-            """);
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-            .Which.Message.Should().Contain("while its own event handler is running");
-    }
-
-    [AvaloniaFact]
     public void An_Image_with_windowless_peers_has_no_measured_stacking_rule()
     {
         var run = Run("Set Im.Container = P1", controls: FormControls + "\n" + Boxes);

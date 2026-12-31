@@ -115,6 +115,12 @@ public class MDIArrangeUnloadTests
     public void Arrange_goes_by_which_child_is_in_front(string mode, string expected) =>
         Arranged(3, "Ch(2).SetFocus: MDIForm1.Arrange vbTileVertical", "MDIForm1.Arrange " + mode).Should().Equal(expected.Split(" | "));
 
+    [AvaloniaTheory]
+    [InlineData("vbTileHorizontal", "4: 0,0,4470,1980 | 7: 0,1980,4470,1980 | 6: 0,3960,4470,1980 | 5: 4470,0,4470,1485 | 3: 4470,1485,4470,1485 | 2: 4470,2970,4470,1485 | 1: 4470,4455,4470,1485")]
+    [InlineData("vbTileVertical", "4: 0,0,2970,2970 | 7: 0,2970,2970,2970 | 6: 2970,0,2970,2970 | 5: 2970,2970,2970,2970 | 3: 5940,0,2970,1980 | 2: 5940,1980,2970,1980 | 1: 5940,3960,2970,1980")]
+    public void Seven_children_take_three_columns_only_as_vertical_tiles(string mode, string expected) =>
+        Arranged(7, "Ch(4).SetFocus" + (mode == "vbTileVertical" ? ": MDIForm1.Arrange vbTileHorizontal" : ""), "MDIForm1.Arrange " + mode).Should().Equal(expected.Split(" | "));
+
     // With the bars the workspace read 6450 by 4095, and the tiles take them away.
     [AvaloniaTheory]
     [InlineData("vbTileHorizontal", "3: 0,0,6705,1440 | 2: 0,1440,6705,1440 | 1: 0,2880,6705,1440")]
@@ -177,7 +183,8 @@ public class MDIArrangeUnloadTests
             Form1.Show
             Form2.Show
             For Each f In Forms
-                Debug.Print f.Name & " " & (TypeOf f Is MDIForm) & " " & (TypeOf f Is VB.MDIForm)
+                Debug.Print f.Name & " " & (TypeOf f Is MDIForm) & " " & (TypeOf f Is VB.MDIForm) & " " & (TypeOf f Is Form) & " " & (TypeOf f Is VB.Form) _
+                    & " " & (TypeOf f Is Object) & " " & (TypeOf f Is Control) & " " & (TypeOf f Is VB.Control) & " " & (TypeOf f Is MDIForm1) & " " & (TypeOf f Is Form1)
                 If Not TypeOf f Is MDIForm Then Unload f
             Next
             Set o = MDIForm1
@@ -185,13 +192,14 @@ public class MDIArrangeUnloadTests
             """);
 
         run.Errors.Should().BeEmpty();
-        run.Log.Should().ContainInOrder("MDIForm1 True True", "Form1 False False", "Form2 False False", "1 True True");
+        run.Log.Should().ContainInOrder("MDIForm1 True True True True True False False True False", "Form1 False False True True True False False False True",
+            "Form2 False False True True True False False False False", "1 True True");
     }
 
     private static IEnumerable<string> Arranged(int children, string before, string statement)
     {
         var run = Run($"""
-            Dim Ch(5) As Form1, i As Integer
+            Dim Ch(7) As Form1, i As Integer
             For i = 1 To {children}
                 Set Ch(i) = New Form1: Ch(i).Tag = i: Ch(i).Show
             Next

@@ -14,8 +14,8 @@
 - **Runtime Container assignment (#7857):** Set and CallByName share the
   [measured reparenting rules](vb6-fidelity-oracle/a-controls-container-set-at-run-time.md).
   A move on an MDI form, a move of an aligned Toolbar or a StatusBar, and moving a UserControl into another
-  still refuse by name. A Toolbar with buttons, a move during the moving control's own event, Image stacking
-  among windowless peers and focus outside the measured cases also refuse. The UserControl previews a key
+  still refuse by name. A Toolbar with buttons, Image stacking among windowless peers and a move of the focused
+  control into a disabled container also refuse. The UserControl previews a key
   typed in its own TextBox, and a moved TextBox still goes through its declaring form's KeyPreview. Other
   KeyPreview cases, including nested preview ordering, remain tracked by [#8195](https://github.com/hexide-io/HexIDE/issues/8195).
   VB6 reports 438 for a Data control's Container. HexIDE still refuses loading the Data control itself.
@@ -562,8 +562,7 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
 - **MDI child arrangement and close** ([#7850](https://github.com/hexide-io/HexIDE/issues/7850)) — `Arrange`
   handles the measured tile, cascade and icon rows
   ([SP6 Arrange measurements](vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md#arrange-2026-12-22-make-native-and-p-code-sp6)).
-  Four children and more share columns, and the rule for more than five is reasoned. Cascade reuses
-  the placement wrap used when opening a child. A maximized child still refuses. Child Cancel stops the close
+  Four children and more share columns. Cascade reuses the placement wrap used when opening a child. A maximized child still refuses. Child Cancel stops the close
   immediately, retaining only the children still loaded at that point
   ([SP6 unload measurements](vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md#a-child-that-cancels-the-mdi-forms-unload-2026-12-22-make-native-and-p-code-sp6)).
   If an earlier child that unloaded was active, HexIDE uses its usual child-unload activation handoff.

@@ -241,7 +241,7 @@ internal sealed class MdiWorkspace : Canvas
     }
 
     // Down the first column, then the next. As many columns as the root of the number, or for vertical tiles as many rows, and the last columns take one more each until
-    // all have a place (measured for one to five children, and reasoned from there on). What doesn't divide stays free at the far edge.
+    // all have a place (measured for one to twelve children). What doesn't divide stays free at the far edge.
     private static Rect TileBounds(Size size, bool horizontal, int index, int count)
     {
         var root = (int)Math.Sqrt(count);

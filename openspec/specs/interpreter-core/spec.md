@@ -1684,7 +1684,9 @@ one member: `Me`, a form's name or variable, `Forms(n)`, `Controls("name")`, `Pa
 before the last member SHALL be read once, before the property is set. A property that isn't implemented by the control's own name
 SHALL be answered the same way through its form. For the measured placements, `Set` and `CallByName` with
 `VbSet` SHALL move a control to its new `Container` and keep its geometry in twips. Reads SHALL use the new
-container's scale. An invalid destination SHALL raise 425 before the control moves
+container's scale. When an aligned PictureBox leaves the form or comes back to it, the form's other aligned
+PictureBoxes SHALL share the room within the statement, with a Resize for each that gets another size.
+An invalid destination SHALL raise 425 before the control moves
 ([#7857 and measurements](../../../docs/vb6-fidelity-oracle/a-controls-container-set-at-run-time.md)).
 
 #### Scenario: A module gives a form's control a font
