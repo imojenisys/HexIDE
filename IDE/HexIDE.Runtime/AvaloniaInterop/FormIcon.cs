@@ -78,7 +78,10 @@ internal readonly partial record struct FormIcon(FormIconKind Kind, byte[]? Imag
                 using var source = Avalonia.Platform.AssetLoader.Open(new Uri("avares://HexIDE.Runtime/form.ico"));
                 using var bytes = new MemoryStream();
                 source.CopyTo(bytes);
-                return Interpreter.PanelPicture.FromFile(bytes.ToArray());
+                var picture = Interpreter.PanelPicture.FromFile(bytes.ToArray());
+                // #9348 measured the width returned by the default Icon independently of the window asset.
+                picture.WidthInHimetric = 847;
+                return picture;
             }));
         }
         Win32Properties.RemoveWndProcHookCallback(window, NoIcon);

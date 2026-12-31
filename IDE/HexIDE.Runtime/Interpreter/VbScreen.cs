@@ -37,6 +37,7 @@ public interface IVbDisplay
 public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary host) : ICSharpAsyncProxy, ICSharpPropertyBag
 {
     private VBCursorType mousePointer;
+    private readonly PanelPicture mouseIcon = new([]);
 
     /// <summary>The pointer a program set, which every form shows while it is not 0.</summary>
     public VBCursorType MousePointer => mousePointer;
@@ -63,8 +64,6 @@ public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary
         var name = member.ToLowerInvariant();
         if (name == "fonts")
             return Font(args);
-        if (name == "mouseicon")
-            throw new NotImplementedException("Screen.MouseIcon is not implemented (#2431)");
         if (args.Count != 0)
             throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         return name switch
@@ -73,6 +72,7 @@ public sealed class VbScreen(BasicInterpreter interpreter, IBasicStandardLibrary
             "height" => Twips(host.Display.Size.Height),
             "twipsperpixelx" or "twipsperpixely" => new Vb6Value((float)VBScaleModeExtensions.PixelToTwips),
             "mousepointer" => new Vb6Value((short)mousePointer),
+            "mouseicon" => new Vb6Value(mouseIcon),
             "fontcount" => new Vb6Value((short)Math.Min(host.Display.Fonts.Count, short.MaxValue)),
             "activeform" => interpreter.Forms?.ScreenActiveForm is { } form ? Vb6Value.NewObject(form) : Vb6Value.Nothing,
             "activecontrol" => interpreter.Forms?.ActiveControl is { } control ? new Vb6Value(control).ViewedAs("Control") : Vb6Value.Nothing,

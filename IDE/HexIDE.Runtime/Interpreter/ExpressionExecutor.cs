@@ -4301,6 +4301,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return interpreter.AdoptNewTemp(interpreter.NewLibraryObject(libraryClass), stmtFrames);
         if (call is not null && interpreter.IsStandaloneFont(call.GetText()))
             return new Vb6Value(ControlFont.CreateStandalone());
+        if (call is not null && interpreter.IsStandalonePicture(call.GetText()))
+            return new Vb6Value(PanelPicture.NewStdPicture());
         // `New Collection`, and `New VBA.Collection`, the library's own (#1471).
         if (call?.iCS_S_MembersCall() is { } qualified && IsCollectionType(qualified.GetText()))
             return interpreter.AdoptNewTemp(new Vb6Value(interpreter.NewCollection()), stmtFrames);
@@ -4362,6 +4364,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // Measured (#7699, oracle PR #7716): a Picture, a StdPicture, an IPictureDisp and an Object.
             return targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicturedisp" or "object" ? new Vb6Value(true)
                 : throw new NotImplementedException($"TypeOf Ambient.Palette Is {targetName} is not implemented (#7699)");
+        if (operand.Value is PanelPicture && interpreter.ProjectClassFor(targetName) is null)
+            return new Vb6Value(targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicture" or "ipicturedisp" or "object"
+                or "stdole.picture" or "stdole.stdpicture" or "stdole.ipicture" or "stdole.ipicturedisp");
         // A live instance matches its own class (or the catch-all `Object`); Nothing / non-object → False.
         // (VB6 raises an error for TypeOf on a non-object — a documented simplification here.)
         // A Collection is a Collection, a VBA.Collection and an Object (measured, #1471).

@@ -26,6 +26,7 @@ internal sealed partial class VBUserControl
     private string ownTag = "";
     // The template of an element Load is making: ReadProperties already sees its size (measured).
     private Control? loadedLike;
+    private PanelPicture? emptyMaskPicture;
 
     internal Vb6Value ReadOwn(string name)
     {
@@ -48,6 +49,12 @@ internal sealed partial class VBUserControl
             // Never Nothing: with no icon it's a Picture whose Handle is 0 (measured).
             case "mouseicon":
                 return new Vb6Value(Context!.FormInstance!.FormMouseIconPicture ??= FormMembers.SavedMouseIcon(Context.FormInstance, VBLoader.FormComponentOf(definition)));
+            case "maskpicture":
+                var root = VBLoader.FormComponentOf(definition);
+                if (root.UnknownRawProperties.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    || FormDeserializer.UnreadableCompanionProperties(root).Any(p => p.Key.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    throw Refused(name);
+                return new Vb6Value(emptyMaskPicture ??= new PanelPicture([]));
             case "name": return new Vb6Value(Context!.FormInstance!.ClassName);
             case "hasdc": return new Vb6Value(true);
             // In twips, whatever the form's own ScaleMode.

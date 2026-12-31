@@ -357,7 +357,7 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
     }
 
     // #7566 and #3426 measured the empty handle, including after clearing a tab.
-    internal static PanelPicture EmptyPicture() => new([]) { EmptyHandleMeasured = true };
+    internal static PanelPicture EmptyPicture() => new([]);
 
     internal PanelPicture TabPicture(int index) { CheckIndex(index); return pictures[index].Value; }
     internal void TabPicture(int index, PanelPicture value)

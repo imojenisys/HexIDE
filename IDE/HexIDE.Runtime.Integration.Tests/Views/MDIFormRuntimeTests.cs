@@ -227,6 +227,8 @@ public class MDIFormRuntimeTests
     [AvaloniaTheory]
     [InlineData("Debug.Print MDIForm1.Caption", "MDIForm1")]
     [InlineData("Set MDIForm1.MouseIcon = Nothing: Debug.Print CStr(MDIForm1.MouseIcon.Type)", "0")]
+    [InlineData("Debug.Print CStr(MDIForm1.Icon.Handle <> 0) & \"|\" & MDIForm1.Icon.Type & \"|\" & MDIForm1.Icon.Width", "True|3|847")] // #9348
+    [InlineData("Debug.Print CStr(MDIForm1.Picture.Handle) & \"|\" & MDIForm1.Picture.Type & \"|\" & TypeName(MDIForm1.Picture)", "0|0|Picture")] // #9348
     public void First_use_of_a_form_member_loads_the_window(string statement, string result)
     {
         var run = Run(statement + "\r\nUnload MDIForm1", """

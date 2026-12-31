@@ -146,7 +146,7 @@ public class ExtractIconTests
 
     [AvaloniaTheory]
     [InlineData("Set", "*Screen.MouseIcon*#2431*")]
-    [InlineData("", "*Picture default Handle*#2626*")]
+    [InlineData("", "*Screen.MouseIcon*#2431*")]
     public async Task Screen_MouseIcon_already_refuses_icons_loaded_from_disk(string assignment, string message)
     {
         var put = () => Run($"""
@@ -188,14 +188,16 @@ public class ExtractIconTests
             Debug.Print Err.Number
             """)).Should().Equal("3", "423", "423", "35605");
 
-    [AvaloniaTheory]
-    [InlineData("Handle")]
-    [InlineData("hPal")]
-    public async Task Native_members_refuse_by_name(string member)
-    {
-        var read = () => Run($"Set p = entry.ExtractIcon\nDebug.Print p.{member}");
-        await read.Should().ThrowAsync<NotImplementedException>().WithMessage($"*{member}*#6383*");
-    }
+    [AvaloniaFact]
+    public async Task Extracted_icons_have_distinct_handles_and_no_palette() =>
+        (await Run("""
+            Set p = entry.ExtractIcon
+            Set q = entry.ExtractIcon
+            Debug.Print p.Handle <> 0, q.Handle <> 0, p.Handle <> q.Handle, CLng(p) = p.Handle
+            On Error Resume Next
+            Debug.Print p.hPal
+            Debug.Print Err.Number, Err.Description
+            """)).Should().Equal("True", "True", "True", "True", "-2147467259", "Method '~' of object '~' failed");
 
     [AvaloniaFact]
     public async Task Each_extraction_uses_the_mask_now_and_PaintPicture_shows_the_ground() =>

@@ -313,6 +313,23 @@ public class UserControlOwnMembersTests
         run.Errors.Should().ContainSingle().Which.Message.Should().Contain(message);
     }
 
+    // #9348, section 1: both are empty Picture objects before assignment.
+    [AvaloniaTheory]
+    [InlineData("Picture")]
+    [InlineData("MaskPicture")]
+    public void An_untouched_picture_is_empty(string member)
+    {
+        using var run = new Run(false, $"""
+            Public Sub Probe()
+                Dim p As Object
+                Set p = UserControl.{member}
+                Debug.Print TypeName(p) & "|" & p.Handle & "|" & p.Type & "|" & p.Width & "|" & p.Height & "|" & (p Is Nothing)
+            End Sub
+            """, "Public Sub Go()\nu1.Probe\nEnd Sub\n");
+        run.Call("Go").Should().Be("Picture|0|0|0|0|False");
+        run.Errors.Should().BeEmpty();
+    }
+
     // VB6 SP6 built each as a program of its own on 2026-12-27, and logged what they log, native and p-code alike (#9085). Those that start with - are
     // its "Method or data member not found".
     [AvaloniaFact]

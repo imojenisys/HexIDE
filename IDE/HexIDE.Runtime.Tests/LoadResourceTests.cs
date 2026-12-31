@@ -188,12 +188,15 @@ public class LoadResourceTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("r = LoadResPicture(301, 0)")]
-    [InlineData("Debug.Print LoadResPicture(301, 0).Handle")]
-    public async Task NativeHandlesRefuse(string code)
+    [InlineData("r = p: Debug.Print r")]
+    [InlineData("Debug.Print p.Handle")]
+    public async Task AResourcePictureHasALongHandle(string code)
     {
-        var run = () => ResourceRun(code);
-        await run.Should().ThrowAsync<NotImplementedException>();
+        // loadresstring-loadresdata-and-loadrespicture.md measures both reads (#2626).
+        await ResourceRun($"Dim p As StdPicture\nSet p = LoadResPicture(301, 0)\n{code}\nDebug.Print p.Handle");
+        var handle = debug[0].Value.Should().BeOfType<long>().Subject;
+        handle.Should().NotBe(0);
+        debug[1].Value.Should().Be(handle);
     }
 
     [Theory]

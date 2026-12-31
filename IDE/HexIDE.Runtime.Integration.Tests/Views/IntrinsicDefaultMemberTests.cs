@@ -110,13 +110,17 @@ public class IntrinsicDefaultMemberTests
     }
 
     [AvaloniaFact]
-    public async Task Let_refuses_an_Image_picture_handle()
+    public async Task Let_reads_an_Image_picture_handle()
     {
         var (_, canvas, ctx, env) = ContainerRuntimeHarness.Spawn(FormWithControls("Begin VB.Image Ctl\nEnd"));
         var image = (VBImage)ContainerRuntimeHarness.Child(canvas, "Ctl");
         image.Picture = PictureBoxAutoSizeTests.Bitmap();
-        var act = () => ContainerRuntimeHarness.Run(ctx, env, "Dim v As Variant\nv = Ctl");
-        (await act.Should().ThrowAsync<System.NotImplementedException>()).WithMessage("*#790*");
+        var values = await ContainerRuntimeHarness.Run(ctx, env, """
+            Dim v As Variant
+            v = Ctl
+            Debug.Print TypeName(v), v <> 0, v = Ctl.Picture.Handle
+            """);
+        values.ConvertAll(v => v.Value).Should().Equal("Long", true, true);
     }
 
     [AvaloniaFact]

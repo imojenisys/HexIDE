@@ -593,6 +593,7 @@ current tab's picture. Shrinking Tabs SHALL discard pictures beyond the new coun
 - **THEN** Picture and TabPicture(2) return that same object
 - **AND** reducing Tabs to 2 and increasing it to 3 leaves TabPicture(2) empty
 
+Picture handles follow [#9348](https://github.com/hexide-io/HexIDE/issues/9348).
 Native handles (#2626) and live PictureBox.Image references remain outside this requirement.
 Saved `.frx` pictures follow the saved bitmap requirement ([#7566](https://github.com/hexide-io/HexIDE/issues/7566)).
 
@@ -608,6 +609,7 @@ String, number, Form, TextBox and Label assignments SHALL raise 13 and preserve 
 #### Scenario: Assigning a tab picture from a control
 - **WHEN** a program assigns a PictureBox or Image
 - **THEN** the control supplies a separate Picture object containing its Picture's image
+- **AND** the two Pictures return the same Handle, even if the Handle is first read after the assignment
 
 ### Requirement: SSTab draws a tab picture at its own pixel size
 A picture SHALL draw at its own pixel size left of its caption, with both centred together;
@@ -711,7 +713,7 @@ Explicit Width, Height and Move assignments SHALL hold until the next fit.
 - **GIVEN** a fitted PictureBox outside an MDI form or child
 - **WHEN** code sets Picture to Nothing
 - **THEN** the picture clears without an error and the outer and client dimensions stay unchanged
-- **AND** reading Picture, or the box as its picture, refuses with #922 until a picture is assigned
+- **AND** reading Picture returns an empty Picture, and using the box as its default value gives Long zero ([#9348](https://github.com/hexide-io/HexIDE/issues/9348))
 - **AND** assigning a supported picture fits the box again
 
 ### Requirement: A saved AutoSize PictureBox SHALL fit at load in the measured cases

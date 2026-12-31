@@ -214,10 +214,15 @@ public class ScreenObjectTests : BaseVBTestFixture
     }
 
     [Fact]
-    public async Task MouseIcon_is_refused_rather_than_guessed()
+    public async Task MouseIcon_starts_as_an_empty_picture()
     {
-        var run = () => Run("""Debug.Print TypeName(Screen.MouseIcon)""");
-        (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*MouseIcon*#2431*");
+        // the-screen-object.md and #9348 section 1.
+        await Run("""
+            Dim p As Object
+            Set p = Screen.MouseIcon
+            Debug.Print TypeName(p), p.Handle, p.Type, p.Width, p.Height, p Is Nothing
+            """);
+        debug.Select(v => v.Value).Should().Equal("Picture", 0L, (short)0, 0L, 0L, false);
     }
 
     private sealed class NoScreen(List<Vb6Value> log) : IBasicStandardLibrary

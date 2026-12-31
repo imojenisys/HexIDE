@@ -89,6 +89,9 @@ public partial class BasicInterpreter
         if (receiver.Value is VbErr err && name.Equals("Number", StringComparison.OrdinalIgnoreCase)
             && kind == 2 && callArgs.Count == 3)
             return GetResult(new Vb6Value(err.Number));
+        if (receiver.Value is PanelPicture { AmbientPalette: false } picture && kind == 2 && callArgs.Count == 3
+            && name.Equals("Handle", StringComparison.OrdinalIgnoreCase))
+            return GetResult(picture.Handle);
         if (receiver.Value is VbApp app)
         {
             if (kind == 2 && callArgs.Count == 3 && app.TryGetStandardExeProperty(name, out var value))

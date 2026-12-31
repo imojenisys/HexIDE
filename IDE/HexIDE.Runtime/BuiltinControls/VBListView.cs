@@ -482,6 +482,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 return true;
             }
             var property = name.ToLowerInvariant();
+            if (property == "picture" && value.Value is PanelPicture { IsEmpty: false })
+            {
+                properties[name] = value;
+                return true;
+            }
             var maximum = property switch
             {
                 "view" => 3, "arrange" => 2, "labeledit" or "sortorder" or "textbackground" => 1,

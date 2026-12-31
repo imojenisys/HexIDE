@@ -267,7 +267,7 @@ public class SSTabSavedPictureTests : WindowTestFixture
     }
 
     [AvaloniaFact]
-    public async Task AnUndecodablePictureKeepsItsIdentityAndEmptyReadbackWhenAssigned()
+    public async Task AnUndecodablePictureKeepsItsIdentityAndHandleWhenAssigned()
     {
         var source = Form(PictureLine);
         var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source,
@@ -279,12 +279,14 @@ public class SSTabSavedPictureTests : WindowTestFixture
             Set SSTab1.TabPicture(0) = SSTab1.TabPicture(1)
             Debug.Print SSTab1.TabPicture(1) Is picture
             Debug.Print SSTab1.TabPicture(0) Is picture
-            Debug.Print picture.Handle
+            Debug.Print picture.Handle <> 0
+            Debug.Print SSTab1.TabPicture(0).Handle = picture.Handle
             Debug.Print picture.Type
             Debug.Print picture.Width
             Debug.Print picture.Height
             """);
-        values.Select(v => v.Value).Should().Equal(true, true, true, 0L, (short)0, 0L, 0L);
+        // #9348 supervisor comment: an undecodable picture still holds a picture and has a nonzero Handle.
+        values.Select(v => v.Value).Should().Equal(true, true, true, true, true, (short)0, 0L, 0L);
     }
 
     [AvaloniaTheory]

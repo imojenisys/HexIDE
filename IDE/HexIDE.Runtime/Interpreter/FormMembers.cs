@@ -318,7 +318,7 @@ internal static class FormMembers
     /// <summary>The MouseIcon a form's or a UserControl's file has, or an empty picture.</summary>
     internal static PanelPicture SavedMouseIcon(VbObject form, ComponentInstance root) =>
         root.GetPropertyOrDefault(FormDeserializer.SavedMouseIconLineProperty)
-            ? ReadSavedMouseIcon(form, root) : new PanelPicture([]) { EmptyHandleMeasured = true };
+            ? ReadSavedMouseIcon(form, root) : new PanelPicture([]);
 
     private static PanelPicture ReadSavedMouseIcon(VbObject form, ComponentInstance root)
     {
@@ -374,8 +374,6 @@ internal static class FormMembers
         if (picture is null)
             throw new NotImplementedException("This Form.MouseIcon assignment is unmeasured (#6489)");
         RequireIconOrEmpty(picture);
-        if (picture.FileBytes.Length == 0)
-            picture.EmptyHandleMeasured = true;
         form.FormMouseIconPicture = picture;
     }
 

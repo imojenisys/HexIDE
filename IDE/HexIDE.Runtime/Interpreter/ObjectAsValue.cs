@@ -41,7 +41,9 @@ internal static class ObjectAsValue
 {
     /// <summary>The value <paramref name="value"/> stands for where a value is wanted. Anything not an object comes back
     /// as it is.</summary>
-    public static Vb6Value Scalar(Vb6Value value, ParserRuleContext? context) => value.Value switch
+    public static Vb6Value Scalar(Vb6Value value, ParserRuleContext? context) => Scalar(value, context, readControlPicture: false);
+
+    internal static Vb6Value Scalar(Vb6Value value, ParserRuleContext? context, bool readControlPicture) => value.Value switch
     {
         null when value.IsNothingOrZero => new Vb6Value(Vb6Value.ValueType.EmptyVariant),
         null when value.Type == Vb6Value.ValueType.Object =>
@@ -82,7 +84,9 @@ internal static class ObjectAsValue
         // And Forms: `v = Forms` is 450, and v stays Empty (measured, #2496).
         VbForms => throw new VBRunTimeException(context, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment),
         PanelPicture { AmbientPalette: true } => new Vb6Value(0L),
-        PanelPicture => throw new NotImplementedException("Picture default Handle is not implemented (#2626)"),
+        PanelPicture picture => picture.Handle,
+        Avalonia.Controls.Control control when readControlPicture && control is VBPictureBox or VBImage =>
+            ControlMembers.PictureDefault(value, control),
         Avalonia.Controls.Control => ControlMembers.Default(value, context),
         ICSharpProxy => throw new VBRunTimeException(context, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod),
         _ => value,
@@ -133,6 +137,8 @@ internal static class ObjectAsValue
         LibraryControlObject obj => DefaultMemberIfAny(obj.Reference),
         // It reads as its zero handle: VarType is 3 and IsNumeric True (measured, #7699, oracle PR #7721).
         PanelPicture { AmbientPalette: true } => new Vb6Value(0L),
+        // #7699 (oracle PR #7721): these two intrinsics inspect the zero handle of the picture from LoadPicture().
+        PanelPicture picture => picture.Handle,
         Avalonia.Controls.Control control when !VBProps.GetRemoved(control)
             && LibraryControlDefaults.TryRead(value, null, required: false, out var read) => read,
         Avalonia.Controls.Control => ControlMembers.DefaultIfAny(value),

@@ -84,6 +84,14 @@ internal static class ControlMembers
     private static Vb6Value WrapLateBoundDefault(Vb6Value value, Vb6Value result) =>
         ExpressionExecutor.IsLateBoundMemberRead(value) ? result.AsVariant() : result;
 
+    // #9348 and a-control-where-a-value-is-wanted-is-its-default-member.md measured the handle of a filled control in If and Let.
+    internal static Vb6Value PictureDefault(Vb6Value value, Control control)
+    {
+        VBProps.RefuseIfRemoved(control);
+        AttachedProperties.RefuseUnreadableCompanionProperty(control, "Picture");
+        return WrapLateBoundDefault(value, AvaloniaInteroperability.ReadControlPicture(control).Handle);
+    }
+
     // Measured late-bound list receivers, including Collection items and function results (#5135).
     // VB.Control declarations also reach dispatch with the bare Control view.
     private static bool IsLateBoundListReference(Vb6Value variable) =>

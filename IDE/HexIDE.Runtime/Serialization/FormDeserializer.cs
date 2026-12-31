@@ -538,8 +538,7 @@ public class FormDeserializer
                 refusedScale = ScaleRefusal.None;
             // A missing companion record drops the raw property below. The runtime still has to refuse a read of it, on a
             // Form or an MDIForm (#6401, #6489).
-            if (parent is null
-                && serializedComponent.OrderedRawProperties.Any(p => p.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase)))
+            if (serializedComponent.OrderedRawProperties.Any(p => p.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase)))
                 instance.SetProperty(SavedMouseIconLineProperty, true);
             // A missing companion record must still leave the runtime refusal in place (#6531).
             if (parent is not null && HasPropertyLine(serializedComponent, "DragIcon"))

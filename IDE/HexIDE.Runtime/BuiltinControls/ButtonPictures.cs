@@ -80,6 +80,7 @@ internal sealed class ButtonPictures(Control owner, Action changed)
     internal void Give(Kind kind, PanelPicture? picture)
     {
         picture?.RequireDrawable();
+        picture?.InitializeEmptyPicture();
         pictures[(int)kind] = picture ?? new PanelPicture([]);
         saved[(int)kind] = null;
         changed();

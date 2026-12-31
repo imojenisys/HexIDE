@@ -111,10 +111,26 @@ public class ClipboardTests : BaseVBTestFixture
     }
 
     [Theory]
+    [InlineData("Clipboard.GetData()")]
+    [InlineData("Clipboard.GetData(2)")]
+    [InlineData("Clipboard.GetData(Format:=2)")] // VB6 took the name (named-arguments.md, #7584).
+    public async Task GetData_on_an_empty_clipboard_returns_an_empty_picture(string expression)
+    {
+        // text-clipboard.md, Picture data, and #9348 section 1.
+        await Interpreter($"""
+            Dim p As Object
+            Set p = {expression}
+            Debug.Print TypeName(p), p.Handle, p.Type, p.Width, p.Height, p Is Nothing
+            """).Execute();
+        debug.Select(v => v.Value).Should().Equal("Picture", 0L, (short)0, 0L, 0L, false);
+    }
+
+    [Theory]
     [InlineData("Clipboard.GetData(2)", 4682)]
-    [InlineData("Clipboard.GetData(Format:=2)", 4682)] // VB6 took the name (named-arguments.md, #7584).
+    [InlineData("Clipboard.GetData(Format:=2)", 4682)]
     public async Task Unsupported_formats_are_not_silently_skipped(string expression, int issue)
     {
+        clipboard.OtherFormats = true;
         var run = () => Interpreter($"On Error Resume Next\nDebug.Print {expression}\nDebug.Print \"continued\"\n").Execute();
         await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"*(#{issue})");
         debug.Should().BeEmpty();
@@ -162,6 +178,7 @@ public class ClipboardTests : BaseVBTestFixture
     [InlineData("Debug.Print Clipboard.GetData(Format:=F(2))", new[] { "2" })]
     public async Task Picture_methods_evaluate_their_names_in_parameter_order(string statement, string[] trace)
     {
+        clipboard.OtherFormats = true;
         var run = () => Interpreter(statement + "\nFunction F(ByVal v As Variant) As Variant\nDebug.Print CStr(v)\nF = v\nEnd Function\n").Execute();
         await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*(#4682)");
         debug.Select(v => (string)v.Value!).Should().Equal(trace);

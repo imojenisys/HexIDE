@@ -32,6 +32,6 @@ internal sealed class VBOLE : Decorator
 
     internal ComponentInstance Definition { get; }
     internal bool HasObjectState { get; set; }
-    internal PanelPicture EmptyDragIcon { get; } = new([]) { EmptyHandleMeasured = true };
-    internal PanelPicture EmptyMouseIcon { get; } = new([]) { EmptyHandleMeasured = true };
+    internal PanelPicture EmptyDragIcon { get; } = new([]);
+    internal PanelPicture EmptyMouseIcon { get; } = new([]);
 }
