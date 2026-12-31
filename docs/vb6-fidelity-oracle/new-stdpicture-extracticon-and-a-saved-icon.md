@@ -49,7 +49,8 @@ It compiles as `Dim p As New StdPicture`, `Set p = New StdPicture`, `New stdole.
 | `PaintPicture`, with and without a size | 481 | the same |
 | `SavePicture` | a file of 0 bytes | 380, no file |
 
-After each row `p.Type` read 0.
+**Every place that refuses it uses up its -1 too:** `p.Type`, asked at once after each row (31 rows, native and p-code), is 0. It's still -1 after `Set SSTab.Picture = p` and `Set SSTab.TabPicture(0) = p`, until
+that picture's own `Type` is read, and after `p Is x`, `p Is Nothing`, `Set q = p` and `p` given to a Function. In HexIDE an SSTab uses it up at once.
 
 **In a PropertyBag** all of them are the same 48 bytes of `Contents`. `ReadProperty` gives a `Picture` with `Type` 0, another object, also through a second bag's `Contents`. **With a default of Nothing**
 `LoadPicture()`'s isn't written at all, and a `New StdPicture`, read or not, is.
