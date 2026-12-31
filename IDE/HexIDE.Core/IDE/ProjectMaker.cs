@@ -251,6 +251,11 @@ public sealed record ToolchainBuildRequest(ProjectDefinition Project, string Pro
     /// </summary>
     public IReadOnlyDictionary<string, string> CopiedMembers { get; init; } =
         System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+
+    /// <summary>Copied paths for members that had no file of their own, keyed without regard to case.</summary>
+    /// <remarks>Each path gives the original form or module so diagnostics can reach its editor.</remarks>
+    public IReadOnlyDictionary<string, (FormDefinition? Form, ModuleDefinition? Module)> CopiedUntitledMembers { get; init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, (FormDefinition?, ModuleDefinition?)>.Empty;
 }
 
 /// <summary>What one build did (#6812).</summary>
@@ -264,4 +269,9 @@ public sealed record ToolchainResult(bool Succeeded, string Output, IReadOnlyLis
 /// <summary>One diagnostic a build reported (#6812).</summary>
 /// <param name="Uri">The document it's in, by its wire name.</param>
 /// <param name="Diagnostic">Its range, severity and message.</param>
-public sealed record ToolchainDiagnostic(string Uri, Diagnostic Diagnostic);
+public sealed record ToolchainDiagnostic(string Uri, Diagnostic Diagnostic)
+{
+    /// <summary>The path as the toolchain reported it, when it could not map the error to a document.</summary>
+    /// <remarks>In this case <see cref="Uri"/> is empty and the range holds the toolchain's reported line.</remarks>
+    public string? UnmappedPath { get; init; }
+}

@@ -195,6 +195,7 @@ public partial class ProjectService : IVb6BuildSources
         EnsureQuotedTextCanBeSaved(destinations);
         var files = new List<(string Path, byte[] Bytes, Action<string>? KeepMark)>();
         var mapped = new List<(string Copy, string Own)>();
+        var untitled = new Dictionary<string, (FormDefinition? Form, ModuleDefinition? Module)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (member, path) in going)
         {
             var (document, rendered, encoding) = member switch
@@ -209,6 +210,8 @@ public partial class ProjectService : IVb6BuildSources
             files.Add((path, Vb6TextFile.EncodeDocument(document, text, encoding), KeepMark(MemberPath(member), member, path)));
             if (MemberPath(member) is { } ownPath)
                 mapped.Add((path, ownPath));
+            else
+                untitled.Add(path, member is FormDefinition form ? (form, null) : (null, (ModuleDefinition)member));
         }
         var projectText = NamesItsProgram(program, RenderProjectFile(project, copyFile, pathOf));
         files.Add((copyFile, Vb6TextFile.EncodeDocument(project.Name, projectText, project.TextEncoding),
@@ -219,7 +222,7 @@ public partial class ProjectService : IVb6BuildSources
             throw new IOException($"{Path.GetFileName(copyFile)} is already in {Path.GetDirectoryName(copyFile)}.");
         Vb6BuildSource.Sweep(Path.GetDirectoryName(copyFile)!, LeftCopyAge);
 
-        var source = Vb6BuildSource.Copy(project.AbsolutePath!, copyFile, copyFolder, mapped);
+        var source = Vb6BuildSource.Copy(project.AbsolutePath!, copyFile, copyFolder, mapped, untitled);
         try
         {
             // A change to the project alone copies no member, so needs no folder.

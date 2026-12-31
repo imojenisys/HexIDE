@@ -1295,24 +1295,50 @@ public sealed class Vb6BuildCopyTests : IDisposable
             .Which.Should().Equal("M.bas", "P.vbp");
     }
 
-    [Fact]
-    public async Task A_compile_error_in_the_copied_module_marks_the_module_and_the_copy_goes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_compile_error_in_the_copied_module_marks_the_module_and_the_copy_goes(bool start)
     {
         WriteProject("ExeName32=\"Made.exe\"\r\n");
         var (service, project) = await Opened();
         var module = Module(project);
         Edit(module);
-        var (build, compiler, lsp, _) = Toolchain(service, project);
+        var (build, compiler, lsp, selected) = Toolchain(service, project);
+        strings.GetString("Str.Dialog.Build.ErrorLocation").Returns("{0}, line {1}: {2}");
         // As the oracle's log printed one: the copy's path, whose case follows the copy's line.
         compiler.Fails = folder => $"\r\nCompile Error in File '{Path.Join(folder, "m.BAS")}', Line 2 : Variable not defined\r\n";
 
-        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+        if (start)
+            await build.MakeAndStartAsync(project, selected);
+        else
+            (await build.MakeWithVb6Async(project)).Should().BeFalse();
 
         await lsp.Received(1).InjectDiagnosticsAsync(DocumentWireName.For(DocumentIdentity.For(module)),
             Arg.Is<HexIDE.Lsp.Messages.Diagnostic[]>(marks => marks.Length == 1 && marks[0].Message == "Variable not defined"),
             DiagnosticOwner.Vb6Compiler);
-        shown.Should().BeEmpty("the error was placed, so the raw output isn't shown");
+        shown.Should().ContainSingle().Which.Should().Be("M.bas, line 4: Variable not defined");
+        build.Started.Should().BeEmpty();
         FolderNames().Should().Equal("M.bas", "P.vbp");
+    }
+
+    [Fact]
+    public async Task A_compile_error_in_a_never_saved_module_marks_its_untitled_document()
+    {
+        var (service, project) = await Opened();
+        var added = new ModuleDefinition(project, "Added", ModuleKind.StandardModule);
+        added.UpdateCode("Sub Test()\r\n    x =\r\nEnd Sub\r\n");
+        project.AddModule(added);
+        var (build, compiler, lsp, _) = Toolchain(service, project);
+        strings.GetString("Str.Dialog.Build.ErrorLocation").Returns("{0}, line {1}: {2}");
+        compiler.Fails = folder => $"\r\nCompile Error in File '{Path.Join(folder, "Added.bas")}', Line 1 : Syntax error\r\n";
+
+        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+        shown.Should().ContainSingle().Which.Should().Contain("Added.bas").And.NotContain(Vb6BuildSource.CopyPrefix);
+        await lsp.Received(1).InjectDiagnosticsAsync(DocumentWireName.For(DocumentIdentity.For(added)),
+            Arg.Is<HexIDE.Lsp.Messages.Diagnostic[]>(marks => marks.Length == 1 && marks[0].Message == "Syntax error"),
+            DiagnosticOwner.Vb6Compiler);
     }
 
     [Fact]

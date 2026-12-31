@@ -104,6 +104,17 @@ public partial class StatusBarService : ObservableObject, IStatusBarService
     public void SetTemporaryMessage(string message, TimeSpan duration) =>
         ShowTemporaryMessage(message, duration, null);
 
+    // Clear only this notice, since another operation may have taken over the bar in the meantime.
+    internal Action ShowUntilCleared(string message)
+    {
+        lock (_messageGate)
+        {
+            ShowTemporaryMessage(message, Timeout.InfiniteTimeSpan, null);
+            var generation = _temporaryGeneration;
+            return () => RestorePersistentMessage(generation);
+        }
+    }
+
     void IStatusBarService.SetTemporaryMessage(string message, TimeSpan duration, Func<string?> followUp) =>
         ShowTemporaryMessage(message, duration, followUp);
 

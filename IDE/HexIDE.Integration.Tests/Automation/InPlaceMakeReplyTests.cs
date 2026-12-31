@@ -2,13 +2,23 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
+using HexIDE.Addins;
 using HexIDE.Desktop;
 using HexIDE.Desktop.Server;
+using HexIDE.Forms.ViewModels;
 using HexIDE.Forms.Views;
 using HexIDE.IDE;
+using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Making;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Integration.Tests.Views;
+using HexIDE.Utils;
 
 namespace HexIDE.Integration.Tests.Automation;
 
@@ -87,6 +97,120 @@ public class InPlaceMakeReplyTests
             field.SetValue(app, previous);
             directory.Delete(recursive: true);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task Make_With_opens_the_first_errors_form_code_after_OK_and_shows_all_three_errors()
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        var root = setup.Root;
+        var directory = Directory.CreateTempSubdirectory("hexide-in-place-errors-");
+        var window = ToolbarAutomationNameTests.ShowMainView();
+        var app = Application.Current!;
+        var lifetime = Substitute.For<IClassicDesktopStyleApplicationLifetime>();
+        lifetime.MainWindow.Returns(window);
+        lifetime.Windows.Returns(_ => new[] { window }.Concat(window.OwnedWindows).ToArray());
+        var field = typeof(Application).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(f => f.FieldType == typeof(IApplicationLifetime));
+        var previous = field.GetValue(app);
+        field.SetValue(app, lifetime);
+        var origin = BasicProviderComposition.Origin;
+        using var packs = ((HexIdeHost)setup.HexIdeHost).RegisterLanguagePacks(
+            new Uri("avares://HexIDE.Runtime/Localization/Packs/"), origin, typeof(Vb6Toolchain).Assembly);
+        var ct = TestContext.Current.CancellationToken;
+        Task? making = null;
+        try
+        {
+            setup.LocalizationService.Apply("en");
+            await setup.ProjectService.CreateNewProject(Vb6ProjectType.StandardExe);
+            var project = setup.ProjectManager.LoadedProjects.Single();
+            var first = project.Forms.Single();
+            var other = new FormDefinition(project, FormComponentClass.Instance, "Other");
+            project.AddForm(other);
+            await setup.ProjectService.SaveProjectToDirectory(project, directory.FullName);
+            // #8463's undeclared name, in the unsaved buffer. The oracle's c1 row counts code from zero, past the header.
+            first.UpdateCode("Option Explicit\r\nPrivate Sub Form_Load()\r\n    Captoin = 1\r\nEnd Sub\r\n");
+            var statusWhileBuilding = "";
+            var compiler = InstalledCompiler(projectFile =>
+            {
+                statusWhileBuilding = root.StatusBar.Message;
+                var copy = Path.Join(directory.FullName, Path.GetFileNameWithoutExtension(projectFile), "Form1.frm");
+                File.ReadAllText(copy).Should().Contain("Captoin = 1");
+                return $"\r\nCompile Error in File '{copy}', Line 2 : Variable not defined\r\n"
+                    + $"Compile Error in File '{other.AbsolutePath}', Line 0 : Expected: expression\r\n"
+                    + $"Compile Error in File '{copy}', Line 3 : Syntax error\r\nBuild of 'Test.exe' failed.\r\n";
+            });
+            var type = project.ContributedBy!;
+            using var maker = setup.ContributedProjects.Makers.Register(new Vb6ProjectMaker(), type, origin);
+            using var toolchain = setup.ContributedProjects.Toolchains.Register(compiler, type, origin, origin.Id);
+            var main = (MainView)window.Content!;
+            main.DataContext = root;
+            Dispatcher.UIThread.RunJobs();
+            root.Diagnostics.Errors = false;
+            root.Diagnostics.CurrentDocumentOnly = true;
+
+            root.MakeWith!.Refresh();
+            var command = (DelegateCommand)root.MakeWith.Makes.Single().Command;
+            command.Execute(null);
+            making = command.ExecutionTask!;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            while (window.OwnedWindows.Count == 0 && !making.IsCompleted)
+                await Task.Delay(10, timeout.Token);
+
+            var box = window.OwnedWindows.Should().ContainSingle().Which;
+            var text = ((HexIDE.Dialogs.MessageBox)box.Content!).Text;
+            text.Should().Contain("Form1.frm").And.Contain("Variable not defined")
+                .And.Contain("Additional errors: 2").And.NotContain(".hexide-vb6build-");
+            statusWhileBuilding.Should().Contain("VB6 compiler");
+            setup.DocumentDockService.OpenDocuments.OfType<CodeEditorViewModel>().Should().BeEmpty();
+            IdeDialogOwnershipTests.Activate(box);
+            Dispatcher.UIThread.RunJobs();
+            box.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            box.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await making.WaitAsync(timeout.Token);
+            Dispatcher.UIThread.RunJobs();
+
+            var editor = setup.DocumentDockService.ActiveTab.Should().BeOfType<CodeEditorViewModel>().Subject;
+            editor.FormDefinition.Should().BeSameAs(first);
+            var line = editor.Document.GetLineByOffset(editor.CaretOffset);
+            editor.Document.GetText(line.Offset, line.Length).Should().Be("    Captoin = 1");
+            text.Should().Contain($"Form1.frm, line {line.LineNumber}");
+            root.Diagnostics.Owner.Should().NotBeNull();
+            root.Diagnostics.Rows.Select(row => row.Message).Should().BeEquivalentTo(
+                "Variable not defined", "Expected: expression", "Syntax error");
+            File.ReadAllText(first.AbsolutePath!).Should().NotContain("Captoin = 1");
+        }
+        finally
+        {
+            try
+            {
+                foreach (var dialog in window.OwnedWindows.ToArray()) dialog.Close();
+                if (making is not null) await making.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
+            finally
+            {
+                setup.ProjectManager.UnloadAllProjects();
+                window.Close();
+                field.SetValue(app, previous);
+                directory.Delete(recursive: true);
+            }
+        }
+    }
+
+    private static Vb6Toolchain InstalledCompiler(Func<string, string> read)
+    {
+        var previous = Environment.GetEnvironmentVariable("VB6_EXE");
+        Environment.SetEnvironmentVariable("VB6_EXE", Environment.ProcessPath);
+        try { return new LogCompiler(read); }
+        finally { Environment.SetEnvironmentVariable("VB6_EXE", previous); }
+    }
+
+    private sealed class LogCompiler(Func<string, string> read) : Vb6Toolchain
+    {
+        internal override Task<Vb6CompilerRun?> RunVb6Async(string projectPath, string? outputDirectory) =>
+            Task.FromResult<Vb6CompilerRun?>(new Vb6CompilerRun(1, read(projectPath)));
     }
 
     private static IProjectToolchain Toolchain(string id, string caption, ToolchainBuildInput input)

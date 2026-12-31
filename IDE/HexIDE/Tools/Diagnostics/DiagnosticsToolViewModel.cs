@@ -12,10 +12,10 @@ namespace HexIDE.Tools.Diagnostics;
 
 public sealed record DiagnosticRow(string Uri, string Server, Diagnostic Diagnostic, string SeverityText, string? DocumentName = null, string? Project = null)
 {
-    public string FullPath => System.Uri.TryCreate(Uri, UriKind.Absolute, out var uri) && uri.IsFile
-        ? uri.LocalPath : System.Uri.UnescapeDataString(Uri);
+    public string FullPath => BuildLogUri.PathOf(Uri) ?? (System.Uri.TryCreate(Uri, UriKind.Absolute, out var uri) && uri.IsFile
+        ? uri.LocalPath : System.Uri.UnescapeDataString(Uri));
     public string Document => DocumentName ?? FullPath.Replace('\\', '/').Split('/').Last();
-    public int Line => Diagnostic.Range.Start.Line + 1;
+    public int Line => Diagnostic.Range.Start.Line + (BuildLogUri.IsUnmapped(Uri) ? 0 : 1);
     public string Message => Diagnostic.Message;
     public string? Source => Diagnostic.Source;
     public double MessageOpacity => Diagnostic.Tags?.Contains(1) == true ? 0.5 : 1;
@@ -124,7 +124,7 @@ public partial class DiagnosticsToolViewModel : Tool
         SelectedRow = Rows.FirstOrDefault(r => r == selected);
     }
 
-    public bool NavigateSelected() => SelectedRow is { } row
+    public bool NavigateSelected() => SelectedRow is { } row && !BuildLogUri.IsUnmapped(row.Uri)
         && editors.NavigateTo(row.Uri, row.Line, row.Diagnostic.Range.Start.Character + 1);
 
     private void OnErrorsChanged() => Refresh();

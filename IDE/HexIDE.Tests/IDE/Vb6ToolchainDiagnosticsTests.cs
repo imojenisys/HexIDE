@@ -50,6 +50,7 @@ public sealed class Vb6ToolchainDiagnosticsTests : IDisposable
     private readonly ILspClient _lsp;
     private readonly ILspClient _server = Substitute.For<ILspClient>();
     private readonly IWindowManager _windows = Substitute.For<IWindowManager>();
+    private readonly IEventBus _events = Substitute.For<IEventBus>();
 
     public Vb6ToolchainDiagnosticsTests()
     {
@@ -99,20 +100,22 @@ public sealed class Vb6ToolchainDiagnosticsTests : IDisposable
         private readonly StubbedCompiler compiler;
 
         public StubbedBuild(ILspClient lsp, IWindowManager windows, ILocalizationService localization, Vb6CompilerRun? outcome,
-            CodeTrust? trust = null)
-            : this(lsp, windows, localization, new StubbedCompiler(outcome), trust)
+            CodeTrust? trust = null, IEventBus? events = null)
+            : this(lsp, windows, localization, new StubbedCompiler(outcome), trust, events)
         {
         }
 
         private StubbedBuild(ILspClient lsp, IWindowManager windows, ILocalizationService localization, StubbedCompiler compiler,
-            CodeTrust? trust)
-            : base(lsp, Substitute.For<IEventBus>(), windows, localization, trust ?? new CodeTrust(windows, localization, _ => false),
+            CodeTrust? trust, IEventBus? events)
+            : base(lsp, events ?? Substitute.For<IEventBus>(), windows, localization, trust ?? new CodeTrust(windows, localization, _ => false),
                 new HexIDE.Debugging.ProjectRunRecords(), TestMakers.Vb6WithMaker(Path.GetTempPath(), compiler), new HexIDE.Projects.NetworkOutputConsent(),
                 new HexIDE.Projects.BuildGuard(), Substitute.For<IProjectManager>(), TestMakers.OwnFiles) =>
             this.compiler = compiler;
 
         /// <summary>How many times vb6.exe would have been started.</summary>
         public int Builds => compiler.Builds;
+
+        public IProjectToolchain Toolchain => compiler;
 
         /// <summary>How many times the program it made would have been.</summary>
         public int Starts { get; private set; }
@@ -260,9 +263,9 @@ public sealed class Vb6ToolchainDiagnosticsTests : IDisposable
         .Where(call => call.GetArguments() is [_, "Str.CodeTrust.Caption", ..])
         .Should().ContainSingle().Which.GetArguments()[0].Should().Be(key);
 
-    private Vb6ToolchainService Build(int exitCode, string output = "") =>
-        WithVb6ExePath(() => new StubbedBuild(
-            _lsp, _windows, Localization(), new Vb6CompilerRun(exitCode, output)));
+    private StubbedBuild Build(int exitCode, string output = "") =>
+        (StubbedBuild)WithVb6ExePath(() => new StubbedBuild(
+            _lsp, _windows, Localization(), new Vb6CompilerRun(exitCode, output), events: _events));
 
     private Vb6ToolchainService BuildThatTimesOut() =>
         WithVb6ExePath(() => new StubbedBuild(_lsp, _windows, Localization(), outcome: null));
@@ -272,8 +275,11 @@ public sealed class Vb6ToolchainDiagnosticsTests : IDisposable
         var l = Substitute.For<ILocalizationService>();
         // The key itself, except where the caller formats the result — a returned key with no placeholder
         // in it silently swallows the compiler output the message box exists to show.
-        l.GetString(Arg.Any<string>()).Returns(c =>
-            (string)c[0] == "Str.Vb6Toolchain.CompilationFailed" ? "Compilation failed: {0}" : (string)c[0]);
+        l.GetString(Arg.Any<string>()).Returns(c => (string)c[0]);
+        l.GetString("Str.Vb6Toolchain.CompilationFailed").Returns("Compilation failed: {0}");
+        l.GetString("Str.Dialog.Build.ErrorLocation").Returns("{0}, line {1}: {2}");
+        l.GetString("Str.Dialog.Build.MoreErrors").Returns("Additional errors: {0}");
+        l.GetString("Str.StatusBar.BuildSucceeded").Returns("Built {0} in {1}");
         return l;
     }
 
@@ -391,7 +397,68 @@ public sealed class Vb6ToolchainDiagnosticsTests : IDisposable
             "a build's errors and a server's belong to the same document, not to two that look alike");
         var outcome = await ReportedMake(before);
         outcome.WhyNot.Should().Be("the toolchain reported a build failure. See the build diagnostics in the editor");
-        outcome.BoxOpen.Should().BeFalse();
+        outcome.BoxOpen.Should().BeTrue();
+        await _windows.Received(1).MessageBox(Arg.Is<string>(text => text.Contains("Form1.frm") && text.Contains("Type mismatch")),
+            "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error);
+    }
+
+    [Fact]
+    public async Task Make_With_reports_an_open_failure_box_while_waiting_for_OK()
+    {
+        var project = ProjectWithTwoForms();
+        var build = Build(exitCode: 1, CompileErrorIn(Form1Path));
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+        _windows.MessageBox(Arg.Any<string>(), "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error)
+            .Returns(_ => { opened.SetResult(); return answer.Task; });
+        var making = build.MakeInPlaceAsync(project, build.Toolchain);
+        try
+        {
+            (await Task.WhenAny(opened.Task, making).WaitAsync(ct)).Should().BeSameAs(opened.Task);
+            var reply = await HexIDE.Desktop.Server.MakeReply.AwaitAsync(MakeOutcomes.Latest!, ct);
+            reply.Should().StartWith("No program was made:").And.Contain("A message box saying so is open");
+            making.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            answer.TrySetResult(MessageBoxResult.Ok);
+            await making;
+        }
+        (await making).Should().BeFalse();
+    }
+
+    // The missing-library line is from the VBCorLib reproduction in #8463.
+    [Fact]
+    public async Task A_file_outside_the_project_is_named_with_the_compilers_path_and_line()
+    {
+        var project = ProjectWithTwoForms();
+        using var seen = new AddinDiagnosticsService(_lsp, NoProjects());
+        const string path = @"C:\Source\System.Text\StringBuilder.cls";
+        var build = Build(exitCode: 1, CompileErrorIn(path, 38, "Can't find project or library"));
+
+        (await build.MakeInPlaceAsync(project, build.Toolchain)).Should().BeFalse();
+
+        await _windows.Received(1).MessageBox($"{path}, line 38: Can't find project or library",
+            "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error);
+        seen.GetAll().Should().ContainSingle().Which.Message.Should().Be("Can't find project or library");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_successful_build_names_the_output_in_the_status_bar(bool start)
+    {
+        var project = ProjectWithTwoForms();
+        var build = Build(exitCode: 0);
+
+        if (start)
+            await build.MakeAndStartAsync(project, build.Toolchain);
+        else
+            (await build.MakeInPlaceAsync(project, build.Toolchain)).Should().BeTrue();
+
+        _events.Received(1).Publish(new HexIDE.Events.StatusMessageEvent($"Built Test.exe in {ProjectDir}"));
+        build.Starts.Should().Be(start ? 1 : 0);
     }
 
     private static Task<MakeOutcomes.Outcome> ReportedMake(int before)

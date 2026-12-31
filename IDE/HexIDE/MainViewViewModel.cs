@@ -2773,6 +2773,24 @@ public partial class MainViewViewModel : ObservableObject
         eventBus.Subscribe<OpenTranslationEditorEvent>(_ => OpenTranslationEditor());
         // A message from somewhere that doesn't hold the status bar, such as a save that left files unwritten (#5920).
         eventBus.Subscribe<StatusMessageEvent>(e => StatusBar.SetTemporaryMessage(e.Message, TimeSpan.FromSeconds(10)));
+        Action? clearBuildStatus = null;
+        eventBus.Subscribe<BuildStatusEvent>(e =>
+        {
+            clearBuildStatus?.Invoke();
+            clearBuildStatus = e.Message is { } message && StatusBar is StatusBarService status
+                ? status.ShowUntilCleared(message) : null;
+        });
+        eventBus.Subscribe<BuildDiagnosticsEvent>(e =>
+        {
+            if (e.ShowList)
+            {
+                Diagnostics.Errors = true;
+                Diagnostics.CurrentDocumentOnly = false;
+                OpenDiagnostics();
+            }
+            if (e.FirstError is { } first)
+                editorService.NavigateTo(first.Uri, first.Range.Start.Line + 1, first.Range.Start.Character + 1);
+        });
         eventBus.Subscribe<OpenProtocolInspectorEvent>(e => OpenProtocolInspector(e.ConnectionId));
     }
 
