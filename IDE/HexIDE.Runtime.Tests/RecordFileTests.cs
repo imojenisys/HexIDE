@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AwesomeAssertions.Execution;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
@@ -3699,32 +3700,111 @@ public class RecordFileTests : BaseVBTestFixture, IDisposable
     }
 
     // #9312's wrong-record rows: 41 41 gives a rank of 16,705, whose descriptor cannot fit in the record.
+    // #9342: the failed Get undimensions the array. Both an element read and UBound then raise 9.
     [Theory]
-    [InlineData("Integer", "z(3) = 7: z(4) = 8", "z(3) & z(4)", "3 4 78")]
-    [InlineData("String", "z(3) = \"kept\": z(4) = \"also\"", "z(3) & z(4)", "3 4 keptalso")]
-    [InlineData("TRec", "z(3).i = 7: z(4).s = \"kept\"", "z(3).i & z(4).s", "3 4 7kept")]
-    public async Task Random_Get_of_a_non_array_record_raises_error_9_and_preserves_the_array(
-        string type, string assign, string read, string expected)
+    [InlineData("Integer", "z(0) = 7: z(1) = 8", "z(0)")]
+    [InlineData("String", "z(0) = \"kept\": z(1) = \"also\"", "z(0)")]
+    [InlineData("TRec", "z(0).i = 7: z(1).s = \"kept\"", "z(0).i")]
+    public async Task Random_Get_of_a_non_array_record_raises_error_9_and_empties_the_array(
+        string type, string assign, string read)
     {
         File.WriteAllBytes(PathOf("wrong.dat"), Convert.FromHexString("414142420000000000000000"));
         await Run(Probe6 + $$"""
 
             Sub Main()
-                Dim z() As {{type}}
-                ReDim z(3 To 4)
+                Dim z() As {{type}}, element As Variant, upper As Long
+                ReDim z(1)
                 {{assign}}
                 Open P("wrong.dat") For Random As #1 Len = 12
                 On Error Resume Next
                 Get #1, , z
                 Debug.Print CLng(Err.Number)
-                Debug.Print LBound(z) & " " & UBound(z) & " " & {{read}}
+                Err.Clear
+                element = {{read}}
+                Debug.Print CLng(Err.Number)
+                Err.Clear
+                upper = UBound(z)
+                Debug.Print CLng(Err.Number)
                 Close #1
             End Sub
 
             Main
             """);
 
-        AssertDebugLog([new Vb6Value(9L), expected]);
+        AssertDebugLog([new Vb6Value(9L), new Vb6Value(9L), new Vb6Value(9L)]);
+    }
+
+    // #9342, VB6 SP6 native and p-code: errors 59, 9 and 458 set EOF by the record's extent and leave Seek alone.
+    // #1646 found that a partial last record also sets EOF. It can still supply the word that causes 9 or 458.
+    [Theory]
+    [InlineData("t", 59L, 1, false, false, 2)]
+    [InlineData("t", 59L, 1, true, false, 5)]
+    [InlineData("t", 59L, 5, false, true, 2)]
+    [InlineData("t", 59L, 5, true, true, 5)]
+    [InlineData("z", 9L, 1, false, false, 2)]
+    [InlineData("z", 9L, 1, true, false, 5)]
+    [InlineData("z", 9L, 3, false, true, 2)]
+    [InlineData("z", 9L, 3, true, true, 5)]
+    [InlineData("v", 458L, 1, false, false, 2)]
+    [InlineData("v", 458L, 1, true, false, 6)]
+    [InlineData("v", 458L, 3, false, true, 2)]
+    [InlineData("v", 458L, 3, true, true, 5)]
+    public async Task Failed_Random_Get_sets_EOF_without_moving_Seek(
+        string target, long error, int record, bool oldEof, bool eof, int putRecord)
+    {
+        var path = PathOf("failed.dat");
+        var original = Convert.FromHexString("41414242000000004141");
+        File.WriteAllBytes(path, original);
+        await Run($$"""
+            Private Type RR
+                n As Integer
+                s As String * 4
+            End Type
+            Dim t As RR, z() As Integer, v As Variant, x As Integer
+            Open "{{path}}" For Random As #1 Len = 4
+            {{(oldEof ? "Get #1, 5, x" : "Seek #1, 2")}}
+            Debug.Print EOF(1), CLng(Seek(1))
+            On Error Resume Next
+            Get #1, {{record}}, {{target}}
+            Debug.Print CLng(Err.Number), EOF(1), CLng(Seek(1))
+            On Error GoTo 0
+            x = 513
+            Put #1, , x
+            Close #1
+            """);
+
+        using var scope = new AssertionScope();
+        var seek = oldEof ? 6L : 2L;
+        AssertDebugLog([new Vb6Value(oldEof), new Vb6Value(seek), new Vb6Value(error), new Vb6Value(eof), new Vb6Value(seek)]);
+        var offset = (putRecord - 1) * 4;
+        Array.Resize(ref original, Math.Max(original.Length, offset + 2));
+        original[offset] = 1;
+        original[offset + 1] = 2;
+        File.ReadAllBytes(path).Should().Equal(original);
+    }
+
+    // #9342: a failed read of a partial record must end the loop even under On Error Resume Next.
+    [Fact]
+    public async Task A_failed_Random_Get_past_the_end_finishes_the_EOF_loop()
+    {
+        var path = PathOf("loop.dat");
+        File.WriteAllBytes(path, Convert.FromHexString("630000006300"));
+        await Run($$"""
+            Dim v As Variant, record As Long
+            Open "{{path}}" For Random As #1 Len = 4
+            On Error Resume Next
+            Do Until EOF(1)
+                record = record + 1
+                If record = 3 Then Exit Do
+                Get #1, record, v
+                Debug.Print CLng(Err.Number)
+                Err.Clear
+            Loop
+            Debug.Print record, EOF(1)
+            Close #1
+            """);
+
+        AssertDebugLog([new Vb6Value(458L), new Vb6Value(458L), new Vb6Value(2L), new Vb6Value(true)]);
     }
 
     // The bytes on disk, read by C# rather than by the Get under test, so a Put and a Get that agreed with each other but

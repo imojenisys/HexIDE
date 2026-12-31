@@ -1457,21 +1457,43 @@ than the record length, it SHALL move that position to the next record reported 
 writing a full record, it SHALL leave the physical position immediately after the bytes written.
 Measured native and p-code in [#9312](https://github.com/hexide-io/HexIDE/issues/9312).
 
+After a `Get` of a Variant from a complete record raises 458, an unnumbered Random `Put` SHALL
+write to the record reported by `Seek` ([#9342](https://github.com/hexide-io/HexIDE/issues/9342)).
+
 #### Scenario: Short writes after two reads past EOF
 
 - **WHEN** a program opens an empty Random file with `Len = 12`, reads record 9, reads once more without a record number, and writes two unnumbered six-byte values
 - **THEN** the first value SHALL start at byte 97 and the second SHALL start at byte 133, the start of record 12
 
+#### Scenario: An invalid Variant record after a read past EOF
+
+- **WHEN** a Random `Get` past the end leaves `Seek` at record 6, and `Get` from record 1 into a Variant raises 458
+- **THEN** `Seek` SHALL still report record 6, and the next unnumbered `Put` SHALL write there
+
 ### Requirement: A Random Get into a dynamic array needs its whole descriptor
 
 If a Random record contains a dimension count whose descriptor extends past the record, a `Get`
-into a dynamic array SHALL raise trappable error 9 and preserve the array. Measured for the wrong
-record in [#9312](https://github.com/hexide-io/HexIDE/issues/9312).
+into an unlocked dynamic array SHALL raise trappable error 9 and leave the array undimensioned.
+Measured for the wrong record in [#9312](https://github.com/hexide-io/HexIDE/issues/9312), with the
+array's state measured in [#9342](https://github.com/hexide-io/HexIDE/issues/9342).
 
 #### Scenario: A non-array record gives an invalid dimension count
 
 - **WHEN** `Get` reads a record beginning with `41 41` into a dynamic array and the record cannot hold the descriptor for 16,705 dimensions
-- **THEN** `On Error Resume Next` SHALL continue with `Err.Number` equal to 9 and the array's bounds and elements intact
+- **THEN** `On Error Resume Next` SHALL continue with `Err.Number` equal to 9, and element reads and `UBound` SHALL each raise 9
+
+### Requirement: A failed Random Get updates EOF
+
+When a Random `Get` reads a record and raises error 59, 9 or 458, it SHALL set `EOF` according to
+whether the record extends past the end and leave `Seek` unchanged. Measured in
+[#9342](https://github.com/hexide-io/HexIDE/issues/9342).
+
+#### Scenario: A Type needs more bytes than a Random record holds
+
+- **WHEN** `Get` reads past the end into a Type wider than the record and raises 59
+- **THEN** `EOF` SHALL be True
+- **WHEN** a second `Get` from a complete record into that Type raises 59
+- **THEN** `EOF` SHALL be False, and `Seek` SHALL be unchanged by either read
 
 ### Requirement: A name after `!` SHALL be looked up where it stands
 A name after `!` SHALL be looked up in the value before it, wherever that value is in a chain of members: a form's control by its

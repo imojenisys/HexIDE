@@ -126,6 +126,7 @@ internal sealed partial class VbFiles
         public bool ShortRead { get; set; }
         // Where Seek and Loc say a Binary or Random file is, which a read past the end puts beyond its own pointer.
         public long Counted { get; set; }
+        public bool PutAtCountedPosition { get; set; }
     }
 
     private readonly Dictionary<int, OpenFile> open = new();
@@ -552,6 +553,7 @@ internal sealed partial class VbFiles
             stream.Position = file.Mode == VbFileMode.Random ? (position - 1) * file.RecordLength : position - 1;
             file.Counted = stream.Position;
             file.ShortRead = false;
+            file.PutAtCountedPosition = false;
             return;
         }
         if (file.Output is { } output)

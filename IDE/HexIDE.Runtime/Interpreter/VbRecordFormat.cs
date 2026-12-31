@@ -472,7 +472,7 @@ internal static class VbRecordFormat
         try { return ReadDescriptorBounds(source, rank); }
         catch (RecordOverflow)
         {
-            // #9312: the wrong record's dimension count asked for bounds past the record. Error 9 leaves the array as it was.
+            // #9312: the wrong record's dimension count asked for bounds past the record. #9342: the caller empties the array.
             throw new RecordGetFailure(VBStandardError.SubscriptOutOfRange, null);
         }
     }
