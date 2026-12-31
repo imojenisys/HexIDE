@@ -36,6 +36,33 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class MenuRendererTests
 {
+    [AvaloniaFact]
+    public async Task German_Alt_D_opens_File_with_one_press()
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        var localization = setup.LocalizationService;
+        localization.Apply("de");
+        var view = new MainView { DataContext = setup.Root, Focusable = true };
+        var window = new Window { Content = view, Width = 1200, Height = 800 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            view.Focus().Should().BeTrue();
+            var menu = view.GetLogicalDescendants().OfType<Menu>().Single();
+            var file = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, localization.GetString("Str.Menu.File")));
+
+            var outcome = UiAutomationDriver.PressKey(view, "D", "Alt");
+            Dispatcher.UIThread.RunJobs();
+
+            outcome.Mechanism.Should().Be("window-input");
+            outcome.Success.Should().BeTrue(outcome.Error);
+            file.IsSubMenuOpen.Should().BeTrue();
+        }
+        finally { window.Close(); view.DataContext = null; localization.Apply("en"); }
+    }
+
     [AvaloniaTheory]
     [InlineData("run", "run.startwith", "OpenStartOnceWithCommand", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5)]
     [InlineData("file", "file.makewith", "OpenMakeWithCommand", Key.F8, RawInputModifiers.Alt, PhysicalKey.F8)]

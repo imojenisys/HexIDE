@@ -148,6 +148,25 @@ clashing siblings yielding to it. No two sibling entries SHALL share a key.
 - **THEN** Call Hierarchy keeps its assigned key
 - **AND** the clashing sibling yields to Call Hierarchy
 
+### Requirement: Main menu bar access keys SHALL be distinct
+The built-in menus on the main menu bar SHALL use distinct access keys, ignoring case, in each
+shipped pack that uses access keys. A visible menu with an access key SHALL open on one press of
+Alt and its letter. Regional overrides SHALL be checked with their inherited captions. Resolving a
+collision SHALL preserve unique keys and the words of each caption (#8466).
+
+#### Scenario: Resolving a clash between built-in menus
+- **WHEN** top-level menus in a Latin-script pack share a letter
+- **THEN** the first clashing menu in the order File, Edit, View, Help, Window, Run, Debug, Tools,
+  Project, Format, Add-Ins keeps its key
+- **AND** a menu that yields takes a free letter in its caption that needs no separate diacritic keystroke
+- **AND** it prefers a known local Visual Studio or Windows mnemonic, then a word start, then an audible
+  consonant, then any free letter
+
+#### Scenario: Opening File with one keystroke in German
+- **GIVEN** the German pack is active
+- **WHEN** the user presses Alt+D once
+- **THEN** Datei opens
+
 ### Requirement: Document-pane access keys SHALL leave the main menu available
 Access keys on controls in the Object Browser, Protocol Inspector, Diagnostics, Language & Debug
 Servers and translation editor SHALL be distinct from the main menu bar's access keys in each

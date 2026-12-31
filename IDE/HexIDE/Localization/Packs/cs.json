@@ -424,7 +424,7 @@
     "Str.Menu.Debug.SetNextStatement": "Nastavit _další příkaz",
     "Str.Debug.SetNextStatement.Refused": "Další příkaz zde nelze nastavit — podporován je pouze příkaz nejvyšší úrovně aktuálně pozastavené procedury (nikoli příkaz vnořený do bloku If, For, Do nebo Select).",
     "Str.Menu.Debug.ShowNextStatement": "Zobrazit dal_ší příkaz",
-    "Str.Menu.Run": "_Spustit",
+    "Str.Menu.Run": "Sp_ustit",
     "Str.Menu.Run.Start": "_Spustit",
     "Str.AdapterLaunch.Title": "Spustit externí ladění",
     "Str.AdapterLaunch.New": "Soubor spouštěcí konfigurace se chystá spustit program, který jste zatím neodsouhlasili.",

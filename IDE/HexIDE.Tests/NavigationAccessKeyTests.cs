@@ -8,6 +8,21 @@ namespace HexIDE.Tests;
 
 public class NavigationAccessKeyTests
 {
+    public static IEnumerable<object[]> MainMenuPacks() => Directory.EnumerateFiles(PacksDirectory(), "*.json")
+        .Select(path => new object[] { Path.GetFileNameWithoutExtension(path) });
+
+    [Theory]
+    [MemberData(nameof(MainMenuPacks))]
+    public void MainMenuAccessKeysAreUnique(string packId)
+    {
+        var strings = new LocalizationService().StringsFrom(packId);
+        var clashes = MainMenuDeclaration.Load().Select(item => strings(item.LabelKey!))
+            .GroupBy(AccessKey)
+            .Where(group => group.Key is not null && group.Count() > 1)
+            .Select(group => $"Alt+{group.Key}: {string.Join(", ", group)}");
+        clashes.Should().BeEmpty($"{packId}: each top-level menu must have its own access key (#8466)");
+    }
+
     public static IEnumerable<object[]> LatinMenus() => LanguageManifest.Packs
         .Where(p => p.Id is not ("ar" or "bg" or "el" or "he" or "ja" or "ko" or "ru" or "th" or "uk" or "zh-Hans" or "zh-Hant"))
         .Select(p => p.Id).Concat(["en-GB", "es-MX", "fr-CA", "pt-BR"])
