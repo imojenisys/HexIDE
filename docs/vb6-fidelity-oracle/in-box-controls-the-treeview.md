@@ -757,7 +757,7 @@ remains refused; its behaviour has not been measured here.
 
 ### What ends a label's edit, in a ListView and a TreeView (2026-12-30, #9306, #9337)
 
-`StartLabelEdit` on the first item, "one", a `b` typed with a real key or nothing, then one thing. 70 rows. A second letter and Enter afterwards show whether the box was still there.
+`StartLabelEdit` on the first item, "one", a `b` typed with a real key or nothing, then one thing. 70 rows, and 272 more on 31 December with a busy `AfterLabelEdit` and with three items. A second letter and Enter afterwards show whether the box was still there.
 
 | What happens | ListView | TreeView |
 |---|---|---|
@@ -766,7 +766,8 @@ remains refused; its behaviour has not been measured here.
 | Alt+G for a button `&Go` | `Validate`, `AfterLabelEdit`, **`Click`**, `LostFocus`, `GotFocus` | the same |
 | `Enabled = False` | `Validate`, `AfterLabelEdit`, and the focus goes to the next control | the same |
 | `Visible = False` | `AfterLabelEdit` without `Validate`, then as above | the same |
-| the item removed, `Clear` | `AfterLabelEdit("b")`, no error | the same |
+| the item removed, **or any other one,** by number or by key; `Clear` | `AfterLabelEdit("b")`, no error. The edited item keeps the new text | the same |
+| a `Remove` that raises 35600 | goes on | the same |
 | `StartLabelEdit` again | `AfterLabelEdit("b")`, `BeforeLabelEdit`, a new edit | the same |
 | Escape, `Me.Hide` | no event, the old text | the same |
 | `Sorted = True` | **no event, the old text** | goes on |
@@ -777,4 +778,8 @@ remains refused; its behaviour has not been measured here.
 
 - **In `AfterLabelEdit` the item still has its old text.** With `Cancel = True` it keeps it.
 - **With nothing typed there's no `AfterLabelEdit`,** whatever ends the edit.
+- **In a ListView, `StartLabelEdit` inside its own `AfterLabelEdit` does nothing,** whatever ended the edit: no `BeforeLabelEdit`, no box. In a TreeView it raises `BeforeLabelEdit` and opens the box again. (Two rows never end there, in either build: `StartLabelEdit` by code while an edit is open, and an `AfterLabelEdit` that calls it too.)
+- **`Enabled = False` with a `Validate` that refuses:** `Validate` alone. The box stays and takes the next keys, and Enter ends the edit as usual. `Visible = False` doesn't ask `Validate`.
+- **`Enabled = False` inside `AfterLabelEdit`:** `Validate` during the statement, `LostFocus` once the handler has returned.
+- An `AfterLabelEdit` that removes the edited item itself, while a `Remove 1` has ended the edit: the ListView loses two items, as the outer `Remove` counts again; the TreeView raises 440, and the p-code program ended once without a message.
 - `StartLabelEdit` in the other list while this one is being edited: the other's `BeforeLabelEdit`, then this one's `AfterLabelEdit`. The `LostFocus` and `GotFocus` come only as the second edit ends.

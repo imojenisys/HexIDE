@@ -224,3 +224,27 @@ A small icon's name takes its text + 4 pixels, in every one of these fonts.
 - **Without a header, 14 rows of 14 pixels in 194** brought no bar, though 13 fit whole. The 14th had been added after `HideColumnHeaders`.
 - **A list too low for one row** jumped one row too far with Down and with `EnsureVisible`.
 - **In List, before anything had scrolled it,** the bar's page was 5 columns, as if they were narrower, and 3 afterwards.
+
+### An item removed in an icon view: its place stays empty (2026-12-31, #9308, `/make`, native and p-code, SP6)
+
+**The question.** A list has items, and one from the middle is removed. Does an icon view close the gap?
+
+**The probe:** 318 rows, saved in icon view, in small icons and in Report, shown and not shown: eight items, then steps in different orders, and every item's `Left` and `Top` read once at the end.
+
+**It depends on whether the items have had their places.**
+
+| | |
+|---|---|
+| Filled in Report, one removed, then `View = lvwIcon` | no gap |
+| The items had places: the gap stays, also after Report and back, `Refresh`, or in a narrower list | 21, 64, 107, _, 193, 236 |
+| **The next item added takes the first gap,** also one added in Report | with items 4 and 5 removed, that of item 4 |
+| `Arrange` 1 or 2, whenever it's set | the gap closes |
+| `Sorted = True` | in icon view the gap closes; set in Report, the places stay |
+| `Clear` and filled again | from the first place |
+
+**An item gets its place when the list is next painted, a place is read or the view changes, not at `Add`,** and then in the order of the items. So in one procedure in icon view:
+
+- eight added and the fourth removed: no gap (discriminating: with `DoEvents` before the `Remove`, there's one)
+- eight added, and then one at position 2: it stands second. With `DoEvents` in between it stands last.
+
+`View = lvwIcon` gives all of them their places at once, without a paint.
