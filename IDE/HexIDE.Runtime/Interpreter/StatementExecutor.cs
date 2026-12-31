@@ -6327,6 +6327,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 target = (Vb6Value)(await expressionExecutor.EvaluateProcedureOrArrayCall(indexedReceiver))!;
             }
+            else if (membersCall.iCS_S_DictionaryCall() is { } withBang)
+            {
+                target = await expressionExecutor.ReadWithBang(withBang);
+            }
             else
                 target = WithTargetOrError(context);
             // Everything before the last member is read first. A control reached through its form, `Set Form1.Picture1.Picture = p`,
@@ -8177,6 +8181,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         var spelling = m.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.CachedText()
             ?? m.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.CachedText()
+            ?? m.CURRENCY()?.GetText()
             ?? m.graphicsKeywordName()?.CachedText()
             ?? throw new VBCompileErrorException("Malformed UDT field access");
         return receiver is { } held ? ExpressionExecutor.BoundMemberName(held, spelling) : spelling;

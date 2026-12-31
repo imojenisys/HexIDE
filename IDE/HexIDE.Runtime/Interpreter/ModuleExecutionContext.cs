@@ -81,7 +81,7 @@ public class ModuleExecutionContext
             return;
         // A placed UserControl isn't what it implements. Its Object is: `Set x = UC11` is 13 for an interface, and `Set x = UC11.Object` isn't (measured, #7865).
         if (value.Value is BuiltinControls.VBUserControl { Context.FormInstance: { } placed }
-            && VbInterface.Implements(placed.ClassDef, type.Name))
+            && VbInterface.Implements(placed, type.Name))
             throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);
         if (value.Value is VbCollectionEnumerator && type != ObjectType.AnyUnknown || !type.Takes(value, requireLibraryClass: true))
             throw new VBRunTimeException(ctx, VBStandardError.TypeMismatch);

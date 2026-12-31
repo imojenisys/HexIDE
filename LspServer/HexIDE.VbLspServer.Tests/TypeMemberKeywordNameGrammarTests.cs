@@ -7,6 +7,26 @@ public class TypeMemberKeywordNameGrammarTests
 {
     private const string Shape = "Public Type Shape1\n    Scale As Single\n    Circle As Integer\n    PSet As Byte\nEnd Type\n";
 
+    // Measured in docs/vb6-fidelity-oracle/which-words-can-be-names.md (#9149).
+    [Theory]
+    [InlineData("Currency")]
+    [InlineData("Return")]
+    [InlineData("BeginProperty")]
+    [InlineData("EndProperty")]
+    public void Keyword_can_name_a_Type_field(string name)
+    {
+        VbDiagnosticsProvider.GetDiagnostics($"""
+            Private Type Record
+                {name} As Long
+            End Type
+            Sub Main()
+                Dim r As Record
+                r.{name} = 6
+                Debug.Print r.{name}
+            End Sub
+            """).Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("Scale As Single")]
     [InlineData("Circle As Integer")]

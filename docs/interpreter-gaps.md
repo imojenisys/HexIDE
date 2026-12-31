@@ -357,6 +357,8 @@ translation: raise VB6's error number at run time instead of before it.
   the IDE, before `Sub Main` runs, under every Compile On Demand setting. So this is a real divergence. It is kept
   because checking at load would relate two modules' member tables up front, which the pre-pass rule forbids. The
   measurements are in the oracle page `a-public-array-in-an-object-module.md`.
+  [#8300](https://github.com/hexide-io/HexIDE/issues/8300) also accepts a project-qualified interface name. The
+  current project's name reaches its class, and a missing library is refused by interface name at first instantiation.
 - **Public UDT members of a class or form (#3350)** — VB6 refuses these at compile time
   ([#3349's measurements](vb6-fidelity-oracle/a-public-array-in-an-object-module.md)). HexIDE raises the
   same message when allocating instance member storage, where the declared type is already resolved.
@@ -519,6 +521,12 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   [#6965](https://github.com/hexide-io/HexIDE/issues/6965) indexes a named control array in `p!Text1(0)` or
   `!Text1(0)` inside `With p`. Members and default assignment reach the selected element.
   [#8735](https://github.com/hexide-io/HexIDE/issues/8735) and [#8821](https://github.com/hexide-io/HexIDE/issues/8821) let a dot, another bang or an index follow one wherever an expression may stand.
+  [#8212](https://github.com/hexide-io/HexIDE/issues/8212) adds Set through a leading bang inside With and through
+  an indexed bang receiver. The measured TextBox array element can move into a Frame. Other Container setters
+  still tracked by [#7857](https://github.com/hexide-io/HexIDE/issues/7857) retain their existing refusal.
+- **Keyword names** — the [#9149 measurements](vb6-fidelity-oracle/which-words-can-be-names.md) cover bare
+  procedure calls, Type fields and line labels now accepted by both grammars. Bare lookup of an Enum member
+  named `App` is a separate runtime lookup.
 - **Object-model class features** — `Friend` and same-project qualified `New` are runtime lookups, not
   analysis. **`With New` is done ([#4599](https://github.com/hexide-io/HexIDE/issues/4599)):** creation shares the `New` expression path; the statement frame releases the target at `End With` unless retained elsewhere ([measured lifetime](vb6-fidelity-oracle/class_terminate-lifecycle.md)). **`As New` is done (#435):** the object is made where the variable is first read, through the same request
   and retry that make a form's default instance (#822), including each element of an array `As New` ([#4150](https://github.com/hexide-io/HexIDE/issues/4150), [measured core rules](vb6-fidelity-oracle/as-new.md)). For Each does not make untouched elements; Set to Nothing and Erase release made ones. A Type's field makes its object on first use too (#1488);
@@ -815,6 +823,8 @@ moves it here (#3364). The *Missed* section keeps its own fixed entries, as the 
   [#8021](https://github.com/hexide-io/HexIDE/issues/8021) and #7981 extend that lookup to record fields,
   function and property results, and qualified Enum reads. Each nested Type resolves fields from its own
   declaring module. The issue records the measurements for standard modules, classes and forms.
+  [#9310](https://github.com/hexide-io/HexIDE/issues/9310) applies the same Type lookup to the initial scalar
+  Function or Property Get result named with its own project's qualifier.
   HexIDE still runs `Module2.kA` and `Module2.pMax` where the Enum or Const is Private in Module2, and a Function
   `As Module2.Point` where Point is. VB6 refuses each as it compiles (measured).
 - *Partial:* ~~**ChDir / ChDrive**~~ — **FIXED 2026-08-03**, oracle-pinned. (Audit nit corrected: they never applied the

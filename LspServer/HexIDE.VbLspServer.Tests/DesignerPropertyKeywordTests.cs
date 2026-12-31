@@ -5,6 +5,22 @@ namespace HexIDE.VbLspServer.Tests;
 
 public class DesignerPropertyKeywordTests
 {
+    [Theory]
+    [InlineData("BeginProperty")]
+    [InlineData("EndProperty")]
+    public void A_property_delimiter_is_still_refused_as_a_property_line_name(string name)
+    {
+        var (diagnostics, _) = VbDiagnosticsProvider.GetDiagnosticsAndTreeIncludingProtectedLines($"""
+            VERSION 5.00
+            Begin VB.Form Form1
+                {name} = 1
+            End
+            Attribute VB_Name = "Form1"
+            """);
+
+        diagnostics.Should().Contain(diagnostic => diagnostic.Severity == 1);
+    }
+
     // The carried control and its string-valued Scale property are from https://github.com/hexide-io/HexIDE/issues/6962.
     [Theory]
     [InlineData("Scale = \"Celsius\"")]

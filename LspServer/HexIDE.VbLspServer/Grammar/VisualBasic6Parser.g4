@@ -86,6 +86,15 @@ options {
         return true;
     }
 
+    // BeginProperty and EndProperty are names in code (#9149). The saved designer fields keep their delimiters.
+    private bool DesignerNameAllowed(int start)
+    {
+        for (var index = start; index < TokenStream.Index; index++)
+            if (TokenStream.Get(index).Type is BEGINPROPERTY or ENDPROPERTY)
+                return false;
+        return true;
+    }
+
     // Line is not reserved: an ordinary call still works, but a coordinate pair belongs to graphics syntax (#988).
     private bool OrdinaryLineCallAhead()
     {
@@ -263,9 +272,18 @@ options {
         return false;
     }
 
+    // These names can be called in code (#9149). A module-level DefType still needs its range.
+    private static bool InsideProcedure(ParserRuleContext context)
+    {
+        for (var parent = context.Parent as ParserRuleContext; parent != null; parent = parent.Parent as ParserRuleContext)
+            if (parent is SubStmtContext or FunctionStmtContext or PropertyGetStmtContext or PropertyLetStmtContext or PropertySetStmtContext)
+                return true;
+        return false;
+    }
+
     // Keep the existing adjacent-item parse for a bare `!key.Member` in an output list.
     private bool WithBangMemberAhead(ParserRuleContext context) =>
-        GoesOnAfterBang(context.Parent)
+        (GoesOnAfterBang(context.Parent) || BangSetTarget(context.Parent))
         && (context.Parent.Parent is not VsICSContext { Parent: OutputList_ExpressionContext } || BangIndexAndMemberAhead())
         && InsideWith(context);
 
@@ -310,12 +328,25 @@ options {
     private static bool GoesOnAfterBang(RuleContext call) => call is ImplicitCallStmt_InStmtContext
         { Parent: LetStmtContext or VsICSContext or WithStmtContext or ICS_B_MemberProcedureCallContext };
 
-    private static bool IndexedBangAllowed(ParserRuleContext context) => context.Parent switch
+    private static bool BangSetTarget(RuleContext call) => call is ImplicitCallStmt_InStmtContext { Parent: SetStmtContext };
+
+    // Leave Set before a leading bang with its statement, rather than reading Set as the bang's receiver (#8212).
+    private bool LeadingBangSetAhead() =>
+        TokenStream.LA(1) == SET && TokenStream.LA(2) == WS && DictionaryCallAhead(3);
+
+    // The index on the receiver of `Set f!Text1(1).Container` (#8212).
+    private bool BangSetIndexAhead(RuleContext call)
+    {
+        var at = TokenStream.Index;
+        return BangSetTarget(call) && TokenStream.LA(1) == LPAREN && SkipParentheses(ref at) && TypeAt(at) == DOT;
+    }
+
+    private bool IndexedBangAllowed(ParserRuleContext context) => context.Parent switch
     {
         ICS_S_DictionaryCallContext bare => InsideWith(context) && (GoesOnAfterBang(bare.Parent) || GoesOnAfterBang(bare.Parent.Parent)),
         ICS_S_VariableOrProcedureCallContext or ICS_S_ProcedureOrArrayCallContext => context.Parent.Parent switch
         {
-            ICS_S_MembersCallContext chain => GoesOnAfterBang(chain.Parent),
+            ICS_S_MembersCallContext chain => GoesOnAfterBang(chain.Parent) || BangSetIndexAhead(chain.Parent),
             ICS_S_MemberCallContext member => GoesOnAfterBang(member.Parent.Parent),
             var call => GoesOnAfterBang(call),
         },
@@ -753,14 +784,14 @@ cp_SingleProperty
         | ambiguousIdentifier LPAREN INTEGERLITERAL RPAREN ambiguousIdentifier LPAREN INTEGERLITERAL RPAREN
         | implicitCallStmt_InStmt
         | graphicsKeywordName
-    ) WS? EQ WS? '$'? cp_PropertyValue
+    ) WS? EQ WS? '$'? cp_PropertyValue {DesignerNameAllowed($ctx.Start.TokenIndex)}?
       (FRX_OFFSET | {LetterLedFrxOffsetAhead()}? COLON (IDENTIFIER | DEFDEC))? WS? NEWLINE+
     ;
 
 cp_PropertyName
     : (OBJECT DOT)? ambiguousIdentifier (LPAREN literal RPAREN)? (
         DOT ambiguousIdentifier (LPAREN literal RPAREN)?
-    )*
+    )* {DesignerNameAllowed($ctx.Start.TokenIndex)}?
     ;
 
 cp_PropertyValue
@@ -772,17 +803,18 @@ cp_PropertyValue
     ;
 
 cp_NestedProperty
-    : WS? BEGINPROPERTY WS (ambiguousIdentifier | graphicsKeywordName) (LPAREN integerLiteral RPAREN)? (WS GUID)? NEWLINE+ (
+    : WS? opening=BEGINPROPERTY WS (ambiguousIdentifier | graphicsKeywordName)
+      {DesignerNameAllowed($opening.index + 1)}? (LPAREN integerLiteral RPAREN)? (WS GUID)? NEWLINE+ (
         cp_Properties+
     )? ENDPROPERTY NEWLINE+
     ;
 
 cp_ControlType
-    : complexType
+    : complexType {DesignerNameAllowed($ctx.Start.TokenIndex)}?
     ;
 
 cp_ControlIdentifier
-    : ambiguousIdentifier
+    : ambiguousIdentifier {DesignerNameAllowed($ctx.Start.TokenIndex)}?
     | graphicsKeywordName
     ;
 
@@ -878,7 +910,7 @@ blockStmt
     | scaleStmt
    | psetStmt
    | circleStmt
-    | {!CallWithComparisonAhead($ctx)}? letStmt
+    | {!LeadingBangSetAhead() && !CallWithComparisonAhead($ctx)}? letStmt
     | lineInputStmt
     | lineLabel
     // After the label, since `Beep:` alone on a line is one (measured, #8845).
@@ -1126,7 +1158,7 @@ ifElseBlockStmt
     ;
 
 implementsStmt
-    : IMPLEMENTS WS ambiguousIdentifier
+    : IMPLEMENTS WS (qualifier=ambiguousIdentifier DOT)? name=ambiguousIdentifier
     ;
 
 inputStmt
@@ -1511,8 +1543,12 @@ iCS_B_ProcedureCall
     | keyword=BEEP WS argsCall
     // VB6 doesn't reserve these names: they're procedures of its libraries, and the program's own of the name comes first (#8845). A line
     // that fits the statement's own rule belongs to it, since blockStmt asks for that before a call. A bare Reset or Randomize does as well.
+    // #9149 also measured bare calls to the program's procedures named for the other nonreserved keywords below.
     | keyword=(APPACTIVATE | CHDIR | CHDRIVE | DELETESETTING | FILECOPY | KILL | LOAD | MKDIR | RANDOMIZE | RESET | RMDIR | SAVEPICTURE
-        | SAVESETTING | SENDKEYS | SETATTR | UNLOAD) (WS argsCall)?
+        | SAVESETTING | SENDKEYS | SETATTR | UNLOAD
+        | ALIAS | BEGIN | BEGINPROPERTY | BINARY | CLASS | COLLECTION | DEFLNGLNG | DEFLNGPTR | ENDPROPERTY
+        | LIB | OBJECT | OUTPUT | RANDOM | READ | STEP | TIME | VERSION)
+      {$keyword.type is not (DEFLNGLNG or DEFLNGPTR) || InsideProcedure($ctx)}? (WS argsCall)?
     // Suffixed keyword calls reach the #7209 refusal in the walker instead of #6602's declaration check.
     | suffixedKeyword=(ACCESS | BEEP | DATE | ERROR | INPUT | LEN | MID | SEEK | SPC | STRING | TAB | TEXT | TIME)
       typeHint (WS argsCall)?
@@ -1710,12 +1746,16 @@ labelName
     | APPEND
     | BEEP
     | BEGIN
+    | BEGINPROPERTY
     | BINARY
     | CHDIR
     | CHDRIVE
     | CLASS
     | COLLECTION
+    | DEFLNGLNG
+    | DEFLNGPTR
     | DELETESETTING
+    | ENDPROPERTY
     | ERROR
     | FILECOPY
     | KILL
@@ -1727,6 +1767,7 @@ labelName
     | NAME
     | OBJECT
     | OUTPUT
+    | PTRSAFE
     | RANDOM
     | READ
     | RESET
@@ -1801,6 +1842,7 @@ ambiguousKeyword
     | AS
     | BEEP
     | BEGIN
+    | BEGINPROPERTY
     | BINARY
     | BOOLEAN
     | BYVAL
@@ -1839,6 +1881,7 @@ ambiguousKeyword
     | ELSE
     | ELSEIF
     | END
+    | ENDPROPERTY
     | ENUM
     | EMPTY_
     | EQV

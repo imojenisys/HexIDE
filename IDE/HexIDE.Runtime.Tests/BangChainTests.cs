@@ -1,10 +1,18 @@
 using Antlr4.Runtime;
 using Antlr4.Runtime.Tree;
+using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
 
 public class BangChainTests : BaseVBTestFixture
 {
+    [Fact]
+    public void A_spaced_bang_call_is_not_reclassified_as_an_index()
+    {
+        var parse = () => new SyntaxChecker().Run("Sub Probe(c As Collection)\nc!a (1)\nEnd Sub\n");
+        parse.Should().Throw<VBCompileErrorException>().WithMessage("*Syntax error");
+    }
+
     // VB6 SP6, native and p-code, measured in https://github.com/hexide-io/HexIDE/issues/5875.
     [Theory]
     [InlineData("r = c!x!y!z\nL r", "9")]

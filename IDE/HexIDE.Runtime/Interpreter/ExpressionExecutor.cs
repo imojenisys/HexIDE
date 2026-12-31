@@ -3734,6 +3734,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     internal static string MemberName(VB6Parser.ICS_S_MemberCallContext m)
         => m.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier().CachedText()
            ?? m.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.CachedText()
+           ?? m.CURRENCY()?.GetText()
            ?? m.graphicsKeywordName()?.CachedText()
            ?? throw new VBCompileErrorException("Malformed or unsupported qualified member call");
 
@@ -4427,7 +4428,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 || vo.ClassDef.IsMdiForm && targetName.ToUpperInvariant() is "MDIFORM" or "VB.MDIFORM"
                 // …or an interface the class implements. A class that does NOT implement it is False, not an
                 // error — measured, and the reason this stays a plain widening of the same expression.
-                || VbInterface.Implements(vo.ClassDef, targetName));
+                || VbInterface.Implements(vo, targetName));
         return new Vb6Value(false);
     }
 

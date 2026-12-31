@@ -486,7 +486,8 @@ public class PrePass : VB6BaseVisitor<object?>
 
     public override object? VisitImplementsStmt(VB6Parser.ImplementsStmtContext context)
     {
-        Implemented.Add(context.ambiguousIdentifier().LookupName());
+        var name = context.name.LookupName();
+        Implemented.Add(context.qualifier is { } qualifier ? qualifier.LookupName() + "." + name : name);
         return default;
     }
 
@@ -1135,7 +1136,7 @@ public class PrePass : VB6BaseVisitor<object?>
         var fields = new List<UdtField>();
         foreach (var el in context.typeStmt_Element())
         {
-            var fieldSpelling = el.ambiguousIdentifier()?.CachedText() ?? el.graphicsKeywordName().GetText();
+            var fieldSpelling = el.ambiguousIdentifier()?.CachedText() ?? el.CURRENCY()?.GetText() ?? el.graphicsKeywordName().GetText();
             var fieldName = ParseContextCache.UnbracketName(fieldSpelling);
             var isArray = el.LPAREN() != null;
             List<(int, int)>? bounds = null;
