@@ -68,6 +68,16 @@ public class HalfWrittenBlockTests
         await store.UpdateDocumentAsync(Uri, "Sub S()\n    y = 1\nEnd Sub\nSub T()\n    x = 1\nEnd Sub\n");
 
         var update = await store.UpdateDocumentAsync(Uri, $"Sub S()\n    {line}\n    y = 1\nEnd Sub\nSub T()\n    x = = 1\nEnd Sub\nSub U()\nEnd Sub\n");
+        // Finish a deferred parse the way the server does when it reaches the editor's time budget.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        while (update.Unfinished is { } unfinished)
+        {
+            await unfinished.Finished.WaitAsync(deadline.Token);
+            var finished = await store.FinishDocumentAsync(Uri, unfinished).WaitAsync(deadline.Token);
+            finished.Should().NotBeNull();
+            update = finished!.Value;
+        }
 
         update.Diagnostics.Select(d => d.Range.Start.Line).Should().Contain([1, 5]);
         store.Diagnostics[Uri].Should().BeEquivalentTo(update.Diagnostics);

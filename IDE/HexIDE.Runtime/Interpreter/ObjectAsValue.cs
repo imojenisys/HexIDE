@@ -112,7 +112,7 @@ internal static class ObjectAsValue
     private static bool DeclaredObject(Vb6Value value) => string.Equals(value.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
 
     private static bool SeenThroughAnInterface(Vb6Value value, VbObject obj) =>
-        (value.KeptInterface ?? value.DeclaredAs) is { } view && VbInterface.Implements(obj.ClassDef, view);
+        (value.KeptInterface ?? value.DeclaredAs) is { } view && VbInterface.Implements(obj, view);
 
     /// <summary>
     /// For <c>VarType</c> and the Is functions, which read an object's default member when it has one, and otherwise

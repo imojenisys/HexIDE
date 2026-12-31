@@ -49,7 +49,7 @@ internal static class VbInterface
         // Read through a name declared As some OTHER class. If the object implements it, the interface's
         // members are what is reachable; if it does not, nothing is (a Set of a non-implementer is refused
         // upstream, so this is the residual case — e.g. a slot seeded to Nothing and never Set).
-        if (!Implements(target.ClassDef, view))
+        if (!Implements(target, view))
             return null;
         var mangled = MangledName(view, memberName);
         return Declares(target.ClassDef, mangled) ? mangled : null;
@@ -86,12 +86,17 @@ internal static class VbInterface
         }, null);
     }
 
-    /// <summary>Whether <paramref name="classDef"/> claims <paramref name="interfaceName"/> via <c>Implements</c>.</summary>
-    internal static bool Implements(ModuleInfo classDef, string interfaceName)
+    /// <summary>Whether <paramref name="target"/> claims <paramref name="interfaceName"/> via <c>Implements</c>.</summary>
+    internal static bool Implements(VbObject target, string interfaceName)
     {
-        foreach (var name in classDef.PrePass.Implemented)
-            if (string.Equals(name, interfaceName, StringComparison.OrdinalIgnoreCase))
+        foreach (var declaration in target.ClassDef.PrePass.Implemented)
+        {
+            var dot = declaration.IndexOf('.');
+            if (dot >= 0 && !declaration.AsSpan(0, dot).Equals(target.Interpreter?.ProjectName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (declaration.AsSpan(dot + 1).Equals(interfaceName, StringComparison.OrdinalIgnoreCase))
                 return true;
+        }
         return false;
     }
 
@@ -102,7 +107,7 @@ internal static class VbInterface
         => string.Equals(target.ClassName, declaredClass, StringComparison.OrdinalIgnoreCase)
            || target.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(declaredClass, "Form", StringComparison.OrdinalIgnoreCase)
            || string.Equals(declaredClass, "Object", StringComparison.OrdinalIgnoreCase)
-           || Implements(target.ClassDef, declaredClass);
+           || Implements(target, declaredClass);
 
     private static bool Declares(ModuleInfo classDef, string memberName)
         => classDef.PrePass.Procedures.ContainsKey(memberName) || classDef.PrePass.Properties.ContainsKey(memberName);
@@ -132,11 +137,17 @@ internal static class VbInterface
     /// never instantiated is never checked, which is the accepted divergence (VB6 would have refused to
     /// build at all).
     /// </summary>
-    internal static void VerifyConformance(ModuleInfo classDef, ModuleRegistry modules)
+    internal static void VerifyConformance(ModuleInfo classDef, BasicInterpreter interpreter)
     {
-        foreach (var interfaceName in classDef.PrePass.Implemented)
+        foreach (var declaration in classDef.PrePass.Implemented)
         {
-            if (!modules.TryGet(interfaceName, out var interfaceDef) || interfaceDef.Kind != InterpreterModuleKind.Class)
+            // The project's own qualifier names its interface class. A missing library still names only the interface in the error (#8300).
+            var (qualifier, interfaceName) = interpreter.SplitTypeName(declaration);
+            if (qualifier is not null && (VB6InBoxLibraries.IsLibrary(qualifier)
+                || interpreter.BuiltIns.ControlLibraries.Any(library => library.Name.Equals(qualifier, StringComparison.OrdinalIgnoreCase))))
+                throw new NotImplementedException($"Implementing the library interface '{declaration}' is not implemented (#8300)");
+            if (qualifier is not null || !interpreter.Modules.TryGet(interfaceName, out var interfaceDef)
+                || interfaceDef.Kind != InterpreterModuleKind.Class)
                 throw new VBCompileErrorException("User-defined type not defined: " + interfaceName);
             foreach (var member in RequiredMembers(interfaceDef))
                 if (!Declares(classDef, MangledName(interfaceName, member)))

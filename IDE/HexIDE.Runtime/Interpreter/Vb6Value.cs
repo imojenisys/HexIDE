@@ -124,7 +124,7 @@ public readonly struct Vb6Value : IEquatable<Vb6Value>
         if (string.Equals(declared, instance.ClassName, StringComparison.OrdinalIgnoreCase)
             || instance.ClassDef.Kind == InterpreterModuleKind.Form && string.Equals(declared, "Form", StringComparison.OrdinalIgnoreCase))
             return instance;
-        if (!VbInterface.Implements(instance.ClassDef, declared))
+        if (!VbInterface.Implements(instance, declared))
             return payload;
         // One for each object is enough for a loop that reads the same variable.
         if (instance.LastSeenAs is not Carrier seen || !string.Equals(seen.SeenAs, declared, StringComparison.OrdinalIgnoreCase))

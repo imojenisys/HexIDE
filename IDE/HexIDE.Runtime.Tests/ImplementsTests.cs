@@ -78,6 +78,49 @@ public class ImplementsTests : BaseVBTestFixture
             End Property
             """));
 
+    // Same-project and missing-library qualifiers measured in https://github.com/hexide-io/HexIDE/issues/8300.
+    [Fact]
+    public async Task ImplementsQualifiedByItsProject_DispatchesThroughTheInterface()
+    {
+        var interpreter = QualifiedImplementer("PQ");
+        await interpreter.Execute();
+        AssertDebugLog([new Vb6Value(11)]);
+    }
+
+    [Fact]
+    public async Task ImplementsQualifiedByAnAbsentLibrary_RefusesByInterfaceName()
+    {
+        var interpreter = QualifiedImplementer("MissingLibrary");
+        var run = () => interpreter.Execute();
+        await run.Should().ThrowAsync<VBCompileErrorException>().WithMessage("*User-defined type not defined: IGet");
+    }
+
+    [Fact]
+    public async Task ImplementsQualifiedByAKnownLibrary_RefusesTheUnimplementedContract()
+    {
+        var run = () => RunClasses("Dim o As Class1\nSet o = New Class1", ("Class1", "Implements VB.Control"));
+        await run.Should().ThrowAsync<NotImplementedException>()
+            .WithMessage("Implementing the library interface 'VB.Control' is not implemented (#8300)");
+    }
+
+    private BasicInterpreter QualifiedImplementer(string qualifier) =>
+        new(new MockStdLib(debug), context, rootEnv, """
+            Dim q As IGet
+            Set q = New Class1
+            Debug.Print q.V
+            """, "Module1", null, [
+                ("IGet", "Public Property Get V() As Integer\nEnd Property"),
+                ("Class1", $"""
+                    Implements {qualifier}.IGet
+                    Public Property Get V() As Integer
+                        V = 22
+                    End Property
+                    Private Property Get IGet_V() As Integer
+                        IGet_V = 11
+                    End Property
+                    """)
+            ]) { ProjectName = "PQ" };
+
     [Theory]
     [InlineData("IHas")]
     [InlineData("Impl")]

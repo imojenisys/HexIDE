@@ -15,15 +15,22 @@ internal static class ContainerMembers
     public static void Register(Canvas host, Vb6Value owner) => Containers.AddOrUpdate(host, new Owner(owner));
 
     // #7569 measured moving a CommandButton into a Frame through CallByName.
-    internal static bool TrySet(Control control, Vb6Value value)
+    internal static bool TrySet(Control control, Vb6Value value) =>
+        control is VBCommandButton && TryMoveToFrame(control, value, placeInFront: false);
+
+    // #8212 measured a TextBox array element going into a Frame. The front placement is measured in
+    // docs/vb6-fidelity-oracle/a-controls-container-set-at-run-time.md (#7857).
+    internal static bool TryMoveToFrame(Control control, Vb6Value value, bool placeInFront)
     {
-        if (control is not VBCommandButton || value.Value is not VBFrame { ChildHost: { } host } frame
+        if (value.Value is not VBFrame { ChildHost: { } host } frame
             || control.Parent is not Canvas old || !FormControls.TryOf(control, out var controls)
             || !FormControls.TryOf(frame, out var destination) || controls != destination)
             return false;
         if (host != old)
         {
             old.Children.Remove(control);
+            if (placeInFront)
+                ControlStacking.PlaceOver(control, ControlStacking.IsWindowless(control), host);
             host.Children.Add(control);
         }
         return true;

@@ -6,6 +6,101 @@ namespace HexIDE.Runtime.Tests;
 // VB6 SP6 /make and run measurements: https://github.com/hexide-io/HexIDE/issues/6602.
 public class KeywordStatementCallTests : BaseVBTestFixture
 {
+    // All of these calls and labels were measured in docs/vb6-fidelity-oracle/which-words-can-be-names.md (#9149).
+    public static TheoryData<string> BareCallNames => new()
+    {
+        "Alias", "Begin", "BeginProperty", "Binary", "Class", "Collection", "DefLngLng", "DefLngPtr",
+        "EndProperty", "Lib", "Object", "Output", "Random", "Read", "Step", "Time", "Version"
+    };
+
+    public static TheoryData<string> LabelNames => new()
+    {
+        "Access", "Alias", "App", "AppActivate", "Append", "Asc", "Assert", "Base", "Beep", "Begin",
+        "BeginProperty", "Binary", "ChDir", "ChDrive", "Chr", "Class", "Clipboard", "Cls", "Collection",
+        "Command", "Compare", "Control", "CVDate", "DefLngLng", "DefLngPtr", "DeleteSetting", "Dir",
+        "EndProperty", "EOF", "Explicit", "FileCopy", "Form", "Forms", "FreeFile", "Kill", "Left", "Lib",
+        "Load", "Loc", "LOF", "MkDir", "Module", "Object", "Output", "Point", "Printer", "PtrSafe",
+        "Random", "Read", "Reset", "Right", "RmDir", "Rnd", "SavePicture", "SaveSetting", "Screen",
+        "SendKeys", "SetAttr", "Step", "Text", "Time", "Unload", "Version"
+    };
+
+    [Theory]
+    [MemberData(nameof(BareCallNames))]
+    public async Task Bare_keyword_calls_its_Sub(string name)
+    {
+        await Run($"""
+            Private Sub {name}()
+                Debug.Print "ran"
+            End Sub
+            Private Sub Invoke()
+                {name}
+            End Sub
+            Invoke
+            """);
+        AssertDebugLog(["ran"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(BareCallNames))]
+    public async Task Bare_keyword_passes_the_argument(string name)
+    {
+        await Run($"""
+            Private Sub {name}(ByVal n As Long)
+                Debug.Print n
+            End Sub
+            Private Sub Invoke()
+                {name} 6
+            End Sub
+            Invoke
+            """);
+        AssertDebugLog([new Vb6Value(6L)]);
+    }
+
+    [Theory]
+    [InlineData("DefLngLng")]
+    [InlineData("DefLngPtr")]
+    public void A_module_level_DefType_still_requires_its_range(string name)
+    {
+        var parse = () => new SyntaxChecker().Run(name + Environment.NewLine);
+        parse.Should().Throw<VBCompileErrorException>();
+    }
+
+    [Theory]
+    [MemberData(nameof(LabelNames))]
+    public async Task GoTo_reaches_the_keyword_label(string name)
+    {
+        await Run($"""
+            Private Sub Probe()
+                GoTo {name}
+                Debug.Print "skipped"
+            {name}: Debug.Print "reached"
+            End Sub
+            Probe
+            """);
+        AssertDebugLog(["reached"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(LabelNames))]
+    [InlineData("Return")] // HexIDE already accepts these two spellings outside a Type.
+    public async Task Keyword_is_still_a_variable_and_an_explicit_Call(string name)
+    {
+        await RunModules($"""
+            Private Sub Probe()
+                Dim {name} As Long
+                Let {name} = 6
+                Debug.Print {name}
+            End Sub
+            Probe
+            Call {name}(7)
+            """, ("Calls", $"""
+            Public Sub {name}(ByVal n As Long)
+                Debug.Print n
+            End Sub
+            """));
+        AssertDebugLog([new Vb6Value(6L), new Vb6Value(7L)]);
+    }
+
     [Fact]
     public async Task Access_CallsTheLocalSub()
     {

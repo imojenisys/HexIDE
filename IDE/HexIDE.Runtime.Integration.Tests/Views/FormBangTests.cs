@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using HexIDE.Runtime;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -273,7 +276,41 @@ public class FormBangTests
     public void A_bang_finds_the_control_VB6_finds(string statement, string shown, string expected) =>
         Run(statement, shown).Should().Equal(expected);
 
-    private static List<string> Run(string statement, string shown)
+    // VB6 SP6, native and p-code: https://github.com/hexide-io/HexIDE/issues/8212.
+    [AvaloniaTheory]
+    [InlineData("r = k.F!Text1(1).Text", "r", "0 b")]
+    [InlineData("k.F!Text1(1).Text = \"x\"", "f.Text1(0).Text & f.Text1(1).Text", "0 ax")]
+    [InlineData("For i = 0 To 1: k.F!Text1(i).Text = \"n\" & i: Next", "f.Text1(0).Text & f.Text1(1).Text", "0 n0n1")]
+    public void Indexed_bang_reaches_the_control_array_element(string statement, string shown, string expected) =>
+        Run(statement, shown).Should().Equal(expected);
+
+    // #8212 measured the assignment. See docs/vb6-fidelity-oracle/a-controls-container-set-at-run-time.md for its order.
+    [AvaloniaFact]
+    public void Set_to_an_indexed_bang_moves_the_selected_element_to_the_front()
+    {
+        Run("Set f!Text1(1).Container = f.Frame1", "(f.Text1(1).Container Is f.Frame1)", window =>
+        {
+            var frame = window.GetLogicalDescendants().OfType<VBFrame>().Single();
+            var children = frame.ChildHost!.Children;
+            var moved = children.OfType<VBTextBox>().Should().ContainSingle().Which;
+            VBProps.GetIndex(moved).Should().Be(1);
+            moved.ZIndex.Should().BeGreaterThan(children.OfType<VBCheckBox>().Single().ZIndex);
+        }).Should().Equal("0 True");
+    }
+
+    // Picture identity is measured in docs/vb6-fidelity-oracle/a-picture-assigned-without-set.md.
+    [AvaloniaFact]
+    public void Set_to_a_leading_bang_copies_the_picture()
+    {
+        Run($"""
+            Set f.Image2.Picture = {PictureThroughAFormTests.PictureFile("x24.bmp")}
+            With f
+                Set !Image1.Picture = !Image2.Picture
+            End With
+            """, "(f.Image1.Picture Is f.Image2.Picture)").Should().Equal("0 True");
+    }
+
+    private static List<string> Run(string statement, string shown, Action<VBFormRuntime>? inspect = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
         var form = new FormDeserializer().Deserialize(project, Form.ReplaceLineEndings("\r\n"), new NullSink())!;
@@ -328,8 +365,9 @@ public class FormBangTests
         var cancel = new CancellationTokenSource();
         try
         {
-            _ = VBLoader.RunForm(form, cancel.Token, out _);
+            _ = VBLoader.RunForm(form, cancel.Token, out var window);
             Pump();
+            inspect?.Invoke(window);
         }
         finally
         {

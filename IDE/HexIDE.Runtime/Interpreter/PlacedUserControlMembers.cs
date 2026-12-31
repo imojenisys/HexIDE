@@ -73,7 +73,7 @@ internal static class PlacedUserControlMembers
         // A form's property too: a Private Get isn't there for other code, and late-bound it's 450 (measured, #7580). Through a variable As an interface it's what the form has
         // for one of the interface's, and it's always Private.
         if (instance.ClassDef.Kind == InterpreterModuleKind.Form && instance.ClassDef != caller
-            && !(reference.DeclaredAs is { } seenAs && VbInterface.Implements(instance.ClassDef, seenAs))
+            && !(reference.DeclaredAs is { } seenAs && VbInterface.Implements(instance, seenAs))
             && instance.ClassDef.PrePass.Properties.GetValueOrDefault(name) is { } owned && access == Access.Read && owned.Get is { IsPrivate: true })
             throw !RuntimeScale.IsLateBound(reference) ? new VBCompileErrorException("Method or data member not found")
                 : new VBRunTimeException(context, IsPublic(owned.Let) || IsPublic(owned.Set)

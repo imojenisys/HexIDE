@@ -29,6 +29,63 @@ public class KeywordStatementCallTests
         Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_iCS_B_ProcedureCall).Should().ContainSingle();
     }
 
+    // Measured in docs/vb6-fidelity-oracle/which-words-can-be-names.md (#9149).
+    [Theory]
+    [InlineData("Alias")]
+    [InlineData("Begin")]
+    [InlineData("BeginProperty")]
+    [InlineData("Binary")]
+    [InlineData("Class")]
+    [InlineData("Collection")]
+    [InlineData("DefLngLng")]
+    [InlineData("DefLngPtr")]
+    [InlineData("EndProperty")]
+    [InlineData("Lib")]
+    [InlineData("Object")]
+    [InlineData("Output")]
+    [InlineData("Random")]
+    [InlineData("Read")]
+    [InlineData("Step")]
+    [InlineData("Time")]
+    [InlineData("Version")]
+    public void Nonreserved_keyword_parses_as_a_call(string name)
+    {
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree($"""
+            Sub {name}(Optional ByVal n As Long)
+            End Sub
+            Sub Main()
+                {name}
+                {name} 6
+                Call {name}(7)
+            End Sub
+            """);
+        diagnostics.Should().BeEmpty();
+        Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_iCS_B_ProcedureCall)
+            .Select(node => node.GetText()).Should().Equal(name, $"{name} 6");
+        Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_eCS_ProcedureCall).Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("BeginProperty")]
+    [InlineData("DefLngLng")]
+    [InlineData("DefLngPtr")]
+    [InlineData("EndProperty")]
+    [InlineData("PtrSafe")]
+    public void Nonreserved_keyword_parses_as_a_label_and_target(string name)
+    {
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree($"""
+            Sub Main()
+                GoTo {name}
+            {name}: Debug.Print "reached"
+            End Sub
+            """);
+        diagnostics.Should().BeEmpty();
+        Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_lineLabel)
+            .Should().ContainSingle().Which.GetText().Should().EndWith($"{name}:");
+        Trees.FindAllRuleNodes(tree!, VisualBasic6Parser.RULE_goToStmt)
+            .Should().ContainSingle().Which.GetText().Should().Be($"GoTo {name}");
+    }
+
     // Names of VB6's libraries that a program may give a procedure of its own (#8845). With the arguments that VB6's own statement takes, a line keeps its rule.
     [Theory]
     [InlineData("AppActivate", "1, 2")]
@@ -87,6 +144,9 @@ public class KeywordStatementCallTests
     [InlineData("Error 7", VisualBasic6Parser.RULE_errorStmt)]
     [InlineData("Print #1, s", VisualBasic6Parser.RULE_printStmt)]
     [InlineData("Beep", VisualBasic6Parser.RULE_beepStmt)]
+    [InlineData("Time = x", VisualBasic6Parser.RULE_letStmt)]
+    [InlineData("Load Form2", VisualBasic6Parser.RULE_loadStmt)]
+    [InlineData("Unload Me", VisualBasic6Parser.RULE_unloadStmt)]
     public void ExistingStatement_KeepsItsRule(string statement, int rule)
     {
         AssertRule("Option Compare Text\nSub Main()\n" + statement + "\nEnd Sub\n",

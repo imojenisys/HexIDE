@@ -6252,6 +6252,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 target = (Vb6Value)(await expressionExecutor.EvaluateProcedureOrArrayCall(indexedReceiver))!;
             }
+            else if (membersCall.iCS_S_DictionaryCall() is { } withBang)
+            {
+                target = await expressionExecutor.ReadWithBang(withBang);
+            }
             else
                 target = WithTargetOrError(context);
             // Everything before the last member is read first. A control reached through its form, `Set Form1.Picture1.Picture = p`,
@@ -6530,6 +6534,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 && UdtFieldName(chainMembers[^1]).Equals("Container", StringComparison.OrdinalIgnoreCase))
             {
                 UserControlContainers.CheckRightBoxContainerChange(containerTarget, value);
+                if (containerTarget is VBTextBox && membersCall.iCS_S_MemberCall().Length == 1
+                    && leadPart?.dictionaryCallStmt()?.argsCall() is not null
+                    && ContainerMembers.TryMoveToFrame(containerTarget, value, placeInFront: true))
+                    return default;
                 // VB6 moves the control. 91 would say there's no control to move.
                 throw new NotImplementedException("Assigning a control's Container is not implemented (#7857)");
             }
@@ -8073,6 +8081,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     private static string UdtFieldName(VB6Parser.ICS_S_MemberCallContext m)
         => m.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText()
            ?? m.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.GetText()
+           ?? m.CURRENCY()?.GetText()
            ?? m.graphicsKeywordName()?.GetText()
            ?? throw new VBCompileErrorException("Malformed UDT field access");
 

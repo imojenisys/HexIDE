@@ -5,6 +5,11 @@ namespace HexIDE.VbLspServer.Tests;
 
 public class BangChainGrammarTests
 {
+    [Fact]
+    public void A_spaced_bang_call_is_not_reclassified_as_an_index() =>
+        VbDiagnosticsProvider.GetDiagnostics("Sub Probe(c As Collection)\nc!a (1)\nEnd Sub\n")
+            .Should().Contain(diagnostic => diagnostic.Severity == 1);
+
     // VB6 SP6, native and p-code, measured in https://github.com/hexide-io/HexIDE/issues/5875.
     [Theory]
     [InlineData("r = c!x!y!z\nL r")]
@@ -65,6 +70,20 @@ public class BangChainGrammarTests
                 {statement}
             End Sub
             """).Should().BeEmpty();
+    }
+
+    // VB6 SP6, native and p-code: https://github.com/hexide-io/HexIDE/issues/8212.
+    [Theory]
+    [InlineData("r = k.F!Text1(1).Text", VisualBasic6Parser.RULE_letStmt)]
+    [InlineData("k.F!Text1(1).Text = \"x\"", VisualBasic6Parser.RULE_letStmt)]
+    [InlineData("For i = 0 To 1: k.F!Text1(i).Text = \"n\" & i: Next", VisualBasic6Parser.RULE_forNextStmt)]
+    [InlineData("With f\nSet !Image1.Picture = !Image2.Picture\nEnd With", VisualBasic6Parser.RULE_setStmt)]
+    [InlineData("Set f!Text1(1).Container = f.Frame1", VisualBasic6Parser.RULE_setStmt)]
+    public void Bang_in_an_indexed_chain_or_Set_has_no_diagnostic(string statement, int rule)
+    {
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree($"Sub Probe()\n{statement}\nEnd Sub\n");
+        diagnostics.Should().BeEmpty();
+        Trees.FindAllRuleNodes(tree!, rule).Should().ContainSingle();
     }
 
     [Theory]

@@ -12,6 +12,7 @@ internal static class OtherDialectRefusal
             && t.Type != VB6Lexer.WS && t.Type != TokenConstants.EOF).ToArray();
         var start = 0;
         var inProcedure = false;
+        var inType = false;
         var declarationType = false;
         for (var i = 0; i < tokens.Length; i++)
         {
@@ -32,9 +33,17 @@ internal static class OtherDialectRefusal
             }
             if (token.Type is VB6Lexer.END_SUB or VB6Lexer.END_FUNCTION or VB6Lexer.END_PROPERTY)
                 inProcedure = false;
-            if (token.Type is VB6Lexer.SUB or VB6Lexer.FUNCTION or VB6Lexer.PROPERTY_GET
+            // A Declare has no procedure body.
+            if (token.Type is (VB6Lexer.SUB or VB6Lexer.FUNCTION or VB6Lexer.PROPERTY_GET
                 or VB6Lexer.PROPERTY_LET or VB6Lexer.PROPERTY_SET)
+                && tokens[start].Type != VB6Lexer.DECLARE
+                && (i <= start + 1 || tokens[start + 1].Type != VB6Lexer.DECLARE))
                 inProcedure = true;
+            if (token.Type == VB6Lexer.END_TYPE)
+                inType = false;
+            if (!inProcedure && token.Type == VB6Lexer.TYPE && (i == start
+                || i == start + 1 && tokens[start].Type is VB6Lexer.PUBLIC or VB6Lexer.PRIVATE or VB6Lexer.FRIEND or VB6Lexer.GLOBAL))
+                inType = true;
             if (text == "[")
             {
                 var end = i + 1;
@@ -74,6 +83,7 @@ internal static class OtherDialectRefusal
                 && tokens[i + 1].Type is not (VB6Lexer.NEWLINE or VB6Lexer.COLON or VB6Lexer.COMMA))
                 Refuse(text, token);
             if (i == start && Is(i, "Return") && i + 1 < tokens.Length
+                && !(inType && tokens[i + 1].Type == VB6Lexer.AS) // A Type field can be named Return (#9149).
                 && tokens[i + 1].Type is not (VB6Lexer.NEWLINE or VB6Lexer.COLON or VB6Lexer.ELSE))
                 Refuse(text, token);
             if (i == start && Is(i, "Continue") && (Is(i + 1, "For") || Is(i + 1, "Do") || Is(i + 1, "While")))

@@ -10,6 +10,53 @@ public class TypeMemberKeywordNameTests : BaseVBTestFixture
     private Task RunMain(string source) =>
         new BasicInterpreter(new MockStdLib(debug), context, rootEnv, source).RunStartupSubMain();
 
+    // Measured in docs/vb6-fidelity-oracle/which-words-can-be-names.md (#9149).
+    [Theory]
+    [InlineData("Currency")]
+    [InlineData("Return")]
+    [InlineData("BeginProperty")]
+    [InlineData("EndProperty")]
+    public async Task Keyword_can_name_a_Type_field(string name)
+    {
+        await RunMain($"""
+            Private Type Record
+                {name} As Long
+            End Type
+            Sub Main()
+                Dim r As Record
+                r.{name} = 6
+                Debug.Print r.{name}
+            End Sub
+            """);
+        AssertDebugLog([new Vb6Value(6L)]);
+    }
+
+    [Fact]
+    public async Task Return_can_name_a_Type_field_after_a_Declare()
+    {
+        await RunMain("""
+            Private Declare Function Unused Lib "kernel32" () As Long
+            Private Type Record
+                Return As Long
+            End Type
+            Sub Main()
+                Dim r As Record
+                r.Return = 6
+                Debug.Print r.Return
+            End Sub
+            """);
+        AssertDebugLog([new Vb6Value(6L)]);
+    }
+
+    [Theory]
+    [InlineData("Dim Currency As Long")]
+    [InlineData("Call Currency()")]
+    public void Currency_remains_a_type_keyword_outside_member_names(string statement)
+    {
+        var parse = () => new SyntaxChecker().Run($"Sub Probe()\n{statement}\nEnd Sub\n");
+        parse.Should().Throw<VBCompileErrorException>();
+    }
+
     [Theory]
     [InlineData("Scale As Single")]
     [InlineData("Circle As Integer")]

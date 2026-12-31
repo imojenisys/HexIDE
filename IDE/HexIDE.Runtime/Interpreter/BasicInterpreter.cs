@@ -1196,7 +1196,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         // no half-built object escapes. Recorded only on success, so a failing class raises on every attempt.
         if (classDef.PrePass.Implemented.Count > 0 && !verifiedImplementers.Contains(classDef.Name))
         {
-            VbInterface.VerifyConformance(classDef, Modules);
+            VbInterface.VerifyConformance(classDef, this);
             verifiedImplementers.Add(classDef.Name);
         }
         if (classDef.Kind == InterpreterModuleKind.Form)
@@ -2959,7 +2959,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             Vb6Value.ValueType? aliasReturn = null;
             if (proc.IsFunction && proc.ReturnUdtTypeName is { } returnedType)
             {
-                if (TryResolveNamedUdt(returnedType, owner, out returnedDef))
+                // A scalar Type returned as Project1.T starts as T does (#9310).
+                var dot = returnedType.IndexOf('.');
+                var udtName = !proc.ReturnType.IsArray && dot >= 0 && returnedType.IndexOf('.', dot + 1) < 0
+                    && returnedType.AsSpan(0, dot).Equals(ProjectName, StringComparison.OrdinalIgnoreCase)
+                    ? returnedType[(dot + 1)..] : returnedType;
+                if (TryResolveNamedUdt(udtName, owner, out returnedDef))
                     await EnsureTypeBounds(returnedDef);
                 else if (!(returnsEnum = IsEnumType(returnedType, owner)) && !proc.ReturnType.IsArray)
                     aliasReturn = ResolveProcedureLibraryScalar(returnedType, owner);
