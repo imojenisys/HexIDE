@@ -241,8 +241,7 @@ internal static class VbRecordFormat
         var element = array.ElementType;
         if (array.FixedStringWidth is not null && !VbFiles.Ansi().IsSingleByte)
             throw new NotImplementedException("Fixed-length String array records with a double-byte code page are not implemented (#179)");
-        if (array.DeclaredClass is not null || element == Vb6Value.ValueType.Object)
-            throw new VBCompileErrorException(ObjectRefused);
+        RefuseObjectElements(array);
         foreach (var index in ColumnMajor(array))
         {
             var value = array.GetValue(index);
@@ -495,8 +494,7 @@ internal static class VbRecordFormat
         var element = array.ElementType;
         if (array.FixedStringWidth is not null && !VbFiles.Ansi().IsSingleByte)
             throw new NotImplementedException("Fixed-length String array records with a double-byte code page are not implemented (#179)");
-        if (array.DeclaredClass is not null || element == Vb6Value.ValueType.Object)
-            throw new VBCompileErrorException(ObjectRefused);
+        RefuseObjectElements(array);
         foreach (var index in ColumnMajor(array))
         {
             var current = array.GetValue(index);
@@ -520,6 +518,12 @@ internal static class VbRecordFormat
         }
     }
 
+    private static void RefuseObjectElements(VBArray array)
+    {
+        if (array.DeclaredClass is not null || array.ElementType == Vb6Value.ValueType.Object)
+            throw new VBCompileErrorException(ObjectRefused);
+    }
+
     /// <summary>
     /// A user-defined Type's fields, read into it in place and in order. A field that fails stops it there, the fields before
     /// it keeping what was read (measured: a Type of a Byte and a Long, in a record of 2, takes the Byte and keeps the Long).
@@ -537,6 +541,8 @@ internal static class VbRecordFormat
                         throw new NotImplementedException("Get into a stdole alias array field is unmeasured (#4925)");
                     if (array.IsDynamic)
                     {
+                        // #3924: an object array field is a compile error, before a file descriptor can replace it.
+                        RefuseObjectElements(array);
                         // #7008 L3/L4: a containing record can replace its dynamic Integer array field
                         // while a call holds an element ByRef. A concurrent For Each lock is unmeasured.
                         if (array.IsLocked && (array.ElementType != Vb6Value.ValueType.Integer

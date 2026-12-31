@@ -4,13 +4,183 @@ namespace HexIDE.Runtime.Tests;
 
 public class UdtObjectFieldTests : BaseVBTestFixture
 {
+    // Library fields: VB6 SP6 native and p-code, 2026-12-31, https://github.com/hexide-io/HexIDE/issues/3924.
     [Theory]
     [InlineData("ADODB.Connection")]
-    public async Task Other_recognised_object_fields_refuse_without_guessing_their_behaviour(string type)
+    [InlineData("ADODB.Recordset")]
+    // The same rule for other libraries' classes, not measured one by one.
+    [InlineData("Excel.Application")]
+    [InlineData("DAO.Database")]
+    [InlineData("MSXML2.DOMDocument")]
+    public async Task An_unread_library_field_starts_as_Nothing(string type)
     {
-        // HexIDE's measured-only refusal policy, not a VB6 error expectation.
-        var run = () => Run($"Private Type T\nObj As {type}\nEnd Type\nDim u As T\n");
-        (await run.Should().ThrowAsync<NotImplementedException>()).WithMessage("*not implemented (#3924)*");
+        await Run($"Private Type T\nObj As {type}\nEnd Type\nDim u As T\nDebug.Print u.Obj Is Nothing\n");
+        AssertDebugLog([true]);
+    }
+
+    // An Enum of such a library is told by its name, as for an Optional parameter (#8198).
+    [Theory]
+    [InlineData("ADODB.CursorTypeEnum")]
+    [InlineData("Lib.ArrangeConstants")]
+    public async Task A_field_As_an_unread_librarys_Enum_is_a_Long(string type)
+    {
+        await Run($"Private Type T\nn As Long\ne As {type}\nEnd Type\nDim u As T, w As T\nDebug.Print u.e\nu.e = 3\nw = u\nDebug.Print w.e + 1\n");
+        AssertDebugLog([new Vb6Value(0L), new Vb6Value(4L)]);
+    }
+
+    // With no hint in its name it stops where it's used, and says no wrong number.
+    [Fact]
+    public async Task A_field_that_may_be_an_unread_Enum_gives_no_wrong_number()
+    {
+        await Run("Private Type T\nd As Excel.XlDirection\nEnd Type\nDim u As T, n\nOn Error Resume Next\nn = u.d\nDebug.Print Err.Number\nErr.Clear\nu.d = 3\nDebug.Print Err.Number\n");
+        AssertDebugLog([new Vb6Value(91L), new Vb6Value(91L)]);
+    }
+
+    [Fact]
+    public async Task An_unread_library_field_and_variable_refuse_creation_in_the_same_words()
+    {
+        const string declarations = "Private Type T\nf As ADODB.Recordset\nEnd Type\nDim u As T\n";
+        var variable = () => Run("Dim rs As ADODB.Recordset\nSet rs = New ADODB.Recordset\n");
+        var field = () => Run(declarations + "Set u.f = New ADODB.Recordset\n");
+
+        // The measured slot is available; constructing its object is still HexIDE's unread-library refusal (#7120).
+        var refusal = await variable.Should().ThrowAsync<NotImplementedException>().WithMessage("*#7120*");
+        (await field.Should().ThrowAsync<NotImplementedException>()).Which.Message.Should().Be(refusal.Which.Message);
+    }
+
+    [Fact]
+    public async Task An_unread_library_field_has_the_Nothing_paths_of_an_object_slot()
+    {
+        // #3924, 2026-12-31: fresh member reads, With, Empty, copying and clearing. No ADODB object is made here.
+        await Run("""
+            Private Type T
+                f As ADODB.Recordset
+                a(1 To 2) As ADODB.Recordset
+                d() As ADODB.Recordset
+            End Type
+            Dim t1 As T, t2 As T, items(1) As T, emptyValue As Variant
+            On Error Resume Next
+            Debug.Print t1.f.BOF
+            Debug.Print Err.Number
+            Err.Clear
+            With t1.f
+                Debug.Print .BOF
+                Debug.Print Err.Number
+            End With
+            Err.Clear
+            With t1
+                Set .f = Nothing
+            End With
+            Debug.Print Err.Number
+            Set t1.f = emptyValue
+            Debug.Print Err.Number, t1.f Is Nothing
+            Err.Clear
+            Set t1.f = New Collection
+            Debug.Print Err.Number, t1.f Is Nothing
+            Err.Clear
+            Set t1.a(1) = New Collection
+            Debug.Print Err.Number, t1.a(1) Is Nothing
+            On Error GoTo 0
+            ReDim t1.d(1)
+            ReDim Preserve t1.d(3)
+            t2 = t1
+            Erase t1.a
+            Debug.Print t1.a(1) Is Nothing, t2.d(3) Is Nothing, items(1).f Is Nothing
+            t2 = CopyRecord(t1)
+            Debug.Print t2.f Is Nothing
+
+            Private Function CopyRecord(source As T) As T
+                CopyRecord = source
+            End Function
+
+            """);
+        AssertDebugLog([new Vb6Value(91L), new Vb6Value(91L), new Vb6Value(0L), new Vb6Value(424L), true,
+            new Vb6Value(13L), true, new Vb6Value(13L), true, true, true, true, true]);
+    }
+
+    [Fact]
+    public async Task A_fresh_Recordset_field_rejects_Let_with_a_compile_error()
+    {
+        // #3924, 2026-12-31, Let without Set. The measurement gives the error category.
+        var run = () => Run("Private Type T\nf As ADODB.Recordset\nEnd Type\nDim u As T, x As Object\nu.f = x\n");
+        await run.Should().ThrowAsync<VBCompileErrorException>();
+    }
+
+    [Theory]
+    [InlineData("Put", false)]
+    [InlineData("Get", false)]
+    [InlineData("Get", true)]
+    public async Task Binary_file_statements_refuse_a_library_object_field(string statement, bool array)
+    {
+        // #3924: the same file-record restriction as for a project class, even when the field is Nothing.
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var declaration = array ? "f()" : "f";
+        var allocate = array ? "ReDim u.f(1 To 2)\n" : "";
+        var vb = new BasicInterpreter(new MockStdLib(debug), context, rootEnv,
+            $"Private Type T\n{declaration} As ADODB.Recordset\nEnd Type\nDim u As T\n{allocate}Open \"{path}\" For Binary As #1\n{statement} #1, 1, u\n");
+        try
+        {
+            var run = () => vb.Execute();
+            (await run.Should().ThrowAsync<VBCompileErrorException>()).Which.Message.Should().EndWith(VbRecordFormat.ObjectRefused);
+            if (array)
+            {
+                context.TryInspectVariable(rootEnv, "u", out var record).Should().BeTrue();
+                record.Value.Should().BeOfType<VbUdt>().Which.TryInspect("f", out var field).Should().BeTrue();
+                var held = field.Value.Should().BeOfType<VBArray>().Which;
+                held.IsDefined.Should().BeTrue();
+                held.LowerBound(1).Should().Be(1);
+                held.UpperBound(1).Should().Be(2);
+            }
+        }
+        finally
+        {
+            vb.BuiltIns.Files.CloseAll();
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("Debug.Print LenB(u)", typeof(NotImplementedException))]
+    [InlineData("LSet v = u", typeof(VBRunTimeException))]
+    public async Task Library_fields_follow_project_class_fields_for_record_layout(string statement, Type error)
+    {
+        // #3924 asks these layout paths to keep HexIDE's project-class-field behavior.
+        const string target = "Private Type Target\nn As Long\nEnd Type\nDim u As T, v As Target\n";
+        var project = () => RunClasses($"Private Type T\nf As Leaf\nEnd Type\n{target}{statement}\n", ("Leaf", "Public Value As Long\n"));
+        var library = () => Run($"Private Type T\nf As ADODB.Recordset\nEnd Type\n{target}{statement}\n");
+        var refusal = (await project.Should().ThrowAsync<Exception>()).Which;
+        refusal.Should().BeOfType(error);
+        var libraryRefusal = (await library.Should().ThrowAsync<Exception>()).Which;
+        libraryRefusal.Should().BeOfType(error);
+        libraryRefusal.Message.Should().Be(refusal.Message);
+    }
+
+    [Fact]
+    public async Task A_project_class_field_releases_its_objects_beside_a_library_field()
+    {
+        // #3924's lifetime guard, with the existing project-class release paths from #4596.
+        await RunClasses("""
+            Private Type T
+                f As ADODB.Recordset
+                o As Leaf
+            End Type
+            Exercise
+            Debug.Print "after scope"
+
+            Private Sub Exercise()
+                Dim local As T, records(1) As T
+                Set local.o = New Leaf
+                local.o.Name = "replaced"
+                Set local.o = New Leaf
+                local.o.Name = "scope"
+                Set records(0).o = New Leaf
+                records(0).o.Name = "erased"
+                Erase records
+                Debug.Print "before scope exit"
+            End Sub
+
+            """, ("Leaf", "Public Name As String\nPrivate Sub Class_Terminate()\nDebug.Print Name\nEnd Sub\n"));
+        AssertDebugLog(["replaced", "erased", "before scope exit", "scope", "after scope"]);
     }
 
     [Theory]

@@ -931,7 +931,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                             : ControlClassFor(objectType) ?? UnqualifiedVbClass(objectType));
                     // A Type's array field As Form or As VB.Form, whose elements take only a form, as the scalar field does (measured, #3924).
                     if (array.DeclaredClass is not null)
-                        array.ElementObjectType = NamedObjectType(objectType, def.DeclaringModule);
+                        array.ElementObjectType = f.AutoNewClass is null ? FieldObjectStoreType(objectType, def.DeclaringModule)
+                            : NamedObjectType(objectType, def.DeclaringModule);
                     if (f.AutoNewClass is { } arrayNew)
                         array.AutoNew = new AutoNew(arrayNew, f.Name);
                 }
@@ -1036,6 +1037,22 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                         objectFields[f.Name] = objectType == ObjectType.AnyUnknown ? "IUnknown" : name;
                         continue;
                     }
+                    // A class or an Enum of a library that HexIDE can't read: a slot that's Nothing, as a variable of it is, and an Enum by its name, as for a
+                    // parameter (#8198). One that isn't known for an Enum raises 91 where it's used, and no wrong number comes out of it.
+                    if (MayBeFromUnreadLibrary(qualifier) && !VB6InBoxTypes.TryResolve(qualifier, name, out _))
+                    {
+                        if (NamedLikeAnEnum(name))
+                        {
+                            typedFields[f.Name] = Vb6Value.ValueType.Long;
+                            fields[f.Name] = new Vb6Value(0L);
+                        }
+                        else
+                        {
+                            fields[f.Name] = Vb6Value.Nothing;
+                            objectFields[f.Name] = objectName;
+                        }
+                        continue;
+                    }
                     throw new NotImplementedException($"Object field '{f.Name}' inside Type '{typeName}' is not implemented (#3924): its VB6 behaviour is unmeasured");
                 }
             }
@@ -1067,11 +1084,23 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ObjectStoreTypes = objectFields.Count == 0 && autoNewFields.Count == 0 ? null
                 : def.Fields.Where(f => objectFields.TryGetValue(f.Name, out var fieldClass) && fieldClass != "Object"
                     || autoNewFields.ContainsKey(f.Name))
-                .ToDictionary(f => f.Name, f => NamedObjectType(f.AutoNewClass ?? f.UdtTypeName, def.DeclaringModule), StringComparer.OrdinalIgnoreCase),
+                .ToDictionary(f => f.Name, f => FieldObjectStoreType(f.AutoNewClass ?? f.UdtTypeName, def.DeclaringModule), StringComparer.OrdinalIgnoreCase),
             ScalarAliasFields = scalarAliasFields,
             IsPrivate = def.IsPrivate,
         };
     }
+
+    private static bool NamedLikeAnEnum(string type) =>
+        type.EndsWith("Enum", StringComparison.OrdinalIgnoreCase) || type.EndsWith("Constants", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMeasuredUnreadFieldClass(string name) =>
+        name.Equals("ADODB.Recordset", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("ADODB.Connection", StringComparison.OrdinalIgnoreCase);
+
+    // #3924 measured 13 for another object in these ADODB fields. No first-class ADODB object can be made here (#7120),
+    // so the shared store check can take Nothing and reject every object the runtime can supply for these classes.
+    private ObjectType? FieldObjectStoreType(string? name, ModuleInfo owner) => NamedObjectType(name, owner)
+        ?? (name is not null && IsMeasuredUnreadFieldClass(name) ? new ObjectType(name) : null);
 
     // #4925's 2026-12-14 rows measured arrays and lengths for these stdole scalar aliases.
     private static VB6InBoxTypes.InBoxType? MeasuredUdtAlias(string? qualifier, string name) =>
@@ -3875,7 +3904,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 var unread = p is { IsArray: false, Default: null, TypeName: not null, DeclaredType: null } && ObjectTypeOf(p, owner) is null;
                 var view = unread ? Vb6Value.UnreadType : ParameterView(p);
                 // ADODB.CursorTypeEnum, ListArrangeConstants: that's how the libraries name their Enums.
-                if (unread && (p.TypeName!.EndsWith("Enum", StringComparison.OrdinalIgnoreCase) || p.TypeName.EndsWith("Constants", StringComparison.OrdinalIgnoreCase)))
+                if (unread && NamedLikeAnEnum(p.TypeName!))
                     p = p with { DeclaredType = Vb6Value.ValueType.Long };
                 var value = p.Default != null
                     ? await new ExpressionExecutor(this, callee, owner, new WithTargets()).EvaluateValue(p.Default.valueStmt())
