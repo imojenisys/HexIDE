@@ -143,7 +143,7 @@ internal class Vb6Toolchain : IProjectToolchain
         return run.ExitCode == 0
             ? new ToolchainResult(true, run.Output, [], [request.Program])
             : new ToolchainResult(false, run.Output,
-                [.. ParseVb6Errors(run.Output, request.Project, request.CopiedMembers).Select(found => new ToolchainDiagnostic(found.uri, found.diagnostic))],
+                [.. ParseVb6Errors(run.Output, request.Project, request.CopiedMembers, request.CopiedUntitledMembers)],
                 []);
     }
 
@@ -412,10 +412,13 @@ internal class Vb6Toolchain : IProjectToolchain
     /// over a regex reads as a list that is sometimes empty for a different reason than it looks.
     /// </summary>
     internal static System.Collections.Generic.IReadOnlyList<(string uri, Diagnostic diagnostic)> ParseForTests(
-        string output, ProjectDefinition project) => [.. ParseVb6Errors(output, project, new Dictionary<string, string>())];
+        string output, ProjectDefinition project) =>
+        [.. ParseVb6Errors(output, project, new Dictionary<string, string>(), new Dictionary<string, (FormDefinition?, ModuleDefinition?)>())
+            .Select(found => (found.Uri, found.Diagnostic))];
 
-    private static System.Collections.Generic.IEnumerable<(string uri, Diagnostic diagnostic)> ParseVb6Errors(
-        string output, ProjectDefinition project, IReadOnlyDictionary<string, string> copiedMembers)
+    private static System.Collections.Generic.IEnumerable<ToolchainDiagnostic> ParseVb6Errors(
+        string output, ProjectDefinition project, IReadOnlyDictionary<string, string> copiedMembers,
+        IReadOnlyDictionary<string, (FormDefinition? Form, ModuleDefinition? Module)> copiedUntitledMembers)
     {
         foreach (Match m in ErrorRegex.Matches(output))
         {
@@ -428,17 +431,19 @@ internal class Vb6Toolchain : IProjectToolchain
             // too. The compiler prints an absolute path; that identifies a document exactly.
             // An error in a member's copy (#749) is that member's: the compiler prints the copy's path, as the project file it
             // built spells it, apart from case (measured, oracle PR #6650).
-            var document = DocumentLookup.FindByPath([project], copiedMembers.GetValueOrDefault(filePath, filePath));
-            if (document is null) continue;
-
-            var line = EditorLineOf(document, printed);
+            var (form, module) = copiedUntitledMembers.GetValueOrDefault(filePath);
+            var document = module is not null ? DocumentIdentity.For(module)
+                : form is not null ? DocumentIdentity.For(form)
+                : DocumentLookup.FindByPath([project], copiedMembers.GetValueOrDefault(filePath, filePath));
+            var line = document is null ? printed : EditorLineOf(document, printed);
             var range = new HexIDE.Lsp.Messages.Range(new Position(line, 0), new Position(line, 999));
 
             // vb6.exe writes no severity: the log says "Compile Error in File" and nothing else, and a
             // compile error is never a warning. Read from the format rather than parsed out of it.
-            yield return (
-                DocumentWireName.For(document),
-                new Diagnostic(range, message, DiagnosticSeverity.Error, "VB6 Compiler"));
+            var diagnostic = new Diagnostic(range, message, DiagnosticSeverity.Error, "VB6 Compiler");
+            yield return document is null
+                ? new ToolchainDiagnostic("", diagnostic) { UnmappedPath = m.Groups["path"].Value }
+                : new ToolchainDiagnostic(DocumentWireName.For(document), diagnostic);
         }
     }
 

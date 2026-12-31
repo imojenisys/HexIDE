@@ -74,8 +74,11 @@ public sealed class Vb6BuildSource : IDisposable
     /// <summary>A copy at <paramref name="projectFile"/>, with its members' files in <paramref name="folder"/>.</summary>
     /// <param name="own">The project's own file, which the copy stands in for.</param>
     /// <param name="members">Each copied member's file, and the member's own file where it has one.</param>
-    internal static Vb6BuildSource Copy(string own, string projectFile, string folder, IReadOnlyList<(string Copy, string Own)> members) =>
-        new(own, projectFile, folder, members);
+    /// <param name="untitled">Each copied member that has no file of its own, keyed by its copy's path.</param>
+    internal static Vb6BuildSource Copy(string own, string projectFile, string folder,
+        IReadOnlyList<(string Copy, string Own)> members,
+        IReadOnlyDictionary<string, (FormDefinition? Form, ModuleDefinition? Module)> untitled) =>
+        new(own, projectFile, folder, members) { CopiedUntitledMembers = untitled };
 
     /// <summary>The project file to build.</summary>
     public string ProjectFile { get; }
@@ -88,6 +91,9 @@ public sealed class Vb6BuildSource : IDisposable
     /// report an error in the member's own document. Empty for the project's own file.
     /// </summary>
     public IReadOnlyDictionary<string, string> CopiedMembers { get; }
+
+    internal IReadOnlyDictionary<string, (FormDefinition? Form, ModuleDefinition? Module)> CopiedUntitledMembers { get; private init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, (FormDefinition?, ModuleDefinition?)>.Empty;
 
     /// <summary>
     /// The toolchain's output, as it's shown, naming no file of the copy's, which is gone by then: each copied member's path

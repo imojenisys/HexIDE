@@ -9,7 +9,9 @@ using HexIDE.Forms.ViewModels;
 using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Lsp;
+using HexIDE.Lsp.Messages;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Tools.Diagnostics;
 using Serilog;
 using HexIDE.Debugging;
 
@@ -374,6 +376,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         ProgramBefore before;
         bool changed;
         ToolchainResult? outcome;
+        string? buildingMessage = null;
         try
         {
             try
@@ -394,11 +397,15 @@ public class Vb6ToolchainService : IVb6ToolchainService
                         $"{project.Name}'s unsaved work names files on another computer that its saved files don't, so nothing was built. "
                         + "Save the project and build it again.");
                 make?.Reached(MakeOutcomes.Stage.Writing);
+                buildingMessage = string.Format(_localization.GetString("Str.StatusBar.BuildWith"),
+                    _localization.GetString(toolchain.CaptionKey));
+                eventBus.Publish(new BuildStatusEvent(buildingMessage));
                 var request = new ToolchainBuildRequest(project, source.ProjectFile, exePath, null, path => recovery = path)
                 {
                     AgreedSwitches = switches,
                     AgreedReads = reads.ToAgree,
                     CopiedMembers = source.CopiedMembers,
+                    CopiedUntitledMembers = source.CopiedUntitledMembers,
                 };
 
                 // Read last, after the copy is written and just before VB6 starts, so nothing the IDE does first can put a
@@ -416,6 +423,8 @@ public class Vb6ToolchainService : IVb6ToolchainService
             }
             finally
             {
+                if (buildingMessage is not null)
+                    eventBus.Publish(new BuildStatusEvent(null));
                 // Gone once vb6.exe is, and before any box about the build waits: a timeout has killed it by now (#749).
                 source.Dispose();
             }
@@ -473,29 +482,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
 
         if (!outcome.Succeeded)
-        {
-            // The toolchain read its own output into these (#6812): the IDE parses no compiler's text.
-            var byUri = outcome.Diagnostics
-                .GroupBy(x => x.Uri)
-                .ToDictionary(g => g.Key, g => g.Select(x => x.Diagnostic).ToArray());
-
-            foreach (var (uri, diags) in byUri)
-                await lspClient.InjectDiagnosticsAsync(uri, diags, DiagnosticOwner.Vb6Compiler);
-
-            var showBuildOutput = byUri.Count == 0;
-            make?.NotMade(showBuildOutput
-                ? "the toolchain reported a build failure"
-                : "the toolchain reported a build failure. See the build diagnostics in the editor", showBuildOutput || recovery is not null);
-            // If we couldn't parse any structured errors, surface the raw output, naming the developer's files, not a copy's.
-            if (showBuildOutput)
-            {
-                var output = source.MapOutput(outcome.Output);
-                var msg = string.IsNullOrWhiteSpace(output)
-                    ? _localization.GetString("Str.Vb6Toolchain.CompilationFailedNoOutput")
-                    : string.Format(_localization.GetString("Str.Vb6Toolchain.CompilationFailed"), output);
-                await windowManager.MessageBox(msg, _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Error);
-            }
-        }
+            await ReportFailureAsync(outcome, source, make);
 
         await ReportRecoveryAsync();
         return (outcome.Succeeded ? new Built(exePath, before, toolchain, projectFile) : null, false);
@@ -507,6 +494,53 @@ public class Vb6ToolchainService : IVb6ToolchainService
                     string.Format(_localization.GetString("Str.Vb6Toolchain.PreviousOutputKept"), exePath, recovery),
                     _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"), MessageBoxButtons.Ok, MessageBoxIcon.Warning);
         }
+    }
+
+    private async Task ReportFailureAsync(ToolchainResult outcome, Vb6BuildSource source, MakeOutcomes.Make? make)
+    {
+        // The toolchain read its own output into these (#6812): the IDE parses no compiler's text.
+        var byUri = outcome.Diagnostics.GroupBy(d => d.UnmappedPath is { } path
+            ? BuildLogUri.ForPath(source.MapOutput(path)) : d.Uri);
+        foreach (var group in byUri)
+            await lspClient.InjectDiagnosticsAsync(group.Key, group.Select(d => d.Diagnostic).ToArray(), DiagnosticOwner.Vb6Compiler);
+
+        var errors = outcome.Diagnostics.Where(d => d.Diagnostic.Severity is null or DiagnosticSeverity.Error).ToArray();
+        var first = errors.FirstOrDefault();
+        Location? location = null;
+        string message;
+        if (first is not null)
+        {
+            var line = first.Diagnostic.Range.Start.Line;
+            var path = first.UnmappedPath is { } unmapped ? source.MapOutput(unmapped) : null;
+            if (path is null)
+            {
+                path = Uri.TryCreate(first.Uri, UriKind.Absolute, out var uri) && uri.IsFile
+                    ? Path.GetFileName(uri.LocalPath)
+                    : Uri.UnescapeDataString(first.Uri).Split('/').Last();
+                location = new(first.Uri, first.Diagnostic.Range);
+                line++;
+            }
+            message = string.Format(_localization.GetString("Str.Dialog.Build.ErrorLocation"),
+                CodeTrust.Whole(path), line, first.Diagnostic.Message);
+            if (errors.Length > 1)
+                message += "\n\n" + string.Format(_localization.GetString("Str.Dialog.Build.MoreErrors"), errors.Length - 1);
+        }
+        else
+        {
+            // If we couldn't parse any structured errors, surface the raw output, naming the developer's files, not a copy's.
+            var output = source.MapOutput(outcome.Output);
+            message = string.IsNullOrWhiteSpace(output)
+                ? _localization.GetString("Str.Vb6Toolchain.CompilationFailedNoOutput")
+                : string.Format(_localization.GetString("Str.Vb6Toolchain.CompilationFailed"), output);
+        }
+
+        make?.NotMade(location is null
+            ? "the toolchain reported a build failure"
+            : "the toolchain reported a build failure. See the build diagnostics in the editor", true);
+        await windowManager.MessageBox(message, _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"),
+            MessageBoxButtons.Ok, MessageBoxIcon.Error);
+        if (location is not null || errors.Length > 1)
+            eventBus.Publish(new BuildDiagnosticsEvent(location, ShowList: errors.Length > 1));
     }
 
     // An AutoIncrementVer=1 project with something unsaved builds its saved files once the developer says OK (#749): VB6 writes
@@ -538,7 +572,12 @@ public class Vb6ToolchainService : IVb6ToolchainService
             return;
         }
         make.Made(exePath, projectFile, before.Existed, inPlace: true);
+        ReportMade(exePath);
     }
+
+    private void ReportMade(string program) =>
+        eventBus.Publish(new StatusMessageEvent(string.Format(_localization.GetString("Str.StatusBar.BuildSucceeded"),
+            CodeTrust.Whole(Path.GetFileName(program)), CodeTrust.Whole(Path.GetDirectoryName(program) ?? ""))));
 
     private Task<bool> ReportThrownAsync(Exception ex, ProjectDefinition project, MakeOutcomes.Make? make)
     {
@@ -665,6 +704,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
                 Owner = owner,
                 Toolchain = built.Toolchain.Id,
             });
+        ReportMade(exePath);
         StartExe(exePath);
         return MakeAndStartOutcome.Accepted;
     }

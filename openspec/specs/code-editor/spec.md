@@ -735,6 +735,18 @@ nowhere else.
 #### Scenario: A compile error from VB6
 - **WHEN** a build reports an error against one of the project's files
 - **THEN** it is shown on the line of that file the developer sees, not on the line the compiler counted
+- **AND** the failure dialog names the first error's file and editor line and shows the compiler's message
+- **AND** dismissing the dialog opens that file in the code editor at the error line
+
+#### Scenario: A compile error in a file outside the project
+- **WHEN** the compiler's first error names a file outside the project
+- **THEN** the failure dialog shows the path and line as the compiler reported them
+- **AND** dismissing the dialog opens no file
+
+#### Scenario: A build reports several errors
+- **WHEN** the compiler reports multiple errors for one failed build
+- **THEN** the failure dialog states how many errors follow the first one
+- **AND** dismissing the dialog opens Diagnostics with those errors visible
 
 #### Scenario: A compile error around a continued attribute
 - **WHEN** VB6 reports a compile error in code containing continued lines

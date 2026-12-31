@@ -97,13 +97,16 @@ public class Vb6CompileLogTests
     }
 
     [Fact]
-    public void AnErrorInAFileNoLoadedProjectHoldsIsDropped()
+    public void AnErrorInAFileNoLoadedProjectHoldsIsRetainedWithoutADocumentUri()
     {
         var (project, _) = AModuleWith("Sub Main()\r\nEnd Sub\r\n");
         var log = $"\r\nCompile Error in File '{Path.Combine(Dir, "Somewhere", "Else.bas")}', "
                 + "Line 0 : Syntax error\r\n";
 
-        Vb6Toolchain.ParseForTests(log, project).Should().BeEmpty();
+        var found = Vb6Toolchain.ParseForTests(log, project).Should().ContainSingle().Which;
+        found.uri.Should().BeEmpty();
+        found.diagnostic.Message.Should().Be("Syntax error");
+        found.diagnostic.Range.Start.Line.Should().Be(0);
     }
 
     // ── Which document it belongs to ──────────────────────────────────────────────────────────────────
