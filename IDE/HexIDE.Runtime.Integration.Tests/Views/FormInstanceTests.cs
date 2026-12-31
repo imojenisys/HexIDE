@@ -1846,16 +1846,15 @@ public class FormInstanceTests
         run.Printed.Should().BeEmpty();
     }
 
-    [AvaloniaTheory]
-    [InlineData("    WhatsThisMode", "WhatsThisMode")]
-    public void A_member_VB6s_Form_has_and_HexIDE_lacks_is_refused_as_not_implemented(string statement, string named)
+    [AvaloniaFact]
+    public void A_bare_WhatsThisMode_returns_with_WhatsThisHelp_off()
     {
         // Controls runs since #1060, CurrentX/Cls since #988, and text output since #989.
-        var run = RunFormLoad(statement + "\n    Debug.Print \"ran\"");
+        // #8068, SP6 native and p-code: WhatsThisMode returns without error when WhatsThisHelp is False.
+        var run = RunFormLoad("    WhatsThisMode\n    Debug.Print \"ran\"");
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
-            .Which.Message.Should().Contain(named);
-        run.Printed.Should().BeEmpty();
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("ran");
     }
 
     // VB6 parses both spellings (#6921, https://github.com/hexide-io/HexIDE/pull/7035).

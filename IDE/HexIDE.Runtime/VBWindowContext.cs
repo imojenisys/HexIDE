@@ -29,6 +29,8 @@ public class VBWindowContext : IModuleExecutionRoot
     private VbObject? instance;
     private bool formDeclarationsRun;
     internal ProjectElements.FormDefinition? FormDefinition { get; set; }
+    // A new load gets a new window context even when it reuses the form object.
+    internal Dictionary<string, Vb6Value>? OwnPropertyOverrides { get; set; }
     internal MdiWorkspace? MdiWorkspace { get; set; }
     internal bool AutoShowChildren { get; set; } = true;
     internal MdiFormLayout? MdiLayout { get; set; }

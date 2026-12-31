@@ -87,6 +87,18 @@ internal static class FormMembers
             throw new VBMethodOrDataMemberNotFoundException(name, receiver.Type);
     }
 
+    // #8068: NegotiateMenus is absent early-bound, but VB6's Form answers its dispatch name with 393/382.
+    internal static void RefuseNegotiateMenus(VbObject form, string name, Vb6Value receiver, bool writing)
+    {
+        if (form.ClassDef.Kind != InterpreterModuleKind.Form || form.ClassDef.IsMdiForm || form.ClassDef.HostedControl
+            || !name.Equals("NegotiateMenus", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!RuntimeScale.IsLateBound(receiver))
+            throw new VBMethodOrDataMemberNotFoundException(name, receiver.Type);
+        throw new VBRunTimeException(writing
+            ? VBStandardError.PropertySetCantBeExecutedAtRunTime : VBStandardError.PropertyGetCantBeExecutedAtRunTime);
+    }
+
     /// <summary>Read a property of the form, or refuse it as not implemented where VB6 has it and HexIDE doesn't.</summary>
     public static Vb6Value Read(VbObject form, string name)
     {
@@ -111,6 +123,8 @@ internal static class FormMembers
             if (IsWindowState(name))
                 return new Vb6Value(childFrame.State == Avalonia.Controls.WindowState.Minimized ? 1 : 0);
         }
+        if (ReadSavedProperty(form, FormRoot.View(window)?.Context, name) is { } saved)
+            return saved;
         if (IsIcon(name))
         {
             if (form.FormIconPicture is { } icon)
@@ -150,6 +164,48 @@ internal static class FormMembers
         throw new NotImplementedException($"Reading {form.ClassName}'s {name} is not implemented{TrackedBy(name)}");
     }
 
+    // #8068 and #9114 (SP6 native and p-code): read the form's own values even when its chrome differs.
+    private static Vb6Value? ReadSavedProperty(VbObject form, VBWindowContext? context, string name)
+    {
+        if (context?.OwnPropertyOverrides?.TryGetValue(name, out var assigned) == true)
+            return assigned;
+        if (context?.FormDefinition is not { } definition)
+            return null;
+        var root = VBLoader.FormComponentOf(definition);
+        return name.ToUpperInvariant() switch
+        {
+            "BORDERSTYLE" => new Vb6Value(root.TryGetProperty(FormProperties.FormBorderStyleProperty, out var style)
+                ? (int)style : SavedInteger(2)),
+            "MINBUTTON" => new Vb6Value(root.GetPropertyOrDefault(VBProperties.MinButtonProperty)),
+            "MAXBUTTON" => new Vb6Value(root.GetPropertyOrDefault(VBProperties.MaxButtonProperty)),
+            "SHOWINTASKBAR" => new Vb6Value(root.GetPropertyOrDefault(VBProperties.ShowInTaskbarProperty)),
+            "STARTUPPOSITION" => new Vb6Value(root.TryGetProperty(VBProperties.StartUpPositionProperty, out var position)
+                ? (int)position : 0),
+            "CONTROLBOX" or "CLIPCONTROLS" or "HASDC" or "MOVEABLE" => new Vb6Value(SavedInteger(-1) != 0),
+            "WHATSTHISHELP" or "WHATSTHISBUTTON" => new Vb6Value(SavedInteger(0) != 0),
+            "MDICHILD" => new Vb6Value(MenuMembers.IsMdiChild(root)),
+            "PALETTEMODE" or "OLEDROPMODE" or "LINKMODE" => new Vb6Value(SavedInteger(0)),
+            "LINKTOPIC" => new Vb6Value(root.TryGetProperty(FormDeserializer.SavedLinkTopicProperty, out var topic)
+                ? topic ?? throw Refused() : ""),
+            "PALETTE" => root.GetPropertyOrDefault(FormDeserializer.SavedPaletteLineProperty)
+                ? throw Refused() : new Vb6Value(new PanelPicture([])),
+            _ => (Vb6Value?)null,
+        };
+
+        int SavedInteger(int whenOmitted)
+        {
+            if (VBLoader.RawDouble(root, name) is { } number and >= short.MinValue and <= short.MaxValue
+                && number == Math.Truncate(number))
+                return (int)number;
+            if (root.UnknownRawProperties.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                throw Refused();
+            return whenOmitted;
+        }
+
+        NotImplementedException Refused() =>
+            new($"Reading {form.ClassName}'s saved {name} is not implemented for this file value (#8068, #9114)");
+    }
+
     /// <summary>
     /// Assign a property of the form: VB6's compile error where the member has no let, and not implemented where VB6 can
     /// set it and HexIDE can't.
@@ -170,6 +226,9 @@ internal static class FormMembers
             // Through an Object it's an error the program can catch (measured, #9027).
             if (lateBound && name.Equals("Count", StringComparison.OrdinalIgnoreCase))
                 throw new VBRunTimeException(new VBStandardError(383, "'Count' property is read-only"));
+            if (lateBound && !form.ClassDef.HostedControl && member.Name is "StartUpPosition" or "ControlBox" or "MinButton"
+                or "MaxButton" or "ShowInTaskbar" or "Moveable" or "HasDC" or "WhatsThisHelp" or "WhatsThisButton" or "MDIChild")
+                throw IdentityMembers.ReadOnlyAtRunTime(member.Name);
             throw new VBCompileErrorException(AssignToReadOnly);
         }
         if (lateBound && !form.ClassDef.IsMdiForm)
@@ -181,6 +240,8 @@ internal static class FormMembers
             return;
         }
         var window = Owner(form, name);
+        if (TryWriteSavedProperty(form, FormRoot.View(window)?.Context, member.Name, value, lateBound))
+            return;
         if (form.ClassDef.IsMdiForm && name.Equals("AutoShowChildren", StringComparison.OrdinalIgnoreCase))
         {
             if (value.Type != Vb6Value.ValueType.Boolean)
@@ -223,6 +284,42 @@ internal static class FormMembers
         throw new NotImplementedException($"Setting {form.ClassName}'s {name} is not implemented{TrackedBy(name)}");
     }
 
+    private static bool TryWriteSavedProperty(VbObject form, VBWindowContext? context, string name, Vb6Value value, bool lateBound)
+    {
+        if (name == "BorderStyle")
+            throw new NotImplementedException($"Setting {form.ClassName}'s BorderStyle is not implemented (#8068)");
+        var type = name switch
+        {
+            "ClipControls" => Vb6Value.ValueType.Boolean,
+            "PaletteMode" or "OLEDropMode" or "LinkMode" => Vb6Value.ValueType.Integer,
+            "LinkTopic" => Vb6Value.ValueType.String,
+            _ => (Vb6Value.ValueType?)null,
+        };
+        if (context is null || type is null)
+            return false;
+        var assigned = lateBound ? VbNumeric.CoerceThroughObject(value, type, null) : VbNumeric.CoerceOnStore(value, type, null);
+        if (type == Vb6Value.ValueType.Integer)
+        {
+            var number = (int)assigned.Value!;
+            switch (name, number)
+            {
+                case ("PaletteMode", 0 or 1 or 2):
+                case ("OLEDropMode", 0 or 1):
+                    break;
+                case ("LinkMode", 0 or 1):
+                    throw new VBRunTimeException(VBStandardError.PropertySetCantBeExecutedAtRunTime);
+                case ("LinkMode", 2 or 3):
+                case ("PaletteMode", -1 or 3):
+                case ("OLEDropMode", -1 or 2 or 3):
+                    throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+                default:
+                    return false;
+            }
+        }
+        (context.OwnPropertyOverrides ??= new(StringComparer.OrdinalIgnoreCase))[name] = assigned;
+        return true;
+    }
+
     private static void WriteChildGeometry(MdiChildFrame child, PropertyClass property, Vb6Value value)
     {
         var assigned = (double)AvaloniaInteroperability.ConvertForAssignment(property, value)!;
@@ -239,6 +336,13 @@ internal static class FormMembers
     /// <summary>Read a method's result through the form's window.</summary>
     public static Vb6Value Call(VbObject form, string name, IReadOnlyList<Vb6Value> args, bool lateBound = false)
     {
+        if (lateBound && !form.ClassDef.HostedControl && IsOwnCommand(name))
+        {
+            if (args.Count != 0)
+                throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+            if (name.Equals("OLEDrag", StringComparison.OrdinalIgnoreCase))
+                throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        }
         if (name.Equals("Refresh", StringComparison.OrdinalIgnoreCase))
             throw new NotImplementedException("Refresh used as a value is not implemented (#991)");
         if (name.Equals("Cls", StringComparison.OrdinalIgnoreCase))
@@ -251,6 +355,33 @@ internal static class FormMembers
             ? RuntimeScale.ConvertUnits(owner, name, args, lateBound)
             : form.UserControlHost is { } own ? own.CallOwn(name, args)
             : owner.Call(name, args);
+    }
+
+    private static bool IsOwnCommand(string name) => name.ToUpperInvariant() is "PRINTFORM" or "WHATSTHISMODE" or "OLEDRAG";
+
+    // #9114 measured these as statements. A handler needs the drag DataObject, which the runtime doesn't supply yet.
+    internal static bool TryCallOwnCommand(VbObject form, string name, IReadOnlyList<Vb6Value> args, bool lateBound = false)
+    {
+        if (form.ClassDef.HostedControl || !IsOwnCommand(name))
+            return false;
+        if (args.Count != 0)
+        {
+            if (!lateBound)
+                return false;
+            throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+        }
+        switch (name.ToUpperInvariant())
+        {
+            case "WHATSTHISMODE":
+                if (Read(form, "WhatsThisHelp").Value is false)
+                    return true;
+                break;
+            case "OLEDRAG":
+                if (!form.HandlesEvent(form.ClassDef.FormEventName("OLEStartDrag")))
+                    return true;
+                break;
+        }
+        throw new NotImplementedException($"The {name} method is not implemented for {form.ClassName} (#9114)");
     }
 
     private static Avalonia.Controls.Control Owner(VbObject form, string name) => form.ClassDef.HostedControl
@@ -266,6 +397,22 @@ internal static class FormMembers
     internal static bool IsPictureProperty(string name) => IsIconProperty(name) || IsPicture(name);
 
     internal static bool IsPicture(string name) => string.Equals(name, "Picture", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsPalette(string name) => string.Equals(name, "Palette", StringComparison.OrdinalIgnoreCase);
+
+    internal static void SetPalette(VbObject form, Vb6Value value)
+    {
+        var context = FormRoot.View(Owner(form, "Palette"))?.Context;
+        if (context is null)
+            throw new NotImplementedException("Setting a form's Palette without a loaded form is not implemented (#9114)");
+        var picture = value.Value switch
+        {
+            PanelPicture given => given,
+            null when value.Type == Vb6Value.ValueType.Object || value.Type == Vb6Value.ValueType.Nothing => new PanelPicture([]),
+            _ => throw new NotImplementedException("This Form.Palette assignment is unmeasured (#9114)"),
+        };
+        (context.OwnPropertyOverrides ??= new(StringComparer.OrdinalIgnoreCase))["Palette"] = new Vb6Value(picture);
+    }
 
     internal static void WritePictureProperty(VbObject form, string name, Vb6Value value, bool directMouseIconOperand = false,
         bool byReference = false)

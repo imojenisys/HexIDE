@@ -65,6 +65,12 @@ public class FormDeserializer
     internal static readonly PropertyClass<bool> SavedMouseIconLineProperty =
         new("(SavedMouseIconLine)", "The form's file declares MouseIcon.", PropertyCategory.Internal);
 
+    internal static readonly PropertyClass<bool> SavedPaletteLineProperty =
+        new("(SavedPaletteLine)", "The form's file declares Palette.", PropertyCategory.Internal);
+
+    internal static readonly PropertyClass<string?> SavedLinkTopicProperty =
+        new("(SavedLinkTopic)", "The form's saved LinkTopic text.", PropertyCategory.Internal);
+
     internal static readonly PropertyClass<bool> SavedDragIconLineProperty =
         new("(SavedDragIconLine)", "The control's block declares DragIcon.", PropertyCategory.Internal);
 
@@ -551,6 +557,16 @@ public class FormDeserializer
             // Form or an MDIForm (#6401, #6489).
             if (serializedComponent.OrderedRawProperties.Any(p => p.Name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase)))
                 instance.SetProperty(SavedMouseIconLineProperty, true);
+            if (parent is null && rootType is "VB.Form" or "VB.MDIForm")
+            {
+                // Keep a Palette citation distinguishable from omission even if its companion record is missing.
+                if (HasPropertyLine(serializedComponent, "Palette"))
+                    instance.SetProperty(SavedPaletteLineProperty, true);
+                var topic = serializedComponent.PropertyAssignments.FindLast(p => p.Key.Equals("LinkTopic", StringComparison.OrdinalIgnoreCase));
+                if (topic.Key is { } key)
+                    instance.SetProperty(SavedLinkTopicProperty,
+                        serializedComponent.GetPropertyText(key).Value?.StartsWith('"') == true ? topic.Value as string : null);
+            }
             // A missing companion record must still leave the runtime refusal in place (#6531).
             if (parent is not null && HasPropertyLine(serializedComponent, "DragIcon"))
                 instance.SetProperty(SavedDragIconLineProperty, true);

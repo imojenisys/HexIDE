@@ -3276,6 +3276,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             }
             if (vobj.ClassDef.HostedControl && RuntimeScale.IsLateBound(variable) && FormMembers.IsCoordinateMember(memberName))
                 throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            FormMembers.RefuseNegotiateMenus(vobj, memberName, variable, writing: false);
             if (vobj.ClassDef.Kind == InterpreterModuleKind.Form
                 && string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)
                 && !FormMembers.IsMember(vobj, memberName, out _))

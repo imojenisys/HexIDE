@@ -1306,7 +1306,7 @@ public class MDIChildRuntimeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("StartUpPosition = 0", "Form.StartUpPosition (MDI child)")]
+    [InlineData("StartUpPosition = 3", "Form.StartUpPosition (MDI child)")]
     [InlineData("Left = 100", "Form.StartUpPosition (MDI child)")]
     [InlineData("Top = 100", "Form.StartUpPosition (MDI child)")]
     [InlineData("   Begin VB.Menu mnuFile\r\n      Caption = \"File\"\r\n      WindowList = -1\r\n   End", "Menu.WindowList (MDI child)")]

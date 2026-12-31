@@ -7998,8 +7998,10 @@ and [oracle PR #7076](https://github.com/hexide-io/HexIDE/pull/7076). Hide, Show
 [oracle PR #7716](https://github.com/hexide-io/HexIDE/pull/7716) and the SP6 oracle's qi steps 4 and 5.
 The fitted cascade wraps and applies to other saved
 `Client` values by design. Pointer activation and the minimize and restore buttons use the same transitions as the
-corresponding statements. A child with a saved `StartUpPosition`, `Left` or `Top` line SHALL refuse with #5313 before
-Initialize. Maximizing or showing a child modally, calling `Arrange`, and a child's cancellation of a parent unload
+corresponding statements. A child whose `StartUpPosition` is omitted or saved as 0 (Manual) SHALL load and read
+`StartUpPosition` as Integer 0 ([SP6 oracle](../../../docs/vb6-fidelity-oracle/an-mdi-form-and-its-child-at-run-time.md),
+[#8068](https://github.com/hexide-io/HexIDE/issues/8068)). A child with another saved startup position or a saved `Left`
+or `Top` line SHALL refuse with #5313 before Initialize. Maximizing or showing a child modally, calling `Arrange`, and a child's cancellation of a parent unload
 SHALL refuse with #5313.
 
 #### Scenario: Set the bounds of an MDI child
