@@ -140,7 +140,12 @@ Measured 2026-12-30: 258 rows with everything set by code, native and p-code, an
 
 Measured 2026-12-31, `/make`, native and p-code, and in the 239 rows of `HitTest` below:
 
-- **The box counts like 16 pixels of picture** in small icons and in List with pictures. In icon view it stands left of the picture or name. A small icon with a picture of 16 and `Row 001` is 79 wide with the box and 63 without. A List column without pictures stays 96.
+**When the box counts,** 184 more rows with `Checkboxes = True` before, between and after the pictures, the items and `Show`:
+
+- **Each item keeps room for a box only if `Checkboxes` was on when it was added.** A small icon with a picture of 16 and `de` is 54 wide with it and 38 without, and stays so when `Checkboxes` is switched on later. Switched off, all lose it.
+- **In List and Report every item moves 16 to the right at once,** whenever it was added.
+- **A cell's width counts it only where it's worked out anew,** on leaving icon view: `T + 12 + P + 16`, `8 + P + 16` for an empty list. `Set SmallIcons` gives 96 + P with boxes and without, before or after them.
+
 - **A row without pictures is 17 high** in Report, List and small icons, 14 without the box. With pictures of 16 it's 17 in both.
 - **`HitTest` finds the item at its box.** In Report the box is found at 3 to 15, nothing at 16 and 17, and the name from 18 on. In List and small icons it's one stretch from 0 to the name's end.
 

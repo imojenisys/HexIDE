@@ -70,4 +70,6 @@ A PictureBox of 1500 by 600 twips, `AutoRedraw` set by code or saved in the form
 
 Once it's there it grows with the box, width and height each, and never gets smaller: drawn, then 700 by 500, `Image` is still 1500 wide. **So `SavePicture Picture1.Image` writes a file larger than the box if something was drawn before the box became smaller, and one of the box's size if not.** `Point` and `PSet` beyond a smaller box's edge work on the kept part. What's new after growing has the `BackColor`.
 
+**`Point` outside the box** (2026-12-31, 196 rows: a box of 80 by 60 pixels, made 230 by 210 and 80 by 60 again, with nothing, `PSet`, `Point`, `Image`, `Cls`, `BackColor =` or `Refresh` at each step; then `Point(83, 5)` and `Point(5, 63)`): **-1, unless the kept picture is larger than the box.** That's so where something used it while the box was large, and `Cls` or `BackColor =` on the small box ends it. Inside a box that has grown it's the ground's colour at once, in all of 192 more rows.
+
 A form's `Image` is as large as the screen in all 68 rows.

@@ -360,3 +360,25 @@ The last row is a Date in range, for comparison. `Format$` with "yyyy-mm-dd" rai
 **Not measured:** an array expression or an object; `Get` of a Variant whose type isn't one of VB6's; a Currency or Single with odd bits.
 
 **In HexIDE,** by #7579, read on main `66f87bf26`: `Get` refuses these Booleans, Dates, Decimals and Error Variants, and `Put` refuses an expression whose type HexIDE doesn't know.
+
+### A last record that's shorter than `Len`, read to its end, and then `Put` (2026-12-31, #9312, `/make`, native and p-code, SP6)
+
+**The question.** A Type of 6 bytes in a file opened with `Len = 12`: the last of three records ends the file after 30 bytes, not 36. A program reads to the end and then adds records without a number. Where does the first new one go? `Seek(1)` says 4.
+
+**The answer: to byte 31, into the second half of record 3.** `Get #1, 4` finds nothing afterwards. The next one goes to record 5, where `Seek` says.
+
+| After reading record 3 | `Loc`, `Seek`, `LOF`, `EOF` | Bytes |
+|---|---|---|
+| first `Put #1, , c` | 4, 5, 36, True | 31 to 36 |
+| second | 5, 6, 54, True | 49 to 54 |
+| third | 6, 7, 66, True | 61 to 66 |
+
+The same for `Do Until EOF(1)`, three `Get`s, three with a number, and back and forth.
+
+**The rule, 178 rows** (1 to 12 bytes of the last record there, a Type and an Integer, `Len` 12 and 6, files of one record):
+
+- **While `EOF` is True from the last `Get`, the first `Put` goes right behind the file's last byte,** or to the start of the record that was read last if that begins later, as after a `Get` one past the end. All 75 rows.
+- **With `EOF` False it goes where `Seek` says.** `Seek #1, 4` before the `Put` is enough, or a `Get` of another record that's whole.
+- (discriminating: `Get #1, 3` and `Get #1, 3: Seek #1, 4` leave the same `Loc` and `Seek`, and the record goes to byte 31 and to byte 37)
+
+It's a fault of VB6's that costs a program a record. The file has to be the same byte for byte, so it's one to know, not one to mend.
