@@ -1574,6 +1574,7 @@ added afterwards.
 - [Values that aren't text, in a cell and as an index (2026-12-23, #8079, `/make`, native and p-code, SP6)](in-box-controls-the-msflexgrid.md#values-that-arent-text-in-a-cell-and-as-an-index-2026-12-23-8079-make-native-and-p-code-sp6)
 - [`CellPicture` at run time (2026-12-31, #1099, `/make`, native and p-code, SP6)](in-box-controls-the-msflexgrid.md#cellpicture-at-run-time-2026-12-31-1099-make-native-and-p-code-sp6)
 - [Which sizes a cell's `CellFontSize` takes, and what 0 does (2026-12-31, `/make`, native and p-code, SP6)](in-box-controls-the-msflexgrid.md#which-sizes-a-cells-cellfontsize-takes-and-what-0-does-2026-12-31-make-native-and-p-code-sp6)
+- [A cell has a whole font of its own, or none (2026-12-31, #9318, `/make`, native and p-code, SP6)](in-box-controls-the-msflexgrid.md#a-cell-has-a-whole-font-of-its-own-or-none-2026-12-31-9318-make-native-and-p-code-sp6)
 - [In-box controls: the RichTextBox (2026-10-27, #1100)](in-box-controls-the-richtextbox.md#in-box-controls-the-richtextbox-2026-10-27-1100)
 - [The Font block of a RichTextBox, saved and left out (2026-12-31, IDE, `/make`, native and p-code, SP6)](in-box-controls-the-richtextbox.md#the-font-block-of-a-richtextbox-saved-and-left-out-2026-12-31-ide-make-native-and-p-code-sp6)
 - [A pasted RichTextBox's Enabled line on save (2026-12-08, #6384, design-time, IDE, SP6)](a-pasted-richtextboxs-enabled-line.md#a-pasted-richtextboxs-enabled-line-on-save-2026-12-08-6384-design-time-ide-sp6)

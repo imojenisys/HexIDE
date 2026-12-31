@@ -909,3 +909,30 @@ HexIDE doesn't model the MSFlexGrid (#1099). The designer draws it as an empty b
 MS Sans Serif has no letters below 8.25, so all the smaller ones were drawn like that.
 
 **`CellFontSize = 0`, and `= Empty`, gives the cell the grid's whole font back.** A cell in Arial 12, bold and underlined, in a grid in MS Sans Serif 8.25, italic, then read MS Sans Serif, 8.25, not bold, italic, not underlined. 0.375 leaves it Arial, bold and underlined, with the size 0.
+
+## A cell has a whole font of its own, or none (2026-12-31, #9318, `/make`, native and p-code, SP6)
+
+**The question.** `CellFontBold = True` on a cell, and then the grid's `Font` changes. Does the cell follow in name and size, and stay bold?
+
+**No. The first `CellFont` member that's set gives the cell a copy of the grid's whole font,** and from then on it doesn't follow. 36 cases on a grid in MS Sans Serif 8.25, all six members of two cells read after each step.
+
+| Step | The cell reads |
+|---|---|
+| `CellFontBold = True`, then the grid to Arial 12 italic | MS Sans Serif 8.25, bold, **not italic**. The cell beside it: Arial 12 italic |
+| **`CellFontBold = False`, which it was already,** then the same | MS Sans Serif 8.25: it doesn't follow |
+| the same with `CellFontName`, `CellFontSize`, `CellFontItalic`, `CellFontUnderline`, `CellFontStrikeThrough` or `CellFontWidth = 0`, each set to what it was | it doesn't follow |
+| `CellForeColor` and `CellBackColor` | it follows: they aren't part of the font |
+| grid `Font.Size = 14`, which reads 13.5; `CellFontBold = True`; grid `Font.Size = 8` | **14.25**, the size that was asked for, as the cell read it before |
+
+**The font goes again with `CellFontSize = 0` and with `CellFontName = ""`,** all of it, bold and the rest too. After that the cell follows the grid. `" "` and "No Such Font" are names like any other. `Clear`, fewer rows and more again, and a row put in with `AddItem` leave none behind; writing the text keeps it.
+
+**With `FillStyle` 1 the whole selection gets the whole font of the current cell,** not only the member that was set:
+
+| Two cells, one in Arial 12 bold, one without a font | Both read |
+|---|---|
+| the Arial one is current, `CellFontUnderline = True` | Arial 12, bold, underlined |
+| **the other one is current,** `CellFontUnderline = True` | MS Sans Serif 8.25, underlined: the Arial is gone |
+| the Arial one is current, `CellFontName = "Courier New"`; `CellFontSize = 20` | Courier New 12 bold; Arial 20.25 bold |
+| either is current, `CellFontSize = 0` or `CellFontName = ""` | the grid's font |
+
+So the line above, that a cell "with a value of its own" keeps `CellFontBold = False` through `Font.Bold = True`, is this rule seen from one side.
