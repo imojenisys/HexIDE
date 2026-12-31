@@ -61,7 +61,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
 
     void ICSharpProxy.Call(string method, List<Vb6Value> args) => throw new InvalidOperationException("Await ListItems calls");
 
-    public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
+    public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
         owner.CheckSort();
         var arity = method.ToLowerInvariant() switch { "add" => 5, "item" or "remove" => 1, _ => 0 };
@@ -97,9 +97,14 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             }
             case "remove":
             {
-                var at = Position(args[0]);
-                var wasSelectedItem = Entries[at] == owner.SelectedItem;
-                Entries[at].LeaveWithTags();
+                var item = Entries[Position(args[0])];
+                await owner.FinishLabelEditForRemoval(item);
+                // The handler can remove the item itself, or change its position.
+                var at = Entries.IndexOf(item);
+                if (at < 0)
+                    break;
+                var wasSelectedItem = item == owner.SelectedItem;
+                item.LeaveWithTags();
                 Entries.RemoveAt(at);
                 changes++;
                 if (wasSelectedItem)
@@ -108,6 +113,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 break;
             }
             case "clear":
+                await owner.FinishLabelEdit(keepText: false);
                 foreach (var entry in Entries)
                     entry.LeaveWithTags();
                 Entries.Clear();
@@ -117,7 +123,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
             default: throw new NotImplementedException($"ListItems.{method} is not implemented (#1085)");
         }
         owner.InvalidateVisual();
-        return Task.FromResult(result);
+        return result;
     }
 
     internal static Vb6Value Argument(List<Vb6Value> args, int at) => at < args.Count ? args[at] : Vb6Value.Missing;

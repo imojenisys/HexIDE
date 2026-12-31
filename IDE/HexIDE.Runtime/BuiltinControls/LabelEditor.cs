@@ -76,17 +76,20 @@ internal sealed class LabelEditor : TextBox
         Height = label.Height + 1 + (grown ? 4 : 0);
     }
 
-    internal async Task FinishAsync(bool discard = false)
+    internal async Task FinishAsync(bool discard = false, bool keepText = true, Func<Task>? validate = null)
     {
         if (ending) return;
         ending = true;
+        string text;
         try
         {
-            var text = Text ?? "";
-            if (!discard && text != original && await commit(text) is { } accepted)
-                apply(accepted);
+            if (validate is not null)
+                await validate();
+            text = Text ?? "";
         }
         finally { close(); }
+        if (!discard && text != original && await commit(text) is { } accepted && keepText)
+            apply(accepted);
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)

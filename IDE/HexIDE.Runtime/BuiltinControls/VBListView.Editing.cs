@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.BuiltinControls;
@@ -20,6 +21,10 @@ public sealed partial class VBListView
     private string originalLabel = "";
     private Rect editorBounds;
     private DispatcherTimer? labelTimer;
+    private bool startingLabelEdit;
+    private bool endingLabelEdit;
+
+    internal bool IsEditingLabel => labelEditor is not null;
 
     private sealed class EventArgument(Vb6Value value, Vb6Value.ValueType type, bool writable = true) : IByRefTarget
     {
@@ -53,10 +58,18 @@ public sealed partial class VBListView
     internal async Task StartLabelEdit()
     {
         labelTimer?.Stop();
-        if (labelEditor is not null || SelectedItem is not { } item || !Items.Entries.Contains(item))
+        if (startingLabelEdit || endingLabelEdit)
             return;
-        if (await LabelEvent("BeforeLabelEdit"))
+        await FinishLabelEdit();
+        if (SelectedItem is not { } item || !Items.Entries.Contains(item))
             return;
+        startingLabelEdit = true;
+        try
+        {
+            if (await LabelEvent("BeforeLabelEdit") || !Items.Entries.Contains(item))
+                return;
+        }
+        finally { startingLabelEdit = false; }
         EnsureItemVisible(item);
         editingItem = item;
         originalLabel = item.Caption;
@@ -114,15 +127,36 @@ public sealed partial class VBListView
         UpdateScrollExtent();
     }
 
-    private async Task FinishLabelEdit(bool commit)
+    internal Task FinishLabelEditForRemoval(ListViewItem item) => ReferenceEquals(editingItem, item)
+        ? FinishLabelEdit(keepText: false) : Task.CompletedTask;
+
+    internal async Task FinishLabelEdit(bool commit = true, bool keepText = true, bool validate = false)
     {
-        if (labelEditor is not { } editor || editingItem is not { } item)
+        if (endingLabelEdit || labelEditor is not { } editor || editingItem is not { } item)
             return;
-        var text = editor.Text ?? "";
-        if (commit && text != originalLabel && !await LabelEvent("AfterLabelEdit", text) && Items.Entries.Contains(item))
-            ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
+        endingLabelEdit = true;
+        try
+        {
+            if (validate)
+                await FocusMoves.ValidateBeforeDisablingEditor(this);
+            if (!ReferenceEquals(labelEditor, editor))
+                return;
+            var text = editor.Text ?? "";
+            var changed = text != originalLabel;
+            CloseLabelEditor();
+            if (commit && changed && !await LabelEvent("AfterLabelEdit", text) && keepText && Items.Entries.Contains(item))
+                ((ICSharpPropertyBag)item).TrySetProperty("Text", new Vb6Value(text));
+        }
+        finally { endingLabelEdit = false; }
+    }
+
+    private void CloseLabelEditor()
+    {
+        if (labelEditor is not { } editor)
+            return;
         // The list has the focus before its box goes, so that it neither loses nor gets it (measured, #8035).
-        Focus();
+        if (editor.IsKeyboardFocusWithin)
+            Focus();
         labelHost.Child = null;
         labelEditor = null;
         editingItem = null;

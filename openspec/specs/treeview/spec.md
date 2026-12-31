@@ -267,7 +267,27 @@ clicks SHALL NOT start an edit.
 - **WHEN** code calls StartLabelEdit with a visible selected node
 - **THEN** StartLabelEdit opens a shared label editor in either LabelEdit mode
 
-Commit-before-click ordering and focus ordering when an event handler suspends remain outstanding; positioning a selected invisible node and restarting an active edit remain unmeasured and refused.
+Commit-before-click ordering and focus ordering when an event handler suspends remain outstanding. Positioning a selected invisible node remains unmeasured and refused.
+
+#### Scenario: Restart an active edit
+
+- **WHEN** code calls StartLabelEdit during an edit
+- **THEN** it commits the first edit before raising BeforeLabelEdit for the new one
+- **AND** the new editor starts with the resulting label text unless BeforeLabelEdit cancels it
+
+### Requirement: Program statements finish the active label edit
+
+Removing the active node or clearing Nodes SHALL finish the edit before detaching the node.
+Adding a node or assigning manual label editing
+SHALL commit the edit. Disabling the tree during an edit SHALL raise Validate before committing the edit.
+These statements SHALL await the events they raise. Unchanged text raises no AfterLabelEdit.
+[#9337](https://github.com/hexide-io/HexIDE/issues/9337)
+
+#### Scenario: Remove the node under edit
+
+- **WHEN** code removes the node while the editor contains changed text
+- **THEN** AfterLabelEdit receives the changed text while the node still belongs to the tree
+- **AND** the editor closes and the node is removed without storing the proposed label
 
 ### Requirement: The label editor is positioned after BeforeLabelEdit
 

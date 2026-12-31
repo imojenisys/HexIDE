@@ -71,10 +71,10 @@ public class TreeViewLabelEditTests
             editor.SelectionStart.Should().Be(0);
             editor.SelectionEnd.Should().Be(6);
             node.Text.Should().Be("Node 2");
-            Func<Task> repeat = async () => await tree.CallAsync("StartLabelEdit", []);
-            await repeat.Should().ThrowAsync<NotImplementedException>();
-            tree.GetVisualDescendants().OfType<TextBox>().Single().Should().BeSameAs(editor);
-            root.Calls.Should().Equal("TreeView1_BeforeLabelEdit");
+            // #9337: restarting an unchanged edit opens a new box with no AfterLabelEdit.
+            await tree.CallAsync("StartLabelEdit", []);
+            tree.GetVisualDescendants().OfType<TextBox>().Single().Should().NotBeSameAs(editor);
+            root.Calls.Should().Equal("TreeView1_BeforeLabelEdit", "TreeView1_BeforeLabelEdit");
         }
         finally { window.Close(); }
     }

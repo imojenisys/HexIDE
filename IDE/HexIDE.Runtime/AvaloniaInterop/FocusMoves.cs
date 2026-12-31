@@ -294,6 +294,14 @@ internal static class FocusMoves
         return false;
     }
 
+    // Disabling a ListView or TreeView during label editing raises Validate before AfterLabelEdit (#9337).
+    internal static async Task ValidateBeforeDisablingEditor(Control control)
+    {
+        foreach (var handler in ControlEvents.Handlers(control, control.FindLogicalAncestorOfType<IModuleExecutionRoot>(), "Validate"))
+            if (handler.Root.Handles(handler.Name) && ContextOf(handler.Root) is { } context)
+                await context.ExecuteValidateAsync(handler.Name, Arguments(control, handler));
+    }
+
     /// <summary>
     /// Runs <paramref name="change"/>, which may take the focus from the control that has it: its <c>Enabled</c> or <c>Visible</c>, a
     /// container's, or its <c>Unload</c> (#7978). The focus then goes on inside the statement, to the next control in the tab order that

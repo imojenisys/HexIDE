@@ -470,7 +470,10 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
                 if (name.Equals("Sorted", StringComparison.OrdinalIgnoreCase))
                 {
                     if (boolean)
+                    {
                         Sort();
+                        CloseLabelEditor();
+                    }
                     else
                         pendingSort = false;
                 }

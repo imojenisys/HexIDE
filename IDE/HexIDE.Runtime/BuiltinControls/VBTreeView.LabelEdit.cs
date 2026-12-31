@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.Documents;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Components.InBox;
 
@@ -14,6 +15,10 @@ internal sealed partial class VBTreeView
     private TreeNode? editingNode;
     private TreeNode? editOnRelease;
     private System.IDisposable? pendingLabelEdit;
+    private bool startingLabelEdit;
+    private bool raisingAfterLabelEdit;
+
+    internal bool IsEditingLabel => editor is not null;
 
     private void CancelPendingLabelEdit()
     {
@@ -37,25 +42,43 @@ internal sealed partial class VBTreeView
     internal async Task StartLabelEditAsync()
     {
         CancelPendingLabelEdit();
-        if (editor is not null) throw new System.NotImplementedException();
-        if (Nodes.SelectedItem is not { } node) return;
+        if (startingLabelEdit || raisingAfterLabelEdit) return;
+        await FinishLabelEdit();
+        if (editor is not null || Nodes.SelectedItem is not { } node) return;
         _ = LabelBounds(node);
         var pending = new LabelEditor(this, node.Text, async text =>
         {
             var args = new[] { new Vb6Value((short)0), new Vb6Value(text) };
-            await RaiseEditAsync("AfterLabelEdit", args);
+            raisingAfterLabelEdit = true;
+            try { await RaiseEditAsync("AfterLabelEdit", args); }
+            finally { raisingAfterLabelEdit = false; }
             return Cancelled(args[0]) ? null : InBoxValues.Text(args[1]);
-        }, text => node.Text = text, () =>
+        }, text =>
         {
-            if (editor is { } current) labelHost.Children.Remove(current);
+            if (node.Alive) node.Text = text;
+        }, () =>
+        {
+            if (editor is { } current)
+            {
+                if (current.IsKeyboardFocusWithin) Focus();
+                labelHost.Children.Remove(current);
+            }
             editor = null;
             editingNode = null;
         });
         editor = pending;
         labelHost.Children.Add(pending);
         var before = new[] { new Vb6Value((short)0) };
-        await RaiseEditAsync("BeforeLabelEdit", before);
-        if (Cancelled(before[0]))
+        startingLabelEdit = true;
+        try { await RaiseEditAsync("BeforeLabelEdit", before); }
+        catch
+        {
+            await pending.FinishAsync(discard: true);
+            throw;
+        }
+        finally { startingLabelEdit = false; }
+        if (editor != pending) return;
+        if (Cancelled(before[0]) || !node.Alive)
         {
             await pending.FinishAsync(discard: true);
             return;
@@ -66,14 +89,31 @@ internal sealed partial class VBTreeView
         pending.Open(bounds, 2);
     }
 
+    internal Task FinishLabelEdit(bool keepText = true, bool validate = false) =>
+        editor?.FinishAsync(keepText: keepText, validate: validate ? () => FocusMoves.ValidateBeforeDisablingEditor(this) : null)
+        ?? Task.CompletedTask;
+
+    internal Task FinishLabelEditForRemoval(TreeNode removed)
+    {
+        for (var node = editingNode; node is not null; node = node.ParentNode)
+            if (node == removed)
+                return FinishLabelEdit(keepText: false);
+        return Task.CompletedTask;
+    }
+
+    internal void RepositionLabelEditor()
+    {
+        if (editor is { } current && editingNode is { } node && TryLabelBounds(node) is { } bounds)
+            current.MoveTo(bounds);
+    }
+
     private void UpdateLabelEditorFont()
     {
         if (editor is not { } current || editingNode is not { } node)
             return;
         ApplyEditorFont(current, node);
         EnsureNodeVisible(node);
-        if (TryLabelBounds(node) is { } bounds)
-            current.MoveTo(bounds);
+        RepositionLabelEditor();
     }
 
     private void ApplyEditorFont(LabelEditor target, TreeNode node)
