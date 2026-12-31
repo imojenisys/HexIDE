@@ -715,7 +715,9 @@ With n children and r the whole part of √n:
 
 **Other values, late-bound:** `"1"` and 1.6 are 1 and 2. 4, -1 and True are 5, "a" and Null 13, none and two arguments 450, `v = o.Arrange(1)` 438, and on a child 438.
 
-**Not measured without a doubt:** a workspace whose children stand out of it, so that it has scroll bars. In a high and narrow one the columns were shared out of the width with a scroll bar and the rows out of the height without one.
+**When children stand out of the workspace** and it has a scroll bar, the area that's divided up is the one without it. In a workspace of 4695 by 8100 with a horizontal bar (17 pixels), three rows were 2775 high: 8355 \ 3 in whole pixels.
+
+**A child isn't made narrower than its smallest width,** 2040 here. Three columns in that workspace began at 0, 1560 and 3120, and the windows, 2040 wide, lay over each other and stood out of it.
 
 ### `Show vbModal`
 

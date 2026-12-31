@@ -263,6 +263,7 @@ stands in a UserControl.
 | a TextBox in a Frame, out of it | `LostFocus`, and `ActiveControl` is the Frame |
 | moved in its own `Click`, `GotFocus` or `LostFocus` | moved, no error and no further event |
 | into a PictureBox that's hidden or disabled | moved, no error |
-| moved in and out with no `DoEvents` between | keeps it |
+| a TextBox on the form into P1 and out again, with no `DoEvents` between | `Tx_LostFocus`, `P1_GotFocus`: as if it had stopped there |
+| T1 in P1, out of it, and `T1.SetFocus` at once | `T1_LostFocus`, `P1_GotFocus`, `P1_LostFocus`, `T1_GotFocus` |
 
 **One point varied from run to run, and I have no rule for it.** Each program ran twice as native code and twice as p-code. Where a control with the focus leaves P1, a Frame or A1, it lost the focus in most rows, as above and in the first section. In six rows of the native runs and in one of p-code it kept it, with no event, and in another run of the same program the same row lost it. Everything else was the same in all four runs.
