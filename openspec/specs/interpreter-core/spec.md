@@ -8212,6 +8212,33 @@ as recorded in the [Toolbar oracle](../../../docs/vb6-fidelity-oracle/in-box-con
 - **AND** with captions beside the image, width SHALL be at least 2W + 11 pixels and large enough for the caption extent plus W + 11 pixels; height SHALL be H + 6 pixels for bare buttons or at least 21 pixels with captions
 - **AND** unbinding SHALL restore the dimensions based on a 16 × 16 image
 
+### Requirement: A program can change a Toolbar's alignment
+
+The runtime SHALL lay out a top-level Toolbar on an ordinary or MDI form inside the assignment to
+`Align`, including a saved element of a control array. The measured behaviour is recorded in
+[#9319](https://github.com/hexide-io/HexIDE/issues/9319).
+
+#### Scenario: Change edges
+
+- **WHEN** a program assigns Align 1, 2, 3 or 4
+- **THEN** the Toolbar SHALL join the inside of its new edge and the controls on its old edge SHALL close up
+- **AND** horizontal bars SHALL span the client width, and side bars with stacked buttons SHALL span the height remaining between the horizontal controls
+- **AND** each bar SHALL follow its new edge through subsequent form resizes
+- **AND** the MDI form's ScaleWidth and ScaleHeight SHALL immediately reflect the remaining workspace
+- **AND** a hidden bar SHALL take the assigned Align and its new placement when shown
+
+#### Scenario: Remove alignment
+
+- **WHEN** a program sets Align to 0 on an ordinary form
+- **THEN** the Toolbar SHALL keep its current bounds and stop following form resizes, and its old edge SHALL close up
+- **AND** on an MDI form, assigning 0 SHALL leave the bar's Align and bounds alone
+
+#### Scenario: Convert an assignment
+
+- **WHEN** the program assigns the string `"2"` or the number 2.5 to Align
+- **THEN** the runtime SHALL use Align 2
+- **AND** 5 and -1 SHALL raise error 380 and `"x"` SHALL raise error 13, preserving the bar's alignment and bounds
+
 ### Requirement: Saved aligned Toolbar arrays run on ordinary and MDI forms
 
 The runtime SHALL load saved MSComctlLib Toolbar array elements with no held controls and Align 1 or 2.

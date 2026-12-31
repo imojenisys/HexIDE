@@ -2451,11 +2451,29 @@ public class ToolbarRuntimeTests
 
     [AvaloniaTheory]
     [InlineData("Toolbar1.Customize")]
-    [InlineData("Toolbar1.Align = 0")]
     public async Task Pending_assignments_indexing_and_methods_refuse(string code)
     {
         var act = () => Run(code);
         await act.Should().ThrowAsync<NotImplementedException>().WithMessage("*Toolbar*not implemented*");
+    }
+
+    // #9319, VB6 SP6 native and p-code: the issue body's "1, then 0" row.
+    [AvaloniaFact]
+    public void Turning_off_Toolbar_alignment_keeps_the_previous_bounds()
+    {
+        var run = MDIChildRuntimeTests.Run("""
+            Form1.Show
+            With Form1.Toolbar1
+                .Buttons.Add , , "One"
+                .Buttons.Add , , "Two"
+                .Align = 0
+                Debug.Print "bar|" & .Align & "|" & .Left & "|" & .Top & "|" & .Width & "|" & .Height
+            End With
+            """, ordinaryForm: true, clientWidth: 7005, clientHeight: 6000,
+            designerLines: EmptyToolbar(420, 582, 0, 1).Replace("Style = 0", "Appearance = 1", StringComparison.Ordinal));
+
+        run.Errors.Should().BeEmpty();
+        run.Log.Should().Contain("bar|0|0|0|7005|660");
     }
 
     [AvaloniaFact]

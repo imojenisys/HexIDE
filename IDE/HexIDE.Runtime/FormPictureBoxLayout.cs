@@ -187,16 +187,28 @@ internal sealed class FormPictureBoxLayout(Window window, Menu menu, Canvas canv
             entries[i] = new AlignedControlLayout.Entry(control, edge, VBVisibility.GetOwn(control), size);
         }
 
-        AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: true);
+        var toolbarLayout = FormToolbarLayout.Of(pictures[0].Control);
+        Size[]? previous = null;
+        if (toolbarLayout is { IsActive: true })
+        {
+            previous = pictures.Select(entry => new Size(entry.Control.Width, entry.Control.Height)).ToArray();
+            toolbarLayout.PlacePictureBox(assigned >= 0 ? pictures[assigned].Control : null, thickness);
+            for (var i = 0; i < pictures.Length; i++)
+                bounds[i] = new Rect(new Size(pictures[i].Control.Width, pictures[i].Control.Height));
+        }
+        else
+            AlignedControlLayout.Place(client, entries, bounds, resizeHidden: true, repositionHiddenVertical: true);
         for (var i = 0; i < pictures.Length; i++)
         {
             var control = pictures[i].Control;
-            resized[i] = bounds[i].Width != control.Width || bounds[i].Height != control.Height;
+            var old = previous?[i] ?? new Size(control.Width, control.Height);
+            resized[i] = bounds[i].Size != old;
             if (i == assigned)
                 (thicker, relaid) = ThicknessProperty(pictures[i].Edge) == VBProperties.WidthProperty
-                    ? (bounds[i].Width != control.Width, bounds[i].Height != control.Height)
-                    : (bounds[i].Height != control.Height, bounds[i].Width != control.Width);
-            control.SetAlignedBounds(bounds[i]);
+                    ? (bounds[i].Width != old.Width, bounds[i].Height != old.Height)
+                    : (bounds[i].Height != old.Height, bounds[i].Width != old.Width);
+            if (previous is null)
+                control.SetAlignedBounds(bounds[i]);
         }
 
         if (!raiseEvents)

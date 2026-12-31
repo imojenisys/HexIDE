@@ -93,6 +93,11 @@ internal sealed class FormStatusBarLayout(Window window, Menu menu, VBStatusBar 
 
     internal void Place()
     {
+        if (FormToolbarLayout.Of(bar) is { IsActive: true } toolbarLayout)
+        {
+            toolbarLayout.Place();
+            return;
+        }
         if (!IsAligned)
             return;
 

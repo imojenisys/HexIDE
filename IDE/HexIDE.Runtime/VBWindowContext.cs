@@ -35,6 +35,7 @@ public class VBWindowContext : IModuleExecutionRoot
     internal FormPictureBoxLayout? PictureBoxLayout { get; set; }
     internal FormStatusBarLayout? StatusBarLayout { get; set; }
     internal FormToolbarArrayLayout? ToolbarArrayLayout { get; set; }
+    internal FormToolbarLayout? ToolbarLayout { get; set; }
     internal bool IsMdiForm => template?.IsMdiForm == true;
     internal string FormEventName(string eventName) =>
         (template ?? interpreter?.PrimaryModule)?.FormEventName(eventName) ?? $"Form_{eventName}";

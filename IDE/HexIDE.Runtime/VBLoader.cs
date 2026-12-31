@@ -259,7 +259,8 @@ public class VBLoader
                                 MeetBottom();
                                 toolbar.PropertyChanged += (_, e) =>
                                 {
-                                    if (e.Property == Layoutable.HeightProperty && !toolbar.HasHadButtons)
+                                    if (e.Property == Layoutable.HeightProperty && !toolbar.HasHadButtons
+                                        && FormToolbarLayout.Of(toolbar) is not { IsActive: true })
                                         MeetBottom();
                                 };
                             }
@@ -721,6 +722,8 @@ public class VBLoader
             windowContext.StatusBarLayout = FormStatusBarLayout.Create(ordinaryWindow, menu, canvas, placed,
                 carried.Where(block => !runtimeBlocks.ContainsKey(block.Text)).Select(block => block.Text));
             windowContext.ToolbarArrayLayout = FormToolbarArrayLayout.Create(ordinaryWindow, menu, placed);
+            windowContext.ToolbarLayout = FormToolbarLayout.Create(ordinaryWindow, menu, canvas, placed,
+                carried.Where(block => !runtimeBlocks.ContainsKey(block.Text)).Select(block => block.Text));
         }
 
         AvaloniaInterop.UserControlKeys.Attach(root, controls);
@@ -746,7 +749,11 @@ public class VBLoader
     {
         // th1 (#7309): the top Toolbar follows the form width. Its child canvas keeps the same origin.
         // pb1: a top and bottom Toolbar holding nothing follow the form width too.
-        void UpdateWidth() => toolbar.SetFormWidth(ControlPositions.ClientPixels(window, vertical: false, menu), window.IsVisible);
+        void UpdateWidth()
+        {
+            if (FormToolbarLayout.Of(toolbar) is not { IsActive: true })
+                toolbar.SetFormWidth(ControlPositions.ClientPixels(window, vertical: false, menu), window.IsVisible);
+        }
         UpdateWidth();
         window.PropertyChanged += (_, e) =>
         {
@@ -769,6 +776,8 @@ public class VBLoader
         toolbar.VerticalAlignment = VerticalAlignment.Top;
         void Place(double clientWidth, double clientHeight)
         {
+            if (FormToolbarLayout.Of(toolbar) is { IsActive: true })
+                return;
             // #7432: nar at Align 3 and cap/flat/now kept their saved bounds on Show. nar at Align 4 met the right edge.
             // The first resize and the empty top neighbour used the side bar's width rounded to whole pixels.
             client = new Size(clientWidth, clientHeight);
