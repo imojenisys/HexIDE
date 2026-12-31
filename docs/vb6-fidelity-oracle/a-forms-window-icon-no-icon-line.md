@@ -132,7 +132,7 @@ icon files hold more than one 32-by-32 image, at different bit depths. Which one
 | one 32 at 4 (red); at 32 (blue); at 8 (green); at 24 (green) | 847 each | red; blue; green; green |
 | 16 at 4 (red), then 32 at 4 (blue) | 847 | `FF0000`: blue |
 
-**Reading:** **the image it takes is the first 32-by-32 one in the file,** whatever the bit depths of the others.
+**Reading:** **the image it takes is the first 32-by-32 one in the file,** whatever the bit depths of the others. (That's so when all entries have the same colour count, as here. See "The image with the most colours" below.)
 It isn't the deepest one, and it isn't the one nearest the display's depth. The single-image rows check that each
 colour is drawn as built. The last row repeats the section above's "the 32, wherever it sits".
 
@@ -169,7 +169,7 @@ back, as `&HBBGGRR`, at (5, 5), (20, 20), (40, 40) and (60, 60). The box's backg
 | 16 at 4 (red), then 48 at 32 without its mask (blue) | 423, 423 | red, then background |
 
 **Reading:**
-- **With no 32-by-32 image, it takes the first image, whatever its size,** and draws it at that size. It isn't the
+- **With no 32-by-32 image, it takes the first image, whatever its size,** and draws it at that size (again with equal colour counts, see below). It isn't the
   largest, and it isn't the one nearest 32: 16 then 24 takes the 16, and 48 then 64 takes the 48.
 - **A missing mask is 481 at every depth.** The section above measured that at 32 bits only.
 - **Only the image it takes is checked.** A first image it can't use is 481, whether a PNG or maskless, even though a
@@ -204,3 +204,36 @@ back, as `&HBBGGRR`, at (5, 5), (20, 20), (40, 40) and (60, 60). The box's backg
 - **The choice is already made in `Form1.Icon`,** whose own size is the chosen image's. The `.frx` makes no difference.
 
 **Not measured:** an icon from `LoadResPicture`; several 32-by-32 images at different depths, through an ImageList.
+
+### The image with the most colours (2026-12-31, `/make`, native and p-code, SP6)
+
+**The question.** The rows above say that `LoadPicture` takes the first 32-by-32 image. In a later probe it took the second. What differed was one byte of the file's directory, the colour count: 16 for an image of 4 bits, 0 for one of 8 or more, as icon editors write it. In the files above it was the same in all entries.
+
+**The probe:** 79 files, one thing changed at a time, each image in a colour of its own, read back with `PaintPicture` and `Point`.
+
+**The rule goes by the directory's entries and not by the images:**
+
+1. If there are entries of 32 by 32, only those count; else all do.
+2. **Of these, the one with the greatest colour count. 0 counts as 255.**
+3. With equal counts, the first.
+
+| In the file's order | Taken |
+|---|---|
+| 32 at 4 bits, 32 at 8 (or 24, or 32) bits | **the second** |
+| 32 at 1, 4, 8, 24 and 32 bits | the third, the first with a count of 0 |
+| 32 at 8 and at 32 bits, either way round | the first |
+| both 4 bits, counts 16 and 0; 2 and 16; 16 and 17; 100 and 200; 128 and 0 | the second |
+| both 4 bits, counts 0 and 0; 0 and 16; 255 and 0; 0 and 255 | the first |
+| 4 and 8 bits, both counts 0, or both 16 | the first |
+| the same count, bit counts 0 and 8, 0 and 32, 8 and 32, 32 and 8 | the first |
+| 32 and 16 at 4 bits, then 32 and 16 at 8 bits | the third |
+| 16 at 4 bits, 48 at 8 bits | **the 48** |
+| 48 at 4 bits, 16 at 8 bits | the 16 |
+| 16 at 8 bits, 32 at 4 bits | the 32 |
+| 32 wide and 16 high at 4 bits, 16 at 8 bits | the second |
+
+- (discriminating: two images of 4 bits, whose entries differ in nothing but that byte)
+- **Overturned, and ours:** "the first 32-by-32 one, whatever the bit depths of the others", and "with no 32-by-32 image, it takes the first". The measured rows stand; they're this rule with equal counts.
+- An image without a usable mask is still 481 if it's the one taken.
+
+**The alpha channel plays no part.** An icon of 32 bits whose alpha is 0, 100 or 128 in every pixel is painted in full colour wherever the mask says so.

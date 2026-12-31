@@ -109,3 +109,45 @@ VB6.OLB's type library names the parameters the same way: `LoadResString(id)`, `
 
 **Not measured:** which image a group with several sizes draws; animated cursors; a guest whose locale and UI language
 differ in language; an ID held in two languages, neither of them the guest's.
+
+### Bitmaps, icons and cursors of every layout (2026-12-31, #2626, `/make`, native and p-code, SP6)
+
+**The question.** The rows above have a bitmap of 24 bits, icons of 32 bits and a cursor of 1 bit. What does `LoadResPicture` do with the others, and which image does it take from a group?
+
+**The probe:** a `.res` with 62 bitmaps, 70 icon groups and 18 cursor groups, built byte by byte, and the same images in files. Each was read for `Type`, `Width` and `Height` and painted with `PaintPicture`, and every pixel read back with `Point`. The display had 32 bits.
+
+**Bitmaps, every pixel right:** 1, 4, 8, 16, 24, 32 bits; a table whole or shorter, `ClrUsed` 0 or set; 16 bits plain and with fields 555 and 565, 32 bits with fields; RLE4 and RLE8; V4 and V5 headers without fields; the 12-byte header with 4, 8 and 24 bits; `SizeImage` 0; any resolution.
+
+- A colour that isn't in the table is black, and so is a pixel that RLE leaves out.
+- 5 bits become `c * 8 + c \ 4`, 6 bits `c * 4 + c \ 16`. From a file, 6 bits come out as 5.
+- The fourth byte of 32 bits is ignored.
+
+| | from a resource | from a file |
+|---|---|---|
+| **top down** | **481** | taken |
+| V4 or V5 header, 108 or 124 bytes, without fields | taken | **481** |
+| a header of 52, 56, 108 or 124 bytes, with fields | taken, but **12 bytes off**: the masks are looked for again behind the header, and the end is what lies behind the resource | 481 |
+| 12-byte header, 1 bit | 481 | taken |
+| two bytes short | taken, the last pixel by chance | 481 |
+| half the pixels missing | 481 | 481 |
+| `Planes` 0; a PNG inside | -2147024882 "Out of memory" | 481 |
+
+**An icon or cursor group is always 32 by 32,** whatever's in it: 1 to 32 bits, a PNG, 16 to 256 pixels, one that isn't square.
+
+**Which image,** 31 groups of icons and 4 of cursors, by the group's entries: the width nearest to 32; of two as near, the greater bit count; then the larger; then the first. So 48 for 16 and 48 at 8 bits each, and 16 for 48 at 4 bits and 16 at 32. (discriminating: those two.) An icon *file* goes by [another rule](a-forms-window-icon-no-icon-line.md#the-image-with-the-most-colours-2026-12-31-make-native-and-p-code-sp6).
+
+**Brought to 32,** measured with a colour for each column and each row:
+
+- 1 to 24 bits: the nearest pixel, `Int((x + 0.5) * w / 32)`, for 16, 20, 24, 31, 33, 40, 48, 64 and 72.
+- 32 bits: 16 to 48 wide are mixed, column `x * (w - 1) / 31`, up to 2 of 255 lower than exact; 64 is the mean of four; 72 the nearest pixel again.
+
+The alpha is ignored and the mask decides, as from a file. **A cursor keeps its colours,** where [`LoadPicture` of a `.cur` file](how-a-colour-cursor-from-loadpicture-draws-and-saves.md) makes it black and white.
+
+| | |
+|---|---|
+| a group whose image isn't in the file; a group with no entries | 326, with the group's number |
+| by name, in any case | taken |
+| an icon loaded twice; a bitmap | two objects with one `Handle`; two of each |
+| as a form's `Icon` or `MouseIcon` | an icon and a cursor are taken, a bitmap is 380 |
+
+**Not measured:** animated cursors; a display with fewer colours.

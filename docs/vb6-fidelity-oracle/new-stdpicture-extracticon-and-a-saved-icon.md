@@ -12,7 +12,7 @@ It compiles as `Dim p As New StdPicture`, `Set p = New StdPicture`, `New stdole.
 
 | | `New StdPicture` | `LoadPicture()` |
 |---|---|---|
-| `Type` | **-1** | 0 |
+| `Type` | **-1**, until it's looked into (below) | 0 |
 
 | | |
 |---|---|
@@ -76,3 +76,34 @@ Lists of 16 by 12, 12 by 16, 32 by 24, 24 by 32, 20 by 10, 10 by 20 and 40 by 8 
 **With `UseMaskColor = False` a pure white pixel of the icon is drawn as the ground's opposite:** black on white, magenta on green. `&HFEFEFE` stays, and so do the other colours. `Draw` has white there. With `UseMaskColor` True white is white. That's a fault of VB6's, not to be copied.
 
 **An icon file of 32 bits with an alpha channel, 0 or 255 for each pixel, is read well:** 16, 24, 32 and 48 pixels, with and without transparent ones. `LoadPicture`, `PaintPicture`, `Picture`, `Icon`, `MouseIcon` and an ImageList all take it, and every pixel is right. `SavePicture` makes 16 colours of it again.
+
+### A picture's `Handle` and `hPal`, and a picture used as a number (2026-12-31, #9348, `/make`, native and p-code, SP6)
+
+**The question.** Programs ask `If Picture1.Picture.Handle = 0 Then`, or `If Picture1.Picture = 0`, to see whether there's a picture. What does every place give when it's empty, and does the number stay with the picture?
+
+**The probe:** 1,215 statements, each on a new form. 30 places with nothing in them; an icon, a bitmap, a GIF, a JPEG, two cursors, a WMF and an EMF, each through 28 expressions and into 11 properties. Handles aren't the same twice, so the rows compare them and don't print them.
+
+**Empty:** `Handle` 0, `Type` 0, `Width` and `Height` 0, `TypeName` `Picture`, not Nothing. The `Picture` of a PictureBox, Image, form, MDI form, UserControl, CommandButton, OptionButton, CheckBox and SSTab, `DownPicture`, `DisabledPicture`, `TabPicture(0)`, `MaskPicture`, `MouseIcon`, `DragIcon`, `Screen.MouseIcon`, `LoadPicture()`, `LoadPicture("")`, `Clipboard.GetData` after `Clear`.
+
+| Otherwise | |
+|---|---|
+| a form's and an MDI form's `Icon`, none saved | a `Handle`, `Type` 3, 847 wide |
+| `Image` of a PictureBox and a form, nothing drawn | a `Handle`, `Type` 1, `hPal` 0 |
+| a ListView's and a Panel's `Picture` | Nothing, so `.Handle` is error 91 |
+| `New StdPicture` | `Handle` 0, and `Type` -1 **until it has been looked into**: `Handle`, `Type` or `Width` read once, the picture used as a number, or given to a control. Then it's 0. `p.Type & p.Type` is `-10`. `TypeName(p)` and `DoEvents` leave it at -1 |
+
+**With something in it** the `Handle` is a Long, not 0. **It belongs to the picture object:**
+
+- the same at every read, after `Set b = a`, and in every property that takes the picture, with `Set` and without. There `x.Picture Is p` is True as well.
+- another one after a second `LoadPicture` of the same file, and `a = b` is False
+- `Set Picture1.Picture = Nothing`: the box's is 0, one in a variable stays
+- a PictureBox's `Image` keeps it after `Line`, a smaller box, `AutoRedraw` off and on. A new one after a larger box, `Picture =`, `BackColor =`, and `Cls` with `AutoRedraw` on
+- What it is, by `GetObjectType`: a bitmap (7), a metafile (9), an enhanced metafile (13); an icon's and a cursor's is one that `CopyIcon` takes. A 24-bit `.bmp` and a JPEG stay at 24 bits, a GIF of two colours at 1, and `Image` has the display's 32.
+
+**As a number a picture is its `Handle`:** `x = p`, `VarType(p)` 3, `CLng`, `CStr`, `CBool`, `&`, `Print`, `Hex$`, `Str$`, `Select Case`, an index. So `If p Then` works, **but `If Not p Then` is taken for a full one too**, as `Not` works on the bits. `IsNumeric(p)` is True, `IsObject(p)` too, `TypeName(CVar(p))` `Picture`, `Len(p)` doesn't compile.
+
+| | bitmap, GIF, JPEG, `Image` | icon, cursor, WMF, EMF, empty |
+|---|---|---|
+| `hPal` | 0; it takes a value, and `hPal = 1` is kept unchecked | error -2147467259 |
+
+`Handle =`, `Type =`, `Width =`, `Height =` are 438, and so are **`Attributes`, `CurDC` and `KeepOriginalFormat`**, through StdPicture and through Object. Only a variable `As IPicture` has them: `Attributes` 0, 2 for an icon, 3 for a WMF; `KeepOriginalFormat` False; `CurDC` 0 for a bitmap and an error for the others.
