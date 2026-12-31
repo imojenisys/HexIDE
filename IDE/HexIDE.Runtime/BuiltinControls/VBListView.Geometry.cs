@@ -71,7 +71,13 @@ public sealed partial class VBListView
             return true;
         var label = ItemLabelBounds(item, cell);
         if (View != 0)
-            return ItemTextSpan(cell, label).ContainsExclusive(point);
+        {
+            var span = ItemTextSpan(cell, label);
+            // A small icon that has no room for its box ends 16 before its name does, where the list has pictures (measured, #9308).
+            if (View == 1 && Checkboxes && !item.HasRoomForBox && SmallIconSize is not null)
+                span = span.WithWidth(span.Width - 16);
+            return span.ContainsExclusive(point);
+        }
         // The large-picture target includes the margins measured in #9280, with a gap before the label.
         return label.ContainsExclusive(point)
             || new Rect(new Point(cell.X + 21, cell.Y + 2), IconSize ?? default).Inflate(new Thickness(8, 2)).ContainsExclusive(point);

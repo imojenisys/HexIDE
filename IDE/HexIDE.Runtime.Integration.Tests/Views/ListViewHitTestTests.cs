@@ -169,7 +169,8 @@ public class ListViewHitTestTests
     [InlineData(3L, false, false, 18, 17, 29, 17, 24, "3-15 18-46")]
     [InlineData(3L, true, false, 18, 17, 45, 17, 24, "3-15 18-62")]
     [InlineData(2L, true, false, 16, 0, 96, 17, 5, "0-56")]
-    [InlineData(1L, true, false, 0, 0, 41, 17, 5, "0-56")]
+    [InlineData(1L, true, false, 0, 0, 41, 17, 5, "0-40")]
+    [InlineData(1L, false, false, 0, 0, 25, 17, 5, "0-40")]
     // Added while Checkboxes is on, a small icon is 16 wider for good.
     [InlineData(1L, true, true, 0, 0, 57, 17, 5, "0-56")]
     public async Task With_checkboxes_the_box_is_found_and_the_places_leave_it_out(long view, bool pictures, bool before, int left, int top, int width, int height, int y, string found)

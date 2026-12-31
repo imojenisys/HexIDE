@@ -504,6 +504,25 @@ public class ListViewLayoutTests
         finally { window.Close(); }
     }
 
+    // Four items added in Report, then Checkboxes, then View = 0, in a list with an inside of 296 (measured, #9308).
+    [AvaloniaTheory]
+    [InlineData(0, 86, 172, 0, 43)]
+    [InlineData(16, 118, 236, 0, 59)]
+    [InlineData(32, 150, 0, 150, 75)]
+    public async Task With_boxes_an_icon_from_Report_takes_two_cells(int picture, int second, int third, int fourth, int nextRow)
+    {
+        var list = Create(0, picture, height: 200);
+        list.Width = 296 + 2 * VBProps.GetClientInset(list);
+        list.TrySetProperty("View", new(3L));
+        await list.Columns.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new("One"), new(1000)]);
+        foreach (var name in new[] { "beta", "Alpha", "gamma 10", "delta" })
+            await Add(list, name);
+        list.TrySetProperty("Checkboxes", new(true));
+        list.TrySetProperty("View", new(0L));
+
+        new[] { list.IconPosition(1).X, list.IconPosition(2).X, list.IconPosition(3).X, list.IconPosition(3).Y }.Should().Equal(second, third, fourth, nextRow);
+    }
+
     // As many below each other as fit, and then the next column, also past the right edge (measured, #9308).
     [AvaloniaFact]
     public async Task Arranged_on_the_left_a_column_ends_where_the_list_does()

@@ -64,7 +64,7 @@ public sealed partial class VBListView
         iconSpacing = size;
         layoutSmallPicture = smallPicture;
 
-        // Items added in Report take one cell each in Icon view, however long a name is.
+        // Items added in Report take one cell each in Icon view, however long a name is, and two each with boxes (measured, #9308).
         var dense = view == 0 && iconsFromReport;
         if (added is not null && iconPlaces.Count == Items.Entries.Count - 1)
             PlaceIcon(added, grid, dense);
@@ -80,7 +80,12 @@ public sealed partial class VBListView
     private void PlaceIcon(ListViewItem item, ItemGrid grid, bool dense)
     {
         (int Column, int Row) cell;
-        if (dense || grid.ColumnsFirst)
+        if (dense && Checkboxes && !grid.ColumnsFirst)
+        {
+            var inALine = (grid.Across + 1) / 2;
+            cell = (iconPlaces.Count % inALine * 2, iconPlaces.Count / inALine);
+        }
+        else if (dense || grid.ColumnsFirst)
             cell = grid.Place(iconPlaces.Count);
         else
         {
