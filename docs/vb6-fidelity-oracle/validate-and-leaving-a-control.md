@@ -483,3 +483,27 @@ the IDE's debugger. `LeavingAControlForOthersTests` has the OCX controls, `Contr
 - **Some in-box OCX controls:** a ListView and a Slider raise no GotFocus (#8035). An SSTab's access key works only from inside it (#8036), and a click
   on an SSTab's own area takes the focus, which VB6 leaves where it was. `ActiveControl` in an OCX's MouseDown isn't always VB6's, and a
   MonthView's SelChange from an arrow comes after the focus events.
+
+## Hiding or disabling the control with the focus, for every kind of control (2026-12-31, #7978, `/make`, native and p-code, SP6)
+
+**The question.** The rows above have a TextBox. Is it the same for the others, and what if the control is shown again at once?
+
+**The probe:** 37 cases on a form with 16 controls in tab order, all of them with a `Validate` handler, no key and no mouse. The focus came by `SetFocus` from A0, the first control.
+
+**In 34 of the 37, all in one way:**
+
+1. within the statement: **`Validate` of the control that has the focus,** and `ActiveControl` is the next one in the tab order;
+2. after the statement, with the next `DoEvents`: `LostFocus`, then the next one's `GotFocus`.
+
+That's TextBox, CheckBox, both kinds of ComboBox, ListBox, PictureBox, both scroll bars, DriveListBox, DirListBox and FileListBox, hidden and disabled alike, and an OptionButton that's disabled. From the last control it goes to the first.
+
+| | |
+|---|---|
+| **CommandButton**, hidden or disabled | **no `Validate`.** The rest is the same |
+| the next control has `CausesValidation` False | no `Validate` |
+| the control itself has `CausesValidation` False | **`A0_Validate`,** the one that had the focus before it. The focus goes to the next one |
+| shown or enabled again in the next statement | the focus has gone, and doesn't come back |
+| hidden, and `A0.SetFocus` in the next statement | both changes in turn: `T1_LostFocus T3_GotFocus T3_LostFocus A0_GotFocus` |
+| **an OptionButton that's hidden** | `A0_Validate`, then `O1_LostFocus A0_GotFocus A0_LostFocus T1_GotFocus`: it went to the first control and on to the second. Disabled, it went to the next one like the others. One place on one form, and I have no rule for it |
+
+**In HexIDE** (2026-12-31, the tree for the release of 11 January) it's the same without a `Validate` handler, for every kind. With one, the control raises `LostFocus` at once, no `Validate`, and nobody gets the focus.

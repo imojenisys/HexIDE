@@ -873,3 +873,39 @@ HexIDE doesn't model the MSFlexGrid (#1099). The designer draws it as an empty b
 | two cells selected, `FillStyle` 1; 0 | both get it; only the current one |
 
 `CellPictureAlignment` starts at 0, an Integer, and reads back 4 and 10 as given.
+
+## Which sizes a cell's `CellFontSize` takes, and what 0 does (2026-12-31, `/make`, native and p-code, SP6)
+
+**The question.** The grid's `Font.Size` rounds halves up. How does `CellFontSize` round, and what is drawn?
+
+**The size is cut to whole twips, towards 0, and then rounded to the nearest pixel.** The cut is made from the Single. 7.15 is 143 twips, 9.53 pixels, so 10 pixels, and reads 7.5.
+
+| Set | Reads | |
+|---|---|---|
+| 8; 11; 14; 20 | 8.25; 11.25; 14.25; 20.25 | |
+| 8.625, 9.375, 10.125 | 8.25, 9, 9.75 | half a pixel over, and always down |
+| **9.376**, 9.39, **9.4** | 9 | 187 twips, 12.47 pixels. 9.4 is a little less as a Single |
+| 9.41 | 9.75 | 188 twips |
+| **7.15; 5.65; 10.16** | 7.5; 6; 10.5 | these rule out a cut to tenths of a point |
+| -8.9; -9.4; -9.41 | -9; -9; -9.75 | |
+| 0.375, -0.375, 0.05, 0.04 | **0** | |
+
+- **175 values** in steps of a hundredth of a pixel, around 0, 1, 3, 12, 18 and 40 pixels and below 0, all follow the rule. Tenths of a point fit 156 of them.
+- `CCur(9.4)`, `CDec(9.4)` and "9.4" read as 9.4 does. None raised an error.
+- *Overturned on the way:* the first 18 values here never had more than .501 of a pixel left over, and I took them for "cut off to whole pixels". 8, 11, 14 and 20, with .667, decided it.
+
+**What's drawn follows the value that's read.** One text in Arial, in pixels:
+
+| Set | Width by height |
+|---|---|
+| 8, 8.25, 8.5 | 107 by 10 |
+| 8.9, 9, 9.376 | 129 by 11 |
+| 11, 11.25 | 148 by 14 |
+| 14, 14.25 | 193 by 18 |
+| **0.375, -0.375**, which read 0 | **159 by 15**, larger than 11.25: Windows' own size where none is asked for |
+| 0.75, 1, -1 | 18 by 1, a line |
+| -8.25 | 80 by 8. Below 0 the size is the line's height, not the letters' |
+
+MS Sans Serif has no letters below 8.25, so all the smaller ones were drawn like that.
+
+**`CellFontSize = 0`, and `= Empty`, gives the cell the grid's whole font back.** A cell in Arial 12, bold and underlined, in a grid in MS Sans Serif 8.25, italic, then read MS Sans Serif, 8.25, not bold, italic, not underlined. 0.375 leaves it Arial, bold and underlined, with the size 0.
