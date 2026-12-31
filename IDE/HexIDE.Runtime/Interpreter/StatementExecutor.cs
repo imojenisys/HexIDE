@@ -5246,7 +5246,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         var files = interpreter.BuiltIns.Files;
         var number = await FileNumber(fileNumber);
         files.Column(number);   // 52 or 54 before anything is evaluated
-        await PrintList(context.outputList()?.children, new FileTarget(files, number), printed: null);
+        await PrintList(context.outputList()?.children, new FileTarget(files, number, forPrint: true), printed: null);
         return ControlFlow.Nothing;
     }
 
@@ -5265,11 +5265,21 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return true;
     }
 
-    private sealed class FileTarget(VbFiles files, int number) : VbPrint.ITarget
+    private sealed class FileTarget(VbFiles files, int number, bool forPrint) : VbPrint.ITarget
     {
         public int Column => files.Column(number);
-        public int Width => files.PrintWidth(number);
+        public int Width => forPrint ? files.PrintWidth(number) : 0;
         public void Write(string text) => files.Write(number, text);
+        public void NextZone(bool afterItem) => VbPrint.NextZone(this, afterItem);
+        public void EndLine(bool afterItem) => VbPrint.EndLine(this, afterItem);
+
+        public void BareTab()
+        {
+            if (forPrint)
+                VbPrint.NextZone(this);
+            else
+                VbPrint.NextWriteZone(this, files.PrintWidth(number));
+        }
     }
 
     /// <summary>
@@ -5280,6 +5290,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     private async Task PrintList(IList<IParseTree>? children, VbPrint.ITarget target, Action<Vb6Value>? printed)
     {
         var joined = false;
+        // At positive widths a comma or line ending immediately after an item belongs to that item (#9314).
+        var afterItem = false;
         foreach (var child in children ?? [])
         {
             switch (child)
@@ -5287,6 +5299,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 case VB6Parser.OutputList_ExpressionContext position when position.valueStmt() is null:
                     await PrintPosition(target, position.SPC() != null, position.argsCall()?.argCall().FirstOrDefault()?.valueStmt());
                     joined = false;
+                    afterItem = false;
                     break;
                 case VB6Parser.OutputList_ExpressionContext item:
                     await PrintItem(item.valueStmt());
@@ -5300,20 +5313,25 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     break;
                 case ITerminalNode { Symbol.Type: VB6Parser.SEMICOLON }:
                     joined = true;
+                    afterItem = false;
                     break;
                 case ITerminalNode { Symbol.Type: VB6Parser.COMMA }:
-                    target.NextZone();
+                    target.NextZone(afterItem);
                     joined = true;
+                    afterItem = false;
                     break;
             }
         }
         if (!joined)
-            target.EndLine();
+            target.EndLine(afterItem);
 
         async Task PrintArgument(VB6Parser.ValueStmtContext argument)
         {
             if (IsPrintPosition(argument, out var isSpc, out var count))
+            {
                 await PrintPosition(target, isSpc, count);
+                afterItem = false;
+            }
             else
                 await PrintItem(argument);
             joined = false;
@@ -5334,6 +5352,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 value = ObjectAsValue.Scalar(value, expression);
             printed?.Invoke(value);
             VbPrint.Item(target, value);
+            afterItem = true;
         }
     }
 
@@ -8032,7 +8051,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         RequireHash(context.fileNumber(), "Write");
         var number = await FileNumber(context.fileNumber());
         files.Column(number);   // 52 or 54 before anything is evaluated
-        var target = new FileTarget(files, number);
+        var target = new FileTarget(files, number, forPrint: false);
         var afterSeparator = true;
         foreach (var child in context.outputList()?.children ?? [])
         {
