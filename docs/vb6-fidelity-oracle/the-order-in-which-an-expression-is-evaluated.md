@@ -86,3 +86,48 @@ In native code Byte, Integer, Long and Currency take the new value as well. With
 | `CInt(Rnd * 100) * 10 + CInt(Rnd * 100)` | 2, then 95: 115 |
 | `Int(Rnd * 100) & " " & Int(Rnd * 100)` | "1 94" |
 | `RGB(Rnd * 255, Rnd * 255, Rnd * 255)`, `F(Rnd, Rnd)`, `Array(Rnd, Rnd)` | in the text's order |
+
+### A total behind the call that changes it (2026-12-31, #8271, `/make`, native and p-code, SP6)
+
+**The question.** `r = s.Issue(35) & " " & Format$(s.CostOfSales, "Currency")` sells 35 pieces and shows the total. Is this sale in it? One of fifty everyday programs printed £405.25 in VB6 and £512.00 in HexIDE.
+
+**The answer: no. VB6 reads `CostOfSales` before `Issue` runs,** because it's an argument with another one after it. `Format$(s.CostOfSales)` without a format is read after it.
+
+**The probe:** 1,172 rows. `s.Take(5)` adds 5 to a total of 100, and a later part of the same text shows the total, as a Property Get, a method, a Function, a public field or a variable. Each part noted when it ran.
+
+| `s.Take(5) & " " & …`, the total being a Property Get, a method or a Function | Shows |
+|---|---|
+| `Format$(x, "0.00")`, `Format(x, "0.00")`, `Left$(x, 3)`, `Right$(x, 2)`, `Mid$(x, 1)`, `Round(x, 2)`, `FormatNumber(x, 2)`, `FormatPercent(x, 0)`, `IIf(True, x, 0)`, `Replace(x, "0", "o")`, `String$(x, "*")`, `DateAdd("d", x, #1/1/2000#)` | **100, the old total** |
+| a Function or a method of your own with two arguments, `ByVal` or `ByRef` | **100** |
+| the same with the total inside an expression: `Format$(x * 2, "0.00")`, `Right$("    " & x, 5)`, `Right$(Space$(6) & Format$(x, "0.00"), 6)` | **the old total** |
+| `x`, `(x)`, `x + 1`, `Format$(x)`, `Round(x)`, `FormatNumber(x)`, `FormatCurrency(x)`, `CStr(x)`, `Str$(x)`, `Trim$(x)`, `Val(x)`, `Abs(x)`, `Int(x)`, `Hex$(x)` | 105, the new one |
+| `DateSerial(2000, 1, x)`, `Choose(1, x, 0)`, `InStr(x, "0")` | 105 |
+| a Function with one argument, or with a second that's left out | 105 |
+
+- **A public field behaves like the Property Get, a variable of a module doesn't:** `Format$(mTotal, "0.00")` shows 105.
+- (discriminating: `Format$(x, "0.00")` 100 and `Format$(x)` 105 in the same place; rules out "built-in functions first" and "from left to right")
+- **`InStr(x, "0")` doesn't fit:** the total stands before another argument there, and is read after `Take`. (no rule fits)
+- **With several such parts all totals come first:** `s.Take(5) & " " & Format$(x, "0.00") & " " & s.Take(7) & " " & Format$(x, "0.00")` shows 100.00 twice.
+
+**The same text can show the old total in a caption and the new one in a message.** What counts is whether the text is itself an argument with another one after it. 15 ways of showing the total, each in 33 places:
+
+| The text stands | Shows |
+|---|---|
+| in `r = …`, `r = r & …`, `x.Caption = …`, `a(1) = …`, `If … = "x"`, `Select Case`, `With s`, a Function's result, code in the class itself, `UCase$(…)`, `Len(…)` | **the old total** |
+| in `Msg text, 64, "Title"`, `Msg text`, `If Ask(text, 4) = 0`: a Sub and a Function with `MsgBox`'s arguments, the later ones optional | the new one, also where they're left out |
+| in `c.Add text`, `c.Add text, "k"`, `Left$(text, 20)`, `IIf(True, text, 0)`, `Print #1, text` | the new one |
+
+- `+` in place of `&` is the same where every part is a text.
+- (discriminating: `UCase$(text)` old and `Left$(text, 20)` new; rules out "inside a call" as the reason)
+- **Not measured:** `MsgBox` itself, only procedures with its arguments.
+
+**Two places have rules of their own:**
+
+| | |
+|---|---|
+| `Array(s.Take(5), F(x))`, alone or in `Join`, a `ParamArray`, and `Choose(2, s.Take(5), F(x))` | **with one argument too:** `Format$(x)` shows 100, and in `Array` `Round(x)`, `FormatNumber(x)` and a method `s.Fm1(x)`. `CStr(x)` and a Function of the module don't |
+| `Sub TwoR(a, b)` with `TwoR s.Take(5), Format$(x, "0.00")` | 105: a statement's own arguments go in order |
+
+**Late-bound,** `o.Take(5) & " " & …`: the same, but `o.Fmt(o.Cost, 2)` shows 105.
+
+**Native code** gives another value in 7 of the 1,172 rows, all of them with one argument: `Take(5) & " " & Format$(Tot())`, both Functions of the module, shows 100, and so do `FormatNumber`, `FormatCurrency` and a method with one argument there, and late-bound `Format$(o.Cost)`, `CStr(o.Cost)` and a Function with one argument.

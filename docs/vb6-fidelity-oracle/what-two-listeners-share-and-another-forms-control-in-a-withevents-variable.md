@@ -103,3 +103,32 @@ After `Unload` and `Load` of the form (8 rows more) **the classes hear nothing o
 | Shown by a module outside any event, K3 in front | K3 | K3 |
 
 K1 and K3 are both disabled as long as K2 is open. The next listener is called only when K2 has closed.
+
+### An event that a handler causes: who hears it is settled when it's raised (2026-12-31, #8338, `/make`, native and p-code, SP6)
+
+**The question.** A handler of `KeyPress` does `List1.SetFocus`. A later handler of the same `KeyPress` sets a class's variable once more, `Set lst = Form1.List1`, to the control it held already. Does the class hear this `List1_GotFocus`?
+
+**The answer: yes, and before the others.** `LostFocus` and `GotFocus` come when every handler of the `KeyPress` has run. Whoever listens then is called: the form first, then the classes, the variable set last first.
+
+**The probe:** 296 rows, native and p-code alike. The form and two classes, A set first and then B, listen to a TextBox, a button and a ListBox. One of the three moves the focus to the ListBox, one of the three sets the ListBox variable of A or of B: to the same control, to Nothing, to Nothing and back, or to another ListBox. That in `KeyPress` and `KeyDown` by a real key, in the `Click` that `Command1.Value = True` raises, in the TextBox's `LostFocus`, in `GotFocus` itself, and in plain code behind `SetFocus`.
+
+| The variable is set | Who hears `List1_GotFocus` |
+|---|---|
+| not at all | form, B, A |
+| **A's, to the same control again** (or to Nothing and back), in `KeyPress`, `KeyDown`, `Click` or `LostFocus`, before or after `SetFocus`, by any of the three | **form, A, B** |
+| B's, to the same control again | form, B, A |
+| A's, to Nothing or to another ListBox | form, B |
+| A's, which held nothing until then, to the ListBox | form, A, B |
+| A's, in the line behind `SetFocus`, outside any event | form, A, B |
+
+**While `GotFocus` is being called it's different: then a variable that's set before its turn misses it,** also when it gets the same control again.
+
+| Set in `List1_GotFocus` | Who hears it |
+|---|---|
+| A's, by the form or by B: the same, Nothing, Nothing and back, another | form, B |
+| B's, by the form | form, A |
+| B's, by B or by A, whose turn comes after B's | form, B, A |
+| A's, by A | form, B, A |
+| A's, which held nothing until then, by the form or by B | form, B |
+
+- (discriminating: A set to the same control again in `KeyPress` is called, and set again in `GotFocus` isn't; rules out "the list is made at `SetFocus`" and "a variable set again always misses the event")
