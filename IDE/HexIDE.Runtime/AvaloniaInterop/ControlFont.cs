@@ -30,6 +30,8 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     private bool weighed;
     // What the program asked for, where the family has a weight of its own.
     private int? askedWeight;
+    // The size a StdFont was asked for. A bitmap font reads the one it comes in, and the next name starts from what was asked.
+    private double? wantedSize;
     private PropertyBagFont? requested = PropertyBagFont.Fresh;
 
     internal PropertyBagFont Persistence => standalone && !fromSavedBlock
@@ -176,6 +178,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
                 reference.hasRealizedWeight = false;
             reference.font = descriptor;
             reference.askedSize = null;
+            reference.wantedSize = null;
             reference.Publish();
             return true;
         }
@@ -476,14 +479,15 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     {
         if (asked.Length > 31)
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+        var size = wantedSize ??= font.Size;
         if (FontMembers.Family(asked) is not { } family)
         {
             if (named)
-                (named, font) = (false, ByHeight(font.Size));
+                (named, font) = (false, ByHeight(size));
             return;
         }
         named = true;
-        font = Realized(new VBFont(family.Name, font.Size, italic: font.Italic, charset: family.Charset, underline: font.Underline,
+        font = Realized(new VBFont(family.Name, size, italic: font.Italic, charset: family.Charset, underline: font.Underline,
             strikethrough: font.Strikethrough, weight: askedWeight ?? font.Weight));
     }
 
@@ -497,6 +501,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
         if (size >= 24576)
             throw new VBRunTimeException(VBStandardError.Overflow);
+        wantedSize = (double)size;
         font = named || font.Charset != 0 || font.FontFamilyName is not ("MS Sans Serif" or "Small Fonts" or "Arial")
             ? Realized(FontMembers.With(font, size: (double)size, weight: askedWeight)) : ByHeight((double)size);
     }

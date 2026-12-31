@@ -216,6 +216,85 @@ public class StdFontNameAndSizeTests : BaseVBTestFixture
         Name = "Verdana"; Size = 40 => Verdana | 39.75 | 0 | 400 False
         """;
 
+    // The same for a name that comes after another, and isn't there in most rows.
+    private const string NameAfterName = """
+        Name = "Verdana"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Verdana"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Verdana"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Verdana"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Verdana"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Verdana"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Verdana"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Courier New"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Courier New"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Courier New"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Courier New"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Courier New"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Courier New"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Courier New"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Courier"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Courier"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Courier"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Courier"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Courier"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Courier"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Courier"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "System"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "System"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "System"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "System"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "System"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "System"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "System"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Terminal"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Terminal"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Terminal"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Terminal"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Terminal"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Terminal"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Terminal"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Wingdings"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Wingdings"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Wingdings"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Wingdings"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Wingdings"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Wingdings"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Wingdings"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Arial Black"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Arial Black"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Arial Black"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Arial Black"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Arial Black"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Arial Black"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Arial Black"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "MS Serif"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "MS Serif"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "MS Serif"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "MS Serif"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "MS Serif"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "MS Serif"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "MS Serif"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Small Fonts"; Name = "No Such Font" => MS Sans Serif | 8.25 | 0 | 400 False
+        Bold = True; Name = "Small Fonts"; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Name = "Small Fonts"; Bold = True; Name = "No Such Font" => Arial | 8.25 | 0 | 700 True
+        Size = 14; Name = "Small Fonts"; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Name = "Small Fonts"; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 400 False
+        Bold = True; Size = 14; Name = "Small Fonts"; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "Small Fonts"; Bold = True; Size = 14; Name = "No Such Font" => Arial | 14.25 | 0 | 700 True
+        Name = "No Such Font"; Size = 14 => Arial | 14.25 | 0 | 400 False
+        Name = "No Such Font"; Size = 18 => MS Sans Serif | 18 | 0 | 400 False
+        Name = "No Such Font"; Bold = True => Arial | 8.25 | 0 | 700 True
+        Name = "Verdana"; Name = "No Such Font"; Size = 14 => Arial | 14.25 | 0 | 400 False
+        Name = "Verdana"; Name = "" => MS Sans Serif | 8.25 | 0 | 400 False
+        Name = "Verdana"; Size = 14; Name = "No Such Font"; Size = 12 => MS Sans Serif | 12 | 0 | 400 False
+        Name = "Wingdings"; Name = "Arial" => Arial | 8.25 | 0 | 400 False
+        Name = "System"; Name = "Arial" => Arial | 8.25 | 0 | 400 False
+        Name = "Terminal"; Name = "Arial" => Arial | 8.25 | 0 | 400 False
+        Name = "Courier"; Name = "Arial" => Arial | 8.25 | 0 | 400 False
+        Name = "Arial Black"; Name = "Arial" => Arial | 8.25 | 0 | 400 False
+        Size = 14; Name = "Courier"; Name = "Arial" => Arial | 14.25 | 0 | 400 False
+        """;
+
     // What's assigned, and then the error's number and Size.
     private const string Sizes = """
         Size = 1 => 0 1.5
@@ -407,12 +486,11 @@ public class StdFontNameAndSizeTests : BaseVBTestFixture
     [Fact]
     public Task Sizes_by_the_font() => Check(Sizes, "Err.Number & \" \" & f.Size");
 
-    // Not measured: a name that isn't there after one that is, by the same choice as for a font that never had one.
+    // The size that was asked for stays, whatever the last font made of it.
     [Fact]
-    public Task A_name_that_isnt_there_takes_the_last_one_away() =>
-        Check("Name = \"Verdana\"; Name = \"No Such Font\" => MS Sans Serif 8.25", "f.Name & \" \" & f.Size");
+    public Task One_name_after_another() => Check(NameAfterName, "f.Name & \" | \" & f.Size & \" | \" & f.Charset & \" | \" & f.Weight & \" \" & f.Bold");
 
-    // Not measured either, but Name takes a String, and none of these is a font's name. True, 5 and 5.5 were measured.
+    // Not measured, but Name takes a String, and none of these is a font's name. True, 5 and 5.5 were measured.
     [Fact]
     public Task A_number_or_a_date_is_a_name_that_isnt_there() => Check("""
         Name = CByte(5) => MS Sans Serif 8.25
