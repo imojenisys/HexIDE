@@ -218,6 +218,7 @@ internal static class ListMembers
             var state = ListItemState.For(list);
             if (index == -1) state.ZeroData();
             list.Items.Add(text);
+            (list as VBComboBox)?.ClearUnselectedText();
             return;
         }
         // VB6 keeps a selected item's selection and moves multi-select focus and anchor to it (#1424).
@@ -235,6 +236,7 @@ internal static class ListMembers
         var selected = list.SelectedIndex;
         list.Items[index] = text;
         list.SelectedIndex = selected;
+        (list as VBComboBox)?.ClearUnselectedText();
     }
 
     public static Vb6Value ReadItemData(Control control, IReadOnlyList<Vb6Value> indexes)

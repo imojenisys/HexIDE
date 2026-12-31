@@ -265,7 +265,7 @@ public static class AvaloniaInteroperability
         Register<VBCommandButton, bool>(VBProperties.DefaultProperty, button => button.Default, (button, value) => button.Default = value);
         Register<VBCommandButton, bool>(VBProperties.CancelProperty, button => button.Cancel, (button, value) => button.Cancel = value);
 
-        Register<VBCommandButton, bool>(VBProperties.CommandValueProperty, _ => false, (button, value) =>
+        Register<VBCommandButton, bool>(VBProperties.CommandValueProperty, button => button.ClickIsRunning, (button, value) =>
         {
             // False does nothing, and Value reads False after either (measured, #2065, #8000).
             if (value)
@@ -527,7 +527,10 @@ public static class AvaloniaInteroperability
                 // ListBox and a ComboBox alike (measured). Avalonia would drop the value instead.
                 if (control is ItemsControl items && ReferenceEquals(property, VBProperties.ListIndexProperty)
                     && converted is int index && (index < -1 || index >= items.ItemCount))
+                {
+                    (items as VBComboBox)?.ClearUnselectedText();
                     throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
+                }
                 // A ListBox raises Click when code moves its selection (measured, #1374).
                 if (control is VBListBox list && ReferenceEquals(property, VBProperties.ListIndexProperty) && converted is int listIndex)
                 {
@@ -688,6 +691,7 @@ public static class AvaloniaInteroperability
                 || ReferenceEquals(property, VBProperties.LargeChangeProperty) || ReferenceEquals(property, OleComponentClass.DragMode);
             var number = System.Convert.ToInt32(Coerce(value, integer ? Vb6Value.ValueType.Integer : Vb6Value.ValueType.Long));
             if (ReferenceEquals(property, VBProperties.IntervalProperty) && number is < 0 or > 65535
+                || (ReferenceEquals(property, VBProperties.SmallChangeProperty) || ReferenceEquals(property, VBProperties.LargeChangeProperty)) && number < 1
                 || ReferenceEquals(property, OleComponentClass.DragMode) && number is not (0 or 1))
                 throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
             return number;

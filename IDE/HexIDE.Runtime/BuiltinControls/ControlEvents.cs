@@ -114,8 +114,9 @@ internal static class ControlEvents
         Action<IList<Vb6Value>>? completed = null)
     {
         var root = DeclaringRoot(control) ?? control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
+        var clickButton = eventName == ComponentBaseClass.ClickEvent.Name ? control as VBCommandButton : null;
         Raise(root, Handlers(control, root, eventName), VBProps.GetIndex(control), arguments, coalescing, when, writableFrom,
-            completed, coalescing == EventCoalescing.Timer ? control : null, itsName: NameOf(control, eventName));
+            completed, coalescing == EventCoalescing.Timer ? control : null, itsName: NameOf(control, eventName), clickButton: clickButton);
     }
 
     /// <summary>The same for a control that isn't in the tree below its form, such as a menu, with the form that has it.</summary>
@@ -128,7 +129,7 @@ internal static class ControlEvents
     internal static void Raise(IModuleExecutionRoot? root, IReadOnlyList<Handler> handlers, int? index,
         Func<IList<Vb6Value>>? arguments, EventCoalescing coalescing = EventCoalescing.None, Func<bool>? when = null,
         int writableFrom = int.MaxValue, Action<IList<Vb6Value>>? completed = null, object? scope = null,
-        bool keyboard = false, Action<Vb6Value, Vb6Value>? changed = null, string? itsName = null)
+        bool keyboard = false, Action<Vb6Value, Vb6Value>? changed = null, string? itsName = null, VBCommandButton? clickButton = null)
     {
         var active = handlers.Where(h => h.Root.Handles(h.Name)).ToList();
         if (active.Count == 0)
@@ -146,7 +147,10 @@ internal static class ControlEvents
             context.RaiseControlEvent(itsName ?? active[0].Name, async () =>
             {
                 var values = arguments?.Invoke() ?? [];
-                await Invoke(active, index, values, writableFrom, changed);
+                if (clickButton is not null)
+                    await clickButton.RunClick(() => Invoke(active, index, values, writableFrom, changed));
+                else
+                    await Invoke(active, index, values, writableFrom, changed);
                 completed?.Invoke(values);
             }, coalescing, when, scope, keyboard);
             return;
