@@ -169,7 +169,7 @@ refusal at `:166-167`.
 
 **The question.** The tables above are of a fresh StdFont. Which font does each pixel height read, and what do `Size` and `Name` do once the other has been set?
 
-**The probe:** 385 rows on Windows 10 at 96 dpi with the fonts it brings, each on a StdFont of its own.
+**The probe:** 460 rows on Windows 10 at 96 dpi with the fonts it brings, each on a StdFont of its own.
 
 **As new, the name goes by the pixel height.** The size reads the pixels times 0.75, except one and two pixels, 1.5 and 2.25; Charset 0:
 
@@ -225,5 +225,10 @@ A size of 0 or less is 380 and "a" is 13, whatever the name.
 | **a name no font has** | MS Sans Serif 8.25 | MS Sans Serif 12 | **Arial 14.25,** Weight 700 |
 
 The last row fits the first table: a name no font has leaves the choice to the height.
+
+**A name and then another, 75 more rows:**
+- **It's the size asked for that stays, not the one a font gave.** After `Size = 14`, `Name = "Courier"` reads 12, and `Name = "Arial"` then 14.25. `Name = "System"` and then `"Arial"` reads 8.25, after Terminal too.
+- **A name no font has undoes the one before.** After Verdana, Courier New, Courier, System, Terminal, Wingdings, Arial Black, MS Serif and Small Fonts alike it reads as if no name had been given: MS Sans Serif 8.25, Arial 14.25 after 14, MS Sans Serif 18 after 18. `Name = ""` the same. **With `Bold = True` it's Arial 8.25,** Weight 700.
+- Charset, and the weight of System, Terminal and Arial Black, go with their name.
 
 **Not measured:** another Windows, another resolution, Charsets beside these names, and names in another language.
