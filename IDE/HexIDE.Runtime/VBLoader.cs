@@ -177,6 +177,8 @@ public class VBLoader
                 AvaloniaInterop.ContainerMembers.Register(childHost, new Vb6Value(control));
             var savedOwner = component.Container is { } owner ? placed.GetValueOrDefault(owner) : null;
             RegisterSavedOwner(control, savedOwner);
+            if (control is VBUserControl placedUserControl)
+                AvaloniaInterop.ContainerMembers.Register(placedUserControl.ContainerHost, new Vb6Value(control));
             if (AvaloniaInterop.UserControlMembers.IsUserControl(control))
             {
                 // The extender's file properties are carried raw until the designer models them (group 2).
@@ -1291,7 +1293,9 @@ public class VBLoader
         FormDefinition form)
     {
         var host = formCanvas;
-        if (container is not null)
+        if (container is VBUserControl userControl)
+            host = userControl.ContainerHost;
+        else if (container is not null)
         {
             ComponentBaseClass containerClass = container is VBFrame ? FrameComponentClass.Instance : PictureBoxComponentClass.Instance;
             if (!containerClass.TryGetChildHost(container, out var childHost))
@@ -1317,7 +1321,14 @@ public class VBLoader
                 .SetProperty(VBProperties.HeightProperty, height / VBScaleModeExtensions.PixelToTwips);
 
         Control? made = null;
-        PlaceComponentTree(component, host, formCanvas, form, (_, control, _) => made = control, fromFile: false);
+        PlaceComponentTree(component, host, formCanvas, form, (_, control, _) =>
+        {
+            made = control;
+            if (container is VBUserControl)
+                AvaloniaInterop.UserControlContainers.Register(control, container);
+            if (control is IVBContainerControl { ChildHost: { } childHost })
+                AvaloniaInterop.ContainerMembers.Register(childHost, new Vb6Value(control));
+        }, fromFile: false);
         VBProps.SetRunTimeId(made!);
         return made!;
     }

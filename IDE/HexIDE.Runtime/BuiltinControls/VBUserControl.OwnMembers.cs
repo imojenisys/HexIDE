@@ -46,6 +46,7 @@ internal sealed partial class VBUserControl
             case "borderstyle": return new Vb6Value(borderStyle);
             case "appearance": return new Vb6Value(appearance);
             case "enabled": return new Vb6Value(IsEnabled);
+            case "keypreview": return new Vb6Value(AttachedProperties.GetKeyPreview(this));
             // Never Nothing: with no icon it's a Picture whose Handle is 0 (measured).
             case "mouseicon":
                 return new Vb6Value(Context!.FormInstance!.FormMouseIconPicture ??= FormMembers.SavedMouseIcon(Context.FormInstance, VBLoader.FormComponentOf(definition)));
@@ -99,6 +100,11 @@ internal sealed partial class VBUserControl
                 break;
             case "enabled":
                 IsEnabled = (bool)AvaloniaInteroperability.ConvertForAssignment(VBProperties.EnabledProperty, value)!;
+                break;
+            case "keypreview":
+                if (value.Value is not bool preview)
+                    throw new NotImplementedException("UserControl.KeyPreview conversion is not implemented (#7857)");
+                AttachedProperties.SetKeyPreview(this, preview);
                 break;
             case "mousepointer":
                 AvaloniaInteroperability.TrySet(this, VBProperties.MousePointerProperty, value);

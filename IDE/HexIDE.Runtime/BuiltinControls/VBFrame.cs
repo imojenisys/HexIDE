@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 
 namespace HexIDE.Runtime.BuiltinControls;
 
@@ -41,6 +42,22 @@ public class VBFrame : HeaderedContentControl, IVBContainerControl
                 VBEnabled.SetOwner(value, this);
             }
         }
+    }
+
+    // A Frame can receive focus from a control leaving it (#7857), without becoming a stop for Tab.
+    internal void TakeContainerFocus()
+    {
+        KeyboardNavigation.SetIsTabStop(this, false);
+        Focusable = true;
+        if (!Focus())
+            Focusable = false;
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        if (ReferenceEquals(e.OldFocusedElement, this))
+            Focusable = false;
     }
 
     public static readonly StyledProperty<VBBorder> BorderStyleProperty =

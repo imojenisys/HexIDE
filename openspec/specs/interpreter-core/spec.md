@@ -1671,8 +1671,10 @@ program reads of the project's own.
 `Set` of a control's object property SHALL do what it does by the control's own name when the control is reached through more than
 one member: `Me`, a form's name or variable, `Forms(n)`, `Controls("name")`, `Parent`, or an element of a control array. Everything
 before the last member SHALL be read once, before the property is set. A property that isn't implemented by the control's own name
-SHALL be answered the same way through its form. `Set` of a control's `Container` SHALL refuse as not implemented
-([#7857](https://github.com/hexide-io/HexIDE/issues/7857)).
+SHALL be answered the same way through its form. For the measured placements, `Set` and `CallByName` with
+`VbSet` SHALL move a control to its new `Container` and keep its geometry in twips. Reads SHALL use the new
+container's scale. An invalid destination SHALL raise 425 before the control moves
+([#7857 and measurements](../../../docs/vb6-fidelity-oracle/a-controls-container-set-at-run-time.md)).
 
 #### Scenario: A module gives a form's control a font
 - **WHEN** a standard module runs `Set Form1.Label1.Font = Form1.Text1.Font`
@@ -4026,7 +4028,7 @@ A running control of any library HexIDE knows SHALL answer for `Name`, `Index`, 
 controls do, where VB6 gives the control that member (#9011). They SHALL come from one place, before the control's own
 members are asked, so that a control added later has them. Which control has which, with the values and errors, is in
 [the measurements](../../../docs/vb6-fidelity-oracle/the-members-every-control-has.md). What isn't there yet SHALL be
-refused by name: setting a `Container` (#7857) and starting a drag (#9015).
+refused by name. Container assignment follows the measured placements (#7857). Starting a drag remains refused (#9015).
 
 #### Scenario: A grid that fits itself to its form
 

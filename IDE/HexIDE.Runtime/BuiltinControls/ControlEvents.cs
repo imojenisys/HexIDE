@@ -115,12 +115,12 @@ internal static class ControlEvents
     {
         var root = DeclaringRoot(control) ?? control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         Raise(root, Handlers(control, root, eventName), VBProps.GetIndex(control), arguments, coalescing, when, writableFrom,
-            completed, coalescing == EventCoalescing.Timer ? control : null, itsName: NameOf(control, eventName));
+            completed, control, itsName: NameOf(control, eventName));
     }
 
     /// <summary>The same for a control that isn't in the tree below its form, such as a menu, with the form that has it.</summary>
     internal static void Raise(IModuleExecutionRoot root, Control control, string eventName, Func<bool>? when = null) =>
-        Raise(root, Handlers(control, root, eventName), VBProps.GetIndex(control), arguments: null, when: when, itsName: NameOf(control, eventName));
+        Raise(root, Handlers(control, root, eventName), VBProps.GetIndex(control), arguments: null, when: when, scope: control, itsName: NameOf(control, eventName));
 
     /// <summary>What the pump calls the event: by the control, whoever hears it first.</summary>
     internal static string? NameOf(Control control, string eventName) => VBProps.GetName(control) is { } name ? $"{name}_{eventName}" : null;

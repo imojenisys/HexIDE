@@ -69,12 +69,12 @@ internal static class UserControlFocus
     {
         root.AddHandler(InputElement.LostFocusEvent, (_, e) =>
         {
-            if (e is FocusChangedEventArgs moved && !IsInside(root) && Takes(moved))
+            if (e is FocusChangedEventArgs moved && !ContainerMembers.KeepsFocus(moved) && !IsInside(root) && Takes(moved))
                 Lost(moved, root);
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         root.AddHandler(InputElement.GotFocusEvent, (_, e) =>
         {
-            if (e is not FocusChangedEventArgs moved || IsInside(root) || Got(moved, root) || IsSuperseded(moved))
+            if (e is not FocusChangedEventArgs moved || ContainerMembers.KeepsFocus(moved) || IsInside(root) || Got(moved, root) || IsSuperseded(moved))
                 return;
             if (States.TryGetValue(FormOf(moved.NewFocusedElement) as Control ?? root, out var state))
                 (state.Inside, state.Entered, state.From) = ([], false, null);

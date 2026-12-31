@@ -23,6 +23,12 @@ public partial class BasicInterpreter
             return await CallFormByName(form, receiver, name, kind, callArgs, args, callerFrames);
 
         var control = (Control)receiver.Value!;
+        if (kind == 8 && args.Count == 1 && name.Equals("Container", StringComparison.OrdinalIgnoreCase)
+            && IsCallByNameObject(args[0]) && control is not VBCommonDialog)
+        {
+            ContainerMembers.TrySet(control, args[0]);
+            return new Vb6Value(Vb6Value.ValueType.EmptyVariant);
+        }
         // #8176 measured VbLet with an ImageList reference on these common controls.
         if (kind == 4 && args.Count == 1 && args[0].Value is VBImageList images
             && StatementExecutor.BuiltInObjectLetFor(name, control) == StatementExecutor.BuiltInObjectLet.ImageList)
@@ -319,8 +325,6 @@ public partial class BasicInterpreter
                 return ControlDragIcon.SetFromCallByName(control, property == "MOUSEICON", value);
             case "PARENT" when kind == 8 && (control is VBTimer || ContainerMembers.TryGet(control, "Parent", out _)):
                 throw new VBRunTimeException(VBStandardError.PropertySetCantBeUsedWithAReadOnlyProperty);
-            case "CONTAINER" when kind == 8:
-                return ContainerMembers.TrySet(control, value);
             default:
                 return false;
         }

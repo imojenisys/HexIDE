@@ -162,7 +162,7 @@ public class VBLine : Control
 
     private double Factor(int coordinate, RuntimeScale? scale)
     {
-        if (scale is { UsesSavedFormUserScale: false } && !UsesSavedUserScale(scale))
+        if (scale is not null && !UsesSavedUserScale(scale))
         {
             var factor = scale.TwipsPerUnit(coordinate % 2 != 0);
             // A Line divides by a Single user unit (#4693, oracle PR #5514).

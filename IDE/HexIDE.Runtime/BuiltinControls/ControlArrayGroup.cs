@@ -98,12 +98,14 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             LoadMenu(index);
             return;
         }
-        if (template is not { } tmpl || !hosts.TryGetValue(templateIndex, out var parent))
+        if (template is not { } tmpl || !hosts.TryGetValue(templateIndex, out var savedHost))
             throw new VBRunTimeException(VBStandardError.CantLoadOrUnloadThisObject);      // 361 (defensive)
 
         if (tmpl.BaseClass is FileSystemListBoxComponentClass)
             throw new NotImplementedException("Load of a filesystem list box array element is not implemented (#164).");
         var templateControl = elements[templateIndex];
+        // A move can change which container the template stands in (#7857).
+        var parent = templateControl.Parent as Canvas ?? savedHost;
         FormToolbarArrayLayout? toolbarLayout = null;
         if (templateControl is VBToolbar toolbar)
         {
@@ -186,6 +188,10 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         elements[index] = control;
         owners.AddOrUpdate(control, this);
         hosts[index] = parent;
+        if (control is IVBContainerControl { ChildHost: { } childHost })
+            AvaloniaInterop.ContainerMembers.Register(childHost, new Vb6Value(control));
+        if ((ControlEvents.DeclaringRoot(templateControl) ?? FormControls?.DeclaringRoot) is { } declaring)
+            ControlEvents.RegisterDeclaringRoot(control, declaring);
         FormControls?.Loaded(control);
         var placedBeforeEvents = false;
         if (control is VBUserControl userControl && templateControl is VBUserControl attachedTemplate
@@ -245,8 +251,6 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             loadedBar.Width = templateControl.Width;
             loadedBar.Height = templateControl.Height;
             loadedBar.SetLoadedEmptyHeight(aloneOnItsEdge: false);
-            if (ControlEvents.DeclaringRoot(templateControl) is { } root)
-                ControlEvents.RegisterDeclaringRoot(loadedBar, root);
             toolbarLayout.Add(loadedBar);
         }
         if (control is VBUserControl loaded)
@@ -318,6 +322,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         if (hosts.TryGetValue(index, out var host))
             host.Children.Remove(control);
         // CallByName can have moved it into a Frame since (#7569). hosts keeps where Load puts the next one.
+        // #7857 uses the template's current parent first, with hosts as the fallback.
         (control.Parent as Canvas)?.Children.Remove(control);
         if (menu is not null)
         {

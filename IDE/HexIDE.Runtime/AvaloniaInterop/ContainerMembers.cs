@@ -1,6 +1,9 @@
 using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
@@ -12,22 +15,151 @@ internal static class ContainerMembers
     private sealed record Owner(Vb6Value Value);
     private static readonly ConditionalWeakTable<Canvas, Owner> Containers = new();
 
-    public static void Register(Canvas host, Vb6Value owner) => Containers.AddOrUpdate(host, new Owner(owner));
+    private static readonly ConditionalWeakTable<VbObject, Canvas> FormHosts = new();
+    [ThreadStatic] private static Control? keepingFocus;
+
+    // Reparenting takes native focus away while the control is detached. A control moving in from the form still
+    // has VB's focus throughout (#7857).
+    internal static bool KeepsFocus(FocusChangedEventArgs change) =>
+        keepingFocus is { } control && (change.OldFocusedElement == control || change.NewFocusedElement == control);
+
+    public static void Register(Canvas host, Vb6Value owner)
+    {
+        Containers.AddOrUpdate(host, new Owner(owner));
+        if (owner.Value is VbObject form)
+            FormHosts.AddOrUpdate(form, host);
+    }
 
     // #7569 measured moving a CommandButton into a Frame through CallByName.
+    // #7857 measures the shared Set operation in a-controls-container-set-at-run-time.md.
     internal static bool TrySet(Control control, Vb6Value value)
     {
-        if (control is not VBCommandButton || value.Value is not VBFrame { ChildHost: { } host } frame
-            || control.Parent is not Canvas old || !FormControls.TryOf(control, out var controls)
-            || !FormControls.TryOf(frame, out var destination) || controls != destination)
-            return false;
-        if (host != old)
+        VBProps.RefuseIfRemoved(control);
+        UserControlContainers.CheckRightBoxContainerChange(control, value);
+        if (!HasContainer(control))
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        if (control.Parent is not Canvas old || !FormControls.TryOf(control, out var controls) || controls.Form is not { } form)
+            throw Refused("from this host");
+
+        var target = value.Value is VBUserControl.RootObject root ? root.Owner : value.Value;
+        var ownRoot = ReferenceEquals(form, target) || form.UserControlHost is { } own && ReferenceEquals(own, target);
+        var destination = ownRoot ? null : target as Control;
+        if (!ownRoot && (destination is null || IsInside(destination, control)
+            || !FormControls.TryOf(destination, out var destinationControls) || controls != destinationControls))
+            throw new VBRunTimeException(VBStandardError.InvalidObjectUse);
+
+        var toolbar = destination as VBToolbar;
+        var host = ownRoot ? FormHosts.GetValue(form, _ => throw Refused("onto this form")) : destination switch
+        {
+            VBFrame { ChildHost: { } inner } => inner,
+            VBPictureBox { ChildHost: { } inner } => inner,
+            VBSSTab tab => tab.ChildHost,
+            VBUserControl uc when UserControlMembers.IsContainer(uc) => uc.ContainerHost,
+            VBToolbar bar => bar.ChildHost,
+            _ => throw new VBRunTimeException(VBStandardError.InvalidObjectUse),
+        };
+
+        if (form.FormWindow is MdiChildFrame || FormRoot.View(form.FormWindow)?.Context.IsMdiForm == true)
+            throw Refused("on an MDI form");
+        if (control is VBToolbar { Align: not 0, HasMeasuredSideLayout: true } sideBar && destination is VBUserControl)
+            sideBar.RefuseUnmeasuredLayoutChange();
+        if (control is VBToolbar { Align: not 0 } or VBStatusBar { Align: not 0 })
+            throw Refused("of an aligned Toolbar or StatusBar");
+        if (control is VBStatusBar && host != old)
+            throw Refused("of an unaligned StatusBar");
+        if (control is VBUserControl && destination is VBUserControl)
+            throw Refused("of a UserControl into another UserControl");
+        if (toolbar is { Buttons.Items.Count: > 0 })
+            throw Refused("into a Toolbar with buttons");
+
+        var declaring = ControlEvents.DeclaringRoot(control) ?? controls.DeclaringRoot;
+        var events = ControlEvents.ContextOf(declaring)?.Events;
+        for (var walk = events?.Current; walk is not null; walk = walk.ReturnsTo)
+            if (ReferenceEquals(walk.Scope, control))
+                throw Refused("while its own event handler is running");
+
+        var windowless = ControlStacking.IsWindowless(control);
+        if (windowless && control is not (VBLabel or VBLine or VBShape) && host is not null
+            && host.Children.Any(other => other != control && ControlStacking.IsWindowless(other)))
+            throw Refused("with unmeasured windowless stacking");
+
+        if (host == old)
+        {
+            PutInOrder(control, old, windowless);
+            return true;
+        }
+
+        var oldOwner = OwnerOf(old);
+        var focus = TopLevel.GetTopLevel(control)?.FocusManager?.GetFocusedElement() as Control;
+        var movingFocus = focus is not null && (focus == control || control.IsLogicalAncestorOf(focus)) ? focus : null;
+        if (movingFocus is not null && (movingFocus != control && VBFormRuntime.FindControl(control, movingFocus) is not null
+            || oldOwner is Control and not (VBPictureBox or VBFrame or VBUserControl)
+            || destination is { IsEffectivelyVisible: false } or { IsEffectivelyEnabled: false }))
+            throw Refused("with focus in this placement");
+
+        if (host is null)
+        {
+            host = toolbar!.CreateRuntimeHost();
+            Register(host, new Vb6Value(toolbar));
+        }
+        if (declaring is not null)
+            ControlEvents.RegisterDeclaringRoot(control, declaring);
+        using var posting = events?.Posting();
+        if (movingFocus is not null && oldOwner is Control previous)
+        {
+            if (previous is VBFrame frame)
+                frame.TakeContainerFocus();
+            else
+                previous.Focus();
+        }
+        var wasKeepingFocus = keepingFocus;
+        if (oldOwner is VbObject)
+            keepingFocus = movingFocus ?? keepingFocus;
+        try
         {
             old.Children.Remove(control);
+            UserControlContainers.Register(control, destination);
+            if (control is VBLine line)
+                line.UseTwips();
+            controls.ContainerChanged(control, destination);
+            PutInOrder(control, host, windowless);
             host.Children.Add(control);
+            if (oldOwner is VbObject)
+                movingFocus?.Focus();
         }
+        finally
+        {
+            keepingFocus = wasKeepingFocus;
+        }
+        old.InvalidateVisual();
         return true;
     }
+
+    private static void PutInOrder(Control control, Canvas host, bool windowless)
+    {
+        if (windowless)
+            ControlStacking.PlaceUnder(control, windowless, host);
+        else
+            // In front of what is there (measured, a-controls-container-set-at-run-time.md, and by ContainedControls, #9085).
+            ControlStacking.PlaceOver(control, windowless, host);
+    }
+
+    internal static bool HasContainer(Control control) =>
+        control is not (VBTimer or VBCommonDialog) && !MenuMembers.IsMenu(control) && !UserControlMembers.IsInvisibleAtRuntime(control);
+
+    private static bool IsInside(Control destination, Control moving)
+    {
+        // During Form_Load a container's child Canvas may not have joined the logical tree.
+        for (Control? current = destination; current is not null; current = current.Parent is Canvas host ? OwnerOf(host) as Control : null)
+            if (ReferenceEquals(current, moving))
+                return true;
+        return false;
+    }
+
+    private static object? OwnerOf(Canvas host) => Containers.TryGetValue(host, out var owner) ? owner.Value.Value : null;
+
+    private static NotImplementedException Refused(string placement) =>
+        new($"Assigning a control's Container {placement} is not implemented (#7857)");
 
     public static bool TryGet(Control control, string member, out Vb6Value value)
     {

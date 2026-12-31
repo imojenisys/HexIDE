@@ -22,6 +22,7 @@ internal static class UserControlMembers
             Setting(root, "Windowless", false), Setting(root, "ForwardFocus", false), Setting(root, "DefaultCancel", false), Setting(root, "ControlContainer", false), Setting(root, "Alignable", false)));
 
     internal static bool IsUserControl(Control c) => Controls.TryGetValue(c, out _);
+    internal static bool IsInvisibleAtRuntime(Control c) => Controls.TryGetValue(c, out var s) && s.Invisible;
     internal static bool HasTabIndex(Control c) => Controls.TryGetValue(c, out var s) && !s.Invisible && (s.CanGetFocus || s.ForwardFocus);
     internal static bool HasTabStop(Control c) => Controls.TryGetValue(c, out var s) && !s.Invisible && s.CanGetFocus && !s.ForwardFocus;
     internal static bool HasAccessKeys(Control c) => Controls.TryGetValue(c, out var s) && !s.Invisible;
