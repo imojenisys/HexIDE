@@ -38,6 +38,8 @@ public class NextCounterListGrammarTests
     [InlineData("t.N&")]
     [InlineData("u(1).I.K")]
     [InlineData("t.A(f(1, 2))")]
+    [InlineData("[k]")]
+    [InlineData("t.[N]")]
     [InlineData("Module2.g")]
     [InlineData("Project1.Module2.gu(1).N")]
     public void One_Next_may_close_loops_over_longer_names(string counter)

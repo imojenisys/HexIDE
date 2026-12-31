@@ -2894,8 +2894,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// </summary>
     private bool? DeclaredOtherThanAnArray(VB6Parser.ImplicitCallStmt_InStmtContext call, bool refuseScalar = false)
     {
-        var name = call?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText()
-                   ?? call?.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.GetText();
+        var name = call?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.LookupName()
+                   ?? call?.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.LookupName();
         if (name is not null)
         {
             if (currentEnv.TryGetVariableLocation(name, out var slot))
@@ -2917,8 +2917,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && (indexed.argsCall().Length > 1 || indexed.dictionaryCallStmt() is not null)
             || member.iCS_S_VariableOrProcedureCall()?.dictionaryCallStmt() is not null)
             return null;
-        var memberName = member.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText()
-                         ?? member.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.GetText();
+        var memberName = member.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.LookupName()
+                         ?? member.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.LookupName();
         if (memberName is null)
             return null;
         var leadName = lead.ambiguousIdentifier().LookupName();
@@ -3612,7 +3612,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         && comboTarget.iCS_S_VariableOrProcedureCall() is { } comboLead
         && comboTarget.iCS_S_MemberCall() is { Length: 1 } comboMembers
         && UdtFieldName(comboMembers[0]).Equals("SelectedItem", StringComparison.OrdinalIgnoreCase)
-        && interpreter.ExecutionContext.TryInspectVariable(currentEnv, comboLead.GetText(), out var combo)
+        && interpreter.ExecutionContext.TryInspectVariable(currentEnv, comboLead.LeadName(), out var combo)
         && combo.Value is ImageComboModel or VBImageCombo;
 
     /// <summary>
@@ -3637,7 +3637,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return (false, null);
         var picture = ButtonPictures.PropertyNamed(name);
         if (mouse && (value.Value is PanelPicture || value == Vb6Value.Nothing) && call.iCS_S_MemberCall().Length == 1
-            && call.iCS_S_VariableOrProcedureCall()?.GetText() is { } lead
+            && call.iCS_S_VariableOrProcedureCall()?.LeadName() is { } lead
             && (interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead, out var holder) ? holder.Value
                 : interpreter.UnclaimedLibraryObject(lead)?.Value) is VbScreen screen)
             return (screen.TrySetProperty(name, value), null);
@@ -3740,10 +3740,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     private async Task<bool> IsFormIconLet(VB6Parser.ImplicitCallStmt_InStmtContext target)
     {
         if (target.iCS_S_VariableOrProcedureCall() is { } bare)
-            return FormMembers.IsPictureProperty(bare.GetText())
-                && !interpreter.ExecutionContext.TryInspectVariable(currentEnv, bare.GetText(), out _)
-                && !currentModule.PrePass.Properties.ContainsKey(bare.GetText())
-                && FormMembers.TryBare(interpreter.ExecutionContext, currentEnv, bare.GetText(), out _, out _);
+            return bare.LeadName() is var own && FormMembers.IsPictureProperty(own)
+                && !interpreter.ExecutionContext.TryInspectVariable(currentEnv, own, out _)
+                && !currentModule.PrePass.Properties.ContainsKey(own)
+                && FormMembers.TryBare(interpreter.ExecutionContext, currentEnv, own, out _, out _);
         if (target.iCS_S_MembersCall() is { } call
             && call.iCS_S_VariableOrProcedureCall() is { } lead
             && call.iCS_S_MemberCall() is [var member]
@@ -3752,7 +3752,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             var name = UdtFieldName(member);
             if (!FormMembers.IsPictureProperty(name))
                 return false;
-            var (_, value) = await interpreter.ReadVariable(currentEnv, lead.GetText());
+            var (_, value) = await interpreter.ReadVariable(currentEnv, lead.LeadName());
             return value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } form
                 && !form.ClassDef.PrePass.Properties.ContainsKey(name)
                 && !form.InstanceEnv.TryGetVariableLocation(name, out _);
@@ -3789,7 +3789,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         Vb6Value target;
         if (call.iCS_S_VariableOrProcedureCall() is { } lead)
         {
-            if (!interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.GetText(), out target))
+            if (!interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.LeadName(), out target))
                 return false;
         }
         else if (call.iCS_S_ProcedureOrArrayCall() is { } indexed)
@@ -3871,7 +3871,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             && pictureCall.iCS_S_VariableOrProcedureCall() is { } pictureLead
             && pictureCall.iCS_S_MemberCall() is [var pictureMember]
             && UdtFieldName(pictureMember).ToLowerInvariant() is "picture" or "tabpicture"
-            && interpreter.ExecutionContext.TryInspectVariable(currentEnv, pictureLead.GetText(), out var pictureTarget)
+            && interpreter.ExecutionContext.TryInspectVariable(currentEnv, pictureLead.LeadName(), out var pictureTarget)
             && pictureTarget.Value is VBSSTab)
             return value;
 
@@ -4049,7 +4049,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (qualifier.Kind != BasicInterpreter.QualifierKind.Project || members is not [{ } first, ..])
             return false;
         // The project's name can precede a standard module (#6866). A variable on its own can have an Enum's name.
-        if (first.iCS_S_VariableOrProcedureCall() is { } moduleName && interpreter.TryResolveQualifier(moduleName.GetText(), currentModule, out var inner)
+        if (first.iCS_S_VariableOrProcedureCall() is { } moduleName && interpreter.TryResolveQualifier(moduleName.LeadName(), currentModule, out var inner)
             && (members.Length > 1 || inner.Kind == BasicInterpreter.QualifierKind.Module))
         {
             (qualifier, firstMember) = (inner, 1);
@@ -5466,7 +5466,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (inStmt.iCS_S_ProcedureOrArrayCall() is not { } procedure || procedure.ambiguousIdentifier() is not { } identifier
             || procedure.argsCall().Length != 1 || procedure.argsCall(0).argCall() is not { Length: 1 } arguments)
             return false;
-        var name = identifier.GetText();
+        var name = identifier.LookupName();
         isSpc = name.Equals("Spc", StringComparison.OrdinalIgnoreCase);
         if (!isSpc && !name.Equals("Tab", StringComparison.OrdinalIgnoreCase))
             return false;
@@ -7812,7 +7812,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             // The With New lifetime of MDI forms and children is still unmeasured (#7121).
             if (context.NEW() != null
-                && context.implicitCallStmt_InStmt().iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText() is { } newName
+                && context.implicitCallStmt_InStmt().iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.LookupName() is { } newName
                 && interpreter.Modules.TryGet(newName, out var newDef) && newDef.Kind == InterpreterModuleKind.Form
                 && (newDef.IsMdiForm || interpreter.Forms?.IsMdiChild(newDef) == true))
                 throw new NotImplementedException($"With New {newName} is not implemented: its MDI lifetime is unmeasured (#7121)");
@@ -8348,15 +8348,15 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             // `VBA.FileSystem.Kill f`: the library, and its module that has the statement (#8845).
             if (LibraryStatements.ContainsKey(memberName) && receiver.dictionaryCallStmt() is null && receiver.iCS_S_MemberCall() is [{ } libraryModule]
-                && TryResolveStatementQualifier(receiver.iCS_S_VariableOrProcedureCall()?.GetText(), out qualifier)
+                && TryResolveStatementQualifier(receiver.iCS_S_VariableOrProcedureCall()?.LeadName(), out qualifier)
                 && qualifier.Kind == BasicInterpreter.QualifierKind.Library)
-                RequireInLibrary(memberName, qualifier.Name, libraryModule.iCS_S_VariableOrProcedureCall()?.GetText());
+                RequireInLibrary(memberName, qualifier.Name, libraryModule.iCS_S_VariableOrProcedureCall()?.LeadName());
             else if (receiver.dictionaryCallStmt() is not null || receiver.iCS_S_MemberCall() is not { Length: 1 } members
-                || !TryResolveModuleReceiver(receiver.iCS_S_VariableOrProcedureCall()?.GetText(),
+                || !TryResolveModuleReceiver(receiver.iCS_S_VariableOrProcedureCall()?.LeadName(),
                     members, out qualifier, out var firstMember) || firstMember != 1)
                 return false;
         }
-        else if (baseCtx?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.GetText() is not { } lead)
+        else if (baseCtx?.iCS_S_VariableOrProcedureCall()?.ambiguousIdentifier()?.LookupName() is not { } lead)
             return false;
         else if (!TryResolveStatementQualifier(lead, out qualifier))
         {

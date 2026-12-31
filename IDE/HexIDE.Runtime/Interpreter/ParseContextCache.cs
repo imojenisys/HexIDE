@@ -22,6 +22,9 @@ internal static class ParseContextCache
     internal static string LookupName(this VB6Parser.CertainIdentifierContext context) =>
         ReadText(context).Name;
 
+    /// <summary>What stands before a dot, as it's looked up. With a type character or an index it's no plain name, and finds nothing, as before.</summary>
+    internal static string LeadName(this VB6Parser.ICS_S_VariableOrProcedureCallContext context) => ReadText(context).Name;
+
     internal static string UnbracketName(string name)
     {
         if (name.Length < 3 || name[0] != '[' || name[^1] != ']' || !char.IsLetter(name[1]))

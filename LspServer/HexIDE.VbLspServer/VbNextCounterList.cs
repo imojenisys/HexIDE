@@ -86,6 +86,7 @@ internal static class VbNextCounterList
             return start;
         while (true)
         {
+            p = EndOfName(tokens, p);
             p = Skip(tokens, IsTypeHint(tokens, p + 1) ? p + 2 : p + 1);
             if (p < tokens.Count && tokens[p].Type == VisualBasic6Lexer.LPAREN)
                 p = SkipIndex(tokens, p);
@@ -93,6 +94,17 @@ internal static class VbNextCounterList
                 return p;
             p++;
         }
+    }
+
+    // `[i]` is the counter i.
+    private static int EndOfName(IList<IToken> tokens, int p)
+    {
+        if (tokens[p].Type != VisualBasic6Lexer.L_SQUARE_BRACKET)
+            return p;
+        for (var end = p + 1; end < tokens.Count && tokens[end].Type is not (VisualBasic6Lexer.NEWLINE or VisualBasic6Lexer.COLON or VisualBasic6Lexer.COMMA or TokenConstants.EOF); end++)
+            if (tokens[end].Type == VisualBasic6Lexer.R_SQUARE_BRACKET)
+                return end;
+        return p;
     }
 
     // Commas inside the index belong to the counter, including those in a nested call.

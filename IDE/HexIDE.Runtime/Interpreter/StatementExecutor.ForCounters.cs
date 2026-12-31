@@ -297,7 +297,7 @@ public partial class StatementExecutor
             return new(inWith.GetText(), () => PlaceOf(PartsOf(inWith), WithTargetOrError(inWith), inWith, forEach: true));
         }
 
-        var name = context.element.GetText();
+        var name = context.element.LookupName();
         RefuseConstantTarget(name, VariableRequired);
         var state = interpreter.ExecutionContext.State;
         var declared = currentEnv.TryGetVariableLocation(name, out var slot);
