@@ -162,7 +162,7 @@ public sealed partial class VBListView
     internal void ItemLabelChanged()
     {
         widestLabel = null;
-        iconExtent = null;
+        ForgetReach();
         if (Number("View") != 3)
             UpdateScrollExtent();
     }
@@ -170,7 +170,7 @@ public sealed partial class VBListView
     internal void UpdateScrollExtent()
     {
         widestLabel = null;
-        iconExtent = null;
+        ForgetReach();
         SettleScroll();
     }
 

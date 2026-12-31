@@ -69,24 +69,32 @@ public sealed partial class VBListView
         if (added is not null && iconPlaces.Count == Items.Entries.Count - 1)
             PlaceIcon(added, grid, dense);
         else if (iconPlaces.Count != Items.Entries.Count)
+        {
+            var stands = dense ? iconPlaces.Values.Select(place => place.At).ToHashSet() : null;
             foreach (var item in Items.Entries)
                 if (!iconPlaces.ContainsKey(item))
-                    PlaceIcon(item, grid, dense);
+                    PlaceIcon(item, grid, dense, stands);
+        }
         iconsFromReport = false;
         rebuildIconLayout = false;
         return grid;
     }
 
-    private void PlaceIcon(ListViewItem item, ItemGrid grid, bool dense)
+    /// <param name="stands">Where items stand already. After a removal one can be on the place that an item from Report would get.</param>
+    private void PlaceIcon(ListViewItem item, ItemGrid grid, bool dense, HashSet<Point>? stands = null)
     {
         (int Column, int Row) cell;
-        if (dense && Checkboxes && !grid.ColumnsFirst)
+        if (dense || grid.ColumnsFirst)
         {
-            var inALine = (grid.Across + 1) / 2;
-            cell = (iconPlaces.Count % inALine * 2, iconPlaces.Count / inALine);
+            var index = iconPlaces.Count;
+            do
+            {
+                var inALine = (grid.Across + 1) / 2;
+                cell = dense && Checkboxes && !grid.ColumnsFirst ? (index % inALine * 2, index / inALine) : grid.Place(index);
+                index++;
+            }
+            while (stands?.Add(new(cell.Column * grid.Size.Width, cell.Row * grid.Size.Height)) == false);
         }
-        else if (dense || grid.ColumnsFirst)
-            cell = grid.Place(iconPlaces.Count);
         else
         {
             do
@@ -101,7 +109,7 @@ public sealed partial class VBListView
         var place = new IconPlace(at, CellsTakenBy(item, at, Number("View"), grid.Size, Flag("LabelWrap")));
         iconPlaces.Add(item, place);
         CountCells(place.Taken, 1);
-        iconExtent = iconExtent is { } extent && iconExtentFont == DrawingFont ? Reach(extent, item, at) : null;
+        iconExtent = iconExtent is { } extent && iconExtentFont == DrawingFont ? Farther(extent, Reach(item, at)) : null;
     }
 
     // A name counts in one line, though Icon view draws it in two: about the cell's middle there, and from the picture on in SmallIcon.
@@ -126,7 +134,7 @@ public sealed partial class VBListView
     {
         takenCells.Clear();
         nextIconCell = 0;
-        iconExtent = null;
+        ForgetReach();
         foreach (var (item, place) in iconPlaces)
         {
             var taken = CellsTakenBy(item, place.At, view, cell, wrap ?? Flag("LabelWrap"));
@@ -158,6 +166,14 @@ public sealed partial class VBListView
     // picture + 16 about the cell's middle, and down to the name's last line.
     private Size? iconExtent;
     private VBFont? iconExtentFont;
+    // Each item's own, so that a removal doesn't measure all the names again.
+    private readonly Dictionary<ListViewItem, Size> reaches = [];
+
+    private void ForgetReach()
+    {
+        iconExtent = null;
+        reaches.Clear();
+    }
 
     private Size IconExtent
     {
@@ -165,17 +181,23 @@ public sealed partial class VBListView
         {
             if (iconExtent is { } known && iconExtentFont == DrawingFont)
                 return known;
+            if (iconExtentFont != DrawingFont)
+                reaches.Clear();
             iconExtentFont = DrawingFont;
             var extent = default(Size);
             foreach (var (item, place) in iconPlaces)
-                extent = Reach(extent, item, place.At);
+                extent = Farther(extent, Reach(item, place.At));
             iconExtent = extent;
             return extent;
         }
     }
 
-    private Size Reach(Size extent, ListViewItem item, Point at)
+    private static Size Farther(Size one, Size other) => new(Math.Max(one.Width, other.Width), Math.Max(one.Height, other.Height));
+
+    private Size Reach(ListViewItem item, Point at)
     {
+        if (reaches.TryGetValue(item, out var known))
+            return known;
         var cell = new Rect(at, iconSpacing);
         var label = ItemLabelBounds(item, cell);
         var (right, bottom) = (label.Right - (Checkboxes ? 16 : 0) + (item.HasRoomForBox ? 16 : 0), cell.Bottom);
@@ -185,7 +207,7 @@ public sealed partial class VBListView
             // A name that's cut to two lines and would need a third counts for it.
             bottom = label.Bottom + (Flag("LabelWrap") && LinesNeeded(item.Caption, cell.Width - 4) > 2 ? 14 : 0);
         }
-        return new(Math.Max(extent.Width, right), Math.Max(extent.Height, bottom));
+        return reaches[item] = new(right, bottom);
     }
 
     private int LinesNeeded(string text, double width)
@@ -206,7 +228,7 @@ public sealed partial class VBListView
 
     private void ClearIconCells()
     {
-        iconExtent = null;
+        ForgetReach();
         iconPlaces.Clear();
         takenCells.Clear();
         nextIconCell = 0;
@@ -233,10 +255,12 @@ public sealed partial class VBListView
         {
             CountCells(place.Taken, -1);
             nextIconCell = 0;
-            iconExtent = null;
+            if (!reaches.Remove(item, out var reach) || iconExtent is not { } extent || reach.Width >= extent.Width || reach.Height >= extent.Height)
+                iconExtent = null;
         }
         rebuildIconLayout |= Number("Arrange") != 0;
-        UpdateScrollExtent();
+        widestLabel = null;
+        SettleScroll();
     }
 
     internal void ItemsCleared()

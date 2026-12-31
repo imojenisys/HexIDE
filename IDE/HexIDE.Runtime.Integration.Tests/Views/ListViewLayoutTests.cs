@@ -560,6 +560,47 @@ public class ListViewLayoutTests
         finally { window.Close(); }
     }
 
+    // What VB6 does with the gap wasn't measured. Two on one place would hide an item.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_removal_no_two_icons_stand_on_one_place(bool boxes)
+    {
+        var list = Create();
+        list.TrySetProperty("Checkboxes", new(boxes));
+        foreach (var name in new[] { "a", "b", "c" })
+            await Add(list, name);
+        await list.Items.CallAsync("Remove", [new(1)]);
+        list.TrySetProperty("View", new(3L));
+        await Add(list, "d");
+        await Add(list, "e");
+        list.TrySetProperty("View", new(0L));
+
+        Enumerable.Range(0, 4).Select(list.IconPosition).Should().OnlyHaveUniqueItems();
+    }
+
+    // Five seconds where each removal measured all the names again, and half a second or less without.
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2000)]
+    public async Task Taking_two_thousand_icons_out_of_a_scrolled_list_measures_no_name_again(int index)
+    {
+        var list = Create(height: 200);
+        for (var n = 1; n <= 2000; n++)
+            await Add(list, $"Item {n}");
+        var window = Open(list);
+        try
+        {
+            list.CallMember("Refresh", []);
+            await ((ListViewItem)list.Items.Entries[^1]).CallAsync("EnsureVisible", []);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (var n = 2000; n > 0; n--)
+                await list.Items.CallAsync("Remove", [new(Math.Min(index, n))]);
+            clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task Five_thousand_icons_can_be_added_in_under_a_second()
     {
