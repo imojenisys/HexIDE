@@ -52,6 +52,12 @@ public class OwnWorkAfterHandlersTests
                         var pressed = control is VBToolbar ? control.GetVisualDescendants().OfType<Button>().ElementAt(1) : control;
                         var at = pressed.TranslatePoint(new Point(6 + aside, 8), window)!.Value;
                         window.MouseDown(at, MouseButton.Left);
+                        if (row is "Tbr MouseDown hide, mouse" or "Tbr MouseDown disable, mouse")
+                        {
+                            // Let the handler and its frame finish while the mouse is still down (#9108).
+                            Settle();
+                            window.CaptureRenderedFrame()?.Dispose();
+                        }
                         window.MouseUp(at, MouseButton.Left);
                     }
                     else

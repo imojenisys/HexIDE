@@ -88,9 +88,10 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private bool suppressRelease;
     // The place among the buttons of the one that the left button went down on.
     private int pressedPlace = -1;
+    private Rect? pressedButtonBounds;
     private bool secondBackgroundPress;
 
-    private (ToolbarItem? Item, bool Arrow) Target(PointerEventArgs e, Visual? source)
+    private (ToolbarItem? Item, bool Arrow, Control? Button) Target(PointerEventArgs e, Visual? source)
     {
         for (var visual = source; visual is not null && visual != this; visual = visual.GetVisualParent())
             if (visual is Control control && targets.TryGetValue(control, out var target))
@@ -99,9 +100,9 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 // VB6's dropdown arrow strip is 13 px wide and spans the button's height (#2328).
                 var arrow = Convert.ToInt64(kind.Value) == 5 &&
                     e.GetPosition(control).X >= control.Bounds.Width - 13;
-                return (target, arrow);
+                return (target, arrow, control);
             }
-        return (null, false);
+        return (null, false, null);
     }
 
     private void ItemEvent(EventClass kind, ToolbarItem item, Func<bool>? when = null)
@@ -136,12 +137,14 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
         if (AttachedEvents.IsPressHeld(this)) return;
-        var (item, arrow) = Target(e, e.Source as Visual);
+        var (item, arrow, button) = Target(e, e.Source as Visual);
         var left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
         var second = left && e.ClickCount % 2 == 0;
         secondBackgroundPress = second && item is null;
         suppressRelease = left && (arrow || second && item is not null);
         pressedPlace = left && item is not null ? Buttons.Items.IndexOf(item) : -1;
+        pressedButtonBounds = pressedPlace >= 0 && button?.TranslatePoint(default, this) is { } origin
+            ? new Rect(origin, button.Bounds.Size) : null;
         e.Handled = suppressRelease || secondBackgroundPress;
         if (second)
         {
@@ -180,8 +183,8 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     private void Release(object? sender, PointerReleasedEventArgs e)
     {
         if (ChildHost is not null && !AttachedEvents.OwnsThePointerEvent(this, e.Source)) return;
-        var (pressed, background) = (pressedPlace, secondBackgroundPress);
-        (pressedPlace, secondBackgroundPress) = (-1, false);
+        var (pressed, buttonBounds, background) = (pressedPlace, pressedButtonBounds, secondBackgroundPress);
+        (pressedPlace, pressedButtonBounds, secondBackgroundPress) = (-1, null, false);
         e.Handled = suppressRelease;
         if (suppressRelease) { suppressRelease = false; return; }
         if (AttachedEvents.IsPressHeld(this)) return;
@@ -190,6 +193,13 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         // Off the button and back on it is a whole click, and let go on another button it's none (measured, #9302).
         var place = overBar && e.InitialPressMouseButton == MouseButton.Left && Target(e, hit as Visual).Item is { } released
             && Buttons.Items.IndexOf(released) == pressed ? pressed : -1;
+        // A MouseDown handler can hide or disable the bar and the pressed button still does its work (#9108).
+        if ((!IsEffectivelyVisible || !IsEffectivelyEnabled) && e.InitialPressMouseButton == MouseButton.Left
+            && buttonBounds is { } bounds && bounds.Contains(e.GetPosition(this)))
+        {
+            overBar = true;
+            place = pressed;
+        }
         AttachedEvents.RaiseMouse(this, e, ComponentBaseClass.MouseUpEvent);
         // The button at that place once MouseUp is through, whatever the handlers have done to the bar: they can disable it, or take buttons away (measured, #9108).
         ToolbarItem? chosen = null;

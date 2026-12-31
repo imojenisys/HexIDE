@@ -5509,6 +5509,12 @@ SHALL raise their own MouseUp. The ListView, TreeView and right-button MSFlexGri
 - **AND** the TreeView SHALL raise NodeClick for the node under the release without MouseUp or Click
 - **AND** the MonthView SHALL raise Click and DateClick for the release day, with SelChange before DateClick if the date changed
 
+#### Scenario: A Toolbar hides during MouseDown
+
+- **WHEN** a Toolbar button's left press runs a MouseDown handler that hides the Toolbar and the press is released at the button's position
+- **THEN** the Toolbar SHALL raise MouseUp, Click and ButtonClick in that order
+  ([measured in SP6](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#a-handler-that-changes-the-bar-during-the-click-2026-12-28-9108-make-native-and-p-code-sp6), #9108)
+
 #### Scenario: Double-clicking beside the items
 
 - **WHEN** the second press of a left double-click is beside a Toolbar's buttons, below a TreeView's nodes or below a ListBox's items
