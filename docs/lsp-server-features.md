@@ -525,15 +525,21 @@ renamed as usual: its uses in the code change, and the designer lines that set `
 off by default), `Ctrl+S` requests formatting before writing too. If the server isn't running, the save goes ahead
 unformatted.
 
-**What works:** 123 keywords normalised to PascalCase; 4-space block indentation across every VB6 block
-construct; `Else`/`ElseIf`/`Case` dedent then re-indent; string literals and comments never touched; an
-empty edit array when already correct; one edit per run of changed lines, which the IDE applies as one
-step, so one `Ctrl+Z` undoes it. No edit reaches into a file's header or a member's `Attribute` lines, and
-each line keeps the line ending it had (the formatter used to join its output with `\n`, so no file VB6
+The formatter normalises keywords and built-in names to PascalCase and indents blocks by four spaces.
+`Else`/`ElseIf`/`Case` dedent then re-indent. Casing inside string literals and comments stays as written.
+The formatter returns an empty array when the text needs no edits, or one edit per run of changed lines.
+The IDE applies them as one step, so one `Ctrl+Z` undoes it. No edit reaches into a file's header or a member's
+`Attribute` lines, and each line keeps the line ending it had (the formatter used to join its output with `\n`, so no file VB6
 wrote was ever already formatted). Protected lines are copied through without being classified, so a
 property's attribute lines are neither indented nor stop the body after them being indented. Measured on a
 copy of `demo/bill-of-fare`: `Ctrl+S` on the untouched form gets `[]` from the server, where it used to get
 one edit spanning the file, and the saved file is byte-identical to the original.
+
+Block indentation counts statements separated by colons, so `For i = 1 To 3: Next` returns to the same depth
+and `Next j, i` closes two loops. Continued lines move with the first line of their statement and keep their
+relative layout down to column zero. Labels and line numbers start at the left edge, and the text after a line
+number keeps its spelling and spacing. Bracketed names and names declared in the module as variables, constants
+or procedures keep their spelling at every occurrence. Formatting the result again returns no edits (#8320).
 
 The server used to answer with that one edit spanning the whole document, which pointed inside the header
 even when its text left the header alone. The client does not rely on this server's restraint: it reduces
@@ -541,7 +547,7 @@ any server's answer to the lines it changes and drops those inside the protected
 ([`lsp-client.md`](./lsp-client.md)), so a replacement backend that rewrites the header is clipped rather
 than obeyed.
 
-- ◐ No range formatting, indent size hardcoded to 4, line continuations get block-level indent only, and
+- ◐ No range formatting, indent size hardcoded to 4, and
   statement-level spacing (`x=1` → `x = 1`) is not normalised. All ordinary work.
 
 **Depth: 🔶 Partial**
