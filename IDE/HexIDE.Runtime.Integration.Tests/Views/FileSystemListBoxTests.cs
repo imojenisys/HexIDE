@@ -877,6 +877,40 @@ public sealed class FileSystemListBoxTests : IDisposable
         printed.Where(line => !line.Contains('|') && line != "scroll").Should().Equal("same path 9", "path 0", "pattern 0", "empty 0", "empty 0 0", "empty 1 380");
     }
 
+    // Six lines, 30 items, native and p-code (#7123).
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_item_chosen_in_code_is_in_sight_before_the_form_is(bool shown)
+    {
+        (await Run($"""
+            Dim i As Integer
+            For i = 0 To 29: List1.AddItem CStr(i): Next
+            List1.Height = 1260
+            {(shown ? "" : "Steps")}
+            """, shown ? "Form1.Steps" : "", """
+            Public Sub Steps()
+                List1.ListIndex = 12: Debug.Print List1.TopIndex
+                List1.ListIndex = 25: Debug.Print List1.TopIndex
+                List1.Selected(28) = True: Debug.Print List1.TopIndex
+                List1.ListIndex = 3: Debug.Print List1.TopIndex
+            End Sub
+            """, recordLoad: false, listBox: true)).Select(line => line.Trim()).Should().Equal("7", "20", "23", "3");
+    }
+
+    [AvaloniaFact]
+    public async Task A_list_with_several_choices_goes_to_its_top_without_a_focus() =>
+        (await Run("""
+            Dim i As Integer
+            For i = 0 To 29: List1.AddItem CStr(i): Next
+            List1.Height = 1260
+            """, "Form1.Steps", """
+            Public Sub Steps()
+                List1.ListIndex = 12: List1.TopIndex = 10: List1.ListIndex = -1
+                Debug.Print List1.TopIndex
+            End Sub
+            """, recordLoad: false, listBox: true, listBoxProperties: "MultiSelect = 1")).Select(line => line.Trim()).Should().Equal("0");
+
     // The folders above the open one are lines too, and ListIndex 0 is the first line below it (#7123).
     [AvaloniaFact]
     public async Task TopIndex_of_a_DirListBox_counts_its_lines()
@@ -908,6 +942,34 @@ public sealed class FileSystemListBoxTests : IDisposable
             """, recordLoad: false);
 
         printed.Where(line => line != "scroll").Select(line => line.Trim()).Should().Equal("True 0", "0", "0", "0 0", "0 380", "0 380", "0", "0");
+    }
+
+    // A box of five lines, and folders deeper than that: the open one is the last line in sight (2 lines above it with one more folder, measured, #7123).
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_Path_puts_the_open_folder_on_the_last_line_in_sight(bool shown)
+    {
+        var deep = Directory.CreateDirectory(Path.Join(Start, "beta", "one", "two", "three")).FullName;
+        for (var i = 0; i < 20; i++) Directory.CreateDirectory(Path.Join(deep, $"d{i:00}"));
+        var above = Path.GetDirectoryName(deep)!;
+        var depth = 0;
+        for (string? folder = deep; folder is not null; folder = Path.GetDirectoryName(folder)) depth++;
+        var printed = await Run($"""
+            Dir1.Height = 1260
+            Dir1.Path = "{above}"
+            {(shown ? "" : "Steps")}
+            """, shown ? "Form1.Steps" : "", $"""
+            Public Sub Steps()
+                Debug.Print Dir1.TopIndex + 5 - {depth - 1}
+                Dir1.Path = "{deep}": Debug.Print Dir1.TopIndex + 5 - {depth}
+                Dir1.Path = "{above}": Debug.Print Dir1.TopIndex + 5 - {depth - 1}
+                Dir1.Path = "{deep}": Dir1.TopIndex = {depth} + 9: Debug.Print Dir1.TopIndex - {depth + 9}
+                Dir1.Path = "{above}": Debug.Print Dir1.TopIndex + 5 - {depth - 1}
+            End Sub
+            """, recordLoad: false);
+        depth.Should().BeGreaterThan(6, "the premise");
+        printed.Where(line => line != "scroll").Select(line => line.Trim()).Should().Equal("0", "0", "0", "0", "0");
     }
 
     // f3 and f7 set TopIndex in code. A person's scrolling gets there too.
@@ -1043,7 +1105,7 @@ public sealed class FileSystemListBoxTests : IDisposable
     private async Task<List<string>> Run(string load, string afterShow = "", string extraCode = "",
         string savedFileProperties = "", bool recordLoad = true, Action<VBFormRuntime>? interact = null,
         bool replaceDirChange = false, string driveChange = "", IReadOnlyList<FileSystemDrive>? drives = null,
-        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "", byte[]? companion = null, bool listBox = false)
+        bool changeDirectory = true, bool fileArray = false, string beforeLoad = "", byte[]? companion = null, bool listBox = false, string listBoxProperties = "")
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
         var fileEventArgs = fileArray ? "Index As Integer" : "";
@@ -1069,7 +1131,7 @@ public sealed class FileSystemListBoxTests : IDisposable
                   {{savedFileProperties}}
                   {{(fileArray ? "Index = 0" : "")}}
                End
-               {{(listBox ? "Begin VB.ListBox List1\nLeft = 3900\nTop = 4400\nWidth = 3600\nHeight = 900\nEnd" : "")}}
+               {{(listBox ? "Begin VB.ListBox List1\nLeft = 3900\nTop = 4400\nWidth = 3600\nHeight = 900\n" + listBoxProperties + "\nEnd" : "")}}
             End
             Attribute VB_Name = "Form1"
             Dim Recording As Boolean

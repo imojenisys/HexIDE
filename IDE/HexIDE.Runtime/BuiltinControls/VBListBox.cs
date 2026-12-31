@@ -560,6 +560,16 @@ public class VBListBox : ListBox
             var height = RowHeight();
             if (height <= 0 || Scroll is not { } scroll)
                 throw new NotImplementedException("ListBox.TopIndex cannot determine row layout (#3986)");
+            // An item chosen before the form is shown is in sight already (measured, #7123).
+            if (scrollIntoViewOnLayout)
+            {
+                scrollIntoViewOnLayout = false;
+                if (ListIndex >= 0)
+                {
+                    BringSelectionIntoView(ListIndex);
+                    UpdateLayout();
+                }
+            }
             return HasColumns && ColumnLayout is { } panel
                 ? (int)Math.Round(scroll.Offset.X / panel.ColumnWidth) * panel.Rows
                 : (int)Math.Floor(scroll.Offset.Y / height + 0.000001);
@@ -1147,6 +1157,9 @@ public class VBListBox : ListBox
             focusIndex = index;
             if (index >= 0)
                 ScrollIntoViewFromCode(index);
+            // And without a focus it's at its top again (measured with MultiSelect 1, #7123).
+            else
+                ShowTheTop();
         }
         else
             SelectFromCode(index);
