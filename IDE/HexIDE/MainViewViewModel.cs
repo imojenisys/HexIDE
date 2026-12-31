@@ -668,9 +668,9 @@ public partial class MainViewViewModel : ObservableObject
             {
                 if (IsVisible) return;
                 // Use the workspace's native window as the owner.
-                var owner = factory.DockControls.OfType<Dock.Avalonia.Controls.DockControl>()
-                    .Where(c => ReferenceEquals(c.Layout, factory.liveLayout))
-                    .Select(TopLevel.GetTopLevel).OfType<Window>().FirstOrDefault();
+                var workspace = factory.DockControls.OfType<Dock.Avalonia.Controls.DockControl>()
+                    .FirstOrDefault(c => ReferenceEquals(c.Layout, factory.liveLayout) && TopLevel.GetTopLevel(c) is Window);
+                var owner = TopLevel.GetTopLevel(workspace) as Window;
                 // InitLayout presents saved windows before the workspace has joined a native window.
                 // MainView retries on attachment and on a layout switch, once an owner is available.
                 if (owner == null && Window is { } pending && factory.restoredWindows.ContainsKey(pending)) return;
@@ -691,7 +691,11 @@ public partial class MainViewViewModel : ObservableObject
                             Math.Clamp(Position.Y, area.Y, area.Bottom - (int)Math.Ceiling(Height * scaling)));
                     }
                     if (isDialog) _ = ShowDialog(owner);
-                    else Show(owner);
+                    else
+                    {
+                        workspace?.FindAncestorOfType<MainView>()?.AttachFloatingShortcuts(this);
+                        Show(owner);
+                    }
                 }
                 else Show();
                 if (Window is { } model && factory.restoredWindows.Remove(model, out var saved))
@@ -2143,15 +2147,7 @@ public partial class MainViewViewModel : ObservableObject
             || projectExplorer.ViewCodeCommand.CanExecute(null));
         projectExplorer.ViewCodeCommand.CanExecuteChanged += (_, _) => ViewCodeCommand.RaiseCanExecutedChanged();
         ViewCodeCommand.CanExecuteChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
-        ViewObjectCommand = new DelegateCommand(() =>
-        {
-            if (projectRunnerService.RunningProject is not null) return;
-            if (ReferenceEquals(Layout.FocusedDockable, projectExplorer) && projectExplorer.ViewObjectCommand.CanExecute(null))
-                projectExplorer.ViewObjectCommand.Execute(null);
-            else if (documentDockService.ActiveDocument?.OpenDocument is { } document)
-                editorService.EditForm(document.Form ?? document.Module?.FormPart);
-            else if (projectExplorer.ViewObjectCommand.CanExecute(null)) projectExplorer.ViewObjectCommand.Execute(null);
-        }, () => projectRunnerService.RunningProject is null
+        ViewObjectCommand = new DelegateCommand(() => ViewObject(), () => projectRunnerService.RunningProject is null
             && (documentDockService.ActiveDocument?.OpenDocument is { } document
                 && (document.Form is not null || document.Module?.FormPart is not null)
                 || projectExplorer.SelectedFormOrFormPart));
@@ -3683,6 +3679,17 @@ public partial class MainViewViewModel : ObservableObject
     public void OpenPropertiesTool() => OpenOrActivateTool(Properties, true);
     public void OpenFormLayoutTool() => OpenOrActivateTool(FormLayout, true);
     public void OpenToolBox() => OpenOrActivateTool(ToolBox, true);
+
+    internal void ViewObject(bool? fromProjectExplorer = null)
+    {
+        if (projectRunnerService.RunningProject is not null) return;
+        var explorerInUse = fromProjectExplorer ?? ReferenceEquals(Layout.FocusedDockable, ProjectExplorer);
+        if (explorerInUse && ProjectExplorer.ViewObjectCommand.CanExecute(null))
+            ProjectExplorer.ViewObjectCommand.Execute(null);
+        else if (documentDockService.ActiveDocument?.OpenDocument is { } document)
+            editorService.EditForm(document.Form ?? document.Module?.FormPart);
+        else if (ProjectExplorer.ViewObjectCommand.CanExecute(null)) ProjectExplorer.ViewObjectCommand.Execute(null);
+    }
 
     public record ToolWindowInfo(string Name, bool Visible);
 

@@ -37,7 +37,7 @@
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.ViewCodeCommand}"
                               CanExecute="CanViewCode" Executed="ViewCode" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.ViewObjectCommand}"
-                              ExecutingCommand="{CompiledBinding ViewObjectCommand}" />
+                              CanExecute="CanViewObject" Executed="ViewObject" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.OpenPropertiesCommand}"
                               ExecutingCommand="{CompiledBinding OpenPropertiesCommand}" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.OpenFormLayoutCommand}"

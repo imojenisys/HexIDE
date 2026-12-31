@@ -63,6 +63,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Controls/ClassicRenderTests.cs` | split |
 | `Controls/DropdownListNameTests.cs` | split |
 | `Controls/FloatingLifecycleTests.cs` | split |
+| `Controls/FloatingShortcutTests.cs` | split |
 | `Controls/OptionButtonPropertyEditorTests.cs` | split |
 | `Controls/ProjectFileNodeTests.cs` | split |
 | `Controls/ProjectGroupExpansionTests.cs` | split |
@@ -95,10 +96,10 @@ A test that reaches the provider only at run time, through the application's com
 | `Vb6Types.cs` | split |
 | `Views/ActiveFormSaveTests.cs` | split |
 | `Views/AddInsMenuTests.cs` | split |
-| `Views/AddinWindowRegisteredAgainTests.cs` | split |
 | `Views/AddWatchDialogTests.cs` | split |
 | `Views/AddedPlacementTests.cs` | split |
 | `Views/AddinDocumentWindowTests.cs` | split |
+| `Views/AddinWindowRegisteredAgainTests.cs` | split |
 | `Views/ArchiveProjectBrowsingTests.cs` | split |
 | `Views/ArchiveProjectSavingTests.cs` | split |
 | `Views/ArchiveProjectStructureTests.cs` | split |

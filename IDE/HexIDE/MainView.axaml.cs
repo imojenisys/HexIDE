@@ -61,6 +61,8 @@ public partial class MainView : UserControl
         // Register shortcut tracking before markup or the renderer assigns its first command.
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MenuUtils).TypeHandle);
         InitializeComponent();
+        SetValue(CommandManager.DeferGesturesProperty, IsDockedToolKey);
+        AddHandler(KeyDownEvent, OnDockedToolKeyDown, RoutingStrategies.Bubble);
         DockControl.AttachedToVisualTree += (_, _) => PresentRestoredWindows();
         DockControl.PropertyChanged += (_, e) =>
         {
@@ -128,8 +130,93 @@ public partial class MainView : UserControl
 #endif
     }
 
-    private void OpenStartOnceWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
+    internal static bool IsDockedToolKey(KeyEventArgs e) =>
+        !IsWindowNavigationKey(e.Key, e.KeyModifiers) && IsDockedTool(e.Source);
+
+    private static bool IsDockedTool(object? control) => PaneOf(control) is Tool and not AddinToolWindowViewModel;
+
+    private static bool IsWindowNavigationKey(Key key, KeyModifiers modifiers)
+    {
+        // The workspace's window navigation stays on its own route, including the reverse direction.
+        modifiers &= ~KeyModifiers.Shift;
+        return key == Key.F6 && modifiers == KeyModifiers.None
+            || key == Key.Tab && modifiers is KeyModifiers.Control or KeyModifiers.Meta;
+    }
+
+    private void OnDockedToolKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (IsDockedToolKey(e)) RouteToolShortcut(this, e);
+    }
+
+    internal void AttachFloatingShortcuts(Window host)
+    {
+        if (host.IsSet(CommandManager.DeferGesturesProperty)) return;
+        // The bindings still belong to this workspace. Match their current gestures after the tool has seen the key.
+        CommandManager.SetCommandBindings(host, CommandManager.GetCommandBindings(this));
+        host.SetValue(CommandManager.DeferGesturesProperty, static _ => true);
+        host.AddHandler(KeyDownEvent, OnFloatingToolKeyDown, RoutingStrategies.Bubble);
+        host.AddHandler(GotFocusEvent, RememberWhoHasTheKeyboard, handledEventsToo: true);
+        host.Closed += DetachFloatingShortcuts;
+    }
+
+    private void DetachFloatingShortcuts(object? sender, EventArgs e)
+    {
+        if (sender is not Window host) return;
+        host.Closed -= DetachFloatingShortcuts;
+        host.RemoveHandler(KeyDownEvent, OnFloatingToolKeyDown);
+        host.RemoveHandler(GotFocusEvent, RememberWhoHasTheKeyboard);
+        host.ClearValue(CommandManager.DeferGesturesProperty);
+        host.ClearValue(CommandManager.CommandBindingsProperty);
+    }
+
+    private void OnFloatingToolKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Window host || TopLevel.GetTopLevel(this) is not Window owner
+            || !IsEffectivelyEnabled || WindowManager.IsUnderADialog(owner) || WindowManager.IsUnderADialog(host)) return;
+
+        if (IsWindowNavigationKey(e.Key, e.KeyModifiers)) return;
+
+        RouteToolShortcut(host, e);
+        if (e.Handled) return;
+        if (e.KeyModifiers == KeyModifiers.Alt && e.KeySymbol is { Length: 1 } symbol && _menuRenderer?.Menu is { } menu
+            && menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsEffectivelyVisible
+                && item.IsEffectivelyEnabled && item.GetVisualDescendants().OfType<AccessText>()
+                    .Any(caption => string.Equals(caption.AccessKey, symbol, StringComparison.OrdinalIgnoreCase))) is { } item)
+        {
+            ActivateWindow(owner);
+            menu.Open();
+            menu.SelectedItem = item;
+            item.Focus(NavigationMethod.Directional);
+            item.Open();
+            e.Handled = true;
+        }
+    }
+
+    private void RouteToolShortcut(InputElement scope, KeyEventArgs e)
+    {
+        // Printable keys reach editors and searchable lists as TextInput, after KeyDown has bubbled.
+        if (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift && e.KeySymbol is { Length: > 0 } symbol
+            && !char.IsControl(symbol[0]) && e.Source is Visual source
+            && source.GetSelfAndVisualAncestors().Any(v => v is TextBox { IsReadOnly: false } or TextEditor { IsReadOnly: false }
+                or TreeView or SelectingItemsControl { IsTextSearchEnabled: true })) return;
+
+        // Avalonia checks KeyBindings before raising KeyDown. Keep add-in bindings ahead of the shell's routed commands
+        // once the tool has had first use of the input in either placement.
+        foreach (var (binding, command) in _addinKeyBindings)
+        {
+            if (binding.Gesture?.Matches(e) != true || command.CanExecute?.Invoke() == false) continue;
+            e.Handled = true;
+            command.OnInvoke();
+            return;
+        }
+        CommandManager.TranslateKey(scope, e, fromSource: true);
+    }
+
+    private void OpenStartOnceWithSubmenu(object? sender, ExecutedRoutedEventArgs e)
+    {
+        ActivateMenuOwner(e.Source);
         _menuRenderer?.OpenSubmenu("StartOnceWithMenuItem");
+    }
 
     private void CanOpenStartOnceWithSubmenu(object? sender, CanExecuteRoutedEventArgs e)
     {
@@ -138,8 +225,16 @@ public partial class MainView : UserControl
         e.Handled = true;
     }
 
-    private void OpenMakeWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
+    private void OpenMakeWithSubmenu(object? sender, ExecutedRoutedEventArgs e)
+    {
+        ActivateMenuOwner(e.Source);
         _menuRenderer?.OpenSubmenu("MakeWithMenuItem");
+    }
+
+    private void ActivateMenuOwner(object? source)
+    {
+        if (FloatingHostOf(source) is { Owner: Window owner }) ActivateWindow(owner);
+    }
 
     private void CanOpenMakeWithSubmenu(object? sender, CanExecuteRoutedEventArgs e)
     {
@@ -167,6 +262,28 @@ public partial class MainView : UserControl
     private static bool FromProjectExplorer(RoutedEventArgs e) =>
         (e.Source as Visual)?.FindAncestorOfType<ProjectToolView>(includeSelf: true) is not null;
 
+    private void CanViewObject(object? sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = DataContext is MainViewViewModel vm && vm.ViewObjectCommand.CanExecute(null);
+        e.Handled = true;
+    }
+
+    private void ViewObject(object? sender, ExecutedRoutedEventArgs e)
+    {
+        if (DataContext is MainViewViewModel vm)
+            vm.ViewObject(FloatingHostOf(e.Source) is null ? null : FromProjectExplorer(e));
+    }
+
+    private static Window? FloatingHostOf(object? control) =>
+        control is Visual visual && TopLevel.GetTopLevel(visual) is Window window && MainViewViewModel.DockFactory.IsToolHostWindow(window)
+            ? window : null;
+
+    private static void ActivateWindow(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!window.IsActive) window.Activate();
+    }
+
     private void FocusPausedIde()
     {
         if (TopLevel.GetTopLevel(this) is not Window window) return;
@@ -193,6 +310,7 @@ public partial class MainView : UserControl
     private int _focusRequest;
     private bool _executingViewCode;
     private bool _pendingOnlyIfLost;
+    private bool _pendingFromFloating;
     private Tool? _keyboardTool;
 
     // VB6 gives the keyboard back to the Immediate or the Project window after a run, and from any other tool to the window in
@@ -251,12 +369,14 @@ public partial class MainView : UserControl
 
     private void FocusDockable(IDockable dockable, bool reactivating)
     {
-        QueueDockableFocus(dockable is CodeEditorViewModel or FormEditViewModel or ImmediateToolViewModel or ProjectToolViewModel
+        var fromFloating = FloatingHostOf(CommandManager.FocusedElement) is { Owner: { } owner }
+            && ReferenceEquals(owner, TopLevel.GetTopLevel(this));
+        QueueDockableFocus(fromFloating || dockable is CodeEditorViewModel or FormEditViewModel or ImmediateToolViewModel or ProjectToolViewModel
             or PropertiesToolViewModel or ObjectBrowserToolViewModel
             || _executingViewCode && dockable is ArchiveDocumentViewModel or ProjectFileDocumentViewModel or RelatedDocumentEditorViewModel
             || reactivating && dockable is LanguageServersToolViewModel or DiagnosticsToolViewModel or ProtocolInspectorToolViewModel
             || dockable is Addins.AddinToolWindowViewModel { ForDocuments: true, Owner: Dock.Model.Controls.IDocumentDock }
-            ? dockable : null);
+            ? dockable : null, fromFloating);
     }
 
     /// <summary>
@@ -302,15 +422,17 @@ public partial class MainView : UserControl
             if (request != _focusRequest) return;
             _pendingFocus = pane();
             _pendingOnlyIfLost = true;
+            _pendingFromFloating = false;
             TryFocusDockable();
         }, DispatcherPriority.Background);
     }
 
-    private void QueueDockableFocus(IDockable? dockable)
+    private void QueueDockableFocus(IDockable? dockable, bool fromFloating = false)
     {
         var request = ++_focusRequest;
         _pendingFocus = dockable;
         _pendingOnlyIfLost = false;
+        _pendingFromFloating = fromFloating;
         // Existing panes need no layout; new content is picked up by LayoutUpdated when Dock creates it.
         Dispatcher.UIThread.Post(() =>
         {
@@ -350,9 +472,16 @@ public partial class MainView : UserControl
             }
             return;
         }
-        var view = this.GetVisualDescendants().OfType<UserControl>()
-            .FirstOrDefault(c => ReferenceEquals(c.DataContext, dockable) && c.IsEffectivelyVisible);
+        var view = FindPane(this);
+        if (view is null && _pendingFromFloating && TopLevel.GetTopLevel(this) is Window workspace)
+            view = workspace.OwnedWindows.Where(MainViewViewModel.DockFactory.IsToolHostWindow)
+                .Select(FindPane).FirstOrDefault(pane => pane is not null);
         if (view == null) return;
+        if (_pendingFromFloating && TopLevel.GetTopLevel(view) is Window destination)
+        {
+            if (WindowManager.IsUnderADialog(destination)) return;
+            ActivateWindow(destination);
+        }
         var children = view.GetVisualDescendants().OfType<Control>();
         Control? input = view switch
         {
@@ -369,11 +498,15 @@ public partial class MainView : UserControl
             Addins.AddinToolWindowView { DataContext: Addins.AddinToolWindowViewModel { ForDocuments: true, Content: Control { Focusable: true } content } } => content,
             _ => view,
         };
+        if (input is null && _pendingFromFloating) input = view;
         // Reactivation focuses the content itself; fresh opens retain their existing focus policy (#3393).
         if (ReferenceEquals(input, view)) view.Focusable = true;
         if (input?.Focus() != true) return;
         _pendingFocus = null;
         if (_pendingOnlyIfLost) ShowAsActive(dockable);
+
+        UserControl? FindPane(Visual root) => root.GetVisualDescendants().OfType<UserControl>()
+            .FirstOrDefault(c => ReferenceEquals(c.DataContext, dockable) && c.IsEffectivelyVisible);
 
         // After a run, the pane that shows as the active one is the one with the keyboard, not the last tool put back.
         static void ShowAsActive(IDockable? pane)
@@ -461,13 +594,13 @@ public partial class MainView : UserControl
         return this;
     }
 
-    private readonly System.Collections.Generic.List<KeyBinding> _addinKeyBindings = [];
+    private (KeyBinding Binding, AddinCommand Command)[] _addinKeyBindings = [];
 
     private void RebuildCommandBindings(AddinCommandService service)
     {
-        foreach (var kb in _addinKeyBindings)
-            KeyBindings.Remove(kb);
-        _addinKeyBindings.Clear();
+        foreach (var (binding, _) in _addinKeyBindings)
+            KeyBindings.Remove(binding);
+        var bindings = new System.Collections.Generic.List<(KeyBinding, AddinCommand)>();
 
         foreach (var cmd in service.Commands)
         {
@@ -484,11 +617,19 @@ public partial class MainView : UserControl
             var kb = new KeyBinding
             {
                 Gesture = gesture,
-                Command = new DelegateCommand(cmd.OnInvoke, cmd.CanExecute),
+                Command = new DelegateCommand(cmd.OnInvoke, () => CanRunNativeAddinKey(gesture, cmd)),
             };
-            _addinKeyBindings.Add(kb);
+            bindings.Add((kb, cmd));
             KeyBindings.Add(kb);
         }
+        _addinKeyBindings = bindings.ToArray();
+    }
+
+    private bool CanRunNativeAddinKey(KeyGesture gesture, AddinCommand command)
+    {
+        if (!IsWindowNavigationKey(gesture.Key, gesture.KeyModifiers)
+            && IsDockedTool(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement())) return false;
+        return command.CanExecute?.Invoke() != false;
     }
 
     internal static MenuItem BuildMenuItem(AddinMenuItemViewModel vm)

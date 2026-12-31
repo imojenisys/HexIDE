@@ -142,6 +142,30 @@ the host SHALL open within that working area.
 - **WHEN** the developer closes the floating window
 - **THEN** the tool reappears docked in the main window at its previous proportion
 
+### Requirement: Application shortcuts work from floating tools
+Floating tools SHALL use the workspace's current application shortcuts, including shortcuts contributed
+by add-ins. The focused tool SHALL receive the key first, and a command that depends on the focused
+control SHALL see that control in the floating window.
+
+#### Scenario: A shortcut opens a pane in the workspace
+- **WHEN** the developer uses View Code from the floating Project Explorer
+- **THEN** the selection in the Explorer determines which code opens
+- **AND** the workspace is activated and the code editor takes the keyboard
+
+#### Scenario: A shortcut saves the current document
+- **WHEN** the developer uses the Save shortcut from a floating tool
+- **THEN** the current document is saved and the tool retains the keyboard
+
+#### Scenario: Shortcuts change while a tool is floating
+- **WHEN** the keymap changes or an add-in registers or removes a shortcut
+- **THEN** existing and newly floated hosts use the new bindings
+- **AND** a host releases its shortcut route when closed or docked again
+
+#### Scenario: A floating tool leaves a menu access key available
+- **WHEN** the developer presses Alt and the access key for an enabled workspace menu while a floating tool has the keyboard
+- **AND** the tool leaves the key unhandled
+- **THEN** the workspace activates and opens that menu
+
 ### Requirement: Closing a floating window SHALL return its tools to their original dock
 Closing the floating window SHALL return its tools to their original dock slot, proportions and tab group,
 preserving the saved tab order even when tools are registered in a different order or the window was restored

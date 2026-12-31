@@ -52,6 +52,9 @@ public sealed class CommandManager : AvaloniaObject
     public static readonly AttachedProperty<IList<CommandBinding>?> CommandBindingsProperty =
         AvaloniaProperty.RegisterAttached<CommandManager, InputElement, IList<CommandBinding>?>("CommandBindings");
 
+    internal static readonly AttachedProperty<Func<KeyEventArgs, bool>?> DeferGesturesProperty =
+        AvaloniaProperty.RegisterAttached<CommandManager, InputElement, Func<KeyEventArgs, bool>?>("DeferGestures");
+
     /// <summary>
     /// Occurs when the <see cref="CommandManager"/> detects conditions that might change the ability of a command to execute.
     /// </summary>
@@ -203,6 +206,12 @@ public sealed class CommandManager : AvaloniaObject
 
     private static void KeyDownEventHandler(InputElement targetElement, KeyEventArgs inputEventArgs)
     {
+        if (targetElement.GetValue(DeferGesturesProperty)?.Invoke(inputEventArgs) != true)
+            TranslateKey(targetElement, inputEventArgs);
+    }
+
+    internal static void TranslateKey(InputElement targetElement, KeyEventArgs inputEventArgs, bool fromSource = false)
+    {
         ICommand? command = null;
         IInputElement? target = null;
         object? parameter = null;
@@ -231,7 +240,7 @@ public sealed class CommandManager : AvaloniaObject
                             {
                                 // TODO: wpf doesn't set DataContext here as it seems, should we?
                                 parameter = (inputEventArgs.Source as InputElement)?.DataContext;
-                                if (routedCommand.RouteGestureFromSource)
+                                if (fromSource || routedCommand.RouteGestureFromSource)
                                     target = inputEventArgs.Source as IInputElement;
                                 return routedCommand;
                             }

@@ -33,6 +33,7 @@ public partial class MainWindow : Window
 
         // this is required to make commands work without focusing the MainView first
         CommandManager.SetCommandBindings(this, CommandManager.GetCommandBindings(MainView));
+        SetValue(CommandManager.DeferGesturesProperty, HexIDE.MainView.IsDockedToolKey);
         CommandManager.InvalidateRequerySuggested();
 
         Opened += OnOpened;
