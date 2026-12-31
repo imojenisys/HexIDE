@@ -1448,6 +1448,29 @@ vb6.exe raised 59 with the bounds installed for a Long array in
 [#7047](https://github.com/hexide-io/HexIDE/issues/7047), and for a Type array in #4925. Other element
 types are reasoned from those two.
 
+### Requirement: Random file positions after a read past EOF
+
+An unnumbered Random `Put` SHALL start at the file's physical position. After writing fewer bytes
+than the record length, it SHALL move that position to the next record reported by `Seek`. After
+writing a full record, it SHALL leave the physical position immediately after the bytes written.
+Measured native and p-code in [#9312](https://github.com/hexide-io/HexIDE/issues/9312).
+
+#### Scenario: Short writes after two reads past EOF
+
+- **WHEN** a program opens an empty Random file with `Len = 12`, reads record 9, reads once more without a record number, and writes two unnumbered six-byte values
+- **THEN** the first value SHALL start at byte 97 and the second SHALL start at byte 133, the start of record 12
+
+### Requirement: A Random Get into a dynamic array needs its whole descriptor
+
+If a Random record contains a dimension count whose descriptor extends past the record, a `Get`
+into a dynamic array SHALL raise trappable error 9 and preserve the array. Measured for the wrong
+record in [#9312](https://github.com/hexide-io/HexIDE/issues/9312).
+
+#### Scenario: A non-array record gives an invalid dimension count
+
+- **WHEN** `Get` reads a record beginning with `41 41` into a dynamic array and the record cannot hold the descriptor for 16,705 dimensions
+- **THEN** `On Error Resume Next` SHALL continue with `Err.Number` equal to 9 and the array's bounds and elements intact
+
 ### Requirement: A name after `!` SHALL be looked up where it stands
 A name after `!` SHALL be looked up in the value before it, wherever that value is in a chain of members: a form's control by its
 name, or a Collection's item by its key. What it finds SHALL be read, assigned to, called and passed as it would be by its own name

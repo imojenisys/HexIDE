@@ -394,29 +394,47 @@ public class DebuggerTests : BaseVBTestFixture
     {
         var dbg = new DebugController { TimeSliceMs = 200 };
         dbg.Reset();
-        bool GaveWay(int line) => !dbg.OnStatementAsync(line, "M", null).IsCompletedSuccessfully;
-        Thread.Sleep(250);
+        var previous = SynchronizationContext.Current;
+        var pump = new YieldContext();
+        SynchronizationContext.SetSynchronizationContext(pump);
+        try
+        {
+            bool GaveWay(int line)
+            {
+                // Keep the posted continuation queued until the test has observed the yield.
+                var statement = dbg.OnStatementAsync(line, "M", null);
+                var yielded = !statement.IsCompleted;
+                pump.Pump();
+                statement.IsCompletedSuccessfully.Should().BeTrue();
+                return yielded;
+            }
 
-        dbg.NotifyDispatchStarted();
-        dbg.NotifyDispatcherHandler();
-        GaveWay(1).Should().BeFalse("nothing ran before it");
-        Thread.Sleep(250);
-        dbg.NotifyDispatchStarted();
-        GaveWay(2).Should().BeTrue("its time counts from the handler that set it off");
-        dbg.NotifyDispatchIdle();
-        Thread.Sleep(250);
-        GaveWay(3).Should().BeTrue();
-        dbg.NotifyDispatchIdle();
+            Thread.Sleep(250);
+            dbg.NotifyDispatchStarted();
+            dbg.NotifyDispatcherHandler();
+            GaveWay(1).Should().BeFalse("nothing ran before it");
+            Thread.Sleep(250);
+            dbg.NotifyDispatchStarted();
+            GaveWay(2).Should().BeTrue("its time counts from the handler that set it off");
+            dbg.NotifyDispatchIdle();
+            Thread.Sleep(250);
+            GaveWay(3).Should().BeTrue();
+            dbg.NotifyDispatchIdle();
 
-        Thread.Sleep(250);
-        dbg.NotifyDispatchStarted();
-        GaveWay(4).Should().BeTrue("one that waited behind it goes on with the time as it stands");
-        dbg.NotifyDispatchIdle();
-        Thread.Sleep(250);
-        dbg.NotifyDispatchStarted();
-        dbg.NotifyDispatcherHandler();
-        GaveWay(5).Should().BeFalse("the next one that the dispatcher starts begins anew");
-        dbg.NotifyDispatchIdle();
+            Thread.Sleep(250);
+            dbg.NotifyDispatchStarted();
+            GaveWay(4).Should().BeTrue("one that waited behind it goes on with the time as it stands");
+            dbg.NotifyDispatchIdle();
+            Thread.Sleep(250);
+            dbg.NotifyDispatchStarted();
+            dbg.NotifyDispatcherHandler();
+            GaveWay(5).Should().BeFalse("the next one that the dispatcher starts begins anew");
+            dbg.NotifyDispatchIdle();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
     }
 
     [Fact]

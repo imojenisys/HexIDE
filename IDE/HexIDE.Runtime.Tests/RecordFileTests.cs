@@ -3573,6 +3573,160 @@ public class RecordFileTests : BaseVBTestFixture, IDisposable
             "done");
     }
 
+    // hexide-io/HexIDE#9312, vb6.exe SP6 native and p-code: the Customer example writes at bytes 97 and 133.
+    [Fact]
+    public async Task A_second_short_Random_Put_after_EOF_writes_the_record_Seek_named()
+    {
+        var path = PathOf("data.dat");
+        await Run($$"""
+            Private Type Customer
+                Id As Integer
+                Code As String * 4
+            End Type
+            Dim c As Customer
+            Open "{{path}}" For Random As #1 Len = 12
+            Get #1, 9, c: Get #1, , c
+            c.Id = 513: c.Code = "ABCD"
+            Put #1, , c
+            Debug.Print Loc(1) & " " & Seek(1)
+            Put #1, , c
+            Debug.Print Loc(1) & " " & Seek(1)
+            Close #1
+            """);
+
+        AssertDebugLog(["11 12", "12 13"]);
+        File.ReadAllBytes(path).Should().Equal([
+            .. new byte[96], 1, 2, 65, 66, 67, 68, .. new byte[30], 1, 2, 65, 66, 67, 68]);
+    }
+
+    // #9312's two Put rules: the payload's hex and the three zero-based write offsets follow each Len and read count.
+    [Theory]
+    [InlineData("i", 12, 1, "0102", 12, 36, 48)]
+    [InlineData("i", 12, 2, "0102", 12, 48, 60)]
+    [InlineData("rec", 12, 1, "010241", 12, 36, 48)]
+    [InlineData("rec", 12, 2, "010241", 12, 48, 60)]
+    [InlineData("s", 12, 1, "02004142", 12, 36, 48)]
+    [InlineData("s", 12, 2, "02004142", 12, 48, 60)]
+    [InlineData("fixed", 12, 1, "414243", 12, 36, 48)]
+    [InlineData("fixed", 12, 2, "414243", 12, 48, 60)]
+    [InlineData("a", 12, 1, "01020304", 12, 36, 48)]
+    [InlineData("a", 12, 2, "01020304", 12, 48, 60)]
+    [InlineData("v", 12, 1, "02000102", 12, 36, 48)]
+    [InlineData("v", 12, 2, "02000102", 12, 48, 60)]
+    [InlineData("i", 4, 1, "0102", 4, 12, 16)]
+    [InlineData("i", 4, 2, "0102", 4, 16, 20)]
+    [InlineData("rec", 4, 1, "010241", 4, 12, 16)]
+    [InlineData("rec", 4, 2, "010241", 4, 16, 20)]
+    [InlineData("s", 4, 1, "02004142", 4, 8, 12)]
+    [InlineData("s", 4, 2, "02004142", 4, 8, 12)]
+    [InlineData("fixed", 4, 1, "414243", 4, 12, 16)]
+    [InlineData("fixed", 4, 2, "414243", 4, 16, 20)]
+    [InlineData("a", 4, 1, "01020304", 4, 8, 12)]
+    [InlineData("a", 4, 2, "01020304", 4, 8, 12)]
+    [InlineData("v", 4, 1, "02000102", 4, 8, 12)]
+    [InlineData("v", 4, 2, "02000102", 4, 8, 12)]
+    public async Task Random_Puts_after_EOF_follow_the_record_width(
+        string operand, int length, int reads, string hex, int first, int second, int third)
+    {
+        File.WriteAllBytes(PathOf("r.dat"), new byte[length]);
+        await Run(Probe6 + $$"""
+
+            Private Type SmallRecord
+                i As Integer
+                s As String * 1
+            End Type
+
+            Sub Main()
+                Dim i As Integer, rec As SmallRecord, s As String, fixed As String * 3
+                Dim a(1) As Integer, v As Variant, ignored As Integer, n As Integer
+                i = 513: rec.i = 513: rec.s = "A"
+                s = "AB": fixed = "ABC": a(0) = 513: a(1) = 1027: v = 513
+                Open P("r.dat") For Random As #1 Len = {{length}}
+                Get #1, 2, ignored
+                L Where(1)
+                If {{reads}} = 2 Then
+                    Get #1, , ignored
+                    L Where(1)
+                End If
+                For n = 1 To 3
+                    Put #1, , {{operand}}
+                    L Where(1) & " " & Hx("r.dat")
+                Next
+                Close #1
+            End Sub
+
+            Main
+            """);
+
+        var expected = new List<string>();
+        for (var loc = 2; loc <= reads + 1; loc++)
+            expected.Add($" LOF {length} Loc {loc} Seek {loc + 1} EOF True");
+
+        var payload = Convert.FromHexString(hex);
+        var bytes = new byte[third + payload.Length];
+        var nextLoc = reads + 2;
+        foreach (var offset in new[] { first, second, third })
+        {
+            payload.CopyTo(bytes, offset);
+            var end = offset + payload.Length;
+            expected.Add($" LOF {end} Loc {nextLoc} Seek {nextLoc + 1} EOF True [{Hex(bytes[..end])}]");
+            nextLoc++;
+        }
+        Printed().Should().Equal(expected);
+        File.ReadAllBytes(PathOf("r.dat")).Should().Equal(bytes);
+    }
+
+    // #9312: after the short Put the next unnumbered Get also uses the record Seek named.
+    [Fact]
+    public async Task A_short_Random_Put_after_EOF_resynchronizes_the_next_Get()
+    {
+        var path = PathOf("next.dat");
+        await Run($$"""
+            Dim value As Integer, marker As Integer
+            Open "{{path}}" For Random As #1 Len = 12
+            Get #1, 2, value
+            Put #1, , value
+            Open "{{path}}" For Binary As #2
+            marker = 513
+            Put #2, 37, marker
+            Close #2
+            Get #1, , value
+            Debug.Print value
+            Close #1
+            """);
+
+        AssertDebugLog([513]);
+    }
+
+    // #9312's wrong-record rows: 41 41 gives a rank of 16,705, whose descriptor cannot fit in the record.
+    [Theory]
+    [InlineData("Integer", "z(3) = 7: z(4) = 8", "z(3) & z(4)", "3 4 78")]
+    [InlineData("String", "z(3) = \"kept\": z(4) = \"also\"", "z(3) & z(4)", "3 4 keptalso")]
+    [InlineData("TRec", "z(3).i = 7: z(4).s = \"kept\"", "z(3).i & z(4).s", "3 4 7kept")]
+    public async Task Random_Get_of_a_non_array_record_raises_error_9_and_preserves_the_array(
+        string type, string assign, string read, string expected)
+    {
+        File.WriteAllBytes(PathOf("wrong.dat"), Convert.FromHexString("414142420000000000000000"));
+        await Run(Probe6 + $$"""
+
+            Sub Main()
+                Dim z() As {{type}}
+                ReDim z(3 To 4)
+                {{assign}}
+                Open P("wrong.dat") For Random As #1 Len = 12
+                On Error Resume Next
+                Get #1, , z
+                Debug.Print CLng(Err.Number)
+                Debug.Print LBound(z) & " " & UBound(z) & " " & {{read}}
+                Close #1
+            End Sub
+
+            Main
+            """);
+
+        AssertDebugLog([new Vb6Value(9L), expected]);
+    }
+
     // The bytes on disk, read by C# rather than by the Get under test, so a Put and a Get that agreed with each other but
     // not with vb6.exe would fail here. Each expected byte string is the hex vb6.exe's probe logged.
     [Fact]
