@@ -804,6 +804,7 @@ A running form's default instance SHALL accept icon pictures or Nothing through 
 - **WHEN** a program reads a default or saved icon before assigning Icon
 - **THEN** the interpreter SHALL return an icon picture with Type 3, as measured for the default icon in [#3924](https://github.com/hexide-io/HexIDE/issues/3924)
 - **AND** a saved ICO's picture SHALL use the same directory selection rule as `LoadPicture`, and `ListImages.Add` SHALL receive that image at its selected size ([#9349](https://github.com/hexide-io/HexIDE/issues/9349))
+- **AND** an ordinary or MDI form with the default icon SHALL report a nonzero Handle and Width 847 HIMETRIC ([#9348](https://github.com/hexide-io/HexIDE/issues/9348))
 - **AND** reading a saved (None) before assignment remains unmeasured and refused as not implemented
 
 
@@ -1806,7 +1807,8 @@ Resource names SHALL match without case.
 The measured 2×2 bitmap SHALL return Type Integer 1 and Width/Height Long 53. These property types SHALL also
 apply to LoadPicture objects. Per [the icon-size measurements](https://github.com/hexide-io/HexIDE/pull/3969),
 LoadPicture SHALL preserve a 16-only icon at 423 HiMetric and select the 32-pixel image from a 16/32 file at
-847 HiMetric. Native/default handles and other unmeasured resource layouts SHALL refuse.
+847 HiMetric. Resource pictures SHALL expose the same opaque Long
+handle as other pictures. Other unmeasured resource layouts SHALL refuse.
 The intrinsics SHALL accept required named parameters id, id/type and id/restype respectively.
 Resource lookup SHALL prefer the program locale's exact language, then primary language, then a
 sole other language; ambiguous unmatched languages SHALL refuse as not implemented. An empty
@@ -1821,7 +1823,7 @@ string slot in the selected block SHALL raise 326 without trying another languag
 
 - **WHEN** the program uses Set with `LoadResPicture(301, vbResBitmap)`
 - **THEN** it receives the shared picture object whose TypeName is `Picture`
-- **AND** native Handle access refuses rather than inventing a handle
+- **AND** Handle and the default member return the same nonzero Long ([#2626 measurements](../../../docs/vb6-fidelity-oracle/loadresstring-loadresdata-and-loadrespicture.md))
 
 #### Scenario: Resource language block selection
 
@@ -4921,6 +4923,31 @@ Integer/Boolean `Mod` SHALL follow p-code. These rules are measured in
 #### Scenario: A PictureBox holding a picture refuses the unmodeled handle
 - **WHEN** a PictureBox holding a picture is added to 2 under On Error Resume Next
 - **THEN** execution refuses with NotImplementedException naming #790
+
+### Requirement: Pictures have an opaque Long handle
+
+Per [#9348](https://github.com/hexide-io/HexIDE/issues/9348), an empty picture SHALL return Long zero for Handle. A populated picture
+SHALL return a stable nonzero Long, shared by references and by copies representing the same picture. A newly loaded picture,
+an extracted icon and a bitmap captured from a live Image SHALL each have their own handle. Picture handles SHALL be distinct
+from drawing-context handles and SHALL be usable as values through the picture's default member.
+
+#### Scenario: Testing an assigned picture
+
+- **WHEN** a PictureBox takes a populated Picture, with Set or without
+- **THEN** both references return the same Handle, and `If Picture1 Then` takes the branch
+- **AND** clearing the PictureBox sets its Handle to zero while the original Picture keeps its Handle
+
+#### Scenario: Examining a picture
+
+- **WHEN** code reads a picture as a value or reads Handle with CallByName
+- **THEN** it receives the same Long as an explicit Handle read
+- **AND** VarType gives 3, IsNumeric and IsObject give True, and TypeName gives Picture
+
+#### Scenario: Reading and writing a palette
+
+- **WHEN** code reads hPal or sets it to zero on a bitmap, GIF, JPEG or drawn Image
+- **THEN** hPal reads back as zero
+- **AND** the measured empty, icon, cursor and metafile pictures raise -2147467259 for either operation
 
 ### Requirement: A running form reads its saved Tag
 

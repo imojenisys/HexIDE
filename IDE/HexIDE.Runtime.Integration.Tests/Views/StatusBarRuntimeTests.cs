@@ -337,8 +337,11 @@ public class StatusBarRuntimeTests
                 """);
             pictures.Select(v => Convert.ToString(v.Value, CultureInfo.InvariantCulture)).Should().Equal("False", "False", "False", "True");
             // A native handle is not implemented (#2626, #1087).
-            var readHandle = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print StatusBar1.Panels(2).Picture.Handle");
-            await readHandle.Should().ThrowAsync<NotImplementedException>().WithMessage("*Panel.Picture.Handle*");
+            // #9348, section 2: the handle follows the picture that the panel took.
+            var handles = await ContainerRuntimeHarness.Run(ctx, env, """
+                Debug.Print p.Handle <> 0, StatusBar1.Panels(2).Picture.Handle = p.Handle
+                """);
+            handles.Select(v => v.Value).Should().Equal(true, true);
             var typeName = await ContainerRuntimeHarness.Run(ctx, env,
                 "Debug.Print TypeName(StatusBar1.Panels(2).Picture)");
             typeName.Select(v => v.Value).Should().Equal("Picture");

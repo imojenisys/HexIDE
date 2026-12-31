@@ -1160,6 +1160,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         name.Equals("stdole.StdFont", StringComparison.OrdinalIgnoreCase)
         || name.Equals("StdFont", StringComparison.OrdinalIgnoreCase) && !Modules.TryGet(name, out _);
 
+    internal bool IsStandalonePicture(string name) =>
+        !MissingStdoleType(name) && (name.Equals("stdole.StdPicture", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("StdPicture", StringComparison.OrdinalIgnoreCase) && !Modules.TryGet(name, out _));
+
     /// <summary>Instantiate a class or form (<c>New ClassName</c>). A form gets its own window context (#4598).
     /// For a class, build this instance's OWN field env by cloning the
     /// class template env (so the shared <c>Debug</c>/<c>Err</c>/global slots carry over) then re-running the
@@ -2490,6 +2494,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (IsStandaloneFont(need.AutoNew.ClassName))
         {
             Store(new Vb6Value(ControlFont.CreateStandalone()));
+            return;
+        }
+
+        if (IsStandalonePicture(need.AutoNew.ClassName))
+        {
+            Store(new Vb6Value(PanelPicture.NewStdPicture()));
             return;
         }
 

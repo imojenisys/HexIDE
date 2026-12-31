@@ -256,7 +256,7 @@ internal sealed class SSTabSavedState(IReadOnlyDictionary<string, object> proper
         }
         catch (NotImplementedException refusal)
         {
-            return new PanelPicture([]) { EmptyHandleMeasured = true, SavedTabDrawRefusal = refusal };
+            return new PanelPicture([]) { SavedTabDrawRefusal = refusal };
         }
     }
 

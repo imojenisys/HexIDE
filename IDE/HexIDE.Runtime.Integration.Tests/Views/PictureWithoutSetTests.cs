@@ -117,17 +117,23 @@ public class PictureWithoutSetTests
         Printed(run).Should().Equal(">1");
     }
 
-    // The name before is what decides, not the last one: each of these is a Picture of the program's own, and VB6 gives it the Handle,
-    // which HexIDE doesn't have. The control of that name keeps what it holds.
+    // The name before is what decides, not the last one: each of these is a Picture of the program's own, and VB6 gives it the Handle
+    // (#9348, a picture assigned to a Variant). The control of that name keeps what it holds.
     [AvaloniaTheory]
-    [InlineData("Dim t As Mine\nt.Picture = B$", "Private Type Mine\nPicture As Variant\nEnd Type\n")]
-    [InlineData("Me.Picture = B$", "Public Picture As Variant\n")]
-    public void A_Picture_of_the_programs_own_keeps_its_own_way(string statement, string form)
+    [InlineData("Dim t As Mine", "t.Picture", "Private Type Mine\nPicture As Variant\nEnd Type\n")]
+    [InlineData("", "Me.Picture", "Public Picture As Variant\n")]
+    public void A_Picture_of_the_programs_own_keeps_its_own_way(string declaration, string target, string form)
     {
-        var run = InForm($"On Error Resume Next\n{statement}\nDebug.Print \">after\"", form);
+        var run = InForm($"""
+            {declaration}
+            Dim p As StdPicture
+            Set p = B$
+            {target} = p
+            Debug.Print ">" & TypeName({target}) & "|" & ({target} = p.Handle)
+            """, form);
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("Handle");
-        Printed(run).Should().BeEmpty();
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">Long|True");
     }
 
     // A property of the program's own gets the picture itself (measured, #8946).
@@ -150,19 +156,25 @@ public class PictureWithoutSetTests
     {
         var run = InForm($"On Error Resume Next\n{statement}\nDebug.Print \">after\"", form);
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("Handle");
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("Picture property");
         Printed(run).Should().Equal(">called");
     }
 
     [AvaloniaTheory]
-    [InlineData("Picture1.Tag = B$")]
-    [InlineData("Me.Image1.Tag = B$")]
-    public void Another_property_or_another_control_is_still_refused(string statement)
+    [InlineData("Picture1.Tag")]
+    [InlineData("Me.Image1.Tag")]
+    public void A_string_property_takes_the_pictures_numeric_default(string target)
     {
-        var run = InForm($"On Error Resume Next\n{statement}\nDebug.Print \">after\"");
+        // #9348 section 3 measures the picture's default and its conversion to String.
+        var run = InForm($"""
+            Dim p As StdPicture
+            Set p = B$
+            {target} = p
+            Debug.Print ">" & ({target} = CStr(p.Handle))
+            """);
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>();
-        Printed(run).Should().BeEmpty();
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">True");
     }
 
     [AvaloniaTheory]

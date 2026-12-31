@@ -20,7 +20,7 @@ public interface ITextClipboard
 /// <summary>VB6's text Clipboard surface, measured native and p-code (#1156).</summary>
 public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy, INamedParameterSource
 {
-    // #7584, SP6 native and p-code (oracle PR #7721). GetData and SetData still refuse at execution.
+    // #7584, SP6 native and p-code (oracle PR #7721). GetData and SetData still refuse at execution when picture data is involved.
     bool INamedParameterSource.TryGetParameters(string member, out IReadOnlyList<string> names, out int required)
     {
         (IReadOnlyList<string> Names, int Required) signature = member.ToUpperInvariant() switch
@@ -83,6 +83,11 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
                 await RequireOwnFormats("GetFormat");
                 return new Vb6Value(false);
             case "getdata":
+                // text-clipboard.md: a clipboard with only text and RTF has no picture, even when they hold data.
+                if ((args.Count == 0 || args is [{ IsMissing: true }] || args is [{ Value: (short)2 or 2 or 2L }])
+                    && !await host.Clipboard.HasOtherFormats())
+                    return new Vb6Value(new PanelPicture([]));
+                goto case "setdata";
             case "setdata":
                 throw new NotImplementedException("Clipboard." + method + " is not implemented (#4682)");
             default:

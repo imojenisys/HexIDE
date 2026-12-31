@@ -405,12 +405,15 @@ public partial class UserControlKeyTests
                 Debug.Print v.Type
                 Debug.Print v.Width = source.Width
                 Debug.Print v.Height = source.Height
+                Debug.Print v.Handle <> 0
+                Debug.Print v.Handle <> source.Handle
                 SavePicture v, "{output}"
                 """, "Public Original As Object");
             await LoadChangedBag(run);
             run.Faults.Should().BeEmpty();
             run.RunTimeErrors.Should().BeEmpty();
-            run.Lib.Printed.Should().Equal(new Vb6Value(false), new Vb6Value(1), new Vb6Value(true), new Vb6Value(true));
+            run.Lib.Printed.Should().Equal(new Vb6Value(false), new Vb6Value(1), new Vb6Value(true), new Vb6Value(true),
+                new Vb6Value(true), new Vb6Value(true));
             File.ReadAllBytes(output).Should().Equal(SavePictureTests.Fixture("o_x24.bmp.out"));
         }
         finally

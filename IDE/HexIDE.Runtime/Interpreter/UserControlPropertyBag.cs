@@ -73,7 +73,7 @@ internal sealed class UserControlPropertyBag(IReadOnlyList<ComponentInstance.Unk
                     {
                         // #6857 measured snapshots at the WriteProperty call, including a control's own Font.
                         ControlFont font => new Vb6Value(font.CopyForUserControlLoad()),
-                        PanelPicture picture => new Vb6Value(picture.Copy()),
+                        PanelPicture picture => new Vb6Value(picture.CopyForPropertyBag()),
                         _ => written,
                     };
                 return Task.FromResult<Vb6Value?>(null);

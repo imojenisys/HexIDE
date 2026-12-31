@@ -17,6 +17,7 @@ using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.Printing;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.AvaloniaInterop;
 
@@ -44,6 +45,7 @@ internal sealed partial class RuntimeDrawing
     private bool dirty;
     private bool drawnOn; // FontTransparent counts at once until something is drawn (measured).
     private bool keptUnshown; // Something was drawn with AutoRedraw on, and no event has run since.
+    private readonly bool hasEmptyMdiPicture;
 
     private RuntimeDrawing(Control owner, Canvas host, ComponentInstance component, DrawingHandles handles)
     {
@@ -52,6 +54,9 @@ internal sealed partial class RuntimeDrawing
         windowHandle = handles.Issue(this);
         this.host = host;
         isForm = owner is not (VBPictureBox or VBUserControl) && component.BaseClass is FormComponentClass and not MDIFormRootClass;
+        hasEmptyMdiPicture = component.BaseClass is MDIFormRootClass
+            && !component.UnknownRawProperties.Any(p => p.Name.Equals("Picture", StringComparison.OrdinalIgnoreCase))
+            && !FormDeserializer.UnreadableCompanionProperties(component).Any(p => p.Key.Equals("Picture", StringComparison.OrdinalIgnoreCase));
         if (isForm && FormRoot.View(owner)?.Context is { } context)
             standardLibrary = context.Program?.StandardLibrary ?? context.StandardLibrary;
         state = new DrawingState(owner,
@@ -117,7 +122,7 @@ internal sealed partial class RuntimeDrawing
         if (Of(owner) is not { } drawing) return false;
         switch (name.ToUpperInvariant())
         {
-            case "PICTURE" when drawing.HasPicture:
+            case "PICTURE" when drawing.HasPicture || drawing.hasEmptyMdiPicture:
                 value = new Vb6Value(drawing.FormPicture());
                 return true;
             case "HDC":

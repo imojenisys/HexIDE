@@ -77,7 +77,8 @@ internal sealed partial class RuntimeDrawing
     {
         if (Of(owner) is not { isForm: true } drawing) throw Refused("Picture of this object");
         if (!picture.IsEmpty) picture.RequireDrawable();
-        if (!byReference || picture.IsDrawn) picture = picture.Copy();
+        picture.InitializeEmptyPicture();
+        if (picture.IsDrawn) picture = picture.Copy();
         BeforePicture(owner);
         drawing.TakePicture(picture);
         drawing.EnsureSurface();

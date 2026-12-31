@@ -428,17 +428,23 @@ public class PictureThroughAFormTests
         Printed(run).Should().Equal(">424");
     }
 
-    // A picture where a number is wanted is its Handle, which HexIDE doesn't have.
+    // #9348 section 3: a picture where a number is wanted is its Handle, even when coerced to a String.
     [AvaloniaTheory]
-    [InlineData("Dim n As Long\nn = B$")]
-    [InlineData("Label1.Tag = B$")]
-    [InlineData("Me.Label1.Caption = B$")]
-    public void Anywhere_else_it_is_still_refused(string statement)
+    [InlineData("Dim n As Long", "n", "p.Handle")]
+    [InlineData("", "Label1.Tag", "CStr(p.Handle)")]
+    [InlineData("", "Me.Label1.Caption", "CStr(p.Handle)")]
+    public void A_value_assignment_reads_the_pictures_handle(string declaration, string target, string expected)
     {
-        var run = Run($"On Error Resume Next\n{statement.Replace("B$", PictureFile("x24.bmp"))}\nDebug.Print \">after\"", inForm: true);
+        var run = Run($"""
+            {declaration}
+            Dim p As StdPicture
+            Set p = {PictureFile("x24.bmp")}
+            {target} = p
+            Debug.Print ">" & ({target} = {expected})
+            """, inForm: true);
 
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain("Handle");
-        Printed(run).Should().BeEmpty();
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">True");
     }
 
     [AvaloniaTheory]
@@ -453,15 +459,19 @@ public class PictureThroughAFormTests
         Printed(run).Should().BeEmpty();
     }
 
-    // Not implemented yet, and never a value that isn't there.
+    // #9348 and a-picture-assigned-without-set.md: MouseIcon takes the picture object.
     [AvaloniaTheory]
-    [InlineData("Set Form1.Picture1.MouseIcon = I$", "#7123")]
-    [InlineData("Set Text1.MouseIcon = I$", "#7123")]
-    public void A_property_that_isnt_there_is_refused(string statement, string reason)
+    [InlineData("Form1.Picture1.MouseIcon")]
+    [InlineData("Text1.MouseIcon")]
+    public void MouseIcon_keeps_the_picture_it_was_given(string member)
     {
-        var run = Run($"On Error Resume Next\n{statement.Replace("B$", PictureFile("x24.bmp")).Replace("I$", PictureFile("x.ico"))}\nDebug.Print \">after\"", inForm: true);
-
-        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>().Which.Message.Should().Contain(reason);
-        Printed(run).Should().BeEmpty();
+        var run = Run($"""
+            Dim p As StdPicture
+            Set p = {PictureFile("x.ico")}
+            Set {member} = p
+            Debug.Print ">" & ({member} Is p) & "|" & ({member}.Handle = p.Handle)
+            """, inForm: true);
+        run.Errors.Should().BeEmpty();
+        Printed(run).Should().Equal(">True|True");
     }
 }

@@ -162,15 +162,16 @@ public class PictureBoxAutoSizeTests
     }
 
     [AvaloniaFact]
-    public async Task Runtime_picture_read_after_setting_nothing_refuses()
+    public async Task Runtime_picture_read_after_setting_nothing_returns_an_empty_picture()
     {
         var source = FormWithPictureBox("AutoSize = -1");
         var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(source,
             FrxDeserializer.Read(PictureLimitTests.Record(Bitmap32By16()), source));
         await ContainerRuntimeHarness.Run(ctx, env, "Set Picture1.Picture = Nothing\r\n");
 
-        Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print Picture1.Picture.Type\r\n");
-        await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*PictureBox.Picture*#922*");
+        // #9348 sections 1 and 2 measure the empty picture returned after clearing.
+        var values = await ContainerRuntimeHarness.Run(ctx, env, "Debug.Print Picture1.Picture.Type, Picture1.Picture.Handle");
+        values.Select(v => v.Value).Should().Equal((short)0, 0L);
     }
 
     // The edge of a box inside another control isn't one its form lays out, and only an unaligned box was measured there (#922).
@@ -204,11 +205,12 @@ public class PictureBoxAutoSizeTests
         else await clear.Should().NotThrowAsync();
     }
 
-    // The box stands for its picture in both of these. An empty picture, or 0, would be a value VB6 may not give.
+    // The box stands for its picture in both of these.
+    // #9348 measures a zero Handle after clearing. #4297 measures the picture SSTab takes from an empty PictureBox.
     [AvaloniaTheory]
-    [InlineData("Set SSTab1.TabPicture(0) = Picture1")]
-    [InlineData("Dim handle As Long\r\nhandle = Picture1")]
-    public async Task Runtime_reading_the_box_as_its_picture_after_setting_nothing_refuses(string read)
+    [InlineData("Set SSTab1.TabPicture(0) = Picture1", "SSTab1.TabPicture(0).Handle")]
+    [InlineData("Dim handle As Long\r\nhandle = Picture1", "handle")]
+    public async Task Runtime_reading_the_box_as_its_picture_after_setting_nothing_returns_zero(string read, string result)
     {
         const string form = """
             VERSION 5.00
@@ -225,11 +227,10 @@ public class PictureBoxAutoSizeTests
             Attribute VB_Name = "Form1"
             """;
         var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(form);
-        await ContainerRuntimeHarness.Run(ctx, env, read + "\r\n");
         await ContainerRuntimeHarness.Run(ctx, env, "Set Picture1.Picture = Nothing\r\n");
 
-        Func<Task> again = () => ContainerRuntimeHarness.Run(ctx, env, read.Replace("Dim handle As Long\r\n", "") + "\r\n");
-        await again.Should().ThrowAsync<NotImplementedException>().WithMessage("*PictureBox.Picture*#922*");
+        var values = await ContainerRuntimeHarness.Run(ctx, env, read + $"\nDebug.Print {result}");
+        values.Single().Value.Should().Be(0L);
     }
 
     // MDI is left out of #922. During Load a box in a Frame isn't in its form's tree yet, so it's the form that declares it that says.

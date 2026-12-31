@@ -22,6 +22,16 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     private readonly Lazy<Bitmap?> bitmap;
 
+    // #9348: a copy of the same picture shares the number even if the copy is the first one read.
+    // DrawingHandles issues positive hDC values; picture handles use a disjoint range, excluding -1 so Not Handle is nonzero.
+    private static long nextHandle;
+    private Lazy<int> handle = new(IssueHandle);
+    private bool newStdPicture;
+
+    private static int IssueHandle() => checked((int)(-System.Threading.Interlocked.Increment(ref nextHandle) - 1));
+
+    internal static PanelPicture NewStdPicture() => new([]) { newStdPicture = true };
+
     // A form's or PictureBox's Image, which goes on showing what's drawn there (#992). Whoever takes its file gets a copy.
     private readonly RuntimeDrawing.DrawnPicture? drawn;
     private readonly byte[] file = [];
@@ -30,6 +40,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     private Lazy<byte[]>? resourceDrawingBytes;
 
     internal byte[] FileBytes => drawn?.File() ?? file;
+    internal long? WidthInHimetric { get; set; }
 
     internal bool SaveLayoutUnmeasured { get; init; }
     internal bool IsExtractedIcon { get; init; }
@@ -50,11 +61,20 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     // Measured on an empty OLE container's DragIcon and MouseIcon (oracle PR #5333).
     // Also measured on a form's empty MouseIcon, including after assignment (oracle PR #6477).
-    internal bool EmptyHandleMeasured { get; set; }
+    internal Vb6Value Handle
+    {
+        get
+        {
+            InitializeEmptyPicture();
+            return new Vb6Value(IsEmpty && SavedTabDrawRefusal is null ? 0L : handle.Value);
+        }
+    }
+
+    // An untouched New StdPicture reports Type -1 on the first read. A control taking it also initializes it (#9348).
+    internal void InitializeEmptyPicture() => newStdPicture = false;
 
     // #7581 measured the Palette picture's Handle.
     internal bool AmbientPalette { get; init; }
-    internal bool EmptyLoadPicture { get; private init; }
 
     /// <summary>The pixel size a PNG's IHDR declares, for one that doesn't decode (#4967), or that an ImageList knows; null for any other picture.</summary>
     private Avalonia.PixelSize? DeclaredSize { get; init; }
@@ -159,6 +179,14 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
 
     // Give another owner its own Picture identity and flags while sharing the same image.
     internal PanelPicture Copy() => drawn is null ? (PanelPicture)MemberwiseClone() : new PanelPicture(FileBytes) { Limit = PictureLimits.Run };
+
+    // The PropertyBag writes a new bitmap with a handle of its own, measured in what-a-usercontrols-writeproperties-hands-to-load.md.
+    internal PanelPicture CopyForPropertyBag()
+    {
+        var copy = Copy();
+        copy.handle = new(IssueHandle);
+        return copy;
+    }
 
     internal static bool IsPictureRecord(byte[] record) =>
         record.Length >= PersistenceHeaderLength && BitConverter.ToInt32(record, 0) == record.Length - 4
@@ -916,7 +944,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         // follows it (measured, #7942).
         var path = args.Count == 0 || args[0].IsMissing || args[0].Type == Vb6Value.ValueType.EmptyVariant ? "" : args[0].Value as string;
         if (path is "" or "\0")
-            return new Vb6Value(new PanelPicture([]) { ControlPictureIdentityMeasured = true, EmptyLoadPicture = true });
+            return new Vb6Value(new PanelPicture([]) { ControlPictureIdentityMeasured = true });
         if (args.Count == 1 && path is null && (args[0].IsNull || args[0].Type == Vb6Value.ValueType.Object && args[0].Value is null))
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (args.Count != 1 || path is null)
@@ -942,9 +970,23 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = default;
-        if (IsExtractedIcon && (name.Equals("Handle", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("hPal", StringComparison.OrdinalIgnoreCase)))
-            throw new NotImplementedException($"ExtractIcon Picture.{name} is not implemented (#6383)");
+        var member = name.ToLowerInvariant();
+        if (member == "handle")
+        {
+            value = Handle;
+            return true;
+        }
+        if (AmbientPalette && member != "type")
+            throw PaletteMember(name);
+        if (member == "hpal")
+        {
+            value = ReadPalette();
+            return true;
+        }
+        if (member is "attributes" or "curdc" or "keeporiginalformat")
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        if (member == "render")
+            throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
         if (drawn is not null)
         {
             if (name.Equals("Type", StringComparison.OrdinalIgnoreCase))
@@ -956,17 +998,11 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             else throw new NotImplementedException($"Image.{name} is not implemented (#992)");
             return true;
         }
-        if ((EmptyHandleMeasured || AmbientPalette) && FileBytes.Length == 0 && name.Equals("Handle", StringComparison.OrdinalIgnoreCase))
-        {
-            value = new Vb6Value(0L);
-            return true;
-        }
-        if (AmbientPalette && !name.Equals("Type", StringComparison.OrdinalIgnoreCase))
-            throw PaletteMember(name);
         // Empty Type is measured by #3426; native handles remain refused (#2626).
-        if (FileBytes.Length == 0 && name.Equals("Type", StringComparison.OrdinalIgnoreCase))
+        if (FileBytes.Length == 0 && member == "type")
         {
-            value = new Vb6Value((short)0);
+            value = new Vb6Value((short)(newStdPicture ? -1 : 0));
+            InitializeEmptyPicture();
             return true;
         }
         // The empty picture's extents are Long zero (#992, loadpicture-file-kinds-and-file-errors.md).
@@ -974,6 +1010,8 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             || name.Equals("Height", StringComparison.OrdinalIgnoreCase)))
         {
             value = new Vb6Value(0L);
+            if (member == "width")
+                InitializeEmptyPicture();
             return true;
         }
         if (Metafile is { } metafile)
@@ -992,7 +1030,7 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
             if (name.Equals("Type", StringComparison.OrdinalIgnoreCase))
                 value = new Vb6Value((short)(FrxImageHelper.DetectKind(FileBytes) == FrxImageHelper.FrxBlobKind.Icon ? 3 : 1));
             else if (name.Equals("Width", StringComparison.OrdinalIgnoreCase))
-                value = new Vb6Value((long)Math.Round(size.Width * 2540d / 96));
+                value = new Vb6Value(WidthInHimetric ?? (long)Math.Round(size.Width * 2540d / 96));
             else if (name.Equals("Height", StringComparison.OrdinalIgnoreCase))
                 value = new Vb6Value((long)Math.Round(size.Height * 2540d / 96));
             else throw new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)");
@@ -1006,6 +1044,39 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         ? new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod)
         : new NotImplementedException($"Ambient.Palette.{name} is not implemented (#7699)");
 
-    public bool TrySetProperty(string name, Vb6Value value) => throw (AmbientPalette ? PaletteMember(name) : new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)"));
-    public void Call(string method, List<Vb6Value> args) => throw (AmbientPalette ? PaletteMember(method) : new NotImplementedException($"Panel.Picture.{method} is not implemented (#4882)"));
+    private Vb6Value ReadPalette()
+    {
+        var kind = FrxImageHelper.DetectKind(file);
+        if (drawn is not null || kind is FrxImageHelper.FrxBlobKind.Bitmap
+            or FrxImageHelper.FrxBlobKind.Gif or FrxImageHelper.FrxBlobKind.Jpeg)
+            return new Vb6Value(0L);
+        if (IsEmpty && SavedTabDrawRefusal is null || IsMetafile
+            || kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
+            throw new VBRunTimeException(new VBStandardError(-2147467259, "Method '~' of object '~' failed"));
+        throw new NotImplementedException("Panel.Picture.hPal is not implemented for this picture (#4882)");
+    }
+
+    public bool TrySetProperty(string name, Vb6Value value)
+    {
+        if (AmbientPalette)
+            throw PaletteMember(name);
+        switch (name.ToLowerInvariant())
+        {
+            case "handle" or "type" or "width" or "height" or "attributes" or "curdc" or "keeporiginalformat":
+                throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+            case "hpal" when value.Value is (short)0 or 0 or 0L:
+                ReadPalette();
+                return true;
+        }
+        throw new NotImplementedException($"Panel.Picture.{name} is not implemented (#4882)");
+    }
+
+    public void Call(string method, List<Vb6Value> args)
+    {
+        if (AmbientPalette)
+            throw PaletteMember(method);
+        if (args.Count == 0 && method.Equals("Render", StringComparison.OrdinalIgnoreCase))
+            throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+        throw new NotImplementedException($"Panel.Picture.{method} is not implemented (#4882)");
+    }
 }

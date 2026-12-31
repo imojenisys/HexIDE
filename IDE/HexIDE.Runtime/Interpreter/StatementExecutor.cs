@@ -3059,7 +3059,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         {
             // An object is read here rather than by EvaluateScalar, so that its 438 names the statement as the 13 and
             // 91 below do, not the operand.
-            var value = ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(operand, callerFrames: stmtFrames), null);
+            var value = ObjectAsValue.Scalar(await interpreter.ResolveDefaultMember(operand, callerFrames: stmtFrames), null, readControlPicture: true);
             // An object or a control whose default member is Null is 94, where a Null itself is False (measured).
             if (value.IsNull && !operand.IsNull)
                 throw new VBRunTimeException(VBStandardError.InvalidUseOfNull);
@@ -3624,19 +3624,31 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return (false, null);
         var name = UdtFieldName(call.iCS_S_MemberCall()[^1]);
         var picture = ButtonPictures.PropertyNamed(name);
-        if (picture is null && !name.Equals("DragIcon", StringComparison.OrdinalIgnoreCase))
+        var mouse = name.Equals("MouseIcon", StringComparison.OrdinalIgnoreCase);
+        if (mouse ? !ControlDragIcon.IsMeasuredMouseIconValue(value)
+            : picture is null && !name.Equals("DragIcon", StringComparison.OrdinalIgnoreCase))
             return (false, null);
-        bool Takes(Control? candidate) => picture is null
-            ? candidate is VBPictureBox or VBImage || candidate is not null && ExtenderMembers.HasShared(candidate, "DragIcon")
-            : candidate is IPictureButton || candidate is VBPictureBox or VBImage && ReferenceEquals(picture, VBProperties.PictureProperty);
+        bool Takes(Control? candidate)
+        {
+            if (mouse)
+                return ControlDragIcon.HasMeasuredMouseIcon(candidate);
+            if (picture is null)
+                return candidate is VBPictureBox or VBImage || candidate is not null && ExtenderMembers.HasShared(candidate, "DragIcon");
+            return candidate is IPictureButton || ReferenceEquals(picture, VBProperties.PictureProperty)
+                && (candidate is VBPictureBox or VBImage || candidate is VBListView && value.Value is PanelPicture { IsEmpty: false });
+        }
         var (held, indexed) = await ControlNamedBefore(call, Takes);
         if (held.Value is not Control control || !Takes(control))
             return (false, indexed ? new LetReceiver(held, [call.iCS_S_MemberCall()[^1]], "<indexed>", Chained: true) : null);
         // Given another control, it takes that one's picture, its default member (measured).
         if (value.Value is VBPictureBox or VBImage)
             AvaloniaInteroperability.TryGet((Control)value.Value, VBProperties.PictureProperty, out value);
+        if (mouse)
+            return (ControlDragIcon.TrySetMouseIcon(control, value), null);
         if (picture is null)
             return (ControlDragIcon.TrySet(control, value), null);
+        if (control is VBListView list)
+            return (list.TrySetProperty(name, value), null);
         VBProps.RefuseIfRemoved(control);
         AvaloniaInteroperability.TrySet(control, picture, value, byReference: true);
         return (true, null);
@@ -3850,7 +3862,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
                 throw new VBRunTimeException(context, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
             }
-            value = ObjectAsValue.Scalar(value, context);
+            value = ObjectAsValue.Scalar(value, context, readControlPicture: true);
             if (value.Type == Vb6Value.ValueType.Object)
                 throw new VBRunTimeException(context, value.Value is null
                     ? VBStandardError.ObjectVariableOrWithBlockVariableNotSet
@@ -6347,6 +6359,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         AvaloniaInteroperability.TrySet(setControl, buttonPicture, value, byReference: true);
                         return ControlFlow.Nothing;
                     }
+                    if (FormMembers.IsMouseIcon(member) && ControlDragIcon.HasMeasuredMouseIcon(setControl)
+                        && ControlDragIcon.TrySetMouseIcon(setControl, value))
+                        return ControlFlow.Nothing;
                     if (setControl is not VBTimer && UserControlContainers.TrySet(setControl, member, value))
                         return ControlFlow.Nothing;
                 }
@@ -7200,7 +7215,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 else if (autoNew is not null)
                 {
                     value = Vb6Value.Nothing;
-                    declaredClass = interpreter.IsStandaloneFont(autoNew) ? "stdole.StdFont" : autoNew;
+                    declaredClass = interpreter.IsStandaloneFont(autoNew) ? "stdole.StdFont"
+                        : interpreter.IsStandalonePicture(autoNew) ? "stdole.StdPicture" : autoNew;
                 }
                 else if (isArray && ArrayEnumName(asType) is { } enumName)
                 {
@@ -7401,7 +7417,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             made = typeText;
         else if (interpreter.Modules.TryGet(typeName, out var classMod) && classMod.Kind is InterpreterModuleKind.Class or InterpreterModuleKind.Form)
             made = classMod.Name;
-        else if (interpreter.IsStandaloneFont(typeText))
+        else if (interpreter.IsStandaloneFont(typeText) || interpreter.IsStandalonePicture(typeText))
             made = typeText;
         else if (qualifier is null && typeName.Equals("PropertyBag", StringComparison.OrdinalIgnoreCase))
             made = "PropertyBag";

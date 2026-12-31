@@ -33,32 +33,22 @@ public static class AvaloniaInteroperability
         return held.Value.Picture!;
     }
 
-    private static void RememberPicture(Control control, byte[]? bytes, Vb6Value value, bool byReference)
+    private static void RememberPicture(Control control, byte[]? bytes, PanelPicture? picture)
     {
-        var picture = value.Value as PanelPicture;
-        if (byReference && !value.HeldAsVariant && picture?.ControlPictureIdentityMeasured == true)
+        if (picture is null)
         {
-            controlPictures.GetOrCreateValue(control).Value = (bytes, picture);
+            controlPictures.Remove(control);
             return;
         }
 
         // A control's separate Picture object must retain a LoadPicture icon's original save restriction (#992).
         // It also needs the cursor's save layout even though the control draws it from an icon (#6525).
-        if (picture is not { SaveLayoutUnmeasured: true } and not { FromCursor: true } and not { IsExtractedIcon: true }) return;
-        var held = controlPictures.GetOrCreateValue(control);
-        if (!ReferenceEquals(held.Value.Bytes, bytes) || held.Value.Picture?.SaveLayoutUnmeasured != picture.SaveLayoutUnmeasured
-            || held.Value.Picture?.FromCursor != picture.FromCursor
-            || held.Value.Picture?.HasInvertingPixels != picture.HasInvertingPixels
-            || held.Value.Picture?.IsExtractedIcon != picture.IsExtractedIcon)
-            held.Value = (bytes, new PanelPicture(picture.FileBytes)
-            {
-                SaveLayoutUnmeasured = picture.SaveLayoutUnmeasured,
-                FromCursor = picture.FromCursor,
-                HasInvertingPixels = picture.HasInvertingPixels,
-                IsExtractedIcon = picture.IsExtractedIcon,
-                Limit = picture.Limit,
-            });
+        picture.InitializeEmptyPicture();
+        controlPictures.GetOrCreateValue(control).Value = (bytes, picture);
     }
+
+    internal static PanelPicture ReadControlPicture(Control control) =>
+        PictureOf(control, control is VBPictureBox box ? box.PictureForProgram : ((VBImage)control).Picture);
 
     private static Dictionary<PropertyClass, List<IAvaloniaBinding>> bindingsByProperty = new();
 
@@ -429,14 +419,14 @@ public static class AvaloniaInteroperability
         {
             var picture = value.Value as PanelPicture;
             picture?.RequireDrawable();
+            if (picture is { IsDrawn: true })
+                picture = picture.Copy();
             image.SetRuntimePicture(picture);
-            RememberPicture(image, image.Picture, value, byReference);
+            RememberPicture(image, image.Picture, picture);
             return true;
         }
         if (control is VBPictureBox box && ReferenceEquals(property, VBProperties.PictureProperty))
         {
-            if (byReference && value == Vb6Value.Nothing)
-                RuntimeDrawing.BeforePicture(box);
             if (byReference && value == Vb6Value.Nothing && box.TryClearRuntimePicture())
             {
                 controlPictures.Remove(box);
@@ -445,12 +435,13 @@ public static class AvaloniaInteroperability
             }
             if (value.Value is not PanelPicture picture)
                 throw UnmeasuredAssignment(property, value);
+            if (picture.IsDrawn) picture = picture.Copy();
             var drawn = picture.DrawingBytes;
             RuntimeDrawing.BeforePicture(box);
             box.PictureData = drawn;
             // Fitting it raises Resize, whose handler can have given the box another picture, which was remembered then.
             if (ReferenceEquals(box.PictureData, drawn))
-                RememberPicture(box, drawn, value, byReference);
+                RememberPicture(box, drawn, picture);
             // Every assignment, even the same Picture again, after any Resize (#9119).
             box.ExecuteSub(TextBoxComponentClass.ChangeEvent);
             return true;
@@ -779,7 +770,7 @@ public static class AvaloniaInteroperability
         }
         if (ReferenceEquals(property, VBProperties.PictureProperty) && c is VBPictureBox or VBImage)
         {
-            value = new Vb6Value(PictureOf(c, c is VBPictureBox box ? box.PictureForProgram : ((VBImage)c).Picture));
+            value = new Vb6Value(ReadControlPicture(c));
             return true;
         }
         if (ButtonPictures.Of(c) is { } pictures && ButtonPictures.KindOf(property) is { } kind)
@@ -805,6 +796,11 @@ public static class AvaloniaInteroperability
         if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.Assigned(c, mouse: true) is { } mouseIcon)
         {
             value = new Vb6Value(mouseIcon);
+            return true;
+        }
+        if (ReferenceEquals(property, VBProperties.MouseIconProperty) && ControlDragIcon.HasMeasuredEmptyMouseIcon(c))
+        {
+            value = new Vb6Value(ControlDragIcon.ReadEmptyMouseIcon(c));
             return true;
         }
         if (c is VBShape shape && ShapeMembers.TryGet(shape, property, out value) is { } shapeMember)
