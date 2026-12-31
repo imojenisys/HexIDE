@@ -5498,7 +5498,7 @@ OptionButton's after them. Tab SHALL pass over the form's menu bar.
 ### Requirement: Library-control clicks follow the release point
 
 A left or right press on a Toolbar button, TabStrip tab, MSFlexGrid cell, ListView item, TreeView node or MonthView day
-SHALL raise no Click if it ends over the form. On release the Toolbar, TabStrip, MonthView and left-button MSFlexGrid
+SHALL raise no Click if the pointer moves onto the form and is released there. On release the Toolbar, TabStrip, MonthView and left-button MSFlexGrid
 SHALL raise their own MouseUp. The ListView, TreeView and right-button MSFlexGrid SHALL raise the form's MouseUp
 ([#9302](https://github.com/hexide-io/HexIDE/issues/9302)).
 
@@ -5508,6 +5508,12 @@ SHALL raise their own MouseUp. The ListView, TreeView and right-button MSFlexGri
 - **THEN** the Toolbar SHALL raise Click without ButtonClick, and the ListView SHALL raise Click while keeping the item chosen on press
 - **AND** the TreeView SHALL raise NodeClick for the node under the release without MouseUp or Click
 - **AND** the MonthView SHALL raise Click and DateClick for the release day, with SelChange before DateClick if the date changed
+
+#### Scenario: MouseDown hides or disables a Toolbar
+
+- **WHEN** a left press on a Toolbar check button runs a MouseDown handler that hides or disables the bar, and the mouse is released at the same spot
+- **THEN** a hidden bar SHALL raise MouseUp, Click and ButtonClick in that order, and a disabled bar SHALL raise ButtonClick alone
+- **AND** ButtonClick SHALL see the check button pressed in either case ([VB6 SP6 measurements](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#a-handler-that-changes-the-bar-during-the-click-2026-12-28-9108-make-native-and-p-code-sp6))
 
 #### Scenario: Double-clicking beside the items
 

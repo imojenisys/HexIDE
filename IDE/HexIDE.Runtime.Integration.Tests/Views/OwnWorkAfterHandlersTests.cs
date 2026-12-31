@@ -17,6 +17,7 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 /// <summary>
 /// A key or a press does its own work after the program's handler for it, even on a control that the handler has hidden, disabled or left (#9108). Every row is what
 /// VB6 SP6 wrote: the events with the control's value as each of them saw it, the value at the end, and the control that has the focus then.
+/// The Toolbar's rows are recorded in docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md, “A handler that changes the bar during the click”.
 /// </summary>
 public class OwnWorkAfterHandlersTests
 {
@@ -96,8 +97,6 @@ public class OwnWorkAfterHandlersTests
         "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) -> abc Lst" => "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst",
         "Lst MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Cb0" => "Lst MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0",
         "Fil MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Hsb" => "Fil MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb",
-        // And a Toolbar that MouseDown disables still raises MouseUp and Click.
-        "Tbr MouseDown disable, mouse: MouseDown(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other" => "Tbr MouseDown disable, mouse: MouseDown(0 of 3) MouseUp(0 of 3) Click(0 of 3) ButtonClick(1 of 3) -> 1 of 3 Other",
         _ => line,
     };
 
