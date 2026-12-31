@@ -49,7 +49,7 @@ internal static class VbNextCounterList
     }
 
     // The indexes of the commas to expand.
-    private static HashSet<int> Commas(IList<IToken> tokens)
+    internal static HashSet<int> Commas(IList<IToken> tokens)
     {
         var commas = new HashSet<int>();
         for (var k = 0; k < tokens.Count; k++)

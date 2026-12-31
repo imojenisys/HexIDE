@@ -443,7 +443,7 @@ internal sealed class VbProtectedRegions
     /// whitespace, trailing whitespace aside, so a line of nothing but an underscore continues only when it is
     /// indented. The IDE's <c>ReadOnlyRegions.EndsWithContinuation</c>.
     /// </summary>
-    private static bool EndsWithContinuation(string line)
+    internal static bool EndsWithContinuation(string line)
     {
         var content = line.AsSpan().TrimEnd();
         return content.Length > 1 && content[^1] == '_' && char.IsWhiteSpace(content[^2]);
@@ -507,6 +507,12 @@ internal sealed class VbProtectedRegions
             from = to + 1;
         }
         return names;
+    }
+
+    internal static void AddDeclaredNames(string text, HashSet<string> names)
+    {
+        foreach (var declaration in ReadDeclarations(text, out _))
+            names.Add(declaration.Name);
     }
 
     /// <summary>One statement's declarations. The IDE's <c>ReadOnlyRegions.ReadStatement</c>.</summary>
