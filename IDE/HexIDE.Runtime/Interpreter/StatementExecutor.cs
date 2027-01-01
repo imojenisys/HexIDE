@@ -6954,6 +6954,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (clause.type().complexType() is { } complex)
         {
             var (qualifier, name) = SplitTypeName(complex.GetText());
+            if (clause.NEW() is null && IsQualifiedOleColor(qualifier, name))
+                return null;
+            if (qualifier is null && interpreter.IsProjectObjectType(name))
+                return interpreter.ProjectClass(name) ?? name;
             if (interpreter.Modules.TryGet(name, out var module) && module.Kind == InterpreterModuleKind.Class)
                 return module.Name;
             if (interpreter.IsStandaloneFont(complex.GetText()))
@@ -7002,9 +7006,27 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         enumName = ArrayEnumName(clause);
         if (enumName is not null)
             return new Vb6Value.ValueType(Vb6Value.ValueType.Long, true);
+        if (OleColorArrayType(clause) is { } alias)
+            return alias;
         return ObjectArrayClass(clause) is not null
             ? new Vb6Value.ValueType(Vb6Value.ValueType.Object, true)
             : ExtractType(clause, true, interpreter.VbaBitness);
+    }
+
+    // The qualified alias is still a Long beside the project's OLE_COLOR class (measured, #8266).
+    private bool IsQualifiedOleColor(string? qualifier, string name) =>
+        interpreter.ReferencesStdole && qualifier?.Equals("stdole", StringComparison.OrdinalIgnoreCase) == true
+            && name.Equals("OLE_COLOR", StringComparison.OrdinalIgnoreCase);
+
+    private Vb6Value.ValueType? OleColorArrayType(VB6Parser.AsTypeClauseContext? clause)
+    {
+        if (clause?.type()?.complexType() is not { } element || clause.NEW() != null || clause.fieldLength() != null)
+            return null;
+        var (qualifier, name) = SplitTypeName(element.GetText());
+        return IsQualifiedOleColor(qualifier, name) && interpreter.IsProjectObjectType(name)
+            && !interpreter.TryResolveType(name, currentModule, qualifier, out _)
+            && VB6InBoxTypes.TryResolve(qualifier, name, out var alias) && alias.Scalar is { } scalar
+            ? new Vb6Value.ValueType(scalar, true) : null;
     }
 
     public override async Task<ControlFlow> VisitRedimStmt(VB6Parser.RedimStmtContext context)
@@ -7337,6 +7359,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     {
         if (qualifier is null && interpreter.TryResolveEnum(typeName, currentModule, out _))
             return typeName;
+        if (qualifier is null && interpreter.IsProjectObjectType(typeName))
+            return null;
         // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
         // where a module-qualified type name is illegal — the LIBRARY may qualify it:
         // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
@@ -7435,6 +7459,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     array.DeclaredEnum = enumName;
                     if (dimensions != null) array.IsDynamic = false;
                 }
+                else if (isArray && OleColorArrayType(asType) is { } aliasArrayType)
+                {
+                    value = dimensions is null ? new Vb6Value(aliasArrayType) : new Vb6Value(aliasArrayType, dimensions);
+                    if (dimensions != null) ((VBArray)value.Value!).IsDynamic = false;
+                }
                 else if (asType?.type()?.complexType() is { } ct && (!isArray || ObjectArrayClass(asType) is not null) && asType.NEW() == null && asType.fieldLength() == null)
                 {
                     // `Dim e As Employee` — a fresh UDT instance; `Dim x As MyEnum` — a Long; `Dim c As Clock`
@@ -7462,7 +7491,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     else if (IsDeclaredEnumType(qualifier, typeName))
                         value = new Vb6Value(0L);
                     else if (interpreter.ProjectClassFor(typeName) is { } classMod
-                        && (qualifier is null || interpreter.ControlClassFor(typeText) is null))   // `MSComctlLib.Slider` is the library's
+                        && (qualifier is null || interpreter.ControlClassFor(typeText) is null && !IsQualifiedOleColor(qualifier, typeName)))   // `MSComctlLib.Slider` is the library's
                     {
                         value = Vb6Value.Nothing;
                         declaredClass = classMod.Name;   // the module's own casing, not the Dim's

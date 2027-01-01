@@ -783,7 +783,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// Whether the project has a class or a form of this name, which comes before a library's type of the same name. The library's is
     /// still there when it's named too, as <c>VBA.VbMsgBoxResult</c> (measured, #7994 and #8198).
     /// </summary>
-    private bool IsProjectObjectType(string typeName) => ProjectClassFor(typeName) is not null || ProjectFormNames.Contains(typeName);
+    internal bool IsProjectObjectType(string typeName) => ProjectClass(typeName) is not null || ProjectFormNames.Contains(typeName);
 
     // Procedure signatures resolve the library scalar as Dim does (#7994).
     private Vb6Value.ValueType? ResolveProcedureLibraryScalar(string typeText, ModuleInfo owner)
@@ -975,7 +975,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 continue;
             }
             if (f.UdtTypeName is { } className && nestedDef is null && !isEnum
-                && ProjectClassFor(className) is { } projectClass)
+                && ProjectClass(className) is { } projectType && ProjectClassFor(projectType) is { } projectClass)
             {
                 fields[f.Name] = Vb6Value.Nothing;
                 objectFields[f.Name] = projectClass.Name;
@@ -991,7 +991,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             if (f.UdtTypeName is { } objectName && nestedDef is null && !isEnum)
             {
                 var dot = objectName.LastIndexOf('.');
-                var qualifier = dot < 0 ? null : objectName[..dot];
+                var qualifier = dot < 0 || ProjectClass(objectName) is not null ? null : objectName[..dot];
                 var name = objectName[(dot + 1)..];
                 if (IsObjectTypeWithoutClass(qualifier, name, out var aliasScalar) || ExpressionExecutor.IsCollectionType(objectName))
                 {
