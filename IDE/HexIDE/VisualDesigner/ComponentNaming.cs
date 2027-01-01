@@ -116,13 +116,24 @@ public static class ComponentNaming
     internal static ComponentInstance? ArrayCreationHolder(ComponentInstance target, string? proposed,
         IEnumerable<ComponentInstance> formComponents)
     {
-        if (string.IsNullOrEmpty(proposed) || !ProjectNaming.IsValidName(proposed)
-            || target.BaseClass.PinnedRole() == ComponentRole.Form || !HasNoIndex(target)
-            || string.Equals(target.GetPropertyOrDefault(VBProperties.NameProperty), proposed, StringComparison.OrdinalIgnoreCase)
+        if (!HasNoIndex(target)
+            || string.Equals(target.GetPropertyOrDefault(VBProperties.NameProperty), proposed, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return ArrayCreationHolder(target.BaseClass, proposed, formComponents);
+    }
+
+    internal static ComponentInstance? ArrayCreationHolder(DesignerClipboard.ClipboardEntry entry,
+        IEnumerable<ComponentInstance> formComponents) =>
+        HasNoIndex(entry.UnknownProperties) ? ArrayCreationHolder(entry.BaseClass, entry.Name, formComponents) : null;
+
+    private static ComponentInstance? ArrayCreationHolder(IComponentClass targetClass, string? proposed,
+        IEnumerable<ComponentInstance> formComponents)
+    {
+        if (string.IsNullOrEmpty(proposed) || !ProjectNaming.IsValidName(proposed) || targetClass.PinnedRole() == ComponentRole.Form
             || PreservedNames(formComponents).Contains(proposed, StringComparer.OrdinalIgnoreCase))
             return null;
-        var holders = Holders(target, proposed, formComponents);
-        return holders.Count == 1 && ReferenceEquals(holders[0].BaseClass, target.BaseClass)
+        var holders = Holders(null, proposed, formComponents);
+        return holders.Count == 1 && ReferenceEquals(holders[0].BaseClass, targetClass)
             && HasNoIndex(holders[0]) ? holders[0] : null;
     }
 
@@ -140,15 +151,17 @@ public static class ComponentNaming
         return next <= 32767 ? next : null;
     }
 
-    private static int IndexPropertyCount(ComponentInstance target) =>
-        target.UnknownRawProperties.Count(p => p.Name.Equals("Index", StringComparison.OrdinalIgnoreCase));
+    private static int IndexPropertyCount(IEnumerable<ComponentInstance.UnknownRawProperty> properties) =>
+        properties.Count(p => p.Name.Equals("Index", StringComparison.OrdinalIgnoreCase));
 
-    private static bool HasNoIndex(ComponentInstance target) => IndexPropertyCount(target) == 0;
+    private static bool HasNoIndex(ComponentInstance target) => HasNoIndex(target.UnknownRawProperties);
+
+    private static bool HasNoIndex(IEnumerable<ComponentInstance.UnknownRawProperty> properties) => IndexPropertyCount(properties) == 0;
 
     private static int? SingleIndexOf(ComponentInstance target) =>
-        IndexPropertyCount(target) == 1 ? PropertyText.ArrayIndexOf(target) : null;
+        IndexPropertyCount(target.UnknownRawProperties) == 1 ? PropertyText.ArrayIndexOf(target) : null;
 
-    private static List<ComponentInstance> Holders(ComponentInstance target, string proposed,
+    private static List<ComponentInstance> Holders(ComponentInstance? target, string proposed,
         IEnumerable<ComponentInstance> formComponents) => formComponents.Where(c => !ReferenceEquals(c, target)
             && string.Equals(c.GetPropertyOrDefault(VBProperties.NameProperty), proposed, StringComparison.OrdinalIgnoreCase)).ToList();
 

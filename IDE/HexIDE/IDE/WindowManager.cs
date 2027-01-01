@@ -358,6 +358,7 @@ public class WindowManager : IWindowManager, IProgramDialogWindows
         {
             Text = text, Buttons = buttons, Icon = icon, DefaultButton = DefaultButtonOf(layout),
             IsSecurityPrompt = layout.HasFlag(MessageBoxLayout.SecurityPrompt),
+            DismissAsNo = layout.HasFlag(MessageBoxLayout.DismissAsNo),
         };
         var window = MakeDialogWindow(caption, messageBox);
         prepare?.Invoke(window);
@@ -376,6 +377,7 @@ public class WindowManager : IWindowManager, IProgramDialogWindows
                 Icon = icon,
                 DefaultButton = DefaultButtonOf(layout),
                 IsSecurityPrompt = layout.HasFlag(MessageBoxLayout.SecurityPrompt),
+                DismissAsNo = layout.HasFlag(MessageBoxLayout.DismissAsNo),
             };
             var task = ShowManagedWindow(out var window, caption, messageBox, false);
 

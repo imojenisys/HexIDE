@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Projects;
@@ -79,14 +81,20 @@ public class PasteNameTests
             + string.Concat(Parse(spec).Select(node => Block(node, "   "))) + $"End\r\nAttribute VB_Name = \"{form}\"\r\n";
     }
 
-    private static (FormEditViewModel Vm, FormDefinition Form) Open(string spec, string name = "Form1", ProjectDefinition? project = null)
+    private static (FormEditViewModel Vm, FormDefinition Form) Open(string spec, string name = "Form1", ProjectDefinition? project = null,
+        IWindowManager? dialogs = null)
     {
         project ??= new ProjectDefinition(VBProjectType.EXE, "P");
         var form = new FormDeserializer().Deserialize(project, Frm(name, spec), new NullSink())!;
         project.AddForm(form);
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
-        return (new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, null!,
-            Substitute.For<ISettingsService>(), Substitute.For<ILocalizationService>()).Initialize(form), form);
+        if (dialogs is null)
+        {
+            dialogs = Substitute.For<IWindowManager>();
+            dialogs.MessageBox(default!).ReturnsForAnyArgs(Task.FromResult(MessageBoxResult.No));
+        }
+        return (new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, dialogs,
+            Substitute.For<ISettingsService>(), new LocalizationService()).Initialize(form), form);
     }
 
     // The saved form's controls, sorted within each container: where a paste stacks isn't what's asked here.
@@ -195,6 +203,106 @@ public class PasteNameTests
         opened.Vm.PasteControls();
 
         Saved(opened).Should().Be(saved);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Command1", "Command1", "Command1#0,Command1#1")]
+    [InlineData("command1", "Command1", "Command1#1,command1#0")]
+    [InlineData("Frame1(Command1)", "Frame1(Command1)", "Frame1#0(Command1),Frame1#1(Command2)")]
+    public void Yes_writes_both_array_indexes_to_the_form(string target, string source, string saved)
+    {
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(Task.FromResult(MessageBoxResult.Yes));
+        var from = Open(source);
+        var to = Open(target, "Form2", dialogs: dialogs);
+        Take(from.Vm, source.Split('(')[0], cut: false);
+
+        to.Vm.PasteControls();
+
+        Saved(to).Should().Be(saved);
+        dialogs.ReceivedCalls().Should().ContainSingle();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("cmdA#0,cmdA#1", "cmdA#1", "cmdA#0,cmdA#1,cmdA#2")]
+    [InlineData("cmdA#0,cmdA#1", "cmdA", "Command1,cmdA#0,cmdA#1")]
+    [InlineData("Command1", "Command1+Command2", "Command1,Command2,Command3")]
+    [InlineData("Command1:VB.TextBox", "Command1", "Command1,Command2")]
+    [InlineData("Command1,Panel1:NoSuchLib.Panel(cOmMaNd1)", "Command1", "Command1,Command2,Panel1(cOmMaNd1)")]
+    public void Only_one_top_level_control_with_a_matching_unindexed_holder_can_ask(string target, string copied, string saved)
+    {
+        var dialogs = Substitute.For<IWindowManager>();
+        var from = Open(copied.Replace('+', ','));
+        var to = Open(target, "Form2", dialogs: dialogs);
+        Take(from.Vm, copied, cut: false);
+
+        to.Vm.PasteControls();
+
+        Saved(to).Should().Be(saved);
+        dialogs.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("closed", "Command1")]
+    [InlineData("read-only", "Command1")]
+    [InlineData("new array", "Command1#0,Command1#1,Command2")]
+    [InlineData("changed clipboard", "Command1#0,Command1#1")]
+    [InlineData("second paste", "Command1#0,Command1#1")]
+    public void Paste_rechecks_the_form_after_the_answer(string during, string saved)
+    {
+        var dialogs = Substitute.For<IWindowManager>();
+        var answer = new TaskCompletionSource<MessageBoxResult>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(answer.Task);
+        var opened = Open("Command1", dialogs: dialogs);
+        var other = Open("txtName", "Form2");
+        Take(opened.Vm, "Command1", cut: false);
+        var holder = opened.Vm.SelectedComponent!.Instance;
+        try
+        {
+            opened.Vm.PasteControls();
+            opened.Vm.Components.Should().ContainSingle();
+            dialogs.ReceivedCalls().Should().ContainSingle();
+
+            switch (during)
+            {
+                case "closed": opened.Vm.Dispose(); break;
+                case "read-only": opened.Form.MarkUnfaithfulToSave(UnfaithfulSaveCause.RefusedByFormat, "Test"); break;
+                case "new array":
+                    holder.SetUntypedProperty(VBProperties.DesignIndexProperty, "0");
+                    var newMember = new ComponentInstance(holder.BaseClass, "Command1");
+                    newMember.SetUntypedProperty(VBProperties.DesignIndexProperty, "1");
+                    var vm = new ComponentInstanceViewModel(opened.Vm, newMember);
+                    opened.Vm.Components.Add(vm);
+                    opened.Vm.AllComponents.Add(vm);
+                    break;
+                case "changed clipboard": Take(other.Vm, "txtName", cut: false); break;
+                case "second paste":
+                    opened.Vm.PasteControls();
+                    other.Vm.PasteControls();
+                    opened.Vm.Components.Should().ContainSingle();
+                    other.Vm.Components.Should().ContainSingle();
+                    dialogs.ReceivedCalls().Should().ContainSingle();
+                    break;
+            }
+
+            answer.SetResult(MessageBoxResult.Yes);
+            Dispatcher.UIThread.RunJobs();
+
+            if (during is "closed" or "read-only")
+            {
+                opened.Vm.Components.Should().ContainSingle().Which.Instance.Should().BeSameAs(holder);
+                PropertyText.ArrayIndexOf(holder).Should().BeNull();
+                opened.Vm.CanUndo.Should().BeFalse();
+            }
+            else
+                Saved(opened).Should().Be(saved);
+        }
+        finally
+        {
+            answer.TrySetResult(MessageBoxResult.No);
+            Dispatcher.UIThread.RunJobs();
+            DesignerClipboard.Clear();
+        }
     }
 
     [AvaloniaTheory]

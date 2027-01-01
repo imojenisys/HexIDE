@@ -37,8 +37,10 @@ public class DesignerUndoLocalizationTests
         var form = new FormDefinition(TestHelpers.CreateProject(),
             [root, Button("Command1", 270, 330, 435, 390), Button("Command2", 1350, 1500, 570, 510),
                 Button("Command3", 3000, 3300, 720, 660), line], "");
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
         return new FormEditViewModel(toolbox, new EventBus(), Substitute.For<IProjectService>(),
-            Substitute.For<IEditorService>(), Substitute.For<IWindowManager>(), settings, localization).Initialize(form);
+            Substitute.For<IEditorService>(), dialogs, settings, localization).Initialize(form);
     }
 
     private static ComponentInstance Button(string name, int left, int top, int width, int height) =>

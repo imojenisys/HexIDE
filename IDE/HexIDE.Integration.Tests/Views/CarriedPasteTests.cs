@@ -137,7 +137,9 @@ public class CarriedPasteTests
         settings.GridHeight.Returns(8);
         localization ??= Substitute.For<ILocalizationService>();
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), localization);
-        var vm = new FormEditViewModel(toolbox, events ?? Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, null!,
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        var vm = new FormEditViewModel(toolbox, events ?? Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, dialogs,
             settings, localization).Initialize(form);
         return (vm, form);
     }

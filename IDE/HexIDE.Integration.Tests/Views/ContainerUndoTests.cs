@@ -114,7 +114,9 @@ public class ContainerUndoTests
         var form = new FormDeserializer().Deserialize(project, Source.ReplaceLineEndings("\r\n"), new Sink())!;
         project.AddForm(form);
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
-        return (new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, null!,
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        return (new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, dialogs,
             Substitute.For<ISettingsService>(), Substitute.For<ILocalizationService>()).Initialize(form), form);
     }
 

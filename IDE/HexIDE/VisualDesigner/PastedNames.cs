@@ -10,6 +10,8 @@ namespace HexIDE.VisualDesigner;
 /// element of a control array gets where its own is taken (#8013).
 /// </summary>
 /// <remarks>
+/// The original naming rules below still apply where a paste is not making a new array. The single-control prompt
+/// added in #8661 is handled by the designer before it uses this plan.
 /// <para>
 /// VB6 keeps a name wherever the form it's pasted into has no control of it, as after a cut, and asks about a control array where
 /// it has (measured, docs/vb6-fidelity-oracle/the-tabindex-a-new-or-pasted-control-takes.md). HexIDE asks nothing: the control

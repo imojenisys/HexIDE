@@ -39,25 +39,34 @@ internal static class DesignerClipboard
         IReadOnlyList<ComponentInstance.UnknownRawProperty> UnknownProperties,
         IReadOnlyList<ComponentInstance.PreservedSubtree> PreservedChildren);
 
-    private static IReadOnlyList<ClipboardEntry>? _contents;
-    private static IReadOnlyList<WeakReference<ComponentInstance>> _sources = [];
-    private static WeakReference<ProjectDefinition>? _sourceProject;
+    internal sealed class Snapshot(
+        IReadOnlyList<ClipboardEntry> entries,
+        IReadOnlyList<WeakReference<ComponentInstance>> sources,
+        WeakReference<ProjectDefinition>? sourceProject,
+        IReadOnlyList<string> sourceDeclarations)
+    {
+        public IReadOnlyList<ClipboardEntry> Entries { get; } = entries;
 
-    public static IReadOnlyList<ClipboardEntry>? Contents => _contents;
+        // A name can be shared by several members of a control array, or reused by a pasted cut.
+        public bool WasCopiedFrom(ComponentInstance instance) =>
+            sources.Any(source => source.TryGetTarget(out var original) && ReferenceEquals(original, instance));
 
-    // A name can be shared by several members of a control array, or reused by a pasted cut.
-    public static bool WasCopiedFrom(ComponentInstance instance) =>
-        _sources.Any(source => source.TryGetTarget(out var original) && ReferenceEquals(original, instance));
+        /// <summary>
+        /// The <c>Object =</c> lines of the form the contents came from: the libraries its controls are declared from. A
+        /// control HexIDE does not model names its class, not the OCX that holds it, so a paste that carries it brings the
+        /// source form's missing declarations as written (#1458).
+        /// </summary>
+        public IReadOnlyList<string> SourceDeclarations { get; } = sourceDeclarations;
 
-    /// <summary>
-    /// The <c>Object =</c> lines of the form the contents came from: the libraries its controls are declared from. A
-    /// control HexIDE does not model names its class, not the OCX that holds it, so a paste that carries it brings the
-    /// source form's missing declarations as written (#1458).
-    /// </summary>
-    public static IReadOnlyList<string> SourceDeclarations { get; private set; } = [];
+        public bool IsFromProject(ProjectDefinition project) =>
+            sourceProject is not null && sourceProject.TryGetTarget(out var source) && ReferenceEquals(source, project);
+    }
+
+    public static Snapshot? Current { get; private set; }
+    public static IReadOnlyList<ClipboardEntry>? Contents => Current?.Entries;
 
     public static bool IsFromProject(ProjectDefinition project) =>
-        _sourceProject is not null && _sourceProject.TryGetTarget(out var source) && ReferenceEquals(source, project);
+        Current?.IsFromProject(project) == true;
 
     public static void Set(IEnumerable<ComponentInstanceViewModel> components, bool isCut = false)
     {
@@ -74,13 +83,12 @@ internal static class DesignerClipboard
             return true;
         }
 
-        _contents = selection.Where(IsRoot).Select(vm => Capture(vm, topLevel: true)).ToList();
-        _sources = isCut ? [] : selection.Select(vm => new WeakReference<ComponentInstance>(vm.Instance)).ToList();
         var form = selection.FirstOrDefault()?.Owner.FormDefinition;
-        _sourceProject = form is null ? null : new WeakReference<ProjectDefinition>(form.Owner);
-        SourceDeclarations = form is not null
-            ? form.HeaderLines.Where(line => ObjectReference.TryParse(line, out _)).ToList()
-            : [];
+        Current = new Snapshot(
+            selection.Where(IsRoot).Select(vm => Capture(vm, topLevel: true)).ToList(),
+            isCut ? [] : selection.Select(vm => new WeakReference<ComponentInstance>(vm.Instance)).ToList(),
+            form is null ? null : new WeakReference<ProjectDefinition>(form.Owner),
+            form is not null ? form.HeaderLines.Where(line => ObjectReference.TryParse(line, out _)).ToList() : []);
     }
 
     private static ClipboardEntry Capture(ComponentInstanceViewModel vm, bool topLevel = false)
@@ -128,11 +136,5 @@ internal static class DesignerClipboard
             [.. vm.Instance.PreservedChildSubtrees]);
     }
 
-    public static void Clear()
-    {
-        _contents = null;
-        _sources = [];
-        _sourceProject = null;
-        SourceDeclarations = [];
-    }
+    public static void Clear() => Current = null;
 }
