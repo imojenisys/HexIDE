@@ -111,12 +111,12 @@ internal static class ControlEvents
 
     internal static void Raise(Control control, string eventName, Func<IList<Vb6Value>>? arguments = null,
         EventCoalescing coalescing = EventCoalescing.None, Func<bool>? when = null, int writableFrom = int.MaxValue,
-        Action<IList<Vb6Value>>? completed = null)
+        Action<IList<Vb6Value>>? completed = null, long? dueAt = null)
     {
         var root = DeclaringRoot(control) ?? control.FindLogicalAncestorOfType<IModuleExecutionRoot>();
         var clickButton = eventName == ComponentBaseClass.ClickEvent.Name ? control as VBCommandButton : null;
         Raise(root, Handlers(control, root, eventName), VBProps.GetIndex(control), arguments, coalescing, when, writableFrom,
-            completed, control, itsName: NameOf(control, eventName), clickButton: clickButton);
+            completed, control, itsName: NameOf(control, eventName), clickButton: clickButton, dueAt: dueAt);
     }
 
     /// <summary>The same for a control that isn't in the tree below its form, such as a menu, with the form that has it.</summary>
@@ -129,7 +129,8 @@ internal static class ControlEvents
     internal static void Raise(IModuleExecutionRoot? root, IReadOnlyList<Handler> handlers, int? index,
         Func<IList<Vb6Value>>? arguments, EventCoalescing coalescing = EventCoalescing.None, Func<bool>? when = null,
         int writableFrom = int.MaxValue, Action<IList<Vb6Value>>? completed = null, object? scope = null,
-        bool keyboard = false, Action<Vb6Value, Vb6Value>? changed = null, string? itsName = null, VBCommandButton? clickButton = null)
+        bool keyboard = false, Action<Vb6Value, Vb6Value>? changed = null, string? itsName = null, VBCommandButton? clickButton = null,
+        long? dueAt = null)
     {
         var active = handlers.Where(h => h.Root.Handles(h.Name)).ToList();
         if (active.Count == 0)
@@ -152,7 +153,7 @@ internal static class ControlEvents
                 else
                     await Invoke(active, index, values, writableFrom, changed);
                 completed?.Invoke(values);
-            }, coalescing, when, scope, keyboard);
+            }, coalescing, when, scope, keyboard, dueAt);
             return;
         }
         // An execution root supplied by a host may have no VB window context.

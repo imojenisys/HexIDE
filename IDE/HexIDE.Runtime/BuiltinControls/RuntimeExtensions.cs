@@ -17,7 +17,7 @@ internal static class RuntimeExtensions
         ControlEvents.Raise(control, eventClass.Name, when: atItsTurn);
     }
 
-    public static void ExecuteSub(this Control control, EventClass eventClass)
+    public static void ExecuteSub(this Control control, EventClass eventClass, long? dueAt = null)
     {
         // The LOGICAL tree, not the visual one: a window's content joins the visual tree only once the window is first
         // shown, and Form_Load now runs before that (#822). `Text1.Text = "x"` in Load raises Text1_Change in VB6, and
@@ -32,7 +32,7 @@ internal static class RuntimeExtensions
             var placed = ((ILogical)control).IsAttachedToLogicalTree;
             ControlEvents.Raise(control, eventClass.Name, coalescing: EventCoalescing.Timer,
                 when: () => form is not { Unloaded: true } && ((ILogical)control).IsAttachedToLogicalTree == placed
-                    && control is not VBTimer { TickDropped: true });
+                    && control is not VBTimer { TickDropped: true }, dueAt: dueAt);
         }
         else
             ControlEvents.Raise(control, eventClass.Name);

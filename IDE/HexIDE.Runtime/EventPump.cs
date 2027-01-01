@@ -40,6 +40,7 @@ public enum EventCoalescing
 /// raised it, and that walk's next statement waits for it to finish, however it suspends. <c>DoEvents</c> is the one
 /// place a waiting event runs inside a walk.
 /// </para>
+/// <para>Consecutive waiting Timer ticks with known deadlines follow due-time order (#8269).</para>
 /// <para>
 /// Without this a walk that gave up the UI thread, at a debugger time slice or in a <c>MsgBox</c>, let any other event
 /// start and finish first: a CommandButton's MouseUp came before its Click, and a raiser ran on past the handler it
@@ -91,7 +92,7 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         public bool ByTimer;
     }
 
-    private sealed record Waiting(string Name, Func<Task> Work, EventCoalescing Coalescing, object? Scope = null);
+    private sealed record Waiting(string Name, Func<Task> Work, EventCoalescing Coalescing, object? Scope = null, long? DueAt = null);
 
     private readonly List<Waiting> queue = [];
     private readonly List<Func<Task>> whenIdle = [];
@@ -226,19 +227,19 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     public void Raise(string name, Func<Task> work, EventCoalescing coalescing = EventCoalescing.None)
         => Raise(name, work, coalescing, null);
 
-    internal void Raise(string name, Func<Task> work, EventCoalescing coalescing, object? scope)
+    internal void Raise(string name, Func<Task> work, EventCoalescing coalescing, object? scope, long? dueAt = null)
     {
         if (closed)
             return;
         // Among the focus events of the same change, where those wait for the key or the press that caused it.
-        if (withFocus > 0 && AvaloniaInterop.PressOrder.Holds(this, () => Raise(name, work, coalescing, scope)))
+        if (withFocus > 0 && AvaloniaInterop.PressOrder.Holds(this, () => Raise(name, work, coalescing, scope, dueAt)))
             return;
         if (coalescing == EventCoalescing.Timer && IsRunning(name, scope))
             return;
         // Posted: it waits its turn behind the running walk, as a message Windows posts waits for the message loop.
         if (posting > 0 && (topLevel > 0 || Current is not null) || together > 0 && topLevel == 0 && Current is null)
         {
-            Enqueue(new Waiting(name, work, coalescing, scope));
+            Enqueue(new Waiting(name, work, coalescing, scope, dueAt));
             return;
         }
         if (Current is { } raiser)
@@ -254,10 +255,10 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         }
         if (topLevel > 0)
         {
-            Enqueue(new Waiting(name, work, coalescing, scope));
+            Enqueue(new Waiting(name, work, coalescing, scope, dueAt));
             return;
         }
-        RunFrom(new Waiting(name, work, coalescing, scope)).ListenErrors();
+        RunFrom(new Waiting(name, work, coalescing, scope, dueAt)).ListenErrors();
     }
 
     /// <summary>
@@ -466,6 +467,7 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
     /// VB6's <c>DoEvents</c>: one turn of the dispatcher, so pending input reaches its handlers, then every event waiting
     /// runs, inside the caller, in the order it came. Measured: a press and release posted before a handler ran inside
     /// its <c>DoEvents</c>, and another Timer ticked there, but a Timer never inside its own handler (#766).
+    /// Waiting Timer ticks follow the queue's due-time order (#8269).
     /// </summary>
     public async Task DoEvents()
     {
@@ -699,6 +701,14 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
             return;
         if (item.Coalescing == EventCoalescing.Latest && queue.Count > 0 && queue[^1].Coalescing == EventCoalescing.Latest)
             queue[^1] = item;
+        else if (item is { Coalescing: EventCoalescing.Timer, DueAt: { } dueAt })
+        {
+            // Stay within the trailing run of timed ticks, inserting after any equal deadline.
+            var index = queue.Count;
+            while (index > 0 && queue[index - 1] is { Coalescing: EventCoalescing.Timer, DueAt: { } previous } && previous > dueAt)
+                index--;
+            queue.Insert(index, item);
+        }
         else
             queue.Add(item);
         arrival?.TrySetResult();

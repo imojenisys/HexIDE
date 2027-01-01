@@ -22,7 +22,9 @@ public class VBTimer : TemplatedControl
         set => SetValue(IntervalProperty, value);
     }
 
-    private IDisposable? timer;
+    private DispatcherTimer? timer;
+
+    internal Func<long> Clock { get; set; } = static () => Environment.TickCount64;
 
     internal bool IsRunning => timer is not null;
 
@@ -88,18 +90,26 @@ public class VBTimer : TemplatedControl
         var runs = IsEnabled && Interval > 0 && (form is { Program: not null } ? form.RunsTimers : showing || form is { RunsTimers: true });
         if (restart || !runs)
         {
-            timer?.Dispose();
+            timer?.Stop();
             timer = null;
         }
         if (!runs)
             return;
-        timer ??= DispatcherTimer.Run(() =>
-        {
-            TickDropped = false;
-            this.ExecuteSub(TimerComponentClass.TimerEvent);
-            return true;
-        }, TimeSpan.FromMilliseconds(Interval));
+        timer ??= StartTimer();
         if (showing)
             Armed?.Invoke(this);
+    }
+
+    private DispatcherTimer StartTimer()
+    {
+        var interval = Interval;
+        var dueAt = Clock() + interval;
+        return new DispatcherTimer(TimeSpan.FromMilliseconds(interval), DispatcherPriority.Default, (_, _) =>
+        {
+            TickDropped = false;
+            this.ExecuteSub(TimerComponentClass.TimerEvent, dueAt);
+            // Avalonia rearms after the callback. An Interval set by the handler has its own timer and deadline.
+            dueAt = Clock() + interval;
+        });
     }
 }
