@@ -334,7 +334,12 @@ public partial class PropertiesToolViewModel : Tool
     internal static string? FormatPictureValue(object? value)
     {
         if (value == null) return "(None)";
-        if (FrxImageHelper.PicturePayload(value as byte[]) is not { } payload) return value.ToString();
+        if (value is not byte[] record) return null;
+        if (record.Length == 12 && FrxImageHelper.RecordPayloadOffset(record) == 4
+            && FrxImageHelper.StdPictureHeaderLength(record, 4) == 8
+            && BinaryPrimitives.ReadInt32LittleEndian(record.AsSpan(8)) == 0)
+            return "(None)";
+        if (FrxImageHelper.PicturePayload(record) is not { } payload) return null;
 
         if (payload.Length >= 44 && BinaryPrimitives.ReadUInt32LittleEndian(payload) == 1
             && payload.AsSpan(40).StartsWith(" EMF"u8))
@@ -346,7 +351,7 @@ public partial class PropertiesToolViewModel : Tool
         {
             FrxImageHelper.FrxBlobKind.Icon => "(Icon)",
             FrxImageHelper.FrxBlobKind.Bitmap or FrxImageHelper.FrxBlobKind.Jpeg => "(Bitmap)",
-            _ => value.ToString(),
+            _ => null,
         };
     }
 

@@ -1142,9 +1142,12 @@ Record framing is measured in [the serialization oracle](../../../docs/vb6-fidel
 - **AND** a refused file produces a message naming it
 
 ### Requirement: Show and clear pictures in the Properties window
-The read-only value cells for Picture, Icon, DragIcon and MouseIcon SHALL show the VB6 value labels
+The read-only value cells for Picture, Icon, DragIcon, MouseIcon, DownPicture and DisabledPicture SHALL show the VB6 value labels
 `(None)` for no picture, `(Bitmap)` for BMP, GIF and JPEG, `(Icon)` for ICO and `(Metafile)` for EMF.
-These labels SHALL stay the same across IDE languages. Other payloads retain their existing display.
+These labels SHALL stay the same across IDE languages. A saved, empty 12-byte StdPicture record SHALL also
+display as `(None)` (see the [empty icon record measurement](../../../docs/vb6-fidelity-oracle/a-forms-window-icon-no-icon-line.md)).
+Other payloads SHALL display the localized generic picture label (`(Picture)` in English).
+The underlying value SHALL be preserved for saving.
 See the [VB6 SP6 measurement](../../../docs/vb6-fidelity-oracle/a-picture-in-the-properties-window-and-the-save-and-the-designers-caption-icon.md).
 
 #### Scenario: Delete from the picture value cell

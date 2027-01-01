@@ -151,14 +151,16 @@
                             <Flyout
                                 Placement="BottomEdgeAlignedRight"
                                 FlyoutPresenterTheme="{DynamicResource FlatFlyoutPresenter}">
-                                <TabControl Width="151" DockPanel.Dock="Bottom">
+                                <TabControl MinWidth="151" DockPanel.Dock="Bottom">
                                     <TabItem Header="{DynamicResource Str.Tool.Properties.ColorPalette}">
                                         <ListBox
                                             Name="PART_PaletteListBox"
                                             BorderThickness="1"
                                             Padding="1"
-                                            Width="142"
-                                            Height="142"
+                                            MinWidth="142"
+                                            MinHeight="142"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
                                             BorderBrush="{DynamicResource {x:Static commonControls:SystemColors.WindowFrameBrushKey}}"
                                             Background="{DynamicResource {x:Static commonControls:SystemColors.AppWorkspaceBrushKey}}"
                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -202,7 +204,7 @@
                                             </ListBox.ItemContainerTheme>
                                             <ListBox.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <WrapPanel />
+                                                    <controls:PaletteWrapPanel Columns="8" />
                                                 </ItemsPanelTemplate>
                                             </ListBox.ItemsPanel>
                                         </ListBox>
@@ -229,6 +231,7 @@
 
                                                         <TextBlock
                                                             VerticalAlignment="Center"
+                                                            TextWrapping="Wrap"
                                                             Text="{Binding ., Converter={x:Static converters:VBColorDescriptionConverter.Instance}}" />
                                                     </DockPanel>
                                                 </DataTemplate>

@@ -16,6 +16,13 @@ public class LocalizationServiceTests
     private static LocalizationService CreateSut() => HexIDE.Tests.Localization.InTreeLanguagePacks.Service();
 
     [AvaloniaFact]
+    public void ReadOnlyDesignerBanner_DoesNotPromiseTheFormCanRun()
+    {
+        CreateSut().GetStringFrom("en", "Str.Designer.ReadOnly.Banner").Should()
+            .EndWith("You can view it, but changes will not be saved.");
+    }
+
+    [AvaloniaFact]
     public void NoProjectReader_English_ReportsOnlyWhatHexIDEKnows()
     {
         var text = string.Format(CreateSut().GetStringFrom("en", "Str.ContributedProject.NoLoadedReader"), "notes.txt", ".vbp, .vbg, .twinproj");

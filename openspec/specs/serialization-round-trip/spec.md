@@ -774,6 +774,7 @@ wrong result rather than a late error, so such a form is refused when it is run,
 #### Scenario: Opening such a file
 - **WHEN** a file the IDE would refuse to save is opened
 - **THEN** its editors are read-only and state why
+- **AND** the form designer banner says the form can be viewed and changes will not be saved
 
 #### Scenario: An invisible UserControl has no complete recorded extents
 - **WHEN** a form holds an InvisibleAtRuntime UserControl missing `_ExtentX` or `_ExtentY`

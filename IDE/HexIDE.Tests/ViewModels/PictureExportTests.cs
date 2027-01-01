@@ -1,5 +1,9 @@
 using System.Buffers.Binary;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using HexIDE.Controls;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Runtime.Components;
@@ -34,13 +38,93 @@ public class PictureExportTests
     [InlineData("474946383961", "(Bitmap)")]
     [InlineData("FFD8FFE0", "(Bitmap)")]
     [InlineData("0100000000000000000000000000000000000000000000000000000000000000000000000000000020454D46", "(Metafile)")]
-    [InlineData("00000200", "System.Byte[]")]
-    [InlineData("D7CDC69A", "System.Byte[]")]
-    [InlineData("01000000", "System.Byte[]")]
     public void Picture_row_shows_the_measured_kind(string? signature, string expected)
     {
         var value = signature == null ? null : Record(Convert.FromHexString(signature));
         PropertiesToolViewModel.FormatPictureValue(value).Should().Be(expected);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("00000200")]
+    [InlineData("D7CDC69A")]
+    [InlineData("01000000")]
+    public void Unrecognized_picture_payloads_show_the_generic_kind(string signature)
+    {
+        PictureCell(VBProperties.PictureProperty, Record(Convert.FromHexString(signature))).Should().Be("(Picture)");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("000000000000000000000000")]
+    [InlineData("080000006C74000001000000")]
+    [InlineData("090000006C74000000000000")]
+    [InlineData("080000000000000000000000")]
+    [InlineData("")]
+    public void Opaque_picture_records_show_the_generic_kind(string record)
+    {
+        PictureCell(VBProperties.PictureProperty, Convert.FromHexString(record)).Should().Be("(Picture)");
+    }
+
+    [AvaloniaFact]
+    public void A_non_binary_picture_value_shows_the_generic_kind()
+    {
+        PictureCell(VBProperties.PictureProperty, new object()).Should().Be("(Picture)");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Picture")]
+    [InlineData("Icon")]
+    [InlineData("MouseIcon")]
+    [InlineData("DragIcon")]
+    [InlineData("DownPicture")]
+    [InlineData("DisabledPicture")]
+    public void An_empty_picture_record_displays_none(string name)
+    {
+        PictureCell(PictureProperty(name), Record([])).Should().Be("(None)");
+    }
+
+    private static string? PictureCell(PropertyClass property, object value)
+    {
+        var box = new PropertyBox
+        {
+            Template = new FuncControlTemplate<PropertyBox>((_, scope) =>
+                new Panel { Name = "PART_Panel" }.RegisterInNameScope(scope)),
+            GenericTemplate = new FuncDataTemplate<object?>((_, _) => new TextBox()),
+            PropertyClass = property,
+            Object = value,
+        };
+        var window = new Window { Content = box };
+        const string key = "Str.Tool.Properties.UnknownPicture";
+        window.Resources[key] = HexIDE.Tests.Localization.InTreeLanguagePacks.Service().GetStringFrom("en", key);
+        try
+        {
+            window.Show();
+            return box.GetVisualDescendants().OfType<TextBox>().Single().Text;
+        }
+        finally { window.Close(); }
+    }
+
+    [Vb6Format]
+    [Fact]
+    public void A_saved_empty_icon_displays_none_and_round_trips_its_original_record()
+    {
+        // #8705: the size-zero record is also measured in docs/vb6-fidelity-oracle/a-forms-window-icon-no-icon-line.md.
+        byte[] bytes = [8, 0, 0, 0, 0x6c, 0x74, 0, 0, 0, 0, 0, 0];
+        const string source = "VERSION 5.00\r\nBegin VB.Form Form1\r\n"
+            + "   ClientLeft = 60\r\n   ClientTop = 345\r\n   ClientWidth = 4560\r\n   ClientHeight = 3015\r\n"
+            + "   Icon = \"Form1.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Form1\"\r\n";
+        var project = new ProjectDefinition(VBProjectType.EXE, "Project1");
+        var reader = new FormDeserializer();
+        var errors = Substitute.For<IDeserializeErrorSink>();
+        var form = reader.Deserialize(project, source, errors, FrxDeserializer.Read(bytes, source))!;
+        var icon = form.Components[0].GetPropertyOrDefault(VBProperties.IconProperty);
+        icon.Should().Equal(bytes);
+
+        var (saved, companion) = new FormSerializer().Serialize(form, "Form1.frm");
+        companion.Should().Equal(bytes);
+        var reopened = reader.Deserialize(project, saved, errors, FrxDeserializer.Read(companion!, saved))!;
+        var reopenedIcon = reopened.Components[0].GetPropertyOrDefault(VBProperties.IconProperty);
+        reopenedIcon.Should().Equal(bytes);
+        PropertiesToolViewModel.FormatPictureValue(reopenedIcon).Should().Be("(None)");
     }
 
     [StandInProjectFormat]
@@ -104,15 +188,7 @@ public class PictureExportTests
         byte[] payload = [0, 0, 1, 0, 42, 99];
         var bytes = Record(payload);
         var before = bytes.ToArray();
-        var property = name switch
-        {
-            "Icon" => VBProperties.IconProperty,
-            "MouseIcon" => VBProperties.MouseIconProperty,
-            "DragIcon" => VBProperties.DragIconProperty,
-            "DownPicture" => ButtonPictureProperties.DownPictureProperty,
-            "DisabledPicture" => ButtonPictureProperties.DisabledPictureProperty,
-            _ => VBProperties.PictureProperty,
-        };
+        var property = PictureProperty(name);
         var windows = Substitute.For<IWindowManager>();
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ico");
         windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(path);
@@ -127,6 +203,16 @@ public class PictureExportTests
         }
         finally { File.Delete(path); }
     }
+
+    private static PropertyClass PictureProperty(string name) => name switch
+    {
+        "Icon" => VBProperties.IconProperty,
+        "MouseIcon" => VBProperties.MouseIconProperty,
+        "DragIcon" => VBProperties.DragIconProperty,
+        "DownPicture" => ButtonPictureProperties.DownPictureProperty,
+        "DisabledPicture" => ButtonPictureProperties.DisabledPictureProperty,
+        _ => VBProperties.PictureProperty,
+    };
 
     [Theory]
     [InlineData(MessageBoxResult.Yes)]
