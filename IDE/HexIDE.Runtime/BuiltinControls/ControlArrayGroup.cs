@@ -316,6 +316,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             RemoveElement(index, control);
             return true;
         }, unload: true);
+        VBProps.MarkUnloaded(control, index);
     }
 
     private void RemoveElement(int index, Control control)

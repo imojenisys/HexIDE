@@ -1,5 +1,6 @@
 using System;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using HexIDE.IDE;
 using HexIDE.Runtime;
 using HexIDE.Runtime.BuiltinControls;
@@ -486,6 +487,283 @@ public class ControlArrayTests
             "Unload Command1(9)\r\n" +
             "Debug.Print Err.Number\r\n");
         Convert.ToInt64(debug[0].Value).Should().Be(340);
+    }
+
+    private const string MissingElement = "340:Control array element '1' doesn't exist";
+
+    public static TheoryData<string, string> UnloadedMembers
+    {
+        get
+        {
+            var rows = new TheoryData<string, string>();
+            foreach (var type in new[] { "VB.TextBox", "MSFlexGridLib.MSFlexGrid", "P.Dial", "VB.Menu" })
+            {
+                foreach (var (member, value) in new (string, string)[]
+                {
+                    ("Name", "\"renamed\""), ("Tag", "\"tag\""), ("Visible", "True"), ("Enabled", "False"),
+                })
+                {
+                    rows.Add(type, $"result = c.{member}");
+                    rows.Add(type, $"c.{member} = {value}");
+                }
+
+                if (type == "VB.Menu")
+                    continue;
+                foreach (var (member, value) in new (string, string)[]
+                {
+                    ("Left", "200"), ("ToolTipText", "\"tip\""), ("TabStop", "False"),
+                })
+                {
+                    rows.Add(type, $"result = c.{member}");
+                    rows.Add(type, $"c.{member} = {value}");
+                }
+                rows.Add(type, "c.Move 200, 300");
+                rows.Add(type, "c.ZOrder 0");
+                rows.Add(type, "c.SetFocus");
+            }
+
+            // #9033 reasons from the unloaded instance to control-specific members.
+            rows.Add("VB.TextBox", "result = c.Text");
+            rows.Add("VB.TextBox", "c.Text = \"new\"");
+            rows.Add("VB.ComboBox", "c.AddItem \"new\"");
+            rows.Add("MSFlexGridLib.MSFlexGrid", "result = c.TextMatrix(0, 0)");
+            rows.Add("MSFlexGridLib.MSFlexGrid", "c.TextMatrix(0, 0) = \"new\"");
+            rows.Add("VB.Menu", "result = c.Caption");
+            rows.Add("VB.Menu", "c.Caption = \"new\"");
+            rows.Add("P.Dial", "c.Poke");
+            return rows;
+        }
+    }
+
+    // #9033 measured the shared members on TextBox and MSFlexGrid in VB6 SP6, native and p-code.
+    // Menu and project UserControl exercise the same runtime rule.
+    [AvaloniaTheory]
+    [MemberData(nameof(UnloadedMembers))]
+    public void Unloaded_element_members_raise_340(string type, string statement)
+    {
+        using var run = RunUnloadProbe(type, $$"""
+            Dim c As Object, result As Variant
+            Load Arr(1)
+            Set c = Arr(1)
+            Unload Arr(1)
+            On Error Resume Next
+            {{statement}}
+            Debug.Print Err.Number & ":" & Err.Description
+            """, controlCode: "Public Sub Poke()\nEnd Sub\n");
+
+        AssertUnloadProbe(run, MissingElement);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dim c As TextBox: Set c = Arr(1)", "result = c.Left")]
+    [InlineData("Dim c As Control: Set c = Arr(1)", "result = c.Left")]
+    [InlineData("Dim c As Variant: Set c = Arr(1)", "result = c.Left")]
+    [InlineData("Dim c(0) As TextBox: Set c(0) = Arr(1)", "result = c(0).Left")]
+    [InlineData("Dim c As New Collection: c.Add Arr(1)", "result = c.Item(1).Left")]
+    [InlineData("Dim c As Object: Set c = Arr(1)", "With c\nresult = .Left\nEnd With")]
+    [InlineData("Dim c As Object: Set c = Arr(1)", "result = CallByName(c, \"Left\", VbGet)")]
+    [InlineData("Dim c As Object: Set c = Arr(1)", "CallByName c, \"Left\", VbLet, 300")]
+    [InlineData("Dim c As Object: Set c = Arr(1)", "CallByName c, \"Move\", VbMethod, 300, 400")]
+    [InlineData("Dim c As TextBox: Set c = Arr(1)", "ReadLeft c")]
+    public void Unloaded_element_keeps_its_error_through_aliases(string save, string use)
+    {
+        using var run = RunUnloadProbe("VB.TextBox", $$"""
+            Dim result As Variant
+            Load Arr(1)
+            {{save}}
+            Unload Arr(1)
+            On Error Resume Next
+            {{use}}
+            Debug.Print Err.Number & ":" & Err.Description
+            """, formMembers: """
+            Private Sub ReadLeft(ByRef c As TextBox)
+                Dim result As Single
+                result = c.Left
+            End Sub
+            """);
+
+        AssertUnloadProbe(run, MissingElement);
+    }
+
+    [AvaloniaFact]
+    public void An_unloaded_reference_can_be_copied_and_the_reloaded_element_is_new()
+    {
+        // #9033 measured TypeName. Reload keeping the old reference unusable is reasoned from instance identity.
+        using var run = RunUnloadProbe("VB.TextBox", """
+            Dim c As TextBox, d As TextBox, result As Single
+            Load Arr(1)
+            Set c = Arr(1)
+            Unload Arr(1)
+            Set d = c
+            Debug.Print TypeName(d)
+            Debug.Print CStr(d Is Nothing)
+            Debug.Print CStr(d Is c)
+            Load Arr(1)
+            Debug.Print CStr(d Is Arr(1))
+            Arr(1).Left = 300
+            Debug.Print CStr(Arr(1).Left)
+            On Error Resume Next
+            result = d.Left
+            Debug.Print Err.Number & ":" & Err.Description
+            """);
+
+        AssertUnloadProbe(run, "TextBox", "False", "True", "False", "300", MissingElement);
+    }
+
+    [AvaloniaFact]
+    public void Removing_a_control_and_unloading_an_element_keep_their_own_errors_and_enumeration()
+    {
+        // #9033; #1556 measured that Controls still yields a removed control to an enumeration in progress.
+        using var run = RunUnloadProbe("VB.TextBox", """
+            Dim added As Control, loaded As TextBox, c As Control, n As Long, result As Single
+            Set added = Controls.Add("VB.TextBox", "Added")
+            Load Arr(1)
+            Set loaded = Arr(1)
+            On Error Resume Next
+            For Each c In Controls
+                n = n + 1
+                If c Is Arr(0) Then
+                    Controls.Remove "Added"
+                    Unload Arr(1)
+                Else
+                    Debug.Print CStr(c Is added)
+                    result = c.Left
+                    Debug.Print CStr(Err.Number)
+                    Err.Clear
+                End If
+            Next
+            Debug.Print CStr(n)
+            result = loaded.Left
+            Debug.Print Err.Number & ":" & Err.Description
+            """);
+
+        AssertUnloadProbe(run, "True", "735", "2", MissingElement);
+    }
+
+    [AvaloniaFact]
+    public void An_element_is_usable_in_its_own_Hide_and_Terminate_until_Unload_finishes()
+    {
+        // #7560 measured Hide and Terminate inside the Unload statement; #9033 preserves access in both handlers.
+        using var run = RunUnloadProbe("P.Dial", """
+            Load Arr(1)
+            Set Held = Arr(1)
+            Held.Tag = "live"
+            Held.Visible = True
+            DoEvents
+            Unload Arr(1)
+            On Error Resume Next
+            Dim result As Variant
+            result = Held.Tag
+            Debug.Print Err.Number & ":" & Err.Description
+            """, formMembers: "Public Held As Object", controlCode: """
+            Private Sub UserControl_Hide()
+                Debug.Print "hide " & Form1.Held.Tag
+                Form1.Held.Tag = "hidden"
+            End Sub
+            Private Sub UserControl_Terminate()
+                Unload Form1.Arr(1)
+                Debug.Print "terminate " & Form1.Held.Tag
+            End Sub
+            """);
+
+        AssertUnloadProbe(run, "hide live", "terminate hidden", MissingElement);
+    }
+
+    [AvaloniaFact]
+    public void A_LostFocus_handler_can_use_its_element_until_it_unloads_it()
+    {
+        // Exercise the routed focus event. #7978's measured TextBox unload itself raises no LostFocus.
+        using var run = new UserControlKeyTests.Run("", blocks: UserControlKeyTests.ArrayBlock
+            + UserControlKeyTests.Block("VB.TextBox", "Other", 2), formCode: """
+            Public Held As Object
+            Private Sub Prepare()
+                Load uc1(1)
+                Set Held = uc1(1)
+                Held.Visible = True
+                Held.SetFocus
+            End Sub
+            """, controlCode: """
+            Private Sub UserControl_LostFocus()
+                If Extender.Index <> 1 Then Exit Sub
+                Debug.Print Form1.Held.Name
+                Unload Form1.uc1(1)
+                On Error Resume Next
+                Dim result As Variant
+                result = Form1.Held.Name
+                Debug.Print Err.Number & ":" & Err.Description
+            End Sub
+            """);
+        run.Context.ExecuteSub("Prepare");
+        Dispatcher.UIThread.RunJobs();
+        run.Window.FocusManager!.GetFocusedElement().Should().BeAssignableTo<Control>()
+            .Which.GetValue(VBProps.IndexProperty).Should().Be(1);
+
+        run.Key(Avalonia.Input.Key.Tab);
+        Dispatcher.UIThread.RunJobs();
+
+        AssertUnloadProbe(run, "uc1", MissingElement);
+    }
+
+    [AvaloniaFact]
+    public void A_failed_Load_does_not_mark_the_element_as_unloaded()
+    {
+        using var run = RunUnloadProbe("P.Dial", """
+            On Error Resume Next
+            Load Arr(1)
+            Debug.Print CStr(Err.Number)
+            Err.Clear
+            Debug.Print CStr(Arr.Count)
+            Debug.Print Held.Name
+            """, formMembers: "Public Held As Object", controlCode: """
+            Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+                If Extender.Index = 1 Then
+                    Set Form1.Held = Form1.Arr(1)
+                    Err.Raise 5
+                End If
+            End Sub
+            """);
+
+        AssertUnloadProbe(run, "5", "1", "Arr");
+    }
+
+    [AvaloniaFact]
+    public void A_failed_Unload_keeps_the_element_usable()
+    {
+        using var run = RunUnloadProbe("P.Dial", """
+            Dim c As Object
+            Load Arr(1)
+            Set c = Arr(1)
+            On Error Resume Next
+            Unload Arr(1)
+            Debug.Print CStr(Err.Number)
+            Err.Clear
+            Debug.Print CStr(c Is Arr(1))
+            c.Tag = "still here"
+            Debug.Print c.Tag
+            """, controlCode: """
+            Private Sub UserControl_Terminate()
+                If Extender.Index = 1 Then Err.Raise 5
+            End Sub
+            """);
+
+        AssertUnloadProbe(run, "5", "True", "still here");
+    }
+
+    private static UserControlKeyTests.Run RunUnloadProbe(string type, string body, string formMembers = "", string controlCode = "")
+    {
+        var run = new UserControlKeyTests.Run("", blocks: UserControlKeyTests.Block(type, "Arr", 0, extra: "Index = 0"),
+            formCode: $"{formMembers}\nPrivate Sub Probe()\n{body}\nEnd Sub\n", controlCode: controlCode);
+        run.Context.ExecuteSub("Probe");
+        Dispatcher.UIThread.RunJobs();
+        return run;
+    }
+
+    private static void AssertUnloadProbe(UserControlKeyTests.Run run, params string[] expected)
+    {
+        run.CompileErrors.Should().BeEmpty();
+        run.Faults.Should().BeEmpty();
+        run.RunTimeErrors.Should().BeEmpty();
+        run.Lib.Printed.Select(value => value.Value).Should().Equal(expected);
     }
 
     [AvaloniaFact]

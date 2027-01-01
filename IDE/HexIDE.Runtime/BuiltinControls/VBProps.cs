@@ -57,6 +57,11 @@ public class VBProps
     public static bool GetRemoved(AvaloniaObject element) => element.GetValue(RemovedProperty);
     public static void SetRemoved(AvaloniaObject element, bool value) => element.SetValue(RemovedProperty, value);
 
+    // After Unload finishes, a held reference keeps its identity. Its members raise 340 with the original index (#9033).
+    private static readonly AttachedProperty<int?> UnloadedIndexProperty =
+        AvaloniaProperty.RegisterAttached<VBProps, Control, int?>("UnloadedIndex");
+    internal static void MarkUnloaded(Control control, int index) => control.SetValue(UnloadedIndexProperty, index);
+
     /// <summary>
     /// A removed control, which is no longer usable: 735 for every property read or written and every method (measured,
     /// #1556). <c>TypeName</c> still names its class.
@@ -65,6 +70,8 @@ public class VBProps
     {
         if (GetRemoved(control))
             throw new VBRunTimeException(VBStandardError.ControlRemoved);
+        if (control.GetValue(UnloadedIndexProperty) is { } index)
+            throw new VBRunTimeException(VBStandardError.ControlArrayElementIsMissing(index));
     }
 
     // Whether the run a control belongs to takes RDCore's additions to VB6 (#4967): BasicInterpreter.RDCoreAdditions, set

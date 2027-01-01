@@ -629,8 +629,8 @@ public partial class UserControlKeyTests
     public async Task A_control_inside_an_unloaded_element_refuses_new_Extender_members(string statement, string refusal, bool formToo)
     {
         using var run = new Run(Block("P.Inner", "uc3", 0), blocks: ArrayBlock, formCode: "Public Kept As Object\n", controlCode: """
-            Public Sub Poke()
-                uc3.Probe
+            Public Sub KeepInner()
+                Set Form1.Kept = uc3
             End Sub
             """, innerCode: $$"""
             Public Sub Probe()
@@ -639,12 +639,12 @@ public partial class UserControlKeyTests
             """);
         await run.Code("Load uc1(1)\nuc1(1).Visible = True");
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        await run.Code("Set Kept = uc1(1)\nUnload uc1(1)");
+        await run.Code("uc1(1).KeepInner\nUnload uc1(1)");
         if (formToo)
             await run.Context.UnloadAsync(1);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var probe = () => run.Code("Kept.Poke");
+        var probe = () => run.Code("Kept.Probe");
 
         (await probe.Should().ThrowAsync<NotImplementedException>()).Which.Message.Should().Be($"{refusal} is not implemented (#6899)");
     }
