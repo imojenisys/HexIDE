@@ -115,4 +115,19 @@ public class BangChainGrammarTests
         Trees.FindAllRuleNodes(item, VisualBasic6Parser.RULE_dictionaryCallStmt).Should().HaveCount(bangs);
         Trees.FindAllRuleNodes(item, VisualBasic6Parser.RULE_typeHint).Should().HaveCount(typeHints);
     }
+
+    // Any word may be a key (#9413), and what stands behind it is code again.
+    [Theory]
+    [InlineData("r = c!{0}", 0)]
+    [InlineData("With c\nr = !{0}\nEnd With", 0)]
+    [InlineData("r = c![{0}]", 0)]
+    [InlineData("r = c!{0} + 1", 0)]
+    [InlineData("r = c!{0} +", 1)]
+    [InlineData("r = 6! Rem {0} +", 0)]
+    public void A_key_may_be_Currency_or_Rem(string line, int errors)
+    {
+        foreach (var word in new[] { "Currency", "Rem", "REM" })
+            VbDiagnosticsProvider.GetDiagnostics($"Sub Probe(c As Collection)\nDim r As Variant\n{line.Replace("{0}", word)}\nEnd Sub\n")
+                .Should().HaveCount(errors, "{0} is the key", word);
+    }
 }

@@ -10,7 +10,7 @@ options {
 
 @members {
     private int previousTokenType;
-    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug;
+    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug, inBangBrackets;
     private readonly System.Collections.Generic.Stack<bool> bracketsOfNames = new();
 
     public override IToken NextToken()
@@ -18,13 +18,14 @@ options {
         if (InputStream.Index == 0)
         {
             previousTokenType = TokenConstants.InvalidType;
-            previousEndsName = afterDot = afterDebugDot = previousIsDebug = false;
+            previousEndsName = afterDot = afterDebugDot = previousIsDebug = inBangBrackets = false;
             bracketsOfNames.Clear();
         }
         if (Interpreter is not PhysicalLineSimulator)
             Interpreter = new PhysicalLineSimulator(this);
         var token = base.NextToken();
         if (token.Type != WS) NoteEndOfName(token);
+        NoteBangBrackets(token.Type);
         previousTokenType = token.Type;
         return token;
     }
@@ -33,6 +34,26 @@ options {
     {
         InputStream.Seek(TokenStartCharIndex + 1);
         Column = TokenStartColumn + 1;
+    }
+
+    // A bang's key may be any word, in brackets or without (measured, #9413). `Currency` is no keyword here.
+    private bool IsBangKey => inBangBrackets || previousTokenType == EXCLAMATIONMARK;
+
+    private void NoteBangBrackets(int type) =>
+        inBangBrackets = type == L_SQUARE_BRACKET ? previousTokenType == EXCLAMATIONMARK : inBangBrackets && type is not (R_SQUARE_BRACKET or NEWLINE);
+
+    // `Rem` behind a bang is the key, and what follows it is code again. Everywhere else it takes the rest of the line.
+    private void EmitComment()
+    {
+        if (!IsBangKey || InputStream.LA(TokenStartCharIndex - InputStream.Index) is not ('R' or 'r'))
+        {
+            Skip();
+            return;
+        }
+        InputStream.Seek(TokenStartCharIndex + 3);
+        Line = TokenStartLine;
+        Column = TokenStartColumn + 3;
+        Type = IDENTIFIER;
     }
 
     // Whether the token just read ends a name, a member or a name's own brackets.
@@ -99,7 +120,7 @@ COMMENT:
     (
         '\'' ( LINE_CONTINUATION | ~ ('\n' | '\r'))*
         | COLON? REM (REMTAIL ( LINE_CONTINUATION | ~ ('\n' | '\r'))*)?
-    ) -> skip
+    ) {EmitComment();}
 ;
 
 // The first character of a Rem comment's text: anything that cannot continue an identifier. Kept in step

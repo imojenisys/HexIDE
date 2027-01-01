@@ -23,7 +23,7 @@ grammar VB6;
 
 @lexer::members {
     private int previousTokenType;
-    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug;
+    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug, inBangBrackets;
     private readonly System.Collections.Generic.Stack<bool> bracketsOfNames = new();
 
     public override IToken NextToken()
@@ -31,15 +31,18 @@ grammar VB6;
         if (InputStream.Index == 0)
         {
             previousTokenType = TokenConstants.InvalidType;
-            previousEndsName = afterDot = afterDebugDot = previousIsDebug = false;
+            previousEndsName = afterDot = afterDebugDot = previousIsDebug = inBangBrackets = false;
             bracketsOfNames.Clear();
         }
         var token = base.NextToken();
         if (token.Type is ELSE or ELSEIF && token is IWritableToken word
             && (previousTokenType is DOT or EXCLAMATIONMARK || AsFollows()))
             word.Type = IDENTIFIER;
+        if (token.Type == CURRENCY && IsBangKey && token is IWritableToken key)
+            key.Type = IDENTIFIER;
         if (token.Channel != TokenConstants.DefaultChannel) return token;
         if (token.Type != WS) NoteEndOfName(token);
+        NoteBangBrackets(token.Type);
         previousTokenType = token.Type;
         return token;
     }
@@ -51,6 +54,26 @@ grammar VB6;
         var at = 1;
         while (InputStream.LA(at) is ' ' or '\t') at++;
         return at > 1 && InputStream.LA(at) is 'a' or 'A' && InputStream.LA(at + 1) is 's' or 'S' && InputStream.LA(at + 2) is ' ' or '\t';
+    }
+
+    // A bang's key may be any word, in brackets or without (measured, #9413). `Currency` and `Rem` are the two that no name can be anywhere else.
+    private bool IsBangKey => inBangBrackets || previousTokenType == EXCLAMATIONMARK;
+
+    private void NoteBangBrackets(int type) =>
+        inBangBrackets = type == L_SQUARE_BRACKET ? previousTokenType == EXCLAMATIONMARK : inBangBrackets && type is not (R_SQUARE_BRACKET or NEWLINE);
+
+    // `Rem` behind a bang is the key, and what follows it is code again. Everywhere else it takes the rest of the line.
+    private void EmitComment()
+    {
+        if (!IsBangKey || InputStream.LA(TokenStartCharIndex - InputStream.Index) is not ('R' or 'r'))
+        {
+            Channel = TokenConstants.HiddenChannel;
+            return;
+        }
+        InputStream.Seek(TokenStartCharIndex + 3);
+        Line = TokenStartLine;
+        Column = TokenStartColumn + 3;
+        Type = IDENTIFIER;
     }
 
     // Whether the token just read ends a name, a member or a name's own brackets.
@@ -2272,7 +2295,8 @@ forCounterIndex
 COMMENT
    : ( '\'' (LINE_CONTINUATION | ~ ('\n' | '\r'))*
      | COLON? REM (REMTAIL (LINE_CONTINUATION | ~ ('\n' | '\r'))*)?
-     ) -> channel(HIDDEN)
+     // An action and no predicate: it runs once, behind the match, and costs the other tokens nothing (#2676).
+     ) {EmitComment();}
    ;
 
 // The first character of a Rem comment's text: anything that cannot continue an identifier. Kept in step

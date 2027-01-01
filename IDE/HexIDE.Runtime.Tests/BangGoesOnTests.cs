@@ -95,6 +95,43 @@ public class BangGoesOnTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value(expected)]);
     }
 
+    // The two words that no name can be anywhere else (#9413). The line goes on behind them.
+    [Theory]
+    [InlineData("r = c!{0}")]
+    [InlineData("With c\nr = !{0}\nEnd With")]
+    [InlineData("r = c![{0}]")]
+    [InlineData("r = c!{0} + 1 - 1")]
+    [InlineData("r = c!{0}: Rem r = 7")]
+    [InlineData("r = c!{0} ' r = 7")]
+    public async Task A_key_may_be_Currency_or_Rem(string lines)
+    {
+        foreach (var word in new[] { "Currency", "Rem", "REM" })
+            await Go($"c.Add 6, \"{word}\"\n{lines.Replace("{0}", word)}\nDebug.Print r");
+
+        AssertDebugLog([6, 6, 6]);
+    }
+
+    [Theory]
+    [InlineData("r = 6! Rem + 1")]
+    [InlineData("r = 6!: Rem + 1")]
+    [InlineData("r = \"![\": Rem ]\nr = 6")]
+    [InlineData("r = c![A] + 1: Rem ] + 1")]
+    public async Task A_Rem_that_is_no_key_still_takes_the_rest_of_its_line(string lines)
+    {
+        await Go(lines + "\nDebug.Print CInt(r)");
+
+        AssertDebugLog([6]);
+    }
+
+    // VB6 takes it for no name of a variable, and the key must not change that.
+    [Theory]
+    [InlineData("Dim Currency As Long")]
+    [InlineData("Dim Rem As Long\nRem = 5\nDebug.Print 1 + Rem")]
+    public async Task Neither_is_a_variables_name(string lines)
+    {
+        await FluentActions.Awaiting(() => Go(lines)).Should().ThrowAsync<Exception>();
+    }
+
     // VB6 refuses to build both.
     [Theory]
     [InlineData("Call c!k!m.Take(\"x\", 2)")]
