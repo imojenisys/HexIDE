@@ -740,6 +740,7 @@
     "Str.Options.Theme.GroupHeader": "IDE 테마",
     "Str.Theme.HighContrastLight": "고대비 밝게",
     "Str.Theme.HighContrastDark": "고대비 어둡게",
+    "Str.Theme.ProfileThemeName": "{0} (프로필에서)",
     "Str.Options.Theme.ThemeLabel": "테마:",
     "Str.Options.Look.GroupHeader": "IDE 모양",
     "Str.Options.Look.LookLabel": "모양:",

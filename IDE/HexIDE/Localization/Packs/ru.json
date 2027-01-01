@@ -701,6 +701,7 @@
     "Str.Options.Theme.GroupHeader": "Тема IDE",
     "Str.Theme.HighContrastLight": "Высокая контрастность — светлая",
     "Str.Theme.HighContrastDark": "Высокая контрастность — тёмная",
+    "Str.Theme.ProfileThemeName": "{0} (из профиля)",
     "Str.Options.Theme.ThemeLabel": "Тема:",
     "Str.Options.Look.GroupHeader": "Внешний вид IDE",
     "Str.Options.Look.LookLabel": "Внешний вид:",

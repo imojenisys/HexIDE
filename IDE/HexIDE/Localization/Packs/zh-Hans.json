@@ -740,6 +740,7 @@
     "Str.Options.Theme.GroupHeader": "IDE 主题",
     "Str.Theme.HighContrastLight": "高对比度浅色",
     "Str.Theme.HighContrastDark": "高对比度深色",
+    "Str.Theme.ProfileThemeName": "{0}（来自配置文件）",
     "Str.Options.Theme.ThemeLabel": "主题：",
     "Str.Options.Look.GroupHeader": "IDE 外观",
     "Str.Options.Look.LookLabel": "外观：",

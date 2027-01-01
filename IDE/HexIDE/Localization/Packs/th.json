@@ -670,6 +670,7 @@
     "Str.Options.Theme.GroupHeader": "ธีม IDE",
     "Str.Theme.HighContrastLight": "ความคมชัดสูงแบบสว่าง",
     "Str.Theme.HighContrastDark": "ความคมชัดสูงแบบมืด",
+    "Str.Theme.ProfileThemeName": "{0} (จากโปรไฟล์)",
     "Str.Options.Theme.ThemeLabel": "ธีม:",
     "Str.Options.Look.GroupHeader": "รูปลักษณ์ของ IDE",
     "Str.Options.Look.LookLabel": "รูปลักษณ์:",

@@ -58,6 +58,6 @@
                 <TextBlock Text="{DynamicResource Str.Options.Environment.PrintedDocuments.LocalOnly}" TextWrapping="Wrap" />
             </StackPanel>
         </HeaderedContentControl>
-        <CheckBox IsChecked="{CompiledBinding RDCoreWin64OnlySetOnWindows}" Content="{DynamicResource Str.Options.Environment.RDCoreWin64OnlySetOnWindows}" />
+        <CheckBox Margin="10,0,0,0" IsChecked="{CompiledBinding RDCoreWin64OnlySetOnWindows}" Content="{DynamicResource Str.Options.Environment.RDCoreWin64OnlySetOnWindows}" />
     </StackPanel>
 </UserControl>

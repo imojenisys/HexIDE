@@ -2,7 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using HexIDE.Forms.ViewModels.Options;
 using HexIDE.IDE;
 using HexIDE.Profiles;
 using HexIDE.Themes;
@@ -82,6 +85,70 @@ public sealed class ProfileThemeTests : IDisposable
         try
         {
             themes.Apply(profile, new SettingsService(SettingsPath, profile));
+            themes.ActiveTheme.Should().Be("Custom");
+        }
+        finally { themes.Apply("Classic"); }
+    }
+
+    [AvaloniaFact]
+    public async Task ClearingPlatformContrastRestoresThePreparedProfileTheme()
+    {
+        var profile = Profile();
+        var settings = new SettingsService(SettingsPath, profile);
+        var platform = Substitute.For<IPlatformSettings>();
+        platform.GetColorValues().Returns(new PlatformColorValues
+        {
+            ThemeVariant = PlatformThemeVariant.Dark,
+            ContrastPreference = ColorContrastPreference.High,
+        });
+        var themes = new ThemeService(root);
+        try
+        {
+            themes.Apply(profile, settings);
+            var prepared = Application.Current!.Resources.MergedDictionaries.Last();
+            themes.FollowPlatform(platform, settings, () => themes.Apply(profile, settings));
+            themes.ActiveTheme.Should().Be("HighContrastDark");
+            File.Delete(Path.Combine(root, "theme.json"));
+
+            await Task.Run(() => platform.ColorValuesChanged += Raise.Event<EventHandler<PlatformColorValues>>(
+                platform, new PlatformColorValues()), TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+
+            themes.ActiveTheme.Should().Be("Custom");
+            Application.Current.Resources.MergedDictionaries.Last().Should().BeSameAs(prepared);
+            settings.HasExplicitThemeChoice.Should().BeFalse();
+            File.Exists(SettingsPath).Should().BeFalse();
+        }
+        finally { themes.Apply("Classic"); }
+    }
+
+    [AvaloniaFact]
+    public void FollowingPlatformContrastResumesWhenTheSavedChoiceIsCleared()
+    {
+        var profile = Profile();
+        File.WriteAllText(SettingsPath, """{"activeTheme":"Classic"}""");
+        var settings = new SettingsService(SettingsPath, profile);
+        var platform = Substitute.For<IPlatformSettings>();
+        platform.GetColorValues().Returns(new PlatformColorValues
+        {
+            ThemeVariant = PlatformThemeVariant.Dark,
+            ContrastPreference = ColorContrastPreference.High,
+        });
+        var themes = new ThemeService(root);
+        try
+        {
+            themes.Apply(profile, settings);
+            themes.FollowPlatform(platform, settings, () => themes.Apply(profile, settings));
+            themes.ActiveTheme.Should().Be("Classic");
+
+            var page = new ThemePageViewModel(settings, themes);
+            page.RestoreDefaults();
+            themes.ActiveTheme.Should().Be("Custom");
+            page.SaveToSettings();
+            themes.ActiveTheme.Should().Be("HighContrastDark");
+            settings.HasExplicitThemeChoice.Should().BeFalse();
+
+            platform.ColorValuesChanged += Raise.Event<EventHandler<PlatformColorValues>>(platform, new PlatformColorValues());
             themes.ActiveTheme.Should().Be("Custom");
         }
         finally { themes.Apply("Classic"); }

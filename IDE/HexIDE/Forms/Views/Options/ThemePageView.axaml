@@ -17,15 +17,15 @@
                       MinWidth="160">
                 <ComboBox.Styles>
                     <!-- Named by the text the row shows, not the pack id the item holds (#4176). -->
-                    <Style Selector="ComboBoxItem" x:DataType="x:String">
+                    <Style Selector="ComboBoxItem" x:DataType="x:Object">
                         <Setter Property="AutomationProperties.Name"
                                 Value="{CompiledBinding ., Converter={x:Static converters:ShownItemNameConverter.Instance}}" />
                     </Style>
                 </ComboBox.Styles>
                 <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
+                    <DataTemplate x:DataType="x:Object">
                         <Grid>
-                            <TextBlock Text="{CompiledBinding .}"
+                            <TextBlock Text="{CompiledBinding ., Converter={x:Static converters:ShownItemNameConverter.Instance}}"
                                        IsVisible="{CompiledBinding ., Converter={x:Static converters:ThemeNameVisibilityConverter.Instance}}" />
                             <TextBlock Text="{DynamicResource Str.Theme.HighContrastLight}"
                                        IsVisible="{CompiledBinding ., Converter={x:Static converters:ThemeNameVisibilityConverter.Instance}, ConverterParameter=HighContrastLight}" />

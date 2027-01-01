@@ -745,6 +745,7 @@
     "Str.Options.Theme.GroupHeader": "Thème de l'EDI",
     "Str.Theme.HighContrastLight": "Contraste élevé clair",
     "Str.Theme.HighContrastDark": "Contraste élevé sombre",
+    "Str.Theme.ProfileThemeName": "{0} (du profil)",
     "Str.Options.Theme.ThemeLabel": "Thème :",
     "Str.Options.Look.GroupHeader": "Apparence de l'EDI",
     "Str.Options.Look.LookLabel": "Apparence :",

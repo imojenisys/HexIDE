@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
@@ -33,6 +34,29 @@ public partial class SettingsService : ObservableObject, ISettingsService
     private const string KeymapMigrationNoticesKey = "keymapMigrationNotices";
     private readonly HashSet<string> _keymapMigrationNotices = new(StringComparer.Ordinal);
     private Dictionary<string, JsonElement> _languageServerSettings = new(StringComparer.Ordinal);
+
+    private bool _forgetTheme;
+
+    /// <summary>
+    /// Takes back the person's own choice of a theme, so that the profile's is applied, or its default. The next <see cref="Save"/> takes it out of the file, and says
+    /// so if it can't.
+    /// </summary>
+    internal void ForgetThemeChoice()
+    {
+        bool changed;
+        lock (_settingsGate)
+        {
+            var fallback = _profileDefaults is { } defaults && defaults.Content.TryGetProperty("activeTheme", out var value)
+                && value.ValueKind == JsonValueKind.String ? value.GetString()! : SettingsDefaults.ActiveTheme;
+            changed = _activeTheme != fallback;
+            _activeTheme = fallback;
+            _hasSavedTheme = false;
+            _changedProperties.Remove("activeTheme");
+            _forgetTheme = true;
+        }
+        // Past the override, which would note it as a choice.
+        if (changed) base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(ActiveTheme)));
+    }
 
     internal bool HasKeymapMigrationNotice(string id)
     {
@@ -161,7 +185,15 @@ public partial class SettingsService : ObservableObject, ISettingsService
     public Dictionary<string, Dictionary<string, EditorTokenColors>> EditorColorOverrides
     {
         get => CopyEditorColors(_editorColorOverrides);
-        set => SetProperty(ref _editorColorOverrides, CopyEditorColors(value));
+        set
+        {
+            var copy = CopyEditorColors(value);
+            if (copy.Count == _editorColorOverrides.Count && copy.All(theme =>
+                    _editorColorOverrides.TryGetValue(theme.Key, out var tokens) && tokens.Count == theme.Value.Count
+                    && theme.Value.All(token => tokens.TryGetValue(token.Key, out var colour) && colour == token.Value)))
+                return;
+            SetProperty(ref _editorColorOverrides, copy);
+        }
     }
 
     private static Dictionary<string, Dictionary<string, EditorTokenColors>> CopyEditorColors(
@@ -484,7 +516,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
 
     private (string Path, string Reason)? SaveCore()
     {
-        if (_recoveryMode || _loading || _changedProperties.Count == 0)
+        if (_recoveryMode || _loading || _changedProperties.Count == 0 && !_forgetTheme)
             return null;
 
         try
@@ -493,6 +525,13 @@ public partial class SettingsService : ObservableObject, ISettingsService
             var latest = File.Exists(_filePath)
                 ? JsonNode.Parse(File.ReadAllText(_filePath))!.AsObject()
                 : new JsonObject();
+            // One chosen since then is among the changes, and written over this.
+            var forgot = _forgetTheme && latest.Remove("activeTheme");
+            if (!forgot && _changedProperties.Count == 0)
+            {
+                _forgetTheme = false;
+                return null;
+            }
             if (_changedProperties.Contains(KeymapMigrationNoticesKey))
             {
                 // Another instance's notices are kept beside this one's. A list that can't be read is replaced by this one's,
@@ -573,6 +612,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
             AtomicFileWriter.WriteRecoverableText(_filePath, latest.ToJsonString(s_jsonOptions));
             _hasSavedTheme = HasExplicitThemeChoice;
             _hasSavedKeymap = HasExplicitKeymapChoice;
+            _forgetTheme = false;
             _changedProperties.Clear();
             Log.Debug("SettingsService: Saved to {Path}", _filePath);
             return null;

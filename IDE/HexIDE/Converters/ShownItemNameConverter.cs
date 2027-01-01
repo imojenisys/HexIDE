@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Data.Converters;
+using HexIDE.Forms.ViewModels.Options;
 using HexIDE.Localization;
 
 namespace HexIDE.Converters;
@@ -25,12 +26,23 @@ public sealed class ShownItemNameConverter : IValueConverter
     {
         LanguageInfo { Id: "system" } language => Shown("Str.Options.Language.SystemDefault") ?? language.DisplayName,
         LanguageInfo language => language.ListName,
+        ProfileThemeOption theme => ProfileThemeName(theme, culture),
         "HighContrastLight" or "HighContrastDark" => Shown("Str.Theme." + value) ?? value,
         _ => value?.ToString(),
     };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+
+    private static string ProfileThemeName(ProfileThemeOption theme, CultureInfo culture)
+    {
+        var sharesName = theme.SharesName
+            || string.Equals(theme.Name, Shown("Str.Theme.HighContrastLight"), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(theme.Name, Shown("Str.Theme.HighContrastDark"), StringComparison.OrdinalIgnoreCase);
+        return sharesName && Shown("Str.Theme.ProfileThemeName") is { } format
+            ? string.Format(culture, format, theme.Name)
+            : theme.Name;
+    }
 
     // The same resource the row's TextBlock shows through DynamicResource.
     private static string? Shown(string key) =>

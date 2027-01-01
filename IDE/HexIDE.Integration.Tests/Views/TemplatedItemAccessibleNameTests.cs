@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -8,6 +9,7 @@ using HexIDE.Forms.ViewModels.Options;
 using HexIDE.Forms.Views.Options;
 using HexIDE.IDE;
 using HexIDE.Localization;
+using HexIDE.Profiles;
 using HexIDE.Themes;
 using HexIDE.Tools;
 using HexIDE.VisualDesigner;
@@ -59,6 +61,50 @@ public class TemplatedItemAccessibleNameTests
             string id => id,
             _ => throw new InvalidOperationException(),
         });
+    }
+
+    [AvaloniaFact]
+    public void ThemePage_QualifiesAProfileThemeThatSharesAName()
+    {
+        var folder = Directory.CreateTempSubdirectory("hexide-theme-name-");
+        var themes = new ThemeService(folder.FullName);
+        var localization = new LocalizationService();
+        localization.Apply("en");
+        using var translated = Shown("Str.Theme.ProfileThemeName", "{0} (du profil)");
+        var window = new Window { Width = 600, Height = 500 };
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "profile.json"),
+                """{"schemaVersion":1,"id":"custom","theme":"theme.json"}""");
+            File.WriteAllText(Path.Combine(folder.FullName, "theme.json"), """{"name":"Dark","themeVariant":"Light"}""");
+            var profile = new ProfileResolver(folder.FullName, folder.FullName).Resolve(folder.FullName)!;
+            var settings = new SettingsService(Path.Combine(folder.FullName, "settings.json"), profile);
+            themes.Apply(profile, settings);
+            var page = new ThemePageViewModel(settings, themes);
+            var view = new ThemePageView { DataContext = page };
+            window.Content = view;
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var combo = view.GetVisualDescendants().OfType<ComboBox>().Single();
+            var names = combo.Items.Where(item => item?.ToString() == "Dark").ToArray();
+            names.Should().HaveCount(2);
+            combo.SelectedItem.Should().Be(names[1]);
+            AssertComboNames(combo, item => ReferenceEquals(item, names[1]) ? "Dark (du profil)" : item switch
+            {
+                "HighContrastLight" or "HighContrastDark" =>
+                    localization.GetString("Str.Theme." + item),
+                _ => item.ToString()!,
+            });
+            combo.GetVisualDescendants().OfType<TextBlock>()
+                .Should().Contain(text => text.IsEffectivelyVisible && text.Text == "Dark (du profil)");
+        }
+        finally
+        {
+            window.Close();
+            themes.Apply("Classic");
+            folder.Delete(true);
+        }
     }
 
     // Puts a resource's text in place for one test, as a language pack would, and takes it out again.

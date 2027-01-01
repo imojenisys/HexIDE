@@ -701,6 +701,7 @@
     "Str.Options.Theme.GroupHeader": "IDE Teması",
     "Str.Theme.HighContrastLight": "Yüksek karşıtlık açık",
     "Str.Theme.HighContrastDark": "Yüksek karşıtlık koyu",
+    "Str.Theme.ProfileThemeName": "{0} (profilden)",
     "Str.Options.Theme.ThemeLabel": "Tema:",
     "Str.Options.Look.GroupHeader": "IDE Görünümü",
     "Str.Options.Look.LookLabel": "Görünüm:",

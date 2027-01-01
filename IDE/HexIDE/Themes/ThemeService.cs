@@ -22,13 +22,25 @@ public sealed class ThemeService : IThemeService
 {
     internal void Apply(ProfileSnapshot profile, SettingsService settings)
     {
-        if (profile.Theme is not { } payload || settings.HasExplicitThemeChoice)
+        if (!ReferenceEquals(_profile, profile))
+        {
+            _profileTheme = profile.Theme is { } payload ? PrepareProfileTheme(profile.Source, payload) : null;
+            _profile = profile;
+        }
+
+        if (_profileTheme is null || settings.HasExplicitThemeChoice)
         {
             Apply(settings.ActiveTheme);
             return;
         }
 
-        var (pack, dictionary) = PrepareProfileTheme(profile.Source, payload);
+        ApplyProfileTheme();
+    }
+
+    internal void ApplyProfileTheme()
+    {
+        if (_profileTheme is not { } theme) return;
+        var (pack, dictionary) = theme;
         var app = Application.Current!;
         if (_currentOverride != null)
             app.Resources.MergedDictionaries.Remove(_currentOverride);
@@ -38,6 +50,7 @@ public sealed class ThemeService : IThemeService
         app.Resources.MergedDictionaries.Add(dictionary);
         ApplyChromeBorders(pack.ChromeBorderThickness);
         ActiveTheme = pack.Name;
+        IsProfileThemeActive = true;
         app.RequestedThemeVariant = pack.ThemeVariant == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
         ThemeChanged?.Invoke();
     }
@@ -65,8 +78,11 @@ public sealed class ThemeService : IThemeService
             if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Update(colors);
             else Avalonia.Threading.Dispatcher.UIThread.Post(() => Update(colors));
         };
-        Update(platform.GetColorValues());
+        _refreshPlatformContrast = () => Update(platform.GetColorValues());
+        RefreshPlatformContrast();
     }
+
+    internal void RefreshPlatformContrast() => _refreshPlatformContrast?.Invoke();
 
     /// <summary>
     /// Refuses a profile's theme that couldn't be applied. A profile is read on the program's first thread, and the window has one
@@ -91,11 +107,16 @@ public sealed class ThemeService : IThemeService
     }
 
     private ResourceDictionary? _currentOverride;
+    private ProfileSnapshot? _profile;
+    private (ThemePackRecord Pack, ResourceDictionary Resources)? _profileTheme;
+    private Action? _refreshPlatformContrast;
     private StyleInclude? _chromeBorders;
     private readonly Func<IEnumerable<Visual>> _roots;
     private readonly Dictionary<string, string?> _packs = new(StringComparer.OrdinalIgnoreCase);
 
     public string ActiveTheme { get; private set; } = "Classic";
+    internal string? ProfileThemeName => _profileTheme?.Pack.Name;
+    internal bool IsProfileThemeActive { get; private set; }
 
     public IReadOnlyList<string> AvailableThemes { get; }
 
@@ -143,6 +164,7 @@ public sealed class ThemeService : IThemeService
 
         ApplyChromeBorders(null);
         ActiveTheme = themeName;
+        IsProfileThemeActive = false;
 
         if (themeName == "Classic")
         {

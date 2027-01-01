@@ -745,6 +745,7 @@
     "Str.Options.Theme.GroupHeader": "Motiv IDE",
     "Str.Theme.HighContrastLight": "Vysoký kontrast světlý",
     "Str.Theme.HighContrastDark": "Vysoký kontrast tmavý",
+    "Str.Theme.ProfileThemeName": "{0} (z profilu)",
     "Str.Options.Theme.ThemeLabel": "Motiv:",
     "Str.Options.Look.GroupHeader": "Vzhled IDE",
     "Str.Options.Look.LookLabel": "Vzhled:",

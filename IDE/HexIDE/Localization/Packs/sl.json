@@ -670,6 +670,7 @@
     "Str.Options.Theme.GroupHeader": "Tema IDE-ja",
     "Str.Theme.HighContrastLight": "Visok kontrast svetlo",
     "Str.Theme.HighContrastDark": "Visok kontrast temno",
+    "Str.Theme.ProfileThemeName": "{0} (iz profila)",
     "Str.Options.Theme.ThemeLabel": "Tema:",
     "Str.Options.Look.GroupHeader": "Videz IDE-ja",
     "Str.Options.Look.LookLabel": "Videz:",
