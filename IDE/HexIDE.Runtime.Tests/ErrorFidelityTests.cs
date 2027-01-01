@@ -9,6 +9,18 @@ namespace HexIDE.Runtime.Tests;
 /// </summary>
 public class ErrorFidelityTests : BaseVBTestFixture
 {
+    // https://github.com/hexide-io/HexIDE/issues/9180, also the Source CVErr row in the oracle's "An argument left out is an error value".
+    [Theory]
+    [InlineData("5, Null", 94)]
+    [InlineData("5, CVErr(5)", -2147352571)]
+    [InlineData("5, , CVErr(5)", -2147352571)]
+    public async Task Raise_reports_a_text_argument_conversion_error(string arguments, int number)
+    {
+        await Run($"On Error Resume Next\nErr.Raise {arguments}\nDebug.Print Err.Number");
+
+        AssertDebugLog([new((long)number)]);
+    }
+
     // Negative / inverted array bounds -> Err 9 (Subscript out of range), not an uncatchable OverflowException.
     [Theory]
     [InlineData("ReDim a(-2)")]

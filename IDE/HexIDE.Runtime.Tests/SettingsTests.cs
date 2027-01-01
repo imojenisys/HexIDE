@@ -8,6 +8,30 @@ namespace HexIDE.Runtime.Tests;
 /// </summary>
 public class SettingsTests : BaseVBTestFixture
 {
+    // The bare statement was measured in https://github.com/hexide-io/HexIDE/issues/9186. The Call and VBA forms are reasoned.
+    [Theory]
+    [InlineData("DeleteSetting \"app\", , \"k\"")]
+    [InlineData("Call DeleteSetting(\"app\", , \"k\")")]
+    [InlineData("VBA.DeleteSetting \"app\", , \"k\"")]
+    [InlineData("Call VBA.DeleteSetting(\"app\", , \"k\")")]
+    public async Task DeleteSetting_with_a_key_and_no_section_leaves_all_settings(string statement)
+    {
+        // A section of "\" puts a value on the application's own key (the #1562 settings oracle).
+        await Run($"""
+            SaveSetting "app", "\", "k", "root"
+            SaveSetting "app", "s1", "k", "first"
+            SaveSetting "app", "s2", "k", "second"
+            On Error Resume Next
+            {statement}
+            Debug.Print Err.Number
+            Debug.Print GetSetting("app", "\", "k")
+            Debug.Print GetSetting("app", "s1", "k")
+            Debug.Print GetSetting("app", "s2", "k")
+            """);
+
+        AssertDebugLog([new(5L), new("root"), new("first"), new("second")]);
+    }
+
     [Fact]
     public async Task Each_takes_its_parameters_by_name_and_DeleteSetting_needs_only_the_program()
     {

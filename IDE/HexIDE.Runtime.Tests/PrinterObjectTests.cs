@@ -5,6 +5,17 @@ namespace HexIDE.Runtime.Tests;
 // VB6 SP6 native and p-code, measured for oracle PR #7240 and recorded in #7107's slice 1 brief.
 public class PrinterObjectTests : BaseVBTestFixture
 {
+    // Both spellings are reasoned in https://github.com/hexide-io/HexIDE/issues/8944. They select the program's existing printer.
+    [Theory]
+    [InlineData("VB")]
+    [InlineData("VB.Global")]
+    public async Task Qualified_Printer_is_the_programs_printer(string qualifier)
+    {
+        await Run($"Debug.Print {qualifier}.Printer Is Printer");
+
+        AssertDebugLog([new(true)]);
+    }
+
     [Theory]
     [InlineData(false, "Printer")]
     [InlineData(true, "pRiNtEr")]

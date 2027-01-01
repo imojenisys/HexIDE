@@ -4083,6 +4083,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return (holder, members.Length - 1);
         }
 
+        if (qualifier.Kind == BasicInterpreter.QualifierKind.Library
+            && expressionExecutor.QualifiedVbObject(qualifier, members[..^1]) is { } vbObject)
+        {
+            var member = members[vbObject.Index];
+            var holder = await expressionExecutor.IndexQualifiedVbObject(vbObject.Value, member);
+            return (await expressionExecutor.MemberBang(holder, member), vbObject.Index + 1);
+        }
+
         // A project's own form or predeclared class is an object lead. Use the read's lookup for the shared instance
         // and any bang on that segment. The remaining members use the same store path as the unqualified form (#9356).
         if (qualifier.Kind == BasicInterpreter.QualifierKind.Project
@@ -8478,12 +8486,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         BasicInterpreter.QualifierTarget qualifier;
         if (baseCtx?.iCS_S_MembersCall() is { } receiver)
         {
+            var members = receiver.iCS_S_MemberCall();
             // `VBA.FileSystem.Kill f`: the library, and its module that has the statement (#8845).
-            if (LibraryStatements.ContainsKey(memberName) && receiver.dictionaryCallStmt() is null && receiver.iCS_S_MemberCall() is [{ } libraryModule]
+            if (LibraryStatements.ContainsKey(memberName) && receiver.dictionaryCallStmt() is null && members is [{ } libraryModule]
                 && TryResolveStatementQualifier(receiver.iCS_S_VariableOrProcedureCall()?.LeadName(), out qualifier)
-                && qualifier.Kind == BasicInterpreter.QualifierKind.Library)
+                && qualifier.Kind == BasicInterpreter.QualifierKind.Library
+                && expressionExecutor.QualifiedVbObject(qualifier, members) is null)
                 RequireInLibrary(memberName, qualifier.Name, libraryModule.iCS_S_VariableOrProcedureCall()?.LeadName());
-            else if (receiver.dictionaryCallStmt() is not null || receiver.iCS_S_MemberCall() is not { Length: 1 } members
+            else if (receiver.dictionaryCallStmt() is not null || members.Length != 1
                 || !TryResolveModuleReceiver(receiver.iCS_S_VariableOrProcedureCall()?.LeadName(),
                     members, out qualifier, out var firstMember) || firstMember != 1)
                 return false;

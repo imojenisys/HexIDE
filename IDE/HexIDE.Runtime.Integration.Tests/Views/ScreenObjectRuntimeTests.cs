@@ -127,6 +127,59 @@ public class ScreenObjectRuntimeTests
             Dispatcher.UIThread.RunJobs();
     }
 
+    // VB.Screen at 96 DPI was measured in https://github.com/hexide-io/HexIDE/issues/8944. Its VB.Global spelling is reasoned.
+    [AvaloniaTheory]
+    [InlineData("VB")]
+    [InlineData("VB.Global")]
+    public void Qualified_Screen_reports_Single_twips_per_pixel(string qualifier)
+    {
+        using var run = Start(Form("") + $"""
+            Public Sub ReadScreen()
+                Debug.Print TypeName({qualifier}.Screen.TwipsPerPixelX) & " " & {qualifier}.Screen.TwipsPerPixelX
+            End Sub
+            """);
+
+        run.Call("ReadScreen").Should().Equal("Single 15");
+        run.Errors.Should().BeEmpty();
+    }
+
+    // #8944 measured VB.Forms.Count. VB.Global.Forms is reasoned. Both spellings reuse the loaded collection for indexing and enumeration.
+    [AvaloniaTheory]
+    [InlineData("VB")]
+    [InlineData("VB.Global")]
+    public void Qualified_Forms_reads_indexes_and_enumerates_the_loaded_forms(string qualifier)
+    {
+        using var run = Start(Form("") + $"""
+            Public Sub ReadForms()
+                Dim f As Form
+                Debug.Print CStr({qualifier}.Forms.Count)
+                Set f = {qualifier}.Forms(0)
+                Debug.Print f.Name
+                For Each f In {qualifier}.Forms
+                    Debug.Print f.Name
+                Next
+            End Sub
+            """);
+
+        run.Call("ReadForms").Should().Equal("1", "Form1", "Form1");
+        run.Errors.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public void A_form_named_VB_hides_the_library()
+    {
+        var source = Form("").Replace("Form1", "VB", StringComparison.Ordinal);
+        using var run = Start(source + """
+            Public Sub ReadForm()
+                VB.Caption = "form"
+                Debug.Print VB.Caption
+            End Sub
+            """);
+
+        run.Call("ReadForm").Should().Equal("form");
+        run.Errors.Should().BeEmpty();
+    }
+
     [AvaloniaFact]
     public void ActiveForm_is_the_shown_form_and_ActiveControl_the_control_with_the_focus()
     {
