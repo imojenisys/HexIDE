@@ -912,6 +912,7 @@ public partial class CodeEditorView : UserControl
             owner.SplitRows = _secondPane is null ? null :
                 (SplitHost.RowDefinitions[0].Height, SplitHost.RowDefinitions[2].Height);
         (DataContext as CodeEditorViewModel)?.RememberSelection();
+        ClearLineCommit();
         base.OnDetachedFromVisualTree(e);
         if (_editorSelectionSync is not null)
         {
@@ -1990,8 +1991,8 @@ public partial class CodeEditorView : UserControl
         // Editing while the project is running/paused can't be hot-patched. Let the edit land (VB6 shows it), and
         // pop VB6's reset prompt — OK keeps the edit + resets the project, Cancel reverts it (see ShowResetPromptAsync).
         // Armed, not raised: whether the text lands is decided after this, by the read-only section provider.
-        if (e.Text is { Length: > 0 })
-            ArmResetPrompt();
+        if (e.Text is { Length: > 0 } text)
+            ArmResetPrompt(normalizeLine: text.IndexOfAny(['\r', '\n']) < 0);
         // Over a box selection the editor writes on each of its lines; written here so a fold on them cannot hang it.
         if (e.Text is { } boxed && BoxToWriteOver(TextEditor.TextArea) is { } box)
         {
@@ -2174,9 +2175,9 @@ public partial class CodeEditorView : UserControl
     // handled, and the prompt opens on the document's own Changing event, which fires only when an edit lands, and
     // before it is applied, which is when the code is captured. A change nobody armed for is the IDE's own: a
     // header refresh, a reload. It never asks, which the code-editor capability requires of a designer change.
-    private void ArmResetPrompt()
+    private void ArmResetPrompt(bool normalizeLine = false)
     {
-        ArmTypedEdit();
+        ArmTypedEdit(normalizeLine);
         if (IsResetPromptOpen || DataContext is not CodeEditorViewModel vm || !vm.IsProjectRunning)
             return;
         _resetPromptArmed = true;
@@ -2188,35 +2189,123 @@ public partial class CodeEditorView : UserControl
     private bool _typedEditArmed;
     private bool _selectingTypedLine;
     private int _typedEditTicket;
+    private bool _normalizeTypedEdit;
+    // Attribute ownership is shared and can outlast the caret while a selection still touches the line.
+    // Correction follows the caret of the pane that typed the line, including when that caret extends a selection.
+    private (DocumentLine Line, string Text, ITextSourceVersion Version, object? Group)? _lineToCommit;
+    private int _lineCommitGeneration;
+    private bool _applyingLineCommit;
 
     private IDisposable TrackTypedEdits()
     {
         ArmTypedEdit();
-        return new ActionDisposable(() => _typedEditArmed = false);
+        return new ActionDisposable(DisarmTypedEdit);
     }
 
-    private void ArmTypedEdit()
+    private void ArmTypedEdit(bool normalizeLine = false)
     {
         _typedEditArmed = true;
+        _normalizeTypedEdit = normalizeLine;
         var ticket = ++_typedEditTicket;
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (_typedEditTicket == ticket) _typedEditArmed = false;
+            if (_typedEditTicket == ticket) DisarmTypedEdit();
         });
+    }
+
+    private void DisarmTypedEdit()
+    {
+        _typedEditArmed = false;
+        _normalizeTypedEdit = false;
+    }
+
+    private void ClearLineCommit()
+    {
+        _lineToCommit = null;
+        _lineCommitGeneration++;
     }
 
     private void OnDocumentChangedForTypedLine(object? sender, DocumentChangeEventArgs e)
     {
-        if (!IsActivePane || DataContext is not CodeEditorViewModel vm) return;
-        if (_typedEditArmed)
+        if (sender is not TextDocument doc) return;
+        if (!doc.UndoStack.AcceptChanges)
         {
-            _lastPositionTextChanged = true;
-            vm.AcceptTypedEdit(e.Offset + e.InsertionLength);
+            _lineCommitGeneration++;
+            if (_lineToCommit is { } pending && (pending.Line.IsDeleted
+                || doc.GetText(pending.Line.Offset, pending.Line.Length) != pending.Text))
+                _lineToCommit = null;
+            return;
+        }
+        if (!IsActivePane || DataContext is not CodeEditorViewModel vm || !_typedEditArmed
+            || (_splitOwner ?? this)._applyingLineCommit) return;
+
+        _lastPositionTextChanged = true;
+        var end = e.Offset + e.InsertionLength;
+        vm.AcceptTypedEdit(end);
+        if (_normalizeTypedEdit)
+        {
+            var line = doc.GetLineByOffset(end);
+            _lineToCommit = (line, doc.GetText(line.Offset, line.Length), doc.Version, doc.UndoStack.LastGroupDescriptor);
         }
     }
 
-    private void CheckTypedLine(CodeEditorViewModel vm) =>
+    private void CheckTypedLine(CodeEditorViewModel vm)
+    {
         vm.TypedCaretMoved(TextEditor.CaretOffset, TextEditor.SelectionStart, TextEditor.SelectionLength);
+        if (!IsActivePane || _lineToCommit is not { } pending) return;
+
+        var doc = TextEditor.Document;
+        var line = pending.Line;
+        if (line.IsDeleted)
+        {
+            _lineToCommit = null;
+            return;
+        }
+        if (doc.GetLineByOffset(TextEditor.CaretOffset) == line) return;
+        _lineToCommit = null;
+        if (!doc.UndoStack.AcceptChanges || doc.UndoStack.CanRedo) return;
+
+        // Key and pointer handlers can still be extending the selection. Let them finish and let the
+        // document close its update before touching the text or continuing the undo group.
+        var generation = _lineCommitGeneration;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (generation != _lineCommitGeneration || _watchedDocument != doc || DataContext != vm
+                || doc.IsInUpdate || doc.UndoStack.CanRedo || !doc.UndoStack.AcceptChanges || line.IsDeleted
+                || doc.GetText(line.Offset, line.Length) != pending.Text) return;
+
+            var edits = vm.NormalizeCommittedLine(line, pending.Text, closeLiteral: true, leavingLine: true);
+            if (edits == default) return;
+
+            if (doc.UndoStack.CanUndo && ReferenceEquals(doc.Version, pending.Version)
+                && ReferenceEquals(doc.UndoStack.LastGroupDescriptor, pending.Group))
+                doc.UndoStack.StartContinuedUndoGroup();
+            else
+                doc.UndoStack.StartUndoGroup();
+            try
+            {
+                using var update = doc.RunUpdate();
+                ApplyLineCommit(doc, line, edits);
+            }
+            finally { doc.UndoStack.EndUndoGroup(); }
+        }, Avalonia.Threading.DispatcherPriority.Input);
+    }
+
+    private int ApplyLineCommit(TextDocument doc, DocumentLine line, (string? CasedText, TextChange? Insertion) edits)
+    {
+        if (edits == default) return 0;
+        var owner = _splitOwner ?? this;
+        owner._applyingLineCommit = true;
+        try
+        {
+            if (edits.CasedText is { } cased)
+                doc.Replace(line.Offset, line.Length, cased, OffsetChangeMappingType.CharacterReplace);
+            if (edits.Insertion is not { } insert) return 0;
+            doc.Insert(line.Offset + insert.Offset, insert.Text);
+            return insert.Text.Length;
+        }
+        finally { owner._applyingLineCommit = false; }
+    }
 
     private void OnRegionOwnershipChanged()
     {
@@ -2226,7 +2315,7 @@ public partial class CodeEditorView : UserControl
 
     private void OnDocumentChangingForResetPrompt(object? sender, DocumentChangeEventArgs e)
     {
-        if (!_resetPromptArmed)
+        if (!_resetPromptArmed || (_splitOwner ?? this)._applyingLineCommit)
             return;
         // One key can make several changes. Leave the arm set until a change needs the prompt.
         if (CanEditWithoutReset(e.Offset, e.RemovalLength, e.RemovedText.Text, e.InsertedText.Text))
@@ -2511,7 +2600,7 @@ public partial class CodeEditorView : UserControl
         if (ClipboardEditOf(e) is { } paste)
             AskBeforeClipboardEdit(paste);
         else if (IsDocumentEditKey(e))
-            ArmResetPrompt();
+            ArmResetPrompt(normalizeLine: e.Key is Key.Back or Key.Delete);
         // A key that deletes the selection, ahead of the library that deletes it: a deletion of a described line
         // takes the line's attribute run with it (#273 task 4.5a). Delete itself is the Delete command's, which does
         // the same. Ctrl+D, the library's Delete Line, is taken over only when it would leave a run behind.
@@ -2539,6 +2628,7 @@ public partial class CodeEditorView : UserControl
             e.Handled = true;
             var (offset, length) = EditedSpan() ?? (TextEditor.CaretOffset, 0);
             if (owner.RefusesTyping(offset, length)) return;
+            _lineToCommit = null;
             var doc = TextEditor.Document;
             var line = doc.GetLineByOffset(offset);
             var indent = VbAutoCloseProvider.GetIndentation(doc.GetText(line.Offset, line.Length));
@@ -2575,6 +2665,8 @@ public partial class CodeEditorView : UserControl
             // and the line break goes where it was, as one change. Typing is not a deletion, so a described line's run is
             // not taken with it. A selection reaching a region only the IDE may change takes nothing, as typing there does.
             var newline = DocumentNewLines.Of(TextEditor.Document.Text);
+            var normalize = !TextEditor.Document.UndoStack.CanRedo;
+            _lineToCommit = null;
             using (TextEditor.Document.RunUpdate())
             {
                 var removed = false;
@@ -2613,7 +2705,7 @@ public partial class CodeEditorView : UserControl
                     TextEditor.TextArea.Selection.ReplaceSelectionWithText(string.Empty);
                     removed = true;
                 }
-                if (HandleEnterAutoClose(newline))
+                if (HandleEnterAutoClose(newline, normalize))
                     e.Handled = true;
                 else if (removed)
                 {
@@ -2741,7 +2833,7 @@ public partial class CodeEditorView : UserControl
     private void OnEditorKeyHandled(object? sender, KeyEventArgs e)
     {
         _stepRightFrom = -1;
-        _typedEditArmed = false;
+        DisarmTypedEdit();
         _selectingTypedLine = false;
         if (DataContext is CodeEditorViewModel owner) CheckTypedLine(owner);
         if (e.Key == Key.Insert && DataContext is CodeEditorViewModel vm)
@@ -2763,7 +2855,7 @@ public partial class CodeEditorView : UserControl
     /// looser one, which would take a declaration ending in a name like <c>Total_</c> for one continuing into the run,
     /// and break the line at the caret.
     /// </remarks>
-    private bool HandleEnterAutoClose(string newline)
+    private bool HandleEnterAutoClose(string newline, bool normalize)
     {
         try
         {
@@ -2814,6 +2906,10 @@ public partial class CodeEditorView : UserControl
             if (run is null && VbAutoCloseProvider.IsContinuationLine(currentLineText))
             {
                 Log.Debug("[auto-close] Continuation line, auto-indent only");
+                // The measured unterminated-literal case still commits its quote and casing before the continuation.
+                if (normalize && caretOffset == currentDocLine.EndOffset && vm is not null
+                    && vm.NormalizeCommittedLine(currentDocLine, currentLineText, closeLiteral: true) is { Insertion: not null } edits)
+                    caretOffset += ApplyLineCommit(doc, currentDocLine, edits);
                 InsertNewlineWithIndent(doc, caretOffset, currentLineText, newline);
                 return true;
             }
@@ -2828,20 +2924,15 @@ public partial class CodeEditorView : UserControl
             {
                 // 1. Case-correct all physical lines of the committed logical line
                 var offsetAdjustment = 0;
-                for (var lineNum = startLineNumber; lineNum <= currentLineNumber; lineNum++)
+                for (var lineNum = startLineNumber; normalize && vm is not null && lineNum <= currentLineNumber; lineNum++)
                 {
                     var dl = doc.GetLineByNumber(lineNum);
                     // A committed line inside a region keeps its casing: re-casing it is a rewrite of text
                     // only the IDE may change, and the insert rule does not cover rewriting a line.
-                    if (vm is not null && vm.IsReadOnlyRegion(dl.Offset, dl.Length))
-                        continue;
                     var lineText = doc.GetText(dl.Offset, dl.Length);
-                    var normalized = VbKeywordNormalizer.NormalizeLine(lineText);
-                    if (normalized is not null)
-                    {
-                        doc.Replace(dl.Offset, dl.Length, normalized);
-                        offsetAdjustment += normalized.Length - lineText.Length;
-                    }
+                    var edits = vm.NormalizeCommittedLine(dl, lineText,
+                        closeLiteral: lineNum == currentLineNumber && caretOffset == dl.EndOffset);
+                    offsetAdjustment += ApplyLineCommit(doc, dl, edits);
                 }
 
                 // Recalculate caret offset after normalization (line lengths may change)

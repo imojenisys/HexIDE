@@ -1,5 +1,6 @@
 using HexIDE.IDE;
 using HexIDE.Imaging;
+using HexIDE.Language;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 
@@ -10,7 +11,8 @@ namespace HexIDE.Runtime.Serialization;
 /// companion binaries that go with the designer files: the one place that names the readers and writers (#3564). The Basic
 /// provider registers it with VB6's project type (#5625).
 /// </summary>
-public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties, IDesignerIconImport
+public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties, IDesignerIconImport,
+    ILineCommitFormatter
 {
     /// <summary>
     /// VB6's project type: <c>.vbp</c> projects and <c>.vbg</c> groups, exactly the files the Basic provider's grant reserves
@@ -37,6 +39,9 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
     /// <inheritdoc/>
     public FormatRegions Regions { get; } =
         new(new Vb6ReadOnlyRegionReader(), new Vb6ReadOnlyRegionWriter(), new Vb6ReadOnlyRegionRules());
+
+    (string? CasedText, TextChange? Insertion) ILineCommitFormatter.NormalizeLine(string line, bool closeLiteral, bool leavingLine) =>
+        VbKeywordNormalizer.NormalizeLine(line, closeLiteral, leavingLine);
 
     /// <summary>
     /// VB6's three designer roots, by the type name a designer file gives each, and null for any other name. Not

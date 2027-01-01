@@ -1255,6 +1255,23 @@ closer at the opener's indentation (#2669).
 - **THEN** the body is respectively 2 or 8 spaces deeper than the opener
 - **AND** the closer retains the opener's indentation
 
+### Requirement: Commit the typed line when its caret leaves
+
+The code editor SHALL apply its project format's local line correction to the physical line typed in
+when the caret of the typing pane moves to another line. It SHALL preserve the destination caret and
+selection through the edit, without scrolling to the corrected line, changing its indentation or
+adding a block closer. The correction SHALL join the typing's undo group when it is still the last
+group and SHALL be skipped while redo is available. A pane switch, a save or a run without caret
+movement SHALL leave the line as typed. A correction SHALL skip read-only regions, read-only
+documents and documents whose language server claims newline on-type formatting.
+
+#### Scenario: The Basic provider corrects a line on departure
+
+- **GIVEN** the user types `msgbox "abc _` in the code window
+- **WHEN** they leave the line with Down or press Enter at its end
+- **THEN** the line reads `MsgBox "abc" _`
+- **AND** on Down, one undo restores the line as it was before typing
+
 ### Requirement: Auto-close preserves existing block closers
 
 Enter at the end of a block opener SHALL insert a closer only when the block has no matching

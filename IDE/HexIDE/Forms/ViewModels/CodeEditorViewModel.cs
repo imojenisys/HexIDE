@@ -1991,6 +1991,37 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         RegionOwnershipChanged?.Invoke();
     }
 
+    internal (string? CasedText, TextChange? Insertion) NormalizeCommittedLine(
+        DocumentLine line, string text, bool closeLiteral, bool leavingLine = false)
+    {
+        if (IsReadOnly || SupportsOnTypeFormatting("\n") || OwnerProject is null || Format is not ILineCommitFormatter formatter)
+            return default;
+
+        // A newly typed attribute can still be owned by a selection across the line. Check the underlying
+        // regions before rewriting it, even while the typing guard is letting the user finish it.
+        var regions = typedLine == line
+            ? RegionReader.Regions(Document.Text, bufferPrefix.Length, PrefixIsEntireHeader)
+            : ReadOnlyRegionsNow;
+        if (ReadOnlyRegions.Changes(regions, line.Offset, line.Length))
+            return default;
+
+        (string? CasedText, TextChange? Insertion) edits;
+        try { edits = formatter.NormalizeLine(text, closeLiteral, leavingLine); }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "The project format could not correct the committed line");
+            return default;
+        }
+        // The formatter may be supplied by a project type. Its offsets and replacement must stay on this line.
+        if (edits.CasedText is { } cased && (cased.Length != line.Length || cased.IndexOfAny(['\r', '\n']) >= 0))
+            return default;
+        if (edits.Insertion is { } insert && (!closeLiteral || (uint)insert.Offset > (uint)line.Length
+                || insert.Length != 0 || string.IsNullOrEmpty(insert.Text) || insert.Text.IndexOfAny(['\r', '\n']) >= 0
+                || ReadOnlyRegions.Changes(regions, line.Offset + insert.Offset, 0)))
+            return default;
+        return edits;
+    }
+
     private string TextForRegions(string text, int prefixLength)
     {
         if (typedLine is not { IsDeleted: false } line || line.EndOffset > text.Length)

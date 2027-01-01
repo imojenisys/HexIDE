@@ -15,6 +15,25 @@ namespace HexIDE.Language;
 internal static class VbKeywordNormalizer
 {
     private static readonly Dictionary<string, string> Keywords = BuildKeywordMap();
+    private static readonly Dictionary<string, string> BuiltIns = BuildWordMap(
+    [
+        // Common built-in functions
+        "MsgBox", "InputBox",
+        "Len", "Left", "Right", "Mid", "Trim", "LTrim", "RTrim",
+        "UCase", "LCase", "InStr", "InStrRev", "Replace", "Split", "Join",
+        "CStr", "CInt", "CLng", "CDbl", "CBool", "CDate", "CByte",
+        "CSng", "CCur", "CVar", "CVDate", "CVErr",
+        "Int", "Fix", "Abs", "Sqr", "Rnd", "Sgn", "Log", "Exp",
+        "Now", "Time", "Timer", "Array", "UBound", "LBound",
+        "TypeName", "VarType", "Chr", "Asc", "Format",
+        "IsNull", "IsEmpty", "IsObject", "IsNumeric", "IsMissing",
+        "IsArray", "IsDate", "IsError",
+        "Hex", "Oct", "Val", "Str", "Space", "String",
+        "RGB", "QBColor",
+        "DoEvents", "Shell", "Environ", "Command",
+        "FreeFile", "EOF", "LOF", "Loc", "Seek",
+        "Dir", "CurDir", "FileLen", "FileDateTime", "GetAttr", "SetAttr",
+    ]);
 
     private static Dictionary<string, string> BuildKeywordMap()
     {
@@ -58,30 +77,17 @@ internal static class VbKeywordNormalizer
 
             // Error handling
             "Err",
-
-            // Common built-in functions
-            "MsgBox", "InputBox",
-            "Len", "Left", "Right", "Mid", "Trim", "LTrim", "RTrim",
-            "UCase", "LCase", "InStr", "InStrRev", "Replace", "Split", "Join",
-            "CStr", "CInt", "CLng", "CDbl", "CBool", "CDate", "CByte",
-            "CSng", "CCur", "CVar", "CVDate", "CVErr",
-            "Int", "Fix", "Abs", "Sqr", "Rnd", "Sgn", "Log", "Exp",
-            "Now", "Time", "Timer", "Array", "UBound", "LBound",
-            "TypeName", "VarType", "Chr", "Asc", "Format",
-            "IsNull", "IsEmpty", "IsObject", "IsNumeric", "IsMissing",
-            "IsArray", "IsDate", "IsError",
-            "Hex", "Oct", "Val", "Str", "Space", "String",
-            "RGB", "QBColor",
-            "DoEvents", "Shell", "Environ", "Command",
-            "FreeFile", "EOF", "LOF", "Loc", "Seek",
-            "Dir", "CurDir", "FileLen", "FileDateTime", "GetAttr", "SetAttr",
         ];
 
+        // Multi-word compound keywords — handled specially below
+        return BuildWordMap(keywords);
+    }
+
+    private static Dictionary<string, string> BuildWordMap(string[] keywords)
+    {
         var map = new Dictionary<string, string>(keywords.Length, StringComparer.OrdinalIgnoreCase);
         foreach (var kw in keywords)
             map[kw] = kw;
-
-        // Multi-word compound keywords — handled specially below
         return map;
     }
 
@@ -89,13 +95,16 @@ internal static class VbKeywordNormalizer
     /// Normalizes keyword casing in a single physical line of VB6 source code.
     /// Returns the corrected line, or <c>null</c> if no changes were needed.
     /// </summary>
-    public static string? NormalizeLine(string line)
+    public static string? NormalizeLine(string line) => NormalizeLine(line, closeLiteral: false, leavingLine: false).CasedText;
+
+    internal static (string? CasedText, TextChange? Insertion) NormalizeLine(string line, bool closeLiteral, bool leavingLine)
     {
         if (string.IsNullOrEmpty(line))
-            return null;
+            return default;
 
         var chars = line.ToCharArray();
         var changed = false;
+        TextChange? insertion = null;
         var i = 0;
 
         while (i < chars.Length)
@@ -106,9 +115,22 @@ internal static class VbKeywordNormalizer
             if (ch == '"')
             {
                 i++;
-                while (i < chars.Length && chars[i] != '"')
+                var closed = false;
+                while (i < chars.Length)
+                {
+                    if (chars[i++] != '"')
+                        continue;
+                    if (i == chars.Length || chars[i] != '"')
+                    {
+                        closed = true; // skip closing quote
+                        break;
+                    }
                     i++;
-                if (i < chars.Length) i++; // skip closing quote
+                }
+
+                // Doubled quotes are part of the literal, including a pair at the end of the line.
+                if (closeLiteral && !closed)
+                    insertion = ClosingQuote(line);
                 continue;
             }
 
@@ -140,7 +162,7 @@ internal static class VbKeywordNormalizer
                     i++;
                 var len = i - start;
 
-                if (TryNormalizeWord(chars, start, len, out var wordChanged))
+                if (TryNormalizeWord(chars, start, len, out var wordChanged, leavingLine))
                     changed = changed || wordChanged;
                 continue;
             }
@@ -168,14 +190,27 @@ internal static class VbKeywordNormalizer
             i++;
         }
 
-        return changed ? new string(chars) : null;
+        return (changed ? new string(chars) : null, insertion);
     }
 
-    private static bool TryNormalizeWord(char[] chars, int start, int length, out bool changed)
+    private static TextChange? ClosingQuote(string line)
+    {
+        // VB6 SP6 keeps trailing blanks inside the literal and inserts before a trailing " _" (#9420).
+        var tail = line.AsSpan().TrimEnd();
+        if (tail.Length < 2 || tail[^1] != '_' || !char.IsWhiteSpace(tail[^2]))
+            return new TextChange(line.Length, 0, "\"");
+
+        // The probe has one space before the underscore and nothing after it.
+        return tail.Length == line.Length && tail[^2] == ' ' && (tail.Length == 2 || !char.IsWhiteSpace(tail[^3]))
+            ? new TextChange(tail.Length - 2, 0, "\"") : null;
+    }
+
+    private static bool TryNormalizeWord(char[] chars, int start, int length, out bool changed, bool leavingLine = false)
     {
         changed = false;
         var word = new string(chars, start, length);
-        if (!Keywords.TryGetValue(word, out var canonical))
+        if (!Keywords.TryGetValue(word, out var canonical)
+            && (!BuiltIns.TryGetValue(word, out canonical) || leavingLine && !HasCallSyntax(chars, start + length, word)))
             return false;
 
         // Check if already correct
@@ -188,6 +223,15 @@ internal static class VbKeywordNormalizer
 
         changed = true;
         return true;
+    }
+
+    private static bool HasCallSyntax(char[] chars, int afterName, string word)
+    {
+        // Bare names in expressions, such as Abs(mid), can be identifiers. Leave them as typed on departure.
+        while (afterName < chars.Length && char.IsWhiteSpace(chars[afterName]))
+            afterName++;
+        return afterName < chars.Length && (chars[afterName] == '('
+            || (chars[afterName] == '"' && word.Equals("MsgBox", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static bool IsIdentStartChar(char ch) =>

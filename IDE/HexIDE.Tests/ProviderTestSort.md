@@ -231,3 +231,4 @@ A test that reaches the provider only at run time, through the application's com
 | `ViewModels/ReadOnlyRegionWriterSeamTests.cs` | split |
 | `ViewModels/SelectionReadoutTests.cs` | split |
 | `ViewModels/UnreadablePropertyRowsTests.cs` | split |
+| `ViewModels/VbKeywordNormalizerTests.cs` | provider |

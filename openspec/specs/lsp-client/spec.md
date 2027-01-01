@@ -3702,8 +3702,9 @@ Servers window SHALL confirm an unseen identity first (#5465).
 
 The code editor SHALL invoke on-type formatting after typing a declared trigger and flushing didChange.
 For a declared newline, Enter SHALL immediately insert a line break with the current line's indentation
-and SHALL skip local block closing and keyword case correction. Without a newline claimant, local Enter
-behavior SHALL remain unchanged. Other claimed typing characters SHALL use the same ownership rule.
+and SHALL skip local block closing and line correction. The code editor SHALL also skip its local
+line correction on caret departure while a server claims newline. Without a newline claimant, the
+code editor SHALL use its local Enter behavior. Other claimed typing characters SHALL use the same ownership rule.
 Replies SHALL be discarded after a document version or identity change or view detachment. Accepted edits
 SHALL use the guarded formatting writer and undo together with the typed character or line break,
 without holding an undo group open across the request (#2672). For an edit reaching the caret, the caret
