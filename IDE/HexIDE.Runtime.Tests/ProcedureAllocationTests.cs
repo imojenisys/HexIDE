@@ -11,6 +11,11 @@ public class ProcedureAllocationTests : BaseVBTestFixture
     {
         // #4919: allocation, not elapsed time, pins the cost of the ordinary recursive call path.
         // Measured budgets: scripts/probes/4919/README.md.
+#if DEBUG
+        const double budget = 18_400;
+#else
+        const double budget = 5_000;
+#endif
         Exception? failure = null;
         long bytes = 0;
         // Windows Debug can reach the stack guard before 5,000 calls on the UI's 64 MiB (#4919).
@@ -29,21 +34,22 @@ public class ProcedureAllocationTests : BaseVBTestFixture
                 }
                 Execute();
                 Execute();
-                Execute();
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                Execute();
-                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                // A call allocates 19,320 bytes until .NET has compiled the busy methods a second time, and 17,920 after that. It does so in the background once nothing
+                // new has been compiled for 100 ms, which takes longer with other tests beside this one.
+                for (var run = 0; run < 50 && (run == 0 || bytes / 5000.0 >= budget); run++)
+                {
+                    if (run > 0) Thread.Sleep(200);
+                    Execute();
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    Execute();
+                    bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                }
             }
             catch (Exception error) { failure = error; }
             return 0;
         }, 128 * 1024 * 1024), TestContext.Current.CancellationToken);
         if (failure is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
-#if DEBUG
-        const double budget = 18_400;
-#else
-        const double budget = 5_000;
-#endif
         (bytes / 5000.0).Should().BeLessThan(budget, "#4919 caches syntax instead of rebuilding it for every call");
     }
 }
