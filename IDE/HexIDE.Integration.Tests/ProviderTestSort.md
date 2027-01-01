@@ -66,6 +66,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Controls/OptionButtonPropertyEditorTests.cs` | split |
 | `Controls/ProjectFileNodeTests.cs` | split |
 | `Controls/ProjectGroupExpansionTests.cs` | split |
+| `Controls/PropertyEnumBoxNamingTests.cs` | split |
 | `Controls/SelectedRowContrastTests.cs` | split |
 | `Controls/ToolFloatingTests.cs` | split |
 | `Debugging/CallStackReplyTests.cs` | split |

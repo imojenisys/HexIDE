@@ -29,7 +29,7 @@ public class ControlArrayIndexTests : IDisposable
     [InlineData("Form1", "AutoRedraw", "'AutoRedraw' is a property of VB.Form")]
     [InlineData("Form1", "scalemode", "'scalemode' is a property of VB.Form")]
     [InlineData("Text1", "SelText", "'SelText' is a property of VB.TextBox")]
-    [InlineData("Text1", "OLEDropMode", "'OLEDropMode' is a property of VB.TextBox")]
+    [InlineData("Text1", "OLEDragMode", "'OLEDragMode' is a property of VB.TextBox")]
     public async Task A_property_of_VB6_that_the_designer_lacks_is_said_to_be_one(string control, string property, string expected) =>
         (await Set(control, property)).Should().StartWith(expected).And.Contain("the designer can't set it").And.Contain("Nothing was changed")
             .And.Contain("in code").And.NotContain("Did you mean");
