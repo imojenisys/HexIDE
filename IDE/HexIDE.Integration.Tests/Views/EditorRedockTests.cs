@@ -109,7 +109,7 @@ public class EditorRedockTests
             await Until(() => new[] { "textDocument/codeLens", "textDocument/semanticTokens/full",
                 "textDocument/inlayHint", "textDocument/foldingRange" }.All(m => server.Count(m) > 0));
             await Settle();
-            if (!answersPending) CheckAnswers();
+            if (!answersPending) await AnswersAreShown();
             var before = server.Count(method);
             var tool = new Tool { Id = "References", Title = "References" };
             var tools = new ToolDock
@@ -129,8 +129,7 @@ public class EditorRedockTests
             server.Count(method).Should().Be(before, "a re-dock alone must not ask the server again");
 
             server.ReleaseAnswers();
-            await Settle();
-            CheckAnswers();
+            await AnswersAreShown();
             var changes = server.Count("textDocument/didChange");
             var diagnostics = server.Count("textDocument/diagnostic");
             var lensesBeforeEdit = server.Count("textDocument/codeLens");
@@ -162,7 +161,7 @@ public class EditorRedockTests
                 await Until(() => server.Count(method) > requests);
                 await Settle();
                 server.Count(method).Should().Be(requests + 1, "a refresh burst is coalesced per document");
-                CheckAnswers();
+                await AnswersAreShown();
             }
             host.GetVisualDescendants().OfType<CodeEditorView>().Should().ContainSingle();
 
@@ -176,24 +175,26 @@ public class EditorRedockTests
         }
         finally { server.ReleaseAnswers(); window.Close(); }
 
-        void CheckAnswers()
+        // They're drawn some turns after they have arrived, and on a slow machine that's later than any fixed time (#9441).
+        async Task AnswersAreShown()
         {
-            var view = host.GetVisualDescendants().OfType<CodeEditorView>().Single();
-            var editor = view.FindControl<TextEditor>("TextEditor")!;
+            var editor = host.GetVisualDescendants().OfType<CodeEditorView>().Single().FindControl<TextEditor>("TextEditor")!;
             var textView = editor.TextArea.TextView;
-            view.GetVisualDescendants().OfType<Button>().Should().Contain(b => Equals(b.Content, "1 reference"));
-            textView.LineTransformers.OfType<SemanticTokensColorizer>().Single().Tokens.Should().ContainSingle()
-                .Which.Start.Should().Be(vm.Document.GetOffset(2, server.TokenColumn + 1));
+            await Until(() => host.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "1 reference")), what: "the lens must be shown");
+            await Until(() => textView.LineTransformers.OfType<SemanticTokensColorizer>().Single().Tokens is [var token]
+                && token.Start == vm.Document.GetOffset(2, server.TokenColumn + 1), what: "the token must be coloured");
             textView.ElementGenerators.OfType<InlayHintRenderer>().Should().ContainSingle();
-            textView.EnsureVisualLines();
-            textView.VisualLines.SelectMany(line => line.Elements).OfType<InlineObjectElement>()
-                .Select(element => element.Element).OfType<StackPanel>()
-                .SelectMany(panel => panel.Children.OfType<TextBlock>())
-                .Should().Contain(label => label.Text == server.HintLabel);
-            ((FoldingManager)textView.GetService(typeof(FoldingManager))!).AllFoldings.Should().ContainSingle();
+            await Until(() =>
+            {
+                textView.EnsureVisualLines();
+                return textView.VisualLines.SelectMany(line => line.Elements).OfType<InlineObjectElement>()
+                    .Select(element => element.Element).OfType<StackPanel>()
+                    .SelectMany(panel => panel.Children.OfType<TextBlock>()).Any(label => label.Text == server.HintLabel);
+            }, what: "the hint must be shown");
+            await Until(() => ((FoldingManager)textView.GetService(typeof(FoldingManager))!).AllFoldings.Count() == 1, what: "the fold must be there");
         }
 
-        async Task Until(Func<bool> ready, int milliseconds = 10000)
+        async Task Until(Func<bool> ready, int milliseconds = 10000, string what = "the expected wire frame must arrive")
         {
             var deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
             while (!ready() && DateTime.UtcNow < deadline)
@@ -202,7 +203,7 @@ public class EditorRedockTests
                 window.UpdateLayout();
                 await Task.Delay(20, cancellation);
             }
-            ready().Should().BeTrue("the expected wire frame must arrive");
+            ready().Should().BeTrue(what);
         }
 
         async Task Settle()
