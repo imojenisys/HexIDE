@@ -250,6 +250,35 @@ public class TabOrderTests
         printed.Should().Equal("True", "False", "True");
     }
 
+    // #8226, tab-and-the-arrow-keys-among-option-buttons.md, 2026-12-25: the lone option's TabStop and real Tab key.
+    [AvaloniaTheory]
+    [InlineData(false, "", true, true, true)]
+    [InlineData(false, "Os.Value = False", false, false, false)]
+    [InlineData(false, "Os.Value = False: Os.Value = True", true, true, false)]
+    [InlineData(false, "Os.Value = True: Os.Value = False", false, false, false)]
+    [InlineData(true, "", true, true, false)]
+    [InlineData(true, "Os.Value = False", false, false, false)]
+    [InlineData(false, "Os.Value = False: Os.TabStop = True", true, true, true)]
+    [InlineData(false, "Os.TabStop = False", false, false, false)]
+    public void A_lone_options_TabStop_and_Tab_follow_Value(bool savedSelected, string setup, bool stop, bool reached, bool clicks)
+    {
+        var option = UserControlKeyTests.Block("VB.OptionButton", "Os", 1, extra: savedSelected ? "Value = -1" : "");
+        using var run = OptionTabStopTests.Start(OptionTabStopTests.ProbeForm(option, 2, $$"""
+            Public Sub Arrange()
+                {{setup}}
+            End Sub
+            Public Sub PrintStop(): Debug.Print Os.TabStop: End Sub
+            Private Sub Os_GotFocus(): Debug.Print "Os GotFocus": End Sub
+            Private Sub Os_Click(): Debug.Print "Os Click": End Sub
+            """));
+        run.Call("Arrange");
+        run.SetFocus("Before");
+
+        OptionTabStopTests.Replay(run,
+            (() => run.Call("PrintStop"), [stop.ToString()]),
+            (() => run.Tab(), reached ? clicks ? ["Os GotFocus", "Os Click"] : ["Os GotFocus"] : ["After GotFocus"]));
+    }
+
     // In a group, an option button reads the stop the group allows it, and selecting it makes it the stop again, whatever
     // it was set to (measured: Option1 and Option2 in Frame1, Option2 selected in the form).
     [AvaloniaFact]

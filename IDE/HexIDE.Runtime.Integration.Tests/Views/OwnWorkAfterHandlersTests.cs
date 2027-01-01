@@ -83,12 +83,9 @@ public class OwnWorkAfterHandlersTests
     // Left as it is, or on purpose:
     private static string Here(string line) => line switch
     {
-        // VB6 moves on from a CheckBox past the option buttons behind it. None of them is selected.
-        _ when line.StartsWith("Chk", StringComparison.Ordinal) && line.EndsWith("Cmd", StringComparison.Ordinal) && !line.Contains(" hide, Space", StringComparison.Ordinal) => line[..^3] + "Op1",
         // A control that nobody can see can't have the focus here, so what KeyDown hides hears of no KeyUp. The Click is the same.
-        "Chk KeyDown hide, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk" => "Chk KeyDown hide, Space: KeyDown(0) KeyPress(0) Click(1) -> 1 Op1",
+        "Chk KeyDown hide, Space: KeyDown(0) KeyPress(0) KeyUp(0) Click(1) -> 1 Chk" => "Chk KeyDown hide, Space: KeyDown(0) KeyPress(0) Click(1) -> 1 Cmd",
         "Cmd KeyDown hide, Space: KeyDown() KeyPress() KeyUp() Click() -> Cmd" => "Cmd KeyDown hide, Space: KeyDown() KeyPress() Click() -> Txt",
-        _ when line.StartsWith("Chk", StringComparison.Ordinal) && line.EndsWith("Cmd", StringComparison.Ordinal) => line[..^3] + "Op1",
         "Rtf MouseDown hide, mouse: MouseDown() MouseUp() Click() -> Rtf" => "Rtf MouseDown hide, mouse: MouseDown() MouseUp() Click() -> Other",
         // A DriveListBox opens the list of a box that is hidden, disabled or left. A ComboBox doesn't, and HexIDE's DriveListBox does as that.
         _ when line.StartsWith("Drv", StringComparison.Ordinal) && !line.Contains("nothing", StringComparison.Ordinal) && !line.Contains("refill", StringComparison.Ordinal) => line.Replace(" open", ""),
@@ -130,6 +127,8 @@ public class OwnWorkAfterHandlersTests
     private static void Check(string name, bool sliced)
     {
         // The TextBox, ListBox and FileListBox release rows, including disable in MouseDown or in MouseUp, are measured in #9157.
+        // VB6 moves on from a CheckBox past the option buttons behind it. None of them is selected.
+        // Prepare has cleared their Value, so neither has a TabStop for the focus move (#8226).
         var expected = Read("vb6.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.StartsWith(name + " ", StringComparison.Ordinal)).Select(Here).ToList();
 
         var did = Did([.. expected.Select(line => line.Split(':')[0])], sliced);
@@ -243,7 +242,7 @@ public class OwnWorkAfterHandlersTests
     public void A_grey_box_is_cleared_after_its_handler(bool sliced)
     {
         var expected = Read("grey.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Replace("Chk KeyDown hide, Space: KeyDown(2) KeyPress(2) KeyUp(2) Click(0) -> 0 Chk",
-            "Chk KeyDown hide, Space: KeyDown(2) KeyPress(2) Click(0) -> 0 Cmd").Replace(" Cmd", " Op1")).ToList();
+            "Chk KeyDown hide, Space: KeyDown(2) KeyPress(2) Click(0) -> 0 Cmd")).ToList();
 
         var did = Did([.. expected.Select(line => line.Split(':')[0])], sliced, grey: true);
 
