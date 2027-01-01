@@ -124,12 +124,13 @@ public class SyntaxErrorAtStartTests
     public Task F5_shows_the_deferred_error_location_in_the_dialog() =>
         CheckF5Error("frm", true, "If Then", "Form1", 9, deferred: true);
 
-    // #8307: the next procedure exposes the missing End Sub. The error belongs at the open Sub's declaration.
+    // #8307: the next procedure exposes the missing End Sub. #9025 moves the error
+    // from the open Sub's declaration to the line before the next procedure.
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task F5_reports_the_open_sub_when_the_next_procedure_exposes_a_missing_end(bool loaded) =>
-        CheckF5Error("bas", loaded, "Sub First()", "Broken", 2, deferred: false);
+    public Task F5_reports_the_line_above_the_next_procedure_when_an_end_is_missing(bool loaded) =>
+        CheckF5Error("bas", loaded, "Sub First()", "Broken", 3, deferred: false);
 
     // #8305: the compile error belongs to the Next, even in a procedure that Main never calls.
     [AvaloniaFact]
@@ -198,7 +199,8 @@ public class SyntaxErrorAtStartTests
             };
             var expected = $"Compile error:\n\n{message}";
             if (loaded && !deferred)
-                caret.Should().Be((module, line, statement));
+                // #9025, point 1: the caret goes to the line above the next declaration.
+                caret.Should().Be((module, line, missingEndSub ? "Debug.Print 1" : statement));
             else
             {
                 caret.Should().BeNull();

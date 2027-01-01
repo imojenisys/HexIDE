@@ -1,4 +1,5 @@
 using Antlr4.Runtime;
+using HexIDE.Language;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -13,11 +14,12 @@ internal static class ParseFailureMessage
         if (recognizer is not VB6Parser parser || parser.TokenStream is not CommonTokenStream stream)
             return ("Syntax error", line);
         stream.Fill();
-        var statements = SplitStatements(stream.GetTokens());
+        var allTokens = stream.GetTokens();
+        var statements = SplitStatements(allTokens);
         var blocks = new List<(int Kind, int Line)>();
         int? procedure = null;
         var procedureLine = 0;
-        foreach (var (tokens, _) in statements)
+        foreach (var (tokens, _, statementLine) in statements)
         {
             var first = tokens[0];
             var types = tokens.Select(t => t.Type).ToArray();
@@ -29,8 +31,9 @@ internal static class ParseFailureMessage
                 if (types[declaration] == VB6Lexer.FUNCTION && types[^1] == VB6Lexer.AS)
                     return ("Expected: type name", first.Line);
                 // #8307: a following declaration exposes the missing End Sub. Report the open Sub.
-                if (procedure == VB6Lexer.SUB && blocks.Count == 0 && line >= first.Line)
-                    return ("Expected End Sub", procedureLine);
+                // #9025: the line is where the end belongs, even with a block still open.
+                if (procedure is { } open && line >= first.Line)
+                    return (ExpectedEnd(open), Math.Max(procedureLine, first.Line - 1));
                 procedure = types[declaration];
                 procedureLine = first.Line;
                 blocks.Clear();
@@ -41,11 +44,15 @@ internal static class ParseFailureMessage
                 if (procedure is null)
                     return first.Type == VB6Lexer.END_SUB
                         ? ("Invalid outside procedure", first.Line) : ("Syntax error", line);
+                if (procedure == VB6Lexer.SUB && first.Type == VB6Lexer.END_FUNCTION && line >= first.Line)
+                    return ("Expected End Sub", first.Line);
                 if (blocks.Count > 0)
                 {
                     if (line < blocks[0].Line)
                         return ("Syntax error", line);
-                    var message = Missing(blocks[0].Kind);
+                    var message = blocks[0].Kind == VB6Lexer.WHILE
+                        && procedure == VB6Lexer.SUB && first.Type == VB6Lexer.END_SUB && line >= first.Line
+                        ? "While without Wend" : Missing(blocks[0].Kind);
                     return (message, message == "Syntax error" ? line : first.Line);
                 }
                 procedure = null;
@@ -86,7 +93,8 @@ internal static class ParseFailureMessage
             if (close.Item1 == 0)
                 continue;
             // An earlier malformed statement takes precedence; mixed-error precedence is unmeasured.
-            if (line < first.Line)
+            // #8803 measured the closer on the same continued statement line.
+            if (line < statementLine)
                 return ("Syntax error", line);
             if (blocks.Count == 0 || blocks[^1].Kind != close.Item1)
             {
@@ -101,17 +109,25 @@ internal static class ParseFailureMessage
             if (first.Type is not (VB6Lexer.ELSE or VB6Lexer.ELSEIF or VB6Lexer.CASE))
                 blocks.RemoveAt(blocks.Count - 1);
         }
-        if (procedure == VB6Lexer.SUB)
-            return ("Expected End Sub", stream.GetTokens()[^1].Line);
+        var eofLine = allTokens[^1].Line;
+        // #4415 measured an otherwise complete final Sub at the line after its text.
+        if (procedure == VB6Lexer.SUB && (blocks.Count == 0 || line < eofLine))
+            return ("Expected End Sub", eofLine);
+        if (procedure is { } unterminated && line >= eofLine)
+        {
+            var lastTextLine = allTokens[^2].Text is [.., '\r' or '\n'] ? eofLine - 1 : eofLine;
+            return (ExpectedEnd(unterminated), lastTextLine);
+        }
         return ("Syntax error", line);
     }
 
-    internal readonly record struct Statement(List<IToken> Tokens, IToken Separator);
+    internal readonly record struct Statement(List<IToken> Tokens, IToken Separator, int LogicalLine);
 
     internal static List<Statement> SplitStatements(IEnumerable<IToken> tokens)
     {
         var statements = new List<Statement>();
         var statement = new List<IToken>();
+        var line = 1;
         foreach (var token in tokens)
         {
             if (token.Type is VB6Lexer.NEWLINE or VB6Lexer.COLON or TokenConstants.EOF)
@@ -122,8 +138,10 @@ internal static class ParseFailureMessage
                 if (statement.Count > 0 && statement[0].Type == VB6Lexer.INTEGERLITERAL)
                     statement.RemoveAt(0);
                 if (statement.Count > 0)
-                    statements.Add(new Statement(statement, token));
+                    statements.Add(new Statement(statement, token, line));
                 statement = new List<IToken>();
+                if (token.Type == VB6Lexer.NEWLINE)
+                    line = token.Line + SourceLines.Count(token.Text);
             }
             else if (token.Channel == TokenConstants.DefaultChannel && token.Type != VB6Lexer.WS)
                 statement.Add(token);
@@ -140,6 +158,13 @@ internal static class ParseFailureMessage
         return declaration < tokens.Count && tokens[declaration].Type is VB6Lexer.SUB or VB6Lexer.FUNCTION
             or VB6Lexer.PROPERTY_GET or VB6Lexer.PROPERTY_LET or VB6Lexer.PROPERTY_SET ? declaration : -1;
     }
+
+    private static string ExpectedEnd(int procedure) => procedure switch
+    {
+        VB6Lexer.SUB => "Expected End Sub",
+        VB6Lexer.FUNCTION => "Expected End Function",
+        _ => "Expected End Property"
+    };
 
     private static string Missing(int kind) => kind switch
     {

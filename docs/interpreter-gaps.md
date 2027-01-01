@@ -600,6 +600,8 @@ Now **Deferred**, with the real work named. None needs a bound AST; each is unim
   An absent name raises the missing-member compile error early-bound and trappable 438 through Object, Control
   or Variant. Known but unimplemented members, such as TextBox.LinkItem and hWnd on Frame and TextBox, refuse
   untrappably with their class and member name ([#7123](https://github.com/hexide-io/HexIDE/issues/7123)).
+  A bare early-bound property statement or a PictureBox drawing statement used as a value raises a compile
+  error using the words measured in [#9025](https://github.com/hexide-io/HexIDE/issues/9025).
   Existing resolved members retain their dispatch, including hidden
   AddItem. Set assignments, UserControls, OCX controls and CallByName
   keep their own paths. A member a class or a form doesn't have raises 438 through Object or a Variant, read, set or

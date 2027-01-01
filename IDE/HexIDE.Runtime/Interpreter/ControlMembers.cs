@@ -243,6 +243,11 @@ internal static class ControlMembers
         if (variable.Value is ICSharpPropertyBag propertyBag && propertyBag.TryGetProperty(memberIdentifier, out var bagValue))
             return bagValue;
 
+        // #9025: a Debug member in an expression never goes through DebugProxy.Call.
+        if (variable.Value is DebugProxy && !memberName.Equals("Print", StringComparison.OrdinalIgnoreCase)
+            && !memberName.Equals("Assert", StringComparison.OrdinalIgnoreCase))
+            throw new VBCompileErrorException("Syntax error");
+
         if (variable.Type != Vb6Value.ValueType.Control ||
             variable.Value is not Control control)
             throw new VBMethodOrDataMemberNotFoundException(memberIdentifier, variable.Type);

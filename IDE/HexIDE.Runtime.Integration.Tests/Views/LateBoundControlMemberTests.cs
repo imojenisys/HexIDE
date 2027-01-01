@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using HexIDE.IDE;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
@@ -15,12 +16,12 @@ namespace HexIDE.Runtime.Integration.Tests.Views;
 // "A member no object has, late-bound"; member inventory from oracle PR #5193.
 public class LateBoundControlMemberTests
 {
-    private static Task<List<Vb6Value>> Run(string code, string type = "TextBox")
+    private static Task<List<Vb6Value>> Run(string code, string type = "TextBox", string name = "Text1")
     {
         var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn($"""
             VERSION 5.00
             Begin VB.Form Form1
-             Begin VB.{type} Text1
+             Begin VB.{type} {name}
              End
             End
             Attribute VB_Name = "Form1"
@@ -89,6 +90,24 @@ public class LateBoundControlMemberTests
     {
         var act = () => Run($"On Error Resume Next\n{statement}");
         await act.Should().ThrowAsync<NotImplementedException>().WithMessage($"TextBox.{member} is not implemented (#7123)");
+    }
+
+    // #9025: diagnostics measured on VB6 SP6, native and p-code.
+    [AvaloniaTheory]
+    [InlineData("Picture1.CurrentX", "Invalid use of property")]
+    [InlineData("Picture1.ScaleLeft", "Invalid use of property")]
+    [InlineData("E Picture1.Line (0, 0)-(100, 50), vbRed, BF", "Syntax error")]
+    [InlineData("r = Picture1.Line", "Syntax error")]
+    [InlineData("r = Picture1.PSet", "Syntax error")]
+    [InlineData("r = Picture1.Circle", "Syntax error")]
+    [InlineData("r = Picture1.Print", "Syntax error")]
+    public async Task Misused_picture_box_members_report_compile_errors(string statement, string message)
+    {
+        var act = () => Run($"Dim r\nOn Error Resume Next\n{statement}\n", "PictureBox", "Picture1");
+
+        var error = (await act.Should().ThrowAsync<VBCompileErrorException>()).Which;
+        error.Message.ReplaceLineEndings("\n").Should().Be($"Compile error:\n\n{message}");
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", 3));
     }
 
     private sealed class NullSink : IDeserializeErrorSink

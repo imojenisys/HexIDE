@@ -1062,7 +1062,8 @@ public class HaltOnErrorTests
             End Sub
             """));
 
-        run.Failed.Should().ContainSingle().Which.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nSyntax error");
+        // #9025, point 1: the missing End Sub takes precedence over an open If.
+        run.Failed.Should().ContainSingle().Which.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nExpected End Sub");
         run.Runner.IsRunning.Should().BeFalse();
         run.Halts.Should().BeEmpty();
         run.Printed.Should().BeEmpty();
