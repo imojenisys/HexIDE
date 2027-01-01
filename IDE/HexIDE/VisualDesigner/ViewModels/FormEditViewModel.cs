@@ -219,6 +219,10 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             var oldIndex = SelectableComponents.IndexOf(selectable[i]);
             if (oldIndex < 0)
                 SelectableComponents.Insert(i, selectable[i]);
+            // The object box takes a move of its selected item for a removal, and the designer's selection would go with it (#9443). So the others move past that one.
+            else if (ReferenceEquals(selectable[i], SelectedComponent))
+                for (; oldIndex > i; oldIndex--)
+                    SelectableComponents.Move(i, oldIndex);
             else if (oldIndex != i)
                 SelectableComponents.Move(oldIndex, i);
         }

@@ -129,6 +129,61 @@ public class PropertiesObjectNamesTests
         finally { window.Close(); designer.Dispose(); }
     }
 
+    /// <summary>The object box lost the selection when the control's new name stood further up, and with it the designer, and the rows (#9443).</summary>
+    [AvaloniaTheory]
+    [InlineData("zLabel", "Abel")]
+    [InlineData("zLabel", "Diana")]
+    [InlineData("Command1", "Able")]
+    [InlineData("aButton", "Zed")]
+    public void A_renamed_control_keeps_its_rows_wherever_it_goes_and_back(string before, string after)
+    {
+        var (designer, grid, combo, window) = Open(SortedForm);
+        try
+        {
+            combo.IsDropDownOpen = false;
+            var selected = designer.AllComponents.Single(c => c.Name == before);
+            combo.SelectedItem = selected;
+            Dispatcher.UIThread.RunJobs();
+            var rows = grid.Properties.ToArray();
+            var name = rows.OfType<PropertyViewModel>().Single(p => p.PropertyClass == VBProperties.NameProperty);
+
+            name.Value = after;
+            IsStillThere(after);
+            designer.UndoStack.Undo();
+            IsStillThere(before);
+            designer.UndoStack.Redo();
+            IsStillThere(after);
+
+            void IsStillThere(string called)
+            {
+                Dispatcher.UIThread.RunJobs();
+                combo.SelectedItem.Should().BeSameAs(selected);
+                designer.SelectedComponent.Should().BeSameAs(selected);
+                grid.Properties.Should().Equal(rows);
+                name.Value.Should().Be(called);
+                designer.SelectableComponents.Select(c => c.AddressedName).Should().BeInAscendingOrder(StringComparer.InvariantCultureIgnoreCase);
+            }
+        }
+        finally { window.Close(); designer.Dispose(); }
+    }
+
+    /// <summary>Somebody who changes the selection on hearing of the new name doesn't get it in the other object's row.</summary>
+    [AvaloniaFact]
+    public void A_name_does_not_go_into_the_row_of_another_object()
+    {
+        var (designer, grid, _, window) = Open(SortedForm);
+        try
+        {
+            designer.SelectedComponent = designer.AllComponents.Single(c => c.Name == "zLabel");
+            designer.SelectedComponent.PropertyChanged += (_, e) => { if (e.PropertyName == "Name") designer.SelectedComponent = designer.Form; };
+
+            designer.SelectedComponent.Instance.SetProperty(VBProperties.NameProperty, "Diana");
+
+            grid.Properties.OfType<PropertyViewModel>().Single(p => p.PropertyClass == VBProperties.NameProperty).Value.Should().Be("Form1");
+        }
+        finally { window.Close(); designer.Dispose(); }
+    }
+
     [AvaloniaFact]
     public void Array_elements_and_plain_controls_show_their_names()
     {

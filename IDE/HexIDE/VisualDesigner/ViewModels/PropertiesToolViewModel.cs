@@ -296,6 +296,9 @@ public partial class PropertiesToolViewModel : Tool
 
     private void OnComponentValueChanged(ComponentInstance instance, PropertyClass property)
     {
+        // Another listener can have changed the selection first, and the rows are the other object's then (#9443).
+        if (!ReferenceEquals(instance, currentComponent?.Instance))
+            return;
         // A position is shown with what decides its units and the frame round a form, which another property can change.
         foreach (var prop in allProperties.OfType<PropertyViewModel>())
         {
