@@ -120,6 +120,8 @@ public class VBLoader
         canvas.Background = Avalonia.Media.Brushes.Transparent;
         if (mdiWindow is null)
             AttachedEvents.AttachFormMouse(canvas, windowContext, userControl: hosted);
+        else
+            AttachedEvents.AttachMdiControlClickMoves(canvas);
         if (!hosted && !mdi && windowContext?.ExternalDrop is { } drop)
             drop.Client = canvas;
         if (form is not null)

@@ -92,7 +92,13 @@ public static class AttachedEvents
                 if (OwnsThePointerEvent(control, e.Source) && !SecondPresses.TryGetValue(control, out _)
                     && (control is not VBDTPicker picker || picker.HasFieldPress(e))
                     && (release == ClickRelease.Anywhere || ReleasedOver(control, e)))
+                {
+                    // #8251 measured clicks on these controls. Keep the client before Click can change the tree.
+                    if (control is VBLabel or VBPictureBox && !IsPressHeld(control)
+                        && e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right or MouseButton.Middle)
+                        ClickMoves.AddOrUpdate(e, new ClickMove(ClientOf(control)));
                     control.ExecuteSub(ComponentBaseClass.ClickEvent);
+                }
             });
         }
     }
@@ -230,6 +236,17 @@ public static class AttachedEvents
     private sealed record ClientMouse(Action<PointerEventArgs> Move, Action<PointerReleasedEventArgs, object?>? Release);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, ClientMouse> Clients = new();
 
+    private sealed record ClickMove(Canvas? Client);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PointerReleasedEventArgs, ClickMove> ClickMoves = new();
+
+    private static Canvas? ClientOf(object? source)
+    {
+        for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
+            if (visual is Canvas canvas && Clients.TryGetValue(canvas, out _))
+                return canvas;
+        return null;
+    }
+
     // A UserControl raises its own under UserControl_, from its own client area and in its own coordinates (#7936, measured).
     internal static void AttachFormMouse(Canvas client, VBWindowContext? context, bool userControl = false)
     {
@@ -243,13 +260,7 @@ public static class AttachedEvents
         }
 
         // Whether an event comes from this client area, not from a UserControl's inside it, which has handled it already.
-        bool FromHere(object? source)
-        {
-            for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
-                if (visual is Canvas canvas && Clients.TryGetValue(canvas, out _))
-                    return ReferenceEquals(canvas, client);
-            return false;
-        }
+        bool FromHere(object? source) => ReferenceEquals(ClientOf(source), client);
 
         // An open list's items are in a window of their own, whose events come here through the ComboBox. They aren't the form's (#8472).
         bool OverTheForm(object? source)
@@ -322,11 +333,25 @@ public static class AttachedEvents
             if (FromHere(e.Source) && (pressed is null
                     ? single && e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right or MouseButton.Middle
                     : e.InitialPressMouseButton == MouseButton.Left
-                      && (pressed is VBCommandButton || pressed is VBLabel or VBImage or VBPictureBox or VBFrame && !IsSecondPress(pressed))))
-                // Once what the handlers moved, hid or made transparent has been laid out (measured, #7936).
-                Dispatcher.UIThread.Post(() => MoveUnder(over, e, anyControl: pressed is null), DispatcherPriority.Input);
+                        ? pressed is VBCommandButton || pressed is VBLabel or VBImage or VBPictureBox or VBFrame && !IsSecondPress(pressed)
+                        : ClickMoves.TryGetValue(e, out var move) && ReferenceEquals(move.Client, client)))
+                PostReleaseMove(over, e, anyControl: pressed is null);
         }, handledEventsToo: true);
         client.AddHandler(InputElement.PointerMovedEvent, (_, e) => Handler(e, ComponentBaseClass.MouseMoveEvent, e.Source), handledEventsToo: true);
+    }
+
+    // Aligned controls on an MDI form sit outside its workspace's client area.
+    internal static void AttachMdiControlClickMoves(Canvas canvas) =>
+        canvas.AddHandler(InputElement.PointerReleasedEvent, (_, e) =>
+        {
+            if (ClickMoves.TryGetValue(e, out var move) && move.Client is null)
+                PostReleaseMove(TopLevel.GetTopLevel(canvas), e, anyControl: false);
+        }, handledEventsToo: true);
+
+    private static void PostReleaseMove(TopLevel? window, PointerReleasedEventArgs e, bool anyControl)
+    {
+        // Once what the handlers moved, hid or made transparent has been laid out (measured, #7936).
+        Dispatcher.UIThread.Post(() => MoveUnder(window, e, anyControl), DispatcherPriority.Input);
     }
 
     // #9302: some captured releases belong to the form's client area. Raise its MouseUp without starting a form click.

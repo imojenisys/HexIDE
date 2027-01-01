@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 using HexIDE.Runtime;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.BuiltinTypes;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -49,7 +50,7 @@ public class MouseEventTests
         "VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Caption         =   \"Form1\"\r\n   ClientHeight    =   3090\r\n"
         + "   ClientWidth     =   4680\r\n" + scale + controls + "End\r\nAttribute VB_Name = \"Form1\"\r\n";
 
-    private static string Handlers(string name, bool index = false, bool click = true, bool dblClick = false)
+    private static string Handlers(string name, bool index = false, bool click = true, bool dblClick = false, string clickCode = "")
     {
         var head = index ? "Index As Integer, " : "";
         var pre = index ? "\"(\" & Index & \") \" & " : "";
@@ -58,7 +59,7 @@ public class MouseEventTests
             code += $"Private Sub {name}_{ev}({head}Button As Integer, Shift As Integer, X As Single, Y As Single)\r\n"
                   + $"    Debug.Print \"{name} {ev} \" & {pre}Button & \" \" & Shift & \" \" & X & \" \" & Y\r\nEnd Sub\r\n";
         if (click)
-            code += $"Private Sub {name}_Click({(index ? "Index As Integer" : "")})\r\n    Debug.Print \"{name} Click\"\r\nEnd Sub\r\n";
+            code += $"Private Sub {name}_Click({(index ? "Index As Integer" : "")})\r\n    Debug.Print \"{name} Click\"\r\n{clickCode}End Sub\r\n";
         if (dblClick)
             code += $"Private Sub {name}_DblClick({(index ? "Index As Integer" : "")})\r\n"
                   + $"    Debug.Print \"{name} DblClick\"{(index ? " & \" (\" & Index & \")\"" : "")}\r\nEnd Sub\r\n";
@@ -91,7 +92,7 @@ public class MouseEventTests
         // stopwatch timestamps therefore include JIT, rendering and GC time: two consecutive Click
         // calls can exceed Avalonia's 500 ms double-click interval. Supply gesture time at the raw
         // input boundary, leaving hit testing, capture and Avalonia's click counting intact.
-        public void ClickSequence(Point point, int count = 2, ulong intervalMs = 100)
+        public void ClickSequence(Point point, int count = 2, ulong intervalMs = 100, MouseButton button = MouseButton.Left)
         {
             // Avalonia 12 hides Input and raw Timestamp from its reference assembly. The
             // implementation exposes them; restore the callback even if a click throws.
@@ -111,7 +112,7 @@ public class MouseEventTests
                 for (var i = 0; i < count; i++)
                 {
                     timestamp += intervalMs;
-                    Click(point);
+                    Click(point, button);
                 }
             }
             finally { inputProperty.SetValue(platform, input); }
@@ -124,10 +125,11 @@ public class MouseEventTests
         }
     }
 
-    private static Running Start(string frm, string code, HexIDE.Runtime.Debugging.IDebugGate? debugger = null)
+    private static Running Start(string frm, string code, HexIDE.Runtime.Debugging.IDebugGate? debugger = null,
+        ProjectDefinition? project = null, IReadOnlyDictionary<string, ComponentBaseClass>? components = null)
     {
-        var project = new ProjectDefinition(VBProjectType.EXE, "P");
-        var form = new FormDeserializer().Deserialize(project, frm + code, new NullSink())!;
+        project ??= new ProjectDefinition(VBProjectType.EXE, "P");
+        var form = new FormDeserializer().Deserialize(project, frm + code, new NullSink(), extraComponents: components)!;
         project.AddForm(form);
         VBLoader.RunForm(form, CancellationToken.None, out var window, debugger);
         var run = new Running { Window = window };
@@ -833,6 +835,185 @@ public class MouseEventTests
             expected = expected.Concat(new[] { $"{name} DblClick", $"{name} MouseUp 1 0 150 75" });
         run.Errors.Should().BeEmpty();
         run.Printed.Should().Equal(expected);
+    }
+
+    // The release sequence is measured in #8251 and the oracle's "MouseMove around a click".
+    public static TheoryData<string, MouseButton, int, bool> PictureBoxAndLabelClicks
+    {
+        get
+        {
+            var rows = new TheoryData<string, MouseButton, int, bool>();
+            foreach (var kind in new[] { "PictureBox", "Label" })
+            foreach (var (button, value) in new[] { (MouseButton.Left, 1), (MouseButton.Right, 2), (MouseButton.Middle, 4) })
+            {
+                rows.Add(kind, button, value, false);
+                rows.Add(kind, button, value, true);
+            }
+            return rows;
+        }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(PictureBoxAndLabelClicks))]
+    public void A_PictureBox_or_Label_raises_MouseMove_after_the_first_Click(string kind, MouseButton button, int vbButton, bool twice)
+    {
+        using var run = Start(Form(Twips, ClickTarget(kind)), Handlers("Target", dblClick: true));
+
+        run.ClickSequence(run.At("Target", 10, 8), count: twice ? 2 : 1, button: button);
+
+        AssertTargetRelease(run, vbButton, twice);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Frame", "Label", MouseButton.Right, 2)]
+    [InlineData("Frame", "PictureBox", MouseButton.Middle, 4)]
+    [InlineData("PictureBox", "Label", MouseButton.Middle, 4)]
+    [InlineData("PictureBox", "PictureBox", MouseButton.Right, 2)]
+    [InlineData("UserControl", "Label", MouseButton.Right, 2)]
+    [InlineData("UserControl", "PictureBox", MouseButton.Middle, 4)]
+    [InlineData("MDIForm", "Label", MouseButton.Middle, 4)]
+    [InlineData("MDIForm", "PictureBox", MouseButton.Right, 2)]
+    [InlineData("MDIForm", "Label", MouseButton.Left, 1)]
+    [InlineData("MDIForm", "PictureBox", MouseButton.Left, 1)]
+    public void A_contained_PictureBox_or_Label_keeps_its_release_sequence(string container, string kind, MouseButton button, int vbButton)
+    {
+        using var run = StartContainedClickTarget(container, kind);
+
+        run.ClickSequence(run.At("Target", 10, 8), button: button);
+
+        AssertTargetRelease(run, vbButton, twice: true);
+    }
+
+    private static string ClickTarget(string kind, string extra = "") =>
+        Ctl(kind, "Target", 240, 360, 1200, 600, (kind == "PictureBox" ? "      BorderStyle = 0\r\n" : "") + extra);
+
+    private static Running StartContainedClickTarget(string container, string kind)
+    {
+        var code = Handlers("Target", dblClick: true);
+        var target = ClickTarget(kind, container == "MDIForm" && kind == "PictureBox" ? "      Align = 1\r\n" : "");
+        if (container == "MDIForm")
+        {
+            var controls = kind == "PictureBox" ? target
+                : Ctl("PictureBox", "Box", 0, 0, 4680, 1500, "      Align = 1\r\n", target);
+            return Start(Form(Twips, controls).Replace("Begin VB.Form", "Begin VB.MDIForm"), code + Handlers("Box"));
+        }
+        if (container != "UserControl")
+            return Start(Form(Twips, Ctl(container, "Box", 240, 240, 2400, 1500, children: target)),
+                code + Handlers("Box") + Handlers("Form"));
+
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var controlCode = "Attribute VB_Name = \"Box\"\r\n" + code + Handlers("UserControl", click: false);
+        var control = new FormDeserializer().Deserialize(project,
+            $"VERSION 5.00\r\nBegin VB.UserControl Box\r\nClientWidth = 2400\r\nClientHeight = 1500\r\n{target}End\r\n{controlCode}",
+            new NullSink())!;
+        var module = new ModuleDefinition(project, "Box", ModuleKind.UserControl);
+        module.UpdateCode(controlCode);
+        module.UpdateFormPart(control);
+        project.AddModule(module);
+        var components = new Dictionary<string, ComponentBaseClass>();
+        components["P.Box"] = UserControlComponentClass.ForModule("P.Box", control, components);
+        const string placed = "Begin P.Box Box1\r\nLeft = 240\r\nTop = 240\r\nWidth = 2400\r\nHeight = 1500\r\nEnd\r\n";
+        return Start(Form(Twips, placed), Handlers("Form"), project: project, components: components);
+    }
+
+    private static void AssertTargetRelease(Running run, int vbButton, bool twice)
+    {
+        string[] expected = [$"Target MouseDown {vbButton} 0 150 120", $"Target MouseUp {vbButton} 0 150 120",
+            "Target Click", "Target MouseMove 0 0 150 120"];
+        if (twice)
+            expected = [.. expected, "Target DblClick", $"Target MouseUp {vbButton} 0 150 120"];
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal(expected);
+    }
+
+    // #8251 asks these handlers to use the existing left-button path.
+    [AvaloniaTheory]
+    [InlineData("MsgBox \"probe\"", MouseButton.Left, 1)]
+    [InlineData("MsgBox \"probe\"", MouseButton.Right, 2)]
+    [InlineData("Form2.Show vbModal", MouseButton.Left, 1)]
+    [InlineData("Form2.Show vbModal", MouseButton.Middle, 4)]
+    public void A_Click_that_opens_a_dialog_observes_the_same_input_hold(string statement, MouseButton button, int vbButton)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var modal = Form(Twips, Ctl("CommandButton", "Dismiss", 240, 240, 1200, 600)).Replace("Form1", "Form2");
+        project.AddForm(new FormDeserializer().Deserialize(project,
+            modal + "Private Sub Dismiss_Click()\r\n    Unload Me\r\nEnd Sub\r\n", new NullSink())!);
+        using var run = Start(Form(Twips, ClickTarget("Label")), Handlers("Target",
+            clickCode: $"    {statement}\r\n    Debug.Print \"returned\"\r\n"), project: project);
+        var first = new[] { $"Target MouseDown {vbButton} 0 150 120", $"Target MouseUp {vbButton} 0 150 120", "Target Click" };
+
+        run.Click(run.At("Target", 10, 8), button);
+
+        var dialog = run.Window.OwnedWindows.OfType<Window>().Should().ContainSingle().Which;
+        run.Printed.Should().Equal(first);
+        var dismiss = dialog.GetVisualDescendants().OfType<Button>().Single(b => b.IsVisible);
+        var at = dismiss.TranslatePoint(new Rect(dismiss.Bounds.Size).Center, dialog)!.Value;
+        dialog.MouseDown(at, MouseButton.Left);
+        dialog.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal([.. first, "returned"]);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MouseButton.Left, 1)]
+    [InlineData(MouseButton.Right, 2)]
+    [InlineData(MouseButton.Middle, 4)]
+    public void A_Click_that_unloads_its_form_leaves_no_pending_MouseMove(MouseButton button, int vbButton)
+    {
+        using var run = Start(Form(Twips, ClickTarget("PictureBox")), Handlers("Target", clickCode: "    Unload Me\r\n"));
+
+        run.Click(run.At("Target", 10, 8), button);
+
+        run.Window.IsVisible.Should().BeFalse();
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal($"Target MouseDown {vbButton} 0 150 120", $"Target MouseUp {vbButton} 0 150 120", "Target Click");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MouseButton.Left, 1)]
+    [InlineData(MouseButton.Right, 2)]
+    [InlineData(MouseButton.Middle, 4)]
+    public void A_Click_that_unloads_its_control_does_not_send_it_a_MouseMove(MouseButton button, int vbButton)
+    {
+        const string load = """
+            Private Sub Form_Load()
+                Load Target(1)
+                Target(1).Left = 2400
+                Target(1).Visible = True
+            End Sub
+
+            """;
+        using var run = Start(Form(Twips, ClickTarget("Label", "      Index = 0\r\n")),
+            load.ReplaceLineEndings("\r\n") + Handlers("Target", index: true, clickCode: "    Unload Target(Index)\r\n") + Handlers("Form"));
+        var target = run.Window.GetVisualDescendants().OfType<VBLabel>().Single(c => VBProps.GetIndex(c) == 1);
+
+        run.Click(target.TranslatePoint(new Point(10, 8), run.Window)!.Value, button);
+
+        TopLevel.GetTopLevel(target).Should().BeNull();
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal($"Target MouseDown (1) {vbButton} 0 150 120", $"Target MouseUp (1) {vbButton} 0 150 120", "Target Click");
+    }
+
+    // #8251 leaves these controls' current right- and middle-button sequences in place.
+    [AvaloniaTheory]
+    [InlineData("Image", MouseButton.Right, 2)]
+    [InlineData("Image", MouseButton.Middle, 4)]
+    [InlineData("Frame", MouseButton.Right, 2)]
+    [InlineData("Frame", MouseButton.Middle, 4)]
+    [InlineData("CommandButton", MouseButton.Right, 2)]
+    [InlineData("CommandButton", MouseButton.Middle, 4)]
+    public void Other_controls_keep_their_existing_release_sequence(string kind, MouseButton button, int vbButton)
+    {
+        using var run = Start(Form(Twips, ClickTarget(kind)), Handlers("Target", dblClick: true));
+
+        run.ClickSequence(run.At("Target", 10, 8), button: button);
+
+        run.Errors.Should().BeEmpty();
+        var down = $"Target MouseDown {vbButton} 0 150 120";
+        var up = $"Target MouseUp {vbButton} 0 150 120";
+        run.Printed.Should().Equal(kind == "CommandButton" ? [down, up, down, up] : [down, up, "Target Click", "Target DblClick", up]);
     }
 
     [AvaloniaTheory]
