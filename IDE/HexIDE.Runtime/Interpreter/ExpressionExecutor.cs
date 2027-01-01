@@ -141,28 +141,37 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             ? throw new VBRunTimeException(context[1], VBStandardError.TypeMismatch) : (left, ObjectAsValue.Scalar(right, context[1]));
     }
 
-    private enum OperandOf { Arithmetic, BesideNothing, Comparison, Like }
+    private enum OperandOf { Arithmetic, BesideNull, BesideNothing, Comparison, Like }
 
-    private ValueTask<Vb6Value> OperandDefault(Vb6Value value, OperandOf use, string? function = null) =>
-        HasDefault(value) ? ReadOperandDefault(value, use, function) : interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames);
+    private ValueTask<Vb6Value> OperandDefault(Vb6Value value, OperandOf use, string? function = null, IParseTree? nullPartner = null) =>
+        HasDefault(value) ? ReadOperandDefault(value, use, function, nullPartner) : interpreter.ResolveDefaultMember(value, callerFrames: stmtFrames);
 
     private bool HasDefault(Vb6Value value) => value.Value is VbObject obj && interpreter.DefaultMemberOf(value, obj) is not null;
+
+    private bool VariantWithDefault(Vb6Value value) => ObjectAsValue.IsInAVariant(value) && HasDefault(value);
 
     // An operand whose default member gives an object in its turn, or Nothing (measured, 154 rows of up to 18 operators, native and p-code:
     // docs/vb6-fidelity-oracle/an-object-used-as-a-value.md). Nothing is a Variant's Nothing: 13 in arithmetic and logic, or Null beside a Null for
     // `+ - * /`, and 91 in a comparison. An object is read for its own default, but not in arithmetic with the first one in a Variant: 13 too.
-    private async ValueTask<Vb6Value> ReadOperandDefault(Vb6Value value, OperandOf use, string? function)
+    private async ValueTask<Vb6Value> ReadOperandDefault(Vb6Value value, OperandOf use, string? function, IParseTree? nullPartner)
     {
         // One that needs an index is 450 in arithmetic and logic, and 449 in a comparison and Like (measured, #174).
+        var arithmetic = use is OperandOf.Arithmetic or OperandOf.BesideNull;
+        var variant = ObjectAsValue.IsInAVariant(value);
+        var wrapRuntimeError = use == OperandOf.Arithmetic && variant;
+        // #8854 leaves errors beside Null unmeasured for &, \ Mod ^ and logic. Check an unevaluated partner only on failure.
+        Func<ValueTask<bool>>? keepRuntimeError = wrapRuntimeError && nullPartner is not null
+            ? async () => (await EvaluateValueFast(nullPartner)).IsNull : null;
         var given = await interpreter.ReadDefaultMemberOfOperand(value,
-            function ?? (use is OperandOf.Arithmetic or OperandOf.BesideNothing ? BasicInterpreter.Operand : null), stmtFrames);
+            function ?? (arithmetic || use == OperandOf.BesideNothing ? BasicInterpreter.Operand : null), stmtFrames,
+            wrapRuntimeError, keepRuntimeError);
         if (!BasicInterpreter.IsObjectResult(given))
             return given;
         if (use == OperandOf.BesideNothing)
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (use == OperandOf.Comparison)
             return given;
-        return use == OperandOf.Arithmetic && ObjectAsValue.IsInAVariant(value) ? Vb6Value.Nothing.AsVariant() : await NestedDefault(given);
+        return arithmetic && variant ? Vb6Value.Nothing.AsVariant() : await NestedDefault(given);
     }
 
     private static bool GaveAnObject(Vb6Value operand, Vb6Value given) =>
@@ -184,23 +193,25 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     // beside a Null (measured, #8795 and #8155).
     private async ValueTask<(Vb6Value, Vb6Value)> GetOperandsFast(VB6Parser.ValueStmtContext[] context, bool nullAnswers = false)
     {
-        Vb6Value left;
-        if (nullAnswers)
+        var leftRaw = await EvaluateValueFast(context[0]);
+        Vb6Value? rightRaw = null;
+        // With + - * / beside Null, a Variant's default is skipped altogether (#8854).
+        if (nullAnswers && (VariantWithDefault(leftRaw) || HasNoValue(leftRaw)))
         {
-            var given = await EvaluateValueFast(context[0]);
-            if (HasNoValue(given) && (await EvaluateValueFast(context[1])).IsNull)
+            rightRaw = await EvaluateValueFast(context[1]);
+            if (rightRaw.Value.IsNull)
                 return (Vb6Value.Null, Vb6Value.Null);
-            left = ObjectAsValue.Operand(await OperandDefault(given, OperandOf.Arithmetic), context[0]);
         }
-        else
-            left = await EvaluateOperandFast(context[0]);
+
+        var left = await ArithmeticOperand(leftRaw, context[0], nullPartner: nullAnswers ? null : context[1]);
         Vb6Value right;
         if (ObjectAsValue.IsNothingInAVariant(left))
-            right = await OperandBesideNothing(await EvaluateValueFast(context[1]), context[1]);
-        else if (nullAnswers && left.IsNull)
+            right = await OperandBesideNothing(rightRaw ?? await EvaluateValueFast(context[1]), context[1]);
+        else if (left.IsNull || rightRaw.HasValue)
         {
-            var given = await EvaluateValueFast(context[1]);
-            right = HasNoValue(given) ? Vb6Value.Null : ObjectAsValue.Operand(await OperandDefault(given, OperandOf.Arithmetic), context[1]);
+            var given = rightRaw ?? await EvaluateValueFast(context[1]);
+            right = nullAnswers && left.IsNull && (HasNoValue(given) || leftRaw.IsNull && VariantWithDefault(given))
+                ? Vb6Value.Null : await ArithmeticOperand(given, context[1], besideNull: left.IsNull);
         }
         else
             right = await EvaluateOperandFast(context[1]);
@@ -210,6 +221,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return (Vb6Value.Null, Vb6Value.Null);
         throw new VBRunTimeException(context[0], VBStandardError.TypeMismatch);
     }
+
+    private async ValueTask<Vb6Value> ArithmeticOperand(Vb6Value value, Antlr4.Runtime.ParserRuleContext context,
+        bool besideNull = false, IParseTree? nullPartner = null) =>
+        ObjectAsValue.Operand(await OperandDefault(value, besideNull ? OperandOf.BesideNull : OperandOf.Arithmetic, nullPartner: nullPartner), context);
 
     private static bool HasNoValue(Vb6Value value) => ObjectAsValue.IsInAVariant(value)
         && value.Value is VbCollection or VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, PrePass.DeclaresDefaultMember: false } };
@@ -3851,7 +3866,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public override async Task<object?> VisitVsAmp(VB6Parser.VsAmpContext context)
     {
         var leftRaw = await EvaluateValueFast(context.valueStmt(0));
-        var left = ObjectAsValue.Operand(await OperandDefault(leftRaw, OperandOf.Arithmetic), context);
+        var left = await ArithmeticOperand(leftRaw, context, nullPartner: context.valueStmt(1));
         var rightRaw = await EvaluateValueFast(context.valueStmt(1));
         if (left.IsOddByteString && !leftRaw.IsOddByteString)
             throw Vb6Value.OddBytesNotImplemented("Concatenation (&)");
@@ -3863,7 +3878,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return Concatenate(leftRaw, rightRaw);
         }
         var right = ObjectAsValue.IsNothingInAVariant(left) ? await OperandBesideNothing(rightRaw, context)
-            : ObjectAsValue.Operand(await OperandDefault(rightRaw, OperandOf.Arithmetic), context);
+            : await ArithmeticOperand(rightRaw, context, besideNull: left.IsNull);
         if (right.IsOddByteString) throw Vb6Value.OddBytesNotImplemented("Concatenation (&)");
         return Concatenate(OnlyOperand(left, context), OnlyOperand(right, context));
     }

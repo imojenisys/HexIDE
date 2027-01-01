@@ -163,8 +163,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         ResolveObjectDefaultMember(value, null, callerFrames, allowObjectResult: true);
 
     /// <summary>An operand's default member's value, an object too when that's what it is, for the operator to answer.</summary>
-    internal ValueTask<Vb6Value> ReadDefaultMemberOfOperand(Vb6Value value, string? use, Stack<List<Vb6Value>> callerFrames) =>
-        ResolveObjectDefaultMember(value, use, callerFrames, allowObjectResult: true);
+    internal ValueTask<Vb6Value> ReadDefaultMemberOfOperand(Vb6Value value, string? use, Stack<List<Vb6Value>> callerFrames,
+        bool wrapRuntimeError, Func<ValueTask<bool>>? keepRuntimeError) =>
+        ResolveObjectDefaultMember(value, use, callerFrames, allowObjectResult: true, wrapRuntimeError, keepRuntimeError);
 
     internal static NotImplementedException NestedDefaultMember() => new("Nested default members are unmeasured (#174)");
 
@@ -172,7 +173,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         || result.Type == Vb6Value.ValueType.CSharpProxyObject || result.Type == Vb6Value.ValueType.Nothing;
 
     private async ValueTask<Vb6Value> ResolveObjectDefaultMember(Vb6Value value, string? use,
-        Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false)
+        Stack<List<Vb6Value>>? callerFrames, bool allowObjectResult = false, bool wrapRuntimeError = false,
+        Func<ValueTask<bool>>? keepRuntimeError = null)
     {
         if (value.Value is not VbObject obj || DefaultMemberOf(value, obj) is not { } member)
             return value;
@@ -218,7 +220,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     ? "Date/Time assignment from a default member requiring arguments is not implemented (#7696)"
                     : "A default member requiring arguments is not implemented (#174)");
             }
-            var returned = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames);
+            Vb6Value? returned;
+            try
+            {
+                returned = await RunProcedure(obj.ClassDef, proc, [], obj.InstanceEnv, value, callerFrames);
+            }
+            catch (VBRunTimeException) when (wrapRuntimeError)
+            {
+                // #8854 wraps a failure inside the member. Dispatch errors such as Not of a Function keep their own number.
+                if (keepRuntimeError is not null && await keepRuntimeError())
+                    throw;
+                throw new VBRunTimeException(VBStandardError.AutomationError);
+            }
             // #7696 / oracle PR #7837: a default Sub runs once before the clock statement raises 13.
             if (member.Kind == PrePass.DefaultMemberKind.Sub)
                 throw new VBRunTimeException(VBStandardError.TypeMismatch);

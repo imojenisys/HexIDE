@@ -1080,6 +1080,12 @@ SHALL keep the object itself. Measurements are recorded in
 - **THEN** Let into a scalar or Variant reads 42 and a ByVal Variant retains the Widget object
 - **AND** a Function Case value against Empty or Null raises the IDE's 450
 
+#### Scenario: An operator reads a failing default member
+- **WHEN** binary arithmetic, unary minus, `&` or a logical operator reads a default through a Variant and the member raises a trappable run-time error
+- **THEN** the caller sees error 440 ([#8854](https://github.com/hexide-io/HexIDE/issues/8854))
+- **AND** comparisons, `Like` and reads through a class declaration or `As Object` retain the member's error number
+- **AND** `+`, `-`, `*` and `/` with Null on either side of the Variant give Null without reading its default member
+
 #### Scenario: Unmeasured default-member uses
 - **WHEN** a scalar default is a Sub, requires arguments but is given none, returns an object, a typed Function default reaches Format or Abs, or a default reaches a later Format argument
 - **THEN** execution refuses untrappably naming #174
