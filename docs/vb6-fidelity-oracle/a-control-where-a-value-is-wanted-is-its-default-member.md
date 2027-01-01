@@ -308,7 +308,7 @@ that held `Nothing`, and got 13. When is it which?
 - `F.Controls("c") = v` doesn't compile, "Function or interface marked as restricted". `F.Controls("Ar")(1) = v`, an array's element, does.
 - `Len(F.c)` doesn't compile where the member is a number.
 
-**HexIDE** on main at `b85f8368a` has 195 of the 209 with VB6's own controls, the others but one being those that don't compile, and 91 of the 273 with library controls but the last two (#790).
+**HexIDE** on main at `b85f8368a`: with VB6's own controls 195 of the 209 rows are right. Of the 14 others, 13 are rows that VB6 doesn't compile. With library controls, the last two of them left out, 91 of 273 are right (#790).
 
 ## A Variant that holds a control takes another value (2026-12-30, #790, `/make`, native and p-code, SP6)
 

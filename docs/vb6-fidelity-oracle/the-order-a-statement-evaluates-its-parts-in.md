@@ -292,7 +292,7 @@ one object, early- and late-bound. `One` and `Two` take `ByVal` Variants, `TwoR`
 - **A bare object in a `Print` list** is read when it's printed, and as a `ByVal` Variant when the procedure runs.
 - **Native code** gives the new value for `As Object`, `As Control` and `As Variant` in each `r = … & C()`, and the old one in `r = C() & t` with a declared type. The `Print` rows are the same in both.
 
-**In HexIDE** (2026-12-31, the tree for the release of 11 January) 306 of the 359 are right. The bare object in `Print` has the old value there, and `As Variant` is read in its turn like the others.
+**In HexIDE** (2026-12-31) the bare object in `Print` had the old value, and `As Variant` was read in its turn like the others. #8271 mends both.
 
 ## A value that doesn't fit, for an element that isn't there (2027-01-01, #8271, `/make`, native and p-code, SP6)
 
@@ -317,4 +317,4 @@ P-code, and **the error is the same in all six places that aren't there**:
 - **A field, `r(9).f`, is no different** from an element.
 - **Native code looks for the element first:** 9 in every row, but 6 for `CSng(d)` into a Boolean or a Variant.
 
-**In HexIDE** (2027-01-01) main raises 9 wherever the element isn't there, but 6 for `CSng(d)`. The tree for the release of 11 January has 490 of the 560 as p-code. The others: 6 where a Single gives 9, `CSng(d)` into a Double among them, and 9 for a field of an element that isn't there.
+**In HexIDE** (2027-01-01) main raises 9 wherever the element isn't there, but 6 for `CSng(d)`. #8271 takes the value first, as p-code does. A field of an element that isn't there, `r(9).f`, still gives 9 whatever the value, and `CSng(d)` into a Single or a Double 6 (#8774).

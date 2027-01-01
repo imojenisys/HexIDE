@@ -9,7 +9,7 @@
 | Declared | takes | anything else |
 |---|---|---|
 | `As TextBox`, `VB.TextBox`, `CommandButton` | that control | 13 |
-| `As Control` | each control | 13, forms too |
+| `As Control` | each control; also `App`, `Screen` and `Printer`, which weren't asked here ([their row](a-variable-declared-as-control.md#what-a-variable-a-field-a-parameter-and-a-result-of-each-class-take-2026-12-30-8536-8218-make-native-and-p-code-sp6)) | 13, forms too |
 | `As Form` | each form | 13 |
 | `As Form1` | Form1's | 13, Form2 too |
 | `As MDIForm` | nothing that was tried: no MDI form was there | 13 |

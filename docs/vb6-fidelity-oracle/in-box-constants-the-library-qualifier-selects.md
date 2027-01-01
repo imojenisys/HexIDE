@@ -191,9 +191,9 @@ Explicit`. A status that a fix does not update outlives the fix.
 | `Dim Strings As String`, `Dim Math As Long` | the variable: `Math + Abs(-1)` with 5 in it is 6 |
 | `Dim Strings As New Own`, a class with its own `UCase` | `Strings.UCase("abc")` is the class's; `Strings.LCase("ABC")`, which it hasn't got, "Method or data member not found" |
 
-**As a statement** (2026-12-30, 160 rows: 25 of the library's Subs and functions, each bare, with `VBA.`, with its module and with both; native and p-code alike):
+**As a statement** (2026-12-30, 160 rows: 25 of the library's Subs and functions, each in four ways, bare, with `VBA.`, with its module and with both, and the rest with `Call`, with brackets and the like; native and p-code alike):
 
-- **All of them run in all four ways,** `VBA.Interaction.DoEvents`, `VBA.Information.Err.Clear`, `VBA.Err.Raise 5` and `VBA.Strings.UCase "abc"` among them. `Err` alone on a line is taken too.
+- **All of them run in all four ways, but for those in the next three points,** `VBA.Interaction.DoEvents`, `VBA.Information.Err.Clear`, `VBA.Err.Raise 5` and `VBA.Strings.UCase "abc"` among them. `Err` alone on a line is taken too.
 - **Three that are words of the language can't stand bare as a statement, but can with something in front:** `Len "abc"`, `CStr 5` and `Abs -1` are "Syntax error", `VBA.Len "abc"`, `Conversion.CStr 5` and `Math.Abs -1` run. It's the same with `Call DoEvents`, "Syntax error", beside `Call VBA.DoEvents`, which runs.
 - `DoEvents()` with empty brackets is "Syntax error" in all four ways, without `Call`.
 - `Now` is "Invalid use of property" in all of them.

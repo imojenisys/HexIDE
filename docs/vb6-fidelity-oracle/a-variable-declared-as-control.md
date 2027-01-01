@@ -112,7 +112,7 @@ HexIDE refuses `New StdFont` before any store (#4781).
 
 **The probe:** 3,168 rows, VB6 SP6 (6.00.9782), native and p-code alike. 16 declared names, 18 objects given through an `As Object`, 11 places. Each row did the `Set` under `On Error Resume Next` and read `Err.Number` and `TypeName` of what was held.
 
-- **The objects:** `Err`, `App`, `Screen`, `Printer`, `Forms`, `Form1.Controls`, `Text1.Font`, `New StdFont`, `LoadPicture()`, a new Collection, a class `K1`, a class `K2` that implements `I1`, a `Form1`, a `Form2`, an MDI form `MD`, a TextBox, a CommandButton, Nothing.
+- **The objects:** `Err`, `App`, `Screen`, `Printer`, `Forms`, `Form1.Controls`, `Text1.Font`, `New StdFont`, `LoadPicture()`, a new Collection, a class `K1`, a class `K2` that implements `I1`, a `Form1`, a `Form2`, an MDI form `MD`, a TextBox, a CommandButton, Nothing. `Clipboard` wasn't among them.
 - **The places:** a local variable, given from an Object and from a Variant; one that held something fitting already; an array's element; a Type's field; a module's `Public`; a class's `Public`; an Optional parameter, left out and given as Nothing, `Set` inside; a ByVal parameter given the object; a Function's own name.
 
 **All 11 places gave the same,** for every name and object. What doesn't fit is 13, "Type mismatch", and what was there stays: Nothing, or the object it held. A ByVal parameter raises it at the call.

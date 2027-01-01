@@ -138,3 +138,5 @@ HexIDE writes the control's own size into the two lines, on purpose, where VB6 w
 | MaskEdBox, MonthView, Toolbar | as the control wants it | the same |
 
 `Width` and `Height` read 4680 and 1500 in both columns for most of them, so reading them doesn't show the fault. Only the window does.
+
+The UpDown's window is 255 wide here and 240 in the table further up. The files differ: here it has 4680 by 1500 like the others, there 255 by 1500.

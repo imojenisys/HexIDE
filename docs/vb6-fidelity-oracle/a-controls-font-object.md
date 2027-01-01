@@ -257,7 +257,7 @@ variable.
 
 - **Each member is written as a Label's is,** rounding to the bitmap font's sizes included.
 - **`Set` shares the object:** changing `TxB.Font.Size` or `f.Size` afterwards changed the ListView's.
-- **`Set LvA.Font = Nothing` is accepted,** and gives MS Sans Serif 8.25. A Label refuses it with 380.
+- **`Set LvA.Font = Nothing` is accepted,** and gave MS Sans Serif 8.25 here. What it gives is the form's font: [the last section](#set-xfont-its-nothing-and-a-font-without-set-2026-12-31-9031-make-native-and-p-code-sp6). A Label refuses it with 380.
 - **It has no `FontSize`, `FontName` or `FontBold`.** Reading or writing one through an `Object` is 438.
 
 ## The library controls' Font beside a TextBox's, and what its size moves (2026-12-30, #9031, `/make`, native and p-code, SP6)

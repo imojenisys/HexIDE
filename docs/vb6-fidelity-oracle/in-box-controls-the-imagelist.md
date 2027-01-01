@@ -523,12 +523,13 @@ no size, with one of the two, and with both. Each image of an icon has its own c
 
 | Saved | Loading | Reading the property | A picture added by code, then used |
 |---|---|---|---|
-| TreeView, TabStrip, Toolbar, ImageCombo: `ImageList`; ListView: `Icons`, `SmallIcons`; an empty list | no error | the ImageList | works at once |
+| TreeView, TabStrip, Toolbar, ImageCombo: `ImageList`; ListView: `Icons`, `SmallIcons`, and `ColumnHeaderIcons`, which the file calls `ColHdrIcons`; an empty list | no error | the ImageList | works at once |
 | the same, a name that isn't on the form | no error | an error | |
 | Toolbar: `HotImageList`, `DisabledImageList`, empty | no error | the ImageList | 35613 for a button's picture: it goes by `ImageList` |
-| ListView: `ColumnHeaderIcons` | no error | **Nothing**, with an empty list too | 35613 |
 
 By code an empty list is refused, 35613. It's only the file that may have one.
+
+*Corrected on 2027-01-01:* this table had `ColumnHeaderIcons` read `Nothing`. Asked again with the line as VB6 writes it, `ColHdrIcons = "ImageList1"`, and the ImageList before the ListView and after it, the list is bound like the other two. After a picture is added, `ColumnHeaders.Add , , "c", , , 1` works.
 
 ### An icon's own mask, and MaskColor (2026-12-30, #9336)
 

@@ -506,4 +506,4 @@ That's TextBox, CheckBox, both kinds of ComboBox, ListBox, PictureBox, both scro
 | hidden, and `A0.SetFocus` in the next statement | both changes in turn: `T1_LostFocus T3_GotFocus T3_LostFocus A0_GotFocus` |
 | **an OptionButton that's hidden** | `A0_Validate`, then `O1_LostFocus A0_GotFocus A0_LostFocus T1_GotFocus`: it went to the first control and on to the second. Disabled, it went to the next one like the others. One place on one form, and I have no rule for it |
 
-**In HexIDE** (2026-12-31, the tree for the release of 11 January) it's the same without a `Validate` handler, for every kind. With one, the control raises `LostFocus` at once, no `Validate`, and nobody gets the focus.
+**In HexIDE** (2026-12-31) it's the same without a `Validate` handler, for every kind. With one, the control raises `LostFocus` at once, no `Validate`, and nobody gets the focus.

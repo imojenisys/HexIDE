@@ -384,7 +384,7 @@ first, and couldn't load the second. Other code pages, and a NUL.
 
 **The probe.** One form with 14 library controls, a TextBox and a CommandButton, 66 texts in all, each cited from the `.frx` with a four-byte length: 140 letters; two lines; a short text; `é`, CR LF, `ü`; a text with a NUL inside. VB6's IDE opened each form and saved it, and programs built from both versions read every text back.
 
-**Every one of the 66 is read whole,** from the first form and from the one VB6 saved. **`SimpleText`, `RemoteHost`, and the `Tag` and `ToolTipText` of a library control follow the same rule as the others:** a `$` record from 131 characters on, or with a line break; a short one goes back into its line.
+**Every one of the 66 is read whole, unless there's a NUL in it,** from the first form and from the one VB6 saved. **`SimpleText`, `RemoteHost`, and the `Tag` and `ToolTipText` of a library control follow the same rule as the others:** a `$` record from 131 characters on, or with a line break; a short one goes back into its line.
 
 **A NUL ends the text, but not in a `Tag`:**
 

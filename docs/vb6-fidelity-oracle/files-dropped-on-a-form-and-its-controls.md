@@ -57,7 +57,9 @@ A `DataObject`, its `Files` a `DataObjectFiles`, each file a String: the whole p
 | `DoEvents` in the handler | `Data` is as before |
 | **`Data` kept in a variable, after the event** | **425** for `Files` and `GetFormat` |
 
-**Not measured:** a drag within the program and text from another program, which are [below](#a-drag-inside-a-program-oledragmode-oledrag-olestartdrag-and-what-follows-2026-12-31-make-native-and-p-code-sp6); an MDI form and a UserControl; how often `OLEDragOver` comes while the pointer stands still; the pointer's picture for each `Effect`; other code pages.
+A drag within the program and text from another program have [their own section](#a-drag-inside-a-program-oledragmode-oledrag-olestartdrag-and-what-follows-2026-12-31-make-native-and-p-code-sp6).
+
+**Not measured:** an MDI form and a UserControl; how often `OLEDragOver` comes while the pointer stands still; the pointer's picture for each `Effect`; other code pages.
 
 ## A drag inside a program: `OLEDragMode`, `OLEDrag`, `OLEStartDrag` and what follows (2026-12-31, `/make`, native and p-code, SP6)
 

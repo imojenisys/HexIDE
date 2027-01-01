@@ -90,7 +90,7 @@ Lists of 16 by 12, 12 by 16, 32 by 24, 24 by 32, 20 by 10, 10 by 20 and 40 by 8 
 | a form's and an MDI form's `Icon`, none saved | a `Handle`, `Type` 3, 847 wide |
 | `Image` of a PictureBox and a form, nothing drawn | a `Handle`, `Type` 1, `hPal` 0 |
 | a ListView's and a Panel's `Picture` | Nothing, so `.Handle` is error 91 |
-| `New StdPicture` | `Handle` 0, and `Type` -1 **until it has been looked into**: `Handle`, `Type` or `Width` read once, the picture used as a number, or given to a control. Then it's 0. `p.Type & p.Type` is `-10`. `TypeName(p)` and `DoEvents` leave it at -1 |
+| `New StdPicture` | `Handle` 0, and `Type` -1 **until it has been looked into**: `Handle`, `Type` or `Width` read once, the picture used as a number, or given to a control (but an SSTab leaves it, see below). Then it's 0. `p.Type & p.Type` is `-10`. `TypeName(p)` and `DoEvents` leave it at -1 |
 
 **With something in it** the `Handle` is a Long, not 0. **It belongs to the picture object:**
 

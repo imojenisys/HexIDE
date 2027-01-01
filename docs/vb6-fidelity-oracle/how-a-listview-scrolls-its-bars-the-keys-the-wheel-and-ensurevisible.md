@@ -67,7 +67,7 @@ They scroll **by pixels,** and have both bars when they need them. The inside's 
 - **A step is 21 pixels in both, a notch of the wheel 63.**
 - `EnsureVisible` and the keys move the list so far that the item is just seen: up to its top edge (in icon view 2 pixels less, the cell's top), or down to the bottom edge of its label.
 - Left and Right go to the item beside, Up and Down to the one above and below, by the rule under this list. PageDown goes as many whole lines on as fit, in the same place of the line: 4 lines of 43 in icon view, 13 of 14 in small icon. Where that's beyond the end, the last item.
-- A row added at 1 arranges all anew and brings the list back to the start.
+- **An item added at 1 brings the list back to the start,** and no other item moves. The new one goes where [the rule for cells](#which-cell-an-item-gets-in-icon-and-small-icon-view) puts it, with 7 and with 60 items usually the last place. In icon view with `Arrange` 1 the list went back to 13 pixels from the start. (2027-01-01, both views, `Arrange` 0, 1 and 2; before, this line said that all were arranged anew.)
 - Wider or narrower, the items stay where they are; then a bar comes at the bottom.
 
 **How far the bars reach** (2026-12-31, 180 rows: both views, no pictures, 16 and 32, six kinds of names, lists 100 to 300 wide):

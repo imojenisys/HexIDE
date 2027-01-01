@@ -104,6 +104,6 @@ All but the first two rows are compile errors.
 - `Call FileSystem.Kill(f)`, `FileSystem.MkDir p` and `x = FileSystem.GetAttr(f)` did as `Kill` did in each kind. `With FileSystem` compiles where the name is an object, and gives its member.
 - **`Math.Randomize`, `Math.Randomize 5`, `Math.Sqr(4)`, `Interaction.Beep`, `Interaction.Environ(…)`, `Strings.UCase(…)` and `DateTime.Year(…)`** did the same with nothing of the name, a Function here and elsewhere, a Property Get, a variable, a class and a module. A form and a module without the member were asked of Interaction, Strings and DateTime.
 
-**The rule that fits all of them:** any name of the program's that can be seen at the statement hides VBA's module, except the name of a type. Having no such member doesn't bring the library's back. (discriminating: the module without a `Kill`, which doesn't compile; rules out that VB6 looks for the member in one after the other)
+**The rule that fits all of them:** any name of the program's that can be seen at the statement hides VBA's module, except the name of a class or of a `Type`. An `Enum`'s name does hide it. Having no such member doesn't bring the library's back. (discriminating: the module without a `Kill`, which doesn't compile; rules out that VB6 looks for the member in one after the other)
 
 **HexIDE** on main at `b85f8368a` runs the library's `Kill` and `MkDir` with a Function of that name in the program, and the file is gone.

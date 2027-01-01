@@ -89,7 +89,7 @@ In native code Byte, Integer, Long and Currency take the new value as well. With
 
 ### A total behind the call that changes it (2026-12-31, #8271, `/make`, native and p-code, SP6)
 
-**The question.** `r = s.Issue(35) & " " & Format$(s.CostOfSales, "Currency")` sells 35 pieces and shows the total. Is this sale in it? One of fifty everyday programs printed £405.25 in VB6 and £512.00 in HexIDE.
+**The question.** `r = s.Issue(35) & " " & Format$(s.CostOfSales, "Currency")` sells 35 pieces and shows the total. Is this sale in it? One of fifty everyday programs of our own printed £405.25 in VB6 and £512.00 in HexIDE.
 
 **The answer: no. VB6 reads `CostOfSales` before `Issue` runs,** because it's an argument with another one after it. `Format$(s.CostOfSales)` without a format is read after it.
 
@@ -147,4 +147,4 @@ Native code had another order in 5 of them, `L1() + L2()` and `L1() * L2()` amon
 
 **A String that a call in the same statement changes,** with `Ms` "a" and a `Ch()` that sets it to "b" and gives "|": `"x" & Ms & Ch()` has the old text, `"x" & Ms & IIf(True, Ch(), "")` the new one, as `Ch` is called beforehand there. `Ms & Ch()` is "||", the fault described above.
 
-**In HexIDE** (2026-12-31, the tree for the release of 11 January) these calls all run from left to right. That's #8861.
+**In HexIDE** (2026-12-31) these calls all run from left to right. That's #8861.

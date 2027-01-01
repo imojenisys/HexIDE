@@ -149,7 +149,7 @@ A variable still holds the control, an MSFlexGrid or a TextBox, and `TypeName` n
 
 **The probe:** 561 rows: 31 controls, a form and `Screen`, each given an icon, two kinds of cursor, a bitmap, `LoadPicture()`, `Nothing`, the form's `Icon` and a PictureBox's empty `Picture`, with `Set` and without. `Err.Number`, the picture read back, and `MousePointer` afterwards.
 
-**29 controls, the form and `Screen` do the same:**
+**29 controls, the form and `Screen` do the same,** the MSFlexGrid with two differences that are named below:
 
 | Given | Error | Read back |
 |---|---|---|

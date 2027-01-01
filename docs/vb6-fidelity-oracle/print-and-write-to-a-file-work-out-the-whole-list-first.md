@@ -84,7 +84,7 @@ The obvious reading of `"12.5"`, "an object's default value is always in quotes"
 
 ## `Debug.Print` works out its list the same way (2026-12-31, the IDE's Immediate window, and `Print #` in the IDE, native and as p-code, SP6)
 
-**The question.** `Debug.Print (p = 0), p.Type` with a new StdPicture: its `Type` is -1 the first time something is read of it, and 0 after that ([a page of its own](new-stdpicture-extracticon-and-a-saved-icon.md)). So the line shows which item is worked out first (asked by hexide-read).
+**The question.** `Debug.Print (p = 0), p.Type` with a new StdPicture: its `Type` is -1 the first time something is read of it, and 0 after that ([a page of its own](new-stdpicture-extracticon-and-a-saved-icon.md)). So the line shows which item is worked out first.
 
 **From left to right, as with `Print #`.** 13 lists, each with `Dim p As New StdPicture` and with `Set p = New StdPicture`; `Debug.Print` and `Print #1` gave the same in all 26:
 

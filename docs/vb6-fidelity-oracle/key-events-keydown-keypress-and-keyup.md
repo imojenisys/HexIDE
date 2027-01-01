@@ -961,7 +961,7 @@ Still otherwise: a RichTextBox has no input method, and the grid, the list and t
 
 **The probe:** 36 real keys (`keybd_event`) in 17 controls, `KeyPreview` off and on, 1,224 keys, native and p-code. Each control stood on a form of its own, with a TextBox beside it. Before each key it was filled anew and got the focus. Both builds logged the same lines.
 
-**`KeyPreview` off: ListView, TreeView, TabStrip, Slider, MonthView, ImageCombo, MaskEdBox and RichTextBox raise the same events as a TextBox and a ListBox,** in each of the 36:
+**`KeyPreview` off: ListView, TreeView, TabStrip, Slider, MonthView, ImageCombo, MaskEdBox and RichTextBox raise the same events as a TextBox and a ListBox,** in each of the 36, but for Tab in a RichTextBox (see the exceptions):
 
 | Key | Events |
 |---|---|
@@ -1047,7 +1047,7 @@ Still otherwise: a RichTextBox has no input method, and the grid, the list and t
 | B; A A | banana, with ItemClick; apple twice | no event; apple, once | |
 | B E | nothing for the E | nothing: berry is hidden | |
 
-- The second is two double-click times, which were 500 ms.
+- **So letters count as one beginning while there's less than about a second between them,** twice the double-click time, which was 500 ms.
 - **The first letter is looked for behind the selected item, a longer beginning from the selected item on,** and round (more rows of the same day, below).
 - A ListView raises ItemClick for the item that's selected already, a TreeView no NodeClick.
 

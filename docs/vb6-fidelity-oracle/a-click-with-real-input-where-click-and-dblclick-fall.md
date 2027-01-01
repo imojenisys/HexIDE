@@ -231,7 +231,7 @@ on a Label was seen raising Click, live, on 2026-11-20.
 
 **The question.** The rows above are of VB6's own controls. What does a click raise on the library's: in what order, with which button does it take the focus, and what if the button is let go somewhere else?
 
-**The probe:** VB6 SP6 (6.00.9782) in the Windows 10 guest, on its console. Twenty forms, one for each control, with a TextBox `Text1` that has the focus. A second process moved the mouse with `SetCursorPos` and pressed with `mouse_event`, so nothing the program does holds the mouse up. Each handler wrote its name, and after each action came the control's value and the active control. 22 actions on each control, some 430 in all. Native code and p-code gave the same.
+**The probe:** VB6 SP6 (6.00.9782) in the Windows 10 guest, on its console. Twenty forms, one for each control (the twentieth, an UpDown, raised nothing: see the end), with a TextBox `Text1` that has the focus. A second process moved the mouse with `SetCursorPos` and pressed with `mouse_event`, so nothing the program does holds the mouse up. Each handler wrote its name, and after each action came the control's value and the active control. 22 actions on each control, some 430 in all. Native code and p-code gave the same.
 
 **A left click, with the focus on Text1.** First comes `Text1_Validate`, on every control here, also one that can't take the focus.
 
@@ -261,7 +261,7 @@ on a Label was seen raising Click, live, on 2026-11-20.
 | middle | PictureBox, ListView, TreeView, TabStrip, Slider, RichTextBox | TextBox, CommandButton, ListBox, SSTab, MSFlexGrid, MonthView, DTPicker, MaskEdBox, ImageCombo |
 
 - **The right button chooses** a ListView's item (ItemClick) and a TreeView's node (NodeClick), and nothing in a ListBox, a TabStrip, a grid or a MonthView. The middle one chooses nothing anywhere.
-- **Click comes for all three buttons** in a TextBox (the middle one), PictureBox, ListView, TreeView, TabStrip, Slider, MSFlexGrid, MonthView, DTPicker, RichTextBox, Toolbar, StatusBar and ProgressBar. A CommandButton and a ListBox raise it for the left one only. A TextBox opens its menu for the right one, and what comes after the menu wasn't logged.
+- **Click comes for all three buttons** in a PictureBox, ListView, TreeView, TabStrip, Slider, MSFlexGrid, MonthView, DTPicker, RichTextBox, Toolbar, StatusBar and ProgressBar. A CommandButton and a ListBox raise it for the left one only. A TextBox raises it for the left one and the middle one; for the right one it opens its menu, and what comes after that wasn't logged.
 
 **The button goes down on the first item and up somewhere else:**
 
@@ -311,7 +311,7 @@ A ListView's ItemClick, a TabStrip's BeforeClick and a grid's LeaveCell, EnterCe
 
 **Both buttons,** right pressed and let go while the left is down: each has its MouseDown, MouseUp and Click where the control raises them for that button. A ListView raises no MouseDown for the second.
 
-**Not measured:** an UpDown, which heard nothing here, most likely because its form lacked the lines VB6 saves (*UpDown* has its clicks); a TextBox's right click after its menu; the order with a `Validate` that keeps the focus.
+**Not measured:** an UpDown, which heard nothing here, most likely because its form lacked the lines VB6 saves ([its page](in-box-controls-the-updown.md#events-with-real-input) has its clicks); a TextBox's right click after its menu; the order with a `Validate` that keeps the focus.
 
 ### Five programs that live by GotFocus and LostFocus (2026-12-30, #8035)
 
