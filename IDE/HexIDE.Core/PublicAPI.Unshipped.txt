@@ -504,6 +504,8 @@ HexIDE.Language.IConditionalCodeReader.InactiveLines(string! source, HexIDE.Lang
 HexIDE.Language.IConditionalCodeReader.ServerGreys(HexIDE.Runtime.ProjectElements.ProjectDefinition! project) -> bool
 HexIDE.Language.IDeclarationReader
 HexIDE.Language.IDeclarationReader.Declarations(string! source) -> System.Collections.Generic.IReadOnlyList<HexIDE.Lsp.Messages.DocumentSymbol!>!
+HexIDE.Language.ILineCommitFormatter
+HexIDE.Language.ILineCommitFormatter.NormalizeLine(string! line, bool closeLiteral) -> (string? CasedText, HexIDE.Language.TextChange? Insertion)
 HexIDE.Language.INewNameReader
 HexIDE.Language.INewNameReader.IsNewName(string! source, int offset) -> bool
 HexIDE.Language.LanguageEditing

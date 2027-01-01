@@ -89,13 +89,16 @@ internal static class VbKeywordNormalizer
     /// Normalizes keyword casing in a single physical line of VB6 source code.
     /// Returns the corrected line, or <c>null</c> if no changes were needed.
     /// </summary>
-    public static string? NormalizeLine(string line)
+    public static string? NormalizeLine(string line) => NormalizeLine(line, closeLiteral: false).CasedText;
+
+    internal static (string? CasedText, TextChange? Insertion) NormalizeLine(string line, bool closeLiteral)
     {
         if (string.IsNullOrEmpty(line))
-            return null;
+            return default;
 
         var chars = line.ToCharArray();
         var changed = false;
+        TextChange? insertion = null;
         var i = 0;
 
         while (i < chars.Length)
@@ -106,9 +109,22 @@ internal static class VbKeywordNormalizer
             if (ch == '"')
             {
                 i++;
-                while (i < chars.Length && chars[i] != '"')
+                var closed = false;
+                while (i < chars.Length)
+                {
+                    if (chars[i++] != '"')
+                        continue;
+                    if (i == chars.Length || chars[i] != '"')
+                    {
+                        closed = true; // skip closing quote
+                        break;
+                    }
                     i++;
-                if (i < chars.Length) i++; // skip closing quote
+                }
+
+                // Doubled quotes are part of the literal, including a pair at the end of the line.
+                if (closeLiteral && !closed)
+                    insertion = ClosingQuote(line);
                 continue;
             }
 
@@ -168,7 +184,19 @@ internal static class VbKeywordNormalizer
             i++;
         }
 
-        return changed ? new string(chars) : null;
+        return (changed ? new string(chars) : null, insertion);
+    }
+
+    private static TextChange? ClosingQuote(string line)
+    {
+        // VB6 SP6 keeps trailing blanks inside the literal and inserts before a trailing " _" (#9420).
+        var tail = line.AsSpan().TrimEnd();
+        if (tail.Length < 2 || tail[^1] != '_' || !char.IsWhiteSpace(tail[^2]))
+            return new TextChange(line.Length, 0, "\"");
+
+        // The probe has one space before the underscore and nothing after it.
+        return tail.Length == line.Length && tail[^2] == ' ' && (tail.Length == 2 || !char.IsWhiteSpace(tail[^3]))
+            ? new TextChange(tail.Length - 2, 0, "\"") : null;
     }
 
     private static bool TryNormalizeWord(char[] chars, int start, int length, out bool changed)

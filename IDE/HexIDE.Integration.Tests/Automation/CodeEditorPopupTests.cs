@@ -202,7 +202,9 @@ public class CodeEditorPopupTests : IDisposable
         editor.TextArea.Caret.Line.Should().Be(arrow == Key.Down ? line + 1 : line - 1);
         Press(window, Key.Return);
 
-        LineOf(editor, word).Should().Be($"    x = Abs({word})");
+        // The line that's left has VB6's capitals (#9420).
+        var left = word == "mid" ? "Mid" : word;
+        LineOf(editor, left).Should().Be($"    x = Abs({left})");
     }
 
     [AvaloniaFact]
