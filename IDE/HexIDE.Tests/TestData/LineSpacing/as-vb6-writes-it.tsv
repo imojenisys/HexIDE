@@ -1,0 +1,1428 @@
+kind	as typed	as VB6 writes it
+decl	Option Explicit	Option Explicit
+decl	Option Base 1	Option Base 1
+decl	Option  Compare  Text	Option Compare Text
+decl	DefInt A-Z	DefInt A-Z
+decl	DefLng a-c,x	DefLng A-C, X
+decl	DefInt A - Z	DefInt A-Z
+decl	Dim m1 As Long,m2	Dim m1 As Long, m2
+decl	Public m3()As Long	Public m3() As Long
+decl	Private m4 As String*5,m5$	Private m4 As String * 5, m5$
+decl	Public Const K1=5	Public Const K1 = 5
+decl	Private Const K2 As Long=-1,K3="x"	Private Const K2 As Long = -1, K3 = "x"
+decl	Global m6	Global m6
+decl	Private Declare Function D1 Lib "k"(ByVal a As Long)As Long	Private Declare Function D1 Lib "K" (ByVal a As Long) As Long
+decl	Private Declare Function D2 Lib "k"  Alias  "z" ( a , ByVal b$ )  As  Long	Private Declare Function D2 Lib "K" Alias "z" (a, ByVal b$) As Long
+decl	Declare Sub D3 Lib"k"Alias"#5"()	Declare Sub D3 Lib "K" Alias "#5" ()
+decl	Declare Sub D4 Lib "k"(a As Any,b()As Long)	Declare Sub D4 Lib "K" (a As Any, b() As Long)
+decl	Public Type T1	Public Type T1
+decl	a As Long	a As Long
+decl	b(3)As String*5	b(3) As String * 5
+decl	c()  As  Long	c()  As Long
+decl	d  As  T2 'c	d  As T2  'c
+decl	e(1To 3,0 To 2)As Long	e(1 To 3, 0 To 2) As Long
+decl	End  Type	End Type
+decl	Private Enum E1	Private Enum E1
+decl	e1a=1	e1a = 1
+decl	e1b = &HFF	e1b = &HFF
+decl	e1c	e1c
+decl	e1d=-1	e1d = -1
+decl	[e1 e]=5	[e1 e] = 5
+decl	End Enum	End Enum
+decl	Public Event V1(a As Long,ByVal b)	Public Event V1(a As Long,ByVal b)
+decl	Event V2()	Event V2()
+decl	Public WithEvents m7 As C	Public WithEvents m7 As C
+decl	Implements  I1	Implements  I1
+decl	#Const A=1	#Const a = 1
+decl	#If A=1 Then	#If a = 1 Then
+decl	Dim m8 as long,m9	Dim m8 As Long, m9
+decl	#ElseIf A=2 Then	#ElseIf a = 2 Then
+decl	dim  m10  as  long,m11	Dim m10   As Long, m11
+decl	#Else	#Else
+decl	dim  m12,m13	Dim m12, m13
+decl	#End If	#End If
+decl	# If B Then	#If b Then
+decl	#End  If	#End If
+decl	#if a and(b)then	#If a And (b) Then
+decl	#end if	#End If
+gap	n=a+b	n = a + b
+gap	n = a + b	n = a + b
+gap	n    =    a    +    b	n = a + b
+gap	n=a-b	n = a - b
+gap	n = a - b	n = a - b
+gap	n    =    a    -    b	n = a - b
+gap	n=a*b	n = a * b
+gap	n = a * b	n = a * b
+gap	n    =    a    *    b	n = a * b
+gap	n=a/b	n = a / b
+gap	n = a / b	n = a / b
+gap	n    =    a    /    b	n = a / b
+gap	n=a\b	n = a \ b
+gap	n = a \ b	n = a \ b
+gap	n    =    a    \    b	n = a \ b
+gap	n=a^b	n = a ^ b
+gap	n = a ^ b	n = a ^ b
+gap	n    =    a    ^    b	n = a ^ b
+gap	n=a=b	n = a = b
+gap	n = a = b	n = a = b
+gap	n    =    a    =    b	n = a = b
+gap	n=a<b	n = a < b
+gap	n = a < b	n = a < b
+gap	n    =    a    <    b	n = a < b
+gap	n=a>b	n = a > b
+gap	n = a > b	n = a > b
+gap	n    =    a    >    b	n = a > b
+gap	n=a<=b	n = a <= b
+gap	n = a <= b	n = a <= b
+gap	n    =    a    <=    b	n = a <= b
+gap	n=a>=b	n = a >= b
+gap	n = a >= b	n = a >= b
+gap	n    =    a    >=    b	n = a >= b
+gap	n=a<>b	n = a <> b
+gap	n = a <> b	n = a <> b
+gap	n    =    a    <>    b	n = a <> b
+gap	n=a Mod b	n = a Mod b
+gap	n = a Mod b	n = a Mod b
+gap	n    =    a  Mod  b	n = a Mod b
+gap	n=a And b	n = a And b
+gap	n = a And b	n = a And b
+gap	n    =    a  And  b	n = a And b
+gap	n=a Or b	n = a Or b
+gap	n = a Or b	n = a Or b
+gap	n    =    a  Or  b	n = a Or b
+gap	n=a Xor b	n = a Xor b
+gap	n = a Xor b	n = a Xor b
+gap	n    =    a  Xor  b	n = a Xor b
+gap	n=a Eqv b	n = a Eqv b
+gap	n = a Eqv b	n = a Eqv b
+gap	n    =    a  Eqv  b	n = a Eqv b
+gap	n=a Imp b	n = a Imp b
+gap	n = a Imp b	n = a Imp b
+gap	n    =    a  Imp  b	n = a Imp b
+gap	n=a Like b	n = a Like b
+gap	n = a Like b	n = a Like b
+gap	n    =    a  Like  b	n = a Like b
+gap	n=a Is b	n = a Is b
+gap	n = a Is b	n = a Is b
+gap	n    =    a  Is  b	n = a Is b
+gap	n=-x	n = -x
+gap	n = - x	n = -x
+gap	n    =    -    x	n = -x
+gap	n=-1	n = -1
+gap	n = - 1	n = -1
+gap	n    =    -    1	n = -1
+gap	n=+1	n = 1
+gap	n = + 1	n = 1
+gap	n    =    +    1	n = 1
+gap	n=(-1)	n = (-1)
+gap	n = ( - 1 )	n = (-1)
+gap	n    =    (    -    1    )	n = (-1)
+gap	n=f(-1,-2)	n = f(-1, -2)
+gap	n = f ( - 1 , - 2 )	n = f(-1, -2)
+gap	n    =    f    (    -    1    ,    -    2    )	n = f(-1, -2)
+gap	For i=-1 To -3 Step -1	For i = -1 To -3 Step -1
+gap	For i = - 1 To - 3 Step - 1	For i = -1 To -3 Step -1
+gap	For  i    =    -    1  To  -    3  Step  -    1	For i = -1 To -3 Step -1
+gap	For i=1 To 3	For i = 1 To 3
+gap	For i = 1 To 3	For i = 1 To 3
+gap	For  i    =    1  To  3	For i = 1 To 3
+gap	If -1 Then n=-1	If -1 Then n = -1
+gap	If - 1 Then n = - 1	If -1 Then n = -1
+gap	If  -    1  Then  n    =    -    1	If -1 Then n = -1
+gap	n=a*-1	n = a * -1
+gap	n = a * - 1	n = a * -1
+gap	n    =    a    *    -    1	n = a * -1
+gap	n=a--1	n = a - -1
+gap	n = a - - 1	n = a - -1
+gap	n    =    a    -    -    1	n = a - -1
+gap	n=a+-1	n = a + -1
+gap	n = a + - 1	n = a + -1
+gap	n    =    a    +    -    1	n = a + -1
+gap	n=a^-1	n = a ^ -1
+gap	n = a ^ - 1	n = a ^ -1
+gap	n    =    a    ^    -    1	n = a ^ -1
+gap	n=a/-b	n = a / -b
+gap	n = a / - b	n = a / -b
+gap	n    =    a    /    -    b	n = a / -b
+gap	n=--1	n = --1
+gap	n = - - 1	n = --1
+gap	n    =    -    -    1	n = --1
+gap	n=a And -1	n = a And -1
+gap	n = a And - 1	n = a And -1
+gap	n    =    a  And  -    1	n = a And -1
+gap	n=Not -1	n = Not -1
+gap	n = Not - 1	n = Not -1
+gap	n    =    Not  -    1	n = Not -1
+gap	n=-(a+b)	n = -(a + b)
+gap	n = - ( a + b )	n = -(a + b)
+gap	n    =    -    (    a    +    b    )	n = -(a + b)
+gap	n=-f(1)	n = -f(1)
+gap	n = - f ( 1 )	n = -f(1)
+gap	n    =    -    f    (    1    )	n = -f(1)
+gap	n=a=-1	n = a = -1
+gap	n = a = - 1	n = a = -1
+gap	n    =    a    =    -    1	n = a = -1
+gap	n=a<-1	n = a < -1
+gap	n = a < - 1	n = a < -1
+gap	n    =    a    <    -    1	n = a < -1
+gap	n=a Mod -1	n = a Mod -1
+gap	n = a Mod - 1	n = a Mod -1
+gap	n    =    a  Mod  -    1	n = a Mod -1
+gap	Foo a,-1	Foo a, -1
+gap	Foo a , - 1	Foo a, -1
+gap	Foo  a    ,    -    1	Foo a, -1
+gap	Foo x:=-1	Foo x:=-1
+gap	Foo x := - 1	Foo x:=-1
+gap	Foo  x    :=    -    1	Foo x:=-1
+gap	Foo x:=1,y:=2	Foo x:=1, y:=2
+gap	Foo x := 1 , y := 2	Foo x:=1, y:=2
+gap	Foo  x    :=    1    ,    y    :=    2	Foo x:=1, y:=2
+gap	a(-1)=2	a(-1) = 2
+gap	a ( - 1 ) = 2	a(-1) = 2
+gap	a    (    -    1    )    =    2	a(-1) = 2
+gap	Case -1	Case -1
+gap	Case - 1	Case -1
+gap	Case  -    1	Case -1
+gap	Case -1 To -3	Case -1 To -3
+gap	Case - 1 To - 3	Case -1 To -3
+gap	Case  -    1  To  -    3	Case -1 To -3
+gap	Case Is<-1	Case Is < -1
+gap	Case Is < - 1	Case Is < -1
+gap	Case  Is    <    -    1	Case Is < -1
+gap	Case 1,2 To 3,Is>4	Case 1, 2 To 3, Is > 4
+gap	Case 1 , 2 To 3 , Is > 4	Case 1, 2 To 3, Is > 4
+gap	Case  1    ,    2  To  3    ,    Is    >    4	Case 1, 2 To 3, Is > 4
+gap	Case Is>=4	Case Is >= 4
+gap	Case Is >= 4	Case Is >= 4
+gap	Case  Is    >=    4	Case Is >= 4
+gap	Case "a","b"	Case "a", "b"
+gap	Case "a" , "b"	Case "a", "b"
+gap	Case  "a"    ,    "b"	Case "a", "b"
+gap	Case Else	Case Else
+gap	Case  Else	Case Else
+gap	Select Case n+1	Select Case n + 1
+gap	Select Case n + 1	Select Case n + 1
+gap	Select  Case  n    +    1	Select Case n + 1
+gap	n=a*(b+c)/d	n = a * (b + c) / d
+gap	n = a * ( b + c ) / d	n = a * (b + c) / d
+gap	n    =    a    *    (    b    +    c    )    /    d	n = a * (b + c) / d
+gap	n=(a)+(b)	n = (a) + (b)
+gap	n = ( a ) + ( b )	n = (a) + (b)
+gap	n    =    (    a    )    +    (    b    )	n = (a) + (b)
+gap	n=((a))	n = ((a))
+gap	n = ( ( a ) )	n = ((a))
+gap	n    =    (    (    a    )    )	n = ((a))
+gap	n=f()	n = f()
+gap	n = f ( )	n = f()
+gap	n    =    f    (    )	n = f()
+gap	n=f(1)	n = f(1)
+gap	n = f ( 1 )	n = f(1)
+gap	n    =    f    (    1    )	n = f(1)
+gap	n=f(1,2)	n = f(1, 2)
+gap	n = f ( 1 , 2 )	n = f(1, 2)
+gap	n    =    f    (    1    ,    2    )	n = f(1, 2)
+gap	n=f(1,,2)	n = f(1, , 2)
+gap	n = f ( 1 , , 2 )	n = f(1, , 2)
+gap	n    =    f    (    1    ,    ,    2    )	n = f(1, , 2)
+gap	n=f(a+1)(2)	n = f(a + 1)(2)
+gap	n = f ( a + 1 ) ( 2 )	n = f(a + 1)(2)
+gap	n    =    f    (    a    +    1    )    (    2    )	n = f(a + 1)(2)
+gap	n=a.b+1	n = a.b + 1
+gap	n = a.b + 1	n = a.b + 1
+gap	n    =    a.b    +    1	n = a.b + 1
+gap	n=a.b(1)	n = a.b(1)
+gap	n = a.b ( 1 )	n = a.b(1)
+gap	n    =    a.b    (    1    )	n = a.b(1)
+gap	n=a.b(1).c	n = a.b(1).c
+gap	n = a.b ( 1 ).c	n = a.b(1).c
+gap	n    =    a.b    (    1    ).c	n = a.b(1).c
+gap	a.b=1	a.b = 1
+gap	a.b = 1	a.b = 1
+gap	a.b    =    1	a.b = 1
+gap	a.b(1)=2	a.b(1) = 2
+gap	a.b ( 1 ) = 2	a.b(1) = 2
+gap	a.b    (    1    )    =    2	a.b(1) = 2
+gap	a.b(1).c=2	a.b(1).c = 2
+gap	a.b ( 1 ).c = 2	a.b(1).c = 2
+gap	a.b    (    1    ).c    =    2	a.b(1).c = 2
+gap	a(1)=2	a(1) = 2
+gap	a ( 1 ) = 2	a(1) = 2
+gap	a    (    1    )    =    2	a(1) = 2
+gap	a(1,2)=3	a(1, 2) = 3
+gap	a ( 1 , 2 ) = 3	a(1, 2) = 3
+gap	a    (    1    ,    2    )    =    3	a(1, 2) = 3
+gap	Foo 1,2	Foo 1, 2
+gap	Foo 1 , 2	Foo 1, 2
+gap	Foo  1    ,    2	Foo 1, 2
+gap	Foo a,,b	Foo a, , b
+gap	Foo a , , b	Foo a, , b
+gap	Foo  a    ,    ,    b	Foo a, , b
+gap	Foo "a","b"	Foo "a", "b"
+gap	Foo "a" , "b"	Foo "a", "b"
+gap	Foo  "a"    ,    "b"	Foo "a", "b"
+gap	a.Foo 1,2	a.Foo 1, 2
+gap	a.Foo 1 , 2	a.Foo 1, 2
+gap	a.Foo  1    ,    2	a.Foo 1, 2
+gap	Call Foo(1)	Call Foo(1)
+gap	Call Foo ( 1 )	Call Foo(1)
+gap	Call  Foo    (    1    )	Call Foo(1)
+gap	Call Foo(1,2)	Call Foo(1, 2)
+gap	Call Foo ( 1 , 2 )	Call Foo(1, 2)
+gap	Call  Foo    (    1    ,    2    )	Call Foo(1, 2)
+gap	Call a.Foo(1,2)	Call a.Foo(1, 2)
+gap	Call a.Foo ( 1 , 2 )	Call a.Foo(1, 2)
+gap	Call  a.Foo    (    1    ,    2    )	Call a.Foo(1, 2)
+gap	Call Foo	Call Foo
+gap	Call  Foo	Call Foo
+gap	Set a=New B	Set a = New b
+gap	Set a = New B	Set a = New b
+gap	Set  a    =    New  B	Set a = New b
+gap	Set a=b.c	Set a = b.c
+gap	Set a = b.c	Set a = b.c
+gap	Set  a    =    b.c	Set a = b.c
+gap	Set a=Nothing	Set a = Nothing
+gap	Set a = Nothing	Set a = Nothing
+gap	Set  a    =    Nothing	Set a = Nothing
+gap	Let a=1	Let a = 1
+gap	Let a = 1	Let a = 1
+gap	Let  a    =    1	Let a = 1
+gap	LSet a=b	LSet a = b
+gap	LSet a = b	LSet a = b
+gap	LSet  a    =    b	LSet a = b
+gap	RSet a=b	RSet a = b
+gap	RSet a = b	RSet a = b
+gap	RSet  a    =    b	RSet a = b
+gap	n=TypeOf a Is B	n = TypeOf a Is b
+gap	n = TypeOf a Is B	n = TypeOf a Is b
+gap	n    =    TypeOf  a  Is  B	n = TypeOf a Is b
+gap	If TypeOf a Is B Then	If TypeOf a Is b Then
+gap	If  TypeOf  a  Is  B  Then	If TypeOf a Is b Then
+gap	n=a Is Nothing	n = a Is Nothing
+gap	n = a Is Nothing	n = a Is Nothing
+gap	n    =    a  Is  Nothing	n = a Is Nothing
+gap	n=Not a	n = Not a
+gap	n = Not a	n = Not a
+gap	n    =    Not  a	n = Not a
+gap	n=Not a And Not b	n = Not a And Not b
+gap	n = Not a And Not b	n = Not a And Not b
+gap	n    =    Not  a  And  Not  b	n = Not a And Not b
+gap	n=AddressOf Foo	n=AddressOf Foo
+gap	n = AddressOf Foo	n = AddressOf Foo
+gap	n    =    AddressOf  Foo	n    =    AddressOf  Foo
+gap	Foo AddressOf Bar	Foo AddressOf Bar
+gap	Foo  AddressOf  Bar	Foo AddressOf Bar
+gap	Mid(s,2,1)="x"	Mid(s, 2, 1) = "x"
+gap	Mid ( s , 2 , 1 ) = "x"	Mid(s, 2, 1) = "x"
+gap	Mid    (    s    ,    2    ,    1    )    =    "x"	Mid(s, 2, 1) = "x"
+gap	Mid$(s,2)="x"	Mid$(s, 2) = "x"
+gap	Mid$ ( s , 2 ) = "x"	Mid$(s, 2) = "x"
+gap	Mid$    (    s    ,    2    )    =    "x"	Mid$(s, 2) = "x"
+gap	n=Mid$(s,2)	n = Mid$(s, 2)
+gap	n = Mid$ ( s , 2 )	n = Mid$(s, 2)
+gap	n    =    Mid$    (    s    ,    2    )	n = Mid$(s, 2)
+gap	n=Len(s)	n = Len(s)
+gap	n = Len ( s )	n = Len(s)
+gap	n    =    Len    (    s    )	n = Len(s)
+gap	n=s(1)&"x"	n = s(1) & "x"
+gap	n = s ( 1 ) & "x"	n = s(1) & "x"
+gap	n    =    s    (    1    )    &    "x"	n = s(1) & "x"
+gap	If a=1 Then b=2	If a = 1 Then b = 2
+gap	If a = 1 Then b = 2	If a = 1 Then b = 2
+gap	If  a    =    1  Then  b    =    2	If a = 1 Then b = 2
+gap	If a=1 Then b=2 Else c=3	If a = 1 Then b = 2 Else c = 3
+gap	If a = 1 Then b = 2 Else c = 3	If a = 1 Then b = 2 Else c = 3
+gap	If  a    =    1  Then  b    =    2  Else  c    =    3	If a = 1 Then b = 2 Else c = 3
+gap	If a=1 Then b=2:c=3 Else d=4	If a = 1 Then b = 2: c = 3 Else d = 4
+gap	If a = 1 Then b = 2 : c = 3 Else d = 4	If a = 1 Then b = 2: c = 3 Else d = 4
+gap	If  a    =    1  Then  b    =    2    :    c    =    3  Else  d    =    4	If a = 1 Then b = 2:                       c = 3 Else d = 4
+gap	If a Then	If a Then
+gap	If  a  Then	If a Then
+gap	ElseIf a=1 Then	ElseIf a = 1 Then
+gap	ElseIf a = 1 Then	ElseIf a = 1 Then
+gap	ElseIf  a    =    1  Then	ElseIf a = 1 Then
+gap	Else	Else
+gap	End If	End If
+gap	End  If	End If
+gap	If a Then Exit Sub	If a Then Exit Sub
+gap	If  a  Then  Exit  Sub	If a Then Exit Sub
+gap	If a<>1 And Not b Then	If a <> 1 And Not b Then
+gap	If a <> 1 And Not b Then	If a <> 1 And Not b Then
+gap	If  a    <>    1  And  Not  b  Then	If a <> 1 And Not b Then
+gap	If (a) Then	If (a) Then
+gap	If ( a ) Then	If (a) Then
+gap	If  (    a    )  Then	If (a) Then
+gap	If a Then GoTo L1	If a Then GoTo L1
+gap	If  a  Then  GoTo  L1	If a Then GoTo L1
+gap	If a Then 10	If a Then GoTo 10
+gap	If  a  Then  10	If a Then GoTo 10
+gap	Do While a<3	Do While a < 3
+gap	Do While a < 3	Do While a < 3
+gap	Do  While  a    <    3	Do While a < 3
+gap	Do Until a>3	Do Until a > 3
+gap	Do Until a > 3	Do Until a > 3
+gap	Do  Until  a    >    3	Do Until a > 3
+gap	Do	Do
+gap	Loop	Loop
+gap	Loop While a<3	Loop While a < 3
+gap	Loop While a < 3	Loop While a < 3
+gap	Loop  While  a    <    3	Loop While a < 3
+gap	Loop Until a>3	Loop Until a > 3
+gap	Loop Until a > 3	Loop Until a > 3
+gap	Loop  Until  a    >    3	Loop Until a > 3
+gap	While a<3	While a < 3
+gap	While a < 3	While a < 3
+gap	While  a    <    3	While a < 3
+gap	Wend	Wend
+gap	With a.b	With a.b
+gap	With  a.b	With a.b
+gap	With f(1)	With f(1)
+gap	With f ( 1 )	With f(1)
+gap	With  f    (    1    )	With f(1)
+gap	End With	End With
+gap	End  With	End With
+gap	Next	Next
+gap	Next i	Next i
+gap	Next  i	Next i
+gap	Next i,j	Next i, j
+gap	Next i , j	Next i, j
+gap	Next  i    ,    j	Next i, j
+gap	For Each a In b	For Each a In b
+gap	For  Each  a  In  b	For Each a In b
+gap	For Each a In b.c(1)	For Each a In b.c(1)
+gap	For Each a In b.c ( 1 )	For Each a In b.c(1)
+gap	For  Each  a  In  b.c    (    1    )	For Each a In b.c(1)
+gap	Exit For	Exit For
+gap	Exit  For	Exit For
+gap	Exit Do	Exit Do
+gap	Exit  Do	Exit Do
+gap	GoTo L1	GoTo L1
+gap	GoTo  L1	GoTo L1
+gap	GoSub L1	GoSub L1
+gap	GoSub  L1	GoSub L1
+gap	Return	Return
+gap	On Error GoTo 0	On Error GoTo 0
+gap	On  Error  GoTo  0	On Error GoTo 0
+gap	On Error GoTo L1	On Error GoTo L1
+gap	On  Error  GoTo  L1	On Error GoTo L1
+gap	On Error Resume Next	On Error Resume Next
+gap	On  Error  Resume  Next	On Error Resume Next
+gap	Resume	Resume
+gap	Resume Next	Resume Next
+gap	Resume  Next	Resume Next
+gap	Resume L1	Resume L1
+gap	Resume  L1	Resume L1
+gap	On n GoTo L1,L2	On n GoTo L1, L2
+gap	On n GoTo L1 , L2	On n GoTo L1, L2
+gap	On  n  GoTo  L1    ,    L2	On n GoTo L1, L2
+gap	On n GoSub L1,L2	On n GoSub L1, L2
+gap	On n GoSub L1 , L2	On n GoSub L1, L2
+gap	On  n  GoSub  L1    ,    L2	On n GoSub L1, L2
+gap	Error 5	Error 5
+gap	Error  5	Error 5
+gap	Stop	Stop
+gap	End	End
+gap	Beep	Beep
+gap	End Select	End Select
+gap	End  Select	End Select
+gap	Open "x" For Input As #1	Open "x" For Input As #1
+gap	Open  "x"  For  Input  As  #1	Open "x" For Input As #1
+gap	Open "x" For Random Access Read Write Shared As #1 Len=5	Open "x" For Random Access Read Write Shared As #1 Len = 5
+gap	Open "x" For Random Access Read Write Shared As #1 Len = 5	Open "x" For Random Access Read Write Shared As #1 Len = 5
+gap	Open  "x"  For  Random  Access  Read  Write  Shared  As  #1  Len    =    5	Open "x" For Random Access Read Write Shared As #1 Len = 5
+gap	Open s&"x" For Output As n	Open s&"x" For Output As n
+gap	Open s & "x" For Output As n	Open s & "x" For Output As n
+gap	Open  s    &    "x"  For  Output  As  n	Open s & "x" For Output As n
+gap	Close	Close
+gap	Close #1	Close #1
+gap	Close  #1	Close #1
+gap	Close #1,#2	Close #1, #2
+gap	Close #1 , #2	Close #1, #2
+gap	Close  #1    ,    #2	Close #1, #2
+gap	Close n	Close n
+gap	Close  n	Close n
+gap	Print #1,a;b	Print #1, a; b
+gap	Print #1 , a ; b	Print #1, a; b
+gap	Print  #1    ,    a    ;    b	Print #1, a; b
+gap	Print #1,a,b	Print #1, a, b
+gap	Print #1 , a , b	Print #1, a, b
+gap	Print  #1    ,    a    ,    b	Print #1, a, b
+gap	Print #1,a;	Print #1, a;
+gap	Print #1 , a ;	Print #1, a;
+gap	Print  #1    ,    a    ;	Print #1, a;
+gap	Print #1,	Print #1,
+gap	Print #1 ,	Print #1,
+gap	Print  #1    ,	Print #1,
+gap	Print #n+1,a	Print #n + 1, a
+gap	Print #n + 1 , a	Print #n + 1, a
+gap	Print  #n    +    1    ,    a	Print #n + 1, a
+gap	Write #1,a,b	Write #1, a, b
+gap	Write #1 , a , b	Write #1, a, b
+gap	Write  #1    ,    a    ,    b	Write #1, a, b
+gap	Line Input #1,s	Line Input #1, s
+gap	Line Input #1 , s	Line Input #1, s
+gap	Line  Input  #1    ,    s	Line Input #1, s
+gap	Input #1,a,b	Input #1, a, b
+gap	Input #1 , a , b	Input #1, a, b
+gap	Input  #1    ,    a    ,    b	Input #1, a, b
+gap	Get #1,,x	Get #1, , x
+gap	Get #1 , , x	Get #1, , x
+gap	Get  #1    ,    ,    x	Get #1, , x
+gap	Get #1,2,x	Get #1, 2, x
+gap	Get #1 , 2 , x	Get #1, 2, x
+gap	Get  #1    ,    2    ,    x	Get #1, 2, x
+gap	Put #1,2,x	Put #1, 2, x
+gap	Put #1 , 2 , x	Put #1, 2, x
+gap	Put  #1    ,    2    ,    x	Put #1, 2, x
+gap	Seek #1,5	Seek #1, 5
+gap	Seek #1 , 5	Seek #1, 5
+gap	Seek  #1    ,    5	Seek #1, 5
+gap	Width #1,80	Width #1, 80
+gap	Width #1 , 80	Width #1, 80
+gap	Width  #1    ,    80	Width #1, 80
+gap	Lock #1,1 To 2	Lock #1, 1 To 2
+gap	Lock #1 , 1 To 2	Lock #1, 1 To 2
+gap	Lock  #1    ,    1  To  2	Lock #1, 1 To 2
+gap	Unlock #1	Unlock #1
+gap	Unlock  #1	Unlock #1
+gap	Name a As b	Name a As b
+gap	Name  a  As  b	Name a As b
+gap	Kill s&"x"	Kill s&"x"
+gap	Kill s & "x"	Kill s & "x"
+gap	Kill  s    &    "x"	Kill s & "x"
+gap	ChDir "x"	ChDir "x"
+gap	ChDir  "x"	ChDir "x"
+gap	Reset	Reset
+gap	Debug.Print a	Debug.Print a
+gap	Debug.Print  a	Debug.Print a
+gap	Debug.Print a;b	Debug.Print a; b
+gap	Debug.Print a ; b	Debug.Print a; b
+gap	Debug.Print  a    ;    b	Debug.Print a; b
+gap	Debug.Print a,b	Debug.Print a, b
+gap	Debug.Print a , b	Debug.Print a, b
+gap	Debug.Print  a    ,    b	Debug.Print a, b
+gap	Debug.Print a;	Debug.Print a;
+gap	Debug.Print a ;	Debug.Print a;
+gap	Debug.Print  a    ;	Debug.Print a;
+gap	Debug.Print a,	Debug.Print a,
+gap	Debug.Print a ,	Debug.Print a,
+gap	Debug.Print  a    ,	Debug.Print a,
+gap	Debug.Print Tab(3);a	Debug.Print Tab(3); a
+gap	Debug.Print Tab ( 3 ) ; a	Debug.Print Tab(3); a
+gap	Debug.Print  Tab    (    3    )    ;    a	Debug.Print Tab(3); a
+gap	Debug.Print Spc(2);a	Debug.Print Spc(2); a
+gap	Debug.Print Spc ( 2 ) ; a	Debug.Print Spc(2); a
+gap	Debug.Print  Spc    (    2    )    ;    a	Debug.Print Spc(2); a
+gap	Debug.Print a;Tab(3);b	Debug.Print a; Tab(3); b
+gap	Debug.Print a ; Tab ( 3 ) ; b	Debug.Print a; Tab(3); b
+gap	Debug.Print  a    ;    Tab    (    3    )    ;    b	Debug.Print a; Tab(3); b
+gap	Debug.Print "a";"b"	Debug.Print "a"; "b"
+gap	Debug.Print "a" ; "b"	Debug.Print "a"; "b"
+gap	Debug.Print  "a"    ;    "b"	Debug.Print "a"; "b"
+gap	Debug.Print (a)	Debug.Print (a)
+gap	Debug.Print ( a )	Debug.Print (a)
+gap	Debug.Print  (    a    )	Debug.Print (a)
+gap	Debug.Print (a);(b)	Debug.Print (a); (b)
+gap	Debug.Print ( a ) ; ( b )	Debug.Print (a); (b)
+gap	Debug.Print  (    a    )    ;    (    b    )	Debug.Print (a); (b)
+gap	Debug.Print a;-1	Debug.Print a; -1
+gap	Debug.Print a ; - 1	Debug.Print a; -1
+gap	Debug.Print  a    ;    -    1	Debug.Print a; -1
+gap	Debug.Print	Debug.Print
+gap	Debug.Assert a=1	Debug.Assert a = 1
+gap	Debug.Assert a = 1	Debug.Assert a = 1
+gap	Debug.Assert  a    =    1	Debug.Assert a = 1
+gap	Erase a	Erase a
+gap	Erase  a	Erase a
+gap	Erase a,b	Erase a, b
+gap	Erase a , b	Erase a, b
+gap	Erase  a    ,    b	Erase a, b
+gap	ReDim a(3)	ReDim a(3)
+gap	ReDim a ( 3 )	ReDim a(3)
+gap	ReDim  a    (    3    )	ReDim a(3)
+gap	ReDim a(1 To 3,2)	ReDim a(1 To 3, 2)
+gap	ReDim a ( 1 To 3 , 2 )	ReDim a(1 To 3, 2)
+gap	ReDim  a    (    1  To  3    ,    2    )	ReDim a(1 To 3, 2)
+gap	ReDim Preserve a(3) As Long	ReDim Preserve a(3) As Long
+gap	ReDim Preserve a ( 3 ) As Long	ReDim Preserve a(3) As Long
+gap	ReDim  Preserve  a    (    3    )  As  Long	ReDim Preserve a(3) As Long
+gap	ReDim a(3),b(4)	ReDim a(3), b(4)
+gap	ReDim a ( 3 ) , b ( 4 )	ReDim a(3), b(4)
+gap	ReDim  a    (    3    )    ,    b    (    4    )	ReDim a(3), b(4)
+gap	Dim a	Dim a
+gap	Dim  a	Dim a
+gap	Dim a,b	Dim a, b
+gap	Dim a , b	Dim a, b
+gap	Dim  a    ,    b	Dim a, b
+gap	Dim a As Long,b As String	Dim a As Long, b As String
+gap	Dim a As Long , b As String	Dim a As Long, b As String
+gap	Dim  a  As  Long    ,    b  As  String	Dim a   As Long, b          As String
+gap	Dim a()	Dim a()
+gap	Dim a ( )	Dim a()
+gap	Dim  a    (    )	Dim a()
+gap	Dim a() As Long	Dim a() As Long
+gap	Dim a ( ) As Long	Dim a() As Long
+gap	Dim  a    (    )  As  Long	Dim a()           As Long
+gap	Dim a(3) As Long	Dim a(3) As Long
+gap	Dim a ( 3 ) As Long	Dim a(3) As Long
+gap	Dim  a    (    3    )  As  Long	Dim a(3)               As Long
+gap	Dim a(1 To 3,0 To 2) As Long	Dim a(1 To 3, 0 To 2) As Long
+gap	Dim a ( 1 To 3 , 0 To 2 ) As Long	Dim a(1 To 3, 0 To 2) As Long
+gap	Dim  a    (    1  To  3    ,    0  To  2    )  As  Long	Dim a(1 To 3, 0 To 2)                          As Long
+gap	Dim a As String*5	Dim a As String * 5
+gap	Dim a As String * 5	Dim a As String * 5
+gap	Dim  a  As  String    *    5	Dim a   As String * 5
+gap	Dim a(2) As String*5	Dim a(2) As String * 5
+gap	Dim a ( 2 ) As String * 5	Dim a(2) As String * 5
+gap	Dim  a    (    2    )  As  String    *    5	Dim a(2)               As String * 5
+gap	Dim a As New B	Dim a As New b
+gap	Dim  a  As  New  B	Dim a   As New b
+gap	Dim a As b.c	Dim a As b.c
+gap	Dim  a  As  b.c	Dim a   As b.c
+gap	Dim a$,b%,c&	Dim a$, b%, c&
+gap	Dim a$ , b% , c&	Dim a$, b%, c&
+gap	Dim  a$    ,    b%    ,    c&	Dim a$, b%, c&
+gap	Static a As Long	Static a As Long
+gap	Static  a  As  Long	Static a   As Long
+gap	Const K=5	Const K = 5
+gap	Const K = 5	Const K = 5
+gap	Const  K    =    5	Const K = 5
+gap	Const K As Long=5	Const K As Long = 5
+gap	Const K As Long = 5	Const K As Long = 5
+gap	Const  K  As  Long    =    5	Const K   As Long = 5
+gap	Const K=-5,L="x"	Const K = -5, L = "x"
+gap	Const K = - 5 , L = "x"	Const K = -5, L = "x"
+gap	Const  K    =    -    5    ,    L    =    "x"	Const K = -5, L = "x"
+gap	RaiseEvent E1	RaiseEvent E1
+gap	RaiseEvent  E1	RaiseEvent  E1
+gap	RaiseEvent E1(1,2)	RaiseEvent E1(1,2)
+gap	RaiseEvent E1 ( 1 , 2 )	RaiseEvent E1 ( 1 , 2 )
+gap	RaiseEvent  E1    (    1    ,    2    )	RaiseEvent  E1    (    1    ,    2    )
+gap	Load a	Load a
+gap	Load  a	Load a
+gap	Unload a(1)	Unload a(1)
+gap	Unload a ( 1 )	Unload a(1)
+gap	Unload  a    (    1    )	Unload a(1)
+gap	a.b.c=d.e.f	a.b.c = d.e.f
+gap	a.b.c = d.e.f	a.b.c = d.e.f
+gap	a.b.c    =    d.e.f	a.b.c = d.e.f
+gap	n=a!b	n = a!b
+gap	n = a ! b	n = a ! b
+gap	n    =    a    !    b	n    =    a    !    b
+gap	n=a!b+1	n = a!b + 1
+gap	n = a ! b + 1	n = a ! b + 1
+gap	n    =    a    !    b    +    1	n    =    a    !    b    +    1
+gap	a!b=1	a!b = 1
+gap	a ! b = 1	a !b = 1
+gap	a    !    b    =    1	a !b = 1
+gap	.x=1	.x = 1
+gap	.x = 1	.x = 1
+gap	.x    =    1	.x = 1
+gap	.x(1)=2	.x(1) = 2
+gap	.x ( 1 ) = 2	.x(1) = 2
+gap	.x    (    1    )    =    2	.x(1) = 2
+gap	n=.x	n = .x
+gap	n = .x	n = .x
+gap	n    =    .x	n = .x
+gap	n=.x+.y	n = .x + .y
+gap	n = .x + .y	n = .x + .y
+gap	n    =    .x    +    .y	n = .x + .y
+gap	.Foo 1,2	.Foo 1, 2
+gap	.Foo 1 , 2	.Foo 1, 2
+gap	.Foo  1    ,    2	.Foo 1, 2
+gap	.a.b=.c+1	.a.b = .c + 1
+gap	.a.b = .c + 1	.a.b = .c + 1
+gap	.a.b    =    .c    +    1	.a.b = .c + 1
+gap	Foo .x,.y	Foo .x, .y
+gap	Foo .x , .y	Foo .x, .y
+gap	Foo  .x    ,    .y	Foo .x, .y
+gap	!k=1	!K = 1
+gap	!k = 1	!K = 1
+gap	!k    =    1	!K = 1
+gap	n=!k+1	n = !K + 1
+gap	n = !k + 1	n = !K + 1
+gap	n    =    !k    +    1	n = !K + 1
+gap	Foo !k	Foo !K
+gap	Foo  !k	Foo !K
+gap	If .x Then	If .x Then
+gap	If  .x  Then	If .x Then
+gap	.x.Foo	.x.Foo
+gap	Set .x=.y	Set .x = .y
+gap	Set .x = .y	Set .x = .y
+gap	Set  .x    =    .y	Set .x = .y
+gap	a=1:b=2	a = 1: b = 2
+gap	a = 1 : b = 2	a = 1: b = 2
+gap	a    =    1    :    b    =    2	a = 1:              b = 2
+gap	a=1:b=2:c=3	a = 1: b = 2: c = 3
+gap	a = 1 : b = 2 : c = 3	a = 1: b = 2: c = 3
+gap	a    =    1    :    b    =    2    :    c    =    3	a = 1:              b = 2:              c = 3
+gap	a=1:	a = 1:
+gap	a = 1 :	a = 1:
+gap	a    =    1    :	a = 1:
+gap	Foo:Bar	Foo: Bar
+gap	Foo : Bar	Foo:  Bar
+gap	Foo    :    Bar	Foo:        Bar
+gap	Do:Loop	Do: Loop
+gap	Do : Loop	Do: Loop
+gap	Do    :    Loop	Do:        Loop
+gap	For i=1 To 3:Next i	For i = 1 To 3: Next i
+gap	For i = 1 To 3 : Next i	For i = 1 To 3: Next i
+gap	For  i    =    1  To  3    :    Next  i	For i = 1 To 3:                 Next i
+gap	Beep:Beep	Beep: Beep
+gap	Beep : Beep	Beep:  Beep
+gap	Beep    :    Beep	Beep:        Beep
+gap	L1:	L1:
+gap	n=1 'c	n = 1 'c
+gap	n = 1 'c	n = 1 'c
+gap	n   =   1 'c	n = 1     'c
+gap	n=1:'c	n = 1: 'c
+gap	n = 1 : 'c	n = 1:  'c
+gap	n   =   1   :   'c	n = 1:          'c
+gap	n=1:Rem c	n = 1: Rem c
+gap	n = 1 : Rem c	n = 1: Rem c
+gap	n    =    1    :    Rem  c	n = 1:              Rem  c
+gap	#Const A=1	#Const a = 1
+gap	#Const A = 1	#Const a = 1
+gap	#Const  A    =    1	#Const a = 1
+gap	#Const A=B+1	#Const a = b + 1
+gap	#Const A = B + 1	#Const a = b + 1
+gap	#Const  A    =    B    +    1	#Const a = b + 1
+gap	n=a&b	n=a&b
+gap	n = a & b	n = a & b
+gap	n    =    a    &    b	n = a & b
+hand	n=a &b	n = a & b
+hand	n=a& b	n=a& b
+hand	n=a&+b&	n = a& + b&
+hand	n=a& &b	n = a& & b
+hand	n=a& & b	n = a& & b
+hand	n=a$&b$	n = a$ & b$
+hand	n=a$ &b$	n = a$ & b$
+hand	n="a"&b	n = "a" & b
+hand	n=a&"b"	n=a&"b"
+hand	n="a"&"b"	n = "a" & "b"
+hand	n=1&2	n=1&2
+hand	n=1 &2	n=1 &2
+hand	n=1& 2	n=1& 2
+hand	n=x!+y#	n = x! + y#
+hand	n=a%*b%	n = a% * b%
+hand	n=a@-b@	n = a@ - b@
+hand	n=f$(1)	n = f$(1)
+hand	n=f&(1)	n = f&(1)
+hand	n=f &(1)	n = f & (1)
+hand	n=f& (1)	n = f&(1)
+hand	n=&HFF	n = &HFF
+hand	n=&hff	n = &HFF
+hand	n=&HFF&	n = &HFF&
+hand	n=&HFF&+1	n = &HFF& + 1
+hand	n=&O17	n = &O17
+hand	n=&o17	n = &O17
+hand	n=&17	n = &O17
+hand	n=&HFFFFFFFF	n = &HFFFFFFFF
+hand	n=1.50	n = 1.5
+hand	n=1.5#	n = 1.5
+hand	n=1.0	n = 1#
+hand	n=1#	n = 1#
+hand	n=100#	n = 100#
+hand	n=1!	n = 1!
+hand	n=1@	n = 1@
+hand	n=1%	n = 1
+hand	n=1&	n = 1&
+hand	n=1e3	n = 1000#
+hand	n=1E+3	n = 1000#
+hand	n=1E3#	n = 1000#
+hand	n=1.5e-7	n = 0.00000015
+hand	n=1d3	n = 1000#
+hand	n=.5	n = 0.5
+hand	n=0.5	n = 0.5
+hand	n=5.	n = 5#
+hand	n=0.50	n = 0.5
+hand	n=007	n = 7
+hand	n=12345678901	n = 12345678901#
+hand	n=1e20	n = 1E+20
+hand	n=1e300	n = 1E+300
+hand	n=0.1234567890123456789	n = 0.123456789012346
+hand	n=32768	n = 32768
+hand	n=2147483648	n = 2147483648#
+hand	n=1.5!	n = 1.5!
+hand	n=#1/2/2000#	n = #1/2/2000#
+hand	n=#1/2/2000 10:00#	n = #1/2/2000 10:00:00 AM#
+hand	n=#10:00#	n = #10:00:00 AM#
+hand	n=#10:00:05 PM#	n = #10:00:05 PM#
+hand	n=#2000-01-02#	n = #1/2/2000#
+hand	n=#Jan 2, 2000#	n = #1/2/2000#
+hand	n=# 1/2/2000 #	n = #1/2/2000#
+hand	n="a""b"	n = "a""b"
+hand	n=""	n = ""
+hand	n="  a  b  "	n = "  a  b  "
+hand	n=true	n = True
+hand	n=NOTHING	n = Nothing
+hand	n=null	n = Null
+hand	n=a><b	n = a <> b
+hand	n=a< >b	n = a <> b
+hand	n=a> <b	n = a <> b
+hand	n=a=<b	n = a <= b
+hand	n=a=>b	n = a >= b
+hand	n=a< =b	n = a <= b
+hand	n=a> =b	n = a >= b
+hand	n=a= <b	n = a <= b
+hand	n=a= >b	n = a >= b
+hand	n=a>-1	n = a > -1
+hand	n=a<>-1	n = a <> -1
+hand	Foo -1	Foo -1
+hand	Foo - 1	Foo -1
+hand	Foo-1	Foo -1
+hand	Foo +1	Foo 1
+hand	Foo -1,-2	Foo -1, -2
+hand	Foo - 1, - 2	Foo -1, -2
+hand	Foo -a	Foo -a
+hand	Foo - a	Foo -a
+hand	Foo -(1)	Foo -(1)
+hand	Foo a-1	Foo a - 1
+hand	Foo a -1	Foo a - 1
+hand	Foo a - 1	Foo a - 1
+hand	a.Foo -1	a.Foo -1
+hand	a.Foo - 1	a.Foo -1
+hand	a.Foo-1	a.Foo -1
+hand	Debug.Print -1;-2	Debug.Print -1; -2
+hand	Debug.Print - 1; - 2	Debug.Print -1; -2
+hand	Debug.Print-1	Debug.Print -1
+hand	Debug.Print a-1	Debug.Print a - 1
+hand	Debug.Print a -1	Debug.Print a - 1
+hand	Debug.Print +1	Debug.Print 1
+hand	Foo Not a	Foo Not a
+hand	Foo Not(a)	Foo Not (a)
+hand	Foo"x"	Foo "x"
+hand	Foo"x","y"	Foo "x", "y"
+hand	Debug.Print"x"	Debug.Print "x"
+hand	Debug.Print"x";"y"	Debug.Print "x"; "y"
+hand	Debug.Print(a)	Debug.Print (a)
+hand	Debug.Print(a);b	Debug.Print (a); b
+hand	Debug.Print(a),(b)	Debug.Print (a), (b)
+hand	Foo(1)	Foo (1)
+hand	Foo (1)	Foo (1)
+hand	Foo  (1)	Foo (1)
+hand	Foo( 1 )	Foo (1)
+hand	Foo(1),2	Foo (1), 2
+hand	Foo (1),2	Foo (1), 2
+hand	Foo (1),(2)	Foo (1), (2)
+hand	Foo 1,(2)	Foo 1, (2)
+hand	Foo((1))	Foo ((1))
+hand	Foo ((1))	Foo ((1))
+hand	Foo()	Foo()
+hand	Foo ()	Foo ()
+hand	Foo(a)+1	Foo (a) + 1
+hand	Foo (a)+1	Foo (a) + 1
+hand	Foo(a)*2,3	Foo (a) * 2, 3
+hand	a.Foo(1)	a.Foo (1)
+hand	a.Foo (1)	a.Foo (1)
+hand	a.Foo(1),2	a.Foo (1), 2
+hand	a.Foo (1),2	a.Foo (1), 2
+hand	a.Foo()	a.Foo()
+hand	a.b(1)	a.b (1)
+hand	a.b (1)	a.b (1)
+hand	a.b(1).Foo	a.b(1).Foo
+hand	a.b(1).Foo 2	a.b(1).Foo 2
+hand	a.b(1).Foo(2)	a.b(1).Foo (2)
+hand	a.b(1).Foo (2)	a.b(1).Foo (2)
+hand	Call Foo (1)	Call Foo(1)
+hand	Call Foo()	Call Foo
+hand	Call Foo ()	Call Foo
+hand	Call Foo((1))	Call Foo((1))
+hand	Call Foo((1),2)	Call Foo((1), 2)
+hand	Call a.Foo (1)	Call a.Foo(1)
+hand	x=Foo(1)	x = Foo(1)
+hand	x=Foo (1)	x = Foo(1)
+hand	x=Foo  (1)	x = Foo(1)
+hand	x=Foo ()	x = Foo()
+hand	x=a.Foo (1)	x = a.Foo(1)
+hand	x=a (1)(2)	x = a(1)(2)
+hand	x=a(1) (2)	x = a(1)(2)
+hand	a (1)=2	a(1) = 2
+hand	a(1) =2	a(1) = 2
+hand	a.b (1)=2	a.b(1) = 2
+hand	a(1)(2)=3	a(1)(2) = 3
+hand	a (1) (2)=3	a(1)(2) = 3
+hand	Foo(1)(2)	Foo(1)(2)
+hand	Foo ,1	Foo , 1
+hand	Foo,1	Foo , 1
+hand	Foo , 1	Foo , 1
+hand	Foo a,	Foo a,
+hand	Foo a,,	Foo a,,
+hand	Foo 1;2	Foo 1;2
+hand	Foo 1 2	Foo 1 2
+hand	Foo a:=1	Foo a:=1
+hand	Foo a :=1	Foo a:=1
+hand	Foo a:= 1	Foo a:=1
+hand	Foo a := 1	Foo a:=1
+hand	Foo(a:=1)	Foo(a:=1)
+hand	x=Foo(a:=1,b:=2)	x = Foo(a:=1, b:=2)
+hand	x=Foo( a := 1 , b := 2 )	x = Foo(a:=1, b:=2)
+hand	Call Foo(a:=1)	Call Foo(a:=1)
+hand	Form1.Line(1,2)-(3,4)	Form1.Line (1, 2)-(3, 4)
+hand	Form1.Line (1,2)-(3,4),5,B	Form1.Line (1, 2)-(3, 4), 5, B
+hand	Form1.Line (1,2)-(3,4),,BF	Form1.Line (1, 2)-(3, 4), , BF
+hand	Form1.Line ( 1 , 2 ) - ( 3 , 4 ) , 5 , B	Form1.Line (1, 2)-(3, 4), 5, B
+hand	Form1.Line-(3,4)	Form1.Line -(3, 4)
+hand	Form1.Line -(3,4)	Form1.Line -(3, 4)
+hand	Form1.Line - (3,4)	Form1.Line -(3, 4)
+hand	Form1.Line -(3,4),5	Form1.Line -(3, 4), 5
+hand	Form1.Line Step(1,2)-Step(3,4)	Form1.Line Step(1, 2)-Step(3, 4)
+hand	Form1.Line Step (1,2) - Step (3,4)	Form1.Line Step(1, 2)-Step(3, 4)
+hand	Form1.Line(1,2)-Step(3,4),5,bf	Form1.Line (1, 2)-Step(3, 4), 5, BF
+hand	Form1.PSet(1,2)	Form1.PSet (1, 2)
+hand	Form1.PSet (1,2),3	Form1.PSet (1, 2), 3
+hand	Form1.PSet Step(1,2),3	Form1.PSet Step(1, 2), 3
+hand	Form1.Circle(1,2),3	Form1.Circle (1, 2), 3
+hand	Form1.Circle (1,2),3,,,,0.5	Form1.Circle (1, 2), 3, , , , 0.5
+hand	Form1.Circle Step(1,2),3,4	Form1.Circle Step(1, 2), 3, 4
+hand	Form1.Scale(1,2)-(3,4)	Form1.Scale (1, 2)-(3, 4)
+hand	Form1.Scale (1,2)-(3,4)	Form1.Scale (1, 2)-(3, 4)
+hand	Form1.Scale	Form1.Scale
+hand	n=Form1.Point(1,2)	n = Form1.Point(1, 2)
+hand	Form1.Print a;b	Form1.Print a; b
+hand	Form1.Print a,b	Form1.Print a, b
+hand	Form1.Print	Form1.Print
+hand	Form1.Print Tab(3);a	Form1.Print Tab(3); a
+hand	Form1.Print Tab(3)a	Form1.Print Tab(3); a
+hand	Form1.Print Spc(2)a	Form1.Print Spc(2); a
+hand	Form1.Print Tab;a	Form1.Print Tab; a
+hand	Form1.Print a b	Form1.Print a; b
+hand	Form1.Print "a"b"c"	Form1.Print "a"; b; "c"
+hand	Form1.Print a;;b	Form1.Print a; ; b
+hand	Form1.Print a,,b	Form1.Print a, , b
+hand	Form1.Print;a	Form1.Print ; a
+hand	Form1.Print,a	Form1.Print , a
+hand	Form1.Print a; ;b	Form1.Print a; ; b
+hand	?a	Print a
+hand	? a	Print a
+hand	?a;b	Print a; b
+hand	Form1.?a	Form1.Print a
+hand	Debug.? a	Debug.Print a
+hand	?	Print
+hand	Print a	Print a
+hand	Print#1,a	Print #1, a
+hand	Print #1,a	Print #1, a
+hand	Print # 1,a	Print #1, a
+hand	Write#1,a	Write #1, a
+hand	Input#1,a	Input #1, a
+hand	Close#1	Close #1
+hand	Get#1,,x	Get #1, , x
+hand	Open "x"For Input As#1	Open "x" For Input As 1
+hand	Open "x" For Input As 1	Open "x" For Input As 1
+hand	n=Input(3,#1)	n = Input(3, #1)
+hand	n=Input(3, # 1)	n = Input(3, #1)
+hand	n=Input$(3,1)	n = Input$(3, 1)
+hand	n=LOF(1)	n = LOF(1)
+hand	n=EOF(1)	n = EOF(1)
+hand	If(a)Then	If (a) Then
+hand	If(a)Then b=1	If (a) Then b = 1
+hand	If a=1Then b=1	If a = 1 Then b = 1
+hand	If a Then b=1Else c=2	If a Then b=1Else c=2
+hand	If a Then b=1:c=2:Else d=3	If a Then b = 1: c = 2 Else d = 3
+hand	If a Then:b=1	If a Then: b = 1
+hand	If a Then b=1:	If a Then b = 1:
+hand	If a Then Else b=1	If a Then Else b = 1
+hand	If a Then b=1 Else	If a Then b = 1 Else
+hand	Else:n=1	Else: n = 1
+hand	Else n=1	Else: n = 1
+hand	ElseIf(a)Then	ElseIf (a) Then
+hand	EndIf	End If
+hand	If a And(b)Then	If a And (b) Then
+hand	If(a)And(b)Then	If (a) And (b) Then
+hand	If Not(a)Then	If Not (a) Then
+hand	If Not (a) Then	If Not (a) Then
+hand	n=Not(a)	n = Not (a)
+hand	n=Not (a)	n = Not (a)
+hand	n=a And(b Or c)	n = a And (b Or c)
+hand	n=(a)And(b)	n = (a) And (b)
+hand	n=(a)Mod(b)	n = (a) Mod (b)
+hand	n=1And 2	n = 1 And 2
+hand	n=a Mod(b)	n = a Mod (b)
+hand	n=a Is(b)	n = a Is (b)
+hand	n=a Like"x"	n = a Like "x"
+hand	n="a"Like"b"	n = "a" Like "b"
+hand	While(a)	While (a)
+hand	Do While(a)	Do While (a)
+hand	Loop Until(a)	Loop Until (a)
+hand	Select Case(a)	Select Case (a)
+hand	Case(1)	Case (1)
+hand	Case(1),(2)	Case (1), (2)
+hand	Case 1To 3	Case 1 To 3
+hand	Case Is=1	Case Is = 1
+hand	Case =1	Case Is = 1
+hand	Case >1	Case Is > 1
+hand	Case Is <> 1	Case Is <> 1
+hand	With(a)	With (a)
+hand	For i=1To 3Step 2	For i = 1 To 3 Step 2
+hand	For i=(1)To(3)Step(2)	For i = (1) To (3) Step (2)
+hand	For Each a In(b)	For Each a In(b)
+hand	GoTo 10	GoTo 10
+hand	Go To 10	GoTo 10
+hand	Go Sub 10	GoSub 10
+hand	On Error Goto 0	On Error GoTo 0
+hand	On Error GoTo -1	On Error GoTo -1
+hand	On(n)GoTo L1,L2	On (n) GoTo L1, L2
+hand	:a=1	: a = 1
+hand	: a=1	: a = 1
+hand	a=1::b=2	a = 1:: b = 2
+hand	a=1: :b=2	a = 1:: b = 2
+hand	a=1 :b=2	a = 1: b = 2
+hand	a=1: b=2	a = 1: b = 2
+hand	a=1:   b=2	a = 1: b = 2
+hand	a=1 :	a = 1:
+hand	a=1:  	a = 1:
+hand	L2:n=1	L2: n = 1
+hand	L3: n=1	L3: n = 1
+hand	L4:    n=1	L4:    n = 1
+hand	L5 : n=1	L5:  n = 1
+hand	L6:	L6:
+hand	L7 :	L7:
+hand	  L8:	L8:
+hand	  L9:n=1	L9:  n = 1
+hand	10 n=2	10 n = 2
+hand	11n=2	11 n = 2
+hand	12    n=2	12    n = 2
+hand	13:n=2	13: n = 2
+hand	14: n=2	14: n = 2
+hand	15	15
+hand	16:	16:
+hand	  17 n=2	17   n = 2
+hand	    18    n=2	18        n = 2
+hand	19 L10:n=1	19 L10: n = 1
+hand	20 'c	20 'c
+hand	21 Rem c	21 Rem c
+hand	L11: 'c	L11: 'c
+hand	L12:'c	L12: 'c
+hand	L13:Rem c	L13: Rem c
+hand	'c	'c
+hand	'  c	'  c
+hand	' c  	' c
+hand	  'c	  'c
+hand	n=1'c	n = 1 'c
+hand	n=1  'c	n = 1 'c
+hand	n=1      'c	n = 1    'c
+hand	n=1              'c	n = 1            'c
+hand	n = 1    'c	n = 1    'c
+hand	n=1+2+3+4    'c	n = 1 + 2 + 3 + 4 'c
+hand	n = 1 + 2 + 3 + 4    'c	n = 1 + 2 + 3 + 4    'c
+hand	  n=1    'c	  n = 1  'c
+hand	n=1'  c	n = 1 '  c
+hand	n=1: 'c	n = 1: 'c
+hand	n=1:   'c	n = 1: 'c
+hand	n=1: Rem  c	n = 1: Rem  c
+hand	Rem c	Rem c
+hand	Rem  c	Rem  c
+hand	Rem	Rem
+hand	Rem:	Rem:
+hand	Remc	Remc
+hand	REM c	Rem c
+hand	rem 'c	Rem 'c
+hand	If a Then 'c	If a Then 'c
+hand	If a Then b=1 'c	If a Then b = 1 'c
+hand	Else'c	Else 'c
+hand	End If    'c	End If    'c
+hand	Foo a 'c	Foo a 'c
+hand	Foo a'c	Foo a 'c
+hand	L14:n=1'c	L14: n = 1 'c
+hand	n=1	n = 1
+hand	  n=1	  n = 1
+hand	   n=1	   n = 1
+hand	     n=1	     n = 1
+hand	        n=1	        n = 1
+hand	n=1  	n = 1
+hand	  n  =  1  	  n = 1
+hand	<tab>n=1	        n = 1
+hand	<tab><tab>n=1	                n = 1
+hand	n<tab>=<tab>1	n = 1
+hand	n=1<tab>'c	n = 1   'c
+hand	n=1+	n=1+
+hand	n==1	n==1
+hand	foo bar baz	foo bar baz
+hand	if n>1	if n>1
+hand	n  =  1  +	n  =  1  +
+hand	x = (1+2	x = (1+2
+hand	for i=1  10	for i=1  10
+hand	dim  a  as	dim  a  as
+hand	n=a  b	n=a  b
+hand	)n=1	)n=1
+hand	n=1)	n=1)
+hand	@	@
+hand	n=`a	n=`a
+hand	Foo 1,2)	Foo 1,2)
+hand	Dim a(	Dim a(
+hand	  n  =  (  1	  n  =  (  1
+hand	if  a  then  b  =  c  +	if  a  then  b  =  c  +
+hand	next  1	next  1
+hand	end  foo	end  foo
+hand	call	call
+hand	Print #	Print #
+hand	let	let
+hand	n="abc	n = "abc"
+hand	n=a'b"c	n = a 'b"c
+hand	s="a" "b"	s="a" "b"
+hand	n=1 . 2	n=1 . 2
+hand	a. b=1	a.b = 1
+hand	a .b=1	a .b = 1
+hand	a . b=1	a .b = 1
+hand	n=a. b	n = a.b
+hand	n=a .b	n=a .b
+hand	n=a . b	n=a . b
+hand	. x=1	.x = 1
+hand	.x .y=1	.x .y = 1
+hand	n=. x	n = .x
+hand	! k=1	!K = 1
+hand	n=a ! b	n=a ! b
+hand	n=a! b	n=a! b
+hand	n=a !b	n=a !b
+hand	a!b!c=1	a!b!c = 1
+hand	n=a!b.c	n = a!b.c
+hand	n=a![b c]	n = a![b c]
+hand	n=[a b]+1	n = [a b] + 1
+hand	[a b]=1	[a b] = 1
+hand	n=a.[b]	n = a.[b]
+hand	n=[a]	n = [a]
+hand	n=me.b	n = Me.b
+hand	n=a._b	n=a._b
+hand	dim n as long,s as string	Dim n As Long, s As String
+hand	n=n*3-4/2	n = n * 3 - 4 / 2
+hand	call foo(n,s)	Call Foo(n, s)
+hand	for n=1 to 3:next n	For n = 1 To 3: Next n
+hand	print #1,n;s	Print #1, n; s
+hand	x.y=a.b+1	x.y = a.b + 1
+hand	n = 1   +   2	n = 1 + 2
+hand	if n<>1 and not(n>=2) then	If n <> 1 And Not (n >= 2) Then
+hand	n=f(a)(b)	n = f(a)(b)
+hand	n=f(a).b(c)	n = f(a).b(c)
+hand	n=a.b.c(1,2).d	n = a.b.c(1, 2).d
+hand	n=-a^-b	n = -a ^ -b
+hand	n=-a.b	n = -a.b
+hand	n=a-b-c	n = a - b - c
+hand	n=a- b -c	n = a - b - c
+hand	n=a*-b*-c	n = a * -b * -c
+hand	n=(-a)	n = (-a)
+hand	n=( - a )	n = (-a)
+hand	n=f(,1)	n = f(, 1)
+hand	n=f( , 1)	n = f(, 1)
+hand	n=f(1,)	n=f(1,)
+hand	n=(a+b)*-c	n = (a + b) * -c
+hand	Foo(a)(b)	Foo(a)(b)
+hand	Foo (a)(b)	Foo (a)(b)
+hand	Foo a(1),b(2)	Foo a(1), b(2)
+hand	Foo a (1), b (2)	Foo a(1), b(2)
+hand	Foo (a) (b)	Foo (a) (b)
+hand	Foo a(1)	Foo a(1)
+hand	Foo a (1)	Foo a(1)
+hand	Dim a()As Long	Dim a() As Long
+hand	Dim a ()As Long	Dim a() As Long
+hand	Dim a(3)As Long,b()As String*5	Dim a(3) As Long, b() As String * 5
+hand	Dim a As String*K	Dim a As String * K
+hand	Dim a%(3)	Dim a%(3)
+hand	Dim a% (3)	Dim a%(3)
+hand	Dim a$	Dim a$
+hand	Dim a  ,  b	Dim a, b
+hand	Dim a(1To 3)	Dim a(1 To 3)
+hand	Dim a As New B,c	Dim a As New b, c
+hand	Dim WithEvents	Dim WithEvents
+hand	ReDim a(3)As Long	ReDim a(3) As Long
+hand	ReDim a (3)	ReDim a(3)
+hand	ReDim Preserve a(1To 3)	ReDim Preserve a(1 To 3)
+hand	Static a()As Long	Static a() As Long
+hand	Const K=5,L=6	Const K = 5, L = 6
+hand	Const K%=5	Const K% = 5
+hand	Const K=&HFF	Const K = &HFF
+hand	Erase (a)	Erase (a)
+hand	Set a=New  B	Set a = New b
+hand	Set a=b(1)	Set a = b(1)
+hand	Set a(1)=b	Set a(1) = b
+hand	Set .a=b	Set .a = b
+hand	Mid(s,1)="x"	Mid(s, 1) = "x"
+hand	Mid (s,1)="x"	Mid(s, 1) = "x"
+hand	Mid$(s,1)="x"	Mid$(s, 1) = "x"
+hand	MidB(s,1)="x"	MidB(s, 1) = "x"
+hand	Date=a	Date = a
+hand	Date = a	Date = a
+hand	Time$="1"	Time$ = "1"
+hand	Date$ = "x"	Date$ = "x"
+hand	Error(5)	Error (5)
+hand	n=Error(5)	n = Error(5)
+hand	n=Error$(5)	n = Error$(5)
+hand	n=Error	n = Error
+hand	Name(a)As(b)	Name (a) As (b)
+hand	Kill(a)	Kill (a)
+hand	Stop:End	Stop: End
+hand	End:	End:
+hand	Exit  Sub	Exit Sub
+hand	Exit Sub:	Exit Sub:
+hand	Load(a)	Load (a)
+hand	Unload(a)	Unload (a)
+hand	Unload Me	Unload Me
+hand	RaiseEvent E1()	RaiseEvent E1()
+hand	RaiseEvent E1(1)	RaiseEvent E1(1)
+hand	RaiseEvent E1 (1,2)	RaiseEvent E1 (1,2)
+hand	Foo AddressOf Bar,1	Foo AddressOf Bar, 1
+hand	n=TypeOf a Is B.C	n = TypeOf a Is b.c
+hand	n=New B	n = New b
+hand	Foo New B	Foo New b
+hand	SendKeys"a",1	SendKeys "a", 1
+hand	AppActivate"a"	AppActivate "a"
+hand	n=Date	n = Date
+hand	n=Date()	n = Date
+hand	n=Now()	n = Now()
+hand	n=Now ()	n = Now()
+hand	n=CurDir$	n = CurDir$
+hand	n=CurDir$()	n = CurDir$()
+hand	n=Rnd	n = Rnd
+hand	n=Rnd()	n = Rnd()
+hand	n=Rnd(1)	n = Rnd(1)
+hand	n=String(3,"a")	n = String(3, "a")
+hand	n=String$(3,"a")	n = String$(3, "a")
+hand	n=String$ (3,"a")	n = String$(3, "a")
+hand	n=Array(1,2)	n = Array(1, 2)
+hand	n=Array()	n = Array()
+hand	n=LBound(a)	n = LBound(a)
+hand	n=UBound(a,1)	n = UBound(a, 1)
+hand	n=IIf(a,b,c)	n = IIf(a, b, c)
+hand	n=Format$(a,"0")	n = Format$(a, "0")
+hand	n=Chr$(1)&Chr(2)	n = Chr$(1) & Chr(2)
+hand	n=CStr(a)&"x"	n = CStr(a) & "x"
+hand	n=Len(a)&b	n = Len(a) & b
+hand	n=f(1)&b	n = f(1) & b
+hand	n=f(1) &b	n = f(1) & b
+hand	n=a(1)&b(2)	n = a(1) & b(2)
+hand	n=a.b&c	n=a.b&c
+hand	n=a.b &c	n = a.b & c
+hand	n=1&a	n=1&a
+hand	n="a"&1	n="a"&1
+hand	n="a"&1&"b"	n="a"&1&"b"
+hand	n="a"&-1	n = "a" & -1
+hand	n="a"&(b)	n = "a" & (b)
+hand	n=(a)&(b)	n = (a) & (b)
+hand	n=(a)&b	n = (a) & b
+multi	n=1+ _	n = 1 + _
+multi+	2	2
+multi	n=1 + _	n = 1 + _
+multi+	   2	   2
+multi	n=1 +   _	n = 1 + _
+multi+	      2	      2
+multi	Foo a, _	Foo a, _
+multi+	b, _	b, _
+multi+	c	c
+multi	Foo a ,  _	Foo a, _
+multi+	  b	  b
+multi	n=f( _	n = f( _
+multi+	1, _	1, _
+multi+	2)	2)
+multi	If a And _	If a And _
+multi+	b Then	b Then
+multi	n=a & _	n = a & _
+multi+	"b"	"b"
+multi	n=a& _	n=a& _
+multi+	b	b
+multi	Dim a As Long, _	Dim a As Long, _
+multi+	b As Long	b As Long
+multi	n=1+ _	n = 1 + _
+multi+	  2 'c	  2 'c
+multi	'c _	'c _
+multi+	still c	still c
+multi	n=a _	n = a _
+multi+	.b	.b
+multi	n = _	n = _
+multi+	1	1
+multi	Call Foo( _	Call Foo( _
+multi+	  1 , _	  1, _
+multi+	  2 )	  2)
+multi	a=1: _	a = 1: _
+multi+	b=2	b = 2
+multi	If a Then _	If a Then _
+multi+	b=1	b = 1
+multi	If a Then b=1 _	If a Then b = 1 _
+multi+	Else c=2	Else c = 2
+head	Sub A1(a,b)	Sub A1(a, b)
+head	Sub A2 ( a , b )	Sub A2(a, b)
+head	Sub A3()	Sub A3()
+head	Sub A4	Sub A4()
+head	Public Sub A5(ByVal a As Long,ByRef b$,c())	Public Sub A5(ByVal a As Long, ByRef b$, c())
+head	Private Function F1(a As Long)As Long	Private Function F1(a As Long) As Long
+head	Function F2(Optional a=5,Optional ByVal b As Long=-1)As String	Function F2(Optional a = 5, Optional ByVal b As Long = -1) As String
+head	Function F3(ParamArray a())	Function F3(ParamArray a())
+head	Function F4(ParamArray a() As Variant) as variant()	Function F4(ParamArray a() As Variant) As Variant()
+head	Function F5$(a)	Function F5$(a)
+head	Function F6$ (a)	Function F6$(a)
+head	Property Get P1()As Long	Property Get P1() As Long
+head	Property Let P1(ByVal v As Long)	Property Let P1(ByVal v As Long)
+head	Property Set P2(a,v As Object)	Property Set P2(a, v As Object)
+head	Friend  Sub  A6()	Friend  Sub  A6()
+head	Static Sub A7()	Static Sub A7()
+head	Private Static Function F7()As Long	Private Static Function F7() As Long
+head	Sub A8(a As b.c,d As New E)	Sub A8(a As b.c,d As New E)
+head	Sub A9(a()As Long)  'c	Sub A9(a() As Long) 'c
+head	Sub B1():n=1:End Sub	Sub B1(): n = 1: End Sub
+head	Sub B2(a As String*5)	Sub B2(a As String*5)
+head	Function F8()As Long()	Function F8() As Long()
+head	Public  Default  Sub	Public  Default  Sub
+class decl	Implements  Ia	Implements Ia
+class decl	Implements Ib	Implements Ib
+class decl	Public Event V1(a As Long,ByVal b)	Public Event V1(a As Long, ByVal b)
+class decl	Event  V2 ( )	Event V2()
+class decl	Event V3	Event V3()
+class decl	Public WithEvents m7 As  Cc	Public WithEvents m7 As Cc
+class decl	Private WithEvents  m8  As  Cc  'c	Private WithEvents M8   As Cc   'c
+class decl	Private  p1  As  Long	Private p1   As Long
+class decl	Private p2    As Long,p3  As  String	Private p2    As Long, p3 As String
+class decl	Public p4 As Long  ,  p5   As   String	Public p4 As Long, p5      As String
+class decl	Dim p6(  )  As Long	Dim p6()    As Long
+class decl	Private Const  q1  =  5	Private Const q1 = 5
+class decl	Private Const q2  As  Long  =  5  ,  q3  =  6	Private Const q2  As Long = 5, q3 = 6
+class decl	Private Type  Ta	Private Type Ta
+class decl	  a1    As  Long	  a1    As Long
+class decl	  a2  (  3  )    As  Long  'c	  a2(3)          As Long   'c
+class decl	  a3  As  String  *  5	  a3  As String * 5
+class decl	    a4 As Long     'c	    a4 As Long     'c
+class decl	End Type	End Type
+class decl	Private Enum  Ea	Private Enum Ea
+class decl	  b1    =    1	  b1 = 1
+class decl	  b2  =  b1  +  1    'c	  b2 = b1 + 1        'c
+class decl	  b3	  b3
+class decl	End  Enum	End Enum
+class decl	Private Declare  Sub  Da  Lib  "x"  (  a  As  Long  )	Private Declare Sub Da Lib "x" (a As Long)
+class decl	Private Declare Function Db Lib "x" ( )  As  Long    'c	Private Declare Function Db Lib "x" () As Long       'c
+column	    a(1)=2  '  c	    a(1) = 2 '  c
+column	a(1)=2:a=1	a(1) = 2: a = 1
+column	   M2:       Call Foo(1)	M2:          Call Foo(1)
+column	   103    Foo 1  	103       Foo 1
+column	Dim a  (  3  )     As  Long ,    b      As  String    'c	Dim a(3)           As Long, b           As String     'c
+column	n=f(1)  :  b=2:      c=3     'c	n = f(1):  b = 2:    c = 3   'c
+column	      Debug.Print a;b          'c	      Debug.Print a; b         'c
+column	Foo  :    n=f(1)	Foo:      n = f(1)
+column	  M8 :   Call Foo(1)	M8:      Call Foo(1)
+column	 109      a(1)=2 	109       a(1) = 2
+column	Dim   a ( 3 )     As  Long   , b     As String    'c	Dim a(3)          As Long, b         As String    'c
+column	n=f(1)   :   b=2  :      c=3  'c	n = f(1):    b = 2:      c = 3 'c
+column	Beep      '  c	Beep      '  c
+column	Debug.Print a;b   :      a=1	Debug.Print a; b:        a = 1
+column	M14  :    Beep	M14:      Beep
+column	  115       Exit Sub	115         Exit Sub
+column	Dim a(3) As   Long,b  As   String'c	Dim a(3) As Long, b   As String  'c
+column	a=1:     Foo 1 :      c=3  'c	a = 1:   Foo 1:       c = 3 'c
+column	   Beep          '  c	   Beep          '  c
+column	n=f(1) :      a=1	n = f(1):     a = 1
+column	  M20  :      a=1	M20:          a = 1
+column	 121      Set a=b	121       Set a = b
+column	Dim   a   (   3   ) As Long  ,b As String   'c	Dim a(3) As Long, b As String               'c
+column	a=1:   Foo 1: c=3 'c	a = 1: Foo 1: c = 3 'c
+column	   a=1    '  c	   a = 1  '  c
+column	Call Foo(1):   a=1	Call Foo(1):   a = 1
+column	   M26 :       Foo	M26:           Foo
+column	  127    Foo 	127      Foo
+column	Dim    a ( 3 )  As  Long , b As   String  'c	Dim a(3)        As Long, b As String      'c
+column	n=f(1):  b=2:    c=3'c	n = f(1): b = 2: c = 3 'c
+column	    a=1      'c	    a = 1    'c
+column	Foo 1  :    Set a=b	Foo 1:      Set a = b
+column	   M32:     b.c=2	M32:        b.c = 2
+column	 133 Foo 1     	133  Foo 1
+column	Dim  a  (  3  )    As Long ,    b      As  String'c	Dim a(3)           As Long, b          As String 'c
+column	a=1  :Foo 1  :c=3'c	a = 1: Foo 1: c = 3 'c
+column	    Foo 1            '  c	    Foo 1            '  c
+column	n=f(1)  :    n=f(1)	n = f(1):    n = f(1)
+column	M38 :    Set a=b	M38:     Set a = b
+column	  139    Beep'c	139      Beep 'c
+column	Dim    a(3)     As  Long  , b As   String   'c	Dim a(3)        As Long, b As String        'c
+column	a=1  : b=2 :    c=3        'c	a = 1: b = 2:   c = 3      'c
+column	    Debug.Print a;b            '  c	    Debug.Print a; b           '  c
+column	n=-1  :   n=f(1)	n = -1:   n = f(1)
+column	   M44  :  n=f(1)	M44:       n = f(1)
+column	  145     a=1     'c	145       a = 1   'c
+column	Dim a(3)   As Long , b     As String 'c	Dim a(3)   As Long, b      As String 'c
+column	a=1   :  Foo 1:     c=3'c	a = 1:   Foo 1:     c = 3 'c
+column	    Beep'  c	    Beep '  c
+column	n=f(1) :     a=1	n = f(1):    a = 1
+column	  M50  :  If a Then b=1	M50:      If a Then b = 1
+column	 151       a=1 'c	151        a = 1 'c
+column	Dim    a  (  3  )    As   Long   , b     As String 'c	Dim a(3)             As Long, b          As String 'c
+column	n=f(1):   b=2 :  c=3      'c	n = f(1): b = 2: c = 3    'c
+column	    Beep      '  c	    Beep      '  c
+column	Debug.Print a;b   :       b.c=2	Debug.Print a; b:         b.c = 2
+column	M56:      n=-1	M56:      n = -1
+column	157       If a Then b=1     'c	157       If a Then b = 1   'c
+column	Dim a(3)   As   Long,b      As String   'c	Dim a(3)   As Long, b       As String   'c
+column	n=f(1):Foo 1:  c=3      'c	n = f(1): Foo 1: c = 3  'c
+class line	RaiseEvent V1(1,2)	RaiseEvent V1(1, 2)
+class line	RaiseEvent V1 ( 1 , 2 )	RaiseEvent V1(1, 2)
+class line	RaiseEvent  V2	RaiseEvent V2
+class line	RaiseEvent V2()	RaiseEvent V2
+class line	n=me.a	n = Me.a
+class line	Me.Foo 1,2	Me.Foo 1, 2
+class line	With Me	With Me
+class line	If a  Then  b = 1  Else  c = 2	If a Then b = 1 Else c = 2
+class line	For i = 1  To  3  Step  2	For i = 1 To 3 Step 2
+class line	Select  Case  a	Select Case a
+class line	Case  1  ,  2  To  3	Case 1, 2 To 3
+class line	Open "x"  For  Input  As  #1	Open "x" For Input As #1
+class line	Name a  As  b	Name a As b
+class line	Foo a   ,   b	Foo a, b
+class line	n = a   +   b    'c	n = a + b        'c
+class line	Loop  While  a	Loop While a
+class line	Foo:	Foo:
+class line	Foo :a=1	Foo: a = 1
+class line	Do:a=1	Do: a = 1
+class line	Else:a=1	Else: a = 1
+class line	Return:a=1	Return: a = 1
+class line	End:a=1	End: a = 1
+class line	Stop:a=1	Stop: a = 1
+class line	Next:a=1	Next: a = 1
+class line	Wend:a=1	Wend: a = 1
+class line	Beep:a=1	Beep: a = 1
+class line	Foo:a=1	Foo: a = 1
+class line	Bar   :   a=1	Bar:      a = 1
+class line	a.Foo:b=1	a.Foo: b = 1
+class line	Foo 1:b=1	Foo 1: b = 1
+class line	Close:a=1	Close: a = 1
+class line	Reset:a=1	Reset: a = 1
+class line	Resume:a=1	Resume: a = 1
+class line	Loop:a=1	Loop: a = 1
+class line	n=1:::a=1	n = 1::: a = 1
+class line	n=1  :  :  :  a=1	n = 1:::      a = 1
+class line	Static  s1  As  Long	Static s1   As Long
+class line	Static s2  As  Long  ,  s3  As  Long	Static s2  As Long, s3      As Long
+class line	ReDim  a(3)  As  Long    'c	ReDim a(3) As Long       'c
+class line	Const  c1  As  Long  =  5    'c	Const c1   As Long = 5       'c
+class line	Dim  a  As  New  Cc    'c	Dim a   As New Cc      'c
+class line	Dim a    ,    b    ,    c	Dim a, b, c
+class line	Dim a,b    As Long	Dim a, b   As Long
+class line	Dim  a$  ,  b	Dim a$, b
+class line	  Dim  a  As  Long	  Dim a   As Long
+class line	    Dim a  As Long	    Dim a  As Long
+class line	Dim a                    As Long	Dim a                    As Long
+class line	Dim alpha  As Long	Dim alpha  As Long
+class line	Dim alpha As Long    ' two	Dim alpha As Long    ' two
+class line	a = 1          ' far	a = 1          ' far
+class line	    a=1:b=2                ' far	    a = 1: b = 2           ' far
+class line	n=a.b    .c	n=a.b    .c
+class line	n=f( 1    ,    2 )	n = f(1, 2)
+class line	n  =  "a  b"    &    "c"    'c	n = "a  b" & "c"            'c
+class line	Print    #1  ,  a    ;    b	Print #1, a; b
+class line	n = 1 Rem c	n = 1 Rem c
+class line	n = 1: ' c	n = 1: ' c
+class line	If a Then    ' c	If a Then    ' c
+class line	If a=1 Then    ' c	If a = 1 Then  ' c
+class line	Else    ' c	Else    ' c
+class line	#If  a  =  1  Then    'c	#If a = 1 Then        'c
+class line	#Else    'c	#Else    'c
+class line	#End If    'c	#End If    'c
+class head	Friend  Sub  A6()	Friend Sub A6()
+class head	Friend Property Get Pa()As Long	Friend Property Get Pa() As Long
+class head	Public Sub A7 ( a  As  Long  ,  b    As    String )    'c	Public Sub A7(a As Long, b As String)                  'c
+class head	Private Function A8(  )    As    Long    'c	Private Function A8() As Long            'c
+class head	Public  Property  Let  Pb  (  ByVal  v    As    Long  )	Public Property Let Pb(ByVal v As Long)
+class head	Sub A9(a,b)   :   n=1   :   End Sub	Sub A9(a, b):     n = 1:    End Sub
+typed	s="a"&"b"	s = "a" & "b"
+typed	if n>1 then n=2	If n > 1 Then n = 2
+typed	n=-n	n = -n
+typed	Debug.Print-1;-2	Debug.Print -1; -2
+typed	a=1:    b=2	a = 1:  b = 2
+typed	a=1 : b=2	a = 1: b = 2
+typed	Dim  c1  As  Long	Dim c1   As Long
+typed	Dim c2 ( ) As Long	Dim c2() As Long
+typed	Dim c3    (    )  As  Long    'c	Dim c3()          As Long     'c
+typed	On(n)GoTo L4,L5	On (n) GoTo L4, L5
+typed	If a=1Then b=1:c=2:Else d=3	If a = 1 Then b = 1: c = 2 Else d = 3
+typed	    n=1    'c	    n = 1  'c
