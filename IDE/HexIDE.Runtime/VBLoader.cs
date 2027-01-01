@@ -1997,13 +1997,11 @@ public class VBLoader
                    IReadOnlyList<(string Name, string Code)> Classes)
         InterpreterModules(ProjectDefinition? project)
     {
-        if (project is null)
-            return ([], []);
+        var sources = FormCodeText.Sources(project).ToArray();
+        return (Of(ModuleKind.StandardModule), Of(ModuleKind.ClassModule));
 
-        static IReadOnlyList<(string, string)> Of(ProjectDefinition p, ModuleKind kind) =>
-            p.Modules.Where(m => m.Kind == kind).Select(m => (m.Name, FormCodeText.WholeFile(m))).ToList();
-
-        return (Of(project, ModuleKind.StandardModule), Of(project, ModuleKind.ClassModule));
+        IReadOnlyList<(string, string)> Of(ModuleKind kind) =>
+            sources.Where(source => source.Module?.Kind == kind).Select(source => (source.Name, FormCodeText.WholeFile(source))).ToList();
     }
 
     public static Task RunForm(FormDefinition element, CancellationToken token, out VBFormRuntime window,

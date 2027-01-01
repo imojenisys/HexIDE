@@ -17,6 +17,7 @@ using HexIDE.IDE;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Making;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Runtime.Serialization;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.Utils;
 
@@ -194,9 +195,103 @@ public class InPlaceMakeReplyTests
                 setup.ProjectManager.UnloadAllProjects();
                 window.Close();
                 field.SetValue(app, previous);
-                directory.Delete(recursive: true);
+                DeleteFolder(directory);
             }
         }
+    }
+
+    // #8528's unbalanced If, measured in what-make-says-for-a-syntax-error-or-an-unbalanced-block.md.
+    [AvaloniaFact]
+    public async Task File_Make_with_the_runner_shows_the_compile_error_and_reports_no_program()
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        var directory = Directory.CreateTempSubdirectory("hexide-runner-make-errors-");
+        var window = ToolbarAutomationNameTests.ShowMainView();
+        var app = Application.Current!;
+        var lifetime = Substitute.For<IClassicDesktopStyleApplicationLifetime>();
+        lifetime.MainWindow.Returns(window);
+        lifetime.Windows.Returns(_ => new[] { window }.Concat(window.OwnedWindows).ToArray());
+        var field = typeof(Application).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(f => f.FieldType == typeof(IApplicationLifetime));
+        var previous = field.GetValue(app);
+        field.SetValue(app, lifetime);
+        var origin = BasicProviderComposition.Origin;
+        using var packs = ((HexIdeHost)setup.HexIdeHost).RegisterLanguagePacks(
+            new Uri("avares://HexIDE.Runtime/Localization/Packs/"), origin, typeof(RunnerToolchain).Assembly);
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            setup.LocalizationService.Apply("en");
+            await setup.ProjectService.CreateNewProject(Vb6ProjectType.StandardExe);
+            var project = setup.ProjectManager.LoadedProjects.Single();
+            await setup.ProjectService.SaveProjectToDirectory(project, directory.FullName);
+            var form = project.Forms.Single();
+            form.UpdateCode(form.Code + "\r\nPrivate Sub Command1_Click()\r\n    If True Then\r\nEnd Sub\r\n");
+            var line = Array.LastIndexOf(FormCodeText.WholeFile(form).ReplaceLineEndings("\n").Split('\n'), "End Sub") + 1;
+            var standalone = directory.CreateSubdirectory("standalone");
+            File.WriteAllText(Path.Join(standalone.FullName, Vb6ProjectMaker.StandaloneRunnerName()!), "runner");
+            var runner = new Vb6ProjectMaker { RuntimeDirectory = directory.FullName };
+            var type = project.ContributedBy!;
+            using var maker = setup.ContributedProjects.Makers.Register(runner, type, origin);
+            using var toolchain = setup.ContributedProjects.Toolchains.Register(new RunnerToolchain(runner), type, origin, origin.Id);
+            var main = (MainView)window.Content!;
+            main.DataContext = setup.Root;
+            main.Focusable = true;
+            Dispatcher.UIThread.RunJobs();
+            main.Focus().Should().BeTrue();
+            Dispatcher.UIThread.RunJobs();
+            var program = Path.Join(directory.FullName, "Made.exe");
+            var tools = new HexIdeTools(null!);
+            await tools.AnswerNextFileDialogAsync(program);
+            // Make points the members at copies that it deletes again. What's saved in that time would go with them.
+            var own = form.AbsolutePath;
+            var away = 0;
+            using var look = DispatcherTimer.Run(() => { away += form.AbsolutePath == own ? 0 : 1; return true; }, TimeSpan.FromMilliseconds(1), DispatcherPriority.Background);
+
+            var reply = await tools.InvokeMenuItemAsync("File/Make " + project.Name, ct);
+
+            look.Dispose();
+            away.Should().Be(0, "nothing else may run while the form points at a copy");
+            reply.Success.Should().BeTrue(reply.Error);
+            var problem = $"Block If without End If\nin {form.Name}, line {line}";
+            reply.Note.Should().Contain("No program was made").And.Contain(problem);
+            var box = window.OwnedWindows.Should().ContainSingle().Which;
+            ((HexIDE.Dialogs.MessageBox)box.Content!).Text.Should().Contain("The program was not made").And.Contain(problem);
+            File.Exists(program).Should().BeFalse();
+            File.Exists(Path.ChangeExtension(program, ".dll")).Should().BeFalse();
+            File.ReadAllText(form.AbsolutePath!).Should().NotContain("Command1_Click");
+            IdeDialogOwnershipTests.Activate(box);
+            Dispatcher.UIThread.RunJobs();
+            box.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            box.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await FluentActions.Awaiting(() => setup.Root.MakeProjectCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10), ct))
+                .Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*" + problem);
+        }
+        finally
+        {
+            try
+            {
+                foreach (var dialog in window.OwnedWindows.ToArray()) dialog.Close();
+                if (setup.Root.MakeProjectCommand.ExecutionTask is { } execution)
+                    await execution.WaitAsync(TimeSpan.FromSeconds(10), ct)
+                        .ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+            }
+            finally
+            {
+                setup.ProjectManager.UnloadAllProjects();
+                window.Close();
+                field.SetValue(app, previous);
+                DeleteFolder(directory);
+            }
+        }
+    }
+
+    // Windows can hold a watched folder a moment longer than its watcher, and the test is over by then: 3 of 8 runs were red here.
+    private static void DeleteFolder(DirectoryInfo folder)
+    {
+        try { folder.Delete(recursive: true); } catch (IOException) { }
     }
 
     private static Vb6Toolchain InstalledCompiler(Func<string, string> read)

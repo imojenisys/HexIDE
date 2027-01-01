@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using HexIDE.Language;
 using HexIDE.Runtime.ProjectElements;
 
@@ -32,6 +33,11 @@ namespace HexIDE.Runtime.Serialization;
 /// </remarks>
 public static class FormCodeText
 {
+    internal static IEnumerable<DocumentIdentity> Sources(ProjectDefinition? project) => project is null ? []
+        : project.Forms.Select(DocumentIdentity.For).Concat(project.Modules.Select(DocumentIdentity.For));
+
+    internal static string WholeFile(DocumentIdentity member) =>
+        member.Module is { } module ? WholeFile(module) : WholeFile(member.Form!);
     /// <summary>
     /// The leading <c>Attribute</c> block of a code section, with its line endings, or <c>""</c> if absent.
     /// </summary>

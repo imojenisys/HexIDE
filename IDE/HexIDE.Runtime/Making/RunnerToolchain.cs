@@ -1,6 +1,10 @@
 using System.Runtime.InteropServices;
 using HexIDE.IDE;
+using HexIDE.IO;
+using HexIDE.Lsp.Messages;
+using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Runtime.Serialization;
 
 namespace HexIDE.Runtime.Making;
 
@@ -62,8 +66,52 @@ internal sealed class RunnerToolchain(Vb6ProjectMaker maker) : IProjectToolchain
         if (request.Sources is not { } sources)
             throw new ArgumentException("HexIDE's runner makes a program only from the sources the IDE wrote for it, and none were given.",
                 nameof(request));
-        maker.Make(request.Project, sources, request.ProjectFile, request.Program);
-        return Task.FromResult<ToolchainResult?>(
-            new ToolchainResult(true, "", [], [request.Program, .. maker.WrittenBeside(request.Program)]));
+        // The project's members point at the copies until this is done, and the copies are deleted then. A save in between would go into one, and its work
+        // with it. So the caller's thread, which is the window's, waits, as it always has while the program is written (#8528).
+        return Task.FromResult<ToolchainResult?>(Task.Run(Build).GetAwaiter().GetResult());
+
+        async Task<ToolchainResult> Build()
+        {
+            ProjectDefinition? loaded = null;
+            try
+            {
+                loaded = await PackagedProjectFile.ReadSourcesAsync(request.Project, sources, request.ProjectFile);
+                VBProgram.CheckStartupSyntax(loaded);
+            }
+            catch (VBCompileErrorException error) when (loaded is not null)
+            {
+                return BuildFailure(error, loaded, request.Project);
+            }
+            catch (Exception error)
+            {
+                // A failure of the check itself doesn't establish that the source has a compile error.
+                Serilog.Log.Warning(error, "Could not complete the runner's source check for {Project}", request.Project.Name);
+            }
+
+            maker.Make(request.Project, sources, request.ProjectFile, request.Program);
+            return new ToolchainResult(true, "", [], [request.Program, .. maker.WrittenBeside(request.Program)]);
+        }
+    }
+
+    private static ToolchainResult BuildFailure(VBCompileErrorException error, ProjectDefinition packaged, ProjectDefinition original)
+    {
+        if (ErrorPlace.Of(error)?.Location is not { } location)
+            return new ToolchainResult(false, error.Message, [], []);
+
+        var member = FormCodeText.Sources(packaged).FirstOrDefault(source => source.IsNamed(location.Module));
+        var document = member is null ? null : FormCodeText.Sources(original)
+            .FirstOrDefault(source => HostFilePath.Comparer.Equals(source.AbsolutePath, member.AbsolutePath));
+        var line = location.Line - 1;
+        if (member is not null && document is not null)
+        {
+            // The staged designer block or module header can have a different height from the one in the code window.
+            var prefix = FormCodeText.LineBreaks(FormCodeText.Prefix(member));
+            if (line >= prefix)
+                line += FormCodeText.LineBreaks(FormCodeText.Prefix(document)) - prefix;
+        }
+
+        var position = new Position(Math.Max(0, line), 0);
+        var diagnostic = new Diagnostic(new HexIDE.Lsp.Messages.Range(position, position), error.Message, DiagnosticSeverity.Error);
+        return new ToolchainResult(false, "", [new ToolchainDiagnostic("", diagnostic) { UnmappedPath = document?.Name ?? location.Module }], []);
     }
 }

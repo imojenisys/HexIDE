@@ -411,6 +411,13 @@ any designer block or class header. A file-level diagnostic with no source posit
 
 [#8976](https://github.com/hexide-io/HexIDE/issues/8976)
 
+File > Make with the HexIDE runner checks the staged project's sources using the made program's
+startup compiler. It stops at the first compile error, reports the code-window location when available,
+and leaves the program and its archive untouched. The CLI check examines each member independently,
+including property pages, and reports its file line. The runner's Make still accepts the missing-procedure
+and undeclared-variable cases that it detects only when it reaches the statement.
+[#8528](https://github.com/hexide-io/HexIDE/issues/8528)
+
 ## A made program's own arguments
 
 A program made with **File > Make** is the Standalone runner, renamed for the project, beside an archive of
