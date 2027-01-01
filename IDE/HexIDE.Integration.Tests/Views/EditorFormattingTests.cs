@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -265,6 +266,149 @@ public sealed class EditorFormattingTests
         });
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnknownTypedFontWarnsAndCanBeSavedOrCancelled(bool confirm)
+    {
+        var settings = FontSettings();
+        WithFormattingPage((window, page) =>
+        {
+            var picker = FontPicker(page);
+            var warning = page.FindControl<TextBlock>("FontWarning")!;
+            var frame = page.FindControl<Border>("FontWarningFrame")!;
+            var input = picker.GetVisualDescendants().OfType<TextBox>().Single();
+            var preview = page.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single();
+            var tabWidth = page.FindControl<TextBox>("TabWidthBox")!;
+            TypeFont(window, tabWidth, "wrong");
+            DataValidationErrors.GetHasErrors(tabWidth).Should().BeTrue();
+            var tabWidthFrame = tabWidth.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "border");
+
+            TypeFont(window, input, "Example Mono");
+            frame.IsVisible.Should().BeFalse();
+            TypeFont(window, input, "Consolass");
+            frame.IsVisible.Should().BeTrue();
+            frame.BorderBrush.Should().NotBeNull().And.Be(tabWidthFrame.BorderBrush);
+            var resolved = new Typeface(preview.FontFamily).GlyphTypeface.FamilyName;
+            warning.IsVisible.Should().BeTrue();
+            warning.Text.Should().Be($"Not installed here. The code window uses {resolved}.");
+            var inputPeer = ControlAutomationPeer.CreatePeerForElement(input)!;
+            inputPeer.GetName().Should().Be("Font");
+            inputPeer.GetHelpText().Should().Be(warning.Text);
+            preview.FontFamily.Should().Be(CodeFont.Of("Consolass"));
+
+            TypeFont(window, input, "Consolass, Example Mono");
+            frame.IsVisible.Should().BeFalse();
+            warning.IsVisible.Should().BeFalse();
+            preview.FontFamily.Should().Be(CodeFont.Of("Consolass, Example Mono"));
+
+            input.SelectAll();
+            PressKey(window, Key.Back, PhysicalKey.Backspace);
+            input.Text.Should().BeEmpty();
+            frame.IsVisible.Should().BeFalse();
+            preview.FontFamily.Should().Be(CodeFont.Of(SettingsDefaults.EditorFontFamily));
+
+            TypeFont(window, tabWidth, "4");
+            TypeFont(window, input, "Consolass");
+            frame.IsVisible.Should().BeTrue();
+            var button = window.GetVisualDescendants().OfType<Button>()
+                .Single(candidate => confirm ? candidate.IsDefault : candidate.IsCancel);
+            Click(window, button);
+            settings.EditorFontFamily.Should().Be(confirm ? "Consolass" : "Example Sans");
+            if (confirm) settings.Received(1).Save();
+            else settings.DidNotReceive().Save();
+        }, settings);
+    }
+
+    [AvaloniaFact]
+    public void ClickingAFontReplacesTheWholeFallbackList()
+    {
+        WithFormattingPage((window, page) =>
+        {
+            var picker = FontPicker(page);
+            TypeFont(window, picker.GetVisualDescendants().OfType<TextBox>().Single(), "Missing, Example Sans");
+            Click(window, picker.GetVisualDescendants().OfType<ToggleButton>().Single());
+            picker.IsDropDownOpen.Should().BeTrue();
+            picker.Items.Should().Equal("Example Mono", "Example Sans");
+            picker.Text.Should().Be("Missing, Example Sans");
+            var item = (ComboBoxItem)picker.ContainerFromIndex(0)!;
+            Click(TopLevel.GetTopLevel(item)!, item);
+
+            picker.IsDropDownOpen.Should().BeFalse();
+            picker.Text.Should().Be("Example Mono");
+            ((EditorFormattingPageViewModel)page.DataContext!).FontFamily.Should().Be("Example Mono");
+            page.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single().FontFamily.Should().Be(CodeFont.Of("Example Mono"));
+        }, FontSettings());
+    }
+
+    [AvaloniaFact]
+    public void KeyboardNavigationPreviewsAndChoosesAFont()
+    {
+        WithFormattingPage((window, page) =>
+        {
+            var picker = FontPicker(page);
+            var preview = page.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single();
+            TypeFont(window, picker.GetVisualDescendants().OfType<TextBox>().Single(), "Missing, Example Sans");
+            PressKey(window, Key.F4, PhysicalKey.F4);
+            picker.IsDropDownOpen.Should().BeTrue();
+            PressKey(window, Key.Down, PhysicalKey.ArrowDown);
+            var item = (ComboBoxItem)picker.ContainerFromIndex(0)!;
+            item.IsFocused.Should().BeTrue();
+            var popup = TopLevel.GetTopLevel(item)!;
+            preview.FontFamily.Should().Be(CodeFont.Of("Example Mono"));
+            picker.Text.Should().Be("Missing, Example Sans");
+            PressKey(popup, Key.Down, PhysicalKey.ArrowDown);
+            preview.FontFamily.Should().Be(CodeFont.Of("Example Sans"));
+            PressKey(popup, Key.Escape, PhysicalKey.Escape);
+            picker.IsDropDownOpen.Should().BeFalse();
+            preview.FontFamily.Should().Be(CodeFont.Of("Missing, Example Sans"));
+
+            PressKey(window, Key.F4, PhysicalKey.F4);
+            PressKey(window, Key.Down, PhysicalKey.ArrowDown);
+            PressKey(TopLevel.GetTopLevel((ComboBoxItem)picker.ContainerFromIndex(0)!)!, Key.Enter, PhysicalKey.Enter);
+            picker.IsDropDownOpen.Should().BeFalse();
+            picker.Text.Should().Be("Example Mono");
+            ((EditorFormattingPageViewModel)page.DataContext!).FontFamily.Should().Be("Example Mono");
+            preview.FontFamily.Should().Be(CodeFont.Of("Example Mono"));
+        }, FontSettings());
+    }
+
+    private static ISettingsService FontSettings()
+    {
+        var settings = Substitute.For<ISettingsService>();
+        settings.EditorFontFamily = "Example Sans";
+        return settings;
+    }
+
+    private static ComboBox FontPicker(EditorFormattingPageView page) =>
+        FontInput(page, 1).Should().BeAssignableTo<ComboBox>().Which;
+
+    private static void TypeFont(Window window, TextBox input, string text)
+    {
+        input.Focus().Should().BeTrue();
+        input.SelectAll();
+        window.KeyTextInput(text);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
+
+    private static void PressKey(TopLevel target, Key key, PhysicalKey physicalKey)
+    {
+        target.KeyPress(key, RawInputModifiers.None, physicalKey, null);
+        // Enter or Escape can close the popup on key-down.
+        Dispatcher.UIThread.RunJobs();
+        target.UpdateLayout();
+    }
+
+    private static void Click(TopLevel target, Control control)
+    {
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), target)!.Value;
+        target.MouseDown(point, MouseButton.Left);
+        target.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        target.UpdateLayout();
+    }
+
     [AvaloniaFact]
     public void OptionsPagesDoNotDrawAccessKeyMarkersInPlainTextBlocks()
     {
@@ -301,11 +445,10 @@ public sealed class EditorFormattingTests
         }
     }
 
-    private static Control FontInput(EditorFormattingPageView page, int column) => page.GetVisualDescendants()
-        .OfType<Grid>().Single(grid => grid.Children.OfType<NumericUpDown>().Any())
-        .Children.Single(control => Grid.GetColumn(control) == column);
+    private static Control FontInput(EditorFormattingPageView page, int column) =>
+        page.FindControl<Control>(column == 1 ? "FontBox" : "FontSizeBox")!;
 
-    private static void WithFormattingPage(Action<Window, EditorFormattingPageView> check)
+    private static void WithFormattingPage(Action<Window, EditorFormattingPageView> check, ISettingsService? fontSettings = null)
     {
         WithOptions((window, shell) =>
         {
@@ -313,17 +456,22 @@ public sealed class EditorFormattingTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             check(window, window.GetVisualDescendants().OfType<EditorFormattingPageView>().Single());
-        });
+        }, fontSettings: fontSettings);
     }
 
-    private static void WithOptions(Action<Window, OptionsViewModel> check, bool allPages = false)
+    private static void WithOptions(Action<Window, OptionsViewModel> check, bool allPages = false, ISettingsService? fontSettings = null)
     {
-        var settings = Substitute.For<ISettingsService>();
+        var settings = fontSettings ?? Substitute.For<ISettingsService>();
         settings.ActiveTheme.Returns("Classic");
         settings.TabWidth.Returns(4);
         var themes = Substitute.For<IThemeService>();
         themes.ActiveTheme.Returns("Classic");
         var shell = Shell(settings, themes, new LocalizationService(), allPages);
+        if (fontSettings is not null)
+        {
+            var page = PageNodes(shell.RootNodes).Select(node => node.Page).OfType<EditorFormattingPageViewModel>().Single();
+            page.FontCatalog = new(() => ["Example Sans", "Example Mono"], name => name == "Example Mono");
+        }
         var window = new DialogWindow { Content = shell, DataContext = shell, Width = 720, Height = 520 };
         window.DataTemplates.Add(new ViewLocator());
         using var stream = AssetLoader.Open(new Uri("avares://HexIDE/Localization/Packs/en.json"));

@@ -755,6 +755,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Visa en glödlampa där det finns en snabbkorrigering",
     "Str.Editor.RunCodeLens": "Kör kodlins",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Visa miniatyrkarta",
+    "Str.Options.EditorFormatting.FontUnavailable": "Teckensnittet är inte installerat här. Kodfönstret använder {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indrag",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Tabbredd:",
     "Str.Options.Grid.GroupHeader": "Inställningar för formulärrutnät",

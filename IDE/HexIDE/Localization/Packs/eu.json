@@ -773,6 +773,7 @@
     "Str.Options.EditorGeneral.Display.ShowCodeLenses": "Erakutsi kode-lenteak",
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Erakutsi bonbilla zuzenketa azkar bat dagoen lekuan",
     "Str.Editor.RunCodeLens": "E_xekutatu kode-lentea",
+    "Str.Options.EditorFormatting.FontUnavailable": "Letra-tipoa ez dago hemen instalatuta. Kode-leihoak {0} erabiltzen du.",
     "Str.Options.EditorFormatting.Indentation.Header": "Koskatzea",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Tabulazioaren zabalera:",
     "Str.Options.Grid.GroupHeader": "Inprimakiaren sareta-ezarpenak",

@@ -1,5 +1,7 @@
+using Avalonia.Media;
 using HexIDE.Forms.ViewModels.Options;
 using HexIDE.IDE;
+using HexIDE.Localization;
 
 namespace HexIDE.Tests.ViewModels.Options;
 
@@ -29,5 +31,58 @@ public class EditorFormattingPageViewModelTests
     public void Title_IsFormatting()
     {
         new EditorFormattingPageViewModel(_settings).Title.Should().Be("Formatting");
+    }
+
+    [AvaloniaFact]
+    public void FontChoicesMeasureOnlyWhenOpenedAndSkipUnreadableFaces()
+    {
+        var measured = new List<string>();
+        using var page = new EditorFormattingPageViewModel(_settings)
+        {
+            FontCatalog = new(() => ["Z Mono", "broken", "A Sans", "a Mono", "B Sans", "unreadable"], name =>
+            {
+                measured.Add(name);
+                return name switch
+                {
+                    "broken" => throw new InvalidOperationException("Cannot read font"),
+                    "unreadable" => null,
+                    _ => name.EndsWith("Mono", StringComparison.Ordinal)
+                };
+            })
+        };
+
+        page.FontChoices.Should().BeEmpty();
+        _ = page.FontWarning;
+        measured.Should().BeEmpty();
+        page.LoadFontChoices();
+        page.FontChoices.Should().Equal("a Mono", "Z Mono", "A Sans", "B Sans");
+        page.LoadFontChoices();
+        measured.Should().HaveCount(6).And.OnlyHaveUniqueItems();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("example mono", false)]
+    [InlineData("Unknown,  Example Mono ", false)]
+    [InlineData("Example Sans, Unknown", false)]
+    [InlineData("Unknown", true)]
+    [InlineData("Unknown, Also Unknown", true)]
+    [InlineData("", false)]
+    public void FontWarningRequiresEveryNameToBeMissing(string text, bool missing)
+    {
+        using var page = new EditorFormattingPageViewModel(_settings, localization: new LocalizationService())
+        {
+            FontCatalog = new(() => ["Example Mono", "Example Sans"], _ => true),
+            FontFamily = text
+        };
+
+        if (missing)
+        {
+            var resolved = new Typeface(page.PreviewFontFamily).GlyphTypeface.FamilyName;
+            page.FontWarning.Should().Be($"Not installed here. The code window uses {resolved}.");
+        }
+        else
+        {
+            page.FontWarning.Should().BeNull();
+        }
     }
 }

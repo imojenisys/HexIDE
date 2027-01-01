@@ -166,6 +166,10 @@ from a theme pack. Removing an override SHALL restore the existing fallback with
 ### Requirement: Editor formatting SHALL preview locally and apply on confirmation
 Editor → Formatting SHALL list the VB6 highlighter's named colours, allow foreground and background
 choices, and offer reset for one token or the current theme. It SHALL offer editor font family and size.
+The editable font picker SHALL list readable installed fonts when opened, with fixed-width fonts first
+and each group sorted by name. It SHALL accept a comma-separated fallback list and replace the whole
+list when a font is chosen. For nonempty text with no available family, it SHALL mark the field and
+name the font the code window will use, while still allowing confirmation.
 The page SHALL preview staged choices locally. Open code windows and persisted settings SHALL change only
 on confirmation; Cancel SHALL preserve the original overrides and font settings.
 
@@ -175,6 +179,13 @@ on confirmation; Cancel SHALL preserve the original overrides and font settings.
 - **WHEN** the developer confirms Options
 - **THEN** open code windows use the chosen colours and font and the choices survive a restart
 - **AND** foreground and background choices apply to lexical and semantic token spans
+
+#### Scenario: Checking a fallback list before confirming
+- **WHEN** the developer types several comma-separated font families and a later family is available
+- **THEN** the font field does not show a warning
+- **WHEN** the developer changes the list so that no family is available
+- **THEN** the sample shows the fallback and the picker makes its name available to assistive technology
+- **AND** confirmation saves the typed list
 
 #### Scenario: Cancelling editor formatting
 - **WHEN** the developer edits colours, resets tokens or a theme, or changes font and size, then cancels

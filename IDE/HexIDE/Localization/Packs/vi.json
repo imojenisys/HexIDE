@@ -755,6 +755,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Hiện bóng đèn ở nơi có bản sửa nhanh",
     "Str.Editor.RunCodeLens": "Chạ_y thấu kính mã",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Hiện bản đồ thu nhỏ",
+    "Str.Options.EditorFormatting.FontUnavailable": "Phông chữ chưa được cài đặt ở đây. Cửa sổ mã dùng {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Thụt lề",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Độ rộng tab:",
     "Str.Options.Grid.GroupHeader": "Cài đặt lưới biểu mẫu",

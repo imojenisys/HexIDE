@@ -755,6 +755,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Hızlı düzeltme olan yerde ampul göster",
     "Str.Editor.RunCodeLens": "K_od merceğini çalıştır",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Mini Haritayı Göster",
+    "Str.Options.EditorFormatting.FontUnavailable": "Yazı tipi bu bilgisayarda yüklü değil. Kod penceresi {0} yazı tipini kullanır.",
     "Str.Options.EditorFormatting.Indentation.Header": "Girinti",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Sekme Genişliği:",
     "Str.Options.Grid.GroupHeader": "Form Izgara Ayarları",

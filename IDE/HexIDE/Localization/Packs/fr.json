@@ -799,6 +799,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Afficher une ampoule là où il existe une correction rapide",
     "Str.Editor.RunCodeLens": "E_xécuter la lentille de code",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Afficher la mini-carte",
+    "Str.Options.EditorFormatting.FontUnavailable": "Cette police n’est pas installée ici. La fenêtre de code utilise {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indentation",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Largeur de tabulation :",
     "Str.Options.Grid.GroupHeader": "Paramètres de grille des feuilles",

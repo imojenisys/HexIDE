@@ -833,6 +833,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "הצגת נורה במקום שבו יש תיקון מהיר",
     "Str.Editor.RunCodeLens": "הפעלת עדשת קוד",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "הצג מפה ממוזערת",
+    "Str.Options.EditorFormatting.FontUnavailable": "הגופן לא מותקן כאן. חלון הקוד משתמש בגופן {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "הזחה",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "רוחב טאב:",
     "Str.Options.Grid.GroupHeader": "הגדרות רשת הטופס",

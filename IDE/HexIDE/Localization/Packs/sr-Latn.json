@@ -768,6 +768,7 @@
     "Str.Options.EditorGeneral.Display.ShowCodeLenses": "Prikaži sočiva koda",
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Prikaži sijalicu gde postoji brza ispravka",
     "Str.Editor.RunCodeLens": "Pokreni so_čivo koda",
+    "Str.Options.EditorFormatting.FontUnavailable": "Font ovde nije instaliran. Prozor koda koristi {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Uvlačenje",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Širina tabulatora:",
     "Str.Options.Grid.GroupHeader": "Podešavanja mreže obrasca",

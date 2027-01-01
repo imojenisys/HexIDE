@@ -794,6 +794,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "빠른 수정이 있는 곳에 전구 표시",
     "Str.Editor.RunCodeLens": "코드 렌즈 실행",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "미니맵 표시",
+    "Str.Options.EditorFormatting.FontUnavailable": "이 글꼴은 이 컴퓨터에 설치되어 있지 않습니다. 코드 창에서는 {0} 글꼴을 사용합니다.",
     "Str.Options.EditorFormatting.Indentation.Header": "들여쓰기",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "탭 너비:",
     "Str.Options.Grid.GroupHeader": "폼 그리드 설정",

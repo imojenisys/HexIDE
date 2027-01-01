@@ -760,6 +760,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Vis en pære, hvor der er en hurtig rettelse",
     "Str.Editor.RunCodeLens": "Kør kodelinse",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Vis minikort",
+    "Str.Options.EditorFormatting.FontUnavailable": "Skrifttypen er ikke installeret her. Kodevinduet bruger {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indrykning",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Tabulatorbredde:",
     "Str.Options.Grid.GroupHeader": "Indstillinger for formulargitter",

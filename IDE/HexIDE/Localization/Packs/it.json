@@ -794,6 +794,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Mostra una lampadina dove c'è una correzione rapida",
     "Str.Editor.RunCodeLens": "Esegui lente del codice",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Mostra minimappa",
+    "Str.Options.EditorFormatting.FontUnavailable": "Il carattere non è installato qui. La finestra del codice usa {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Rientro",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Larghezza tabulazione:",
     "Str.Options.Grid.GroupHeader": "Impostazioni griglia maschere",

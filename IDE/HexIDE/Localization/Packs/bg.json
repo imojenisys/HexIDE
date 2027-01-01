@@ -812,6 +812,7 @@
     "Str.Options.EditorGeneral.Display.ShowCodeLenses": "Показване на кодови лещи",
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Показване на крушка, където има бърза корекция",
     "Str.Editor.RunCodeLens": "Изпълнение на кодова леща",
+    "Str.Options.EditorFormatting.FontUnavailable": "Шрифтът не е инсталиран тук. Прозорецът за код използва {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Отстъпи",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Ширина на табулацията:",
     "Str.Options.Grid.GroupHeader": "Настройки на мрежата на формуляра",

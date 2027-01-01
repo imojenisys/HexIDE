@@ -794,6 +794,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Tampilkan bola lampu di tempat yang memiliki perbaikan cepat",
     "Str.Editor.RunCodeLens": "_Jalankan lensa kode",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Tampilkan Minimap",
+    "Str.Options.EditorFormatting.FontUnavailable": "Font ini tidak terpasang di sini. Jendela kode menggunakan {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indentasi",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Lebar Tab:",
     "Str.Options.Grid.GroupHeader": "Pengaturan Kisi Formulir",

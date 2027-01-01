@@ -6,11 +6,15 @@
              xmlns:commonControls="clr-namespace:Classic.CommonControls;assembly=Classic.CommonControls.Avalonia"
              xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              xmlns:vm="clr-namespace:HexIDE.Forms.ViewModels.Options"
+             xmlns:views="clr-namespace:HexIDE.Forms.Views.Options"
              mc:Ignorable="d" d:DesignWidth="420" d:DesignHeight="300"
              x:DataType="vm:EditorFormattingPageViewModel"
              x:Class="HexIDE.Forms.Views.Options.EditorFormattingPageView">
     <UserControl.Styles>
         <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Simple/Simple.xaml" />
+        <Style Selector="TextBox#TabWidthBox:error /template/ Border#border">
+            <Setter Property="BorderBrush" Value="{DynamicResource ValidationErrorBrush}" />
+        </Style>
         <Style Selector="ColorPicker /template/ :is(Button)">
             <Setter Property="AutomationProperties.Name" Value="{DynamicResource Str.Automation.ChooseColor}" />
         </Style>
@@ -20,25 +24,39 @@
         <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton#PART_DecreaseButton">
             <Setter Property="AutomationProperties.Name" Value="{DynamicResource Str.Spinner.Decrease}" />
         </Style>
+        <Style Selector="ComboBox#FontBox /template/ TextBox#PART_EditableTextBox">
+            <Setter Property="AutomationProperties.Name" Value="{CompiledBinding #FontLabel.Text, Converter={x:Static converters:AccessKeyNameConverter.Instance}, ConverterParameter=TrimColon}" />
+            <Setter Property="AutomationProperties.HelpText" Value="{CompiledBinding FontWarning}" />
+        </Style>
     </UserControl.Styles>
     <ScrollViewer>
         <StackPanel Spacing="8">
             <HeaderedContentControl Header="{DynamicResource Str.Options.EditorFormatting.Indentation.Header}" Padding="10" VerticalAlignment="Top">
                 <DockPanel>
                     <AccessText x:Name="TabWidthLabel" VerticalAlignment="Center" Margin="0,0,10,0" Text="{DynamicResource Str.Options.EditorFormatting.Indentation.TabWidth}" />
-                    <TextBox Width="60" HorizontalAlignment="Left" Text="{CompiledBinding TabWidth}"
+                    <TextBox x:Name="TabWidthBox" Width="60" HorizontalAlignment="Left" Text="{CompiledBinding TabWidth}"
                                  AutomationProperties.Name="{CompiledBinding #TabWidthLabel.Text, Converter={x:Static converters:AccessKeyNameConverter.Instance}, ConverterParameter=TrimColon}" />
                 </DockPanel>
             </HeaderedContentControl>
-            <Grid ColumnDefinitions="Auto,*,Auto,80" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto,80" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                 <Label Target="{CompiledBinding #FontBox}" Padding="0" VerticalAlignment="Center">
                     <AccessText x:Name="FontLabel" Text="{DynamicResource Str.Dialog.Font.Label.Font}" />
                 </Label>
-                <TextBox x:Name="FontBox" Grid.Column="1" Text="{CompiledBinding FontFamily}" AutomationProperties.Name="{CompiledBinding #FontLabel.Text, Converter={x:Static converters:AccessKeyNameConverter.Instance}, ConverterParameter=TrimColon}" />
+                <views:EditorFontPicker x:Name="FontBox" Grid.Column="1" HorizontalAlignment="Stretch"
+                                        IsEditable="True" IsTextSearchEnabled="False" Text="{CompiledBinding FontFamily, Mode=TwoWay}"
+                                        ItemsSource="{CompiledBinding FontChoices}" DropDownOpened="FontListOpened"
+                                        DropDownClosed="FontListClosed" GotFocus="FontChoiceFocused"
+                                        AutomationProperties.Name="{CompiledBinding #FontLabel.Text, Converter={x:Static converters:AccessKeyNameConverter.Instance}, ConverterParameter=TrimColon}"
+                                        AutomationProperties.HelpText="{CompiledBinding FontWarning}" />
+                <Border x:Name="FontWarningFrame" Grid.Column="1" BorderThickness="1"
+                        BorderBrush="{DynamicResource ValidationErrorBrush}" IsHitTestVisible="False"
+                        IsVisible="{CompiledBinding !!FontWarning}" />
                 <Label Grid.Column="2" Target="{CompiledBinding #FontSizeBox}" Padding="0" VerticalAlignment="Center">
                     <AccessText x:Name="FontSizeLabel" Text="{DynamicResource Str.Dialog.Font.Label.Size}" />
                 </Label>
                 <NumericUpDown x:Name="FontSizeBox" Grid.Column="3" Minimum="6" Maximum="72" Value="{CompiledBinding FontSize}" AutomationProperties.Name="{CompiledBinding #FontSizeLabel.Text, Converter={x:Static converters:AccessKeyNameConverter.Instance}, ConverterParameter=TrimColon}" />
+                <TextBlock x:Name="FontWarning" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3,0,0"
+                           Text="{CompiledBinding FontWarning}" IsVisible="{CompiledBinding !!FontWarning}" TextWrapping="Wrap" />
             </Grid>
             <ListBox Height="110" ItemsSource="{CompiledBinding Tokens}" SelectedItem="{CompiledBinding SelectedToken}" AutomationProperties.Name="{DynamicResource Str.Options.Formatting.Tokens}">
                 <ListBox.Styles>
