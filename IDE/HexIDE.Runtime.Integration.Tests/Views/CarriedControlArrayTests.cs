@@ -171,18 +171,69 @@ public class CarriedControlArrayTests
         Blocks(reread).Should().Equal(blocks);
     }
 
-    [AvaloniaFact]
-    public async Task Loading_an_updown_with_a_buddy_refuses_before_adding_an_element()
+    // VB6 SP6, native and p-code alike (#9426): the box's Left and Width, then the Left of each UpDown. Without a buddy the box stands at 1200,
+    // 1500 wide, and the first UpDown at 4000. A box whose buddy came with the form doesn't go back to its place, only to its width.
+    [AvaloniaTheory]
+    [InlineData(false, 0, "1455 1245 1200 1200", "1200 1245 1200 2446", "1455 1245 1200 1199", "1455 1245 1200", "1455 1500 4000")]
+    [InlineData(false, 1, "1200 1245 2445 2445", "1455 1245 2445 1199", "1200 1245 2445 2446", "1200 1245 2445", "1200 1500 4000")]
+    [InlineData(true, 0, "1455 1245 1199 1199", "1200 1245 1199 2446", "1455 1245 1199 1199", "1455 1245 1199", "1200 1500 4000")]
+    [InlineData(true, 1, "1200 1245 2446 2446", "1455 1245 2446 1199", "1200 1245 2446 2446", "1200 1245 2446", "1200 1500 4000")]
+    public async Task Two_UpDowns_can_share_a_box(bool byCode, int alignment, string loaded, string otherSide, string back, string unloaded, string noBuddy)
     {
-        var source = Form(Element(UpDown, 0, extra: """BuddyControl = "Buddy" """) + "\n" + """
-           Begin VB.TextBox Buddy
-           End
-        """);
-        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(source);
-        var load = () => ContainerRuntimeHarness.Run(context, environment, "Load Test1(1)\n");
-        await load.Should().ThrowAsync<NotImplementedException>().WithMessage("*UpDown*BuddyControl*#9426*");
-        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print CInt(Test1.Count)\n");
-        printed.Should().Equal(new Vb6Value(1));
+        var box = byCode ? (Left: 1200, Width: 1500) : (Left: alignment == 0 ? 1455 : 1200, Width: 1245);
+        var saved = byCode ? "" : $"""
+            Alignment = {alignment}
+            AutoBuddy = 0
+            BuddyControl = "Box"
+            OrigLeft = 4000
+            OrigTop = 200
+            OrigRight = 4255
+            OrigBottom = 485
+            SyncBuddy = -1
+            BuddyProperty = 0
+            """;
+        var (_, _, context, environment) = ContainerRuntimeHarness.Spawn($"""
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientHeight = 4000
+               ClientWidth = 7000
+               Begin VB.TextBox Box
+                  Height = 285
+                  Left = {box.Left}
+                  Text = "5"
+                  Top = 200
+                  Width = {box.Width}
+               End
+               Begin MSComCtl2.UpDown U
+                  Height = 285
+                  Index = 0
+                  Left = {(byCode ? 4000 : alignment == 0 ? 1200 : 2445)}
+                  Top = 200
+                  Width = 255
+                  _ExtentX = 450
+                  _ExtentY = 503
+                  _Version = 393216
+                  {saved}
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """);
+        const string one = "Debug.Print Box.Left & \" \" & Box.Width & \" \" & U(0).Left\n", two = "Debug.Print Box.Left & \" \" & Box.Width & \" \" & U(0).Left & \" \" & U(1).Left\n";
+
+        var printed = await ContainerRuntimeHarness.Run(context, environment,
+            (byCode ? $"U(0).Alignment = {alignment}: U(0).BuddyControl = Box: U(0).BuddyProperty = \"Text\": U(0).SyncBuddy = True\n" : "")
+            + "Load U(1)\n" + two
+            + "Debug.Print Box.Text & \" \" & U(1).Visible & \" \" & U(1).SyncBuddy & \" \" & U(1).Top & \" \" & U(1).Height\n"
+            + "U(1).Alignment = 1 - U(0).Alignment\n" + two
+            + "U(1).Alignment = U(0).Alignment\n" + two
+            + "Box.Text = \"5\": U(1).Value = 7: Debug.Print Box.Text\nU(0).Value = 4: Debug.Print Box.Text\n"
+            + "Unload U(1)\n" + one
+            + "Set U(0).BuddyControl = Nothing\n" + one);
+
+        // VB6 puts an UpDown on the left one twip further out, or not, by a rounding of its own.
+        printed.Select(value => (string)value.Value!).Should().Equal([loaded, "5 False True 200 285", otherSide, back, "7", "4", unloaded, noBuddy],
+            (ours, vb6) => ours.Split(' ').Zip(vb6.Split(' ')).All(pair => pair.First == pair.Second
+                || int.TryParse(pair.First, out var one) && int.TryParse(pair.Second, out var other) && one is 1200 or 2445 && Math.Abs(one - other) == 1));
     }
 
     [AvaloniaTheory]

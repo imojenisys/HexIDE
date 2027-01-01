@@ -20,6 +20,8 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
     private short acceleration;
     private bool wrap, autoBuddy, syncBuddy;
     private Control? buddy;
+    // Whether this one has put itself beside the buddy. One that came with the form, or from Load, found both in their places.
+    private bool attached;
     private string? buddyProperty;
     private (double Left, double Top, double Width, double Height)? original;
 
@@ -211,9 +213,8 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
 
     internal void CopyTo(VBUpDown element)
     {
-        if (buddy is not null)
-            // VB6 copies it, and both share the box then. Where the new one stands hasn't been measured (#9426).
-            throw new NotImplementedException("Load of an UpDown array element with BuddyControl set is not implemented (#9426).");
+        // Both share the box then: it gets no narrower, and the new one stands on top of this one (measured, #9426).
+        (element.buddy, element.buddyProperty, element.autoBuddy, element.syncBuddy, element.original) = (buddy, buddyProperty, autoBuddy, syncBuddy, original);
         (element.min, element.max, element.current, element.increment, element.acceleration) = (min, max, current, increment, acceleration);
         (element.alignment, element.wrap, element.dropMode, element.Horizontal) = (alignment, wrap, dropMode, Horizontal);
     }
@@ -304,7 +305,7 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
             case "alignment":
                 var side = Long(value);
                 if (side is not (0 or 1)) throw Invalid();
-                Detach();
+                Detach(otherSide: true);
                 alignment = side;
                 Attach();
                 break;
@@ -406,15 +407,17 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
         else Attach();
     }
 
-    private void Detach()
+    private void Detach(bool otherSide = false)
     {
         if (buddy is null) return;
         buddy.Width += Width;
-        if (alignment == 0) Canvas.SetLeft(buddy, Canvas.GetLeft(buddy) - Width);
+        // A buddy from the form's file stays where it is when it's let go, and only gets its width back. The other side moves it all the same (measured, #9426).
+        if (alignment == 0 && (attached || otherSide)) Canvas.SetLeft(buddy, Canvas.GetLeft(buddy) - Width);
     }
 
     private void Attach()
     {
+        attached = buddy is not null;
         if (buddy is null) return;
         if (Horizontal) Width = 255.0 / 15;
         buddy.Width -= Width;
