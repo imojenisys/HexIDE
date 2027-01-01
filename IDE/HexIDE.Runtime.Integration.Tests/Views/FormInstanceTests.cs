@@ -845,6 +845,156 @@ public class FormInstanceTests
         run.Printed.Should().Equal("438|2", "13|3");
     }
 
+    // #8167 measured both Set statements on an Object holding New Form2, in SP6 native code and p-code.
+    [AvaloniaTheory]
+    [InlineData("Nope")]
+    [InlineData("Caption")]
+    public void Late_bound_form_Set_can_resume_next_without_loading_the_form(string member)
+    {
+        var run = RunFormIn(NewFormProject(), $"""
+            Private Sub Form_Load()
+                Dim o As Object
+                Set o = New Form2
+                On Error Resume Next
+                Set o.{member} = o
+                Debug.Print CStr(Err.Number)
+                Set o = Nothing
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("initialize", "438", "terminate");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Nope")]
+    [InlineData("Caption")]
+    public void Late_bound_form_Set_reaches_the_error_label(string member)
+    {
+        var run = RunFormIn(NewFormProject(), $"""
+            Private Sub Form_Load()
+                Dim o As Object
+                Set o = New Form2
+                On Error GoTo caught
+                Set o.{member} = o
+                Debug.Print "missed handler"
+                Exit Sub
+            caught:
+                Debug.Print CStr(Err.Number)
+                Set o = Nothing
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("initialize", "438", "terminate");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Nope")]
+    [InlineData("Caption")]
+    public void Late_bound_form_Set_without_a_handler_reports_runtime_error_438(string member)
+    {
+        var run = RunFormIn(NewFormProject(), $"""
+            Private Sub Form_Load()
+                Dim o As Object
+                Set o = New Form2
+                Set o.{member} = o
+                Debug.Print "continued"
+            End Sub
+            """);
+
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<VBRunTimeException>().Which.Error.ErrNo.Should().Be(438);
+        run.Printed.Should().Contain("initialize").And.NotContain("load").And.NotContain("continued");
+    }
+
+    // #8167 leaves the right-hand side first, even when the member would fail.
+    [AvaloniaFact]
+    public void Late_bound_form_Set_reports_the_error_from_the_value_first()
+    {
+        var run = RunFormIn(NewFormProject(), """
+            Private Sub Form_Load()
+                Dim o As Object
+                Set o = New Form2
+                On Error Resume Next
+                Set o.Nope = Fail()
+                Debug.Print CStr(Err.Number)
+                Set o = Nothing
+            End Sub
+            Private Function Fail() As Object
+                Err.Raise 5
+            End Function
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("initialize", "5", "terminate");
+    }
+
+    // The dispatch paths beside Set already raise 438 (#8167, callbyname.md).
+    [AvaloniaTheory]
+    [InlineData("o.Nope = 1")]
+    [InlineData("CallByName o, \"Nope\", VbSet, o")]
+    [InlineData("CallByName o, \"Caption\", VbSet, o")]
+    public void Other_late_bound_form_assignments_already_raise_438(string statement)
+    {
+        var run = RunFormLoad($"""
+            Dim o As Object
+            Set o = Me
+            On Error Resume Next
+            {statement}
+            Debug.Print CStr(Err.Number)
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("438");
+    }
+
+    // #8167 preserves the existing setters. See a-controls-font-object.md, a-forms-window-icon-no-icon-line.md,
+    // paintpicture-and-image.md, a-forms-own-mouseicon-set-at-run-time.md, and #9114 for Palette.
+    [AvaloniaTheory]
+    [InlineData("Font", "CStr(Err.Number)", "380")]
+    [InlineData("Icon", "Err.Number & \"|\" & o.Icon.Type", "0|0")]
+    [InlineData("Picture", "Err.Number & \"|\" & o.Picture.Type", "0|0")]
+    [InlineData("MouseIcon", "Err.Number & \"|\" & o.MouseIcon.Type", "0|0")]
+    [InlineData("Palette", "Err.Number & \"|\" & o.Palette.Type", "0|0")]
+    public void Late_bound_form_Set_keeps_each_object_setter(string member, string result, string expected)
+    {
+        var run = RunFormIn(NewFormProject(), $"""
+            Private Sub Form_Load()
+                Dim o As Object
+                Set o = New Form2
+                On Error Resume Next
+                Set o.{member} = Nothing
+                Debug.Print {result}
+                Unload o
+                Set o = Nothing
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("initialize", "load", expected, "terminate");
+    }
+
+    // These paths keep their current interpreter refusal (#8167).
+    [AvaloniaTheory]
+    [InlineData("Dim f As Form2: Set f = New Form2", "f.Nope")]
+    [InlineData("", "Form2.Nope")]
+    [InlineData("", "Me.Nope")]
+    [InlineData("Dim v As Variant: Set v = New Form2", "v.Nope")]
+    [InlineData("Dim o As Object: Set o = Me", "o.ActiveControl")]
+    [InlineData("Dim o As Object: Set o = Me", "o.Font")]
+    public void Form_Set_outside_the_measured_scope_keeps_its_refusal(string setup, string target)
+    {
+        var run = RunFormIn(NewFormProject(), $"""
+            Private Sub Form_Load()
+                {setup}
+                Set {target} = New Collection
+            End Sub
+            """);
+
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+            .Which.Message.Should().Be($"Set on a form's own {target.Split('.')[1]} is not implemented");
+    }
+
     // Measured VB6 SP6, native and p-code: #4598, oracle PR #4613.
     private static ProjectDefinition NewFormProject(string declarations = "", string members = "")
     {

@@ -3011,6 +3011,14 @@ program that never fails.
 - **AND** so SHALL a name that only other modules declare, ambiguous or not
 - **AND** through a variable of the class's own type, reading, setting or calling a member it doesn't have is the compile error
 
+#### Scenario: Set through Object on a missing or scalar form member
+- **GIVEN** a form held in a variable declared `As Object`
+- **WHEN** `Set` names an absent or scalar built-in member of that form
+- **THEN** the interpreter SHALL evaluate the assigned expression first and propagate any error it raises
+- **AND** if the expression succeeds with an object, the assignment SHALL raise trappable error 438 without loading the form
+  ([#8167](https://github.com/hexide-io/HexIDE/issues/8167))
+- **AND** a standard form and an MDI form SHALL each use their own built-in member list
+
 #### Scenario: A member that is there but can't be used that way
 - **WHEN** a class's Public member is stored in, set or read through an `Object` or a Variant, and has no accessor for it
 - **THEN** a Property with only a Get SHALL be run, and the value stored in the returned object's default member, as measured
