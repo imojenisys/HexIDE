@@ -75,7 +75,8 @@ internal static class ContainerMembers
             sideBar.RefuseUnmeasuredLayoutChange();
         if (control is VBToolbar { Align: not 0 } or VBStatusBar { Align: not 0 })
             throw Refused("of an aligned Toolbar or StatusBar");
-        if (control is VBStatusBar && host != old)
+        // A UserControl of the project takes one, as it did before #7857, with its place kept as any other control's is (#1631).
+        if (control is VBStatusBar && host != old && destination is not VBUserControl)
             throw Refused("of an unaligned StatusBar");
         if (control is VBUserControl && destination is VBUserControl)
             throw Refused("of a UserControl into another UserControl");

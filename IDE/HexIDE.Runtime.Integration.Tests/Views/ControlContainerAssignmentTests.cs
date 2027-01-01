@@ -433,6 +433,26 @@ public class ControlContainerAssignmentTests
             """, Controls + "\n" + Boxes + "\n" + Tab), $">Fr|{position}", $">uc1|{position}", $">Tab1|{position}", $">Form1|{position}");
     }
 
+    // VB6 wasn't asked about a StatusBar. HexIDE has moved one into a UserControl since #1631, and into nothing else.
+    [AvaloniaFact]
+    public void An_unaligned_StatusBar_moves_into_a_UserControl()
+    {
+        const string bar = """
+            Begin MSComctlLib.StatusBar Status1
+               Align = 0
+               Height = 375
+               Left = 300
+               Top = 450
+               Width = 1800
+            End
+            """;
+        Check(RunWithUserControl("""
+            Set Status1.Container = uc1
+            Debug.Print ">" & Status1.Container.Name & "|" & Status1.Left & "|" & Status1.Top & "|" & Status1.Width & "|" & Status1.Align
+            """, Controls + "\n" + Boxes + "\n" + bar), ">uc1|300|450|1800|0");
+        RunWithUserControl("Set Status1.Container = Fr", Controls + "\n" + Boxes + "\n" + bar).Errors.Should().ContainSingle().Which.Message.Should().Contain("unaligned StatusBar");
+    }
+
     private const string Tab = """
         Begin TabDlg.SSTab Tab1
            Width = 4800
