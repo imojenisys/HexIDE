@@ -89,6 +89,24 @@ public class ParseFailureMessageTests : BaseVBTestFixture
     public async Task An_error_in_its_own_lines_comes_before_the_missing_end(string code, int line)
         => await Check(code, "Syntax error", line);
 
+    // The same with the end in its place and a block left open (measured with If, #8307).
+    [Theory]
+    [InlineData("If x Then")]
+    [InlineData("For i = 1 To 3")]
+    [InlineData("Do")]
+    [InlineData("While x")]
+    [InlineData("With c")]
+    [InlineData("Select Case x\nCase 1")]
+    public async Task A_broken_line_in_an_open_block_comes_before_the_block(string block)
+    {
+        foreach (var broken in new[] { "x = = 1", "y = 1 +", "Foo 1 2 3 )" })
+            foreach (var above in new[] { "", "z = 1\n" })
+            {
+                var body = "Sub F()\n" + block + "\n" + above;
+                await Check(body + broken + "\nz = 2\nEnd Sub\n", "Syntax error", body.Count(c => c == '\n') + 1);
+            }
+    }
+
     [Fact]
     public async Task A_missing_end_before_a_conditional_procedure_keeps_the_module_line()
     {

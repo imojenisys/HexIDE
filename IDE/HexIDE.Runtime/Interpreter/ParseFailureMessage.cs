@@ -48,7 +48,8 @@ internal static class ParseFailureMessage
                     return ("Expected End Sub", first.Line);
                 if (blocks.Count > 0)
                 {
-                    if (line < blocks[0].Line)
+                    // A broken line above the procedure's end comes before the open block, inside it too (measured, #8307).
+                    if (line < first.Line)
                         return ("Syntax error", line);
                     var message = blocks[0].Kind == VB6Lexer.WHILE
                         && procedure == VB6Lexer.SUB && first.Type == VB6Lexer.END_SUB && line >= first.Line
