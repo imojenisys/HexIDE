@@ -138,6 +138,7 @@ internal static class MenuMembers
     private sealed class BarChange
     {
         public int? Pending;
+        public int? RowsBeforeLoadCompleted;
     }
 
     private static readonly ConditionalWeakTable<Menu, BarChange> barChanges = new();
@@ -163,15 +164,21 @@ internal static class MenuMembers
             HostedFormRoot hosted => hosted.Context,
             _ => null
         };
-        Task Apply()
+        int Target() => bar is VBMenuBar wrapped ? wrapped.RowCount() : change.Pending ?? rows;
+
+        void ApplyBeforeLoadReturns()
         {
-            var target = bar is VBMenuBar wrapped ? wrapped.RowCount() : change.Pending ?? rows;
-            change.Pending = null;
-            if (context?.MdiLayout is not null && context.Program?.ClosingForms == true)
-                return Task.CompletedTask;
             var before = AppliedRows(bar);
-            if (before == target)
-                return Task.CompletedTask;
+            var target = Target();
+            if (before != target)
+            {
+                change.RowsBeforeLoadCompleted = before;
+                ApplyGeometry(before, target);
+            }
+        }
+
+        void ApplyGeometry(int before, int target)
+        {
             CheckRightBoxMenuChange(bar, target);
             var oldHeight = MenuBarLayout.Height(before);
             bar.IsVisible = target > 0;
@@ -185,6 +192,23 @@ internal static class MenuMembers
             }
             // DockPanel lays the canvas out in the area left below the bar; do not resize the window.
             window?.UpdateLayout();
+        }
+
+        Task Apply()
+        {
+            if (context is not null && context.ApplyLoadMenuBar == ApplyBeforeLoadReturns)
+                context.ApplyLoadMenuBar = null;
+            var target = Target();
+            change.Pending = null;
+            var rowsBeforeLoadCompleted = change.RowsBeforeLoadCompleted;
+            change.RowsBeforeLoadCompleted = null;
+            if (context?.MdiLayout is not null && context.Program?.ClosingForms == true)
+                return Task.CompletedTask;
+            var before = AppliedRows(bar);
+            if (before != target)
+                ApplyGeometry(before, target);
+            if ((rowsBeforeLoadCompleted ?? before) == target)
+                return Task.CompletedTask;
             if (context is not null)
                 context.ResizeFormClient(preserveMdiScrollBars: false);
             else
@@ -195,6 +219,9 @@ internal static class MenuMembers
         {
             using var posting = events.Posting();
             change.Pending = rows;
+            // #8070: Load takes up its own menu geometry. Its Resize still comes at the posted message.
+            if (context is { IsMdiForm: false } && ReferenceEquals(events.Current?.LoadingForm, context))
+                context.ApplyLoadMenuBar = ApplyBeforeLoadReturns;
             events.Raise("MenuBar", Apply);
         }
         else

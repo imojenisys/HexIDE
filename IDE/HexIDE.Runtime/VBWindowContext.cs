@@ -251,7 +251,25 @@ public class VBWindowContext : IModuleExecutionRoot
         // A UserControl's Initialize, ReadProperties and Resize are reported as any event's fault is (#4266).
         if (await Report(StartControls) == Outcome.Over)
             return;
-        await Report(() => RaiseLoad(form));
+        await Report(async () =>
+        {
+            var walk = Events.Current;
+            var previous = walk?.LoadingForm;
+            if (walk is not null)
+                walk.LoadingForm = this;
+            try
+            {
+                await RaiseLoad(form);
+                if (form.FormLoaded && !Unloaded && !RunIsOver())
+                    ApplyLoadMenuBar?.Invoke();
+            }
+            finally
+            {
+                ApplyLoadMenuBar = null;
+                if (walk is not null)
+                    walk.LoadingForm = previous;
+            }
+        });
     }
 
     private void FormLoadChanged()
@@ -261,6 +279,7 @@ public class VBWindowContext : IModuleExecutionRoot
     }
 
     internal bool Loading { get; private set; }
+    internal Action? ApplyLoadMenuBar { get; set; }
 
     private EventPump.Walk? mdiVisibilityWalk;
     private EventPump.Walk? laterShowWalk;

@@ -18,6 +18,97 @@ public partial class CoordinateSystemTests
         run.Printed.Should().Equal("0|0|0|2400|1800", "1440", "0|0|0|1155|555");
     }
 
+    // #8341 and the-line-control.md (#7556) give one twip per missing axis and keep the other axis's units.
+    // #990, #988 and #9016 cover the position, pen and scale operations in those units.
+    [AvaloniaTheory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void A_saved_User_scale_with_one_extent_maps_each_axis(bool picture, bool missingWidth, bool hasOrigin)
+    {
+        var left = hasOrigin ? 10 : 0;
+        var top = hasOrigin ? 20 : 0;
+        var x = missingWidth ? 300 : 10;
+        var y = missingWidth ? 10 : 600;
+        var target = picture ? "Picture1." : "Me.";
+        var run = RunLoad(OneExtentForm(picture, $"ScaleMode = 0\n{(missingWidth ? "ScaleHeight = 50" : "ScaleWidth = 100")}\n"
+            + (hasOrigin ? "ScaleLeft = 10\nScaleTop = 20\n" : "")), $"""
+            Debug.Print {Snapshot(target)}
+            Debug.Print CStr(Label1.Left) & "|" & CStr(Label1.Top)
+            Label1.Left = {left + 2 * x}
+            Label1.Top = {top + 2 * y}
+            Debug.Print CStr({target}CurrentX) & "|" & CStr({target}CurrentY)
+            {target}CurrentX = {left + x}
+            {target}CurrentY = {top + y}
+            Debug.Print CStr({target}CurrentX) & "|" & CStr({target}CurrentY)
+            {target}AutoRedraw = True
+            {target}PSet ({left + x}, {top + y}), vbRed
+            {target}Line ({left + 2 * x}, {top + 2 * y})-({left + 3 * x}, {top + 3 * y}), vbBlue
+            {target}{(missingWidth ? "ScaleHeight" : "ScaleWidth")} = 25
+            Debug.Print {Snapshot(target)}
+            {target}{(missingWidth ? "ScaleWidth" : "ScaleHeight")} = 50
+            Debug.Print {Snapshot(target)}
+            {target}ScaleMode = vbPixels
+            Debug.Print {target}Point(20, 40) = vbRed
+            Debug.Print {target}Point(40, 80) = vbBlue
+            Debug.Print CStr({target}CurrentX) & "|" & CStr({target}CurrentY)
+            {target}ScaleMode = vbTwips
+            Debug.Print CStr(Label1.Left) & "|" & CStr(Label1.Top)
+            """);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal($"0|{left}|{top}|{(missingWidth ? 3000 : 100)}|{(missingWidth ? 50 : 3000)}",
+            $"{left + x}|{top + y}", "0|0", $"{left + x}|{top + y}",
+            $"0|{left}|{top}|{(missingWidth ? 3000 : 25)}|{(missingWidth ? 25 : 3000)}",
+            $"0|{left}|{top}|{(missingWidth ? 50 : 25)}|{(missingWidth ? 25 : 50)}",
+            "True", "True", "60|120", "600|1200");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reading_a_saved_User_scale_with_an_origin_and_neither_extent_still_refuses(bool picture)
+    {
+        var target = picture ? "Picture1." : "Me.";
+        var run = RunLoad(OneExtentForm(picture, "ScaleMode = 0\nScaleLeft = 10\n"), $"Debug.Print {target}ScaleHeight");
+        run.Errors.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+            .Which.Message.Should().Be("A saved User scale without extents is not implemented (#4693)");
+    }
+
+    private static string OneExtentForm(bool picture, string scale)
+    {
+        const string label = """
+            Begin VB.Label Label1
+               Left = 300
+               Top = 600
+               Width = 900
+               Height = 900
+            End
+            """;
+        var contents = picture ? $"""
+            Begin VB.PictureBox Picture1
+               Width = 3060
+               Height = 3060
+               {scale}
+               {label}
+            End
+            """ : $"{scale}{label}";
+        return $$"""
+            VERSION 5.00
+            Begin VB.Form Form1
+               ClientWidth = 3000
+               ClientHeight = 3000
+               {{contents}}
+            End
+            Attribute VB_Name = "Form1"
+
+            """;
+    }
+
     [AvaloniaTheory]
     [InlineData("Me", "ScaleX")]
     [InlineData("Me", "ScaleY")]
