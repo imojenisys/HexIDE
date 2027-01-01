@@ -167,6 +167,12 @@ public partial class ProjectToolViewModel : Tool
         this.editorService = editorService;
         this.localization = localization;
         this.archives = archives;
+        eventBus.Subscribe<RelatedDocumentFilesChangedEvent>(change =>
+        {
+            foreach (var document in change.Documents)
+                if (projectToViewModel.TryGetValue(document.Owner, out var project))
+                    project.RefreshRelatedDocument(document);
+        });
         if (archives != null) archives.Changed += RebuildRootItems;
         localization.LanguageChanged += () =>
         {
@@ -242,8 +248,15 @@ public partial class ProjectToolViewModel : Tool
             .Subscribe(_ => RebuildRootItems());
     }
 
+    internal void RefreshRelatedDocuments()
+    {
+        foreach (var project in LoadedProjects)
+            project.RefreshRelatedDocuments();
+    }
+
     private void RebuildRootItems()
     {
+        RefreshRelatedDocuments();
         var previousGroup = RootItems.OfType<ProjectGroupViewModel>().FirstOrDefault();
         var currentGroup = projectManager.CurrentGroup;
         var selectionOwner = SelectedTreeOwner();

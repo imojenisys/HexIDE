@@ -41,6 +41,8 @@ public partial class MainWindow : Window
 
     private void OnActivated(object? sender, EventArgs e)
     {
+        if (DataContext is MainViewViewModel vm)
+            vm.ProjectExplorer.RefreshRelatedDocuments();
         CommandManager.InvalidateRequerySuggested();
     }
 

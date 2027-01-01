@@ -147,6 +147,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable, IProjectT
         HarvestExpansion(Elements);
         var selected = parentVm.SelectedItem;
 
+        RefreshRelatedDocuments();
         preservedItems = projectDefinition.PreservedItemLines.Select(line => new PreservedItemViewModel(this, line)).ToList();
         var children = ProjectTreeBuilder.BuildChildren(
             formViewModels.Values.Cast<IProjectFileNode>()
@@ -165,6 +166,18 @@ public partial class ProjectViewModel : ObservableObject, IDisposable, IProjectT
             Elements.Add(child);
 
         RestoreSelection(selected);
+    }
+
+    internal void RefreshRelatedDocuments()
+    {
+        foreach (var related in relatedDocViewModels.Values)
+            related.RefreshMissing();
+    }
+
+    internal void RefreshRelatedDocument(RelatedDocumentDefinition document)
+    {
+        if (relatedDocViewModels.TryGetValue(document, out var node))
+            node.RefreshMissing();
     }
 
     private void HarvestExpansion(IEnumerable<IProjectTreeElement> nodes)
@@ -233,5 +246,9 @@ public partial class ProjectViewModel : ObservableObject, IDisposable, IProjectT
         projectDefinition.FormDeleted -= OnFormDeleted;
         projectDefinition.ModuleAdded -= OnModuleAdded;
         projectDefinition.ModuleDeleted -= OnModuleDeleted;
+        projectDefinition.RelatedDocumentAdded -= OnRelatedDocumentAdded;
+        projectDefinition.RelatedDocumentDeleted -= OnRelatedDocumentDeleted;
+        foreach (var vm in relatedDocViewModels.Values)
+            vm.Dispose();
     }
 }

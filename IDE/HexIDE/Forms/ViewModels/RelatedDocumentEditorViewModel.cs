@@ -277,6 +277,8 @@ public partial class RelatedDocumentEditorViewModel(ILspClient lspClient, IWindo
     {
         AutoDispose(links);
         document = relatedDocument;
+        relatedDocument.PropertyChanged += OnDocumentRenamed;
+        AutoDispose(new ActionDisposable(() => relatedDocument.PropertyChanged -= OnDocumentRenamed));
 
         // Judged before it's asked about: the document's folder can have become a link to another computer since the
         // project loaded, and File.Exists goes through it (#7147). Only restoring a session's tabs judged it before.
@@ -317,6 +319,12 @@ public partial class RelatedDocumentEditorViewModel(ILspClient lspClient, IWindo
         OpenToLanguageLayer();
         Title = ComputeTitle();
         return this;
+    }
+
+    private void OnDocumentRenamed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(RelatedDocumentDefinition.Name))
+            Title = ComputeTitle();
     }
 
     /// <summary>

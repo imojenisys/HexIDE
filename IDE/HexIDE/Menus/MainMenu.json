@@ -65,14 +65,14 @@
       {
         "kind": "Command",
         "id": "file.saveformfallback",
-        "labelKey": "Str.Menu.File.SaveFormFallback",
+        "labelKey": "Str.Menu.File.SaveFallback",
         "labelBinding": "SaveFormMenuHeader",
         "command": "application.SaveCommand"
       },
       {
         "kind": "Command",
         "id": "file.saveformasfallback",
-        "labelKey": "Str.Menu.File.SaveFormAsFallback",
+        "labelKey": "Str.Menu.File.SaveAsFallback",
         "labelBinding": "SaveFormAsMenuHeader",
         "command": "application.SaveAsCommand"
       },

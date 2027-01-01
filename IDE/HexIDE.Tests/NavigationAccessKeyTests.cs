@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Xml.Linq;
 using HexIDE.Localization;
+using HexIDE.Keymaps;
 using HexIDE.Menus;
 
 namespace HexIDE.Tests;
@@ -21,6 +22,40 @@ public class NavigationAccessKeyTests
             .Where(group => group.Key is not null && group.Count() > 1)
             .Select(group => $"Alt+{group.Key}: {string.Join(", ", group)}");
         clashes.Should().BeEmpty($"{packId}: each top-level menu must have its own access key (#8466)");
+    }
+
+    [Theory]
+    [MemberData(nameof(MainMenuPacks))]
+    public void MainMenuSaveAccessKeysAreUniqueAndTheKeymapSharesTheGenericLabels(string packId)
+    {
+        var strings = new LocalizationService().StringsFrom(packId);
+        var menu = MainMenuDeclaration.Load().Single(item => item.Id == "file").Children!;
+        var save = menu.Single(item => item.Id == "file.saveformfallback");
+        var saveAs = menu.Single(item => item.Id == "file.saveformasfallback");
+        var otherLabels = menu.Where(item => item.LabelKey != null && item != save && item != saveAs)
+            .Select(item => strings(item.LabelKey!))
+            .Concat(new[] { "SaveProjectFormat", "SaveProjectGroup", "RemoveProjectFormat", "MakeProjectFormat" }
+                .Select(key => strings("Str.Menu.File." + key)));
+        var used = otherLabels.Select(AccessKey).OfType<char>().ToHashSet();
+        var saveKey = AccessKey(strings(save.LabelKey!));
+        var saveAsKey = AccessKey(strings(saveAs.LabelKey!));
+        if (used.Count > 0)
+        {
+            saveKey.Should().NotBeNull(because: packId);
+            saveAsKey.Should().NotBeNull(because: packId);
+            saveKey.Should().NotBe(saveAsKey, packId);
+            used.Should().NotContain(saveKey!.Value, packId);
+            used.Should().NotContain(saveAsKey!.Value, packId);
+        }
+        else
+        {
+            saveKey.Should().BeNull(because: packId);
+            saveAsKey.Should().BeNull(because: packId);
+        }
+        AccessKey(strings(save.LabelKey!.Replace("Fallback", "Format"))).Should().Be(saveKey, packId);
+        AccessKey(strings(saveAs.LabelKey!.Replace("Fallback", "Format"))).Should().Be(saveAsKey, packId);
+        CommandDisplayNames.Keys["SaveCommand"].Should().Be(save.LabelKey);
+        CommandDisplayNames.Keys["SaveAsCommand"].Should().Be(saveAs.LabelKey);
     }
 
     public static IEnumerable<object[]> LatinMenus() => LanguageManifest.Packs

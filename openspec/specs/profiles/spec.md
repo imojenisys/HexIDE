@@ -305,6 +305,12 @@ when a startup hook requests a default project.
 The empty-state explanation SHALL distinguish no registered first-party or add-in templates from
 registered templates excluded by the profile.
 
+#### Scenario: Localized project templates at the initial dialog size
+- **WHEN** New Project shows template tiles in any shipped language
+- **THEN** two complete rows fit and each tile exposes its displayed caption as its accessible name
+- **AND** the captions wrap at word boundaries, with smaller type where a caption needs it to fit
+- **AND** when more rows are available, part of the next row is visible and the list scrolls vertically
+
 #### Scenario: No project templates installed
 - **WHEN** no registered first-party project type or add-in offers a template
 - **THEN** the New tab and the New Project flyout explain that no installed project type makes new projects

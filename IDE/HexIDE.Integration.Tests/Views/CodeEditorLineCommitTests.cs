@@ -466,9 +466,6 @@ public class CodeEditorLineCommitTests
             Press(gesture.Key, (RawInputModifiers)gesture.KeyModifiers);
         }
 
-        private static RawInputModifiers CommandModifier() =>
-            (RawInputModifiers)ApplicationCommands.UndoCommand.Gestures[0].KeyModifiers;
-
         public void Press(Key key, RawInputModifiers modifiers = RawInputModifiers.None) => PressKey(window, key, modifiers);
 
         public void Drag(int startLine, int startColumn, int endLine, int endColumn)
