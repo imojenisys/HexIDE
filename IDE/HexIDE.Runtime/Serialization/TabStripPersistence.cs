@@ -45,6 +45,7 @@ internal static class TabStripPersistence
         {
             var supported = name switch
             {
+                _ when ControlVersionPersistence.IsLine(name) => value is int,
                 "CausesValidation" or "Enabled" => value is 0 or -1,
                 "HelpContextID" or "WhatsThisHelpID" => value is int,
                 "DragMode" => value is 0 or 1,
@@ -52,7 +53,7 @@ internal static class TabStripPersistence
                 "ToolTipText" => saved.GetPropertyText(name).Value is { } text
                     && (text is ['"', .., '"'] || FormDeserializer.WholeCompanionCitation(text) is { Start: 1 }),
                 _ => OwnLine(name) || name is "Height" or "Left" or "Top" or "Width" or "TabIndex" or "TabStop"
-                    or "Tag" or "Visible" or "_ExtentX" or "_ExtentY" or "_Version",
+                    or "Tag" or "Visible" or "_ExtentX" or "_ExtentY",
             };
             if (!supported && !(toRun && AvaloniaInterop.ExtenderMembers.IsNotOwn(name))) return false;
         }
@@ -70,7 +71,7 @@ internal static class TabStripPersistence
             if (number < 0 || number > maximum) return false;
             if ((name is "TabFixedWidth" or "TabFixedHeight") && (long)number * 1440 / 2540 > short.MaxValue) return false;
         }
-        foreach (var name in new[] { "MousePointer", "OLEDropMode", "_Version" })
+        foreach (var name in new[] { "MousePointer", "OLEDropMode" })
         {
             if (!saved.Properties.TryGetValue(name, out var value)) continue;
             if (value is not int number) return false;
@@ -115,7 +116,7 @@ internal static class TabStripPersistence
                     boolean ? saved?.GetPropertyComment(name) : null);
         if (properties.GetValueOrDefault("ImageList") is string imageList && imageList.Length > 0)
             vb.WriteProperty("ImageList", typeof(string), imageList);
-        vb.WriteProperty("_Version", typeof(int), properties.GetValueOrDefault("_Version") ?? 393216);
+        ControlVersionPersistence.Write(vb, instance, citations);
         vb.BeginProperty("Tabs", "{1EFB6598-857C-11D1-B16A-00C0F0283628}");
         var tabs = properties.GetValueOrDefault("Tabs") as Dictionary<string, object>;
         var count = tabs?.GetValueOrDefault("NumTabs") as int? ?? 1;

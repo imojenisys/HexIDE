@@ -61,7 +61,8 @@ them through a save. That holds, with this rounding.
 **Controls that don't show get the same lines.** A Winsock with neither extents nor `_Version` was saved with 741, 741 and
 `_Version = 393216`, and one that lacked only `_Version` got that. So did a CommonDialog and an ImageList.
 **An older number is replaced:** 327680, 327681, 327682, 393215, 393217, 65536 and 0 in a Winsock, 327680 and 327681 in a
-CommonDialog and 327682 in an ImageList were all saved as 393216. HexIDE adds a missing line, and keeps an older number as it was.
+CommonDialog and 327682 in an ImageList were all saved as 393216. At the time of these probes, HexIDE added a missing line
+and kept an older number as it was ([#9248](https://github.com/hexide-io/HexIDE/issues/9248)).
 
 ### An aligned control
 

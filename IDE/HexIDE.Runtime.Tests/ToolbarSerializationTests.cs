@@ -51,7 +51,10 @@ public class ToolbarSerializationTests
         form.UnknownChildSubtreeTexts.Should().ContainSingle().Which.ReplaceLineEndings().Should().Be(toolbar.ReplaceLineEndings());
 
         var (saved, _) = new FormSerializer().Serialize(form, "Form1.frm");
-        saved.ReplaceLineEndings().Should().Contain(toolbar.ReplaceLineEndings());
+        // #9248 and the Toolbar oracle's saved-file table put 393216 before Buttons.
+        var expected = toolbar.ReplaceLineEndings("\n").Replace("      BeginProperty Buttons\n",
+            "      _Version        =   393216\n      BeginProperty Buttons\n");
+        saved.ReplaceLineEndings("\n").Should().Contain(expected);
     }
 
     // #7467 keeps the load warning when the saved MDIChild line rules out #7378's ordinary-form layouts.
@@ -250,8 +253,11 @@ public class ToolbarSerializationTests
         form.UnknownChildSubtreeTexts.Should().HaveCount(2);
         var (saved, _) = new FormSerializer().Serialize(form, "Form1.frm");
         var reread = new FormDeserializer().Deserialize(form.Owner, saved, new Sink())!;
+        // #9248 adds the Toolbar's measured 393216 to each block without a version.
+        var expected = form.UnknownChildSubtreeTexts.Select(block => block.ReplaceLineEndings().Replace(
+            $"{Environment.NewLine}   End", $"{Environment.NewLine}      _Version        =   393216{Environment.NewLine}   End"));
         reread.UnknownChildSubtreeTexts.Select(block => block.ReplaceLineEndings())
-            .Should().Equal(form.UnknownChildSubtreeTexts.Select(block => block.ReplaceLineEndings()));
+            .Should().Equal(expected);
     }
 
     // #7342 keeps the load warning for Toolbar configurations outside HexIDE's runtime support.

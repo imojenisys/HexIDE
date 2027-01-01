@@ -1596,6 +1596,29 @@ writes the author's size so that the saved form opens at that size (hexide-io/He
 - **WHEN** a loaded RichTextBox has neither Width nor Height and neither extent
 - **THEN** the writer SHALL leave both extents out
 
+### Requirement: Known add-on controls save their own version
+
+When writing a form, the serializer SHALL write each known add-on control's own `_Version` in its
+property run. It SHALL replace a stale number in place, add a missing line in the control's save order,
+and keep the original spelling, spacing and comment when the saved number is already correct.
+An unknown control's version SHALL be carried as read. The version alone SHALL leave the form clean.
+
+[VB6 SP6 saves in #9248](https://github.com/hexide-io/HexIDE/issues/9248) and the
+[5.0 common controls measurements](../../../docs/vb6-fidelity-oracle/in-box-controls-the-5.0-common-controls.md)
+record `393216` for the 6.0 libraries, `393217` for 6.0 ListView, TreeView and RichTextBox, and `327682`
+for the 5.0 common controls.
+
+#### Scenario: Save a Winsock last saved in an older IDE
+
+- **GIVEN** a Winsock whose block has `_Version = 327681`
+- **WHEN** the form is explicitly saved
+- **THEN** the serializer writes `_Version = 393216` in the same place
+
+#### Scenario: Save a clean project containing a form with an old version
+
+- **WHEN** Save Project skips rewriting an otherwise unchanged form
+- **THEN** the original version line stays on disk
+
 ### Requirement: Five in-box controls save Enabled and MouseIcon among their own settings
 
 The writer SHALL place `Enabled` and `MouseIcon` after `_Version` in the order

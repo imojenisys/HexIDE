@@ -143,7 +143,7 @@ public static class RichTextBoxPersistence
             || instance.TryGetProperty(VBProperties.HeightProperty, out _)
             || instance.UnknownRawProperties.Any(p => FormSerializer.IsExtentLine(p.Name)))
             FormSerializer.WriteControlExtents(vb, instance, RichTextBoxComponentClass.Instance, citations);
-        vb.WriteProperty("_Version", typeof(int), 393217);
+        ControlVersionPersistence.Write(vb, instance, citations);
         foreach (var name in OwnOrder)
         {
             if (name == "OLEDropMode" && FormSerializer.WriteExternalDropMode(vb, instance))

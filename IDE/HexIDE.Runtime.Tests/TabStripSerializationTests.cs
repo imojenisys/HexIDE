@@ -215,7 +215,8 @@ public class TabStripSerializationTests
     {
         var form = Read(Head + "      _Version = 393216\n      TabStyle = 1\n      MultiSelect = -1\n      ShowTips = 0\n      Style = 1\n      MultiRow = -1\n      TabWidthStyle = 2\n      Placement = 0\n      TabFixedWidth = 0\n      HotTracking = 0\n      TabMinWidth = 1000\n" + Tail)!;
         var text = new FormSerializer().Serialize(form, "Form1.frm").frmText.ReplaceLineEndings("\n");
-        text.Should().Contain("      TabWidthStyle   =   2\n      MultiRow        =   -1  'True\n      Style           =   1\n      ShowTips        =   0   'False\n      MultiSelect     =   -1  'True\n      TabStyle        =   1\n      _Version        =   393216\n");
+        // #9248 keeps the saved spelling when the number already matches.
+        text.Should().Contain("      TabWidthStyle   =   2\n      MultiRow        =   -1  'True\n      Style           =   1\n      ShowTips        =   0   'False\n      MultiSelect     =   -1  'True\n      TabStyle        =   1\n      _Version = 393216\n");
         text.Should().NotContain("TabFixedWidth").And.NotContain("Placement").And.NotContain("HotTracking").And.NotContain("TabMinWidth");
     }
 

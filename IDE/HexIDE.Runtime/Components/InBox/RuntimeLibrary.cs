@@ -115,6 +115,17 @@ public sealed class RuntimeLibrary : IControlLibrary, IControlLibraryContents
     /// </summary>
     public int PersistedVersion { get; }
 
+    internal int? PersistedVersionOf(string className)
+    {
+        if (!Controls.ContainsKey(className))
+            return null;
+        // The 6.0 ListView and TreeView's own number (VB6 SP6, #9248 and the 5.0 common controls oracle).
+        if (this == ControlLibraries.MSComctlLib && (className.Equals("ListView", StringComparison.OrdinalIgnoreCase)
+            || className.Equals("TreeView", StringComparison.OrdinalIgnoreCase)))
+            return 393217;
+        return PersistedVersion;
+    }
+
     /// <summary>Every control the library declares, by class name, with the issue that implements it.</summary>
     public IReadOnlyDictionary<string, int> Controls { get; }
 

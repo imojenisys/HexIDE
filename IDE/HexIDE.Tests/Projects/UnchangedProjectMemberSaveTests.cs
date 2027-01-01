@@ -188,6 +188,31 @@ public sealed class UnchangedProjectMemberSaveTests : IDisposable
     }
 
     [Fact]
+    public async Task A_form_with_an_old_control_version_stays_clean_until_explicitly_saved()
+    {
+        StageProject();
+        var path = PathOf("Form1.frm");
+        const string oldVersion = "      _Version        =   327681\r\n";
+        const string ownVersion = "      _Version        =   393216\r\n";
+        const string control = "   Begin MSWinsockLib.Winsock Control1 \r\n      _ExtentX        =   741\r\n"
+            + "      _ExtentY        =   741\r\n";
+        File.WriteAllText(path, FormSource("Form1").Replace("\r\nEnd\r\n", "\r\n" + control + oldVersion + "   End\r\nEnd\r\n"));
+        var original = FileOnDisk.Capture(path);
+
+        await service.OpenProject(PathOf("P.vbp"));
+        var project = manager.LoadedProjects.Single();
+        var form = project.Forms.Single(form => form.Name == "Form1");
+        service.HasUnsavedChanges(form).Should().BeFalse();
+        await service.SaveProject(project, false);
+        original.CheckUntouched();
+
+        // #9248: VB6 SP6 writes the Winsock's 393216 in place of 327681 on save.
+        (await service.SaveForm(form, false)).Should().BeTrue();
+        File.ReadAllText(path).Should().Contain(control + ownVersion + "   End\r\n");
+        service.HasUnsavedChanges(form).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Save_All_leaves_the_other_members_of_both_projects_alone()
     {
         StageProject();

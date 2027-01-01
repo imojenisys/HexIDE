@@ -79,6 +79,7 @@ public class FormSerializer
                 mdiHeader = System.Text.RegularExpressions.Regex.Replace(mdiHeader,
                     @"(?im)^([ \t]*Begin[ \t]+VB\.MDIForm[ \t]+)\S+",
                     line => line.Groups[1].Value + element.Name);
+            mdiHeader = ControlVersionPersistence.RewriteCarried(mdiHeader, controlsAtRead);
             var citedHeader = System.Text.RegularExpressions.Regex.Replace(mdiHeader, @"[^\r\n]+",
                 line => citations.Cite(PlacedControlNames.AsTheyAre(line.Value, controlsAtRead), mdiSource.Records));
             var (header, companion) = citations.Resolve(citedHeader, frxName);
@@ -130,7 +131,8 @@ public class FormSerializer
         // Its lines as they were read, but for any citation of the companion, which follows its record.
         void WriteVerbatimBlock(ComponentInstance.PreservedSubtree block)
         {
-            foreach (var line in CarriedControlExtents.LinesToWrite(block.Text, controlsAtRead))
+            var text = ControlVersionPersistence.RewriteCarried(block.Text, controlsAtRead);
+            foreach (var line in CarriedControlExtents.LinesToWrite(text, controlsAtRead))
                 vb.WriteVerbatimLine(citations.Cite(PlacedControlNames.AsTheyAre(line, controlsAtRead), block.Records));
         }
 
@@ -699,7 +701,7 @@ public class FormSerializer
     internal static bool IsExtentLine(string name) =>
         name.Equals("_ExtentX", StringComparison.OrdinalIgnoreCase) || name.Equals("_ExtentY", StringComparison.OrdinalIgnoreCase);
 
-    private static ComponentInstance.UnknownRawProperty? FindCarriedProperty(ComponentInstance instance, string name) =>
+    internal static ComponentInstance.UnknownRawProperty? FindCarriedProperty(ComponentInstance instance, string name) =>
         instance.UnknownRawProperties.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is
             { Name: not null } raw ? raw : null;
 
@@ -891,12 +893,13 @@ public class FormSerializer
             var keepExtents = KeepsExtentLines(instance);
             if (!keepExtents)
                 WriteControlExtents(vb, instance, inBox, citations);
-            if (!keepExtents && Carried("_Version") is null)
-                vb.WriteProperty("_Version", typeof(int), inBox.LibraryOf(instance).PersistedVersion);
             foreach (var raw in instance.UnknownRawProperties)
-                if (raw.Name.Equals("_Version", StringComparison.OrdinalIgnoreCase)
-                    || keepExtents && IsExtentLine(raw.Name))
+                if (ControlVersionPersistence.IsLine(raw.Name))
+                    ControlVersionPersistence.Write(vb, instance, citations, raw);
+                else if (keepExtents && IsExtentLine(raw.Name))
                     WriteCarried(raw);
+            if (Carried("_Version") is null)
+                ControlVersionPersistence.Write(vb, instance, citations);
             foreach (var name in SliderComponentClass.FileProperties)
                 WriteAllCarried(name);
             return;
@@ -917,10 +920,8 @@ public class FormSerializer
                 if (value is not null && !Equals(value, property.BoxedDefaultValue(inBox)))
                     vb.WriteProperty(property.Name, property.PropertyType, value, LoadedComment(instance, property.Name, value));
             }
-        if (inBox is not ImageListComponentClass && Carried("_Version") is { } version)
-            WriteCarried(version);
-        else if (inBox is not ImageListComponentClass)
-            vb.WriteProperty("_Version", typeof(int), inBox.LibraryOf(instance).PersistedVersion);
+        if (inBox is not ImageListComponentClass)
+            ControlVersionPersistence.Write(vb, instance, citations);
 
         if (inBox is FlatScrollBarComponentClass && instance.GetPropertyOrDefault(FlatScrollBarComponentClass.SavedProperty) is null)
         {
@@ -1002,8 +1003,7 @@ public class FormSerializer
         }
         if (inBox is ImageListComponentClass)
         {
-            if (Carried("_Version") is { } imageVersion) WriteCarried(imageVersion);
-            else vb.WriteProperty("_Version", typeof(int), inBox.LibraryOf(instance).PersistedVersion);
+            ControlVersionPersistence.Write(vb, instance, citations);
             if (instance.GetPropertyOrDefault(ImageListComponentClass.PicturesProperty) is { Count: > 0 } pictures)
             {
                 vb.BeginProperty("Images", "{2C247F25-8591-11D1-B16A-00C0F0283628}");
@@ -1029,7 +1029,7 @@ public class FormSerializer
     private static bool IsListViewOwnProperty(string name) =>
         ListViewComponentClass.Instance.Member(name) is not null
         || name.StartsWith("ColumnHeader(", StringComparison.OrdinalIgnoreCase)
-        || IsExtentLine(name) || name is "_Version" or "NumItems" or "AllowReorder" or "ColHdrIcons";
+        || IsExtentLine(name) || ControlVersionPersistence.IsLine(name) || name is "NumItems" or "AllowReorder" or "ColHdrIcons";
 
     // Own properties stay read-only in the designer. Carry their complete runs, including duplicate OLE lines
     // and flat column blocks; only the extender's editable properties are rendered from the model (#1085).
@@ -1043,10 +1043,18 @@ public class FormSerializer
             WriteControlExtents(vb, instance, ListViewComponentClass.Instance, citations);
         // Lines that were read stay as they are until the value is another one, however they're spelled.
         var writeDrop = instance.TryGetProperty(ExternalDropMode.CommonControls, out var drop) && LoadedPropertyText(instance, ExternalDropMode.Name, drop) is null;
+        var missingVersion = FindCarriedProperty(instance, "_Version") is null;
         var wroteFirst = false;
         var wroteSecond = false;
         foreach (var raw in instance.UnknownRawProperties.Where(raw => IsListViewOwnProperty(raw.Name)))
         {
+            if (loaded is not null && missingVersion && ControlVersionPersistence.FollowsListViewVersion(raw.Name))
+            {
+                if (!wroteFirst) WriteDrop();
+                wroteFirst = true;
+                ControlVersionPersistence.Write(vb, instance, citations);
+                missingVersion = false;
+            }
             if (writeDrop)
             {
                 if (ExternalDropMode.IsName(raw.Name))
@@ -1067,18 +1075,22 @@ public class FormSerializer
             }
             if (!keepExtents && IsExtentLine(raw.Name))
                 continue;
-            vb.WriteVerbatimProperty(raw.Name, raw.Lines.Select(line => citations.Cite(line, raw.Records)).ToList());
+            if (ControlVersionPersistence.IsLine(raw.Name))
+                ControlVersionPersistence.Write(vb, instance, citations, raw);
+            else
+                WriteCarriedProperty(vb, raw, citations);
         }
         if (loaded is not null)
         {
             if (!wroteFirst) WriteDrop();
+            if (missingVersion) ControlVersionPersistence.Write(vb, instance, citations);
             if (!wroteSecond) WriteDrop();
             return;
         }
         vb.WriteProperty("LabelWrap", typeof(bool), true);
         vb.WriteProperty("HideSelection", typeof(bool), true);
         WriteDrop();
-        vb.WriteProperty("_Version", typeof(int), 393217);
+        if (missingVersion) ControlVersionPersistence.Write(vb, instance, citations);
         vb.WriteProperty("ForeColor", typeof(int), unchecked((int)0x80000008));
         vb.WriteProperty("BackColor", typeof(int), unchecked((int)0x80000005));
         vb.WriteProperty("BorderStyle", typeof(int), 1);
