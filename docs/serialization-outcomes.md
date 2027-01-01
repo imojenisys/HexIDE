@@ -123,8 +123,8 @@ Noninteractive in-place writes refuse. Make still packages a temporary copy of e
 the original's protection. Restoring a backup into the open designer module also retains that
 protection. [#6100](https://github.com/hexide-io/HexIDE/issues/6100)
 
-For a designer file that loaded with errors, the guard also treats a file link, directory link or
-junction to the original as the original. Windows short names are expanded only after the path is
+For a designer file that loaded with errors, the guard also treats a file link, directory link,
+junction or `subst` drive to the original as the original. Windows short names are expanded only after the path is
 checked to stay local or on the original file's share. [#6109](https://github.com/hexide-io/HexIDE/issues/6109)
 
 The nesting boundary, diagnostic line and subtree drop for forms follow the

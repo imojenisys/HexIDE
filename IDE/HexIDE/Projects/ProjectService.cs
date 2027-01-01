@@ -17,6 +17,7 @@ using HexIDE.IO;
 using HexIDE.Language;
 using HexIDE.Localization;
 using HexIDE.Lsp;
+using HexIDE.Printing;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -4360,7 +4361,18 @@ public partial class ProjectService : IProjectService
         var share = LocalPath.ShareOf(Path.GetDirectoryName(own));
         return LocalPath.Follow(LocalPath.FullPath(own), share) is { Stays: true } original
             && LocalPath.Follow(LocalPath.FullPath(path), share) is { Stays: true } chosen
-            && HostFilePath.IsOneFile(LocalPath.ExpandedIfLocal(original.Path, share), LocalPath.ExpandedIfLocal(chosen.Path, share));
+            && (LocalPath.ExpandedIfLocal(original.Path, share), LocalPath.ExpandedIfLocal(chosen.Path, share)) is var (first, second)
+            && (HostFilePath.IsOneFile(first, second) || IsInOneFolder(first, second));
+    }
+
+    // The same name in the same folder, though the two paths say something else: a drive letter made with subst is no link that the walk could follow.
+    private static bool IsInOneFolder(string first, string second)
+    {
+        if (!HostFilePath.Comparer.Equals(Path.GetFileName(first), Path.GetFileName(second))
+            || Path.GetDirectoryName(first) is not { } folder || Path.GetDirectoryName(second) is not { } other)
+            return false;
+        try { return PinnedFolder.Identify(folder) is { } identity && identity == PinnedFolder.Identify(other); }
+        catch (PrintedDocumentsFolderException) { return false; }
     }
 
     /// <summary>

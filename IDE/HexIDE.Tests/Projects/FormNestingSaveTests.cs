@@ -198,6 +198,49 @@ public class FormNestingSaveTests : IDisposable
         File.ReadAllText(copy).Should().Contain("PictureBox24").And.NotContain("PictureBox25");
     }
 
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    // A drive letter that stands for a folder is no link, so only the folder itself says that the two are one.
+    [Theory(Skip = "Needs Windows, which has subst", SkipUnless = nameof(OnWindows))]
+    [InlineData("Form", "", true)]
+    [InlineData("UserControl", "", true)]
+    [InlineData("Form", "Other", false)]
+    public async Task Choosing_the_original_through_a_subst_drive_asks_for_a_new_file(string kind, string below, bool original)
+    {
+        var folder = Directory.CreateDirectory(Path.Join(dir, "Original")).FullName;
+        Directory.CreateDirectory(Path.Join(folder, below));
+        var (project, path) = WriteProject(kind, folder);
+        var bytes = File.ReadAllBytes(path);
+        var service = MakeService();
+        await service.OpenProject(project);
+        var module = loaded.Single().Modules.SingleOrDefault();
+        var designer = module?.FormPart ?? loaded.Single().Forms.Single();
+        designer.LoadedWithErrors.Should().BeTrue();
+        var copy = Path.Join(folder, "Recovered" + Path.GetExtension(path));
+
+        var drive = Enumerable.Range('G', 'Z' - 'G' + 1).Reverse().Select(letter => (char)letter + ":").First(letter => !Directory.Exists(letter + "\\"));
+        Subst(drive, folder);
+        try
+        {
+            PickOriginalThen(Path.Join(drive + "\\", below, Path.GetFileName(path)), copy);
+            windows.ClearReceivedCalls();
+
+            (module is null ? await service.SaveForm(designer, saveAs: true) : await service.SaveModule(module, saveAs: true)).Should().BeTrue();
+
+            File.ReadAllBytes(path).Should().Equal(bytes);
+            File.Exists(copy).Should().Be(original);
+            await windows.Received(original ? 2 : 1).SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>());
+        }
+        finally { Subst(drive, "/d"); }
+
+        static void Subst(string drive, string argument)
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("subst", [drive, argument]) { CreateNoWindow = true })!;
+            process.WaitForExit();
+            process.ExitCode.Should().Be(0);
+        }
+    }
+
     [Fact(Skip = SymbolicLinks.SkipReason, SkipType = typeof(SymbolicLinks), SkipUnless = nameof(SymbolicLinks.RunTests))]
     public async Task Choosing_a_new_file_through_a_directory_link_saves_without_a_warning()
     {
