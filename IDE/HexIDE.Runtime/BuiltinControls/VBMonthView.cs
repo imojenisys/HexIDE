@@ -32,6 +32,8 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
 
     public VBMonthView() => _ = new LibraryControlKeyEvents(this, MoveFromKey);
 
+    internal void CopyTo(VBMonthView element) => state.CopyTo(element.state);
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);

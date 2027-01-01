@@ -60,7 +60,8 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
             return null;
 
         if (toolbar.IsControlArrayElement
-            && (form.RootVBTypeName is not ("VB.Form" or "VB.MDIForm") || AvaloniaInterop.MenuMembers.IsMdiChild(form)))
+            && (form.RootVBTypeName is not ("VB.Form" or "VB.MDIForm") || AvaloniaInterop.MenuMembers.IsMdiChild(form)
+                || form.RootVBTypeName == "VB.MDIForm" && VBLoader.RawNumber(toolbar, "Align") == 0))
             return null;
 
         if (!CanHostControls(VBLoader.RawNumber(toolbar, "Align"), form.RootVBTypeName,
@@ -98,13 +99,16 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
         ApplyInstanceProperties(instance, ReadToolbar(instance,
             form.RootVBTypeName == "VB.Form" && !AvaloniaInterop.MenuMembers.IsMdiChild(form)), forRun: true);
 
+    internal Control InstantiateInContainer(ComponentInstance instance) =>
+        ApplyInstanceProperties(instance, ReadToolbar(instance, ordinaryForm: true, insideContainer: true), forRun: true);
+
     // #9300: an omitted Align means None on an ordinary form. Keep the legacy default outside this layout.
     internal static int DefaultLoadedAlign(ComponentInstance instance, bool ordinaryForm) =>
         ordinaryForm && !instance.IsControlArrayElement ? 0 : 1;
 
-    private static VBToolbar ReadToolbar(ComponentInstance instance, bool ordinaryForm)
+    private static VBToolbar ReadToolbar(ComponentInstance instance, bool ordinaryForm, bool insideContainer = false)
     {
-        var toolbar = new VBToolbar { Focusable = false, LoadedAlign = DefaultLoadedAlign(instance, ordinaryForm) };
+        var toolbar = new VBToolbar { Focusable = false, LoadedAlign = insideContainer ? 0 : DefaultLoadedAlign(instance, ordinaryForm) };
         if (instance.ContainedControls.Count > 0 || instance.PreservedChildSubtrees.Count > 0)
             toolbar.HostControls(CreateChildHost());
         var lines = instance.UnknownRawProperties.SelectMany(p => p.Lines);
@@ -117,8 +121,11 @@ public sealed class ToolbarComponentClass : InBoxComponentClass
             {
                 case "align":
                     var align = ToolbarItems.FileInteger(value);
+                    // #7859: a Toolbar in a Frame or PictureBox always reads Align 0.
+                    if (insideContainer && align is >= 0 and <= 4)
+                        break;
                     if (align is not (1 or 2)
-                        && (!ordinaryForm || instance.IsControlArrayElement || align is not (0 or 3 or 4)))
+                        && (!ordinaryForm || align is not (0 or 3 or 4) || instance.IsControlArrayElement && align != 0))
                         throw ToolbarItems.Unmeasured();
                     toolbar.LoadedAlign = align;
                     break;

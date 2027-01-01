@@ -110,7 +110,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         if (templateControl is VBToolbar toolbar)
         {
             toolbarLayout = FormToolbarArrayLayout.Of(toolbar);
-            if (toolbarLayout?.CanLoad(toolbar) != true)
+            if (toolbar.Align == 0 ? !toolbar.CanCloneArrayTemplate : toolbarLayout?.CanLoad(toolbar) != true)
                 throw new NotImplementedException("Load of a Toolbar array element is not implemented (#8371).");
         }
         if (templateControl is VBTabStrip { ImageList: not null } or VBTabStrip { UnresolvedSavedImageList: true })
@@ -153,7 +153,9 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         var componentClass = (ComponentBaseClass)tmpl.BaseClass;
         var control = componentClass is UserControlComponentClass userControlClass && templateControl is VBUserControl { Context: not null }
             ? userControlClass.InstantiateForRuntime(tmpl)
-            : componentClass.InstantiateForRun(tmpl);
+            : templateControl is VBToolbar
+                ? ComponentBaseClass.ApplyInstanceProperties(tmpl, new VBToolbar { Focusable = false }, forRun: true)
+                : componentClass.InstantiateForRun(tmpl);
         // None of them is among a TextBox's modelled properties, which the snapshot copied (#7954). PasswordChar is reasoned from the other two.
         if (control is VBTextBox box && templateControl is VBTextBox firstBox)
         {
@@ -230,10 +232,22 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
         }
         else
         {
-            Canvas.SetLeft(control, tmpl.GetPropertyOrDefault(VBProperties.LeftProperty));
-            Canvas.SetTop(control, tmpl.GetPropertyOrDefault(VBProperties.TopProperty));
-            control.Width = tmpl.GetPropertyOrDefault(VBProperties.WidthProperty);
-            control.Height = tmpl.GetPropertyOrDefault(VBProperties.HeightProperty);
+            if (control is VBMonthView or VBUpDown or VBAnimation or VBFlatScrollBar or VBDTPicker or VBToolbar)
+            {
+                Canvas.SetLeft(control, Canvas.GetLeft(templateControl));
+                Canvas.SetTop(control, Canvas.GetTop(templateControl));
+                control.Width = templateControl.Width;
+                control.Height = templateControl.Height;
+            }
+            else
+            {
+                Canvas.SetLeft(control, tmpl.GetPropertyOrDefault(VBProperties.LeftProperty));
+                Canvas.SetTop(control, tmpl.GetPropertyOrDefault(VBProperties.TopProperty));
+                control.Width = tmpl.GetPropertyOrDefault(VBProperties.WidthProperty);
+                control.Height = tmpl.GetPropertyOrDefault(VBProperties.HeightProperty);
+            }
+            if (control is VBUpDown upDown)
+                upDown.RememberDesignBounds();
         }
         // A Line lays itself out from the template's endpoints, in the template's container's scale (#163).
         if (control is VBLine line && elements.TryGetValue(templateIndex, out var first)
@@ -245,12 +259,12 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             ControlStacking.PlaceUnder(control, componentClass.IsWindowless || AvaloniaInterop.UserControlMembers.Windowless(control), parent);
         if (control.Parent is null)
             parent.Children.Add(control);
-        if (control is VBToolbar loadedBar && toolbarLayout is not null)
+        if (control is VBToolbar { Align: 1 or 2 } loadedBar && toolbarLayout is not null)
         {
             // #7400: the ordinary form's new element starts hidden, with its template's size and saved buttons.
+            // #8371: code changes to the template's buttons carry over too.
             loadedBar.Width = templateControl.Width;
             loadedBar.Height = templateControl.Height;
-            loadedBar.SetLoadedEmptyHeight(aloneOnItsEdge: false);
             toolbarLayout.Add(loadedBar);
         }
         if (control is VBUserControl loaded)

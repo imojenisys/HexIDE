@@ -1601,19 +1601,11 @@ public class ToolbarRuntimeTests
 
     // Load keeps its refusal for a template whose copy isn't measured (#7400).
     [AvaloniaTheory]
-    [InlineData("style", "Toolbar1(0).Style = 1")]
     [InlineData("wrap", "")]
-    [InlineData("saved list", "")]
     [InlineData("missing list", "")]
     [InlineData("missing hot list", "")]
     [InlineData("missing disabled list", "")]
-    [InlineData("assigned list", "Set Toolbar1(0).ImageList = ImageList1")]
     [InlineData("saved image", "")]
-    [InlineData("new button", "Toolbar1(0).Buttons.Add")]
-    [InlineData("button edit", "Toolbar1(0).Buttons(1).Caption = \"x\"")]
-    [InlineData("wrappable", "Toolbar1(0).Wrappable = False")]
-    [InlineData("style there and back", "Toolbar1(0).Style = 1: Toolbar1(0).Style = 0")]
-    [InlineData("enabled", "Toolbar1(0).Enabled = False")]
     [InlineData("moved", "Toolbar1(0).Move 0, 0, 6000, 930")]
     [InlineData("neighbour moved", "Toolbar1(1).Top = 990")]
     public async Task Loading_an_unmeasured_toolbar_template_refuses_without_adding_or_moving_a_bar(string shape, string setup)
@@ -1621,15 +1613,14 @@ public class ToolbarRuntimeTests
         var extra = shape switch
         {
             "wrap" => WrapButtons,
-            "saved list" => "ImageList = \"ImageList1\"",
             "missing list" => "ImageList = \"Missing\"",
             "missing hot list" => "HotImageList = \"Missing\"",
             "missing disabled list" => "DisabledImageList = \"Missing\"",
-            "button edit" or "saved image" => $"""
+            "saved image" => """
                 BeginProperty Buttons
                    NumButtons = 1
                    BeginProperty Button1
-                      {(shape == "saved image" ? "ImageIndex = 1" : """Key = "saved" """)}
+                      ImageIndex = 1
                    EndProperty
                 EndProperty
                 """,
@@ -1662,6 +1653,33 @@ public class ToolbarRuntimeTests
         form.Count.Should().Be(count);
         array.Elements.Keys.Should().Equal(0, 1);
         form.All.OfType<VBToolbar>().Select(bar => (bar, Canvas.GetTop(bar))).Should().Equal(before);
+    }
+
+    // #8371, in-box-controls-the-toolbar.md, and the settings and items row for Toolbar in the-members-every-control-has.md.
+    [AvaloniaTheory]
+    [InlineData("", "Toolbar1(0).Style = 1", "Toolbar1(2).Style = 1")]
+    [InlineData("", "Toolbar1(0).Style = 1\nToolbar1(0).Style = 0", "Toolbar1(2).Style = 0")]
+    [InlineData("", "Toolbar1(0).Enabled = False", "Toolbar1(2).Enabled = False")]
+    [InlineData("", "Toolbar1(0).Wrappable = False", "Toolbar1(2).Wrappable = False")]
+    [InlineData("", "Toolbar1(0).Buttons.Add", "Toolbar1(2).Buttons.Count = 1")]
+    [InlineData("button", "Toolbar1(0).Buttons(1).Caption = \"x\"", "Toolbar1(2).Buttons(1).Caption = \"x\"")]
+    [InlineData(@"ImageList = ""ImageList1""", "", "Toolbar1(2).ImageList Is ImageList1")]
+    [InlineData("", "Set Toolbar1(0).ImageList = ImageList1", "Toolbar1(2).ImageList Is ImageList1")]
+    public async Task Load_copies_the_current_toolbar_settings_and_buttons(string saved, string setup, string check)
+    {
+        var extra = saved == "button" ? """
+            BeginProperty Buttons
+               NumButtons = 1
+               BeginProperty Button1
+                  Key = "saved"
+               EndProperty
+            EndProperty
+            """ : saved;
+        using var run = ToolbarArrayWithImages(ArrayToolbar(0, 0, extra: extra) + "\n" + ArrayToolbar(1, 420) + "\n");
+        if (setup.Length != 0)
+            await run.Code(setup);
+        await run.Code($"Load Toolbar1(2)\nDebug.Print {check}");
+        run.Lib.Printed.Should().Equal(new Vb6Value(true));
     }
 
     // The template's height settles only once the form has a width, which isn't a change to it.
@@ -1968,7 +1986,6 @@ public class ToolbarRuntimeTests
     }
 
     [AvaloniaTheory]
-    [InlineData(0)]
     [InlineData(3)]
     [InlineData(4)]
     public async Task A_toolbar_array_element_with_other_alignment_still_refuses_to_load(int align)

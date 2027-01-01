@@ -195,6 +195,6 @@ public class MonthViewRuntimeTests
         new FormSerializer().Serialize(definition, "Form1.frm").Item1.ReplaceLineEndings()
             .Should().Contain(block.ReplaceLineEndings());
         FormDeserializer.RunsWhenCarried("MSComCtl2.MonthView", false, false).Should().BeTrue();
-        FormDeserializer.RunsWhenCarried("MSComCtl2.MonthView", false, true).Should().BeFalse();
+        FormDeserializer.RunsWhenCarried("MSComCtl2.MonthView", false, true).Should().BeTrue(); // #9032
     }
 }

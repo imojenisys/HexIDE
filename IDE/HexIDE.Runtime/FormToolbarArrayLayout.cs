@@ -38,7 +38,6 @@ internal sealed class FormToolbarArrayLayout
         foreach (var (bar, _) in bars)
         {
             bar.PropertyChanged += HeightChanged;
-            bar.RememberArrayTemplate();
             placed[bar] = PlaceOf(bar);
         }
         window.PropertyChanged += (_, e) =>
@@ -63,7 +62,7 @@ internal sealed class FormToolbarArrayLayout
     internal static FormToolbarArrayLayout? Create(Window window, Menu menu,
         IReadOnlyDictionary<ComponentInstance, Control> placed)
     {
-        var bars = placed.Where(entry => entry.Value is VBToolbar && VBProps.GetIndex(entry.Value) is not null)
+        var bars = placed.Where(entry => entry.Value is VBToolbar { LoadedAlign: 1 or 2 } && VBProps.GetIndex(entry.Value) is not null)
             .Select(entry => (Bar: (VBToolbar)entry.Value, Component: entry.Key))
             .Select(entry => (entry.Bar, Edge: (VBAlign)entry.Bar.LoadedAlign, entry.Component))
             .OrderBy(entry => entry.Edge).ThenBy(entry => AlignedControlLayout.SavedPosition(entry.Component, entry.Edge))
@@ -76,7 +75,7 @@ internal sealed class FormToolbarArrayLayout
         var bars = components.Where(component => component.BaseClass is ToolbarComponentClass)
             .Select(component => (Component: component, Edge: (VBAlign)(VBLoader.RawNumber(component, "Align")
                 ?? ToolbarComponentClass.DefaultLoadedAlign(component, ordinaryForm: true)),
-                Indexed: component.IsControlArrayElement)).ToArray();
+                Indexed: component.IsControlArrayElement)).Where(bar => bar.Edge is VBAlign.vbAlignTop or VBAlign.vbAlignBottom).ToArray();
         if (!bars.Any(bar => bar.Indexed))
             return;
 

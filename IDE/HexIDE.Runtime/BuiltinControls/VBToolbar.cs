@@ -358,21 +358,33 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
     internal bool UnresolvedSavedImageList;
     internal bool SavedAlternateImageList;
     private ToolbarItems? buttons;
-    private ToolbarItem.SavedState[]? savedArrayButtons;
-    private bool changedByProgram;
+    // #7400 measured a bar as its .frm saved it, with no images and its buttons in one row.
+    // #8371 and #9011 measured live settings, buttons and ImageList bindings.
+    internal bool CanCloneArrayTemplate => !HasAssignedAlign && !SavedAlternateImageList && !UnresolvedSavedImageList
+        && (SavedImageListName is null || ImageList is not null)
+        && (ImageList is not null || Buttons.Items.All(item => item.Image == new Vb6Value(0)))
+        && !WrapsButtons && Math.Abs(Height * 15 - LayoutHeight) < 0.5;
 
-    internal void RememberArrayTemplate()
+    internal void CopyTo(VBToolbar element)
     {
-        changedByProgram = false;
-        savedArrayButtons = Buttons.SaveState().ToArray();
+        element.LoadedAlign = LoadedAlign;
+        (element.appearance, element.borderStyle, element.style, element.textAlignment, element.mousePointer, element.oleDropMode) =
+            (appearance, borderStyle, style, textAlignment, mousePointer, oleDropMode);
+        (element.allowCustomize, element.showTips, element.wrappable, element.helpFile) =
+            (allowCustomize, showTips, wrappable, helpFile);
+        (element.placedUnaligned, element.sizedUnaligned, element.loadedUnalignedHeight) =
+            (placedUnaligned, sizedUnaligned, loadedUnalignedHeight);
+        (element.SavedButtonHeight, element.emptyHeight, element.lastHeight, element.HasHadButtons) =
+            (SavedButtonHeight, emptyHeight, lastHeight, HasHadButtons);
+        (element.buttonWidth, element.buttonHeight) = (buttonWidth, buttonHeight);
+        (element.loadedFlatEmptyButtonHeight, element.unmeasuredEmptyHeight) = (loadedFlatEmptyButtonHeight, unmeasuredEmptyHeight);
+        (element.ImageList, element.HotImageList, element.DisabledImageList) = (ImageList, HotImageList, DisabledImageList);
+        foreach (var list in new[] { ImageList, HotImageList, DisabledImageList }.OfType<VBImageList>().Distinct())
+            list.BoundToolbars.Add(new WeakReference<VBToolbar>(element));
+        Buttons.CopyTo(element.Buttons);
+        element.Width = Width;
+        element.RefreshButtons();
     }
-
-    // #7400: only a bar as its .frm saved it, with no images and its buttons in one row, has a measured Load.
-    internal bool CanCloneArrayTemplate => ChildHost is null && SavedImageListName is null && !SavedAlternateImageList
-        && ImageList is null && HotImageList is null && DisabledImageList is null && !UnresolvedSavedImageList
-        && !WrapsButtons && !changedByProgram && Math.Abs(Height * 15 - LayoutHeight) < 0.5
-        && savedArrayButtons is not null && savedArrayButtons.All(item => item.Image == new Vb6Value(0))
-        && savedArrayButtons.SequenceEqual(Buttons.SaveState());
 
     internal void DetachImageLists()
     {
@@ -807,9 +819,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         var changed = SetProperty(name, value);
         if (changed)
         {
-            // VB6 takes these three and changes nothing (measured), so the bar is still as its .frm saved it (#7400).
-            if (name.ToLowerInvariant() is not ("buttonwidth" or "buttonheight" or "height"))
-                changedByProgram = true;
             if (name.ToLowerInvariant() is "imagelist" or "style" or "textalignment" or "appearance" or "borderstyle" or "wrappable"
                 || name.Equals("Height", StringComparison.OrdinalIgnoreCase) && !HasHadButtons)
                 RefreshButtonLayout();
@@ -895,6 +904,7 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
                 if (KeepsLoadedSideGeometry && (!wrap || !wrappable)) throw ToolbarItems.Unmeasured(7432);
                 wrappable = wrap; return true;
             case "enabled": IsEnabled = Boolean(value); return true;
+            // VB6 takes these three and changes nothing (measured), so the bar is still as its .frm saved it (#7400).
             // VB6 accepts these assignments without changing the size, even negative ButtonWidth (measured).
             case "buttonwidth": case "buttonheight": case "height":
                 _ = InBoxValues.Double(value);
@@ -924,7 +934,6 @@ public sealed class VBToolbar : UserControl, ICSharpPropertyBag, IVBContainerCon
         }
         else
             throw new NotImplementedException("Setting the Toolbar's Align requires a Toolbar directly on an ordinary or MDI form (#9319)");
-        changedByProgram = true;
     }
 
     private static long Long(Vb6Value value) => InBoxValues.Long(value);
