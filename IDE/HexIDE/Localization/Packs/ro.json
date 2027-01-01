@@ -609,6 +609,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Nu se poate redenumi {0}: există modificări nesalvate. Salvați și încercați din nou.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} nu are nicio fereastră deschisă, așa că este posibil ca serverul de limbaj să îl fi citit în altă codificare. Deschideți-l și încercați din nou.",
     "Str.CodeEditor.Msg.RenamedInModules": "Redenumit în {0} module",
+    "Str.CodeEditor.General": "(General)",
+    "Str.CodeEditor.Declarations": "(Declarații)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Nu se poate seta un punct de întrerupere pe această linie",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nu este selectată nicio expresie de urmărit",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Expresia de urmărit selectată nu este validă",

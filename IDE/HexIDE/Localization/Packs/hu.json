@@ -648,6 +648,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "{0} nem nevezhető át: mentetlen módosítások vannak. Mentse őket, és próbálja újra.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "A(z) {0} nincs ablakban megnyitva, ezért a nyelvi kiszolgáló más kódolással olvashatta be. Nyissa meg, és próbálja újra.",
     "Str.CodeEditor.Msg.RenamedInModules": "Átnevezve {0} modulban",
+    "Str.CodeEditor.General": "(Általános)",
+    "Str.CodeEditor.Declarations": "(Deklarációk)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Ebben a sorban nem helyezhető el töréspont",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nincs kijelölve figyelendő kifejezés",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "A kijelölt figyelendő kifejezés érvénytelen",

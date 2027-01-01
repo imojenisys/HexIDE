@@ -1,6 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HexIDE.Automation;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
@@ -65,18 +68,19 @@ public class ProcedureBoxChoiceTests : IDisposable
         return [.. found];
     }
 
-    private (CodeEditorViewModel Vm, CodeEditorView View) Show(string control, string code, IEventBus? eventBus = null)
+    private (CodeEditorViewModel Vm, CodeEditorView View) Show(string control, string code, IEventBus? eventBus = null,
+        ILocalizationService? localization = null, string name = "Form1")
     {
         eventBus ??= new EventBus();
         var settings = Substitute.For<ISettingsService>();
         settings.TabWidth.Returns(4);
         var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
-            "VERSION 5.00\r\nBegin VB.Form Form1\r\n" + control + "End\r\nAttribute VB_Name = \"Form1\"\r\n" + code,
+            $"VERSION 5.00\r\nBegin VB.Form {name}\r\n" + control + $"End\r\nAttribute VB_Name = \"{name}\"\r\n" + code,
             new NullSink())!;
         var vm = new CodeEditorViewModel(
             Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
             eventBus, lsp, settings, Substitute.For<IStatusBarService>(), new BookmarkService(), new BreakpointService(),
-            Substitute.For<IDebugController>(), new RunScope(), Substitute.For<ILocalizationService>()).Initialize(form);
+            Substitute.For<IDebugController>(), new RunScope(), localization ?? Substitute.For<ILocalizationService>()).Initialize(form);
         made.Add(vm);
         var window = new Window { Width = 1200, Height = 800 };
         windows.Add(window);
@@ -85,6 +89,118 @@ public class ProcedureBoxChoiceTests : IDisposable
         window.Content = view;
         Dispatcher.UIThread.RunJobs();
         return (vm, view);
+    }
+
+    [AvaloniaFact]
+    public async Task OpenCodeWindowsRelabelBothBoxesAndKeepTheirChoices()
+    {
+        const string code = "Option Explicit\r\nPrivate Sub Work()\r\nEnd Sub\r\n";
+        var localization = new LocalizationService();
+        localization.Apply("en");
+        var first = Show("", code, localization: localization);
+        var second = Show("", code, localization: localization, name: "Form2");
+        try
+        {
+            symbols = SymbolsOf(first.Vm.Document.Text);
+            await first.Vm.RefreshSymbolsAsync();
+            await second.Vm.RefreshSymbolsAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var firstObjects = first.View.FindControl<ComboBox>("ObjectCombo")!;
+            var firstProcedures = first.View.FindControl<ComboBox>("ProcedureCombo")!;
+            var secondObjects = second.View.FindControl<ComboBox>("ObjectCombo")!;
+            var secondProcedures = second.View.FindControl<ComboBox>("ProcedureCombo")!;
+            secondProcedures.SelectedItem = "Work";
+            var firstText = first.Vm.Document.Text;
+            var secondText = second.Vm.Document.Text;
+            var firstCaret = firstText.IndexOf("Explicit", StringComparison.Ordinal);
+            var secondCaret = secondText.IndexOf("Work", StringComparison.Ordinal);
+            first.Vm.CaretOffset = firstCaret;
+            second.Vm.CaretOffset = secondCaret;
+            var firstSelection = firstProcedures.SelectedItem;
+            var secondSelection = secondProcedures.SelectedItem;
+
+            Shows(firstObjects, "(General)");
+            Shows(firstProcedures, "(Declarations)");
+            localization.Apply("de");
+            Shows(firstObjects, "(Allgemein)");
+            Shows(firstProcedures, "(Deklarationen)");
+            Shows(secondObjects, "(Allgemein)");
+            Shows(secondProcedures, "Work");
+
+            localization.Apply("pseudo");
+            var general = localization.GetString("Str.CodeEditor.General");
+            var declarations = localization.GetString("Str.CodeEditor.Declarations");
+            general.Should().StartWith("⟦").And.EndWith("⟧");
+            declarations.Should().StartWith("⟦").And.EndWith("⟧");
+            Shows(firstObjects, general);
+            Shows(firstProcedures, declarations);
+            Shows(secondObjects, general);
+            Shows(secondProcedures, "Work");
+            firstProcedures.SelectedItem.Should().BeSameAs(firstSelection);
+            secondProcedures.SelectedItem.Should().BeSameAs(secondSelection);
+            first.Vm.CaretOffset.Should().Be(firstCaret);
+            second.Vm.CaretOffset.Should().Be(secondCaret);
+            first.Vm.Document.Text.Should().Be(firstText);
+            second.Vm.Document.Text.Should().Be(secondText);
+        }
+        finally { localization.Apply("en"); }
+    }
+
+    [AvaloniaFact]
+    public async Task GermanBoxesFollowTypingAndCanNavigateOrCreateAHandler()
+    {
+        const string code = "Option Explicit\r\nPrivate Sub First()\r\n    ' body\r\nEnd Sub\r\nPrivate Sub Second()\r\nEnd Sub\r\n";
+        var localization = new LocalizationService();
+        localization.Apply("de");
+        try
+        {
+            var (vm, view) = Show("   Begin VB.TextBox Text1\r\n   End\r\n", code, localization: localization);
+            var window = (Window)TopLevel.GetTopLevel(view)!;
+            symbols = SymbolsOf(vm.Document.Text);
+            await vm.RefreshSymbolsAsync();
+            Dispatcher.UIThread.RunJobs();
+            var objects = view.FindControl<ComboBox>("ObjectCombo")!;
+            var procedures = view.FindControl<ComboBox>("ProcedureCombo")!;
+            Shows(objects, "(Allgemein)");
+            Shows(procedures, "(Deklarationen)");
+
+            procedures.SelectedItem = "First";
+            var document = vm.Document;
+            vm.CaretOffset.Should().Be(document.Text.IndexOf("Private Sub First", StringComparison.Ordinal));
+            var area = view.FindControl<AvaloniaEdit.TextEditor>("TextEditor")!.TextArea;
+            area.Caret.Offset = document.Text.IndexOf("' body", StringComparison.Ordinal) + "' body".Length;
+            area.Focus().Should().BeTrue();
+            window.KeyTextInput(" edited");
+            document.Text.Should().Contain("' body edited");
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Shows(procedures, "Second");
+
+            procedures.SelectedIndex = 0;
+            vm.CaretOffset.Should().Be(document.Text.IndexOf("Option Explicit", StringComparison.Ordinal));
+            objects.SelectedItem = "Text1";
+            procedures.SelectedItem = "KeyUp";
+            document.Text.Should().Contain("Private Sub Text1_KeyUp(KeyCode As Integer, Shift As Integer)");
+            var caret = vm.CaretOffset;
+            var text = document.Text;
+            localization.Apply("pseudo");
+            Shows(objects, "Text1");
+            Shows(procedures, "KeyUp");
+            vm.CaretOffset.Should().Be(caret);
+            document.Text.Should().Be(text);
+            objects.SelectedIndex = 0;
+            Shows(objects, localization.GetString("Str.CodeEditor.General"));
+        }
+        finally { localization.Apply("en"); }
+    }
+
+    private static void Shows(ComboBox combo, string text)
+    {
+        Dispatcher.UIThread.RunJobs();
+        TopLevel.GetTopLevel(combo)!.UpdateLayout();
+        combo.GetVisualDescendants().OfType<TextBlock>().Select(label => label.Text).Should().Contain(text);
     }
 
     // Text1_Change goes above Text1_KeyUp (#6320), so the caret lands on lines the previous symbols give to KeyUp.

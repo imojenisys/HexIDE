@@ -695,6 +695,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "{0} kann nicht umbenannt werden: Es gibt ungespeicherte Änderungen. Speichern Sie und versuchen Sie es erneut.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "Für {0} ist kein Fenster geöffnet, daher hat der Sprachserver den Text möglicherweise in einer anderen Codierung gelesen. Öffnen Sie es und versuchen Sie es erneut.",
     "Str.CodeEditor.Msg.RenamedInModules": "In {0} Modulen umbenannt",
+    "Str.CodeEditor.General": "(Allgemein)",
+    "Str.CodeEditor.Declarations": "(Deklarationen)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "In dieser Zeile kann kein Haltepunkt gesetzt werden",
     "Str.CodeEditor.Msg.NoWatchExpression": "Kein Überwachungsausdruck ausgewählt",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Der ausgewählte Überwachungsausdruck ist ungültig",

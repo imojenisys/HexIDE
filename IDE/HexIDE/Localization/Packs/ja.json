@@ -729,6 +729,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "{0} の名前を変更できません。未保存の変更があります。保存してからもう一度お試しください。",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} のウィンドウが開いていないため、言語サーバーが別の文字コードで読み込んだ可能性があります。開いてからもう一度お試しください。",
     "Str.CodeEditor.Msg.RenamedInModules": "{0} 個のモジュールで名前を変更しました",
+    "Str.CodeEditor.General": "(全般)",
+    "Str.CodeEditor.Declarations": "(宣言)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "この行にはブレークポイントを設定できません",
     "Str.CodeEditor.Msg.NoWatchExpression": "ウォッチ式が選択されていません",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "選択したウォッチ式は無効です",

@@ -206,14 +206,14 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         ? HexIDE.Projects.ContributedProjects.ReadOnlyReason(module, localization)
         : formDefinition?.UnfaithfulSaveReason;
 
-    public ObservableCollection<string> ObjectNames    { get; } = new();
-    public ObservableCollection<string> ProcedureNames { get; } = new();
+    public ObservableCollection<object> ObjectNames    { get; } = new();
+    public ObservableCollection<object> ProcedureNames { get; } = new();
 
-    [Notify] private string? selectedObject;
-    [Notify] private string? selectedProcedure;
+    [Notify] private object? selectedObject;
+    [Notify] private object? selectedProcedure;
 
-    private const string GeneralObject   = "(General)";
-    private const string DeclarationsProc = "(Declarations)";
+    private readonly CodeEditorNavigationLabel generalObject;
+    private readonly CodeEditorNavigationLabel declarationsProc;
 
     private DocumentSymbol[]? _symbols;
     public IReadOnlyList<DocumentSymbol> OutlineSymbols => _symbols ?? [];
@@ -335,6 +335,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             () => runScope.RunningProject is null);
         this.statusBarService = statusBarService;
         this.localization = localization;
+        generalObject = new(localization.GetString("Str.CodeEditor.General"));
+        declarationsProc = new(localization.GetString("Str.CodeEditor.Declarations"));
         Document.Changing += FollowMarks;
         AutoDispose(new ActionDisposable(() => Document.Changing -= FollowMarks));
         Document.TextChanged += (_, _) =>
@@ -356,6 +358,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         {
             Title = ComputeTitle();
             OnPropertyChanged(new PropertyChangedEventArgs(nameof(ReadOnlyReason)));
+            generalObject.Text = localization.GetString("Str.CodeEditor.General");
+            declarationsProc.Text = localization.GetString("Str.CodeEditor.Declarations");
         };
         localization.LanguageChanged += onLanguageChanged;
         AutoDispose(new ActionDisposable(() => localization.LanguageChanged -= onLanguageChanged));
@@ -387,8 +391,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         AutoDispose(this.eventBus.Subscribe<NavigateToDeclarationsEvent>(e =>
         {
             if (e.Form != formDefinition) return;
-            SelectedObject = GeneralObject;
-            SelectedProcedure = DeclarationsProc;
+            SelectedObject = generalObject;
+            SelectedProcedure = declarationsProc;
             NavigateToDeclarations();
         }));
         AutoDispose(this.eventBus.Subscribe<ApplyAllUnsavedChangesEvent>(e =>
@@ -1375,10 +1379,10 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         if (formDefinition is null)
         {
             ObjectNames.Clear();
-            ObjectNames.Add(GeneralObject);
+            ObjectNames.Add(generalObject);
             // Selected before the early return, not after the loop: a .bas or .cls has no designer half and
             // takes that return, and it still needs "(General)" selected rather than left null.
-            SelectedObject = GeneralObject;
+            SelectedObject = generalObject;
             return;
         }
 
@@ -1400,8 +1404,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
 
         // VB6 SP6's Form Object box sorts Form among its controls, after (General) (#6321).
         IEnumerable<string> orderedNames = isFormOrUserControl ? componentNames.Order(StringComparer.InvariantCultureIgnoreCase) : componentNames;
-        var updated = orderedNames.Prepend(GeneralObject).ToArray();
-        var current = SelectedObject;
+        var updated = orderedNames.Cast<object>().Prepend(generalObject).ToArray();
+        var current = SelectedObject as string;
         refreshingObjectNames = true;
         try
         {
@@ -1412,8 +1416,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
                     ObjectNames.Add(name);
             }
 
-            SelectedObject = updated.FirstOrDefault(name => string.Equals(name, current, StringComparison.OrdinalIgnoreCase))
-                ?? GeneralObject;
+            SelectedObject = updated.OfType<string>().FirstOrDefault(name =>
+                string.Equals(name, current, StringComparison.OrdinalIgnoreCase)) ?? (object)generalObject;
             RefreshProcedureNames();
         }
         finally { refreshingObjectNames = false; }
@@ -1478,15 +1482,17 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         var version = ++symbolRefreshVersion;
         CancelSymbolRequest();
         var request = symbolsRequest = new CancellationTokenSource();
+        var token = request.Token;
         symbolsWaiting = (uri, checkpoint);
         var text = Document.Text;
         DocumentSymbol[] symbols;
         try
         {
-            await FlushDocumentAsync(request.Token);
-            symbols = await lspClient.RequestDocumentSymbolsAsync(uri, request.Token);
+            await FlushDocumentAsync(token);
+            token.ThrowIfCancellationRequested();
+            symbols = await lspClient.RequestDocumentSymbolsAsync(uri, token);
         }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         finally
         {
             if (ReferenceEquals(symbolsRequest, request))
@@ -1503,7 +1509,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             OnPropertyChanged(nameof(OutlineSymbols));
             // Event names come from the component, not symbols. Rebuilding that bound list reselects the
             // handler and moves a new stub's caret from its body to its declaration (#1865).
-            if (SelectedObject == GeneralObject || SelectedObject is null)
+            if (SelectedObject is not string)
                 RefreshProcedureNames();
             SyncCombosToCaret();
         });
@@ -1591,11 +1597,11 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             }
         }
 
-        var obj = GeneralObject;
-        var procedure = symbol is null ? DeclarationsProc : ProcedureEntry(symbol).Text;
+        object obj = generalObject;
+        object procedure = symbol is null ? declarationsProc : ProcedureEntry(symbol).Text;
         if (symbol is not null)
         {
-            foreach (var name in ObjectNames.Where(n => n != GeneralObject).OrderByDescending(n => n.Length))
+            foreach (var name in ObjectNames.OfType<string>().OrderByDescending(n => n.Length))
             {
                 if (!symbol.Name.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase)) continue;
                 var eventName = symbol.Name[(name.Length + 1)..];
@@ -1610,8 +1616,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         syncingFromCaret = true;
         try
         {
-            if (SelectedObject != obj) SelectedObject = obj;
-            if (SelectedProcedure != procedure) SelectedProcedure = procedure;
+            if (!Equals(SelectedObject, obj)) SelectedObject = obj;
+            if (!Equals(SelectedProcedure, procedure)) SelectedProcedure = procedure;
         }
         finally { syncingFromCaret = false; }
     }
@@ -1628,9 +1634,9 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             ProcedureNames.Clear();
             procedureSymbols.Clear();
 
-            if (SelectedObject == GeneralObject || SelectedObject is null)
+            if (SelectedObject is not string objectName)
             {
-                ProcedureNames.Add(DeclarationsProc);
+                ProcedureNames.Add(declarationsProc);
                 // A form's controls can arrive as Property symbols too (RDCore, #4526); they belong in the Object
                 // box. A procedure keeps its place even if it shares a component's name, such as "Form".
                 var entries = FlattenedSymbols()
@@ -1646,7 +1652,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             else
             {
                 // Show events for the selected form/control
-                var component = FindComponent(SelectedObject);
+                var component = FindComponent(objectName);
                 if (component is not null)
                     foreach (var ev in component.BaseClass.Events)
                         ProcedureNames.Add(ev.Name);
@@ -1694,15 +1700,15 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             .FirstOrDefault();
     }
 
-    private void OnSelectedObjectChanged(string? oldValue, string? newValue)
+    private void OnSelectedObjectChanged(object? oldValue, object? newValue)
     {
         // Clearing and restoring the bound list can change selection without the developer choosing an object.
         if (refreshingObjectNames) return;
         RefreshProcedureNames();
-        if (syncingFromCaret || newValue is null || newValue == GeneralObject ||
-            FindComponent(newValue) is not { } component || !OpensItsFirstHandler(component)) return;
+        if (syncingFromCaret || newValue is not string objectName ||
+            FindComponent(objectName) is not { } component || !OpensItsFirstHandler(component)) return;
 
-        var (eventName, handler) = FirstEventHandler(newValue, component);
+        var (eventName, handler) = FirstEventHandler(objectName, component);
         eventName ??= component.BaseClass.DesignerDoubleClickEvent;
         if (eventName is null) return;
 
@@ -1722,7 +1728,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             }
             else
             {
-                InsertEventHandlerStub(newValue, eventName);
+                InsertEventHandlerStub(objectName, eventName);
             }
         }
         finally { syncingFromCaret = false; }
@@ -2986,19 +2992,20 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             Log.Debug("[hover] A file link names nothing the project holds, so it was not opened: {Uri}", uri);
     }
 
-    private void OnSelectedProcedureChanged(string? oldValue, string? newValue)
+    private void OnSelectedProcedureChanged(object? oldValue, object? newValue)
     {
         // Clear and reselection update the bound ComboBox synchronously; restoring its item is not a choice (#4480).
         if (refreshingProcedureNames || syncingFromCaret || newValue is null) return;
-        if (newValue == DeclarationsProc)
+        if (ReferenceEquals(newValue, declarationsProc))
         {
             NavigateToDeclarations();
             return;
         }
 
-        if (SelectedObject == GeneralObject || SelectedObject is null)
+        if (newValue is not string procedure) return;
+        if (SelectedObject is not string objectName)
         {
-            if (!procedureSymbols.TryGetValue(newValue, out var sym)) return;
+            if (!procedureSymbols.TryGetValue(procedure, out var sym)) return;
             var line = sym.SelectionRange.Start.Line + 1;
             if (line >= 1 && line <= Document.LineCount)
                 this.NavigateToOffset(Document.GetLineByNumber(line).Offset);
@@ -3006,7 +3013,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         else
         {
             // Event handler: find or generate Sub ObjectName_EventName(...)
-            var handlerName = $"{SelectedObject}_{newValue}";
+            var handlerName = $"{objectName}_{procedure}";
             var idx = FindEventHandler(handlerName);
             if (idx >= 0)
             {
@@ -3015,7 +3022,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             }
             else
             {
-                InsertEventHandlerStub(SelectedObject, newValue);
+                InsertEventHandlerStub(objectName, procedure);
             }
         }
 
@@ -3133,10 +3140,10 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         {
             Document.Insert(offset, beginCode + endCode);
             CaretOffset = offset + beginCode.Length;
-            if (ObjectNames.FirstOrDefault(n => string.Equals(n, objectName, StringComparison.OrdinalIgnoreCase)) is { } shown)
+            if (ObjectNames.OfType<string>().FirstOrDefault(n => string.Equals(n, objectName, StringComparison.OrdinalIgnoreCase)) is { } shown)
             {
-                if (SelectedObject != shown) SelectedObject = shown;
-                if (ProcedureNames.Contains(eventName) && SelectedProcedure != eventName) SelectedProcedure = eventName;
+                if (!Equals(SelectedObject, shown)) SelectedObject = shown;
+                if (ProcedureNames.Contains(eventName) && !Equals(SelectedProcedure, eventName)) SelectedProcedure = eventName;
             }
         }
         finally
@@ -3150,9 +3157,9 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     private int FindEventStubInsertionOffset(string handlerName)
     {
         var eventNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in ObjectNames)
+        foreach (var entry in ObjectNames.OfType<string>())
         {
-            if (entry == GeneralObject || FindComponent(entry) is not { } component) continue;
+            if (FindComponent(entry) is not { } component) continue;
             foreach (var ev in component.BaseClass.Events)
                 eventNames.Add($"{entry}_{ev.Name}");
         }

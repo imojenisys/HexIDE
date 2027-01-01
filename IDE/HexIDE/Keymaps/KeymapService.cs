@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Avalonia.Input;
-using Avalonia.Labs.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Serilog;
@@ -218,8 +217,12 @@ public sealed class KeymapService : IKeymapService
     {
         if (keymapName == ActiveKeymap && _activeBaseline is not null)
             return new Dictionary<string, IReadOnlyList<KeyGesture>>(_activeBaseline);
-        if (keymapName == "Default") return new Dictionary<string, IReadOnlyList<KeyGesture>>(_defaultKeymap);
-        var result = new Dictionary<string, IReadOnlyList<KeyGesture>>(_defaults);
+        var result = new Dictionary<string, IReadOnlyList<KeyGesture>>(keymapName == "Default" ? _defaultKeymap : _defaults);
+        if (keymapName == "Default")
+        {
+            LeaveKeyWhereItIsTaken(result);
+            return result;
+        }
         using var stream = _packPaths.TryGetValue(keymapName, out var path)
             ? UserPackFiles.OpenRead(path)
             : keymapName == "VB6"
@@ -229,6 +232,7 @@ public sealed class KeymapService : IKeymapService
                    ?? throw new JsonException();
         foreach (var (name, gestures) in ReadBindings(pack))
             result[name] = gestures;
+        LeaveKeyWhereItIsTaken(result);
         return result;
     }
 
@@ -282,10 +286,10 @@ public sealed class KeymapService : IKeymapService
     private void CompleteApply(IReadOnlyList<RetiredBinding> retired)
     {
         _baselineRetired = retired;
-        LeaveKeyWhereItIsTaken(ApplicationCommands.QuickFixCommand);
         _activeBaseline = CommandKeyMapping.Table.ToDictionary(p => p.Key,
             p => (IReadOnlyList<KeyGesture>)p.Value.Gestures.ToArray());
-        _effectiveRetired = ApplyUserOverrides(retired);
+        LeaveKeyWhereItIsTaken(_activeBaseline);
+        _effectiveRetired = ApplyUserOverrides(_activeBaseline, retired);
         foreach (var binding in _effectiveRetired)
             Log.Information("KeymapService: Dropped retired shortcut {Gesture} for {Retired}", binding.Gesture.ToString(),
                 binding.Retired);
@@ -305,17 +309,36 @@ public sealed class KeymapService : IKeymapService
 
     // For a command that got its key after people had made their own keymaps: one who had given that key to another command keeps
     // it there (#8899).
-    private static void LeaveKeyWhereItIsTaken(RoutedCommand command)
+    private static void LeaveKeyWhereItIsTaken(Dictionary<string, IReadOnlyList<KeyGesture>> bindings)
     {
-        foreach (var gesture in command.Gestures.Where(gesture => CommandKeyMapping.Table.Values
-                     .Any(other => !ReferenceEquals(other, command) && other.Gestures.Contains(gesture))).ToArray())
-            command.Gestures.Remove(gesture);
+        const string name = nameof(ApplicationCommands.QuickFixCommand);
+        if (bindings.TryGetValue(name, out var gestures))
+            bindings[name] = gestures.Where(gesture => !bindings.Any(other =>
+                other.Key != name && other.Value.Contains(gesture))).ToArray();
     }
 
-    private IReadOnlyList<RetiredBinding> ApplyUserOverrides(IReadOnlyList<RetiredBinding> retired)
+    internal static Dictionary<string, IReadOnlyList<KeyGesture>> WithOverrides(
+        IReadOnlyDictionary<string, IReadOnlyList<KeyGesture>> baseline,
+        IReadOnlyDictionary<string, IReadOnlyList<KeyGesture>> overrides)
+    {
+        var result = new Dictionary<string, IReadOnlyList<KeyGesture>>(baseline);
+        foreach (var (name, gestures) in overrides)
+            if (CommandKeyMapping.Table.ContainsKey(name))
+                result[name] = gestures;
+        // A key they gave it themselves stays, also where another command has it.
+        if (!overrides.ContainsKey(nameof(ApplicationCommands.QuickFixCommand)))
+            LeaveKeyWhereItIsTaken(result);
+        return result;
+    }
+
+    private IReadOnlyList<RetiredBinding> ApplyUserOverrides(Dictionary<string, IReadOnlyList<KeyGesture>> baseline,
+        IReadOnlyList<RetiredBinding> retired)
     {
         if (Static.IsRecoveryMode || !File.Exists(_overridesPath))
+        {
+            ApplyBindings(baseline);
             return retired;
+        }
 
         try
         {
@@ -326,14 +349,13 @@ public sealed class KeymapService : IKeymapService
             var bindings = ReadBindings(pack, overrideRetired, name =>
                 Log.Warning("KeymapService: Unknown command '{Name}' in overrides '{Path}'", name, _overridesPath));
             // Validate every binding before changing any command.
-            ApplyBindings(bindings);
-            // A key they gave it themselves stays, also where another command has it.
-            if (!bindings.ContainsKey(nameof(ApplicationCommands.QuickFixCommand))) LeaveKeyWhereItIsTaken(ApplicationCommands.QuickFixCommand);
+            ApplyBindings(WithOverrides(baseline, bindings));
             return [..retired, ..overrideRetired.Where(binding => retired.All(other => other.Id != binding.Id))];
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "KeymapService: Failed to apply user overrides '{Path}', keeping selected pack", _overridesPath);
+            ApplyBindings(baseline);
             return retired;
         }
     }

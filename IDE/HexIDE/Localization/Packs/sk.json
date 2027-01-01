@@ -609,6 +609,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Nemožno premenovať {0}: existujú neuložené zmeny. Uložte ich a skúste to znova.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} nemá otvorené okno, takže ho jazykový server mohol prečítať v inom kódovaní. Otvorte ho a skúste to znova.",
     "Str.CodeEditor.Msg.RenamedInModules": "Premenované v {0} moduloch",
+    "Str.CodeEditor.General": "(Všeobecné)",
+    "Str.CodeEditor.Declarations": "(Deklarácie)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Na tomto riadku nemožno nastaviť bod prerušenia",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nie je vybratý žiadny sledovaný výraz",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Vybratý sledovaný výraz je neplatný",

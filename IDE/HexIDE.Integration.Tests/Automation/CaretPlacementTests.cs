@@ -68,7 +68,7 @@ public class CaretPlacementTests : IDisposable
         var vm = new CodeEditorViewModel(
             Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
             eventBus, lsp, settings, Substitute.For<IStatusBarService>(), new BookmarkService(), new BreakpointService(),
-            Substitute.For<IDebugController>(), new RunScope(), Substitute.For<ILocalizationService>());
+            Substitute.For<IDebugController>(), new RunScope(), new LocalizationService());
         made.Add(vm);
         var module = new ModuleDefinition(new ProjectDefinition(VBProjectType.EXE, "P"), "Module1", kind);
         module.UpdateCode(code);
@@ -110,7 +110,7 @@ public class CaretPlacementTests : IDisposable
             UiAutomationDriver.PressKey(editor, "Down", null).Success.Should().BeTrue();
         Dispatcher.UIThread.RunJobs();
 
-        vm.SelectedObject.Should().Be("(General)");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
         vm.SelectedProcedure.Should().Be("Foo");
         vm.CaretOffset.Should().Be(vm.Document.GetLineByNumber(line + 2).Offset);
         editor.CaretOffset.Should().Be(vm.CaretOffset);

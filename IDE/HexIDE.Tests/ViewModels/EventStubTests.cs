@@ -78,7 +78,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             Substitute.For<ISettingsService>(), Substitute.For<IStatusBarService>(),
             Substitute.For<IBookmarkService>(), Substitute.For<HexIDE.Debugging.IBreakpointService>(),
             Substitute.For<HexIDE.Runtime.Debugging.IDebugController>(),
-            Substitute.For<HexIDE.Debugging.IRunScope>(), Substitute.For<ILocalizationService>());
+            Substitute.For<HexIDE.Debugging.IRunScope>(), new LocalizationService());
         made.Add(vm);
         return vm;
     }
@@ -250,7 +250,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(FormWithArray(secondName));
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Form");
     }
 
     [AvaloniaFact]
@@ -278,7 +278,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             + "   Begin VB.CommandButton Command2 \r\n   End\r\nEnd\r\n");
         var vm = Open(new FormDeserializer().Deserialize(Project, source, NullSink.Instance)!);
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Command2", "Form", "Text1");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Command2", "Form", "Text1");
     }
 
     // VB6 SP6 IDE measurements: docs/vb6-fidelity-oracle/the-procedure-a-designer-double-click-writes-for-each-control.md
@@ -290,7 +290,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             + "   Begin VB.Frame Frame1\r\n   End\r\n"
             + "   Begin VB.CommandButton Command1\r\n   End\r\n"));
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form", "Frame1", "Text1");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Form", "Frame1", "Text1");
     }
 
     [AvaloniaFact]
@@ -300,7 +300,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             .Select(name => $"   Begin VB.TextBox {name}\r\n   End\r\n"));
         var vm = Open(ObjectBoxForm(controls));
 
-        vm.ObjectNames.Should().Equal("(General)", "A_1", "a1", "AB", "B2", "Form", "Text10", "Text9");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "A_1", "a1", "AB", "B2", "Form", "Text10", "Text9");
     }
 
     [AvaloniaFact]
@@ -309,7 +309,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
         var vm = Open(ObjectBoxUserControl("   Begin VB.TextBox Text9\r\n   End\r\n"
             + "   Begin VB.TextBox B2\r\n   End\r\n"));
 
-        vm.ObjectNames.Should().Equal("(General)", "B2", "Text9", "UserControl");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "B2", "Text9", "UserControl");
     }
 
     // VB6 SP6 IDE membership and order: the-object-box-after-a-control-is-added-or-deleted.md (#6406).
@@ -326,7 +326,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
         form.UpdateComponents([form.Components[0], new ComponentInstance(TextBoxComponentClass.Instance, "Text2"),
             .. form.Components.Skip(1)]);
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form", "Text1", "Text2");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Form", "Text1", "Text2");
         vm.SelectedObject.Should().Be("Command1");
         vm.SelectedProcedure.Should().Be("Click");
         vm.Document.Text.Should().Be(before);
@@ -345,9 +345,9 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
 
         form.UpdateComponents([form.Components[0], form.Components[2]]);
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form");
-        vm.SelectedObject.Should().Be("(General)");
-        vm.ProcedureNames.Should().Equal("(Declarations)");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Form");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
+        vm.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)");
         vm.Document.Text.Should().Be(before);
         vm.CaretOffset.Should().Be(caret);
     }
@@ -363,8 +363,8 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
         form.Components[1].SetProperty(VBProperties.NameProperty, "RenamedText");
         form.UpdateComponents([.. form.Components]);
 
-        vm.ObjectNames.Should().Equal("(General)", "Form", "RenamedText");
-        vm.SelectedObject.Should().Be("(General)");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Form", "RenamedText");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
         vm.Document.Text.Should().Be(before);
         vm.CaretOffset.Should().Be(caret);
     }
@@ -384,7 +384,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             new ComponentInstance(ShapeComponentClass.Instance, "Shape1")]);
 
         // A UserControl's box leaves out the Shape and sorts its root among the controls (#6261).
-        vm.ObjectNames.Should().Equal("(General)", "Text1", "UserControl");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Text1", "UserControl");
         vm.SelectedObject.Should().Be("UserControl");
         vm.Document.Text.Should().Be(before);
         vm.CaretOffset.Should().Be(caret);
@@ -413,7 +413,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(ObjectBoxForm(control));
 
-        vm.ObjectNames.Should().Equal("(General)", "Form");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Form");
     }
 
     [AvaloniaFact]
@@ -421,7 +421,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(ObjectBoxForm(TextBox + Line + Shape + "   Begin VB.CommandButton Command1\r\n   End\r\n"));
 
-        vm.ObjectNames.Should().Equal("(General)", "Command1", "Form", "Text1");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Command1", "Form", "Text1");
     }
 
     [AvaloniaFact]
@@ -430,7 +430,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
         var vm = Open(ObjectBoxForm("   Begin VB.Line Line1\r\n      Index = 0\r\n   End\r\n" +
             "   Begin VB.Line Line1\r\n      Index = 1\r\n   End\r\n"));
 
-        vm.ObjectNames.Should().Equal("(General)", "Form");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Form");
     }
 
     [AvaloniaFact]
@@ -440,7 +440,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
             "   Begin VB.Frame Frame1\r\n      Begin VB.Line Line1\r\n      End\r\n   End\r\n" +
             "   Begin VB.PictureBox Picture1\r\n      Begin VB.Shape Shape1\r\n      End\r\n   End\r\n"));
 
-        vm.ObjectNames.Should().Equal("(General)", "Form", "Frame1", "Picture1");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Form", "Frame1", "Picture1");
     }
     private const string Menu = "   Begin VB.Menu mnuFile\r\n   End\r\n";
 
@@ -665,7 +665,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(ObjectBoxUserControl(Shape));
 
-        vm.ObjectNames.Should().Equal("(General)", "UserControl");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "UserControl");
     }
 
     [AvaloniaFact]
@@ -673,7 +673,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(ObjectBoxUserControl(TextBox + Line + Shape));
 
-        vm.ObjectNames.Should().Equal("(General)", "Text1", "UserControl");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "Text1", "UserControl");
     }
 
     [AvaloniaFact]
@@ -703,8 +703,8 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
         var declarations = before.IndexOf("Option Explicit", StringComparison.Ordinal);
         vm.CaretOffset = declarations;
 
-        vm.SelectedObject.Should().Be("(General)");
-        vm.SelectedProcedure.Should().Be("(Declarations)");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
+        (vm.SelectedProcedure?.ToString()).Should().Be("(Declarations)");
         vm.CaretOffset.Should().Be(declarations);
         vm.Document.Text.Should().Be(before);
         focus.Should().Be(0);
@@ -910,7 +910,7 @@ public class EventStubTests : IDisposable, IClassFixture<Vb6FormatFixture>
     {
         var vm = Open(ObjectBoxPropertyPage());
 
-        vm.ObjectNames.Should().Equal("(General)", "PropertyPage", "Text1");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", "PropertyPage", "Text1");
     }
 
     [AvaloniaTheory]

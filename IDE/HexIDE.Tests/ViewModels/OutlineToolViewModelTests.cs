@@ -219,6 +219,45 @@ public class OutlineToolViewModelTests
             Arg.Any<CancellationToken>());
     }
 
+    [StandInProjectFormat]
+    [AvaloniaFact]
+    public async Task Refresh_ReplacedWhileFlushingFinishesWithoutAnError()
+    {
+        var lsp = Substitute.For<ILspClient>();
+        lsp.IsRunning.Returns(true);
+        using var editor = CreateEditor(lsp);
+        var releaseFirstFlush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstToken = default(CancellationToken);
+        lsp.ChangeDocumentAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (!call.ArgAt<string>(2).EndsWith("' first", StringComparison.Ordinal)) return Task.CompletedTask;
+                firstToken = call.Arg<CancellationToken>();
+                return releaseFirstFlush.Task;
+            });
+        lsp.RequestDocumentSymbolsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns([Symbol("Current", SymbolKind.Method, 0, 1)]);
+
+        editor.Document.Insert(editor.Document.TextLength, "' first");
+        var first = editor.RefreshSymbolsAsync();
+        try
+        {
+            first.IsCompleted.Should().BeFalse();
+            editor.Document.Insert(editor.Document.TextLength, " and current");
+            await editor.RefreshSymbolsAsync();
+            firstToken.IsCancellationRequested.Should().BeTrue();
+        }
+        finally
+        {
+            releaseFirstFlush.TrySetResult();
+        }
+
+        await first;
+        Dispatcher.UIThread.RunJobs();
+        editor.OutlineSymbols.Select(symbol => symbol.Name).Should().Equal("Current");
+        await lsp.Received(1).RequestDocumentSymbolsAsync(editor.GetDocumentUriPublic(), Arg.Any<CancellationToken>());
+    }
+
     private static CodeEditorViewModel CreateEditor(ILspClient lsp, IEditorService? service = null,
         FormDefinition? form = null, ModuleKind? moduleKind = null)
     {

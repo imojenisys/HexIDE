@@ -36,7 +36,10 @@ public class CodeEditorViewModelTests : IDisposable
 
     public CodeEditorViewModelTests()
     {
+        var english = new LocalizationService();
         _localization.GetString("Str.Document.CodeSuffix").Returns("Code");
+        _localization.GetString("Str.CodeEditor.General").Returns(english.GetString("Str.CodeEditor.General"));
+        _localization.GetString("Str.CodeEditor.Declarations").Returns(english.GetString("Str.CodeEditor.Declarations"));
 
         _eventBus.Subscribe<CreateOrNavigateToSubEvent>(Arg.Any<Action<CreateOrNavigateToSubEvent>>())
             .Returns(Substitute.For<IDisposable>());
@@ -46,10 +49,11 @@ public class CodeEditorViewModelTests : IDisposable
             .Returns(Substitute.For<IDisposable>());
     }
 
-    private CodeEditorViewModel CreateSut(ILanguageEditing? editing = null, ExternalDebugService? externalDebugger = null)
+    private CodeEditorViewModel CreateSut(ILanguageEditing? editing = null, ExternalDebugService? externalDebugger = null,
+        ILocalizationService? localization = null)
     {
         _sut = new CodeEditorViewModel(
-            _windowManager, _editorService, _projectService, _eventBus, _lspClient, _settingsService, _statusBarService, _bookmarkService, _breakpointService, _debugController, _runScope, _localization, externalDebugger: externalDebugger, recentEditHistory: recentEdits, languageEditing: editing);
+            _windowManager, _editorService, _projectService, _eventBus, _lspClient, _settingsService, _statusBarService, _bookmarkService, _breakpointService, _debugController, _runScope, localization ?? _localization, externalDebugger: externalDebugger, recentEditHistory: recentEdits, languageEditing: editing);
         return _sut;
     }
 
@@ -138,12 +142,12 @@ public class CodeEditorViewModelTests : IDisposable
     // Measured in VB6 SP6: docs/vb6-fidelity-oracle/the-object-and-procedure-boxes-follow-the-caret.md.
     private const string CaretProbe = "Option Explicit\nDim m As Long\n\nPrivate Sub Command1_Click()\n    m = 1\nEnd Sub\n\nPrivate Sub Foo()\n    m = 2\nEnd Sub\n\n' comment above Form_Load\nPrivate Sub Form_Load()\n    m = 3\nEnd Sub";
 
-    private async Task<CodeEditorViewModel> CaretProbeEditor(bool refresh = true)
+    private async Task<CodeEditorViewModel> CaretProbeEditor(bool refresh = true, ILocalizationService? localization = null)
     {
         var form = new FormDefinition(TestHelpers.CreateProject(),
             [new(HexIDE.Runtime.Components.FormComponentClass.Instance, "Form1"),
              new(HexIDE.Runtime.Components.CommandButtonComponentClass.Instance, "Command1")], CaretProbe);
-        var editor = CreateSut().Initialize(form);
+        var editor = CreateSut(localization: localization).Initialize(form);
         var first = editor.Document.GetLineByOffset(editor.Document.Text.IndexOf("Option Explicit", StringComparison.Ordinal)).LineNumber - 1;
         DocumentSymbol Symbol(string name, int start, int end)
         {
@@ -160,6 +164,29 @@ public class CodeEditorViewModelTests : IDisposable
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         }
         return editor;
+    }
+
+    [Vb6Format]
+    [AvaloniaFact]
+    public async Task ATranslatedLabelCanMatchAControlOrProcedureName()
+    {
+        var localization = Substitute.For<ILocalizationService>();
+        localization.GetString("Str.CodeEditor.General").Returns("Command1");
+        localization.GetString("Str.CodeEditor.Declarations").Returns("Foo");
+        var editor = await CaretProbeEditor(localization: localization);
+        var before = editor.Document.Text;
+        editor.ObjectNames.Select(item => item.ToString()).Should().Equal("Command1", "Command1", "Form");
+        editor.ProcedureNames.Select(item => item.ToString()).Should().ContainInOrder("Foo", "Foo");
+
+        editor.SelectedProcedure = editor.ProcedureNames.Last(item => item.ToString() == "Foo");
+        editor.CaretOffset.Should().Be(before.IndexOf("Private Sub Foo()", StringComparison.Ordinal));
+        editor.SelectedProcedure = editor.ProcedureNames[0];
+        editor.CaretOffset.Should().Be(before.IndexOf("Option Explicit", StringComparison.Ordinal));
+        editor.SelectedObject = editor.ObjectNames[1];
+        editor.SelectedProcedure.Should().Be("Click");
+        editor.CaretOffset.Should().Be(editor.Document.GetLineByOffset(
+            before.IndexOf("Private Sub Command1_Click()", StringComparison.Ordinal)).EndOffset);
+        editor.Document.Text.Should().Be(before);
     }
 
     [Vb6Format]
@@ -190,8 +217,8 @@ public class CodeEditorViewModelTests : IDisposable
 
         editor.CaretOffset = offset;
 
-        editor.SelectedObject.Should().Be(obj);
-        editor.SelectedProcedure.Should().Be(procedure);
+        (editor.SelectedObject?.ToString()).Should().Be(obj);
+        (editor.SelectedProcedure?.ToString()).Should().Be(procedure);
         editor.CaretOffset.Should().Be(offset);
         editor.Document.Text.Should().Be(before);
         focus.Should().Be(0);
@@ -250,7 +277,7 @@ public class CodeEditorViewModelTests : IDisposable
 
         editor.CaretOffset = editor.Document.Text.IndexOf("Beep", StringComparison.Ordinal);
 
-        editor.SelectedObject.Should().Be("(General)");
+        (editor.SelectedObject?.ToString()).Should().Be("(General)");
         editor.SelectedProcedure.Should().Be("Foo");
     }
 
@@ -277,8 +304,8 @@ public class CodeEditorViewModelTests : IDisposable
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         editor.CaretOffset = editor.Document.Text.IndexOf("Beep", StringComparison.Ordinal);
 
-        editor.SelectedObject.Should().Be(obj);
-        editor.SelectedProcedure.Should().Be(procedure);
+        (editor.SelectedObject?.ToString()).Should().Be(obj);
+        (editor.SelectedProcedure?.ToString()).Should().Be(procedure);
         editor.ProcedureNames.Should().Contain(procedure);
     }
 
@@ -372,9 +399,9 @@ public class CodeEditorViewModelTests : IDisposable
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        editor.SelectedObject.Should().Be("(General)");
+        (editor.SelectedObject?.ToString()).Should().Be("(General)");
         editor.ObjectNames.Should().NotContain("Shape1");
-        editor.ProcedureNames.Should().Equal("(Declarations)", "Bump", "Form", "Form_Load", "Value", "ZeroWidth");
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", "Bump", "Form", "Form_Load", "Value", "ZeroWidth");
     }
 
     [Vb6Format]
@@ -399,7 +426,7 @@ public class CodeEditorViewModelTests : IDisposable
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        editor.ProcedureNames.Should().Equal("(Declarations)", "Bump", "Value [PropertyGet]", "Value [PropertyLet]", "Value [PropertySet]");
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", "Bump", "Value [PropertyGet]", "Value [PropertyLet]", "Value [PropertySet]");
     }
 
     [Vb6Format]
@@ -418,7 +445,7 @@ public class CodeEditorViewModelTests : IDisposable
 
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        editor.ProcedureNames.Should().Equal("(Declarations)", "Value [PropertyGet]", "Value [PropertyLet]", "Value [PropertySet]");
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", "Value [PropertyGet]", "Value [PropertyLet]", "Value [PropertySet]");
         editor.SelectedProcedure = "Value [PropertyLet]";
         editor.CaretOffset.Should().Be(editor.Document.GetLineByNumber(2).Offset);
 
@@ -447,7 +474,7 @@ public class CodeEditorViewModelTests : IDisposable
             [new DocumentSymbol(name, kind, range, range, Detail: detail)]);
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        editor.ProcedureNames.Should().Equal("(Declarations)", expected);
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", expected);
     }
 
     [Vb6Format]
@@ -464,7 +491,7 @@ public class CodeEditorViewModelTests : IDisposable
              new DocumentSymbol("Value (Let)", SymbolKind.Property, second, second)]);
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        editor.ProcedureNames.Should().Equal("(Declarations)", "Value [PropertyLet]");
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", "Value [PropertyLet]");
         editor.SelectedProcedure = "Value [PropertyLet]";
         editor.CaretOffset.Should().Be(editor.Document.GetLineByNumber(2).Offset);
     }
@@ -490,7 +517,7 @@ public class CodeEditorViewModelTests : IDisposable
 
         await editor.RefreshSymbolsAsync();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        editor.ProcedureNames.Should().Equal("(Declarations)", "Alpha", "Beta [PropertyGet]",
+        editor.ProcedureNames.Select(item => item.ToString()).Should().Equal("(Declarations)", "Alpha", "Beta [PropertyGet]",
             "Gamma [PropertyGet]", "Gamma [PropertyLet]", "Gamma [PropertySet]",
             "Value [PropertyGet]", "Value [PropertyLet]", "Value [PropertySet]", "Zed");
     }
@@ -1160,7 +1187,7 @@ public class CodeEditorViewModelTests : IDisposable
             ? CreateSut().Initialize(CreateUserControl())
             : CreateSut().Initialize(TestHelpers.CreateForm(name: "MainForm"));
 
-        vm.ObjectNames.Should().Equal("(General)", prefix);
+        vm.ObjectNames.Select(item => item.ToString()).Should().Equal("(General)", prefix);
         vm.SelectedObject = prefix;
         vm.ProcedureNames.Should().Contain("Click");
         vm.SelectedProcedure = "Click";
@@ -1225,7 +1252,7 @@ public class CodeEditorViewModelTests : IDisposable
         var form = TestHelpers.CreateForm(name: "Form1");
         var vm = CreateSut().Initialize(form);
 
-        vm.ObjectNames.Should().Contain("(General)");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Contain("(General)");
     }
 
     [Vb6Format]
@@ -1317,7 +1344,7 @@ public class CodeEditorViewModelTests : IDisposable
         var vm = CreateSut().Initialize(module);
 
         vm.ObjectNames.Should().ContainSingle()
-            .Which.Should().Be("(General)");
+            .Which.ToString().Should().Be("(General)");
     }
 
     [Vb6Format]
@@ -2717,8 +2744,8 @@ public class CodeEditorViewModelTests : IDisposable
         var module = CreateUserControl();
         var vm = CreateSut().Initialize(module);
 
-        vm.ObjectNames.Should().Contain("(General)");
-        vm.SelectedObject.Should().Be("(General)");
+        vm.ObjectNames.Select(item => item.ToString()).Should().Contain("(General)");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
     }
 
     [Vb6Format]
@@ -2731,8 +2758,8 @@ public class CodeEditorViewModelTests : IDisposable
         var vm = CreateSut().Initialize(module);
 
         vm.FormDefinition.Should().BeNull();
-        vm.ObjectNames.Should().ContainSingle().Which.Should().Be("(General)");
-        vm.SelectedObject.Should().Be("(General)");
+        vm.ObjectNames.Should().ContainSingle().Which.ToString().Should().Be("(General)");
+        (vm.SelectedObject?.ToString()).Should().Be("(General)");
         vm.IsReadOnly.Should().BeFalse();
     }
 

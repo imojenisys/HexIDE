@@ -690,6 +690,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Impossibile rinominare {0}: ci sono modifiche non salvate. Salvare e riprovare.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} non ha finestre aperte, quindi il server di linguaggio potrebbe averlo letto con un'altra codifica. Aprirlo e riprovare.",
     "Str.CodeEditor.Msg.RenamedInModules": "Rinominato in {0} moduli",
+    "Str.CodeEditor.General": "(Generale)",
+    "Str.CodeEditor.Declarations": "(Dichiarazioni)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Non è possibile impostare un punto di interruzione su questa riga",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nessuna espressione di controllo selezionata",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "L'espressione di controllo selezionata non è valida",

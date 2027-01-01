@@ -652,6 +652,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Cannot rename {0}: there are unsaved changes. Save and try again.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} has no window open, so the language server may have read it in another encoding. Open it and try again.",
     "Str.CodeEditor.Msg.RenamedInModules": "Renamed in {0} modules",
+    "Str.CodeEditor.General": "(General)",
+    "Str.CodeEditor.Declarations": "(Declarations)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Breakpoint not allowed on this line",
     "Str.CodeEditor.Msg.NoWatchExpression": "No watch expression selected",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Selected watch expression invalid",

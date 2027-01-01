@@ -289,7 +289,7 @@ public class RootDoubleClickTests
         return new CodeEditorViewModel(Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(),
             Substitute.For<IProjectService>(), bus, lsp ?? Substitute.For<ILspClient>(), settings,
             Substitute.For<IStatusBarService>(), Substitute.For<IBookmarkService>(), Substitute.For<IBreakpointService>(),
-            Substitute.For<IDebugController>(), new RunScope(), Substitute.For<ILocalizationService>())
+            Substitute.For<IDebugController>(), new RunScope(), new LocalizationService())
             .Initialize(designer.FormDefinition!);
     }
 
@@ -316,11 +316,11 @@ public class RootDoubleClickTests
             item.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent,
                 new PointerEventArgs(InputElement.PointerPressedEvent, item, new Pointer(1, PointerType.Mouse, true),
                     item, default, 0, default, KeyModifiers.None)));
-            for (var i = 0; i < 100 && editor.SelectedProcedure != "(Declarations)"; i++)
+            for (var i = 0; i < 100 && editor.SelectedProcedure?.ToString() != "(Declarations)"; i++)
                 await Task.Delay(10, TestContext.Current.CancellationToken);
             editors.Received().EditCode(designer.FormDefinition);
-            editor.SelectedObject.Should().Be("(General)");
-            editor.SelectedProcedure.Should().Be("(Declarations)");
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
+            (editor.SelectedProcedure?.ToString()).Should().Be("(Declarations)");
             editor.CaretOffset.Should().Be(before.IndexOf("Option Explicit", StringComparison.Ordinal));
             editor.Document.Text.Should().Be(before);
             editor.IsModified.Should().BeFalse();
@@ -335,7 +335,7 @@ public class RootDoubleClickTests
         using var designer = Open("Form", "Form1", code: "Option Explicit\r\nPrivate Sub Existing()\r\nEnd Sub\r\n");
         using var editor = Editor(designer, bus);
         editor.CaretOffset = editor.Document.TextLength;
-        editor.SelectedProcedure = "(Declarations)";
+        editor.SelectedProcedure = editor.ProcedureNames[0];
         editor.CaretOffset.Should().Be(editor.Document.Text.IndexOf("Option Explicit", StringComparison.Ordinal));
     }
 
@@ -389,8 +389,8 @@ public class RootDoubleClickTests
             await editor.RefreshSymbolsAsync();
             Dispatcher.UIThread.RunJobs();
             var combo = view.FindControl<ComboBox>("ProcedureCombo")!;
-            combo.SelectedItem = procedure;
-            editor.SelectedProcedure.Should().Be(procedure);
+            combo.SelectedItem = editor.ProcedureNames.Single(item => item.ToString() == procedure);
+            (editor.SelectedProcedure?.ToString()).Should().Be(procedure);
             var caret = editor.Document.Text.IndexOf("' body", StringComparison.Ordinal) + 6;
             editor.CaretOffset = caret;
             var before = editor.Document.Text;
@@ -441,7 +441,7 @@ public class RootDoubleClickTests
             window.UpdateLayout();
             var combo = view.FindControl<ComboBox>("ObjectCombo")!;
             combo.Focus().Should().BeTrue();
-            editor.SelectedObject.Should().Be("(General)");
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
             var before = editor.Document.Text;
 
             for (var i = 0; i < downs; i++)
@@ -451,7 +451,7 @@ public class RootDoubleClickTests
 
             using var scope = new AwesomeAssertions.Execution.AssertionScope();
             combo.IsDropDownOpen.Should().Be(!escape);
-            editor.SelectedObject.Should().Be("(General)");
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
             editor.Document.Text.Should().Be(before);
         }
         finally { window.Close(); }
@@ -470,8 +470,8 @@ public class RootDoubleClickTests
             window.UpdateLayout();
             var combo = view.FindControl<ComboBox>("ObjectCombo")!;
             combo.Focus().Should().BeTrue();
-            editor.SelectedObject.Should().Be("(General)");
-            var expected = editor.ObjectNames[2];
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
+            var expected = editor.ObjectNames[2].Should().BeOfType<string>().Which;
             var handler = expected == "Form"
                 ? designer.RootDoubleClickProcedure
                 : designer.ControlDoubleClickProcedure(designer.AllComponents.Single(c => c.Name == expected));
@@ -567,7 +567,7 @@ public class RootDoubleClickTests
             PressDropdownKey(window, Key.Down, PhysicalKey.ArrowDown, RawInputModifiers.Alt);
 
             combo.IsDropDownOpen.Should().BeTrue();
-            editor.SelectedObject.Should().Be("(General)");
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
             editor.Document.Text.Should().Be(before);
         }
         finally { window.Close(); }
@@ -590,11 +590,11 @@ public class RootDoubleClickTests
             window.Show();
             window.UpdateLayout();
             var combo = view.FindControl<ComboBox>("ObjectCombo")!;
-            view.FindControl<ComboBox>("ProcedureCombo")!.SetCurrentValue(ComboBox.SelectedItemProperty, "(Declarations)");
+            view.FindControl<ComboBox>("ProcedureCombo")!.SetCurrentValue(ComboBox.SelectedItemProperty, editor.ProcedureNames[0]);
             var focusTarget = focused ? (Control)combo : view.FindControl<TextEditor>("TextEditor")!.TextArea;
             focusTarget.Focus().Should().BeTrue();
-            editor.SelectedObject.Should().Be("(General)");
-            editor.SelectedProcedure.Should().Be("(Declarations)");
+            (editor.SelectedObject?.ToString()).Should().Be("(General)");
+            (editor.SelectedProcedure?.ToString()).Should().Be("(Declarations)");
 
             AssertClosedBoxWheel(window, combo, editor, -1, -1, 1);
         }

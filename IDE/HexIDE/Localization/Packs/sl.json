@@ -609,6 +609,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Ni mogoče preimenovati {0}: obstajajo neshranjene spremembe. Shranite in poskusite znova.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} nima odprtega okna, zato ga je jezikovni strežnik morda prebral v drugem kodiranju. Odprite ga in poskusite znova.",
     "Str.CodeEditor.Msg.RenamedInModules": "Preimenovano v {0} modulih",
+    "Str.CodeEditor.General": "(Splošno)",
+    "Str.CodeEditor.Declarations": "(Deklaracije)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "V tej vrstici ni mogoče nastaviti prekinitvene točke",
     "Str.CodeEditor.Msg.NoWatchExpression": "Izraz za nadzor ni izbran",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Izbrani izraz za nadzor ni veljaven",
