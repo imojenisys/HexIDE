@@ -26,8 +26,14 @@ public partial class FormEditView : UserControl
         InitializeComponent();
         FormContainer.AddHandler(KeyDownEvent, OnDesignerKeyDown, RoutingStrategies.Tunnel);
         // Whether a button is held anywhere on the form, a control's own drag included, which marks its events handled.
-        FormContainer.AddHandler(PointerPressedEvent, (_, e) => _buttonHeld = AnyButton(e.GetCurrentPoint(FormContainer)),
-            RoutingStrategies.Tunnel, handledEventsToo: true);
+        FormContainer.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var point = e.GetCurrentPoint(FormContainer);
+            _buttonHeld = AnyButton(point);
+            // Avalonia gives the keyboard only to what's pressed with the left button. The menu's Cut, Copy and Paste ask who has it (#9417).
+            if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed && !FormContainer.IsKeyboardFocusWithin)
+                FormContainer.Focus();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         FormContainer.AddHandler(PointerReleasedEvent, (_, e) => _buttonHeld = AnyButton(e.GetCurrentPoint(FormContainer)),
             RoutingStrategies.Tunnel, handledEventsToo: true);
         FormContainer.AddHandler(PointerCaptureLostEvent, (_, _) => _buttonHeld = false,

@@ -1495,6 +1495,46 @@ public class DesignerKeyboardNavigationTests
         finally { window.Close(); }
     }
 
+    // Only a left press takes the keyboard by itself, and the menu's Cut and Copy ask who has it. So they were grey in the menu of a control
+    // that was clicked with the right button first, as after a change to the designer's tab (#9417).
+    [AvaloniaTheory]
+    [InlineData("elsewhere")]
+    [InlineData("nowhere")]
+    [InlineData("on another control")]
+    public void The_menu_of_a_control_clicked_with_the_right_button_can_cut_and_copy_it(string keyboard)
+    {
+        var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
+        var (vm, view, window) = Designed(MixedFrm, toolbox: toolbox);
+        var elsewhere = new TextBox();
+        AddDesignerCompanion(window, view, elsewhere, DockEdge.Top);
+        window.UpdateLayout();
+        try
+        {
+            var control = vm.Components.Single(c => c.Name == "Command1");
+            var controls = view.FindControl<HexIDE.Controls.ControlsContainer>("ControlsContainer")!;
+            var container = controls.ContainerFromIndex(vm.Components.IndexOf(control))!;
+            var other = controls.ContainerFromIndex(vm.Components.IndexOf(vm.Components.First(c => c != control && c != vm.Form)))!;
+            if (keyboard == "on another control") other.Focus().Should().BeTrue();
+            else elsewhere.Focus().Should().BeTrue();
+            if (keyboard == "nowhere") elsewhere.Focusable = false;
+
+            var at = container.TranslatePoint(new Point(6, 6), window)!.Value;
+            window.MouseDown(at, MouseButton.Right);
+            window.MouseUp(at, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+
+            vm.SelectedComponent.Should().BeSameAs(control);
+            var flyout = (Avalonia.Controls.Primitives.PopupFlyoutBase)container.ContextFlyout!;
+            flyout.IsOpen.Should().BeTrue();
+            var items = ((Control)flyout.Popup.Child!).GetVisualDescendants().OfType<MenuItem>().ToArray();
+            items.Take(2).Should().OnlyContain(item => item.IsEffectivelyEnabled, "Cut and Copy have something to work on");
+            flyout.Hide();
+            Dispatcher.UIThread.RunJobs();
+            view.IsKeyboardFocusWithin.Should().BeTrue("the designer is what was clicked");
+        }
+        finally { window.Close(); }
+    }
+
     private static void SelectForKeys(FormEditViewModel vm, FormEditView view, params ComponentInstanceViewModel[] selection)
     {
         var controls = view.FindControl<HexIDE.Controls.ControlsContainer>("ControlsContainer")!;
