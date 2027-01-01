@@ -162,6 +162,8 @@
     "Str.Tool.Properties.LoadPicture": "Cargar imagen",
     "Str.Tool.Properties.Binary": "(binario)",
     "Str.Tool.Properties.LoadPictureFailed": "No se puede cargar la imagen de «{0}».",
+    "Str.Tool.Properties.LoadIconPng": "No se puede cargar «{0}». La imagen seleccionada del icono está en formato PNG. Guarde el icono con imágenes de mapa de bits.",
+    "Str.Tool.Properties.LoadIconMissingMask": "No se puede cargar «{0}». A la imagen seleccionada del icono le falta la máscara de transparencia. Guarde el icono con una máscara de transparencia.",
     "Str.Designer.ShowTabOrder": "Mostrar orden de tabulación (tachado: TabStop desactivado)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Encabezados fijos al desplazarse",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Máximo de encabezados fijados",

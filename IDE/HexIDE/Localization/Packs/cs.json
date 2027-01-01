@@ -162,6 +162,8 @@
     "Str.Tool.Properties.LoadPicture": "Načíst obrázek",
     "Str.Tool.Properties.Binary": "(binární)",
     "Str.Tool.Properties.LoadPictureFailed": "Nelze načíst obrázek ze souboru „{0}“.",
+    "Str.Tool.Properties.LoadIconPng": "Soubor „{0}“ nelze načíst. Vybraný obrázek ikony je ve formátu PNG. Uložte ikonu s bitmapovými obrázky.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Soubor „{0}“ nelze načíst. Vybranému obrázku ikony chybí maska průhlednosti. Uložte ikonu s maskou průhlednosti.",
     "Str.Designer.ShowTabOrder": "Zobrazit pořadí tabulátoru (přeškrtnuté: TabStop vypnuto)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Přichycené záhlaví při posouvání",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximální počet připnutých záhlaví",

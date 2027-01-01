@@ -162,6 +162,8 @@
     "Str.Tool.Properties.LoadPicture": "Charger une image",
     "Str.Tool.Properties.Binary": "(binaire)",
     "Str.Tool.Properties.LoadPictureFailed": "Impossible de charger l’image depuis « {0} ».",
+    "Str.Tool.Properties.LoadIconPng": "Impossible de charger « {0} ». L’image sélectionnée dans l’icône est au format PNG. Enregistrez l’icône avec des images bitmap.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Impossible de charger « {0} ». Il manque le masque de transparence de l’image sélectionnée dans l’icône. Enregistrez l’icône avec un masque de transparence.",
     "Str.Designer.ShowTabOrder": "Afficher l’ordre de tabulation (barré : TabStop désactivé)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "En-têtes fixes pendant le défilement",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Nombre maximal d’en-têtes épinglés",

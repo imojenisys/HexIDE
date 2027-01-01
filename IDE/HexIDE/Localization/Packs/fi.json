@@ -123,6 +123,8 @@
     "Str.Tool.Properties.LoadPicture": "Lataa kuva",
     "Str.Tool.Properties.Binary": "(binääri)",
     "Str.Tool.Properties.LoadPictureFailed": "Kuvaa ei voi ladata tiedostosta ”{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Tiedostoa ”{0}” ei voi ladata. Kuvakkeen valittu kuva on PNG-muodossa. Tallenna kuvake bittikarttakuvilla.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Tiedostoa ”{0}” ei voi ladata. Kuvakkeen valitusta kuvasta puuttuu läpinäkyvyysmaski. Tallenna kuvake läpinäkyvyysmaskin kanssa.",
     "Str.Designer.ShowTabOrder": "Näytä sarkainjärjestys (yliviivattu: TabStop pois)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Kiinnitetyt otsikot vieritettäessä",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Kiinnitettyjen otsikoiden enimmäismäärä",

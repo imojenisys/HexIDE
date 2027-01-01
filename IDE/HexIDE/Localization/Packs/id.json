@@ -157,6 +157,8 @@
     "Str.Tool.Properties.LoadPicture": "Muat gambar",
     "Str.Tool.Properties.Binary": "(biner)",
     "Str.Tool.Properties.LoadPictureFailed": "Tidak dapat memuat gambar dari “{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Tidak dapat memuat “{0}”. Gambar ikon yang dipilih berformat PNG. Simpan ikon dengan gambar bitmap.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Tidak dapat memuat “{0}”. Gambar ikon yang dipilih tidak memiliki mask transparansi. Simpan ikon dengan mask transparansi.",
     "Str.Designer.ShowTabOrder": "Tampilkan urutan tab (dicoret: TabStop nonaktif)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Judul tetap saat menggulir",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Jumlah maksimum judul yang disematkan",

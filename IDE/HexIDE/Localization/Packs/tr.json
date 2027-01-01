@@ -120,6 +120,8 @@
     "Str.Tool.Properties.LoadPicture": "Resim yükle",
     "Str.Tool.Properties.Binary": "(ikili)",
     "Str.Tool.Properties.LoadPictureFailed": "“{0}” dosyasından resim yüklenemiyor.",
+    "Str.Tool.Properties.LoadIconPng": "“{0}” yüklenemiyor. Seçilen simge görüntüsü PNG biçiminde. Simgeyi bit eşlem görüntüleriyle kaydedin.",
+    "Str.Tool.Properties.LoadIconMissingMask": "“{0}” yüklenemiyor. Seçilen simge görüntüsünün saydamlık maskesi eksik. Simgeyi bir saydamlık maskesiyle kaydedin.",
     "Str.Designer.ShowTabOrder": "Sekme sırasını göster (üstü çizili: TabStop kapalı)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Kaydırırken başlıkları sabitle",
     "Str.Options.EditorGeneral.Display.StickyDepth": "En fazla sabitlenen başlık sayısı",

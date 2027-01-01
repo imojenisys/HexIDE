@@ -1,4 +1,5 @@
 using HexIDE.IDE;
+using HexIDE.Imaging;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 
@@ -9,7 +10,7 @@ namespace HexIDE.Runtime.Serialization;
 /// companion binaries that go with the designer files: the one place that names the readers and writers (#3564). The Basic
 /// provider registers it with VB6's project type (#5625).
 /// </summary>
-public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties
+public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties, IDesignerIconImport
 {
     /// <summary>
     /// VB6's project type: <c>.vbp</c> projects and <c>.vbg</c> groups, exactly the files the Basic provider's grant reserves
@@ -61,6 +62,19 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
     IReadOnlyCollection<string> IUnreadableDesignerProperties.UnreadableProperties(ComponentInstance instance) =>
         FormDeserializer.UnreadableCompanionProperties(instance).Select(property => property.Key)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    DesignerIconProblem IDesignerIconImport.CheckIconImport(ReadOnlySpan<byte> payload)
+    {
+        var problem = IconFile.CheckImport(payload, out var selected);
+        // With no selected entry LoadPicture falls back to the whole file. The picker already tried that decode.
+        return problem switch
+        {
+            IconLoadProblem.PngImage => DesignerIconProblem.PngImage,
+            IconLoadProblem.MissingMask => DesignerIconProblem.MissingMask,
+            IconLoadProblem.Unreadable when selected >= 0 => DesignerIconProblem.Unreadable,
+            _ => DesignerIconProblem.None,
+        };
+    }
 
     /// <inheritdoc/>
     /// <remarks>

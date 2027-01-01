@@ -129,6 +129,8 @@
     "Str.Tool.Properties.LoadPicture": "Kargatu irudia",
     "Str.Tool.Properties.Binary": "(bitarra)",
     "Str.Tool.Properties.LoadPictureFailed": "Ezin da irudia kargatu “{0}” kokalekutik.",
+    "Str.Tool.Properties.LoadIconPng": "Ezin da «{0}» kargatu. Ikonoaren hautatutako irudia PNG formatuan dago. Gorde ikonoa bit-mapako irudiekin.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Ezin da «{0}» kargatu. Ikonoaren hautatutako irudiari gardentasun-maskara falta zaio. Gorde ikonoa gardentasun-maskara batekin.",
     "Str.Designer.ShowTabOrder": "Erakutsi tabulazio-ordena (marratuta: TabStop desaktibatuta)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Korritze itsaskorra",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Gehienezko goiburu ainguratuak",

@@ -159,6 +159,8 @@
     "Str.Tool.Properties.LoadPicture": "加载图片",
     "Str.Tool.Properties.Binary": "(二进制)",
     "Str.Tool.Properties.LoadPictureFailed": "无法从“{0}”加载图片。",
+    "Str.Tool.Properties.LoadIconPng": "无法加载“{0}”。图标中选用的图像采用 PNG 格式。请将图标保存为包含位图图像的图标文件。",
+    "Str.Tool.Properties.LoadIconMissingMask": "无法加载“{0}”。图标中选用的图像缺少透明度遮罩。请保存带有透明度遮罩的图标。",
     "Str.Designer.ShowTabOrder": "显示 Tab 顺序（删除线：TabStop 关闭）",
     "Str.Options.EditorGeneral.Display.StickyScroll": "滚动时固定标题",
     "Str.Options.EditorGeneral.Display.StickyDepth": "固定标题的最大数量",

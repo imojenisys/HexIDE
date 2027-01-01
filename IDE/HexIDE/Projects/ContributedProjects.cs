@@ -128,7 +128,7 @@ internal sealed class ContributedProjectFile(ContributedProjectType type, string
 /// </para>
 /// </remarks>
 internal sealed class ContributedFormFormat(ContributedProjectType type, ILocalizationService localization)
-    : IFormFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties
+    : IFormFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties, IDesignerIconImport
 {
     /// <summary>The type whose format this is, and so the add-in that reads and writes these forms.</summary>
     internal ContributedProjectType Type => type;
@@ -224,6 +224,10 @@ internal sealed class ContributedFormFormat(ContributedProjectType type, ILocali
 
     public string RenderDesignerHeader(FormDefinition form, string fileName) =>
         Ask(form.Name, forms => forms.RenderDesignerHeader(form, fileName));
+
+    DesignerIconProblem IDesignerIconImport.CheckIconImport(ReadOnlySpan<byte> payload) =>
+        !type.Withdrawn.IsCancellationRequested && type.Forms is IDesignerIconImport import
+            ? import.CheckIconImport(payload) : DesignerIconProblem.None;
 
     private RenderedFile Render(string document, string code, Func<IFormFileFormat, RenderedFile> render)
     {

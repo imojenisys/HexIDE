@@ -123,6 +123,8 @@
     "Str.Tool.Properties.LoadPicture": "Φόρτωση εικόνας",
     "Str.Tool.Properties.Binary": "(δυαδικό)",
     "Str.Tool.Properties.LoadPictureFailed": "Δεν είναι δυνατή η φόρτωση εικόνας από το «{0}».",
+    "Str.Tool.Properties.LoadIconPng": "Δεν είναι δυνατή η φόρτωση του αρχείου «{0}». Η επιλεγμένη εικόνα του εικονιδίου είναι σε μορφή PNG. Αποθηκεύστε το εικονίδιο με εικόνες bitmap.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Δεν είναι δυνατή η φόρτωση του αρχείου «{0}». Από την επιλεγμένη εικόνα του εικονιδίου λείπει η μάσκα διαφάνειας. Αποθηκεύστε το εικονίδιο με μάσκα διαφάνειας.",
     "Str.Designer.ShowTabOrder": "Εμφάνιση σειράς Tab (διαγραφή: TabStop ανενεργό)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Καρφιτσωμένες κεφαλίδες κατά την κύλιση",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Μέγιστος αριθμός καρφιτσωμένων κεφαλίδων",

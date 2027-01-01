@@ -159,6 +159,8 @@
     "Str.Tool.Properties.LoadPicture": "載入圖片",
     "Str.Tool.Properties.Binary": "(二進位)",
     "Str.Tool.Properties.LoadPictureFailed": "無法從「{0}」載入圖片。",
+    "Str.Tool.Properties.LoadIconPng": "無法載入「{0}」。圖示中選用的影像採用 PNG 格式。請將圖示儲存為包含點陣圖的圖示檔。",
+    "Str.Tool.Properties.LoadIconMissingMask": "無法載入「{0}」。圖示中選用的影像缺少透明度遮罩。請儲存包含透明度遮罩的圖示。",
     "Str.Designer.ShowTabOrder": "顯示 Tab 順序（刪除線：TabStop 關閉）",
     "Str.Options.EditorGeneral.Display.StickyScroll": "捲動時固定標題",
     "Str.Options.EditorGeneral.Display.StickyDepth": "固定標題的最大數量",

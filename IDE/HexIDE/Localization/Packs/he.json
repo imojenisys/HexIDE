@@ -196,6 +196,8 @@
     "Str.Tool.Properties.LoadPicture": "טעינת תמונה",
     "Str.Tool.Properties.Binary": "(בינארי)",
     "Str.Tool.Properties.LoadPictureFailed": "לא ניתן לטעון תמונה מתוך ״{0}״.",
+    "Str.Tool.Properties.LoadIconPng": "לא ניתן לטעון את ״{0}״. התמונה שנבחרה מהסמל היא בפורמט PNG. יש לשמור את הסמל עם תמונות מפת סיביות.",
+    "Str.Tool.Properties.LoadIconMissingMask": "לא ניתן לטעון את ״{0}״. לתמונה שנבחרה מהסמל חסרה מסכת שקיפות. יש לשמור את הסמל עם מסכת שקיפות.",
     "Str.Designer.ShowTabOrder": "הצגת סדר טאבים (מחוק: TabStop כבוי)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "כותרות קבועות בעת גלילה",
     "Str.Options.EditorGeneral.Display.StickyDepth": "מספר מרבי של כותרות מוצמדות",

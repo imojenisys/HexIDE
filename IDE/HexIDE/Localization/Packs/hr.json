@@ -202,6 +202,8 @@
     "Str.Tool.Properties.LoadPicture": "Učitaj sliku",
     "Str.Tool.Properties.Binary": "(binarno)",
     "Str.Tool.Properties.LoadPictureFailed": "Nije moguće učitati sliku iz „{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Nije moguće učitati „{0}”. Odabrana slika ikone u formatu je PNG. Spremite ikonu s bitmapnim slikama.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Nije moguće učitati „{0}”. Odabranoj slici ikone nedostaje maska prozirnosti. Spremite ikonu s maskom prozirnosti.",
     "Str.Designer.ShowTabOrder": "Prikaži redoslijed tabulatora (precrtano: TabStop isključen)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Zadržavanje zaglavlja pri pomicanju",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Najveći broj prikvačenih zaglavlja",

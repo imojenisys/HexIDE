@@ -157,6 +157,8 @@
     "Str.Tool.Properties.LoadPicture": "Afbeelding laden",
     "Str.Tool.Properties.Binary": "(binair)",
     "Str.Tool.Properties.LoadPictureFailed": "Kan de afbeelding uit “{0}” niet laden.",
+    "Str.Tool.Properties.LoadIconPng": "Kan ‘{0}’ niet laden. De gekozen afbeelding in het pictogram heeft de PNG-indeling. Sla het pictogram op met bitmapafbeeldingen.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Kan ‘{0}’ niet laden. Het transparantiemasker van de gekozen afbeelding in het pictogram ontbreekt. Sla het pictogram op met een transparantiemasker.",
     "Str.Designer.ShowTabOrder": "Tabvolgorde tonen (doorgestreept: TabStop uit)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Vaste koppen bij scrollen",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximumaantal vastgezette koppen",

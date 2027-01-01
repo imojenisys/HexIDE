@@ -381,38 +381,10 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
         (kind == FrxImageHelper.FrxBlobKind.Jpeg && (size.Width * 24L + 31) / 32 * 4 * size.Height > Vb6LoadPictureBytes)
         || PictureLimits.Exceeds(size, PictureLimits.Run);
 
-    private static int SelectIconEntry(byte[] file, bool cursor)
-    {
-        // #4623 / #4748: SP6 takes the first 32-by-32 image, or the first image if none is 32-by-32.
-        // #9349: those entries had equal colour counts. Within the preferred size, the greatest directory count wins.
-        if (file.Length < 6) return -1;
-        var count = BitConverter.ToUInt16(file, 4);
-        if (count == 0 || file.Length < 6 + count * 16) return -1;
-        var selected = -1;
-        var best = -1;
-        for (var entry = 6; entry < 6 + count * 16; entry += 16)
-        {
-            var offset = BitConverter.ToUInt32(file, entry + 12);
-            if (offset > file.Length || (offset == file.Length && BitConverter.ToUInt32(file, entry + 8) != 0))
-                return -1;
-            var colours = file[entry + 2] == 0 ? 255 : file[entry + 2];
-            var rank = (file[entry] == 32 && file[entry + 1] == 32 ? 256 : 0) + colours;
-            if (rank > best)
-            {
-                selected = entry;
-                best = rank;
-            }
-        }
-        var start = BitConverter.ToUInt32(file, selected + 12);
-        var length = BitConverter.ToUInt32(file, selected + 8);
-        // LoadPictureIcon still handles a selected CUR whose data starts inside the file but ends past it.
-        return cursor || (ulong)start + length <= (ulong)file.Length ? selected : -1;
-    }
-
     /// <summary>An icon file cut down to the one image VB6 takes from it (#4623, #4748), or null when it can't be read.</summary>
     internal static byte[]? SelectedIcon(byte[] file)
     {
-        if (SelectIconEntry(file, cursor: false) is not (>= 0 and var selected)) return null;
+        if (IconFile.SelectEntry(file, cursor: false) is not (>= 0 and var selected)) return null;
         if (BitConverter.ToUInt16(file, 4) == 1) return file;
         var length = (int)BitConverter.ToUInt32(file, selected + 8);
         if (length > Array.MaxLength - 22) return null;
@@ -429,52 +401,47 @@ internal sealed class PanelPicture : ICSharpProxy, ICSharpPropertyBag
     private static byte[] LoadPictureIcon(byte[] file, bool cursor, out bool hasInvertingPixels)
     {
         hasInvertingPixels = false;
-        var selected = SelectIconEntry(file, cursor);
-        if (selected < 0) return cursor ? throw UnsupportedCursor() : file;
+        if (cursor) return LoadPictureCursor(file, out hasInvertingPixels);
+        var problem = IconFile.CheckImport(file, out var selected);
+        if (selected < 0) return file;
+        if (problem != IconLoadProblem.None)
+            throw new VBRunTimeException(VBStandardError.InvalidPicture);
+        if (BitConverter.ToUInt16(file, 4) == 1) return file;
+        var start = (int)BitConverter.ToUInt32(file, selected + 12);
+        var size = (int)BitConverter.ToUInt32(file, selected + 8);
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)1);
+        writer.Write(file.AsSpan(selected, 12)); writer.Write(22); writer.Write(file.AsSpan(start, size));
+        return stream.ToArray();
+    }
+
+    private static byte[] LoadPictureCursor(byte[] file, out bool hasInvertingPixels)
+    {
+        var selected = IconFile.SelectEntry(file, cursor: true);
+        if (selected < 0) throw UnsupportedCursor();
         var declaredSize = BitConverter.ToUInt32(file, selected + 8);
         var start = (int)BitConverter.ToUInt32(file, selected + 12);
         var size = (int)Math.Min(declaredSize, file.Length - start);
         var image = file.AsSpan(start, size);
-        var dib = image.Length >= 40 && BitConverter.ToUInt32(image) == 40;
         // #6478 (oracle PR #6524): a 1-bit cursor draws as an icon of the selected image. The CUR entry's words are
         // hotspot coordinates, so the icon gets its planes and depth from the DIB.
         // #6525 (oracle PR #6642): convert the image to the monochrome pixels VB6 actually draws.
-        if (cursor && (!dib || BitConverter.ToUInt16(image[12..]) != 1
-            || BitConverter.ToUInt16(image[14..]) is not (1 or 4 or 8 or 24 or 32)
-            || BitConverter.ToInt32(image[16..]) != 0))
+        if (IconFile.DibLayout(image) is not { } dib || BitConverter.ToUInt16(image[12..]) != 1
+            || dib.Depth is not (1 or 4 or 8 or 24 or 32) || BitConverter.ToInt32(image[16..]) != 0)
             throw UnsupportedCursor();
-        if (image.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47 }))
-            throw new VBRunTimeException(VBStandardError.InvalidPicture);
-        if (dib)
+        var (width, height, depth, colours, palette, problem) = dib;
+        if (width is < 1 or > 256 || height is < 1 or > 256
+            || BitConverter.ToInt32(image[4..]) != width || BitConverter.ToInt32(image[8..]) != 2 * height
+            || (depth <= 8 && colours > 1 << depth))
+            throw UnsupportedCursor();
+        if (problem != IconLoadProblem.None)
         {
-            var width = Math.Abs((long)BitConverter.ToInt32(image[4..]));
-            var height = Math.Abs((long)BitConverter.ToInt32(image[8..])) / 2;
-            var depth = BitConverter.ToUInt16(image[14..]);
-            var colours = BitConverter.ToUInt32(image[32..]);
-            var palette = (colours != 0 ? colours : depth <= 8 ? 1L << depth : 0) * 4;
-            var xor = (width * depth + 31) / 32 * 4 * (decimal)height;
-            var and = (width + 31) / 32 * 4 * height;
-            if (cursor && (width is < 1 or > 256 || height is < 1 or > 256
-                || BitConverter.ToInt32(image[4..]) != width || BitConverter.ToInt32(image[8..]) != 2 * height
-                || (depth <= 8 && colours > 1 << depth)))
-                throw UnsupportedCursor();
-            if (image.Length < 40 + palette + xor + and)
-            {
-                if (cursor && (depth != 1 || image.Length < 40 + palette)) throw UnsupportedCursor();
-                throw new VBRunTimeException(cursor ? VBStandardError.UnexpectedError : VBStandardError.InvalidPicture);
-            }
-            if (cursor)
-            {
-                if (size != declaredSize) throw UnsupportedCursor();
-                return MonochromeCursorIcon(image, (int)width, (int)height, depth, (int)palette, out hasInvertingPixels);
-            }
+            if (depth != 1 || image.Length < 40 + palette) throw UnsupportedCursor();
+            throw new VBRunTimeException(VBStandardError.UnexpectedError);
         }
-        if (BitConverter.ToUInt16(file, 4) == 1) return file;
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)1);
-        writer.Write(file.AsSpan(selected, 12)); writer.Write(22); writer.Write(image);
-        return stream.ToArray();
+        if (size != declaredSize) throw UnsupportedCursor();
+        return MonochromeCursorIcon(image, (int)width, (int)height, depth, (int)palette, out hasInvertingPixels);
     }
 
     private static NotImplementedException UnsupportedCursor() => new(UnimplementedCursorImage);

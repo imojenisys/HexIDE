@@ -120,6 +120,8 @@
     "Str.Tool.Properties.LoadPicture": "Läs in bild",
     "Str.Tool.Properties.Binary": "(binär)",
     "Str.Tool.Properties.LoadPictureFailed": "Det går inte att läsa in bilden från ”{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Det går inte att läsa in ”{0}”. Den valda ikonbilden är i PNG-format. Spara ikonen med bitmappsbilder.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Det går inte att läsa in ”{0}”. Den valda ikonbilden saknar en genomskinlighetsmask. Spara ikonen med en genomskinlighetsmask.",
     "Str.Designer.ShowTabOrder": "Visa tabbordning (överstruket: TabStop av)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Fästa rubriker vid rullning",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximalt antal fästa rubriker",

@@ -163,6 +163,8 @@
     "Str.Tool.Properties.LoadPicture": "Ielādēt attēlu",
     "Str.Tool.Properties.Binary": "(binārs)",
     "Str.Tool.Properties.LoadPictureFailed": "Nevar ielādēt attēlu no “{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Nevar ielādēt “{0}”. Atlasītais ikonas attēls ir PNG formātā. Saglabājiet ikonu ar bitkartes attēliem.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Nevar ielādēt “{0}”. Atlasītajam ikonas attēlam trūkst caurspīdīguma maskas. Saglabājiet ikonu ar caurspīdīguma masku.",
     "Str.Designer.ShowTabOrder": "Rādīt tabulēšanas secību (pārsvītrots: TabStop izslēgts)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Pielipinātā ritināšana",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maksimālais piesprausto virsrakstu skaits",

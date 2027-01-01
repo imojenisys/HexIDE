@@ -168,6 +168,8 @@
     "Str.Tool.Properties.LoadPicture": "Зареждане на изображение",
     "Str.Tool.Properties.Binary": "(двоични данни)",
     "Str.Tool.Properties.LoadPictureFailed": "Изображението от „{0}“ не може да се зареди.",
+    "Str.Tool.Properties.LoadIconPng": "„{0}“ не може да се зареди. Избраното изображение на иконата е във формат PNG. Запишете иконата с растерни изображения.",
+    "Str.Tool.Properties.LoadIconMissingMask": "„{0}“ не може да се зареди. Избраното изображение на иконата няма маска за прозрачност. Запишете иконата с маска за прозрачност.",
     "Str.Designer.ShowTabOrder": "Показване на реда на табулация (зачеркнато: TabStop е изключено)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Закрепени заглавки при превъртане",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Максимален брой закрепени заглавки",

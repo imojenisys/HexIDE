@@ -196,6 +196,8 @@
     "Str.Tool.Properties.LoadPicture": "画像を読み込む",
     "Str.Tool.Properties.Binary": "(バイナリ)",
     "Str.Tool.Properties.LoadPictureFailed": "「{0}」から画像を読み込めません。",
+    "Str.Tool.Properties.LoadIconPng": "「{0}」を読み込めません。アイコン内の選択された画像は PNG 形式です。ビットマップ画像を含むアイコンとして保存してください。",
+    "Str.Tool.Properties.LoadIconMissingMask": "「{0}」を読み込めません。アイコン内の選択された画像に透過マスクがありません。透過マスクを付けてアイコンを保存してください。",
     "Str.Designer.ShowTabOrder": "タブ順序を表示（取り消し線: TabStop オフ）",
     "Str.Options.EditorGeneral.Display.StickyScroll": "スクロール時に見出しを固定",
     "Str.Options.EditorGeneral.Display.StickyDepth": "固定する見出しの最大数",
