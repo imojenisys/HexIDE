@@ -854,12 +854,18 @@ position, and so does a refused step. What VB6 does with the caret there hasn't 
   - **A watch's value keeps its own type,** as `Class1`, since an expression has no declaration. VB6's watch rows carry the
     declared type where they've been measured, which is a Font's, `StdFont/Font` for a variable `As StdFont`, and a
     Date's, `Variant/Date` ([2026-12-22](vb6-fidelity-oracle/object-rows-in-the-locals-window.md#a-font-in-the-locals-and-watches-windows-2026-12-22-7571-ide-sp6)). A watch on any other object isn't measured.
+    Expanded object variables in Watches and Quick Watch share the Locals formatting, including the rows changed by #8295.
   - **A module's variables keep their declaration order,** where an object's members are sorted. VB6's module row isn't
     measured with variables in it.
-  - **An array of more than one dimension** writes its bounds as `Long(1 to 2, 0 to 3)`, which is inferred, not measured.
-    So are an undimensioned array's `String()` and an empty one's `String(0 to -1)`.
-  - **A Variant holding an array** keeps HexIDE's earlier row, `v()` of type `Integer()`, since VB6's isn't measured.
-  - **A UDT** reads as its type name, `TPoint`, as before. VB6's isn't measured.
+  - **An empty array** writes its bounds as `String(0 to -1)`, which is inferred. VB6's `Integer(1 to 2, 0 to 3)`
+    and `TPoint()` were measured for [#8295](vb6-fidelity-oracle/object-rows-in-the-locals-window.md#arrays-of-a-user-defined-type-fixed-strings-and-enums-in-the-locals-window-2026-12-24-ide-sp6).
+  - **A Variant holding a Variant array** now reads `v` with type `Variant/Variant(0 to 1)` for `v = Array(1, 2)`
+    (#8295). A Variant holding a typed array still uses HexIDE's earlier format, such as `v()` of type `Variant/Integer()`.
+  - **A UDT** reads as its type name, `TPoint`, as before, and its arrays take the element type, as in `TPoint(1 to 3)`.
+    Fixed string and Enum variable rows also show their declared types (#8295). The formatting of array, fixed string
+    and Enum fields inside a UDT is unmeasured.
+  - **A scalar Enum with an unnamed value** shows its number and the Enum type. With duplicate values it shows the first
+    declared member. Both rules were chosen on #8295.
   - **`Me`'s own row** reads as its class alone, `Class1` in a class's method and `Form1` on a form, as before. VB6's isn't
     measured for either.
 - **Why:** each control's member list, and the declared types its rows show, have to be measured on `vb6.exe` one class at

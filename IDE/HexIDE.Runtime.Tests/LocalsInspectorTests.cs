@@ -25,6 +25,82 @@ public class LocalsInspectorTests : BaseVBTestFixture
     private static DebugNode Child(DebugNode node, string name) =>
         node.Expand().Single(n => n.Name == name);
 
+    // #8295's Type rows applied to parameters. VB6 refuses a scalar String * 5 parameter (fixed-length-strings.md).
+    [Theory]
+    [InlineData("p", "TPoint(1 to 3)")]
+    [InlineData("q", "TPoint()")]
+    [InlineData("s", "String * 5(1 to 2)")]
+    [InlineData("e", "Colour", "Red")]
+    [InlineData("ea", "Colour(1 to 2)")]
+    [InlineData("v", "Variant/Variant(0 to 1)")]
+    [InlineData("m", "TPoint")]
+    [InlineData("w", "Integer(1 to 2, 0 to 3)")]
+    public async Task Parameters_show_their_declared_types(string name, string type, string? value = null)
+    {
+        var (vb, dbg) = NewDebuggable("""
+            Private Type TPoint
+                X As Long
+            End Type
+            Private Enum Colour
+                Red = 1
+            End Enum
+            Dim points(1 To 3) As TPoint, unallocated() As TPoint, text(1 To 2) As String * 5
+            Dim shade As Long, shades(1 To 2) As Colour, point As TPoint, grid(1 To 2, 0 To 3) As Integer
+            shade = Red
+            Inspect points, unallocated, text, shade, shades, Array(1, 2), point, grid
+            Sub Inspect(p() As TPoint, q() As TPoint, s() As String * 5, e As Colour, ea() As Colour, ByVal v As Variant, m As TPoint, w() As Integer)
+                Stop
+            End Sub
+            """);
+        var stop = NextStop(dbg);
+        var run = vb.Execute();
+        await stop.Guarded();
+        try
+        {
+            var row = Child(dbg.GetLocals()!, name);
+            row.TypeName.Should().Be(type);
+            if (value is not null)
+                row.Value.Should().Be(value);
+        }
+        finally
+        {
+            dbg.Continue();
+            await run.Guarded();
+        }
+    }
+
+    [Fact]
+    public async Task Numeric_Enum_edits_still_use_Long_in_the_program_and_in_a_watch()
+    {
+        var (vb, dbg) = NewDebuggable("""
+            Private Enum Colour
+                Red = 1
+            End Enum
+            Dim e As Colour
+            e = Red
+            Stop
+            Debug.Print TypeName(e), VarType(e), e + 1
+            """);
+        var stop = NextStop(dbg);
+        var run = vb.Execute();
+        await stop.Guarded();
+        try
+        {
+            (await dbg.EvaluateAsync("e = 9")).Should().BeEmpty();
+            Child(Child(dbg.GetLocals()!, "Module1"), "e").Value.Should().Be("9");
+
+            var watch = (await dbg.EvaluateWatchAsync("e"))!;
+            watch.Display.Should().Be("9");
+            watch.TypeName.Should().Be("Long");
+        }
+        finally
+        {
+            dbg.Continue();
+            await run.Guarded();
+        }
+        AssertDebugLog(["Long", new Interpreter.Vb6Value(3L), new Interpreter.Vb6Value(10L)]);
+    }
+
     [Fact]
     public async Task Locals_ProcScalars_ShowNameValueType()
     {

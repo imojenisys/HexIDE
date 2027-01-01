@@ -7343,8 +7343,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     private string? ResolveDeclaredEnumName(string? qualifier, string typeName)
     {
-        if (qualifier is null && interpreter.TryResolveEnum(typeName, currentModule, out _))
-            return typeName;
+        if (qualifier is null && interpreter.EnumDeclarationOf(typeName, currentModule) is { } declaration)
+            return declaration.Name;
         // An IN-BOX enum is a type too: `Dim x As VbMsgBoxResult`, and — unlike a user enum,
         // where a module-qualified type name is illegal — the LIBRARY may qualify it:
         // `Dim x As VBA.VbMsgBoxResult` is measured legal. A constant MODULE is not a type,
@@ -7411,6 +7411,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // The class or interface name a class-typed Dim was declared with, kept because an object slot
                 // has nothing to coerce and the NAME is the whole of its declared type (see ExecutionState).
                 string? declaredClass = null;
+                EnumDeclaration? declaredEnum = null;
                 string? receiverView = null;
                 // `Dim o As New C1`, `Dim c As New Collection`: Nothing until its first use makes the object (#435).
                 string? autoNew = asType?.NEW() != null ? AutoNewClass(asType) : null;
@@ -7468,7 +7469,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         value = Vb6Value.NewUdt(interpreter.NewUdt(typeName, qualifier: qualifier, from: currentModule));
                     }
                     else if (IsDeclaredEnumType(qualifier, typeName))
+                    {
                         value = new Vb6Value(0L);
+                        if (qualifier is null)
+                            declaredEnum = interpreter.EnumDeclarationOf(typeName, currentModule);
+                    }
                     else if (interpreter.ProjectClassFor(typeName) is { } classMod
                         && (qualifier is null || interpreter.ControlClassFor(typeText) is null))   // `MSComctlLib.Slider` is the library's
                     {
@@ -7583,6 +7588,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 interpreter.ExecutionContext.SetReceiverReadView(currentEnv, localName, receiverView);
                 if (!isArray && fixedWidth is { } widthToKeep && currentEnv.TryGetOwnVariableLocation(localName, out var stringLoc))
                     interpreter.ExecutionContext.State.MarkFixedString(stringLoc, widthToKeep);
+                if (declaredEnum is { } enumToKeep && currentEnv.TryGetOwnVariableLocation(localName, out var enumLoc))
+                    interpreter.ExecutionContext.State.MarkEnum(enumLoc, enumToKeep);
                 if (!isArray && autoNew is not null && currentEnv.TryGetOwnVariableLocation(localName, out var autoNewLoc))
                     interpreter.ExecutionContext.State.MarkAutoNew(autoNewLoc, autoNew, localName);
                 if (isArray && currentEnv.TryGetVariableLocation(localName, out var arrayLoc))

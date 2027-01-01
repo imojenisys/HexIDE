@@ -51,9 +51,9 @@ public class LocalsTypeTests : BaseVBTestFixture
         + "    Value = 3\n"
         + "End Sub\n";
 
-    private async Task<(DebugScope Scope, Func<Task> Finish)> PausedAtStop()
+    private async Task<(DebugScope Scope, Func<Task> Finish)> PausedAtStop(string code = Main)
     {
-        var (vb, dbg) = NewDebuggable(Main, "Module1", ("Class1", Class1));
+        var (vb, dbg) = NewDebuggable(code, "Module1", ("Class1", Class1));
         var stop = NextStop(dbg);
         var run = vb.Execute();
         await stop.Guarded();
@@ -62,6 +62,65 @@ public class LocalsTypeTests : BaseVBTestFixture
     }
 
     private static (string Name, string Value, string Type) Row(DebugNode n) => (n.Name, n.Value, n.TypeName);
+
+    private const string Types = """
+        Private Type TPoint
+            abscissa As Long
+            label As String * 5
+        End Type
+        Private Type TBox
+            points(1 To 2) As TPoint
+            area As Long
+        End Type
+        Private Enum Colour
+            Red = 1
+            AlsoRed = 1
+        End Enum
+        """;
+
+    // #8295 and object-rows-in-the-locals-window.md, 2026-12-24. Module storage and procedure storage use the same rows.
+    // The duplicate and unnamed Enum values exercise the display rules chosen on the issue.
+    [Theory]
+    [InlineData("p(1 To 3) As TPoint", "p", "TPoint(1 to 3)")]
+    [InlineData("q() As TPoint", "q", "TPoint()")]
+    [InlineData("s(1 To 2) As String * 5", "s", "String * 5(1 to 2)")]
+    [InlineData("f As String * 5", "f", "String * 5")]
+    [InlineData("e As colour", "e", "Colour", "e = Red", "Red")]
+    [InlineData("e As Colour", "e", "Colour", "e = 9", "9")]
+    [InlineData("ea(1 To 2) As Colour", "ea", "Colour(1 to 2)")]
+    [InlineData("v As Variant", "v", "Variant/Variant(0 to 1)", "v = Array(1, 2)", "")]
+    [InlineData("m As TPoint", "m", "TPoint")]
+    [InlineData("b As TBox", "b", "TBox")]
+    [InlineData("w(1 To 2, 0 To 3) As Integer", "w", "Integer(1 to 2, 0 to 3)")]
+    public async Task Declared_types_at_procedure_and_module_scope(string declaration, string name, string type,
+        string assign = "", string? value = null)
+    {
+        foreach (var module in new[] { false, true })
+        {
+            var dim = "Dim " + declaration;
+            var code = $"""
+                {Types}
+                {(module ? dim : "")}
+                Main
+                Sub Main()
+                    {(module ? "" : dim)}
+                    {assign}
+                    Stop
+                End Sub
+                """;
+            var (scope, finish) = await PausedAtStop(code);
+            try
+            {
+                var rows = module ? scope.Locals[0].Expand() : scope.Locals.Skip(1).ToArray();
+                var row = rows.SingleOrDefault(n => n.Name == name);
+                row.Should().NotBeNull();
+                row!.TypeName.Should().Be(type);
+                if (value is not null)
+                    row.Value.Should().Be(value);
+            }
+            finally { await finish(); }
+        }
+    }
 
     [Fact]
     public async Task Each_local_is_typed_as_VB6s_Locals_types_it_in_declaration_order()

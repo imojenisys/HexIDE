@@ -24,6 +24,11 @@ public class VBRunTimeException : Exception
 
     public VBStandardError Error => stdError;
 
+    // The IDE adds the lower-case HRESULT bits to a negative number (#8294). Message is also read by the standalone runner.
+    internal string IdeMessage => stdError.ErrNo < 0
+        ? Message.Insert(Message.IndexOf("':", StringComparison.Ordinal), $" ({stdError.ErrNo:x8})")
+        : Message;
+
     public VBRunTimeException(ParserRuleContext? context, VBStandardError stdError, string? extraMessage = null) : base(
         $"Run-time error '{stdError.ErrNo}':\n\n{stdError.Description}" + (extraMessage == null ? "" : "\n\n" + extraMessage))
     {

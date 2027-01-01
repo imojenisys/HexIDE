@@ -84,6 +84,8 @@ public class PrePass : VB6BaseVisitor<object?>
 
     internal IEnumerable<string> EnumMemberNames(string enumName) => EnumMemberSpellings(enumName).Select(EnumMemberName);
 
+    internal string EnumTypeSpelling(string enumName) => enumStatements[enumName].ambiguousIdentifier().CachedText();
+
     internal IEnumerable<string> EnumMemberSpellings(string enumName)
     {
         foreach (var member in enumStatements[enumName].enumerationStmt_Constant())

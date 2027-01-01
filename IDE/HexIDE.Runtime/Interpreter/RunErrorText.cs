@@ -26,7 +26,7 @@ public static class RunErrorText
               && stop.StopIndex >= start.StartIndex
             ? "\n\nat " + input.GetText(new Antlr4.Runtime.Misc.Interval(start.StartIndex, stop.StopIndex))
             : "";   // built-in errors carry no parse context
-        return e.Message + at;
+        return e.IdeMessage + at;
     }
 
     /// <summary>

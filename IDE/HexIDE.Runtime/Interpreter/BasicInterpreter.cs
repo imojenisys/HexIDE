@@ -3385,18 +3385,28 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// <summary>Resolve an Enum name as seen from <paramref name="from"/>. Same rule as
     /// <see cref="TryResolveType"/> minus the ambiguity arm — two modules cannot both export a Public Enum
     /// of one name, so that is refused at load and there is never a pair to choose between here.</summary>
-    public bool TryResolveEnum(string name, ModuleInfo from, out Dictionary<string, long> members)
+    public bool TryResolveEnum(string name, ModuleInfo from, out Dictionary<string, long> members) =>
+        TryResolveEnum(name, from, out members, out _);
+
+    private bool TryResolveEnum(string name, ModuleInfo from, out Dictionary<string, long> members, out PrePass declaring)
     {
+        declaring = from.PrePass;
         members = null!;
         if (from.PrePass.Enums.TryGetValue(name, out members!)) return true;
         foreach (var m in Modules.All)
         {
             if (ReferenceEquals(m, from)) continue;
             if (m.PrePass.Enums.TryGetValue(name, out members!) && !m.PrePass.PrivateEnums.Contains(name))
+            {
+                declaring = m.PrePass;
                 return true;
+            }
         }
         return false;
     }
+
+    internal EnumDeclaration? EnumDeclarationOf(string name, ModuleInfo from) =>
+        TryResolveEnum(name, from, out _, out var declaring) ? new EnumDeclaration(declaring, name) : null;
 
     /// <summary>Whether a declaration in <paramref name="from"/> <c>As</c> <paramref name="name"/> declares a Long, as an Enum's
     /// does: the project's Enums as that module sees them, then an in-box library's, which may be qualified (measured, #8021).
@@ -3690,13 +3700,21 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             // given 5 and `m As Long` 500000000 overflows, and `Select Case c` converts `Case 4.6` into 5). Resolved here,
             // since the pre-pass that read the declaration had not yet seen every module's Enums.
             if (p is { DeclaredType: null, IsArray: false, TypeName: { } typeName } && !typeName.Contains('.')
-                && TryResolveEnum(typeName, owner, out _))
+                && EnumDeclarationOf(typeName, owner) is { } enumDeclaration)
+            {
                 p = p with { DeclaredType = Vb6Value.ValueType.Long };
+                callee.SetParameterEnum(p.Name, enumDeclaration);
+            }
             // Preserve the ByRef alias rules for variables of another type (#7994).
             var byRefType = p.DeclaredType;
             if (p is { DeclaredType: null, IsArray: false, TypeName: { } libraryType }
                 && ResolveProcedureLibraryScalar(libraryType, owner) is { } libraryScalar)
+            {
                 p = p with { DeclaredType = libraryScalar };
+                if (libraryScalar == Vb6Value.ValueType.Long && SplitTypeName(libraryType) is (null, var enumName)
+                    && EnumDeclarationOf(enumName, owner) is { } qualifiedEnum)
+                    callee.SetParameterEnum(p.Name, qualifiedEnum);
+            }
             callee.Parameters.Add(p.Name);
             if (!p.ByRef)
                 callee.ByValParameters.Add(p.Name);
