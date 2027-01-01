@@ -149,4 +149,4 @@ field already gave the "Can't Get or Put…" compile error. The work is briefed 
 | `Set f = Form1.Label1.Font` | stored |
 | `f.Weight * 100`, with Weight 400 | error 6: read early |
 
-HexIDE stores all of them, and reads `Weight` late ([#8120](https://github.com/hexide-io/HexIDE/issues/8120)).
+HexIDE answers the same since [#8120](https://github.com/hexide-io/HexIDE/issues/8120).

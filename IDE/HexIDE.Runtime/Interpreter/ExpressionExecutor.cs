@@ -1785,7 +1785,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         {
             VbObject { ClassDef.Kind: InterpreterModuleKind.Form, ClassDef.HostedControl: false }
                 or VBCommonDialog or PendingControl or VbScreen or VbErr or VbApp or ControlArrayGroup
-                or ControlFont { IsIntrinsicFont: true } => result.AsFixedType(),
+                or ControlFont => result.AsFixedType(),
             Control control when ControlObjectType.IsIntrinsic(VB6BuiltIns.ControlTypeName(control)) => result.AsFixedType(),
             _ => result,
         };
@@ -3328,7 +3328,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             controlArgs is not null ? () => EvaluateCallArgs(controlArgs) : null,
             () => EvaluateMemberArgs(variable, controlMember, controlArgs), classifyMissing: true);
         // Font.Size is Currency, the one measured member here outside the intrinsic control scalar types.
-        if (variable.Value is ControlFont { IsIntrinsicFont: true } && value.Type == Vb6Value.ValueType.Currency
+        if (variable.Value is ControlFont && value.Type == Vb6Value.ValueType.Currency
             && !value.HasFixedType && !value.HeldAsVariant)
             return value.AsFixedType();
         return FixedNumericMember(variable.Value, value);

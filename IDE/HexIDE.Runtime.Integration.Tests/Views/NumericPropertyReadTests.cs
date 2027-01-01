@@ -53,6 +53,12 @@ public class NumericPropertyReadTests
             Cases("App.Revision");
             Cases("Err.Number");
             Cases("Form1.Text1.Font.Weight", text: "else");
+            // #8120: a font variable's members are read as its type declares them.
+            foreach (var type in new[] { "StdFont", "Font", "IFontDisp" })
+                Cases("f.Weight", $"Dim f As {type}: Set f = Form1.Text1.Font", text: "else");
+            // Reasoned from those rows: the declared type decides, so it's the same for a font that no control has.
+            Cases("f.Weight", "Dim f As StdFont: Set f = New StdFont: f.Weight = 400", text: "else");
+            Cases("f.Size", "Dim f As StdFont: Set f = New StdFont", fraction: "taken", product: "Currency");
             Cases("Form1.Text1.FontSize", fraction: "taken", product: "Single");
             Cases("Form1.Text1.Font.Size", fraction: "taken", product: "Currency");
             Cases("Form1.ScaleX(9, 1, 1)", fraction: "taken", product: "Single");
@@ -67,6 +73,8 @@ public class NumericPropertyReadTests
             Late("o.MaxLength", "Dim o As Object: Set o = Form1.Text1");
             Late("o.MaxLength", "Dim o As Variant: Set o = Form1.Text1");
             Late("o.MaxLength", "Dim o As Control: Set o = Form1.Text1");
+            Late("o.Weight", "Dim o As Object: Set o = New StdFont: o.Weight = 400");
+            Late("o.Weight", "Dim o As Object: Set o = Form1.Text1.Font");
             Late("Form1.Controls(\"Text1\").MaxLength");
             Late("CallByName(Form1.Text1, \"MaxLength\", VbGet)");
             Late("Forms(0).BackColor");
