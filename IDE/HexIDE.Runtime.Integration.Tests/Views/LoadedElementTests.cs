@@ -194,6 +194,8 @@ public class LoadedElementTests
         "MaskEdBox|Tag|\"g\"|g|g",
         "MaskEdBox|ToolTipText|\"t\"|t|t",
         "MaskEdBox|Enabled|False|False|False",
+        "MaskEdBox|Font.Name|\"Arial\"|Arial|Arial",
+        "MaskEdBox|Font.Bold|True|True|True",
         "ImageList|ImageWidth|20|20|20",
         "ImageList|ImageHeight|21|21|21",
         "ImageList|MaskColor|255|255|255",
@@ -258,9 +260,7 @@ public class LoadedElementTests
         "MaskEdBox|Appearance|0|0|0",
         "MaskEdBox|OLEDragMode|1|1|1",
         "MaskEdBox|OLEDropMode|1|1|1",
-        "MaskEdBox|Font.Name|\"Arial\"|Arial|Arial",
         "MaskEdBox|Font.Size|14|13.5|13.5",
-        "MaskEdBox|Font.Bold|True|True|True",
         "MaskEdBox|Font.Italic|True|True|True",
         "MaskEdBox|MousePointer|11|11|11",
     ];

@@ -195,6 +195,7 @@ internal static class FlexGridMembers
                 case "formatstring": model.FormatString = CellText(value, throughObject); break;
                 case "mergerow" when args.Count == 1: model.SetMergeRow(Index(args[0]), InBoxValues.Boolean(value)); break;
                 case "mergecol" when args.Count == 1: model.SetMergeCol(Index(args[0]), InBoxValues.Boolean(value)); break;
+                case "font" when value.Type == Vb6Value.ValueType.String: ControlFont.LetName(grid, value); break;
                 case "font": ControlFont.Set(grid, value); break;
                 case "enabled": grid.IsEnabled = InBoxValues.Boolean(value); break;
                 case "mousepointer":

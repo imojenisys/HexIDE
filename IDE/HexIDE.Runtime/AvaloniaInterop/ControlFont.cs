@@ -25,6 +25,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     private bool ofUserControl;
     private bool fromSavedBlock;
     private bool propertiesRead;
+    private bool unmeasuredDefaultMetrics;
     // A free-standing StdFont that was given a name keeps it. One without has the font that Windows chooses for its height, or Arial once its weight was set.
     private bool named;
     private bool weighed;
@@ -61,7 +62,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     internal static ControlFont CreateStandalone() => new(FontMembers.Snapped(
         new VBFont("MS Sans Serif", 8.25, charset: 0, weight: VBFont.NormalWeight))) { standalone = true };
 
-    internal static bool AppliesTo(Control control) => IsIntrinsicOwner(control)
+    internal static bool AppliesTo(Control control) => IsIntrinsicOwner(control) || ResetsToForm(control)
         || IsAbsent(control) || control.GetValue(NotImplementedProperty);
 
     private static bool IsIntrinsicOwner(Control control) => FormRoot.View(control) is not null
@@ -71,6 +72,11 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     internal static bool IsCommonControl(Control control) =>
         control is VBStatusBar or VBSSTab or VBTabStrip or VBTreeView or VBListView;
 
+    private static bool ResetsToForm(Control control) =>
+        control is VBMSFlexGrid or VBMaskEdBox or VBDTPicker or VBMonthView;
+
+    internal static bool TakesReferenceByLet(object? control) => control is VBDTPicker or VBMonthView;
+
     internal static bool IsMissingAlias(string name) =>
         name.ToLowerInvariant() is "fontname" or "fontsize" or "fontbold";
 
@@ -78,6 +84,24 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
     {
         if (instance.TryGetProperty(VBProperties.FontProperty, out var saved))
             AttachedProperties.SetFont(control, saved);
+    }
+
+    // #9381: the calendar controls take a Font reference even without Set.
+    internal static bool TryLetReference(Control control, Vb6Value value, bool lateBound)
+    {
+        if (!lateBound && value.Type == Vb6Value.ValueType.String && !value.HeldAsVariant)
+            throw new VBCompileErrorException("Type mismatch");
+        if (value.Value is not ControlFont)
+            return false;
+        Set(control, value);
+        return true;
+    }
+
+    internal static bool LetName(Control control, Vb6Value value)
+    {
+        // A value assignment writes Name; Set is handled separately by the statement executor.
+        _ = Get(control);
+        return FontMembers.TrySet(control, "FontName", value);
     }
 
     internal static void Let(Control control, Vb6Value value)
@@ -100,12 +124,14 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
         if (fonts.TryGetValue(control, out var existing))
             return existing;
         // Filesystem lists derive from ComboBox and ListBox. Keep their earlier Font member support (#7585).
-        var result = new ControlFont(FontMembers.Snapped(AttachedProperties.GetFont(control) ?? VBFont.Default),
+        var descriptor = AttachedProperties.GetFont(control);
+        var result = new ControlFont(FontMembers.Snapped(descriptor ?? VBFont.Default),
             intrinsic: IsIntrinsicOwner(control) && !FileSystemListMembers.IsFileSystemList(control))
         {
             standalone = control is VBUserControl,
             named = control is VBUserControl,
             ofUserControl = control is VBUserControl,
+            unmeasuredDefaultMetrics = control is VBMonthView && descriptor is null,
         };
         result.Attach(control, notify: false);
         return result;
@@ -120,7 +146,7 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             throw new NotImplementedException("Font on this placeholder control is not implemented (#7585)");
         if (IsAbsent(control))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
-        if (AttachedProperties.GetFont(control) is null)
+        if (AttachedProperties.GetFont(control) is null && !ResetsToForm(control))
             throw new NotImplementedException("Font on this control is not implemented (#7585)");
     }
 
@@ -133,6 +159,14 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
         RefuseAbsent(control);
         if (value.Type == Vb6Value.ValueType.Object && value.Value is null)
         {
+            // #9381: take the form's current font values and let go of the previous reference.
+            if (ResetsToForm(control))
+            {
+                if (!FormControls.TryOf(control, out var controls) || controls.Form?.FormWindow is not { } form)
+                    throw new NotImplementedException("Resetting Font without an owning form is not implemented (#9381)");
+                new ControlFont(Get(form).font, intrinsic: IsIntrinsicOwner(control)).Attach(control);
+                return;
+            }
             // The StatusBar and ListView oracle rows record a reset. #9031 gives the other three a no-op.
             if (control is VBStatusBar or VBListView)
                 new ControlFont(VBFont.Default, intrinsic: true).Attach(control);
@@ -145,8 +179,13 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
             throw new VBRunTimeException(VBStandardError.TypeMismatch);
         if (value.Value is not ControlFont shared)
             throw new NotImplementedException("Set Font from this object is not implemented (#7585)");
+        if (shared.unmeasuredDefaultMetrics)
+            throw UnmeasuredMonthViewFont();
         shared.Attach(control);
     }
+
+    private static NotImplementedException UnmeasuredMonthViewFont() =>
+        new("The default MonthView Font metrics are not implemented (#9381)");
 
     private void Attach(Control control, bool notify = true)
     {
@@ -232,6 +271,9 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
 
     public bool TryGetProperty(string name, out Vb6Value value)
     {
+        // The MonthView oracle's default row records the name. Set and reset supply a full descriptor.
+        if (unmeasuredDefaultMetrics && !name.Equals("Name", StringComparison.OrdinalIgnoreCase))
+            throw UnmeasuredMonthViewFont();
         propertiesRead = true;
         value = name.ToLowerInvariant() switch
         {
@@ -253,6 +295,8 @@ internal sealed class ControlFont : ICSharpProxy, ICSharpPropertyBag
 
     public bool TrySetProperty(string name, Vb6Value value)
     {
+        if (unmeasuredDefaultMetrics)
+            throw UnmeasuredMonthViewFont();
         // The ListView oracle records Times New Roman 18 (#2895) and a shared StdFont's Size = 20
         // keeping the bitmap face at 19.5 (a-controls-font-object.md). The common controls share that path (#9031).
         if (standalone && !ofUserControl && HasCommonControlOwner && name.Equals("Size", StringComparison.OrdinalIgnoreCase)

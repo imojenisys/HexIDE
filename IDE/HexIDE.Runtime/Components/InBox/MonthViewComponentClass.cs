@@ -40,7 +40,7 @@ public sealed class MonthViewComponentClass : InBoxComponentClass
         Property("Appearance"), Property("BorderStyle"), Property("Enabled"), Property("MousePointer"), Property("OLEDropMode"),
         Property("BackColor", false), Property("ForeColor", false), Property("MonthBackColor", false),
         Property("TitleBackColor", false), Property("TitleForeColor", false), Property("TrailingForeColor", false),
-        Property("Font", false), Property("MouseIcon"), Property("hWnd", false),
+        Property("Font"), Property("MouseIcon"), Property("hWnd", false),
         Property("DayBold", false), Property("VisibleDays"),
         new("ComputeControlSize", MemberKind.Method, MemberOrigin.Version6, false, false),
         new("HitTest", MemberKind.Method, MemberOrigin.Version6, false, false),
@@ -93,6 +93,7 @@ public sealed class MonthViewComponentClass : InBoxComponentClass
                     control.TrySetProperty(name, new Vb6Value(FileBoolean(value))); break;
                 case "startofweek":
                     control.TrySetProperty(name, new Vb6Value(FileInteger(value) & 0xffff)); break;
+                case "font": throw VBMonthView.Pending(name);
                 default:
                     if (Instance.Member(name) is { Implemented: false }) throw VBMonthView.Pending(name);
                     if (!control.TrySetProperty(name, new Vb6Value(FileInteger(value))))

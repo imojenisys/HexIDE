@@ -474,9 +474,7 @@ public static class AvaloniaInteroperability
         {
             if (value.Type != Vb6Value.ValueType.String)
                 throw new NotImplementedException("Font value conversion is not implemented (#934)");
-            // A value assignment writes Name; Set is handled separately by the statement executor.
-            _ = ControlFont.Get(control);
-            return FontMembers.TrySet(control, "FontName", value);
+            return ControlFont.LetName(control, value);
         }
         if (control is VBLine line && LineMembers.TrySet(line, property, value) is { } lineMember)
             return lineMember;
