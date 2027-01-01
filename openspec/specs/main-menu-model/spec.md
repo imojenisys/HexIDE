@@ -164,6 +164,16 @@ when the renderer is disposed.
 MainView disposes its previous renderer before installing the new menu, removing the old collection
 subscriptions. With no view model, no main menu is installed.
 
+### Requirement: Keyboard selection in the IDE menu bar
+
+The in-window IDE menu bar SHALL start a keyboard-opened menu at its first enabled visible item
+and defer hover selection until the pointer moves at least two screen pixels along either axis
+or a pointer button is pressed (#8982).
+
+#### Scenario: Alt and Down open a menu under the mouse
+- **WHEN** Alt activates the IDE menu bar and Down opens a menu under a resting pointer
+- **THEN** the first enabled visible item receives focus
+
 ### Requirement: macOS app menu commands
 
 On macOS the application menu SHALL offer localized About and Settings… items in that order.

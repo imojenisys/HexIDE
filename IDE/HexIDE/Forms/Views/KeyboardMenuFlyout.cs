@@ -1,9 +1,7 @@
-using System;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
+using Avalonia.Labs.Input;
 
 namespace HexIDE.Forms.Views;
 
@@ -17,15 +15,12 @@ namespace HexIDE.Forms.Views;
 internal sealed class KeyboardMenuFlyout(bool enterIsDown) : MenuFlyout
 {
     private bool _enterIsDown = enterIsDown;
-    private Point? _mouse;
 
     protected override Control CreatePresenter()
     {
         var presenter = base.CreatePresenter();
-        presenter.AddHandler(MenuItem.PointerEnteredItemEvent, OnEntered);   // before the menu's own, which it gets as it is shown
-        // The first place the mouse is seen at says nothing: a list that opens under it reports that too, and Windows as a move.
-        presenter.PointerEntered += (_, e) => _mouse ??= e.GetPosition(null);
-        presenter.AddHandler(InputElement.PointerMovedEvent, OnMoved, handledEventsToo: true);
+        if (presenter is MenuFlyoutPresenter menu && Target is { } target)
+            KeyboardMenuPointer.Begin(menu, target);
         presenter.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         presenter.AddHandler(InputElement.KeyUpEvent, (_, e) => _enterIsDown &= e.Key != Key.Enter, RoutingStrategies.Tunnel);
         return presenter;
@@ -37,18 +32,4 @@ internal sealed class KeyboardMenuFlyout(bool enterIsDown) : MenuFlyout
         _enterIsDown |= e.KeyModifiers != KeyModifiers.None;
         e.Handled = _enterIsDown;
     }
-
-    private static void OnEntered(object? sender, RoutedEventArgs e) => e.Handled = e is not EnteredByMoving;
-
-    private void OnMoved(object? sender, PointerEventArgs e)
-    {
-        // The same place can come back a pixel off, since it's kept in whole ones.
-        var now = e.GetPosition(null);
-        if (_mouse is not { } before || Math.Abs(now.X - before.X) < 2 && Math.Abs(now.Y - before.Y) < 2) return;
-        _mouse = now;
-        if ((e.Source as Visual)?.FindAncestorOfType<MenuItem>(includeSelf: true) is { IsSelected: false } item)
-            item.RaiseEvent(new EnteredByMoving());
-    }
-
-    private sealed class EnteredByMoving() : RoutedEventArgs(MenuItem.PointerEnteredItemEvent);
 }

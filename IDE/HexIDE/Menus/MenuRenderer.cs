@@ -11,6 +11,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Labs.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using HexIDE.Forms.ViewModels;
@@ -23,7 +24,7 @@ internal sealed class MenuRenderer : IDisposable
 {
     private readonly List<Action> unsubscribe = [];
     internal Dictionary<string, MenuItem> NamedItems { get; } = new(StringComparer.Ordinal);
-    internal Menu Menu { get; } = new() { Margin = new Thickness(0, 1, 0, 2) };
+    internal Menu Menu { get; } = CommandManager.CreateMenuBar();
 
     internal static readonly IReadOnlyDictionary<string, Func<CompiledBinding>> VisibilityBindings =
         new Dictionary<string, Func<CompiledBinding>>(StringComparer.Ordinal)
@@ -95,6 +96,7 @@ internal sealed class MenuRenderer : IDisposable
         MainMenuDeclaration.Validate(items, "main-menu renderer");
         RuntimeHelpers.RunClassConstructor(typeof(MenuUtils).TypeHandle);
         AutomationProperties.SetAutomationId(Menu, "MenuBar");
+        Menu.Margin = new Thickness(0, 1, 0, 2);
         Menu.DataContext = vm;
         Menu.Bind(Visual.FlowDirectionProperty, Menu.GetResourceObservable(LocalizationService.FlowDirectionKey));
         foreach (var item in items) Menu.Items.Add(Build(item, vm));
