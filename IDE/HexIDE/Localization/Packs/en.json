@@ -1261,6 +1261,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "This language server is for the file you're in. Click to see why it didn't start.",
     "Str.StatusBar.BuildWith": "Building with {0}…",
     "Str.StatusBar.BuildSucceeded": "Built {0} in {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Made {0} in {1}.",
     "Str.StatusBar.BuildInProgress": "A build is already running. Wait for it to finish.",
     "Str.StatusBar.Ready": "Ready",
     "Str.StatusBar.FileReloaded": "Reloaded {0}",

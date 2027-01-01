@@ -3137,6 +3137,7 @@ public partial class ProjectService : IProjectService
             return;
         }
 
+        var madeMessages = new List<string>();
         foreach (var project in selected)
         {
             var directory = string.IsNullOrEmpty(project.AbsolutePath) ? null : Path.GetDirectoryName(project.AbsolutePath);
@@ -3184,7 +3185,7 @@ public partial class ProjectService : IProjectService
             }
             try
             {
-                await MakeProjectAsync(project, exePath, directory, null, exePath is null ? null : agreed, Next());
+                await MakeProjectAsync(project, exePath, directory, null, exePath is null ? null : agreed, Next(), madeMessages.Add);
             }
             catch (Exception)
             {
@@ -3192,6 +3193,9 @@ public partial class ProjectService : IProjectService
                 return;
             }
         }
+
+        if (madeMessages.Count > 0)
+            eventBus.Publish(new StatusMessageEvent(string.Join(" · ", madeMessages)));
     }
 
     /// <summary>The programs a group make would write with its default options. One its own Make refuses is left out, and that
@@ -3244,12 +3248,12 @@ public partial class ProjectService : IProjectService
         // Begun before the first await, so an automation caller that ran the menu command knows a Make started (#2671).
         // A path given here was shown by no save dialog, so where it leads is asked about as a group's is.
         return MakeProjectAsync(projectDefinition, exePath, startIn, toolchain, exePath is null ? null : new ProgramPlaces.Agreed(),
-            MakeOutcomes.Begin());
+            MakeOutcomes.Begin(), message => eventBus.Publish(new StatusMessageEvent(message)));
     }
 
     /// <param name="agreed">What was agreed about where the program goes, when no save dialog shows it; null when one will.</param>
     private async Task MakeProjectAsync(ProjectDefinition projectDefinition, string? exePath, string? startIn,
-        IProjectToolchain? toolchain, ProgramPlaces.Agreed? agreed, MakeOutcomes.Make make)
+        IProjectToolchain? toolchain, ProgramPlaces.Agreed? agreed, MakeOutcomes.Make make, Action<string> made)
     {
         // One build at a time (#7549). A Make while another build runs could write over the program that build is about to
         // start, which it would then start and record as its own. Refused as a cancel is, so a group build ends here too.
@@ -3264,7 +3268,9 @@ public partial class ProjectService : IProjectService
             // The warning every other save shows. The refusal is an OperationCanceledException, so it then leaves
             // through the cancellation arm below. A form or the project file used to reach the fatal-error box
             // instead, with .NET's message in place of the document and the code page.
-            await WithSaveRefusals(() => MakeProjectInternal(projectDefinition, make, exePath, startIn, toolchain, agreed), refusing: make.NotMade);
+            var message = await WithSaveRefusals(() => MakeProjectInternal(projectDefinition, make, exePath, startIn, toolchain, agreed),
+                refusing: make.NotMade);
+            made(message);
         }
         catch (OperationCanceledException)
         {
@@ -3298,7 +3304,7 @@ public partial class ProjectService : IProjectService
             icon: MessageBoxIcon.Information);
     }
 
-    private async Task MakeProjectInternal(ProjectDefinition projectDefinition, MakeOutcomes.Make make, string? exePath,
+    private async Task<string> MakeProjectInternal(ProjectDefinition projectDefinition, MakeOutcomes.Make make, string? exePath,
         string? startIn, IProjectToolchain? toolchain, ProgramPlaces.Agreed? agreed)
     {
         // Make writes the project's own file into the package, which for a project an add-in read would be a .vbp
@@ -3497,6 +3503,7 @@ public partial class ProjectService : IProjectService
         // survivable while this block could not fail; a refused form makes it an early exit. (#148)
         var refused = new List<string>();
         var replaced = false;
+        IReadOnlyList<string> writtenByBuild;
         foreach (var (member, original) in originalFormPaths.Select(own => ((object)own.x, own.AbsolutePath))
                      .Concat(originalModulePaths.Select(own => ((object)own.x, own.AbsolutePath))))
             ownPaths[member] = original;
@@ -3554,6 +3561,7 @@ public partial class ProjectService : IProjectService
                 throw new InvalidOperationException("the build ran too long and was stopped.");
             if (!built.Succeeded)
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(built.Output) ? "the build failed." : built.Output);
+            writtenByBuild = built.FilesWritten;
         }
         finally
         {
@@ -3578,6 +3586,16 @@ public partial class ProjectService : IProjectService
             await Task.Run(() => runRecords.RecordMade(madeFor, written, owner, id));
         }
         make.Made(exePath, beside.Count > 0 ? beside[0] : exePath, replaced);
+
+        var folder = CodeTrust.Whole(Path.GetDirectoryName(exePath) ?? "");
+        var programName = CodeTrust.Whole(Path.GetFileName(exePath));
+        // WrittenBeside says where to ask about replacement. The build says what it actually wrote there.
+        var companions = beside.Intersect(writtenByBuild, HostFilePath.Comparer)
+            .Select(path => CodeTrust.Whole(Path.GetFileName(path))).ToArray();
+        return companions.Length == 0
+            ? string.Format(localization.GetString("Str.StatusBar.BuildSucceeded"), programName, folder)
+            : string.Format(localization.GetString("Str.StatusBar.BuildSucceededWithFiles"),
+                string.Join(", ", companions.Prepend(programName)), folder);
     }
 
     /// <summary>

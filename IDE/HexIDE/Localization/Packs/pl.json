@@ -1272,6 +1272,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Ten serwer języka jest dla pliku, w którym jesteś. Kliknij, aby zobaczyć, dlaczego się nie uruchomił.",
     "Str.StatusBar.BuildWith": "Trwa kompilowanie przy użyciu narzędzia {0}…",
     "Str.StatusBar.BuildSucceeded": "Utworzono {0} w folderze {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Utworzono pliki {0} w folderze {1}.",
     "Str.StatusBar.BuildInProgress": "Kompilacja już trwa. Zaczekaj na jej zakończenie.",
     "Str.StatusBar.Ready": "Gotowe",
     "Str.FindReplace.Msg.TitleFind": "Znajdź",

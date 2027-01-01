@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 a raportat că {0} a fost generat, dar HexIDE nu a putut confirma că generarea a scris programul său, așa că nu l-a pornit. Rularea cu VB6 pornește doar un program pe care generarea sa tocmai l-a scris.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "Compilator VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE nu implementează încă această funcționalitate:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} face parte din Windows, așa că acest program poate apela biblioteca doar pe Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE nu rulează acest lucru:\n\n{0}",
     "Str.MakeProject.NoStartup": "Nu s-a găsit un proiect de pornire.",
     "Str.MakeProject.Browser": "Generarea unui program nu este disponibilă într-un browser. Folosește versiunea desktop de HexIDE.",

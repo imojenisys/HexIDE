@@ -84,7 +84,7 @@ public sealed class StandaloneErrorTests
             Dispatcher.UIThread.RunJobs();
     }
 
-    private static void Check(ProjectDefinition project, bool click, string expected)
+    private static void Check(ProjectDefinition project, bool click, string expected, Func<string, string>? text = null)
     {
         var printed = new List<string>();
         var dialogs = new List<Window>();
@@ -97,7 +97,7 @@ public sealed class StandaloneErrorTests
             window.Closed += (_, _) => answer.TrySetResult();
             window.Show();
             return answer.Task;
-        }, () => exits++, _ => "HexIDE does not implement this yet:\n\n{0}");
+        }, () => exits++, text ?? (_ => "HexIDE does not implement this yet:\n\n{0}"));
         VBFormRuntime? opened = null;
         using var watch = Window.WindowOpenedEvent.AddClassHandler<VBFormRuntime>((w, _) => opened = w);
         VBDebugConsole.Output += printed.Add;
@@ -141,6 +141,22 @@ public sealed class StandaloneErrorTests
             Pump();
             VBDebugConsole.Output -= printed.Add;
         }
+    }
+
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    [AvaloniaFact(Skip = "Off-Windows behavior", SkipWhen = nameof(OnWindows))]
+    public void A_missing_Windows_library_adds_a_hint_to_the_fatal_dialog()
+    {
+        var project = Project("""
+            Private Declare Sub Draw Lib "gdi32" ()
+            Private Sub Command1_Click()
+                Draw
+            End Sub
+            """);
+
+        Check(project, click: true, "Run-time error '53':\n\nFile not found: gdi32\n\nWindows required for gdi32.",
+            key => key == "Str.ProjectRunner.WindowsLibraryUnavailable" ? "Windows required for {0}." : key);
     }
 
     // Measured compiled-program c1: docs/vb6-fidelity-oracle/an-unhandled-run-time-error.md.

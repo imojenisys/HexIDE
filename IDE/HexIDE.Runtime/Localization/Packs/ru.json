@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 сообщил, что {0} собран, но HexIDE не удалось подтвердить, что сборка записала его программу, поэтому она не была запущена. Запуск с помощью VB6 запускает только программу, которую его сборка только что записала.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "Компилятор VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE пока не реализует это:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "Библиотека {0} входит в состав Windows, поэтому эта программа может вызывать её только в Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE не запускает это:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "Не удалось загрузить модуль {0}: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0} не был открыт, потому что это не обычный файл: это устройство, канал или подобный объект.",

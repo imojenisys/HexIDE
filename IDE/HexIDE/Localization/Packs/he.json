@@ -1311,6 +1311,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "שרת השפה הזה מיועד לקובץ הפתוח לפניך. לחיצה תראה מדוע הוא לא הופעל.",
     "Str.StatusBar.BuildWith": "מתבצעת בנייה באמצעות {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} נבנה בתיקייה {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "הקבצים {0} נוצרו בתיקייה {1}.",
     "Str.StatusBar.BuildInProgress": "בנייה כבר מתבצעת. יש להמתין לסיומה.",
     "Str.StatusBar.Ready": "מוכן",
     "Str.FindReplace.Msg.TitleFind": "חיפוש",

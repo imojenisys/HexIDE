@@ -1233,6 +1233,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Этот языковой сервер предназначен для файла, в котором вы находитесь. Щёлкните, чтобы узнать, почему он не запустился.",
     "Str.StatusBar.BuildWith": "Сборка с помощью {0}…",
     "Str.StatusBar.BuildSucceeded": "Файл {0} собран в папке {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Файлы {0} созданы в папке {1}.",
     "Str.StatusBar.BuildInProgress": "Сборка уже выполняется. Дождитесь её завершения.",
     "Str.StatusBar.Ready": "Готово",
     "Str.FindReplace.Msg.TitleFind": "Найти",

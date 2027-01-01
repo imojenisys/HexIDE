@@ -1255,6 +1255,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Šis valodas serveris ir paredzēts failam, kurā atrodaties. Noklikšķiniet, lai redzētu, kāpēc tas netika startēts.",
     "Str.StatusBar.BuildWith": "Notiek būvēšana, izmantojot {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} ir izveidots mapē {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Faili {0} ir izveidoti mapē {1}.",
     "Str.StatusBar.BuildInProgress": "Būvējums jau tiek veidots. Uzgaidiet, līdz būvēšana tiks pabeigta.",
     "Str.StatusBar.Ready": "Gatavs",
     "Str.StatusBar.FileReloaded": "Pārlādēts {0}",

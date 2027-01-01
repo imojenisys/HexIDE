@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 meldde dat {0} is gebouwd, maar HexIDE kon niet bevestigen dat de build het programma heeft geschreven en heeft het daarom niet gestart. Uitvoeren met VB6 start alleen een programma dat de build zojuist heeft geschreven.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "VB6-compiler",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE implementeert dit nog niet:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} is onderdeel van Windows. Dit programma kan deze bibliotheek daarom alleen aanroepen op Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE voert dit niet uit:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "Kan module {0} niet laden: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0} is niet geopend, omdat het geen gewoon bestand is: het is een apparaat, een pijp of iets dergelijks.",

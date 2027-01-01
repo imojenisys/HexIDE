@@ -2314,7 +2314,7 @@ public partial class MainViewViewModel : ObservableObject
             var detail = reported?.Failure.ParserDetail;
             RuntimeErrors.Record(message, location, detail);
             var text = startFailed || detail is not null ? WithErrorLocation(message, reported?.Project, location) : message;
-            windowManager.ShowDialog(new RuntimeErrorViewModel(text)).ListenErrors();
+            windowManager.ShowDialog(new RuntimeErrorViewModel(WithDialogDetail(text, reported?.Failure))).ListenErrors();
         }
 
         RuntimeErrorViewModel RecordErrorInRun(RunFailure failure, bool canDebug = false)
@@ -2323,8 +2323,11 @@ public partial class MainViewViewModel : ObservableObject
             // A halt shows the error's location in the dialog. Debug then reveals the suspended frame.
             var text = failure.ParserDetail is null ? failure.Text
                 : WithErrorLocation(failure.Text, canDebug ? null : projectRunnerService.RunningProject, failure.Location);
-            return new RuntimeErrorViewModel(text, canDebug);
+            return new RuntimeErrorViewModel(WithDialogDetail(text, failure), canDebug);
         }
+
+        static string WithDialogDetail(string text, RunFailure? failure) =>
+            failure?.DialogDetail is { Length: > 0 } detail ? text + "\n\n" + detail : text;
 
         // End on this dialog ends the run, as VB6's does. It used to close the dialog and leave the program
         // running (#600). The dialog answers true only for End. The run may have ended while the dialog was up,

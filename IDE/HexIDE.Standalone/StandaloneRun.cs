@@ -105,6 +105,8 @@ public sealed class StandaloneRun : IDisposable
             _ => new VBRunTimeException(VBStandardError.InternalError).Message
                  + $"\n\n{error.GetType().FullName}: {error.Message}"
         };
+        if (App.WindowsLibraryHint(error, text) is { } hint)
+            message += "\n\n" + hint;
         var box = new MessageBox { Text = message, Buttons = MessageBoxButtons.Ok, Icon = MessageBoxIcon.Warning };
         var window = new Window
         {

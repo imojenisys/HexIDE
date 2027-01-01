@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 דיווח ש-{0} נבנה, אבל HexIDE לא הצליח לאשר שהבנייה כתבה את התוכנית שלו, ולכן לא הפעיל אותה. הפעלה עם VB6 מפעילה רק תוכנית שהבנייה שלה כתבה זה עתה.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "מהדר VB6",
     "Str.ProjectRunner.NotImplementedYet": "הדבר הבא עדיין אינו ממומש ב-HexIDE:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "הספרייה {0} היא חלק מ־Windows, ולכן התוכנית הזו יכולה לקרוא לה רק ב־Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE אינו מריץ את הדבר הבא:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "טעינת המודול {0} נכשלה: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0} לא נפתח כי הוא אינו קובץ רגיל: זהו התקן, צינור או פריט דומה.",

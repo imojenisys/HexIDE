@@ -45,6 +45,22 @@ public sealed record ProcedureInfo(
         && !library.EndsWith(".so", StringComparison.OrdinalIgnoreCase)
         && !library.Contains(".so.", StringComparison.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> WindowsLibraries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "kernel32", "user32", "gdi32", "shell32", "advapi32", "comdlg32", "comctl32", "ole32", "oleaut32", "winmm",
+        "version", "wininet", "winspool.drv", "ws2_32", "wsock32", "mpr", "psapi", "shlwapi", "urlmon", "uxtheme",
+        "msimg32", "ntdll", "imm32", "hhctrl.ocx", "rasapi32", "netapi32", "setupapi", "wintrust", "crypt32",
+        "dwmapi", "gdiplus", "msvbvm60"
+    };
+
+    internal static string? WindowsLibraryUnavailable(string library, bool isWindows)
+    {
+        if (isWindows)
+            return null;
+        var name = library.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? library[..^4] : library;
+        return WindowsLibraries.Contains(name) ? library : null;
+    }
+
     public Antlr4.Runtime.ParserRuleContext? Declaration { get; init; }
 
     internal bool IsFriend { get; init; }

@@ -1636,6 +1636,21 @@ The Basic provider SHALL give that answer for ActiveX DLL and ActiveX control pr
 - **WHEN** both projects are selected in Make Project Group
 - **THEN** Make reports the library as not made before choosing a path for it and continues to make the executable
 
+### Requirement: Make reports the files it wrote
+
+After a successful packaged Make, the IDE SHALL show a temporary status message naming the program,
+any reported outputs the project maker lists beside it, and the output folder. It SHALL render the names
+and folder without hidden characters and publish the message only after recording the successful Make.
+[#8777](https://github.com/hexide-io/HexIDE/issues/8777)
+
+#### Scenario: A group makes two programs
+- **WHEN** Make Project Group completes the selected builds
+- **THEN** one status message lists their outputs and folders in build order
+
+#### Scenario: A Make stops before completion
+- **WHEN** a Make refuses to build, fails, or its picker is cancelled
+- **THEN** the IDE does not announce that Make as successful
+
 ### Requirement: A made program SHALL have a path distinct from its archive
 
 The Basic provider's maker SHALL refuse an output path that matches its derived `.dll` archive path,

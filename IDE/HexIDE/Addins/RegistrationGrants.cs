@@ -180,6 +180,7 @@ internal static class RegistrationGrants
             [
                 "Str.PropDesc.*", "Str.ProjectType.*", "Str.ProjectLoad.*", "Str.MakeProject.*", "Str.Vb6Toolchain.*",
                 "Str.ProjectRunner.NotImplementedYet", "Str.ProjectRunner.NotRunByDesign",
+                "Str.ProjectRunner.WindowsLibraryUnavailable",
                 "Str.Standalone.WaylandUnavailableEnvironment", "Str.Standalone.DownloadedCodeRefused",
                 // Its look's name (#7491), whole, so the IDE's own Str.Look.* text stays the IDE's.
                 "Str.Look.Retro",

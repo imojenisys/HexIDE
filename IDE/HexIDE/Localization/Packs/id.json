@@ -1272,6 +1272,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Server bahasa ini untuk berkas yang sedang Anda buka. Klik untuk melihat mengapa server tidak dimulai.",
     "Str.StatusBar.BuildWith": "Membangun dengan {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} berhasil dibuat di {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Berkas {0} telah dibuat di {1}.",
     "Str.StatusBar.BuildInProgress": "Proses build sedang berjalan. Tunggu hingga selesai.",
     "Str.StatusBar.Ready": "Siap",
     "Str.FindReplace.Msg.TitleFind": "Cari",

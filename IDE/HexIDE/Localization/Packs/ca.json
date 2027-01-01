@@ -1260,6 +1260,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Aquest servidor d'idioma és per al fitxer on sou. Feu clic per veure per què no s'ha iniciat.",
     "Str.StatusBar.BuildWith": "S’està compilant amb {0}…",
     "Str.StatusBar.BuildSucceeded": "S’ha creat {0} a {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "S’han creat {0} a {1}.",
     "Str.StatusBar.BuildInProgress": "Ja hi ha una compilació en curs. Espereu que acabi.",
     "Str.StatusBar.Ready": "A punt",
     "Str.StatusBar.FileReloaded": "S'ha tornat a carregar {0}",

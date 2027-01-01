@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 je javio da je {0} izgrađen, ali HexIDE nije mogao potvrditi da je izgradnja zapisala njegov program, pa ga nije pokrenuo. Pokretanje uz VB6 pokreće samo program koji je njegova izgradnja upravo zapisala.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "VB6 prevoditelj",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE ovo još ne implementira:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} je dio sustava Windows pa ovaj program tu biblioteku može pozvati samo u sustavu Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE ovo ne pokreće:\n\n{0}",
     "Str.MakeProject.NoStartup": "Početni projekt nije pronađen.",
     "Str.MakeProject.Browser": "Izgradnja programa nije dostupna u pregledniku. Koristite stolnu verziju HexIDE-a.",

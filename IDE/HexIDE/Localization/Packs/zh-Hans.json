@@ -1307,6 +1307,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "此语言服务器用于您当前所在的文件。单击可查看它未启动的原因。",
     "Str.StatusBar.BuildWith": "正在使用 {0} 生成…",
     "Str.StatusBar.BuildSucceeded": "已在 {1} 中生成 {0}",
+    "Str.StatusBar.BuildSucceededWithFiles": "已在 {1} 中生成文件 {0}。",
     "Str.StatusBar.BuildInProgress": "生成已在进行中。请等待其完成。",
     "Str.StatusBar.Ready": "就绪",
     "Str.FindReplace.Msg.TitleFind": "查找",

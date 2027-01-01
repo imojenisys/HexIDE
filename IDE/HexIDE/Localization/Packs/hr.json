@@ -1294,6 +1294,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Ovaj jezični poslužitelj je za datoteku u kojoj ste. Kliknite da vidite zašto se nije pokrenuo.",
     "Str.StatusBar.BuildWith": "Izrada pomoću alata {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} je izrađen u mapi {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Datoteke {0} izrađene su u mapi {1}.",
     "Str.StatusBar.BuildInProgress": "Izgradnja je već u tijeku. Pričekajte da završi.",
     "Str.StatusBar.Ready": "Spremno",
     "Str.StatusBar.FileReloaded": "Ponovno učitano: {0}",

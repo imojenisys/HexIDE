@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 informou de que {0} se creou, pero HexIDE non puido confirmar que a creación escribise o seu programa, así que non o iniciou. Executar con VB6 só inicia un programa que a súa creación acaba de escribir.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "Compilador de VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE aínda non implementa isto:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} forma parte de Windows, polo que este programa só pode chamar a esa biblioteca en Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE non executa isto:\n\n{0}",
     "Str.MakeProject.NoStartup": "Non se atopou ningún proxecto de inicio.",
     "Str.MakeProject.Browser": "Non se pode crear un programa nun navegador. Use a versión de escritorio de HexIDE.",

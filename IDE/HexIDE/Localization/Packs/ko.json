@@ -1272,6 +1272,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "이 언어 서버는 현재 파일에 사용됩니다. 시작되지 않은 이유를 보려면 클릭하세요.",
     "Str.StatusBar.BuildWith": "{0}(으)로 빌드하는 중…",
     "Str.StatusBar.BuildSucceeded": "{1}에 {0} 빌드 완료",
+    "Str.StatusBar.BuildSucceededWithFiles": "{1}에 {0} 파일을 만들었습니다.",
     "Str.StatusBar.BuildInProgress": "빌드가 이미 실행 중입니다. 완료될 때까지 기다리세요.",
     "Str.StatusBar.Ready": "준비",
     "Str.FindReplace.Msg.TitleFind": "찾기",

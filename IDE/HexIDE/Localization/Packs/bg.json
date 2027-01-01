@@ -1260,6 +1260,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Този езиков сървър е за файла, в който сте. Щракнете, за да видите защо не се стартира.",
     "Str.StatusBar.BuildWith": "Компилиране с {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} е създаден в {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Създадени са {0} в {1}.",
     "Str.StatusBar.BuildInProgress": "Вече се изпълнява компилация. Изчакайте да завърши.",
     "Str.StatusBar.Ready": "Готово",
     "Str.StatusBar.FileReloaded": "Презаредено: {0}",

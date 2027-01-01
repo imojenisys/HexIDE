@@ -1255,6 +1255,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Ez a nyelvi kiszolgáló ahhoz a fájlhoz való, amelyben van. Kattintson, ha látni szeretné, miért nem indult el.",
     "Str.StatusBar.BuildWith": "Összeállítás ezzel: {0}…",
     "Str.StatusBar.BuildSucceeded": "Elkészült: {0} ({1})",
+    "Str.StatusBar.BuildSucceededWithFiles": "Elkészültek a fájlok: {0} ({1}).",
     "Str.StatusBar.BuildInProgress": "A build már folyamatban van. Várjon, amíg befejeződik.",
     "Str.StatusBar.Ready": "Kész",
     "Str.StatusBar.FileReloaded": "Újratöltve: {0}",

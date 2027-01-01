@@ -150,6 +150,10 @@ program, the following line SHALL say where, and what isn't known SHALL be said 
 - **AND** it has `procedure not known` or `outside any procedure` in place of the procedure where that is so, and is
   `at: not known` where the error has no known place
 
+#### Scenario: A Windows system library is unavailable
+- **WHEN** the runner reports an unhandled missing-library error for a known Windows system library off Windows
+- **THEN** the runner SHALL explain the Windows dependency after the location line ([#8780](https://github.com/hexide-io/HexIDE/issues/8780))
+
 ### Requirement: A made program's arguments are its own
 
 A made program, the Standalone runner under its project's name, SHALL read no option and no project path from its

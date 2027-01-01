@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6은 {0}이(가) 빌드되었다고 보고했지만 HexIDE가 빌드에서 프로그램을 썼는지 확인할 수 없어 시작하지 않았습니다. VB6으로 실행은 해당 빌드가 방금 쓴 프로그램만 시작합니다.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "VB6 컴파일러",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE는 아직 다음을 구현하지 않았습니다:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0}은(는) Windows 구성 요소이므로 이 프로그램은 Windows에서만 이 라이브러리를 호출할 수 있습니다.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE는 다음을 실행하지 않습니다:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "모듈 {0}을(를) 불러오지 못했습니다: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0}은(는) 일반 파일이 아니라 장치, 파이프 등이므로 열리지 않았습니다.",

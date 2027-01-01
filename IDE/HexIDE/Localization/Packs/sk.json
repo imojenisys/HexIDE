@@ -1251,6 +1251,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Tento jazykový server je pre súbor, v ktorom ste. Kliknutím zistíte, prečo sa nespustil.",
     "Str.StatusBar.BuildWith": "Prebieha zostavenie pomocou {0}…",
     "Str.StatusBar.BuildSucceeded": "Súbor {0} bol zostavený v priečinku {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Súbory {0} boli vytvorené v priečinku {1}.",
     "Str.StatusBar.BuildInProgress": "Zostavovanie už prebieha. Počkajte na jeho dokončenie.",
     "Str.StatusBar.Ready": "Pripravené",
     "Str.StatusBar.FileReloaded": "Znova načítané {0}",

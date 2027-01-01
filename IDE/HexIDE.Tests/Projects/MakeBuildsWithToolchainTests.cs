@@ -24,6 +24,7 @@ public sealed class MakeBuildsWithToolchainTests : IDisposable
     private const string Vb6 = "hexide.vb6";
     private readonly string ide = Directory.CreateTempSubdirectory("hexide-make-toolchain-").FullName;
     private readonly IWindowManager windows = Substitute.For<IWindowManager>();
+    private readonly IEventBus events = Substitute.For<IEventBus>();
     private readonly ILocalizationService localization = Substitute.For<ILocalizationService>();
     private readonly ProjectDefinition project;
     private readonly string module;
@@ -169,7 +170,7 @@ public sealed class MakeBuildsWithToolchainTests : IDisposable
     // VB6's type with the provider's maker, and the toolchains given, in that order, as the provider's registrations are.
     private ProjectService Service(CodeTrust? trust, params IProjectToolchain[] toolchains)
     {
-        var service = new ProjectService(() => throw new InvalidOperationException(), windows, Substitute.For<IEventBus>(),
+        var service = new ProjectService(() => throw new InvalidOperationException(), windows, events,
             Substitute.For<IProjectManager>(), Substitute.For<IRecentProjectsService>(), Substitute.For<IReferenceLibraryService>(),
             Substitute.For<IUserSidecarService>(), new FileBaselineStore(), localization, Substitute.For<IHeaderRefresher>(),
             InBoxRegistry.Create(), trust: trust);
@@ -198,6 +199,51 @@ public sealed class MakeBuildsWithToolchainTests : IDisposable
 
     private static async Task<MakeOutcomes.Outcome> Ended() =>
         await MakeOutcomes.Latest!.Ended.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+    [Vb6Format]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Make_names_the_outputs_and_their_folder_after_the_outcome(bool withArchive)
+    {
+        localization.GetString("Str.StatusBar.BuildSucceeded").Returns("Built {0} in {1}");
+        localization.GetString("Str.StatusBar.BuildSucceededWithFiles").Returns("Made {0} in {1}.");
+        var maker = new Vb6ProjectMaker { RuntimeDirectory = ide };
+        var service = Service(null, withArchive ? new RunnerToolchain(maker) : new RecordingToolchain(BuildRunsProjectCode.RunsNone));
+        MakeOutcomes.Outcome? outcome = null;
+        events.When(bus => bus.Publish(Arg.Any<StatusMessageEvent>())).Do(_ =>
+        {
+            if (MakeOutcomes.Latest?.Ended.IsCompletedSuccessfully == true)
+                outcome = MakeOutcomes.Latest.Ended.Result;
+        });
+
+        await service.MakeProject(project);
+
+        events.Received(1).Publish(Arg.Any<StatusMessageEvent>());
+        events.Received(1).Publish(new StatusMessageEvent(withArchive ? $"Made Made.exe, Made.dll in {ide}." : $"Built Made.exe in {ide}"));
+        outcome.Should().NotBeNull();
+        outcome!.ProgramPath.Should().Be(Program);
+    }
+
+    [Vb6Format]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Make_announces_no_success_after_a_cancel_or_refusal(bool cancelPicker)
+    {
+        if (cancelPicker)
+            windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns((string?)null);
+        else
+            project.ProjectType = VBProjectType.OleDll;
+        var toolchain = new RecordingToolchain(BuildRunsProjectCode.RunsNone);
+        var service = Service(null, toolchain);
+
+        Func<Task> make = () => service.MakeProject(project);
+        await make.Should().ThrowAsync<OperationCanceledException>();
+
+        toolchain.Requests.Should().BeEmpty();
+        events.DidNotReceive().Publish(Arg.Any<StatusMessageEvent>());
+    }
 
     [Vb6Format]
     [Fact]

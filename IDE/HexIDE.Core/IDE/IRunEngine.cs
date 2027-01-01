@@ -99,6 +99,9 @@ public sealed record RunFailure(string Text, ErrorLocation? Location)
     /// whether the error dialog names the failing line, and <c>get_last_runtime_error</c> returns it as a string.
     /// </summary>
     public string? ParserDetail { get; init; }
+
+    /// <summary>An explanation to show in the error dialog after <see cref="Text"/>.</summary>
+    public string? DialogDetail { get; init; }
 }
 
 /// <summary>What <see cref="IRunEngine.PrepareAsync"/> answers: a program ready to run, or why there is none.</summary>

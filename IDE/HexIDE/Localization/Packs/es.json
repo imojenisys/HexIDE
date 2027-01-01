@@ -1312,6 +1312,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Este servidor de lenguaje es para el archivo en el que está. Haga clic para ver por qué no se inició.",
     "Str.StatusBar.BuildWith": "Compilando con {0}…",
     "Str.StatusBar.BuildSucceeded": "Se ha creado {0} en {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Se han creado los archivos {0} en {1}.",
     "Str.StatusBar.BuildInProgress": "Ya hay una compilación en curso. Espere a que termine.",
     "Str.StatusBar.Ready": "Listo",
     "Str.FindReplace.Msg.TitleFind": "Buscar",

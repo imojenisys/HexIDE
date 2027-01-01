@@ -1238,6 +1238,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Denne sprogserver er til den fil, du er i. Klik for at se, hvorfor den ikke startede.",
     "Str.StatusBar.BuildWith": "Bygger med {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} blev bygget i {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "{0} blev oprettet i {1}.",
     "Str.StatusBar.BuildInProgress": "En build kører allerede. Vent, til den er færdig.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Søg",

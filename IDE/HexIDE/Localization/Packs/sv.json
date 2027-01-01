@@ -1233,6 +1233,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Den här språkservern är för filen du är i. Klicka för att se varför den inte startade.",
     "Str.StatusBar.BuildWith": "Bygger med {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} skapades i {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Filerna {0} skapades i {1}.",
     "Str.StatusBar.BuildInProgress": "Ett bygge pågår redan. Vänta tills det är klart.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Sök",

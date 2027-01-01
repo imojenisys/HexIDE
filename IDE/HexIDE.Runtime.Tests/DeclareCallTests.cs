@@ -7,6 +7,36 @@ public class DeclareCallTests : BaseVBTestFixture
 {
     public static bool Windows => OperatingSystem.IsWindows();
 
+    [Theory]
+    [InlineData("gdi32", false, "gdi32")]
+    [InlineData("GDI32.DLL", false, "GDI32.DLL")]
+    [InlineData("winspool.drv", false, "winspool.drv")]
+    [InlineData("hhctrl.ocx", false, "hhctrl.ocx")]
+    [InlineData(@"C:\x\gdi32.dll", false, null)]
+    [InlineData("/x/gdi32.dll", false, null)]
+    [InlineData("mylib.dll", false, null)]
+    [InlineData("gdi32", true, null)]
+    public void The_Windows_library_hint_requires_a_known_bare_name_off_Windows(string library, bool isWindows, string? expected)
+    {
+        ProcedureInfo.WindowsLibraryUnavailable(library, isWindows).Should().Be(expected);
+    }
+
+    // #8780 leaves the measured program-facing error as it is (see the missing Declare library oracle).
+    [Fact(Skip = "Off-Windows behavior", SkipWhen = nameof(Windows))]
+    public async Task A_missing_Windows_library_keeps_the_original_Err_description()
+    {
+        await Run("""
+            Private Declare Sub Draw Lib "gdi32" ()
+            On Error GoTo handled
+            Draw
+            Exit Sub
+            handled:
+            Debug.Print Err.Number
+            Debug.Print Err.Description
+            """);
+        AssertDebugLog([new Vb6Value(53L), new Vb6Value("File not found: gdi32")]);
+    }
+
     [Theory(Skip = "Off-Windows behavior", SkipWhen = nameof(Windows))]
     [InlineData("kernel32", "Sleep 1")]
     [InlineData("hexide-nosuch", "Sleep 1")]

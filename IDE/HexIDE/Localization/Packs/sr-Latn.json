@@ -1216,6 +1216,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Ovaj jezički server je za datoteku u kojoj ste. Kliknite da vidite zašto se nije pokrenuo.",
     "Str.StatusBar.BuildWith": "Izrada pomoću alata {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} je napravljen u fascikli {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Datoteke {0} su napravljene u fascikli {1}.",
     "Str.StatusBar.BuildInProgress": "Izrada je već u toku. Sačekajte da se završi.",
     "Str.StatusBar.Ready": "Spremno",
     "Str.StatusBar.FileReloaded": "Ponovo učitano: {0}",

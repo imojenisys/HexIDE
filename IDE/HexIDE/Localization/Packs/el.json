@@ -1238,6 +1238,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Αυτός ο διακομιστής γλώσσας είναι για το αρχείο στο οποίο βρίσκεστε. Κάντε κλικ για να δείτε γιατί δεν ξεκίνησε.",
     "Str.StatusBar.BuildWith": "Δημιουργία με {0}…",
     "Str.StatusBar.BuildSucceeded": "Δημιουργήθηκε το {0} στο {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Δημιουργήθηκαν τα αρχεία {0} στο {1}.",
     "Str.StatusBar.BuildInProgress": "Μια δόμηση βρίσκεται ήδη σε εξέλιξη. Περιμένετε να ολοκληρωθεί.",
     "Str.StatusBar.Ready": "Έτοιμο",
     "Str.FindReplace.Msg.TitleFind": "Εύρεση",

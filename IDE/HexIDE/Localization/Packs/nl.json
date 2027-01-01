@@ -1272,6 +1272,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Deze taalserver is voor het bestand waarin u bent. Klik om te zien waarom die niet is gestart.",
     "Str.StatusBar.BuildWith": "Bezig met bouwen met {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} is gebouwd in {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "De bestanden {0} zijn aangemaakt in {1}.",
     "Str.StatusBar.BuildInProgress": "Er wordt al gebouwd. Wacht tot de build is voltooid.",
     "Str.StatusBar.Ready": "Gereed",
     "Str.FindReplace.Msg.TitleFind": "Zoeken",

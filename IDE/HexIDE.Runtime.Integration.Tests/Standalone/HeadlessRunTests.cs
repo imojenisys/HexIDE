@@ -129,6 +129,16 @@ public sealed class HeadlessRunTests : IDisposable
         await CheckStop(1, diagnostic, "module Module1, procedure Main, line 4");
     }
 
+    [Fact(Skip = "Off-Windows behavior", SkipWhen = nameof(OnWindows))]
+    public async Task A_missing_Windows_library_adds_a_hint_to_stderr()
+    {
+        WriteProject("Draw", declarations: """Private Declare Sub Draw Lib "gdi32" ()""");
+
+        await CheckExit(1, string.Join(Environment.NewLine,
+            "run-time 53: File not found: gdi32", "at: module Module1, procedure Main, line 4",
+            "gdi32 is a part of Windows, so this program can call it only there."));
+    }
+
     [Fact]
     public async Task A_compile_error_at_execution_reports_the_compile_diagnostic()
     {

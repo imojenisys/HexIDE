@@ -1312,6 +1312,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "خادم اللغة هذا مخصّص للملف الذي تعمل فيه. انقر لمعرفة سبب عدم بدئه.",
     "Str.StatusBar.BuildWith": "جارٍ البناء باستخدام {0}…",
     "Str.StatusBar.BuildSucceeded": "تم بناء {0} في {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "تم إنشاء {0} في {1}.",
     "Str.StatusBar.BuildInProgress": "هناك عملية بناء قيد التشغيل بالفعل. انتظر حتى تنتهي.",
     "Str.StatusBar.Ready": "جاهز",
     "Str.FindReplace.Msg.TitleFind": "بحث",

@@ -378,6 +378,9 @@ stopped the program (exits 1, 2 and 5), a second line says where, as `at: module
 A repeated control name with no Index is reported as `load warning:` on stderr. The warning allows
 the program to run. [#8003](https://github.com/hexide-io/HexIDE/issues/8003)
 
+Off Windows, an unhandled `Declare` error for a known Windows system library adds an explanation after
+the error and location lines. The exit code remains 1. [#8780](https://github.com/hexide-io/HexIDE/issues/8780)
+
 **Code from outside this computer** (#7015). The IDE asks before it runs a project any of whose code files a
 browser, mail client or Explorer's unzipping marked as downloaded ([`untrusted-code.md`](untrusted-code.md)). A
 headless run can't ask, so it refuses such a project before any of its code runs, with exit 6. To run it anyway,

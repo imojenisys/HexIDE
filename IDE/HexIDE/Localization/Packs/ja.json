@@ -1311,6 +1311,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "この言語サーバーは、いま開いているファイル用です。クリックすると、起動しなかった理由を確認できます。",
     "Str.StatusBar.BuildWith": "{0}でビルド中…",
     "Str.StatusBar.BuildSucceeded": "{1} に {0} をビルドしました",
+    "Str.StatusBar.BuildSucceededWithFiles": "{1} に {0} を作成しました。",
     "Str.StatusBar.BuildInProgress": "ビルドは既に実行中です。完了するまでお待ちください。",
     "Str.StatusBar.Ready": "準備完了",
     "Str.FindReplace.Msg.TitleFind": "検索",

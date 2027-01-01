@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 ohlásil, že {0} byl vytvořen, ale HexIDE nedokázal ověřit, že vytvoření zapsalo jeho program, a proto jej nespustil. Spuštění pomocí VB6 spouští jen program, který jeho vytvoření právě zapsalo.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "Kompilátor VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE toto zatím neimplementuje:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} je součástí Windows, takže ji tento program může volat jen v tomto systému.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE toto nespouští:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "Nepodařilo se načíst modul {0}: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0} nebyl otevřen, protože nejde o běžný soubor: je to zařízení, roura nebo podobný objekt.",

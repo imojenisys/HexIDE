@@ -127,6 +127,7 @@
     "Str.StatusBar.NotCopied": "Não copiado: outro programa pode estar usando a área de transferência. Tente novamente.",
     "Str.StatusBar.BuildWith": "Compilando com {0}…",
     "Str.StatusBar.BuildSucceeded": "O arquivo {0} foi criado em {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Os arquivos {0} foram criados em {1}.",
     "Str.StatusBar.BuildInProgress": "Já há uma compilação em andamento. Aguarde a conclusão.",
     "Str.Menu.File.SaveProjectAs": "Salvar Projeto Como...",
     "Str.Menu.Edit.InsertFile": "Inserir _Arquivo...",
