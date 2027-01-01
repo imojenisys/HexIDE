@@ -88,6 +88,7 @@ A test that reaches the provider only at run time, through the application's com
 | `LspClient/ServerReachCompositionTests.cs` | split |
 | `LspClient/WorkspaceAndPriorityTests.cs` | split |
 | `Pdf/PdfPathTests.cs` | split |
+| `PersonalSaveFailureTests.cs` | split |
 | `Printing/PrintedDocumentsViewModelTests.cs` | split |
 | `Profiles/ProfileRecoveryTests.cs` | split |
 | `ProgramOutputHandlerTests.cs` | split |

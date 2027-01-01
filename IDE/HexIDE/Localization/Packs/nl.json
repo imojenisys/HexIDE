@@ -247,6 +247,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} is niet opgeslagen. Het komt van buiten deze computer, en de downloadmarkering kon niet op het opgeslagen bestand behouden blijven: {1}\n\nOpslaan zonder de markering zou de code ervan in een latere sessie laten uitvoeren zonder te vragen. Uw wijzigingen staan er nog, niet opgeslagen. Gebruik Opslaan als om het ergens anders op te slaan.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Er is niets opgeslagen. Maak de wijziging van de grootte van {0} ongedaan voordat u opslaat (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Er is niets opgeslagen. Een regeleinde of een NUL-teken in {0} kan niet naar het formulierbestand worden geschreven. Wijzig de tekst voordat u opslaat (#6771).",
+    "Str.SaveFailure.Options": "Uw opties konden niet worden opgeslagen in {0}.\n{1}\nUw keuzes gelden totdat u HexIDE sluit en gaan bij de volgende start verloren.",
+    "Str.SaveFailure.Changes": "Uw wijzigingen konden niet worden opgeslagen in {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE kon niet alles opslaan:\n\n{0}\n\nWat niet is opgeslagen, is nog geopend. Als een bestand alleen-lezen is of in een ander programma is geopend, verhelp dat dan en sla opnieuw op, of gebruik Opslaan als.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} is door een ander programma gewijzigd terwijl HexIDE aan het opslaan was, en is daarom niet overschreven.",
     "Str.Dialog.Save.OverAnotherMember": "Er is niets geschreven. {0} zou over {1}, het bestand van {2} in hetzelfde project, worden opgeslagen. Kies een andere bestandsnaam.",

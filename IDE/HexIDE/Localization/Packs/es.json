@@ -252,6 +252,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} no se ha guardado. Procede de fuera de este equipo y no se ha podido conservar su marca de descarga en el archivo guardado: {1}\n\nGuardarlo sin la marca permitiría que su código se ejecutara sin preguntar en una sesión posterior. Sus cambios siguen aquí, sin guardar. Use Guardar como para guardarlo en otro lugar.",
     "Str.Dialog.Save.OuterLineResizeRefused": "No se guardó nada. Deshaga el cambio de tamaño en {0} antes de guardar (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "No se ha guardado nada. Un salto de línea o un carácter NUL en {0} no se puede escribir en el archivo del formulario. Cambie el texto antes de guardar (#6771).",
+    "Str.SaveFailure.Options": "No se pudieron guardar las opciones en {0}.\n{1}\nSus opciones se aplican hasta que cierre HexIDE y se perderán en el próximo inicio.",
+    "Str.SaveFailure.Changes": "No se pudieron guardar los cambios en {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE no pudo guardarlo todo:\n\n{0}\n\nLo que no se guardó sigue abierto. Si un archivo es de solo lectura o está abierto en otro programa, corríjalo y vuelva a guardar, o use Guardar como.",
     "Str.Dialog.Save.ChangedMeanwhile": "Otro programa modificó {0} mientras HexIDE guardaba, por lo que no se sobrescribió.",
     "Str.Dialog.Save.OverAnotherMember": "No se escribió nada. {0} se habría guardado sobre {1}, el archivo de {2} en el mismo proyecto. Elija otro nombre de archivo.",

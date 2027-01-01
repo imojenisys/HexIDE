@@ -31,7 +31,7 @@ still be there when they return.
 ### Requirement: Every personal state change SHALL reach the sidecar
 Every change to that state SHALL reach the file, including a change made just before the project or the IDE
 is closed, however it is closed, and changes made in several open projects at once. A change that cannot be
-written when it is made SHALL be written at the next opportunity, and at the latest when its project is closed.
+written when it is made SHALL be retried at the next opportunity, including when its project is closed.
 
 #### Scenario: Closing a project straight after setting a mark
 - **WHEN** a developer sets a bookmark and at once closes the project, or the IDE
@@ -46,9 +46,14 @@ written when it is made SHALL be written at the next opportunity, and at the lat
 - **WHEN** another program holds the sidecar as a change is written, and the project is closed afterwards
 - **THEN** the change is in the sidecar when the project is next opened
 
-A change that never reaches the file is lost without anyone seeing it go. Nothing prompts for it on closing,
-because personal state is not part of what makes a project need saving, so the loss surfaces only when the
-mark is missing on the next opening.
+A failed write of the sidecar or the profile record of what F5 runs SHALL appear in the status bar once for
+the project until the reported file is saved successfully. Neither save SHALL open a dialog. During IDE
+shutdown the notices SHALL be quiet. In recovery mode these writes are skipped.
+
+#### Scenario: Repeated failures saving marks or a run choice
+- **WHEN** successive saves of the same sidecar or the same run record fail
+- **THEN** the first failure appears in the status bar
+- **AND** a later failure is reported again once a save of that file has succeeded in between
 
 ### Requirement: What F5 runs SHALL be the user's own choice, kept in their profile
 The user's choice of what F5 runs for a project, the interpreter or a launch an add-in contributes (`dap-client`),

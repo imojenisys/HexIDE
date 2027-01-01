@@ -164,6 +164,8 @@ public partial class App : Application
                 {
                     Content = Static.MainView
                 };
+                desktop.MainWindow.Closing += (_, _) => rootViewModel.SaveFailureNotifications.IsClosing = true;
+                desktop.ShutdownRequested += (_, _) => rootViewModel.SaveFailureNotifications.IsClosing = true;
                 HexIDE.IDE.BrandAssets.ApplyWindowIcon(desktop.MainWindow);
 
                 rootViewModel.ObservePropertyChanged(x => x.WindowTitle)
@@ -236,7 +238,7 @@ public partial class App : Application
                         {
                             closeConfirmed = true;
                             mainWindow.Close();
-                        });
+                        }, rootViewModel.SaveFailureNotifications);
                 }
 
                 // Windows' end of session: answer the query at once, and stop the servers only when the session
@@ -286,6 +288,7 @@ public partial class App : Application
                     // the request through, the add-ins are disposed, Closing saves the window state, and the
                     // dispatcher ends once this message returns.
                     closeConfirmed = true;
+                    rootViewModel.SaveFailureNotifications.IsClosing = true;
                     exitStop.MarkStopped();
                     desktop.TryShutdown();
                     LoggingSetup.Shutdown();

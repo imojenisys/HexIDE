@@ -247,6 +247,8 @@
     "Str.Dialog.Save.MarkRefused": "Nie zapisano {0}. Pochodzi spoza tego komputera, a jego znacznika pobrania nie udało się zachować w zapisanym pliku: {1}\n\nZapisanie go bez znacznika pozwoliłoby w późniejszej sesji uruchomić jego kod bez pytania. Zmiany nadal tu są, niezapisane. Użyj polecenia Zapisz jako, aby zapisać go w innym miejscu.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Nic nie zapisano. Przed zapisaniem cofnij zmianę rozmiaru formularza {0} (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Nic nie zapisano. Znaku końca wiersza ani znaku NUL w {0} nie można zapisać w pliku formularza. Zmień tekst przed zapisaniem (#6771).",
+    "Str.SaveFailure.Options": "Nie można zapisać opcji w pliku {0}.\n{1}\nWybrane opcje będą obowiązywać do zamknięcia HexIDE i zostaną utracone przy następnym uruchomieniu.",
+    "Str.SaveFailure.Changes": "Nie można zapisać zmian w pliku {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE nie zdołał zapisać wszystkiego:\n\n{0}\n\nTo, czego nie zapisano, jest nadal otwarte. Jeśli plik jest tylko do odczytu lub ma go otwarty inny program, usuń tę przeszkodę i zapisz ponownie albo użyj polecenia Zapisz jako.",
     "Str.Dialog.Save.ChangedMeanwhile": "Inny program zmienił plik {0}, gdy HexIDE zapisywał, dlatego nie został on zastąpiony.",
     "Str.Dialog.Save.OverAnotherMember": "Nic nie zostało zapisane. {0} zostałby zapisany na {1}, pliku elementu {2} w tym samym projekcie. Wybierz inną nazwę pliku.",

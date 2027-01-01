@@ -213,6 +213,8 @@
     "Str.Dialog.Save.MarkRefused": "Tiedostoa {0} ei tallennettu. Se on peräisin tämän tietokoneen ulkopuolelta, eikä sen latausmerkintää voitu säilyttää tallennetussa tiedostossa: {1}\n\nJos se tallennettaisiin ilman merkintää, sen koodi voisi myöhemmässä istunnossa suorittua kysymättä. Muutoksesi ovat yhä tallella, tallentamattomina. Tallenna se muualle Tallenna nimellä -komennolla.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Mitään ei tallennettu. Kumoa lomakkeen {0} koon muutos ennen tallentamista (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Mitään ei tallennettu. Rivinvaihtoa tai NUL-merkkiä ei voi kirjoittaa lomaketiedostoon. Koskee: {0}. Muuta tekstiä ennen tallentamista (#6771).",
+    "Str.SaveFailure.Options": "Asetuksia ei voitu tallentaa tiedostoon {0}.\n{1}\nValintasi ovat voimassa, kunnes suljet HexIDE:n. Ne eivät säily seuraavaan käynnistykseen.",
+    "Str.SaveFailure.Changes": "Muutoksia ei voitu tallentaa tiedostoon {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE ei voinut tallentaa kaikkea:\n\n{0}\n\nTallentamatta jäänyt on yhä auki. Jos tiedosto on vain luku -tilassa tai auki toisessa ohjelmassa, korjaa asia ja tallenna uudelleen tai käytä Tallenna nimellä -komentoa.",
     "Str.Dialog.Save.ChangedMeanwhile": "Toinen ohjelma muutti tiedostoa {0} HexIDE:n tallentaessa, joten sen päälle ei kirjoitettu.",
     "Str.Dialog.Save.OverAnotherMember": "Mitään ei kirjoitettu. {0} olisi tallennettu tiedoston {1} päälle, joka on saman projektin kohteen {2} tiedosto. Valitse toinen tiedostonimi.",

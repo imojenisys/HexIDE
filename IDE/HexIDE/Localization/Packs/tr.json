@@ -208,6 +208,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} kaydedilmedi. Bu bilgisayarın dışından geldi ve indirme işareti kaydedilen dosyada korunamadı: {1}\n\nİşaret olmadan kaydetmek, kodunun sonraki bir oturumda sormadan çalışmasına izin verirdi. Değişiklikleriniz hâlâ burada, kaydedilmemiş durumda. Başka bir yere kaydetmek için Farklı Kaydet'i kullanın.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Hiçbir şey kaydedilmedi. Kaydetmeden önce {0} formundaki boyut değişikliğini geri alın (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Hiçbir şey kaydedilmedi. Satır sonu veya NUL karakteri form dosyasına yazılamaz. Etkilenen özellikler: {0}. Kaydetmeden önce metni değiştirin (#6771).",
+    "Str.SaveFailure.Options": "Seçenekleriniz {0} dosyasına kaydedilemedi.\n{1}\nSeçimleriniz HexIDE'yi kapatana kadar geçerlidir ve sonraki başlatmada kaybolur.",
+    "Str.SaveFailure.Changes": "Değişiklikleriniz {0} dosyasına kaydedilemedi. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE her şeyi kaydedemedi:\n\n{0}\n\nKaydedilmeyenler hâlâ açık. Bir dosya salt okunursa veya başka bir programda açıksa bunu giderip yeniden kaydedin ya da Farklı Kaydet'i kullanın.",
     "Str.Dialog.Save.ChangedMeanwhile": "HexIDE kaydederken {0} başka bir program tarafından değiştirildi, bu nedenle üzerine yazılmadı.",
     "Str.Dialog.Save.OverAnotherMember": "Hiçbir şey yazılmadı. {0}, aynı projedeki {2} öğesinin dosyası olan {1} üzerine kaydedilecekti. Başka bir dosya adı seçin.",

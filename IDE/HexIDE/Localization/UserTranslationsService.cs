@@ -7,6 +7,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Avalonia.Platform;
+using HexIDE.Events;
+using HexIDE.IO;
 using Serilog;
 
 namespace HexIDE.Localization;
@@ -41,6 +43,7 @@ public sealed class UserTranslationsService : IUserTranslationsService
     private readonly Dictionary<string, Dictionary<string, string>> _kept = new(StringComparer.Ordinal);
 
     public event Action<string>? OverridesChanged;
+    internal IEventBus? SaveEvents { get; init; }
 
     /// <summary>Production constructor: the per-user translations directory under <c>%AppData%/HexIDE</c>.</summary>
     public UserTranslationsService() : this(DefaultDir())
@@ -310,6 +313,7 @@ public sealed class UserTranslationsService : IUserTranslationsService
         var placed = _byId.GetValueOrDefault(id);
         var kept = _kept.GetValueOrDefault(id);
         if (placed is null && kept is null) return;
+        var path = PathFor(id);
         try
         {
             Directory.CreateDirectory(_dir);
@@ -318,27 +322,42 @@ public sealed class UserTranslationsService : IUserTranslationsService
                 strings[key] = value;
             var record = new LanguagePackRecord(id, null, strings);
             var json = JsonSerializer.Serialize(record, LocalizationJsonContext.Default.LanguagePackRecord);
-            AtomicFileWriter.WriteRecoverableText(PathFor(id), json);
+            AtomicFileWriter.WriteRecoverableText(path, json);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, null));
             Log.Debug("UserTranslationsService: Wrote overrides for '{Id}'", id);
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "UserTranslationsService: Failed to write overrides for '{Id}'", id);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, ex.Message));
         }
     }
 
     private void DeleteFile(string id)
     {
         if (_recoveryMode) return;
+        var path = PathFor(id);
         try
         {
-            var path = PathFor(id);
-            if (File.Exists(path))
-                AtomicFileWriter.DeleteRecoverable(path);
+            // A rename can succeed where a read would hit a sharing lock. Respect the same sharing as an edit, and
+            // the read-only attribute on Windows, before moving the override out of the way.
+            if (!Links.IsLink(path))
+            {
+                RegularFile.ThrowIfIrregular(path);
+                using var existing = File.Open(path, FileMode.Open,
+                    OperatingSystem.IsWindows() ? FileAccess.Write : FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            }
+            AtomicFileWriter.DeleteRecoverable(path);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, null));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            SaveEvents?.Publish(new PersonalSaveEvent(path, null));
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "UserTranslationsService: Failed to delete overrides for '{Id}'", id);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, ex.Message));
         }
     }
 

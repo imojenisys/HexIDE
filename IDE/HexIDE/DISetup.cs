@@ -395,7 +395,11 @@ public partial class DISetup
             })
             // Kept in the user's profile, never the project's sidecar (#5922). Built here: the store has a constructor that
             // keeps nothing, for tests, and Pure.DI would otherwise choose between them.
-            .Bind<HexIDE.Debugging.ProjectRunRecords>().As(Singleton).To(ctx => HexIDE.Debugging.ProjectRunRecords.InProfile())
+            .Bind<HexIDE.Debugging.ProjectRunRecords>().As(Singleton).To(ctx =>
+            {
+                ctx.Inject<IEventBus>(out var events);
+                return HexIDE.Debugging.ProjectRunRecords.InProfile(events);
+            })
             .Bind<HexIDE.Debugging.IRunChoiceStore>().As(Singleton).To(ctx =>
             {
                 ctx.Inject<HexIDE.Debugging.ProjectRunRecords>(out var records);
@@ -434,9 +438,11 @@ public partial class DISetup
                 ctx.Inject<HexIDE.Debugging.IRunChoiceStore>(out var runChoices);
                 ctx.Inject<IWindowManager>(out var windows);
                 ctx.Inject<ILocalizationService>(out var localization);
+                ctx.Inject<IEventBus>(out var events);
                 return new UserSidecarService(bookmarks, breakpoints, projectManager, runChoices)
                 {
                     RecoveryRoot = UserDataPath.For("project-recovery"),
+                    SaveEvents = events,
                     Choose = candidates => ProjectLocalStateChoice.Ask(windows, localization, candidates),
                     // Posted: the service calls this under its lock, from whichever thread is saving.
                     Unavailable = (project, statePath) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -695,7 +701,11 @@ public partial class DISetup
             // Keymaps
             .Bind<IKeymapService>().As(Singleton).To(_ => new KeymapService())
             // Localization
-            .Bind<IUserTranslationsService>().As(Singleton).To(_ => new UserTranslationsService())
+            .Bind<IUserTranslationsService>().As(Singleton).To(ctx =>
+            {
+                ctx.Inject<IEventBus>(out var events);
+                return new UserTranslationsService { SaveEvents = events };
+            })
             .Bind<ILocalizationService>().As(Singleton).To(ctx =>
             {
                 ctx.Inject<IUserTranslationsService>(out var translations);

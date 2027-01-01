@@ -208,6 +208,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} sparades inte. Den kom utifrån, inte från den här datorn, och dess hämtningsmarkering kunde inte behållas på den sparade filen: {1}\n\nOm den sparades utan markeringen skulle dess kod kunna köras utan att fråga i en senare session. Dina ändringar finns kvar här, osparade. Använd Spara som för att spara den någon annanstans.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Inget sparades. Ångra storleksändringen i {0} innan du sparar (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Inget sparades. En radbrytning eller ett NUL-tecken i {0} kan inte skrivas till formulärfilen. Ändra texten innan du sparar (#6771).",
+    "Str.SaveFailure.Options": "Det gick inte att spara dina alternativ i {0}.\n{1}\nDina val gäller tills du stänger HexIDE och försvinner vid nästa start.",
+    "Str.SaveFailure.Changes": "Det gick inte att spara dina ändringar i {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE kunde inte spara allt:\n\n{0}\n\nDet som inte sparades är fortfarande öppet. Om en fil är skrivskyddad, eller om ett annat program har den öppen, åtgärda det och spara igen, eller använd Spara som.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} ändrades av ett annat program medan HexIDE sparade, så filen skrevs inte över.",
     "Str.Dialog.Save.OverAnotherMember": "Ingenting skrevs. {0} skulle ha sparats över {1}, filen för {2} i samma projekt. Välj ett annat filnamn.",

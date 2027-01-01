@@ -247,6 +247,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} tidak disimpan. File ini berasal dari luar komputer ini, dan tanda unduhannya tidak dapat dipertahankan pada file yang disimpan: {1}\n\nMenyimpannya tanpa tanda akan membuat kodenya dapat berjalan tanpa bertanya di sesi berikutnya. Perubahan Anda masih ada di sini, belum disimpan. Gunakan Simpan Sebagai untuk menyimpannya di tempat lain.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Tidak ada yang disimpan. Urungkan perubahan ukuran pada {0} sebelum menyimpan (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Tidak ada yang disimpan. Pemisah baris atau karakter NUL di {0} tidak dapat ditulis ke berkas formulir. Ubah teksnya sebelum menyimpan (#6771).",
+    "Str.SaveFailure.Options": "Opsi Anda tidak dapat disimpan ke {0}.\n{1}\nPilihan Anda berlaku hingga HexIDE ditutup dan akan hilang saat dibuka kembali.",
+    "Str.SaveFailure.Changes": "Perubahan Anda tidak dapat disimpan ke {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE tidak dapat menyimpan semuanya:\n\n{0}\n\nYang belum tersimpan masih terbuka. Jika sebuah file hanya baca, atau sedang dibuka program lain, perbaiki hal itu lalu simpan lagi, atau gunakan Simpan Sebagai.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} diubah oleh program lain saat HexIDE sedang menyimpan, jadi tidak ditimpa.",
     "Str.Dialog.Save.OverAnotherMember": "Tidak ada yang ditulis. {0} akan disimpan menimpa {1}, file milik {2} dalam proyek yang sama. Pilih nama file lain.",

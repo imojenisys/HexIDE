@@ -213,4 +213,29 @@ public class NewProjectViewModelTests : IDisposable
         _settingsService.Received().PromptForProjectOnStartup = false;
         _settingsService.Received().Save();
     }
+
+    [AvaloniaFact]
+    public async Task DontShowOnStartup_ReportsAFailedSaveAndStillAllowsNewProject()
+    {
+        var path = Path.Combine(_directory.FullName, "settings.json");
+        File.WriteAllText(path, """{"promptForProjectOnStartup":true}""");
+        var settings = new SettingsService(path);
+        _localization.GetString("Str.SaveFailure.Options").Returns("Couldn't save {0}: {1}");
+        var sut = new NewProjectViewModel(_windowManager, _recentProjects, settings, _profile, _localization,
+            null, new FileBrowserViewModel(_localization, _directory.FullName));
+        bool? result = null;
+        sut.CloseRequested += value => result = value;
+
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            sut.DontShowOnStartup = true;
+            await _windowManager.Received(1).MessageBox(Arg.Is<string>(text => text.Contains(path) && !text.EndsWith(": ")),
+                icon: MessageBoxIcon.Warning);
+            sut.OkNew.Execute(null);
+        }
+
+        result.Should().BeTrue();
+        settings.PromptForProjectOnStartup.Should().BeFalse();
+        new SettingsService(path).PromptForProjectOnStartup.Should().BeTrue();
+    }
 }

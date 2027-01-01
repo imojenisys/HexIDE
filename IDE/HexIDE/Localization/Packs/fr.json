@@ -252,6 +252,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} n'a pas été enregistré. Il provient de l'extérieur de cet ordinateur, et sa marque de téléchargement n'a pas pu être conservée sur le fichier enregistré : {1}\n\nL'enregistrer sans la marque permettrait à son code de s'exécuter sans demander lors d'une session ultérieure. Vos modifications sont toujours là, non enregistrées. Utilisez Enregistrer sous pour l'enregistrer ailleurs.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Rien n’a été enregistré. Annulez le redimensionnement de {0} avant d’enregistrer (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Rien n’a été enregistré. Un saut de ligne ou un caractère NUL dans {0} ne peut pas être écrit dans le fichier du formulaire. Modifiez le texte avant d’enregistrer (#6771).",
+    "Str.SaveFailure.Options": "Impossible d’enregistrer vos options dans {0}.\n{1}\nVos choix s’appliquent jusqu’à la fermeture de HexIDE et seront perdus au prochain démarrage.",
+    "Str.SaveFailure.Changes": "Impossible d’enregistrer vos modifications dans {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE n'a pas pu tout enregistrer :\n\n{0}\n\nCe qui n'a pas été enregistré est toujours ouvert. Si un fichier est en lecture seule ou ouvert dans un autre programme, corrigez cela et enregistrez à nouveau, ou utilisez Enregistrer sous.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} a été modifié par un autre programme pendant que HexIDE enregistrait ; il n'a donc pas été écrasé.",
     "Str.Dialog.Save.OverAnotherMember": "Rien n'a été écrit. {0} aurait été enregistré par-dessus {1}, le fichier de {2} dans le même projet. Choisissez un autre nom de fichier.",

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HexIDE.Events;
 using HexIDE.IDE;
 using Serilog;
 
@@ -35,20 +36,25 @@ public sealed class ProjectRunRecords
     private readonly Func<string>? directory;
     private readonly Dictionary<string, Record> held = new(StringComparer.Ordinal);
     private readonly object gate = new();
+    internal IEventBus? SaveEvents { get; init; }
 
     /// <summary>Held for this process only, which is what a test makes, so no test reads or writes the profile of whoever
     /// runs it.</summary>
     internal ProjectRunRecords() { }
 
     /// <summary>Held in <paramref name="directory"/>, one file per project.</summary>
-    internal ProjectRunRecords(string directory) => this.directory = () => directory;
+    internal ProjectRunRecords(string directory) : this(() => directory) { }
 
-    private ProjectRunRecords(Func<string> directory) => this.directory = directory;
+    private ProjectRunRecords(Func<string> directory)
+    {
+        if (!Static.IsRecoveryMode)
+            this.directory = directory;
+    }
 
     /// <summary>Held in the profile's <c>project-run-records</c> folder, found when first asked, so a redirected profile is
     /// the one used. What the IDE uses.</summary>
-    internal static ProjectRunRecords InProfile() =>
-        new(() => Path.Combine(UserDataPath.Directory, "project-run-records"));
+    internal static ProjectRunRecords InProfile(IEventBus events) =>
+        new(() => Path.Combine(UserDataPath.Directory, "project-run-records")) { SaveEvents = events };
 
     /// <summary>What F5 runs for the project at <paramref name="projectFile"/>: a launch's key, empty for an explicit choice of
     /// the interpreter, or null when the user hasn't chosen.</summary>
@@ -186,17 +192,20 @@ public sealed class ProjectRunRecords
             // Read again as it is written, so what another IDE on this profile wrote meanwhile is kept.
             var file = FileFor(key);
             var record = Load(file, projectFile) ?? new Record();
-            record.Project = Path.GetFullPath(projectFile);
+            var projectPath = Path.GetFullPath(projectFile);
+            record.Project = projectPath;
             change(record);
             record.LegacyLastRunExe = null;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 AtomicFileWriter.WriteRecoverableText(file, JsonSerializer.Serialize(record, s_json));
+                SaveEvents?.Publish(new PersonalSaveEvent(file, null, projectPath));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warning(ex, "Could not keep how {Project} runs", projectFile);
+                SaveEvents?.Publish(new PersonalSaveEvent(file, ex.Message, projectPath));
             }
         }
     }

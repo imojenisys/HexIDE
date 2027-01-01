@@ -214,6 +214,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} sa neuložil. Pochádza odinakiaľ ako z tohto počítača a jeho značku stiahnutia sa nepodarilo zachovať v uloženom súbore: {1}\n\nUloženie bez značky by v neskoršej relácii umožnilo spustiť jeho kód bez opýtania. Vaše zmeny sú tu stále, neuložené. Použite Uložiť ako a uložte ho inam.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Nič sa neuložilo. Pred uložením vráťte zmenu veľkosti formulára {0} (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Nič sa neuložilo. Zalomenie riadka alebo znak NUL v {0} nemožno zapísať do súboru formulára. Pred uložením text zmeňte (#6771).",
+    "Str.SaveFailure.Options": "Možnosti sa nepodarilo uložiť do súboru {0}.\n{1}\nVaše nastavenia platia do zatvorenia aplikácie HexIDE a pri ďalšom spustení sa stratia.",
+    "Str.SaveFailure.Changes": "Zmeny sa nepodarilo uložiť do súboru {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE nemohol uložiť všetko:\n\n{0}\n\nČo sa neuložilo, je stále otvorené. Ak je súbor iba na čítanie alebo ho má otvorený iný program, napravte to a uložte znova, alebo použite Uložiť ako.",
     "Str.Dialog.Save.ChangedMeanwhile": "Súbor {0} zmenil iný program, kým HexIDE ukladal, a preto nebol prepísaný.",
     "Str.Dialog.Save.OverAnotherMember": "Nič sa nezapísalo. {0} by sa uložil cez {1}, súbor prvku {2} v tom istom projekte. Vyberte iný názov súboru.",

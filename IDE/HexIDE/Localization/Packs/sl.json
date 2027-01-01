@@ -214,6 +214,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} ni bil shranjen. Prišel je od zunaj, ne s tega računalnika, in njegove oznake prenosa ni bilo mogoče ohraniti na shranjeni datoteki: {1}\n\nČe bi ga shranili brez oznake, bi se njegova koda v poznejši seji lahko zagnala brez vprašanja. Vaše spremembe so še vedno tu, neshranjene. Z ukazom Shrani kot ga shranite drugam.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Nič ni bilo shranjeno. Pred shranjevanjem razveljavite spremembo velikosti obrazca {0} (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Nič ni bilo shranjeno. Preloma vrstice ali znaka NUL v {0} ni mogoče zapisati v datoteko obrazca. Pred shranjevanjem spremenite besedilo (#6771).",
+    "Str.SaveFailure.Options": "Možnosti ni bilo mogoče shraniti v {0}.\n{1}\nVaše izbire veljajo do zaprtja HexIDE in bodo ob naslednjem zagonu izgubljene.",
+    "Str.SaveFailure.Changes": "Sprememb ni bilo mogoče shraniti v {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE ni mogel shraniti vsega:\n\n{0}\n\nKar ni shranjeno, je še vedno odprto. Če je datoteka samo za branje ali jo ima odprto drug program, to odpravite in shranite znova ali uporabite ukaz Shrani kot.",
     "Str.Dialog.Save.ChangedMeanwhile": "Drug program je spremenil {0}, medtem ko je HexIDE shranjeval, zato datoteka ni bila prepisana.",
     "Str.Dialog.Save.OverAnotherMember": "Nič ni bilo zapisano. {0} bi bil shranjen čez {1}, datoteko elementa {2} v istem projektu. Izberite drugo ime datoteke.",

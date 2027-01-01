@@ -20,8 +20,11 @@ internal static class MainWindowClose
     }
 
     internal static async Task ConfirmThenCloseAsync(IProjectRunnerService runner, IProjectService projects,
-        Func<bool> externalSessionActive, Func<Task> stopExternalDebugger, bool forceCloseWithoutPrompt, Action closeWindow)
+        Func<bool> externalSessionActive, Func<Task> stopExternalDebugger, bool forceCloseWithoutPrompt, Action closeWindow,
+        SaveFailureNotifications? saveFailures = null)
     {
+        if (saveFailures is { IsClosing: true }) return;
+        if (saveFailures is not null) saveFailures.IsClosing = true;
         try
         {
             EndProjectIfRunning(runner, externalSessionActive());
@@ -32,12 +35,14 @@ internal static class MainWindowClose
         }
         catch (OperationCanceledException)
         {
+            if (saveFailures is not null) saveFailures.IsClosing = false;
             return; // user cancelled — stay open
         }
         catch (Exception ex)
         {
             // A save failed. Staying open keeps the work recoverable; closing would not.
             Log.Error(ex, "Save-on-exit failed — leaving the window open");
+            if (saveFailures is not null) saveFailures.IsClosing = false;
             return;
         }
 

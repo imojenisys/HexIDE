@@ -258,6 +258,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} no s'ha desat. Prové de fora d'aquest ordinador i no s'ha pogut conservar la seva marca de baixada al fitxer desat: {1}\n\nDesar-lo sense la marca permetria que el seu codi s'executés sense preguntar en una sessió posterior. Els canvis encara hi són, sense desar. Utilitzeu Desa com a per desar-lo en un altre lloc.",
     "Str.Dialog.Save.OuterLineResizeRefused": "No s’ha desat res. Desfeu el canvi de mida a {0} abans de desar (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "No s’ha desat res. Un salt de línia o un caràcter NUL a {0} no es pot escriure al fitxer del formulari. Canvieu el text abans de desar (#6771).",
+    "Str.SaveFailure.Options": "No s'han pogut desar les opcions a {0}.\n{1}\nLes opcions s'apliquen fins que tanqueu el HexIDE i es perdran a l'inici següent.",
+    "Str.SaveFailure.Changes": "No s'han pogut desar els canvis a {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE no ho ha pogut desar tot:\n\n{0}\n\nEl que no s'ha desat encara és obert. Si un fitxer és només de lectura o un altre programa el té obert, corregiu-ho i torneu a desar, o utilitzeu Desa com a.",
     "Str.Dialog.Save.ChangedMeanwhile": "Un altre programa ha modificat {0} mentre HexIDE desava, i per això no s'ha sobreescrit.",
     "Str.Dialog.Save.OverAnotherMember": "No s'ha escrit res. {0} s'hauria desat sobre {1}, el fitxer de {2} en el mateix projecte. Trieu un altre nom de fitxer.",

@@ -477,15 +477,15 @@ public partial class SettingsService : ObservableObject, ISettingsService
         base.OnPropertyChanged(e);
     }
 
-    public void Save()
+    public (string Path, string Reason)? Save()
     {
-        lock (_settingsGate) SaveCore();
+        lock (_settingsGate) return SaveCore();
     }
 
-    private void SaveCore()
+    private (string Path, string Reason)? SaveCore()
     {
         if (_recoveryMode || _loading || _changedProperties.Count == 0)
-            return;
+            return null;
 
         try
         {
@@ -575,10 +575,12 @@ public partial class SettingsService : ObservableObject, ISettingsService
             _hasSavedKeymap = HasExplicitKeymapChoice;
             _changedProperties.Clear();
             Log.Debug("SettingsService: Saved to {Path}", _filePath);
+            return null;
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "SettingsService: Failed to save to {Path}", _filePath);
+            return (_filePath, ex.Message);
         }
     }
 

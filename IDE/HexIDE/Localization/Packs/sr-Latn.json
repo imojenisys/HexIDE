@@ -214,6 +214,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} nije sačuvan. Došao je izvan ovog računara, a njegova oznaka preuzimanja nije mogla da se zadrži na sačuvanoj datoteci: {1}\n\nČuvanje bez oznake omogućilo bi da se njegov kôd u kasnijoj sesiji pokrene bez pitanja. Vaše izmene su i dalje tu, nesačuvane. Upotrebite Sačuvaj kao da biste ga sačuvali negde drugde.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Ništa nije sačuvano. Pre čuvanja opozovite promenu veličine obrasca {0} (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Ništa nije sačuvano. Prelom reda ili znak NUL u {0} ne može se upisati u datoteku obrasca. Promenite tekst pre čuvanja (#6771).",
+    "Str.SaveFailure.Options": "Nije bilo moguće sačuvati opcije u {0}.\n{1}\nVaš izbor važi dok ne zatvorite HexIDE i biće izgubljen pri sledećem pokretanju.",
+    "Str.SaveFailure.Changes": "Nije bilo moguće sačuvati izmene u {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE nije mogao da sačuva sve:\n\n{0}\n\nOno što nije sačuvano i dalje je otvoreno. Ako je datoteka samo za čitanje ili je otvorena u drugom programu, ispravite to i sačuvajte ponovo ili upotrebite Sačuvaj kao.",
     "Str.Dialog.Save.ChangedMeanwhile": "Drugi program je izmenio {0} dok je HexIDE čuvao, pa datoteka nije zamenjena.",
     "Str.Dialog.Save.OverAnotherMember": "Ništa nije upisano. {0} bi bio sačuvan preko {1}, datoteke stavke {2} u istom projektu. Izaberite drugo ime datoteke.",
