@@ -180,6 +180,9 @@ public class ClipboardTests : BaseVBTestFixture
     [InlineData("Debug.Print Clipboard.GetData(vbCFText)", 460)]
     [InlineData("Debug.Print Clipboard.GetData(99)", 460)]
     [InlineData("Debug.Print Clipboard.GetData(-1)", 460)]
+    [InlineData("Debug.Print Clipboard.GetData(vbCFFiles)", 460)]
+    [InlineData("Debug.Print Clipboard.GetData(vbCFLink)", 460)] // 1 January 2027, as the next
+    [InlineData("Clipboard.SetData LoadPicture(), vbCFText", 461)]
     [InlineData("Debug.Print Clipboard.GetData(\"a\")", 13)]
     public async Task Picture_argument_errors_are_trappable(string statement, int error)
     {
@@ -217,12 +220,13 @@ public class ClipboardTests : BaseVBTestFixture
     [Theory]
     [InlineData("Set p = LoadPicture()")]
     [InlineData("Set p = New StdPicture")]
-    public async Task SetData_of_an_empty_picture_writes_nothing(string setup)
+    [InlineData("Set p = LoadPicture()", ", vbCFBitmap")] // 1 January 2027
+    public async Task SetData_of_an_empty_picture_writes_nothing(string setup, string format = "")
     {
         await Interpreter($"""
             Dim p As Picture
             {setup}
-            Clipboard.SetData p
+            Clipboard.SetData p{format}
             Debug.Print Clipboard.GetFormat(vbCFBitmap)
             """).Execute();
         AssertDebugLog([new(false)]);

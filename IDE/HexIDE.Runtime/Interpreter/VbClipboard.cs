@@ -94,10 +94,9 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
                 if (args.Count > 1)
                     throw UnimplementedPicture("GetData");
                 var requested = PictureFormat(args, 0, "GetData");
-                if (requested is 1 or 99 or -1)
-                    throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
+                // Measured with 1, 15, 99, -1 and vbCFLink: what's no picture's format is none here.
                 if (requested is not (0 or 2 or 3 or 8 or 9 or 14))
-                    throw UnimplementedPicture("GetData");
+                    throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
                 return new Vb6Value(await host.Clipboard.GetPicture(requested) ?? new PanelPicture([]));
             case "setdata":
                 if (args.Count is < 1 or > 2)
@@ -127,8 +126,11 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
         if (picture.FromCursor || kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
             throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
         var format = PictureFormat(args, 1, "SetData");
-        if (picture.IsEmpty && !picture.AmbientPalette && format == 0)
+        // LoadPicture() puts nothing there and says nothing, and as a text it's an error like any other picture (measured).
+        if (picture.IsEmpty && !picture.AmbientPalette && format is (0 or 2))
             return;
+        if (picture.IsEmpty && !picture.AmbientPalette && format == 1)
+            throw new VBRunTimeException(PictureFormatMismatch);
         if (picture.IsEnhancedMetafile)
         {
             if (format is 1 or 2 or 8 or 9 or 99 or -1 or -16639)
