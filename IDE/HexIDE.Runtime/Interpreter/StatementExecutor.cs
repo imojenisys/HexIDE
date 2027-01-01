@@ -6692,6 +6692,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 var isFont = fieldName.Equals("Font", StringComparison.OrdinalIgnoreCase);
                 if (isFont)
                     RefuseMdiFormStatement(target, "Font");
+                // Check the form's member before asking for its window (#8167). Read-only object members reach the named refusal below.
+                if (targetObj.ClassDef is { Kind: InterpreterModuleKind.Form, HostedControl: false }
+                    && string.Equals(target.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase)
+                    && (!FormMembers.IsMember(targetObj, fieldName, out var formMember)
+                        || !formMember.CanSet && formMember.Name is not ("_Default" or "ActiveControl" or "ActiveForm" or "Controls" or "Image")))
+                    throw BasicInterpreter.NoSuchMember(target, targetObj, fieldName, context);
                 // #4448 supplies Set Me.Font from a shared font. Other built-in object properties
                 // retain their refusal, rather than raising a trappable 438 VB6 would not (#822).
                 if (await interpreter.Loading((Form: targetObj, Member: fieldName), static s => s.Form.BuiltInMembersFor(s.Member)) is { } formWindow)

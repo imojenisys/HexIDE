@@ -540,6 +540,18 @@ public class MDIFormRuntimeTests
         windowUnchanged.Should().BeTrue();
     }
 
+    // #8167 applies the same Set rule to MDI forms. The MDI member list is measured in
+    // which-of-a-forms-members-an-mdi-form-has.md, including its own AutoShowChildren property.
+    [AvaloniaTheory]
+    [InlineData("Nope")]
+    [InlineData("AutoShowChildren")]
+    public void Late_bound_MDI_Set_of_a_missing_or_scalar_member_raises_438(string member)
+    {
+        var run = RunWithObject("MDIForm1", $"Set o.{member} = o", "Debug.Print CStr(o.AutoShowChildren)");
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("438", "True");
+    }
+
     // #6734 measured the early-bound Scale and member Set Font statements.
     [AvaloniaTheory]
     [InlineData("Me.Scale (0, 0)-(100, 100)", "Scale")]
