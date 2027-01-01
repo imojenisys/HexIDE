@@ -46,6 +46,9 @@ public sealed partial class ProjectLoader
     /// <summary>The local mapping for a drive root, never a member path (#5896).</summary>
     internal Func<string, DriveType> DriveTypeOf { get; init; } = root => new DriveInfo(root).DriveType;
 
+    /// <summary>Optional sink per source member, keyed by its project-file slot.</summary>
+    internal Func<int, IDeserializeErrorSink>? MemberErrorSink { get; init; }
+
     /// <summary>What a load produced.</summary>
     /// <param name="Project">The project, with every member that loaded.</param>
     /// <param name="Serialized">The project file as it was read, for what a caller reports beyond the project itself.</param>
@@ -80,7 +83,7 @@ public sealed partial class ProjectLoader
     }
 
     private async Task<Result> LoadContentAsync(string projectPath, string projectText, byte[] projectBytes,
-        Vb6TextEncoding projectEncoding, bool projectByteForByte, IDeserializeErrorSink errorSink)
+        Vb6TextEncoding projectEncoding, bool projectByteForByte, IDeserializeErrorSink projectErrorSink)
     {
         var projectDeserializer = new ProjectDeserializer();
         var formDeserializer = new FormDeserializer(new UserControlExpansion());
@@ -89,7 +92,7 @@ public sealed partial class ProjectLoader
 
         if (projectByteForByte)
             readByteForByte.Add(Path.GetFileName(projectPath));
-        var serializedProject = projectDeserializer.Deserialize(projectText, errorSink);
+        var serializedProject = projectDeserializer.Deserialize(projectText, projectErrorSink);
         // Before any member is read. An empty file, or one of anything else, would open as an empty project, and one with git's
         // marks as a mixture of both sides, and the next save would hide it (#8508).
         if (serializedProject.MergeMarkAtLine is not null || serializedProject.KnownLineKeys.Count == 0)
@@ -102,7 +105,7 @@ public sealed partial class ProjectLoader
         project.TextEncoding = projectEncoding;
 
         // Pass 1: .ctl files — load UserControls first so FormParts are available when building the registry
-        await LoadUserControls(project, serializedProject, projectDir, errorSink, readByteForByte, formDeserializer);
+        await LoadUserControls(project, serializedProject, projectDir, projectErrorSink, readByteForByte, formDeserializer);
 
         var userControlRegistry = BuildUserControlRegistry(project);
 
@@ -110,10 +113,11 @@ public sealed partial class ProjectLoader
         for (var index = 0; index < serializedProject.RelativeFormPaths.Count; index++)
         {
             var formPath = serializedProject.RelativeFormPaths[index];
-            var formAbsolutePath = Vb6ProjectPaths.ResolveMemberPath(projectDir, formPath);
+            var errorSink = MemberErrorSink?.Invoke(serializedProject.FormLineSlots[index]) ?? projectErrorSink;
 
             try
             {
+                var formAbsolutePath = ResolveMember(projectDir, formPath);
                 if (formAbsolutePath is not null && Refused(project, formPath, formAbsolutePath, projectDir, errorSink))
                 {
                     project.PreserveItemLine($"{SerializedProject.FormKey}={formPath}", serializedProject.FormLineSlots[index]);
@@ -177,12 +181,12 @@ public sealed partial class ProjectLoader
                 var absolute = Vb6ProjectPaths.ResolveMemberPath(projectDir, docPath);
                 if (absolute is null)
                 {
-                    errorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", docPath);
+                    projectErrorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", docPath);
                     project.PreserveItemLine(originalItemLine ?? $"{SerializedProject.RelatedDocKey}={docPath}",
                         serializedProject.RelatedDocumentLineSlots[index]);
                     continue;
                 }
-                if (Refused(project, docPath, absolute, projectDir, errorSink))
+                if (Refused(project, docPath, absolute, projectDir, projectErrorSink))
                 {
                     project.PreserveItemLine(originalItemLine ?? $"{SerializedProject.RelatedDocKey}={docPath}",
                         serializedProject.RelatedDocumentLineSlots[index]);
@@ -209,9 +213,10 @@ public sealed partial class ProjectLoader
             if (moduleKind == ModuleKind.UserControl)
                 continue;
 
+            var errorSink = MemberErrorSink?.Invoke(serializedProject.ModuleLineSlots[index]) ?? projectErrorSink;
             try
             {
-                var moduleAbsolutePath = Vb6ProjectPaths.ResolveMemberPath(projectDir, modulePath);
+                var moduleAbsolutePath = ResolveMember(projectDir, modulePath);
                 if (moduleAbsolutePath is not null && Refused(project, modulePath, moduleAbsolutePath, projectDir, errorSink))
                 {
                     project.PreserveItemLine(ItemLineFor(moduleKind, moduleName, modulePath), serializedProject.ModuleLineSlots[index]);
@@ -359,7 +364,7 @@ public sealed partial class ProjectLoader
         FormDeserializer.ParsedForm? Parsed, IReadOnlyDictionary<int, byte[]>? Companion, bool ByteForByte);
 
     private async Task LoadUserControls(ProjectDefinition project, SerializedProject serializedProject, string projectDir,
-        IDeserializeErrorSink errorSink, List<string> readByteForByte, FormDeserializer formDeserializer)
+        IDeserializeErrorSink projectErrorSink, List<string> readByteForByte, FormDeserializer formDeserializer)
     {
         var files = new List<UserControlFile>();
         var byType = new Dictionary<string, UserControlFile>(StringComparer.OrdinalIgnoreCase);
@@ -369,9 +374,10 @@ public sealed partial class ProjectLoader
             if (moduleKind != ModuleKind.UserControl)
                 continue;
 
+            var errorSink = ErrorsFor(index);
             try
             {
-                var moduleAbsolutePath = Vb6ProjectPaths.ResolveMemberPath(projectDir, modulePath);
+                var moduleAbsolutePath = ResolveMember(projectDir, modulePath);
                 if (moduleAbsolutePath is not null && Refused(project, modulePath, moduleAbsolutePath, projectDir, errorSink))
                 {
                     project.PreserveItemLine(ItemLineFor(moduleKind, moduleName, modulePath), serializedProject.ModuleLineSlots[index]);
@@ -399,7 +405,7 @@ public sealed partial class ProjectLoader
             }
             catch (Exception ex)
             {
-                KeepFailedModule(index, ex);
+                KeepFailedModule(index, ex, errorSink);
             }
         }
 
@@ -445,6 +451,7 @@ public sealed partial class ProjectLoader
         void Build(UserControlFile file)
         {
             var module = file.Module;
+            var errorSink = ErrorsFor(file.Index);
             try
             {
                 var formPart = file.Parsed is { } parsed
@@ -474,11 +481,13 @@ public sealed partial class ProjectLoader
             }
             catch (Exception ex)
             {
-                KeepFailedModule(file.Index, ex);
+                KeepFailedModule(file.Index, ex, errorSink);
             }
         }
 
-        void KeepFailedModule(int index, Exception ex)
+        IDeserializeErrorSink ErrorsFor(int index) => MemberErrorSink?.Invoke(serializedProject.ModuleLineSlots[index]) ?? projectErrorSink;
+
+        void KeepFailedModule(int index, Exception ex, IDeserializeErrorSink errorSink)
         {
             var (moduleName, modulePath, moduleKind) = serializedProject.RelativeModulePaths[index];
             Log.Error(ex, "Failed to load module {ModulePath}", modulePath);

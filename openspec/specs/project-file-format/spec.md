@@ -447,6 +447,25 @@ Root selection is reasoned behavior, not a measurement against `vb6.exe`.
 - **AND** the drive-type query uses only the drive root
 - **AND** members on the project's own mapped drive remain allowed
 
+### Requirement: Standalone check SHALL read and parse project source members
+Standalone `--check` SHALL use the project loader and the run's conditional compilation and parser for every source
+member. It SHALL check file-local declarations without running code, continue after a member fails, and report the
+first diagnostic for each failed member as `<file>(<line>): <message>`, counting from the top of the file.
+[#8976](https://github.com/hexide-io/HexIDE/issues/8976)
+
+#### Scenario: A project contains bad source
+- **WHEN** a form, UserControl, property page, standard module or class has a syntax error or repeats a procedure declaration
+- **THEN** `--check` prints the file, line and compile message, and checks the other members
+- **AND** it summarizes the member results and exits with 1, which also covers a missing or refused member
+
+#### Scenario: The project file cannot be loaded
+- **WHEN** the project file is missing or unreadable
+- **THEN** `--check` reports the load problem and exits with 3
+
+#### Scenario: Every member checks successfully
+- **WHEN** the project and all its source members are read and the checks succeed
+- **THEN** `--check` summarizes the results and exits with 0
+
 ### Requirement: A loaded rooted member SHALL retain its written path while its file stays put
 A form, module of any kind or explicit related document loaded from a rooted path SHALL retain that written path while its
 effective save path still names the loaded file (#5896). A moved member SHALL use the relative-path writer. A Save As

@@ -2018,28 +2018,12 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
 
     private Antlr4.Runtime.Tree.IParseTree Parse(string source, string moduleName)
     {
-        var lexer = new VB6Lexer(new AntlrInputStream(new StringReader(source))) { IsVba64 = IsVba64 };
-        lexer.RemoveErrorListeners();
-        lexer.AddErrorListener(this);
         parsingModule = moduleName;
         try
         {
-            var tokens = NextCounterList.Tokens(lexer);
-            OtherDialectRefusal.Check(tokens, source);
-            var parser = new VB6Parser(tokens) { IsVba64 = IsVba64 };
-            parser.RemoveErrorListeners();
-            parser.AddErrorListener(this);
-            try
-            {
-                var tree = ParseWithFallback(parser, p => p.startRule(), moduleName: moduleName);
-                ModuleParsePredictionMode = parser.Interpreter.PredictionMode;
-                return tree;
-            }
-            catch (VBCompileErrorException)
-            {
-                OtherDialectRefusal.Check(tokens, source, wordOperators: true);
-                throw;
-            }
+            var (tree, mode) = SyntaxChecker.ParseModule(source, moduleName, IsVba64, this);
+            ModuleParsePredictionMode = mode;
+            return tree;
         }
         catch (VBCompileErrorException e) when (e.Line is { } line && ErrorPlace.Note(e, moduleName, line, procedure: null))
         {
@@ -2052,35 +2036,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     }
 
     internal T ParseWithFallback<T>(VB6Parser parser, Func<VB6Parser, T> parse,
-        bool bailOnError = false, bool requireEnd = false, string? moduleName = null) => ParseStack.Run(() =>
-    {
-        ParseDepthGuard.CheckNesting(parser, moduleName);
-        parser.CacheSllConflictMerges();
-        parser.RemoveErrorListeners();
-        parser.AddParseListener(new ParseDepthGuard(moduleName: moduleName));
-        parser.Interpreter.PredictionMode = PredictionMode.SLL;
-        parser.ErrorHandler = new BailErrorStrategy();
-        try
-        {
-            var tree = parse(parser);
-            // Standalone rules can accept a prefix under SLL; let LL decide the whole entry.
-            if (requireEnd && parser.CurrentToken.Type != TokenConstants.EOF)
-                throw new ParseCanceledException();
-            return tree;
-        }
-        catch (ParseCanceledException)
-        {
-            // SLL can mispredict call-versus-array syntax. Retry with LL and the original error policy.
-            parser.Reset();
-            parser.RemoveParseListeners();
-            parser.AddParseListener(new ParseDepthGuard(moduleName: moduleName));
-            parser.Interpreter.PredictionMode = PredictionMode.LL;
-            parser.ErrorHandler = bailOnError ? new BailErrorStrategy() : new DefaultErrorStrategy();
-            if (!bailOnError)
-                parser.AddErrorListener(this);
-            return parse(parser);
-        }
-    });
+        bool bailOnError = false, bool requireEnd = false, string? moduleName = null) =>
+        SyntaxChecker.ParseWithFallback(parser, parse, this, bailOnError, requireEnd, moduleName);
 
     private string SyntaxErrorAt(int line, int column) =>
         $"in {(parsingModule is null ? "" : parsingModule + ", ")}line {line}:{column}";

@@ -7,6 +7,8 @@ using Avalonia;
 using HexIDE.Startup;
 using Avalonia.Media.Fonts;
 using HexIDE.IDE;
+using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Interpreter.ConditionalCompilation;
 using HexIDE.Runtime.Making;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -93,123 +95,167 @@ public class Program
     private static int CheckMembers(string projectPath, Func<string, bool> fileExists, Func<string, DriveType> driveType)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        if (!fileExists(projectPath))
+        var memberErrors = new Dictionary<int, CollectingErrorSink>();
+        var loader = new ProjectLoader
         {
-            Console.WriteLine($"Error: file not found: {projectPath}");
+            IsForRun = true,
+            FileExists = fileExists,
+            DriveTypeOf = driveType,
+            MemberErrorSink = slot =>
+            {
+                if (!memberErrors.TryGetValue(slot, out var sink))
+                    memberErrors.Add(slot, sink = new CollectingErrorSink());
+                return sink;
+            }
+        };
+
+        ProjectLoader.Result loaded;
+        try
+        {
+            if (!fileExists(projectPath))
+                return LoadFailed($"file not found: {projectPath}");
+            // A check can read downloaded sources because it parses them without running any project code.
+            loaded = loader.LoadAsync(FullPath(projectPath), new NullErrorSink()).GetAwaiter().GetResult();
+        }
+        catch (Exception e)
+        {
+            return LoadFailed(e.Message);
+        }
+
+        var (project, serializedProject, _, _) = loaded;
+        Console.WriteLine($"Checking: {ShownText(projectPath)}");
+        Console.WriteLine();
+        Console.WriteLine($"Project: {ShownText(serializedProject.Name ?? "(unnamed)")} ({serializedProject.ProjectType})");
+        Console.WriteLine($"  Startup: {ShownText(serializedProject.StartupFormName ?? "(none)")}");
+
+        CompilationConstants constants;
+        try
+        {
+            constants = CompilationConstants.ForProject(project);
+        }
+        catch (VBCompileErrorException e)
+        {
+            Problem(projectPath, serializedProject.ConditionalArgumentsLine ?? 1, HeadlessRun.WithoutHeading(e.Message));
+            Console.WriteLine();
+            Console.WriteLine("Summary:");
+            Console.WriteLine("  Files with problems: 1");
+            Console.WriteLine("Exit code: 1");
             return 1;
         }
 
-        Console.WriteLine($"Checking: {projectPath}");
-        Console.WriteLine();
-
-        var projectDeserializer = new ProjectDeserializer();
-        var formDeserializer = new FormDeserializer();
-        var serializedProject = projectDeserializer.Deserialize(Vb6TextFile.ReadDocument(File.ReadAllBytes(projectPath)).Text, new NullErrorSink());
-        var projectDir = Path.GetDirectoryName(projectPath)!;
-
-        Console.WriteLine($"Project: {serializedProject.Name ?? "(unnamed)"} ({serializedProject.ProjectType})");
-        Console.WriteLine($"  Startup: {serializedProject.StartupFormName ?? "(none)"}");
-
-        var projectDefinition = new ProjectDefinition(serializedProject.ProjectType, serializedProject.Name ?? "Unnamed");
-
         // Forms
-        int formsOk = 0, formsFailed = 0, formsMissing = 0, formsRefused = 0;
+        var forms = project.Forms.ToDictionary(form => LoadedMemberPaths.SlotOf(form)!.Value,
+            form => new CheckSource(form.Name, FormCodeText.WholeFile(form), true, false, form.Components.Count));
         var unknownTypes = new Dictionary<string, int>();
-        Console.WriteLine();
-        Console.WriteLine($"Forms ({serializedProject.RelativeFormPaths.Count}):");
-
-        foreach (var relativePath in serializedProject.RelativeFormPaths)
-        {
-            var absolutePath = ProjectLoader.ResolveMember(projectDir, relativePath);
-            var fileName = SerializedProject.FileNameOf(relativePath);
-
-            if (absolutePath is not null
-                && !ProjectLoader.MayOpenMember(relativePath, absolutePath, projectDir, driveType))
-            {
-                Console.WriteLine($"  [REFUSED] {fileName}");
-                formsRefused++;
-                continue;
-            }
-
-            if (absolutePath is null || !fileExists(absolutePath))
-            {
-                Console.WriteLine($"  [MISS] {fileName} (file not found)");
-                formsMissing++;
-                continue;
-            }
-
-            var sink = new CollectingErrorSink();
-            var (source, encoding, byteForByte) = Vb6TextFile.ReadDocument(File.ReadAllBytes(absolutePath));
-            var form = formDeserializer.Deserialize(projectDefinition, source, sink, frxBlobs: null, extraComponents: null,
-                normalizeTabIndexes: true, companionEncoding: FormDeserializer.CompanionTextEncoding(encoding, byteForByte));
-
-            if (sink.Errors.Count == 0 && form != null)
-            {
-                Console.WriteLine($"  [OK]   {fileName} ({form.Components.Count} controls)");
-                formsOk++;
-            }
-            else
-            {
-                Console.WriteLine($"  [FAIL] {fileName}");
-                formsFailed++;
-                foreach (var error in sink.Errors)
-                {
-                    Console.WriteLine($"           {error}");
-                    if (error.StartsWith("Class ") && error.Contains(" of control "))
-                    {
-                        var typeName = error["Class ".Length..error.IndexOf(" of control ")];
-                        unknownTypes[typeName] = unknownTypes.GetValueOrDefault(typeName) + 1;
-                    }
-                }
-            }
-        }
+        var formTotals = ReportGroup("Forms", serializedProject.FormLineSlots,
+            serializedProject.RelativeFormPaths, forms);
 
         // Modules
-        int modulesOk = 0, modulesMissing = 0, modulesRefused = 0;
-        Console.WriteLine();
-        Console.WriteLine($"Modules ({serializedProject.RelativeModulePaths.Count}):");
-
-        foreach (var (_, relativePath, _) in serializedProject.RelativeModulePaths)
-        {
-            var absolutePath = ProjectLoader.ResolveMember(projectDir, relativePath);
-            var fileName = SerializedProject.FileNameOf(relativePath);
-
-            if (absolutePath is not null
-                && !ProjectLoader.MayOpenMember(relativePath, absolutePath, projectDir, driveType))
-            {
-                Console.WriteLine($"  [REFUSED] {fileName}");
-                modulesRefused++;
-                continue;
-            }
-
-            if (absolutePath is null || !fileExists(absolutePath))
-            {
-                Console.WriteLine($"  [MISS] {fileName} (file not found)");
-                modulesMissing++;
-            }
-            else
-            {
-                Console.WriteLine($"  [OK]   {fileName}");
-                modulesOk++;
-            }
-        }
+        var modules = project.Modules.ToDictionary(module => LoadedMemberPaths.SlotOf(module)!.Value,
+            module => new CheckSource(module.Name, FormCodeText.WholeFile(module), module.Kind != ModuleKind.StandardModule,
+                module.Kind == ModuleKind.UserControl, null, module.LoadedLineMap));
+        var moduleTotals = ReportGroup("Modules", serializedProject.ModuleLineSlots,
+            serializedProject.RelativeModulePaths.Select(module => module.Path).ToArray(), modules);
 
         // Summary
         Console.WriteLine();
         Console.WriteLine("Summary:");
-        Console.WriteLine($"  Forms:   {formsOk} OK, {formsFailed} failed, {formsMissing} missing, {formsRefused} refused");
-        Console.WriteLine($"  Modules: {modulesOk} OK, {modulesMissing} missing, {modulesRefused} refused");
+        Console.WriteLine($"  Forms:   {formTotals.Ok} OK, {formTotals.Failed} failed, {formTotals.Missing} missing, {formTotals.Refused} refused");
+        Console.WriteLine($"  Modules: {moduleTotals.Ok} OK, {moduleTotals.Failed} failed, {moduleTotals.Missing} missing, {moduleTotals.Refused} refused");
 
         if (unknownTypes.Count > 0)
         {
             var typeList = string.Join(", ", unknownTypes.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} (×{kv.Value})"));
-            Console.WriteLine($"  Unknown control types: {typeList}");
+            Console.WriteLine($"  Unknown control types: {ShownText(typeList)}");
         }
 
-        var exitCode = (formsFailed > 0 || formsMissing > 0 || modulesMissing > 0 || formsRefused > 0 || modulesRefused > 0) ? 1 : 0;
+        var problems = formTotals.Failed + formTotals.Missing + formTotals.Refused
+            + moduleTotals.Failed + moduleTotals.Missing + moduleTotals.Refused;
+        var exitCode = problems > 0 ? 1 : 0;
+        Console.WriteLine($"  Files with problems: {problems}");
         Console.WriteLine($"Exit code: {exitCode}");
         return exitCode;
+
+        (int Ok, int Failed, int Missing, int Refused) ReportGroup(string group, IReadOnlyList<int> slots,
+            IReadOnlyList<string> paths, Dictionary<int, CheckSource> sources)
+        {
+            int ok = 0, failed = 0, missing = 0, refused = 0;
+            Console.WriteLine();
+            Console.WriteLine($"{group} ({paths.Count}):");
+            foreach (var (slot, path) in slots.Zip(paths))
+            {
+                var fileName = ShownText(SerializedProject.FileNameOf(path));
+                var sink = memberErrors[slot];
+                if (sink.Refused)
+                {
+                    Console.WriteLine($"  [REFUSED] {fileName}");
+                    refused++;
+                    continue;
+                }
+                if (sink.Missing)
+                {
+                    Console.WriteLine($"  [MISS] {fileName} (file not found)");
+                    missing++;
+                    continue;
+                }
+
+                var error = sink.Errors.FirstOrDefault();
+                int? line = null;
+                foreach (var diagnostic in sink.Errors)
+                {
+                    if (diagnostic.StartsWith("Class ") && diagnostic.Contains(" of control "))
+                    {
+                        var typeName = diagnostic["Class ".Length..diagnostic.IndexOf(" of control ")];
+                        unknownTypes[typeName] = unknownTypes.GetValueOrDefault(typeName) + 1;
+                    }
+                }
+
+                if (sources.TryGetValue(slot, out var source))
+                {
+                    try
+                    {
+                        SyntaxChecker.CheckModule(source.Code, source.Name, constants, source.ObjectModule, source.HostedControl);
+                    }
+                    catch (Exception e)
+                    {
+                        if (error is null)
+                        {
+                            error = HeadlessRun.WithoutHeading(e.Message);
+                            line = (e as VBCompileErrorException)?.Line ?? ErrorPlace.Of(e)?.Location.Line;
+                            // The loader can move a late VB_Name into the header (#3777).
+                            if (line is { } parsed && source.LineMap is { } map)
+                            {
+                                var original = Array.IndexOf(map, parsed - 1);
+                                if (original >= 0)
+                                    line = original + 1;
+                            }
+                        }
+                    }
+                    if (error is null)
+                    {
+                        Console.WriteLine($"  [OK]   {fileName}" + (source.Controls is { } count ? $" ({count} controls)" : ""));
+                        ok++;
+                        continue;
+                    }
+                }
+
+                Problem(path, line ?? 1, error ?? "Failed to read project member");
+                failed++;
+            }
+            return (ok, failed, missing, refused);
+        }
+
+        static void Problem(string path, int line, string message) =>
+            Console.WriteLine(FormattableString.Invariant($"{ShownText(path)}({line}): {ShownText(message)}"));
+
+        static int LoadFailed(string message)
+        {
+            Console.WriteLine($"Error: {ShownText(message)}");
+            return 3;
+        }
     }
+
+    private sealed record CheckSource(string Name, string Code, bool ObjectModule, bool HostedControl, int? Controls, int[]? LineMap = null);
 
     /// <summary>The option that lets the runner run a project's sources that came from outside this computer (#7015).</summary>
     public const string AllowDownloaded = "--allow-downloaded";
@@ -329,10 +375,12 @@ public class Program
     /// A file's name, fit to show in a message. Anyone can rename a program, so a control character or a line break reads as a
     /// space, and a character that shows nothing or reverses the text is left out, as in the names the IDE's questions show.
     /// </summary>
-    internal static string ShownName(string path)
+    internal static string ShownName(string path) => ShownText(Path.GetFileName(path));
+
+    private static string ShownText(string text)
     {
         var shown = new System.Text.StringBuilder();
-        foreach (var (rune, hidden) in HexIDE.Shared.HiddenText.Read(Path.GetFileName(path)))
+        foreach (var (rune, hidden) in HexIDE.Shared.HiddenText.Read(text))
         {
             if (System.Text.Rune.IsControl(rune) || System.Text.Rune.IsWhiteSpace(rune))
                 shown.Append(' ');
@@ -352,7 +400,17 @@ public class Program
     private class CollectingErrorSink : IDeserializeErrorSink
     {
         public List<string> Errors { get; } = new();
+        public bool Missing { get; private set; }
+        public bool Refused { get; private set; }
+
         public void LogError(string error) => Errors.Add(error);
+
+        public void LogError(string key, string fallback, params object[] arguments)
+        {
+            Missing |= key == "Str.ProjectLoad.MemberNotFound";
+            Refused |= key == "Str.ProjectLoad.MemberRefused";
+            LogError(string.Format(fallback, arguments));
+        }
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.

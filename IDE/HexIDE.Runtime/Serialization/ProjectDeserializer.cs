@@ -255,6 +255,8 @@ public partial class ProjectDeserializer
             {
                 // Unknown key — preserve verbatim for round-trip
                 project.UnknownPreSectionLines.Add((knownKeyCount, lineText));
+                if (trimmed.StartsWith(ProjectDefinition.ConditionalArgumentsKey + "=", StringComparison.OrdinalIgnoreCase))
+                    project.ConditionalArgumentsLine ??= lineNumber;
                 if (MergeMark().IsMatch(trimmed))
                     project.MergeMarkAtLine ??= lineNumber;
                 // Any key at all is somebody's: VB6 writes FavorPentiumPro(tm)=0 itself, into nearly every project file.
@@ -323,6 +325,7 @@ public partial class ProjectDeserializer
 public class SerializedProject
 {
     internal ProjectLineLayout Layout { get; } = new();
+    internal int? ConditionalArgumentsLine { get; set; }
 
     // The first mark that git left of an unfinished merge, counted from 1.
     public int? MergeMarkAtLine { get; set; }
