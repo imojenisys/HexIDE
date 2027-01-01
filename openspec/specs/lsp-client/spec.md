@@ -319,7 +319,7 @@ It SHALL omit the member when the configuration is absent or null and preserve a
 
 ### Requirement: User-requested server code actions
 
-When the user opens Quick Fixes in the code window, from a menu, with the key or on the lightbulb, the client
+When the user opens Quick Fixes in a code window or a carried-file editor, from the Edit menu, with the key or on the lightbulb, the client
 SHALL request code actions with `context.only: ["quickfix"]`,
 sending each capable claimant the range of its own first diagnostic under the caret and only
 that claimant’s diagnostics there, including opaque data unchanged. Where a claimant has none under the caret, its nearest on
@@ -329,6 +329,8 @@ SHALL NOT receive a Quick Fixes request. It SHALL group answers by server displa
 reasons without allowing selection, and declare literal, data, disabled and edit-resolution support,
 including diagnostic data preservation. Distinct
 server ids SHALL remain separate groups even when their display names match. It SHALL compute no fixes itself.
+Quick Fixes SHALL also be available in the code window's context menu. A carried-file editor SHALL send no
+quick-fix request while awaiting diagnostics for its current text, and SHALL disable the command if the file could not be read.
 
 The client SHALL also offer Refactor and Source Actions in the code window context menu and Edit menu.
 These SHALL request the selected range, or an empty range at the caret, from every capable claimant,
@@ -360,8 +362,8 @@ the LSP 3.17 base kinds, retaining resolve support for `edit`. HexIDE SHALL comp
 #### Scenario: Selecting a lazy edit with a command
 
 - **WHEN** the user selects an action from a server offering resolution
-- **THEN** the action is resolved on that server before applying its workspace edit atomically, with one undo step per module and no edits to IDE-only lines
-- **AND** pending changes to every edited module are flushed before its command runs
+- **THEN** the action is resolved on that server before applying its workspace edit atomically, with one undo step per document and no edits to IDE-only lines
+- **AND** pending changes to every edited document are flushed before its command runs
 - **AND** only commands declared by that server are sent back; known rename and show-references client commands run through the shared lens handler, while other unlisted commands receive a localized refusal naming the command
 - **AND** a refusal explains why and executes no command
 
@@ -377,7 +379,7 @@ the LSP 3.17 base kinds, retaining resolve support for `edit`. HexIDE SHALL comp
 
 ### Requirement: A lightbulb where a line has a quick fix
 
-The code window SHALL show a lightbulb after the end of the caret's line while a server has a quick fix for that line, and only
+Code windows and carried-file editors SHALL show a lightbulb after the end of the caret's line while a server has a quick fix for that line, and only
 then. It SHALL cover no code and move none. Where the window has no room behind the line, the bulb SHALL stand at the window's edge
 in the row above, or else in the row below, where that row leaves the place free, and otherwise nowhere. A fix that its server
 marked as disabled SHALL NOT count.
@@ -416,7 +418,7 @@ Ctrl+., on macOS too, Alt+Enter and Quick Fixes in the Edit menu SHALL open the 
 open first. With more than one server, each one's name SHALL stand above its fixes and SHALL NOT be choosable. The list SHALL start at the first fix that
 can be applied and that its server marked `isPreferred`, or else at the first that can be applied, so that Enter takes it. The mouse
 SHALL choose an entry only by moving or by a click, since the list can open right under it (#8970). Esc SHALL
-close it, and the keyboard focus SHALL be back in the code either way. Where nothing can be fixed, the list SHALL say so, and the
+close it, and the keyboard focus SHALL be back in the editor either way. Where nothing can be fixed, the list SHALL say so, and the
 next key SHALL take that message away (#8899). The keys that opened the list SHALL choose nothing from it when they are pressed again
 or held down, and SHALL leave the message where it is.
 

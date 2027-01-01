@@ -8,16 +8,23 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
-using HexIDE.Forms.ViewModels;
 using HexIDE.Utils;
 
 namespace HexIDE.Forms.Views;
 
-public partial class CodeEditorView
+internal sealed class EditorQuickFixList : IDisposable
 {
-    private QuickFixBulb? _quickFixBulb;
+    private readonly Control view;
+    private readonly TextEditor editor;
+    private readonly Canvas layer;
+    private readonly Control anchor;
+    private readonly IQuickFixDocument document;
+    private readonly Func<CompletionWindow?> completionWindow;
     private MenuFlyout? _quickFixes;
+    private bool disposed;
 
     // Where the last request for the list was made that has no answer yet.
     private sealed record FixesAsked(int Caret, ITextSourceVersion Version);
@@ -28,29 +35,41 @@ public partial class CodeEditorView
     private void NoteKeyDown(object? sender, KeyEventArgs e) => _enterIsDown = e.Key == Key.Enter;
     private void NoteKeyUp(object? sender, KeyEventArgs e) => _enterIsDown &= e.Key != Key.Enter;
 
-    internal QuickFixBulb? QuickFixBulb => _quickFixBulb;
+    internal QuickFixBulb Bulb { get; }
 
-    private void AttachQuickFixBulb(CodeEditorViewModel vm)
+    internal EditorQuickFixList(Control view, TextEditor editor, Canvas layer, Control anchor, Control? headers,
+        IQuickFixDocument document, Func<CompletionWindow?> completionWindow)
     {
-        _quickFixBulb = new QuickFixBulb(TextEditor, QuickFixLayer, StickyHeaders, vm, ShowQuickFixes);
+        this.view = view;
+        this.editor = editor;
+        this.layer = layer;
+        this.anchor = anchor;
+        this.document = document;
+        this.completionWindow = completionWindow;
+        Bulb = new QuickFixBulb(editor, layer, headers, document, ShowQuickFixes);
         // On the whole view: the command takes its keys on their way to the editor.
-        AddHandler(KeyDownEvent, NoteKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, NoteKeyUp, RoutingStrategies.Tunnel);
+        view.AddHandler(InputElement.KeyDownEvent, NoteKeyDown, RoutingStrategies.Tunnel);
+        view.AddHandler(InputElement.KeyUpEvent, NoteKeyUp, RoutingStrategies.Tunnel);
     }
 
-    private void DetachQuickFixBulb()
+    public void Dispose()
     {
-        RemoveHandler(KeyDownEvent, NoteKeyDown);
-        RemoveHandler(KeyUpEvent, NoteKeyUp);
-        _quickFixes?.Hide();
-        _quickFixBulb?.Dispose();
-        _quickFixBulb = null;
+        disposed = true;
+        _fixesAsked = null;
+        view.RemoveHandler(InputElement.KeyDownEvent, NoteKeyDown);
+        view.RemoveHandler(InputElement.KeyUpEvent, NoteKeyUp);
+        view.RemoveHandler(InputElement.KeyDownEvent, OnKeyWithNothingToChoose);
+        var open = _quickFixes;
+        _quickFixes = null;
+        open?.Hide();
+        FlyoutBase.SetAttachedFlyout(anchor, null);
+        Bulb.Dispose();
     }
 
     /// <summary>Opens the quick fixes for the caret's line, at the caret. The key's, the bulb's and the Edit menu's.</summary>
     public void ShowQuickFixes()
     {
-        if (TextEditor.TextArea.IsKeyboardFocusWithin)
+        if (editor.TextArea.IsKeyboardFocusWithin)
         {
             ShowQuickFixesAsync().ListenErrors();
             return;
@@ -58,23 +77,24 @@ public partial class CodeEditorView
         // The menu still has the keyboard, and closes only after this. The list opens for whoever is in the code.
         Dispatcher.UIThread.Post(() =>
         {
-            TextEditor.TextArea.Focus();
+            if (disposed || !ReferenceEquals(view.DataContext, document)) return;
+            editor.TextArea.Focus();
             ShowQuickFixesAsync().ListenErrors();
         });
     }
 
     internal async Task ShowQuickFixesAsync()
     {
-        if (DataContext is not CodeEditorViewModel vm) return;
-        var mine = new FixesAsked(TextEditor.CaretOffset, TextEditor.Document.Version);
+        if (disposed || !ReferenceEquals(view.DataContext, document)) return;
+        var mine = new FixesAsked(editor.CaretOffset, editor.Document.Version);
         if (_fixesAsked == mine) return;   // the key again, before the answer came
         _fixesAsked = mine;
-        var members = _completionWindow;
+        var members = completionWindow();
         IReadOnlyList<MenuItem> items;
         MenuItem? first = null;
         try
         {
-            (items, first) = CodeActionMenu.Fixes(vm, await vm.RequestCodeActionsAsync(mine.Caret));
+            (items, first) = CodeActionMenu.Fixes(document, await document.RequestCodeActionsAsync(mine.Caret));
         }
         catch (Exception ex)
         {
@@ -84,27 +104,27 @@ public partial class CodeEditorView
         if (!ReferenceEquals(_fixesAsked, mine)) return;   // asked for another place since
         _fixesAsked = null;
         // Somebody who has typed, gone elsewhere or closed the tab meanwhile isn't waiting for it any more.
-        if (!ReferenceEquals(DataContext, vm) || TextEditor.CaretOffset != mine.Caret || TextEditor.Document.Version != mine.Version
-            || !TextEditor.TextArea.IsKeyboardFocusWithin) return;
+        if (!ReferenceEquals(view.DataContext, document) || editor.CaretOffset != mine.Caret || editor.Document.Version != mine.Version
+            || !editor.TextArea.IsKeyboardFocusWithin) return;
         // Nor is somebody who has opened the member list since: an Enter meant for that would apply a fix.
-        if (_completionWindow is not null && !ReferenceEquals(_completionWindow, members)) return;
+        if (completionWindow() is { } currentMembers && !ReferenceEquals(currentMembers, members)) return;
 
-        if (items.Count == 0) items = [new MenuItem { Header = vm.NoCodeActionsMenuLabel, IsEnabled = false }];
+        if (items.Count == 0) items = [new MenuItem { Header = document.NoCodeActionsMenuLabel, IsEnabled = false }];
         var flyout = new KeyboardMenuFlyout(_enterIsDown) { Placement = PlacementMode.BottomEdgeAlignedLeft };
         foreach (var item in items) flyout.Items.Add(item);
         PutAnchorAtCaret();
         flyout.Closed += (_, _) =>
         {
-            RemoveHandler(KeyDownEvent, OnKeyWithNothingToChoose);
+            view.RemoveHandler(InputElement.KeyDownEvent, OnKeyWithNothingToChoose);
             if (!ReferenceEquals(_quickFixes, flyout)) return;
             _quickFixes = null;
-            TextEditor.TextArea.Focus();
+            editor.TextArea.Focus();
         };
-        _completionWindow?.Close();   // it opens at the same place
+        completionWindow()?.Close();   // it opens at the same place
         _quickFixes?.Hide();
         _quickFixes = flyout;
-        FlyoutBase.SetAttachedFlyout(QuickFixAnchor, flyout);
-        flyout.ShowAt(QuickFixAnchor);
+        FlyoutBase.SetAttachedFlyout(anchor, flyout);
+        flyout.ShowAt(anchor);
         if (!flyout.IsOpen) return;
         // Opening it has moved the focus to whatever comes next, which can be outside it. So it's put in its place only now.
         if (first is not null)
@@ -112,8 +132,8 @@ public partial class CodeEditorView
             first.Focus(NavigationMethod.Directional);
             return;
         }
-        TextEditor.TextArea.Focus();
-        AddHandler(KeyDownEvent, OnKeyWithNothingToChoose, RoutingStrategies.Tunnel);
+        editor.TextArea.Focus();
+        view.AddHandler(InputElement.KeyDownEvent, OnKeyWithNothingToChoose, RoutingStrategies.Tunnel);
     }
 
     // With nothing to choose the keyboard stays in the code, and the next key takes the message away. Esc does no more than that.
@@ -131,15 +151,15 @@ public partial class CodeEditorView
 
     private void PutAnchorAtCaret()
     {
-        var area = TextEditor.TextArea;
+        var area = editor.TextArea;
         area.Caret.BringCaretToView();
-        UpdateLayout();
+        view.UpdateLayout();
         var caret = area.Caret.CalculateCaretRectangle();
-        var view = area.TextView;
-        var origin = view.TranslatePoint(default, QuickFixLayer) ?? default;
-        QuickFixAnchor.Height = caret.Height;
-        Canvas.SetLeft(QuickFixAnchor, origin.X + caret.X - view.HorizontalOffset);
-        Canvas.SetTop(QuickFixAnchor, origin.Y + caret.Y - view.VerticalOffset);
-        QuickFixLayer.UpdateLayout();
+        var textView = area.TextView;
+        var origin = textView.TranslatePoint(default, layer) ?? default;
+        anchor.Height = caret.Height;
+        Canvas.SetLeft(anchor, origin.X + caret.X - textView.HorizontalOffset);
+        Canvas.SetTop(anchor, origin.Y + caret.Y - textView.VerticalOffset);
+        layer.UpdateLayout();
     }
 }

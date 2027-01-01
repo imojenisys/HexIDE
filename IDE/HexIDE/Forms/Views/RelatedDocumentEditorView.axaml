@@ -30,6 +30,8 @@
                               CanExecute="CanGoToDefinition" Executed="GoToDefinitionExecuted" />
         <input:CommandBinding Command="{x:Static vb:ApplicationCommands.GoToDeclarationCommand}"
                               CanExecute="CanGoToDeclaration" Executed="GoToDeclarationExecuted" />
+        <input:CommandBinding Command="{x:Static vb:ApplicationCommands.QuickFixCommand}"
+                              CanExecute="CanShowQuickFixes" Executed="ShowQuickFixesExecuted" />
     </input:CommandManager.CommandBindings>
 
     <DockPanel>
@@ -49,30 +51,35 @@
         <!-- Foreground is set explicitly: unhighlighted text otherwise falls back to a default that is
              dark-on-dark under a dark theme, which left the body of a Markdown file barely legible. -->
         <chrome:Bevel Shape="Sunken" BorderThickness="2">
-            <avaloniaEdit:TextEditor Name="TextEditor"
-                                     IsReadOnly="{CompiledBinding !!LoadError}"
-                                     FontFamily="{x:Static shared:CodeFont.Text}"
-                                     FontSize="13"
-                                     ShowLineNumbers="True"
-                                     Background="{DynamicResource {x:Static commonControls:SystemColors.WindowBrushKey}}"
-                                     Foreground="{DynamicResource {x:Static commonControls:SystemColors.WindowTextBrushKey}}"
-                                     Document="{CompiledBinding Document}"
-                                     HorizontalScrollBarVisibility="Auto"
-                                     VerticalScrollBarVisibility="Visible"
-                                     Padding="10,2,0,2">
-                <avaloniaEdit:TextEditor.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Cut}" Command="{x:Static vb:ApplicationCommands.CutCommand}" />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Copy}" Command="{x:Static vb:ApplicationCommands.CopyCommand}" />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Paste}" Command="{x:Static vb:ApplicationCommands.PasteCommand}" />
-                        <Separator />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.GoToDefinition}" Command="{x:Static vb:ApplicationCommands.GoToDefinitionCommand}" />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.GoToDeclaration}" Command="{x:Static vb:ApplicationCommands.GoToDeclarationCommand}" />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.FormatDocument}" Command="{x:Static vb:ApplicationCommands.FormatDocumentCommand}" />
-                        <MenuItem Header="{DynamicResource Str.CodeEditor.Context.FormatSelection}" Command="{x:Static vb:ApplicationCommands.FormatSelectionCommand}" />
-                    </MenuFlyout>
-                </avaloniaEdit:TextEditor.ContextFlyout>
-            </avaloniaEdit:TextEditor>
+            <Grid>
+                <avaloniaEdit:TextEditor Name="TextEditor"
+                                         IsReadOnly="{CompiledBinding !!LoadError}"
+                                         FontFamily="{x:Static shared:CodeFont.Text}"
+                                         FontSize="13"
+                                         ShowLineNumbers="True"
+                                         Background="{DynamicResource {x:Static commonControls:SystemColors.WindowBrushKey}}"
+                                         Foreground="{DynamicResource {x:Static commonControls:SystemColors.WindowTextBrushKey}}"
+                                         Document="{CompiledBinding Document}"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         VerticalScrollBarVisibility="Visible"
+                                         Padding="10,2,0,2">
+                    <avaloniaEdit:TextEditor.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Cut}" Command="{x:Static vb:ApplicationCommands.CutCommand}" />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Copy}" Command="{x:Static vb:ApplicationCommands.CopyCommand}" />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.Paste}" Command="{x:Static vb:ApplicationCommands.PasteCommand}" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.GoToDefinition}" Command="{x:Static vb:ApplicationCommands.GoToDefinitionCommand}" />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.GoToDeclaration}" Command="{x:Static vb:ApplicationCommands.GoToDeclarationCommand}" />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.FormatDocument}" Command="{x:Static vb:ApplicationCommands.FormatDocumentCommand}" />
+                            <MenuItem Header="{DynamicResource Str.CodeEditor.Context.FormatSelection}" Command="{x:Static vb:ApplicationCommands.FormatSelectionCommand}" />
+                        </MenuFlyout>
+                    </avaloniaEdit:TextEditor.ContextFlyout>
+                </avaloniaEdit:TextEditor>
+                <Canvas x:Name="QuickFixLayer" ClipToBounds="True">
+                    <Border x:Name="QuickFixAnchor" Width="1" IsHitTestVisible="False" />
+                </Canvas>
+            </Grid>
         </chrome:Bevel>
     </DockPanel>
 </UserControl>

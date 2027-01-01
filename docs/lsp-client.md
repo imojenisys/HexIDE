@@ -2475,8 +2475,9 @@ responses are ignored. No range request is sent (#2054).
 
 ## Code actions on request
 
-With the caret on a line that has a diagnostic, open **Quick Fixes** in the code window’s context menu
-(#453), or press Ctrl+. or Alt+Enter, or click the lightbulb, or choose **Edit > Quick Fixes**. That sends `textDocument/codeAction`, with
+With the caret on a line that has a diagnostic in a code window or a carried file, press Ctrl+. or Alt+Enter,
+click the lightbulb, or choose **Edit > Quick Fixes** (#9264). The code window also offers Quick Fixes in its
+context menu (#453). That sends `textDocument/codeAction`, with
 `context.only: ["quickfix"]`, to every document claimant advertising
 `codeActionProvider` that has a diagnostic under the caret, with that server’s own first diagnostic
 range and only its diagnostics there, including their opaque data (#3120). Where a server has none under the caret, its nearest
@@ -2491,14 +2492,15 @@ request at a time, and the next waits for its answer to the last, a cancelled on
 published diagnostics again: it's busy with the new text until then, and a fix for the old one may not fit. Nor is it asked twice in a row about the same text and
 the same diagnostics, and no more than four times in a row about one place in the same text, so a server that publishes whenever it's asked isn't asked
 without end. A server that doesn't
-publish again after a change, or answers that nothing has changed, gives no bulb from then on, though the key still asks it. A disabled action doesn't count, and
-neither does one of another kind from a server that ignores `only`. Nothing is resolved, applied or run before somebody chooses,
+publish again after a change, or answers that nothing has changed, gives no bulb from then on, though the code window's key still asks it.
+A disabled action doesn't count, and neither does one of another kind from a server that ignores `only`. Nothing is resolved, applied or run before somebody chooses,
 and a server that fails only means no bulb. *Tools, Options, Editor General, Show a lightbulb where there is a quick fix* turns off
 the bulb and these requests.
 
 Answers are grouped by server id with display names as headers, so servers with equal names remain separate. Disabled actions show their reason and cannot
 be selected. An empty answer or an action with neither edit nor command explains that no applicable fix
-was supplied.
+was supplied. In a carried file, the key and menu wait for current diagnostics before asking a server.
+Quick Fixes is unavailable if the file could not be read.
 
 **Refactor** and **Source Actions** in the code window’s context menu and the Edit menu request actions
 for the selection, or the caret as an empty range, even without a diagnostic (#4256). Each capable
@@ -2513,7 +2515,8 @@ A kind is an identifier, not a label, so it isn't shown. RDCore’s custom
 
 Selecting a lazy action resolves it with its originating server when `resolveProvider` is advertised.
 Edits use the workspace-edit applier: validate every loaded target before writing, one undo step per
-module, and refuse IDE-only lines, stale versions, unsaved disk targets and resource operations. A refusal
+document, and refuse IDE-only lines, stale versions, unsaved disk targets and resource operations. A fix
+chosen in a carried file can edit other open carried files and loaded code members through the same checks. A refusal
 shows its reason and does not execute a command. After an edit succeeds, pending document changes are
 flushed before its command runs. A command is sent to the originating server only when it declares that
 command in `executeCommandProvider.commands`.

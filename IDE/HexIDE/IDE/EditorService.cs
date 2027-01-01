@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using HexIDE.Forms.ViewModels;
@@ -133,10 +134,15 @@ public partial class EditorService : IEditorService
     /// <inheritdoc />
     public bool NavigateTo(string uri, int line, int column) => NavigateTo(uri, line, column, true);
 
-    public string? ApplyWorkspaceEdit(WorkspaceEdit edit, Func<string, RenameDocumentSnapshot?> documentFor)
+    public string? ApplyWorkspaceEdit(WorkspaceEdit edit, Func<string, RenameDocumentSnapshot?> documentFor) =>
+        ApplyWorkspaceEdit(edit, documentFor, localization, this);
+
+    internal static string? ApplyWorkspaceEdit(WorkspaceEdit edit, Func<string, RenameDocumentSnapshot?>? documentFor,
+        ILocalizationService localization, EditorService? service, RelatedDocumentEditorViewModel? origin = null)
     {
-        var source = documentDockService.ActiveTab as CodeEditorViewModel
-            ?? documentDockService.OpenDocuments.OfType<CodeEditorViewModel>().FirstOrDefault();
+        var open = service?.documentDockService.OpenDocuments ?? [];
+        var source = service?.documentDockService.ActiveTab as CodeEditorViewModel
+            ?? open.OfType<CodeEditorViewModel>().FirstOrDefault();
         var changes = edit.DocumentChanges ?? edit.Changes?.Select(pair =>
             new TextDocumentEdit(new(pair.Key, null), pair.Value)).ToArray() ?? [];
         var codeChanges = new List<TextDocumentEdit>();
@@ -144,25 +150,30 @@ public partial class EditorService : IEditorService
         foreach (var change in changes)
         {
             var related = change.Kind is null && change.TextDocument is { } target && change.Edits is not null
-                ? documentDockService.OpenDocuments.OfType<RelatedDocumentEditorViewModel>()
-                    .FirstOrDefault(editor => editor.RelatedDocument is { } document
-                        && Names(target.Uri, null, document.AbsolutePath)) : null;
+                ? FindCarriedTarget(open, origin, target.Uri) : null;
             if (related is null)
             {
-                codeChanges.Add(change);
+                if (origin is null || change.Kind is not null || change.TextDocument is null || change.Edits is not { Length: 0 })
+                    codeChanges.Add(change);
                 continue;
             }
             if (change.Edits!.Length == 0) continue;
             var uri = change.TextDocument!.Uri;
             string Refuse(bool stale = false) => string.Format(localization.GetString(stale
                 ? "Str.CodeEditor.QuickFix.ChangedTarget" : "Str.CodeEditor.QuickFix.Refused"), related.RelatedDocument!.Name);
+            if (related.IsReadOnly || related.IsClosed) return Refuse();
             var local = LspDocumentSession.VersionsFor(related.LanguageClient, uri);
-            var snapshot = documentFor(uri);
+            var snapshot = documentFor?.Invoke(uri);
+            var sent = documentFor is null ? local?.Sent : snapshot?.Version;
             if (snapshot is not null && (snapshot.Text != related.Document.Text
                     || (change.TextDocument.Version is null && snapshot.VersionChanged))
-                || local is { } known && known.Current != known.Sent
-                || change.TextDocument.Version is { } version && snapshot is { } sent && version != sent.Version
-                || snapshot is null && related.IsModified)
+                || local is { } known && known.Current != known.Sent)
+                return Refuse(stale: true);
+            if (change.TextDocument.Version is { } version && sent is { } lastSent)
+            {
+                if (version != lastSent) return Refuse(stale: true);
+            }
+            else if (snapshot is null && related.IsModified)
                 return Refuse(stale: true);
             if (carried.Any(item => item.Editor == related)) return Refuse();
             var resolved = new List<TextChange>();
@@ -187,14 +198,24 @@ public partial class EditorService : IEditorService
 
         // Validate every carried buffer before the code applier commits anything. It in turn validates
         // all code targets before writing; only then can the prepared carried edits be committed.
-        if (carried.Count == 0)
-            return source is null ? localization.GetString("Str.Lsp.NoWorkspaceEditor")
-                : source.ApplyRename(edit, "", documentFor, codeAction: true, takeFocus: false);
-        if (codeChanges.Count > 0)
+        if (codeChanges.Count > 0 || carried.Count == 0 && origin is null)
         {
-            if (source is null) return localization.GetString("Str.Lsp.NoWorkspaceEditor");
-            if (source.ApplyRename(new(DocumentChanges: codeChanges.ToArray()), "", documentFor,
-                    codeAction: true, takeFocus: false) is { } refusal) return refusal;
+            var codeEdit = carried.Count == 0 && origin is null ? edit : new(DocumentChanges: codeChanges.ToArray());
+            string? refusal;
+            if (source is not null)
+                refusal = source.ApplyRename(codeEdit, "", documentFor, codeAction: true, takeFocus: false);
+            else if (origin is null)
+                refusal = localization.GetString("Str.Lsp.NoWorkspaceEditor");
+            else if (service is not null)
+                refusal = CodeEditorViewModel.ApplyWorkspaceCodeEdit(codeEdit, "", documentFor, codeAction: true,
+                    takeFocus: false, service, service.projects?.Invoke(), localization, origin.LanguageClient, source: null);
+            else
+            {
+                var first = codeChanges[0];
+                refusal = string.Format(localization.GetString("Str.CodeEditor.QuickFix.Refused"),
+                    first.TextDocument?.Uri ?? first.Uri ?? first.OldUri ?? first.Kind ?? "?");
+            }
+            if (refusal is not null) return refusal;
         }
         foreach (var (editor, edits) in carried)
         {
@@ -204,6 +225,23 @@ public partial class EditorService : IEditorService
         }
         return null;
     }
+
+    private static RelatedDocumentEditorViewModel? FindCarriedTarget(
+        IReadOnlyList<BaseEditorWindowViewModel> open, RelatedDocumentEditorViewModel? origin, string uri) =>
+        origin?.DocumentUri is { } own && LspDocumentUri.AreSame(uri, own) ? origin
+        : open.OfType<RelatedDocumentEditorViewModel>().FirstOrDefault(editor =>
+            editor.RelatedDocument is { } document && Names(uri, null, document.AbsolutePath));
+
+    internal static Task FlushWorkspaceTargetAsync(EditorService? service, RelatedDocumentEditorViewModel origin,
+        string uri, CancellationToken ct)
+    {
+        if (FindCarriedTarget(service?.documentDockService.OpenDocuments ?? [], origin, uri) is { } related)
+            return related.FlushDocumentAsync(ct);
+        return service?.CodeDocumentForUri(uri) is { } code && service.FindOpenCode(code) is { } editor
+            ? editor.FlushDocumentAsync(ct) : Task.CompletedTask;
+    }
+
+    internal Task<bool> TryRunClientCommandAsync(Command command) => CodeEditorClientActions.TryRunAsync(command, this, events);
 
     private static int? OneBased(string text) =>
         int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
