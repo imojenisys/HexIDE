@@ -23,6 +23,19 @@ public class MemberAccessContinuationGrammarTests
         VbDiagnosticsProvider.GetDiagnostics(ModuleWith(statement)).Should().BeEmpty();
     }
 
+    // #8016: a colon right in front of Rem is the label's, or ends the one word before it.
+    [Theory]
+    [InlineData("Foo:Rem note\n    GoTo Foo")]
+    [InlineData("10 Foo:Rem note\n    GoTo Foo")]
+    [InlineData("10:Rem note\n    GoTo 10")]
+    [InlineData("Do:Rem note\n    Loop:Rem note")]
+    public void AColonAndRemAfterOneWordProduceNoDiagnostic(string statement)
+    {
+        var (diagnostics, tree) = VbDiagnosticsProvider.GetDiagnosticsAndTree(ModuleWith(statement));
+        diagnostics.Should().BeEmpty();
+        Antlr4.Runtime.Tree.Trees.FindAllRuleNodes(tree, VisualBasic6Parser.RULE_lineLabel).Should().HaveCount(statement.Contains("Foo:") ? 1 : 0);
+    }
+
     [Theory]
     [InlineData("L c! _\n    k")]
     [InlineData("L c! _\nk")]

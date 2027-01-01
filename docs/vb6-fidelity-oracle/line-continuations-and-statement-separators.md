@@ -518,7 +518,6 @@ calls Foo.
 **HexIDE still differs** in some of these:
 - It runs what VB6 won't build: the `Else`, `ElseIf` and `Close` rows, the bare `Next`, `Bar 1,` when x is False, `z = 1: End`,
   `: 10 Out "a"`, `[Else]` as a Type's field, and `Else` where `As` follows it outside a Type.
-- It takes `Foo:Rem note` for a call, as it did before (#8016).
 - `GoTo 10` to `10: Foo: Next` is "Label not defined", as a jump to any statement inside a block is (#8047). Before, it ran without Foo.
 
 **The colon after a line number decides.** `10 Foo: Out "a"` is a number and a label. `10: Foo: Out "a"` is a number and a call, so

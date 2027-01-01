@@ -24,6 +24,7 @@ grammar VB6;
 @lexer::members {
     private int previousTokenType;
     private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug, inBangBrackets, beginsStatement, inFor;
+    private int wordsOnLine;
     private readonly System.Collections.Generic.Stack<bool> bracketsOfNames = new();
 
     public override IToken NextToken()
@@ -33,6 +34,7 @@ grammar VB6;
             previousTokenType = TokenConstants.InvalidType;
             previousEndsName = afterDot = afterDebugDot = previousIsDebug = inBangBrackets = inFor = false;
             beginsStatement = true;
+            wordsOnLine = 0;
             bracketsOfNames.Clear();
         }
         var token = base.NextToken();
@@ -66,6 +68,15 @@ grammar VB6;
     // `Rem` behind a bang is the key, and what follows it is code again. Everywhere else it takes the rest of the line.
     private void EmitComment()
     {
+        // `Foo:Rem note`, with nothing else in front but a number, is a label as `Foo: Rem note` is (measured, #8016). The comment comes next.
+        if (wordsOnLine == 1 && !IsBangKey && InputStream.LA(TokenStartCharIndex - InputStream.Index) == ':')
+        {
+            InputStream.Seek(TokenStartCharIndex + 1);
+            Line = TokenStartLine;
+            Column = TokenStartColumn + 1;
+            Type = COLON;
+            return;
+        }
         if (!IsBangKey || InputStream.LA(TokenStartCharIndex - InputStream.Index) is not ('R' or 'r'))
         {
             Channel = TokenConstants.HiddenChannel;
@@ -92,6 +103,9 @@ grammar VB6;
             previousEndsName = afterDot || token.Type is IDENTIFIER or ME or R_SQUARE_BRACKET or BRACKETED_BANG_KEY || IsAWordForAName(token.Type);
         beginsStatement = token.Type is NEWLINE or COLON or THEN or ELSE;
         inFor = token.Type == FOR || inFor && token.Type is not (NEWLINE or COLON);
+        // A line's number doesn't count.
+        if (token.Type == NEWLINE) wordsOnLine = 0;
+        else if (wordsOnLine > 0 || token.Type != INTEGERLITERAL) wordsOnLine++;
         afterDot = token.Type is DOT or EXCLAMATIONMARK;
         afterDebugDot = afterDot && previousIsDebug;
         previousIsDebug = isDebug;

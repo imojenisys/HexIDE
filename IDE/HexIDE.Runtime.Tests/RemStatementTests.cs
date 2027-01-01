@@ -116,4 +116,43 @@ public class RemStatementTests : BaseVBTestFixture
                   "Debug.Print s\n");
         AssertDebugLog([new Vb6Value("B")]);
     }
+
+    // VB6 SP6, native and p-code alike (#8016): with nothing between the colon and Rem, a name at the start of a line is a label all the same.
+    [Theory]
+    [InlineData("Foo:Rem note\nDebug.Print \"end\"", "end")]
+    [InlineData("10 Foo:Rem note\nDebug.Print \"end\"", "end")]
+    [InlineData("Foo: Rem note\nDebug.Print \"end\"", "end")]
+    [InlineData("GoTo Foo\nDebug.Print \"left out\"\nFoo:Rem note\nDebug.Print \"end\"", "end")]
+    [InlineData("GoTo Foo\nDebug.Print \"left out\"\n10 Foo:Rem\nDebug.Print \"end\"", "end")]
+    [InlineData("GoTo 10\nDebug.Print \"left out\"\n10:Rem note\nDebug.Print \"end\"", "end")]
+    [InlineData("z = 1: Foo:Rem note", "Foo")]
+    [InlineData("Select Case 1\nCase 1: Foo:Rem note\nEnd Select", "Foo")]
+    public async Task A_name_a_colon_and_Rem_are_a_label_at_the_start_of_a_line(string code, string printed)
+    {
+        await Run($"Go\nSub Go()\nDim z\n{code}\nEnd Sub\nSub Foo()\nDebug.Print \"Foo\"\nEnd Sub\n");
+        AssertDebugLog([new Vb6Value(printed)]);
+    }
+
+    // The colon is handed back where at most one word stands in front of it, so each of these reads as it does with a space before Rem.
+    [Theory]
+    [InlineData("Option Explicit@Rem note\nSub Main()\nEnd Sub@Rem note")]
+    [InlineData("Enum E@Rem note\nA@Rem note\nB = 2@Rem note\nEnd Enum@Rem note")]
+    [InlineData("Type T@Rem note\nA As Long@Rem note\nEnd Type@Rem note\nDim x As T@Rem note")]
+    [InlineData("Sub Main()\nDo@Rem note\nBeep@Rem note\nIf x Then@Rem note\nStop@Rem note\nElse@Rem note\nEnd@Rem note\nEnd If@Rem note\nLoop@Rem note\nEnd Sub")]
+    [InlineData("Sub Main()\nFor i = 1 To 2@Rem note\nReset@Rem note\nNext@Rem note\nWhile x@Rem note\nWend@Rem note\nIf x Then y = 1@Rem note\nEnd Sub")]
+    [InlineData("Sub Main()\nSelect Case x@Rem note\nCase 1@Rem note\nCase Else@Rem note\nEnd Select@Rem note\nWith x@Rem note\nEnd With@Rem note\nEnd Sub")]
+    public void A_colon_and_Rem_read_as_they_do_with_a_space(string code)
+    {
+        static int Errors(string text)
+        {
+            var parser = new VB6Parser(new Antlr4.Runtime.CommonTokenStream(new VB6Lexer(new Antlr4.Runtime.AntlrInputStream(text + "\n"))));
+            parser.RemoveErrorListeners();
+            parser.startRule();
+            return parser.NumberOfSyntaxErrors;
+        }
+
+        var spaced = Errors(code.Replace("@", ": "));
+        Errors(code.Replace("@", ":")).Should().BeLessThanOrEqualTo(spaced);
+        Errors(code.Replace("@", ":")).Should().Be(0);
+    }
 }
