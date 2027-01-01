@@ -233,15 +233,16 @@ public class DateOutsideRangeTests : BaseVBTestFixture
     public void ToString_formats_dates_for_the_debugger(double serial, string text) =>
         new VbDate(serial).ToString().Should().Be(text);
 
-    // HexIDE's display policy; VB6's Watch window was outside docs/vb6-fidelity-oracle/a-date-outside-the-date-range.md.
+    // The last row is VB6's, and the others are HexIDE's own, where VB6 shows ## (docs/vb6-fidelity-oracle/a-date-outside-the-date-range.md).
     [Theory]
     [InlineData(2958466.0, "#2958466#")]
     [InlineData(-657435.0, "#-657435#")]
     [InlineData(double.PositiveInfinity, "#Infinity#")]
     [InlineData(double.NaN, "#NaN#")]
-    [InlineData(2958465.0, "#9999-12-31 00:00:00#")]
+    [InlineData(2958465.0, "#31/12/9999#")]
     public async Task Locals_shows_the_Date_at_a_breakpoint(double serial, string text)
     {
+        using var locale = VbLocale.Use(EnGb);
         var (dbg, stopped, run) = StartAtDateBreakpoint(serial);
         try
         {
