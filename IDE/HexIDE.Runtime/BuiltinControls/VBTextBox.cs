@@ -39,8 +39,14 @@ public class VBTextBox : TextBox
             textBox.held.Changed();
         });
         // Before Click, so MouseUp comes first, as VB6 raises them (#974).
-        AttachedEvents.AttachMouse<VBTextBox>(AttachedEvents.DblClick.InPlaceOfMouseDown);
-        AttachedEvents.AttachClick<VBTextBox>();
+        AttachedEvents.AttachMouse<VBTextBox>((box, e) =>
+        {
+            // #9157: Click depends on the box's own Enabled at release, before MouseUp can change it.
+            var enabledAtRelease = box.IsEnabled;
+            AttachedEvents.RaiseMouse(box, e, ComponentBaseClass.MouseUpEvent);
+            if (enabledAtRelease && !e.Handled && AttachedEvents.OwnsThePointerEvent(box, e.Source) && !AttachedEvents.IsSecondPress(box))
+                box.ExecuteSub(ComponentBaseClass.ClickEvent);
+        }, AttachedEvents.DblClick.InPlaceOfMouseDown);
         // A TextBox raises GotFocus and LostFocus, as SetFocus's are measured to come (#1061).
         AttachedEvents.AttachFocusEvents<VBTextBox>();
         TextBoxKeyEvents.Attach();

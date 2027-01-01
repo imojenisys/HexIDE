@@ -5880,6 +5880,21 @@ OptionButton's after them. Tab SHALL pass over the form's menu bar.
 - **WHEN** Command1 is clicked with the focus in Text1
 - **THEN** Command1_MouseDown, Text1_LostFocus, Command1_GotFocus, Command1_Click and Command1_MouseUp run in that order
 
+### Requirement: A TextBox, ListBox or FileListBox can disable its pending Click
+
+On release of a click in a TextBox, ListBox or FileListBox, the control SHALL still raise MouseUp and omit Click if
+its own `Enabled` is False when the release arrives, before MouseUp runs. Hiding the control or giving another
+control focus in MouseDown SHALL preserve the usual Click order, as SHALL disabling it in MouseUp
+([#9157](https://github.com/hexide-io/HexIDE/issues/9157)).
+
+#### Scenario: A list disables itself in MouseDown
+- **WHEN** a ListBox or FileListBox item is clicked and the control's MouseDown sets its own Enabled to False
+- **THEN** MouseUp follows MouseDown, with no Click
+
+#### Scenario: A text box disables itself in MouseUp
+- **WHEN** a TextBox is clicked and its MouseUp sets its own Enabled to False
+- **THEN** MouseUp follows MouseDown, and Click follows MouseUp
+
 ### Requirement: Library-control clicks follow the release point
 
 A left or right press on a Toolbar button, TabStrip tab, MSFlexGrid cell, ListView item, TreeView node or MonthView day
