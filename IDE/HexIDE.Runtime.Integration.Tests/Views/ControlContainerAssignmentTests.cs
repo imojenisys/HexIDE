@@ -226,6 +226,20 @@ public class ControlContainerAssignmentTests
         Debug.Print ">" & Err.Number
         """, controls: Boxes + "\nBegin VB.Timer Timer1\nEnd\nBegin VB.Menu Menu1\nCaption = \"File\"\nEnd"), $">{error}");
 
+    // To read, to Set and to assign: in-box-controls-the-commondialog.md, "It has no Container, Left or Top" (#9011).
+    [AvaloniaTheory]
+    [InlineData("VB.Timer")]
+    [InlineData("MSComDlg.CommonDialog")]
+    [InlineData("MSComctlLib.ImageList")]
+    public void A_control_that_never_shows_has_no_Container_in_any_statement(string type) => Check(Run("""
+        Dim o As Object, v
+        Set o = Hidden1
+        On Error Resume Next
+        v = o.Container.Name: Debug.Print ">read " & Err.Number: Err.Clear
+        Set o.Container = P1: Debug.Print ">set " & Err.Number: Err.Clear
+        o.Container = 1: Debug.Print ">number " & Err.Number
+        """, controls: Boxes + $"\nBegin {type} Hidden1\nEnd"), ">read 438", ">set 438", ">number 438");
+
     [AvaloniaFact]
     public void A_box_cannot_move_into_its_own_child() => Check(Run("""
         On Error Resume Next

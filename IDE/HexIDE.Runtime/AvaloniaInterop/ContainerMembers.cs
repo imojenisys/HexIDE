@@ -160,7 +160,7 @@ internal static class ContainerMembers
     }
 
     internal static bool HasContainer(Control control) =>
-        control is not (VBTimer or VBCommonDialog) && !MenuMembers.IsMenu(control) && !UserControlMembers.IsInvisibleAtRuntime(control);
+        control is not (VBTimer or VBCommonDialog or VBImageList) && !MenuMembers.IsMenu(control) && !UserControlMembers.IsInvisibleAtRuntime(control);
 
     private static bool IsInside(Control destination, Control moving)
     {
