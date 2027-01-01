@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using HexIDE.Debugging;
 using HexIDE.IDE;
 using HexIDE.Localization;
@@ -342,6 +343,82 @@ public class WatchesToolViewModelTests
 
         sut.Rows[0].Value.Should().Be("42");
         sut.Rows[0].TypeName.Should().Be("Integer");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("refresh")]
+    [InlineData("continue")]
+    public void An_old_watch_reply_cannot_update_a_removed_row_or_overwrite_a_new_reply(string change)
+    {
+        var first = new WatchExpression("a", WatchType.Expression, "Module1");
+        var second = new WatchExpression("b", WatchType.Expression, "Module1");
+        _watchService.Add(first);
+        _watchService.Add(second);
+        _debug.State.Returns(DebugState.Paused);
+        var old = new TaskCompletionSource<DebugEvalResult?>();
+        _debug.EvaluateScopedWatchAsync("a", "Module1").Returns(old.Task, Task.FromResult<DebugEvalResult?>(OkResult("2", "Long")));
+        var sut = CreateSut();
+        var originalRow = sut.Rows[0];
+
+        _debug.Stopped += Raise.Event<Action<StoppedInfo>>(new StoppedInfo(StopReason.Breakpoint, "Module1", 7));
+        switch (change)
+        {
+            case "add":
+                _watchService.Add(new WatchExpression("c", WatchType.Expression, "Module1"));
+                break;
+            case "remove":
+                sut.SelectedItem = originalRow;
+                sut.DeleteWatchCommand.Execute(null);
+                break;
+            case "continue":
+                _debug.State.Returns(DebugState.Running);
+                _debug.Continued += Raise.Event<Action>();
+                break;
+            default:
+                _debug.ValuesChanged += Raise.Event<Action>();
+                break;
+        }
+        if (change is "add" or "refresh")
+            sut.Rows[0].Value.Should().Be("2");
+
+        _debug.ClearReceivedCalls();
+        old.SetResult(OkResult("1", "Long"));
+        Dispatcher.UIThread.RunJobs();
+
+        sut.Rows[0].Expression.Should().Be(change == "remove" ? "b" : "a");
+        if (change is "add" or "refresh")
+            sut.Rows[0].Value.Should().Be("2");
+        originalRow.Value.Should().Be(change == "refresh" ? "2" : "Str.Tool.Watches.OutOfContext");
+        _debug.ReceivedCalls().Should().BeEmpty("the superseded round must not evaluate the remaining rows");
+    }
+
+    [AvaloniaFact]
+    public void A_failed_watch_evaluation_is_shown_in_its_row()
+    {
+        _watchService.Add(new WatchExpression("a", WatchType.Expression, "Module1"));
+        _debug.State.Returns(DebugState.Paused);
+        var reply = new TaskCompletionSource<DebugEvalResult?>();
+        _debug.EvaluateScopedWatchAsync("a", "Module1").Returns(reply.Task);
+        var sut = CreateSut();
+        Exception? unhandled = null;
+        void Capture(object sender, DispatcherUnhandledExceptionEventArgs args)
+        {
+            unhandled = args.Exception;
+            args.Handled = true;
+        }
+        Dispatcher.UIThread.UnhandledException += Capture;
+        try
+        {
+            _debug.Stopped += Raise.Event<Action<StoppedInfo>>(new StoppedInfo(StopReason.Breakpoint, "Module1", 7));
+            reply.SetException(new InvalidOperationException("watch failed"));
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally { Dispatcher.UIThread.UnhandledException -= Capture; }
+
+        unhandled.Should().BeNull();
+        sut.Rows[0].Value.Should().Be("watch failed");
     }
 
     [AvaloniaFact]

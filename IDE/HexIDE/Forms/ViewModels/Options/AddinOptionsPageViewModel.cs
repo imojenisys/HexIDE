@@ -59,7 +59,7 @@ public partial class AddinOptionsPageViewModel : ObservableObject, IDisposable
         ContributedContent = BuildContributedContent(contributedFactory);
         Logo = DecodeLogo(info);
         Servers = settings is null ? [] : (servers ?? []).Select(server =>
-            new AddinServerSettingsViewModel(server.Name, server.Connection, settings)).ToList();
+            new AddinServerSettingsViewModel(server.Name, server.Connection, settings, _localization)).ToList();
         _localization.LanguageChanged += OnLanguageChanged;
         // A page open when the hourly check revokes its add-in shows that at once, rather than Loaded until reopened (#5577).
         _revocations = registry as AddinRegistry;

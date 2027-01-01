@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using HexIDE.Localization;
@@ -16,6 +17,63 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class ImmediateInputTests
 {
+    [AvaloniaFact]
+    public async Task Enter_prints_the_adapter_failure_if_it_exits_while_evaluating()
+    {
+        var directory = Directory.CreateTempSubdirectory("hexide-immediate-");
+        var token = TestContext.Current.CancellationToken;
+        await using var owned = new NoProviderComposition();
+        var debugger = owned.Composition.ExternalDebugger;
+        var executable = Path.GetFullPath("../../../dotnet" + (OperatingSystem.IsWindows() ? ".exe" : ""),
+            System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory());
+        var configuration = Path.Combine(directory.FullName, "launch.json");
+        await File.WriteAllTextAsync(configuration, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            executable, arguments = new[] { typeof(Dap.TestAdapter.Program).Assembly.Location, "evaluate" },
+            adapterId = "fixture", launch = new { },
+        }), token);
+        var vm = owned.Composition.Root.Immediate;
+        var view = new ImmediateToolView { DataContext = vm };
+        var window = new Window { Content = view, Width = 500, Height = 250 };
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        debugger.Changed += () => { if (debugger.CanEvaluate && debugger.Variables.Count > 0) ready.TrySetResult(); };
+        string? failure = null;
+        Exception? unhandled = null;
+        debugger.Failed += message => failure = message;
+        void Capture(object sender, DispatcherUnhandledExceptionEventArgs args)
+        {
+            unhandled = args.Exception;
+            args.Handled = true;
+        }
+        Dispatcher.UIThread.UnhandledException += Capture;
+        var run = debugger.StartUnaskedAsync(configuration);
+        try
+        {
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var editor = view.FindControl<TextEditor>("Editor")!;
+            vm.Document.Text = "exit-before-reply";
+            editor.CaretOffset = vm.Document.TextLength;
+            editor.TextArea.Focus().Should().BeTrue();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await run.WaitAsync(TimeSpan.FromSeconds(20), token);
+            Dispatcher.UIThread.RunJobs();
+
+            unhandled.Should().BeNull();
+            failure.Should().NotBeNullOrWhiteSpace();
+            vm.Document.Text.ReplaceLineEndings("\n").Should().Be($"exit-before-reply\n{failure}\n");
+        }
+        finally
+        {
+            Dispatcher.UIThread.UnhandledException -= Capture;
+            await debugger.StopAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(20), token);
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
     // The rows VB6 gives: what's typed after a run goes on the empty line below what it printed (#8443).
     [AvaloniaTheory]
     [InlineData(1)]

@@ -70,6 +70,14 @@ notifying the running server with the resolved fallback or an empty object.
 - **WHEN** the user resets a server in the add-in's Options page
 - **THEN** the profile's default or absent settings are restored and the running server is notified
 
+#### Scenario: The server disconnects during reset
+- **WHEN** the user settings are removed and the server disconnects while the IDE notifies it
+- **THEN** reset completes and the restored defaults apply at the next connection
+
+#### Scenario: The user settings cannot be saved during reset
+- **WHEN** removing the user settings would fail to save them to disk
+- **THEN** the Options page explains the failure and the user can retry the reset
+
 ### Requirement: Diagnostic project attribution in groups
 
 With multiple loaded projects, the Diagnostics tool window SHALL show each diagnostic's

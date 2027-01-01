@@ -553,6 +553,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Palet Warna",
     "Str.Options.Addin.ServerSettingsDefault": "(Bawaan)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Pengaturan untuk {0} tidak dapat diatur ulang: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Bawaan",
     "Str.Tool.ColorPalette.Button.DefineColors": "Tentukan Warna",
     "Str.Tool.Locals.ContextReady": "<Ready>",

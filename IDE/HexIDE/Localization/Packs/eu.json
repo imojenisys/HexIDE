@@ -477,6 +477,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Kolore-paleta",
     "Str.Options.Addin.ServerSettingsDefault": "(Lehenetsia)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Ezin izan dira {0} zerbitzariaren ezarpenak berrezarri: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Lehenetsia",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definitu koloreak",
     "Str.Tool.Locals.ContextReady": "<Prest>",

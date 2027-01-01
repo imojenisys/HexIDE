@@ -550,6 +550,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Paleta boja",
     "Str.Options.Addin.ServerSettingsDefault": "(Zadano)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Postavke za {0} nije bilo moguće vratiti na zadane vrijednosti: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Zadano",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definiraj boje",
     "Str.Tool.Locals.ContextReady": "<Spremno>",

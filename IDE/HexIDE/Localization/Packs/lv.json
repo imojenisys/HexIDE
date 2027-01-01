@@ -511,6 +511,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Krāsu palete",
     "Str.Options.Addin.ServerSettingsDefault": "(Noklusējums)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Neizdevās atiestatīt servera {0} iestatījumus: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Noklusējums",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definēt krāsas",
     "Str.Tool.Locals.ContextReady": "<Gatavs>",

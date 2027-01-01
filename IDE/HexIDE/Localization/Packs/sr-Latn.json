@@ -472,6 +472,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Paleta boja",
     "Str.Options.Addin.ServerSettingsDefault": "(Podrazumevano)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Nije moguće vratiti podrazumevana podešavanja za {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Podrazumevano",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definiši boje",
     "Str.Tool.Locals.ContextReady": "<Spremno>",

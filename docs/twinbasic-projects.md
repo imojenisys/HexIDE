@@ -5,6 +5,8 @@ Open a `.twinproj` through Open Project. Project Explorer shows its stored folde
 Available UTF-8 `.twin` sources are editable and mark their tabs with an asterisk while unsaved. Ordinary
 Save writes all modified source tabs belonging to that container. Closing a modified tab, closing its
 project or exiting asks whether to save the changes. Reload also asks before discarding edits.
+If Reload cannot read the archive, the Project window names the file and the reason, and the open
+project stays available. You can close it after resolving any edits, even if the file has been removed.
 
 Save preserves the original UTF-8 BOM choice, entry order, metadata and unchanged entries. Each changed
 source's revision increases by 2, reproducing the [measured beta 1044 edit](twinbasic-oracle/a-container-hexide-wrote.md).

@@ -100,5 +100,35 @@ public class MainWindowCloseTests
         MainWindowClose.ConfirmThenCloseAsync(runner, projects, () => externalSessionActive, stopExternalDebugger,
             forceCloseWithoutPrompt, closeWindow);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Exit_closes_a_saved_workspace_even_if_stopping_the_debugger_fails(bool cancelled)
+    {
+        stopExternalDebugger().Returns(_ => Task.FromException(cancelled
+            ? new OperationCanceledException() : new System.IO.IOException("adapter disappeared")));
+
+        await CloseAsync(externalSessionActive: true);
+
+        Received.InOrder(() =>
+        {
+            _ = projects.UnloadAllProjects(closingIde: true);
+            _ = stopExternalDebugger();
+            closeWindow();
+        });
+    }
+
+    [Fact]
+    public async Task Exit_keeps_the_workspace_open_if_its_save_fails()
+    {
+        projects.UnloadAllProjects(closingIde: true)
+            .Returns(_ => Task.FromException(new System.IO.IOException("disk refused the save")));
+
+        await CloseAsync(externalSessionActive: true);
+
+        await stopExternalDebugger.DidNotReceive().Invoke();
+        closeWindow.DidNotReceive().Invoke();
+    }
+
     private void CancelSavePrompt() => projects.UnloadAllProjects(closingIde: true).Returns(Task.FromCanceled(new CancellationToken(true)));
 }

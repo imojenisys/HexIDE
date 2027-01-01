@@ -514,6 +514,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Renk Paleti",
     "Str.Options.Addin.ServerSettingsDefault": "(Varsayılan)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "{0} ayarları sıfırlanamadı: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Varsayılan",
     "Str.Tool.ColorPalette.Button.DefineColors": "Renkleri Tanımla",
     "Str.Tool.Locals.ContextReady": "<Hazır>",

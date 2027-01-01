@@ -62,6 +62,12 @@ Explicit reload MUST publish only a validated replacement and update retained op
 - **WHEN** an external replacement is invalid and the user reloads
 - **THEN** the existing snapshot and previews remain available
 
+#### Scenario: A user reloads a missing archive from the Project window
+- **WHEN** the archive file has been removed and the user chooses Reload
+- **THEN** the IDE names the file and gives the reason it could not be read
+- **AND** the existing snapshot and tabs stay open
+- **AND** the user can close the archive without its file after resolving any unsaved edits
+
 ### Requirement: Prevent implicit startup fallback from archive focus
 Selecting an archive entry or activating an archive tab MUST NOT implicitly target a loaded VB6 startup project for build, run or project mutations. Explicitly targeted VB6 operations and controls for an existing debug session MAY remain available.
 

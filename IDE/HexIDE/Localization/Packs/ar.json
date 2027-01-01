@@ -558,6 +558,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "لوحة الألوان",
     "Str.Options.Addin.ServerSettingsDefault": "(افتراضي)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "تعذّرت إعادة ضبط إعدادات {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "افتراضي",
     "Str.Tool.ColorPalette.Button.DefineColors": "تعريف الألوان",
     "Str.Tool.Locals.ContextReady": "<جاهز>",

@@ -592,6 +592,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "カラーパレット",
     "Str.Options.Addin.ServerSettingsDefault": "(既定)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "{0} の設定をリセットできませんでした: {1}",
     "Str.Tool.ColorPalette.Button.Default": "既定",
     "Str.Tool.ColorPalette.Button.DefineColors": "色の定義",
     "Str.Tool.Locals.ContextReady": "<準備完了>",

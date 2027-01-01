@@ -516,6 +516,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Paleta de colors",
     "Str.Options.Addin.ServerSettingsDefault": "(Per defecte)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "No s'han pogut restablir els paràmetres de {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Per defecte",
     "Str.Tool.ColorPalette.Button.DefineColors": "Defineix els colors",
     "Str.Tool.Locals.ContextReady": "<A punt>",

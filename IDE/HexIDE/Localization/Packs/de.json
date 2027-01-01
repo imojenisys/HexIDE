@@ -558,6 +558,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Farbpalette",
     "Str.Options.Addin.ServerSettingsDefault": "(Standard)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Die Einstellungen für {0} konnten nicht zurückgesetzt werden: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Standard",
     "Str.Tool.ColorPalette.Button.DefineColors": "Farben definieren",
     "Str.Tool.Locals.ContextReady": "<Bereit>",

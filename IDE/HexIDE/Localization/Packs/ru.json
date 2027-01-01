@@ -514,6 +514,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Палитра цветов",
     "Str.Options.Addin.ServerSettingsDefault": "(По умолчанию)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Не удалось сбросить параметры сервера {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "По умолчанию",
     "Str.Tool.ColorPalette.Button.DefineColors": "Задать цвета",
     "Str.Tool.Locals.ContextReady": "<Готово>",

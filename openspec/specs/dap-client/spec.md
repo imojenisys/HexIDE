@@ -701,7 +701,7 @@ after a completed evaluation while the original stop remains current. It SHALL N
 evaluation, which can have side effects.
 
 #### Scenario: Inspection changes during evaluation
-- **WHEN** the selection, stop or external session changes before an evaluation completes
+- **WHEN** the selection, stop or external session changes before an evaluation completes and the adapter has no failure to report
 - **THEN** the old response is replaced by an expired-context diagnostic
 - **AND** adapter output events remain visible independently, except those in the `telemetry` category
 
@@ -712,6 +712,10 @@ evaluation, which can have side effects.
 #### Scenario: Adapter refuses a line
 - **WHEN** the adapter rejects a current-frame evaluation
 - **THEN** Immediate displays its error and permits another submission
+
+#### Scenario: Adapter disconnects during evaluation
+- **WHEN** the external adapter fails while an Immediate request is pending
+- **THEN** Immediate displays the session failure once and the IDE remains open
 
 ### Requirement: Session-only external breakpoint editing
 The IDE SHALL initialize external source breakpoints from launch JSON and saved IDE marks and SHALL route gutter/F9 and Clear All

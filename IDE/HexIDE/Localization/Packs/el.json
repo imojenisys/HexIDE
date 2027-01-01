@@ -519,6 +519,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Παλέτα χρωμάτων",
     "Str.Options.Addin.ServerSettingsDefault": "(Προεπιλογή)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Δεν ήταν δυνατή η επαναφορά των ρυθμίσεων για το {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Προεπιλογή",
     "Str.Tool.ColorPalette.Button.DefineColors": "Ορισμός χρωμάτων",
     "Str.Tool.Locals.ContextReady": "<Έτοιμο>",

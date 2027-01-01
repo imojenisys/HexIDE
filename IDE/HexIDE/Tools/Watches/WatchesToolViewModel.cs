@@ -36,6 +36,7 @@ public partial class WatchesToolViewModel : Tool
     public WatchDialogContextSource? DialogContextSource { get; init; }
     private bool showingExternal;
     private long generation;
+    private long interpreterGeneration;
     private bool refreshing;
     private (DapStop? Stop, int? Frame, long Version, bool Ready) displayed;
     public WatchService ExternalService { get; } = new();
@@ -97,7 +98,11 @@ public partial class WatchesToolViewModel : Tool
         };
         debugController.Stopped += _ => EvaluateAll();
         debugController.ValuesChanged += EvaluateAll;
-        debugController.Continued += () => Blank();
+        debugController.Continued += () =>
+        {
+            ++interpreterGeneration;
+            Blank();
+        };
         ExternalService.Watches.CollectionChanged += (_, change) =>
         {
             if (!showingExternal) return;
@@ -148,7 +153,13 @@ public partial class WatchesToolViewModel : Tool
     private void RefreshExternal(bool force = false)
     {
         var active = externalDebugger?.IsActive == true;
-        if (active != showingExternal) { showingExternal = active; RebuildRows(); force = true; }
+        if (active != showingExternal)
+        {
+            ++interpreterGeneration;
+            showingExternal = active;
+            RebuildRows();
+            force = true;
+        }
         var next = (externalDebugger?.Stop, externalDebugger?.SelectedFrame?.GetProperty("id").GetInt32(),
             externalDebugger?.WatchVersion ?? 0, active && externalDebugger!.CanEvaluate);
         if (!force && next == displayed) return;
@@ -192,8 +203,23 @@ public partial class WatchesToolViewModel : Tool
     private async void EvaluateAll()
     {
         if (showingExternal) return;
-        foreach (var row in Rows)
-            row.Update(await _debug.EvaluateScopedWatchAsync(row.Watch.Expression, row.Watch.Context));
+        var version = ++interpreterGeneration;
+        foreach (var row in Rows.ToArray())
+        {
+            if (version != interpreterGeneration) return;
+            if (!Rows.Contains(row)) continue;
+            try
+            {
+                var value = await _debug.EvaluateScopedWatchAsync(row.Watch.Expression, row.Watch.Context);
+                if (version == interpreterGeneration && Rows.Contains(row))
+                    row.Update(value);
+            }
+            catch (Exception exception)
+            {
+                if (version == interpreterGeneration && Rows.Contains(row))
+                    row.UpdateError(exception.Message);
+            }
+        }
     }
 
     private void Blank()

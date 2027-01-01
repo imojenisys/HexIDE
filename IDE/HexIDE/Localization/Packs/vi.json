@@ -514,6 +514,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Bảng màu",
     "Str.Options.Addin.ServerSettingsDefault": "(Mặc định)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Không thể đặt lại thiết đặt cho {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Mặc định",
     "Str.Tool.ColorPalette.Button.DefineColors": "Xác định Màu",
     "Str.Tool.Locals.ContextReady": "<Sẵn sàng>",

@@ -553,6 +553,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Paleta kolorów",
     "Str.Options.Addin.ServerSettingsDefault": "(Domyślny)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Nie można przywrócić ustawień domyślnych serwera {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Domyślny",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definiuj kolory",
     "Str.Tool.Locals.ContextReady": "<Gotowe>",

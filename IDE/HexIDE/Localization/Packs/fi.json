@@ -519,6 +519,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Väripaletti",
     "Str.Options.Addin.ServerSettingsDefault": "(Oletus)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Palvelimen {0} asetuksia ei voitu palauttaa: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Oletus",
     "Str.Tool.ColorPalette.Button.DefineColors": "Määritä värit",
     "Str.Tool.Locals.ContextReady": "<Valmis>",

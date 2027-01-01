@@ -21,6 +21,7 @@ using HexIDE.Lsp.Messages;
 using HexIDE.Controls;
 using HexIDE.Projects;
 using HexIDE.Runtime.ProjectElements;
+using HexIDE.Sidecar;
 using HexIDE.Tools;
 using HexIDE.TwinBasic;
 
@@ -379,6 +380,63 @@ public sealed class ArchiveProjectBrowsingTests : IDisposable
         archives.Projects.Should().BeEmpty();
         archives.OpenDocument(entry);
         tabs.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public async Task Reload_of_a_missing_archive_names_the_file_and_close_still_removes_it()
+    {
+        var path = Write("missing.twinproj", "source");
+        var editor = Substitute.For<IEditorService>();
+        var events = new EventBus();
+        var manager = new ProjectManager(editor, events);
+        var projects = new ProjectService(() => throw new InvalidOperationException(), windows, events, manager, recent,
+            Substitute.For<IReferenceLibraryService>(), Substitute.For<IUserSidecarService>(), new FileBaselineStore(),
+            localization, Substitute.For<IHeaderRefresher>(), InBoxRegistry.Create());
+        foreach (var name in new[] { "First", "Second" })
+            File.WriteAllText(Path.Combine(directory, name + ".vbp"), $"Type=Exe\r\nName=\"{name}\"\r\n");
+        var groupPath = Path.Combine(directory, "SavedGroup.vbg");
+        const string groupText = "VBGROUP 5.0\r\nProject=First.vbp\r\nStartupProject=Second.vbp\r\n";
+        File.WriteAllText(groupPath, groupText);
+        await projects.OpenProject(groupPath);
+        var group = manager.CurrentGroup!;
+        var order = manager.LoadedProjects.ToArray();
+        order.Select(project => project.Name).Should().BeEquivalentTo("First", "Second");
+        var startup = manager.StartupProject;
+        startup!.Name.Should().Be("Second");
+        var model = new ProjectToolViewModel(new HexIDE.Debugging.RunScope(), manager, events,
+            projects, editor, localization, archives);
+        await archives.Open(path);
+        var snapshot = archives.Projects.Single();
+        archives.OpenDocument(snapshot.Root.Children[0]);
+        model.SelectedItem = model.RootItems.OfType<ArchiveTreeNode>().Single();
+        File.Delete(path);
+        localization.GetString("Str.Archive.OpenErrorFormat").Returns("Could not open {0}:\n{1}");
+        var message = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        windows.MessageBox(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<MessageBoxButtons>(), Arg.Any<MessageBoxIcon>())
+            .Returns(call => { message.TrySetResult(call.ArgAt<string>(0)); return MessageBoxResult.Ok; });
+
+        model.ReloadArchive();
+
+        (await message.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))
+            .Should().StartWith("Could not open " + path + ":\n").And.Contain(Path.GetFileName(path));
+        archives.Projects.Should().ContainSingle().Which.Should().BeSameAs(snapshot);
+        tabs.Should().ContainSingle().Which.Should().BeOfType<ArchiveDocumentViewModel>().Which.Document.Text.Should().Be("source");
+        model.CloseArchive();
+        Dispatcher.UIThread.RunJobs();
+        archives.Projects.Should().BeEmpty();
+        tabs.Should().BeEmpty();
+        manager.CurrentGroup.Should().BeSameAs(group);
+        group.Name.Should().Be("SavedGroup");
+        group.AbsolutePath.Should().Be(groupPath);
+        manager.LoadedProjects.Should().Equal(order);
+        manager.StartupProject.Should().BeSameAs(startup);
+
+        // Save All leaves an external change alone when the loaded group has no changes of its own (#8848).
+        var externalEdit = groupText + "' changed elsewhere\r\n";
+        File.WriteAllText(groupPath, externalEdit);
+        await projects.SaveAllProjects(saveAs: false);
+        File.ReadAllText(groupPath).Should().Be(externalEdit);
+        await windows.DidNotReceiveWithAnyArgs().ShowDialog(default!);
     }
 
     [AvaloniaFact]
