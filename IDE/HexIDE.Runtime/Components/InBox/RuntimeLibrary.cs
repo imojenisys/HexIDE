@@ -222,14 +222,14 @@ public static class ControlLibraries
             "StatusBar", "Panels", "Panel", "Toolbar", "Buttons", "Button", "TabStrip", "Tabs", "Tab", "Slider"],
     };
 
-    public static readonly RuntimeLibrary MSFlexGridLib = new("MSFlexGridLib", "MSFLXGRD.OCX",
+    public static readonly RuntimeLibrary MSFlexGridLib = new("MSFlexGridLib", "Microsoft FlexGrid Control 6.0",
         "{5E9E78A0-531B-11CF-91F6-C2863C385E30}", "1.0", "MSFLXGRD.OCX", 393216,
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["MSFlexGrid"] = 1099 }, "msflxgrd-constants.json")
     {
         ControlClasses = ["MSFlexGrid"],
     };
 
-    public static readonly RuntimeLibrary TabDlg = new("TabDlg", "TabDlg",
+    public static readonly RuntimeLibrary TabDlg = new("TabDlg", "Microsoft Tabbed Dialog Control 6.0",
         "{BDC217C8-ED16-11CD-956C-0000C04E4C0A}", "1.1", "TABCTL32.OCX", 393216,
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["SSTab"] = 1090 }, "tabdlg-constants.json")
     {
@@ -266,8 +266,7 @@ public static class ControlLibraries
         ControlClasses = ["MaskEdBox"],
     };
 
-    // Its registry description is unmeasured; the dialog uses the recorded library name.
-    public static readonly RuntimeLibrary RichTextLib = new("RichTextLib", "RichTextLib",
+    public static readonly RuntimeLibrary RichTextLib = new("RichTextLib", "Microsoft Rich Textbox Control 6.0",
         "{3B7C8863-D78F-101B-B9B5-04021C009402}", "1.2", "RICHTX32.OCX", 393217,
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["RichTextBox"] = 1100 }, "richtx32-constants.json")
     {
