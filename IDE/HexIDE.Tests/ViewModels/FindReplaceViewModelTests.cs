@@ -281,6 +281,168 @@ public partial class FindReplaceViewModelTests
         editor.SelectionLength.Should().Be(5);
     }
 
+    // VB6 SP6, code page 1252: docs/vb6-fidelity-oracle/find-next-where-the-next-search-starts.md,
+    // Find Whole Word Only. Keep each neighbour on the side measured by the Replace All probe.
+    [AvaloniaTheory]
+    [InlineData("' n00 cat e", "' n00 dog e")]
+    [InlineData("my_cat", "my_dog")]
+    [InlineData("cat_my", "dog_my")]
+    [InlineData("_cat", "_dog")]
+    [InlineData("cat_", "dog_")]
+    [InlineData("cat9", "cat9")]
+    [InlineData("9cat", "9cat")]
+    [InlineData("catx", "catx")]
+    [InlineData("xcat", "xcat")]
+    [InlineData("cat$", "dog$")]
+    [InlineData("cat%", "dog%")]
+    [InlineData("cat&", "dog&")]
+    [InlineData("cat!", "dog!")]
+    [InlineData("cat#", "dog#")]
+    [InlineData("cat@", "dog@")]
+    [InlineData("$cat", "$dog")]
+    [InlineData("%cat", "%dog")]
+    [InlineData("&cat", "&dog")]
+    [InlineData("#cat", "#dog")]
+    [InlineData("caté", "caté")]
+    [InlineData("écat", "écat")]
+    [InlineData("catß", "catß")]
+    [InlineData("catþ", "catþ")]
+    [InlineData("catÿ", "catÿ")]
+    [InlineData("catª", "catª")]
+    [InlineData("catº", "catº")]
+    [InlineData("catµ", "catµ")]
+    [InlineData("catŠ", "catŠ")]
+    [InlineData("catŸ", "catŸ")]
+    [InlineData("catƒ", "catƒ")]
+    [InlineData("cat²", "cat²")]
+    [InlineData("cat¹", "cat¹")]
+    [InlineData("cat½", "cat½")]
+    [InlineData("cat×", "cat×")]
+    [InlineData("cat÷", "cat÷")]
+    [InlineData("cat£", "cat£")]
+    [InlineData("cat€", "cat€")]
+    [InlineData("cat~x", "cat~x")]
+    [InlineData("cat|x", "cat|x")]
+    [InlineData("cat\u00A0x", "dog\u00A0x")]
+    [InlineData("cat.x", "dog.x")]
+    [InlineData("x.cat", "x.dog")]
+    [InlineData("cat(1)", "dog(1)")]
+    [InlineData("\"cat\"", "\"dog\"")]
+    [InlineData("cat-x", "dog-x")]
+    [InlineData("cat'x", "dog'x")]
+    [InlineData("[cat]", "[dog]")]
+    [InlineData("cat,cat", "dog,dog")]
+    [InlineData("cat?", "dog?")]
+    [InlineData("cat^2", "dog^2")]
+    [InlineData(@"cat\x", @"dog\x")]
+    [InlineData("cat{x}", "dog{x}")]
+    [InlineData("cat\tx", "dog\tx")]
+    [InlineData("CAT", "dog")]
+    public async Task ReplaceAll_WholeWord_MeasuredNeighbour(string before, string after)
+    {
+        var editor = CreateMockEditor(before);
+        SetActiveEditor(editor);
+        var sut = CreateSut();
+        sut.Scope = FindScope.CurrentModule;
+        sut.SearchText = "cat";
+        sut.ReplaceText = "dog";
+        sut.WholeWordOnly = true;
+
+        await sut.ReplaceAllAsync();
+
+        editor.Document.Text.Should().Be(after);
+    }
+
+    // The oracle did not try the em dash (Windows-1252 byte 97), Greek alpha or NEL. These are guards for
+    // HexIDE's existing behaviour.
+    [AvaloniaTheory]
+    [InlineData("cat—", "dog—")]
+    [InlineData("catα", "catα")]
+    [InlineData("cat\u0085x", "dog\u0085x")]
+    public async Task ReplaceAll_WholeWord_UnmeasuredNeighboursKeepTheirExistingBehaviour(string before, string after)
+    {
+        var editor = CreateMockEditor(before);
+        SetActiveEditor(editor);
+        var sut = CreateSut();
+        sut.SearchText = "cat";
+        sut.ReplaceText = "dog";
+        sut.WholeWordOnly = true;
+
+        await sut.ReplaceAllAsync();
+
+        editor.Document.Text.Should().Be(after);
+    }
+
+    // Find and pattern matching use the same boundary rule as the measured plain-text Replace All.
+    [AvaloniaTheory]
+    [InlineData(FindDirection.Down, false)]
+    [InlineData(FindDirection.Up, false)]
+    [InlineData(FindDirection.Down, true)]
+    [InlineData(FindDirection.Up, true)]
+    public async Task FindNext_WholeWord_SkipsMatchesBesideWordCharacters(FindDirection direction, bool pattern)
+    {
+        const string text = "cat~x cat €cat";
+        var editor = CreateMockEditor(text);
+        SetActiveEditor(editor);
+        editor.CaretOffset = direction == FindDirection.Down ? 0 : text.Length;
+        var sut = CreateSut();
+        sut.SearchText = pattern ? "ca?" : "cat";
+        sut.UsePatternMatching = pattern;
+        sut.WholeWordOnly = true;
+        sut.Direction = direction;
+
+        await sut.FindNextAsync();
+
+        editor.SelectionStart.Should().Be("cat~x ".Length);
+        editor.SelectionLength.Should().Be("cat".Length);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(FindDirection.Down)]
+    [InlineData(FindDirection.Up)]
+    public async Task ReplaceAll_WholeWord_WithPatternMatching_SkipsMatchesBesideWordCharacters(FindDirection direction)
+    {
+        const string text = "cat~x cat €cat";
+        var editor = CreateMockEditor(text);
+        SetActiveEditor(editor);
+        editor.CaretOffset = direction == FindDirection.Down ? 0 : text.Length;
+        var sut = CreateSut();
+        sut.Scope = FindScope.CurrentModule;
+        sut.SearchText = "ca?";
+        sut.ReplaceText = "dog";
+        sut.UsePatternMatching = true;
+        sut.WholeWordOnly = true;
+        sut.Direction = direction;
+
+        await sut.ReplaceAllAsync();
+
+        editor.Document.Text.Should().Be("cat~x dog €cat");
+    }
+
+    // A hand-selected match is replaced regardless of its neighbours. The search that follows applies
+    // Whole Word to the unselected matches.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplaceOne_WholeWord_ReplacesAHandSelectedMatchAndSearchesForAWholeWord(bool pattern)
+    {
+        var editor = CreateMockEditor("cat~x cat|x cat");
+        SetActiveEditor(editor);
+        editor.SelectionStart = 0;
+        editor.SelectionLength = "cat".Length;
+        var sut = CreateSut();
+        sut.SearchText = pattern ? "ca?" : "cat";
+        sut.ReplaceText = "dog";
+        sut.UsePatternMatching = pattern;
+        sut.WholeWordOnly = true;
+
+        await sut.ReplaceOneAsync();
+
+        editor.Document.Text.Should().Be("dog~x cat|x cat");
+        editor.SelectionStart.Should().Be("dog~x cat|x ".Length);
+        editor.SelectionLength.Should().Be("cat".Length);
+    }
+
     // --- Direction ---
 
     [AvaloniaFact]
