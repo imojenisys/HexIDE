@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
 using System.IO;
+using HexIDE.IO;
+using HexIDE.Projects;
 using HexIDE.Runtime.ProjectElements;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PropertyChanged.SourceGenerator;
@@ -31,6 +33,7 @@ public partial class RelatedDocViewModel : ObservableObject, IDisposable, IProje
     [Notify] private string name;
     [Notify] private string file;
     [Notify] private string? locationCaption;
+    [Notify] private bool isMissing;
 
     /// <inheritdoc/>
     public string AccessibleName => $"{Name} ({File})";
@@ -42,12 +45,22 @@ public partial class RelatedDocViewModel : ObservableObject, IDisposable, IProje
         name = document.Name;
         file = document.AbsolutePath is null ? document.Name : Path.GetFileName(document.AbsolutePath);
         document.PropertyChanged += OnChanged;
+        RefreshMissing();
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
         Name = document.Name;
         File = document.AbsolutePath is null ? document.Name : Path.GetFileName(document.AbsolutePath);
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(RelatedDocumentDefinition.AbsolutePath))
+            RefreshMissing();
+    }
+
+    internal void RefreshMissing()
+    {
+        var folder = document.Owner.ItemLinesDirectory ?? ProjectService.ChosenFilesDirectory(document.Owner);
+        IsMissing = AbsolutePath is { } path
+            && (!ProjectPathReach.MayRead(path, folder) || !ProjectPathReach.FileExists(path));
     }
 
     public void Dispose() => document.PropertyChanged -= OnChanged;

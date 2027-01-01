@@ -275,8 +275,8 @@ public partial class MainViewViewModel : ObservableObject
 
     // Name-aware, localized menu headers (formerly AXAML StringFormat/FallbackValue). Each re-raises on
     // the relevant focus change and on LanguageChanged (see the subscriptions in the constructor).
-    public string SaveFormMenuHeader => FormatHeader("Str.Menu.File.SaveFormFormat", "Str.Menu.File.SaveFormFallback", FocusedProjectUtil.FocusedForm?.Name);
-    public string SaveFormAsMenuHeader => FormatHeader("Str.Menu.File.SaveFormAsFormat", "Str.Menu.File.SaveFormAsFallback", FocusedProjectUtil.FocusedForm?.Name);
+    public string SaveFormMenuHeader => FormatHeader("Str.Menu.File.SaveFormat", "Str.Menu.File.SaveFallback", SaveTargetName);
+    public string SaveFormAsMenuHeader => FormatHeader("Str.Menu.File.SaveAsFormat", "Str.Menu.File.SaveAsFallback", SaveTargetName);
     public string RemoveProjectMenuHeader => FormatHeader("Str.Menu.File.RemoveProjectFormat", "Str.Menu.File.RemoveProjectFallback", FocusedProjectUtil.FocusedOrStartupProject?.Name);
     public string MakeProjectMenuHeader => FormatHeader("Str.Menu.File.MakeProjectFormat", "Str.Menu.File.MakeProjectFallback", FocusedProjectUtil.FocusedOrStartupProject?.Name);
     public string RemoveFormMenuHeader => FormatHeader("Str.Menu.Project.RemoveFormFormat", "Str.Menu.Project.RemoveFormFallback", RemovableDocument?.Name);
@@ -301,6 +301,35 @@ public partial class MainViewViewModel : ObservableObject
 
     public DelegateCommand OpenBrandHomeCommand { get; }
     public DelegateCommand OpenBrandSupportCommand { get; }
+
+    private string? SaveTargetName
+    {
+        get
+        {
+            var document = documentDockService.ActiveDocument;
+            var name = document switch
+            {
+                FormEditViewModel or CodeEditorViewModel => document.OpenDocument?.Name,
+                RelatedDocumentEditorViewModel { LoadError: null } carried => carried.RelatedDocument?.Name,
+                ProjectFileDocumentViewModel { IsReadOnlyDocument: false } file => file.Title,
+                ArchiveDocumentViewModel { IsReadOnlyDocument: false } archive => archive.Title,
+                _ => null,
+            };
+            if (name is null
+                && documentDockService.ActiveTab is AddinToolWindowViewModel { ForDocuments: true, Content: Control content } addin
+                && CommandManager.FocusedElement is Control target && (target == content || content.IsVisualAncestorOf(target))
+                && ApplicationCommands.SaveCommand.CanExecute(null, target))
+                name = addin.Title;
+            // An underscore in the name is part of the file name, not the menu's access key.
+            return name?.Replace("_", "__");
+        }
+    }
+
+    private void UpdateSaveHeaders()
+    {
+        OnPropertyChanged(nameof(SaveFormMenuHeader));
+        OnPropertyChanged(nameof(SaveFormAsMenuHeader));
+    }
 
     private DocumentIdentity? RemovableDocument
     {
@@ -2566,11 +2595,10 @@ public partial class MainViewViewModel : ObservableObject
         projectManager.ProjectUnloaded += _ => SaveProjectAsCommand.RaiseCanExecutedChanged();
 
         SaveFormCommand = new DelegateCommand(() => SaveActiveForm(false),
-            () => FocusedProjectUtil.FocusedForm != null
+            () => CanSaveActiveSource()
                 || documentDockService.ActiveDocument is ProjectFileDocumentViewModel { IsReadOnlyDocument: false }
                 || documentDockService.ActiveDocument is ArchiveDocumentViewModel { IsReadOnlyDocument: false });
-        SaveFormAsCommand = new DelegateCommand(() => SaveActiveForm(true),
-            () => FocusedProjectUtil.FocusedForm != null);
+        SaveFormAsCommand = new DelegateCommand(() => SaveActiveForm(true), CanSaveActiveSource);
 
         // F5 doubles as Continue in break mode (VB6 semantics): resume if paused, otherwise start.
         StartDefaultProjectCommand = new DelegateCommand(
@@ -2768,9 +2796,30 @@ public partial class MainViewViewModel : ObservableObject
 
         RefreshRecentProjects();
 
+        INotifyPropertyChanged? saveTab = null;
+        void OnSaveTabChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName)
+                || e.PropertyName is nameof(IDockable.Title) or nameof(RelatedDocumentEditorViewModel.LoadError)
+                    or nameof(ProjectFileDocumentViewModel.IsReadOnlyDocument))
+                UpdateSaveHeaders();
+        }
+        CommandManager.RequerySuggested += (_, _) =>
+        {
+            if (documentDockService.ActiveTab is AddinToolWindowViewModel { ForDocuments: true })
+                UpdateSaveHeaders();
+        };
         documentDockService.ObservePropertyChanged(x => x.ActiveDocument)
             .Subscribe(document =>
             {
+                var active = (document ?? documentDockService.ActiveTab) as INotifyPropertyChanged;
+                if (!ReferenceEquals(saveTab, active))
+                {
+                    if (saveTab != null) saveTab.PropertyChanged -= OnSaveTabChanged;
+                    saveTab = active;
+                    if (saveTab != null) saveTab.PropertyChanged += OnSaveTabChanged;
+                }
+                UpdateSaveHeaders();
                 if (_activeDesigner != null && _activeDesignerUndoHandler != null)
                     _activeDesigner.UndoStack.Changed -= _activeDesignerUndoHandler;
 
@@ -2784,6 +2833,8 @@ public partial class MainViewViewModel : ObservableObject
                 }
                 UpdateUndoHeaders();
                 SaveFormCommand.RaiseCanExecutedChanged();
+                SaveFormAsCommand.RaiseCanExecutedChanged();
+                CommandManager.InvalidateRequerySuggested();
 
                 ToggleBreakpointCommand.RaiseCanExecutedChanged();
                 RunToCursorCommand.RaiseCanExecutedChanged();
@@ -2902,6 +2953,9 @@ public partial class MainViewViewModel : ObservableObject
     }
 
     private void MakeProjectGroup() => projectService.MakeProjectGroup().ListenErrors();
+
+    private bool CanSaveActiveSource() =>
+        documentDockService.ActiveDocument is (FormEditViewModel or CodeEditorViewModel) and { OpenDocument: not null };
 
     private void SaveActiveForm(bool saveAs)
     {

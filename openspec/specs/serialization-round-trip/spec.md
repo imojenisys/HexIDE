@@ -1776,6 +1776,18 @@ requiring a keyboard-focus change. Documents without a focused form SHALL retain
 - **WHEN** the Save keyboard gesture is pressed
 - **THEN** its own save binding handles the key
 
+### Requirement: File menu labels follow the active save target
+
+File > Save and Save As SHALL name the active save target, including modules, classes, related files and
+add-in document tabs that handle the routed Save command. The captions SHALL follow tab changes and renames.
+When there is no save target, the menu SHALL use the generic disabled captions. Keymap SHALL use the same
+generic wording.
+
+#### Scenario: Switching from a form to module code
+- **WHEN** a module's code tab becomes active after a form
+- **THEN** File > Save and Save As show the module's name
+- **AND** the name in both captions follows a rename of the module
+
 ### Requirement: Made programs SHALL omit carried files
 
 Make SHALL omit carried files and their item lines from the packaged project, including carried files

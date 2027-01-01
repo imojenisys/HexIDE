@@ -96,9 +96,21 @@
                      one, because presenting a README as source is the confusion this whole shape exists
                      to prevent. -->
                 <TreeDataTemplate x:DataType="tools:RelatedDocViewModel">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="{StaticResource Geo.Generic}" Fill="{DynamicResource IconInk}" Stretch="Uniform" Width="16" Height="16" />
-                        <TextBlock>
+                    <StackPanel Orientation="Horizontal" Classes.missing="{CompiledBinding IsMissing}">
+                        <StackPanel.Styles>
+                            <Style Selector="StackPanel.missing Path.fileIcon">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </Style>
+                            <Style Selector="StackPanel.missing TextBlock.fileName">
+                                <Setter Property="Opacity" Value="0.6" />
+                            </Style>
+                        </StackPanel.Styles>
+                        <Panel Width="16" Height="16">
+                            <Path Classes="fileIcon" Data="{StaticResource Geo.Generic}" Fill="{DynamicResource IconInk}" Stretch="Uniform" Width="16" Height="16" />
+                            <Path Data="M 0,0 L 6,6 M 6,0 L 0,6" Stroke="{DynamicResource ValidationErrorBrush}" StrokeThickness="2"
+                                  Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{CompiledBinding IsMissing}" />
+                        </Panel>
+                        <TextBlock Classes="fileName">
                             <TextBlock.Text>
                                 <MultiBinding Converter="{StaticResource StringFormatConverter}">
                                     <Binding Path="Name" />
@@ -106,6 +118,7 @@
                                 </MultiBinding>
                             </TextBlock.Text>
                         </TextBlock>
+                        <TextBlock Text="{DynamicResource Str.Tool.Project.MissingFile}" IsVisible="{CompiledBinding IsMissing}" Margin="6,0,0,0" />
                         <TextBlock Text="{CompiledBinding LocationCaption}"
                                    IsVisible="{CompiledBinding !!LocationCaption}"
                                    Opacity="0.6" Margin="6,0,0,0" />

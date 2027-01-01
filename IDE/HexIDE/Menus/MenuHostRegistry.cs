@@ -180,8 +180,8 @@ internal static class MenuHostRegistry
         {
             [nameof(MainViewViewModel.RemoveProjectMenuHeader)] = "Str.Menu.File.RemoveProjectFallback",
             [nameof(MainViewViewModel.SaveProjectMenuHeader)] = "Str.Menu.File.SaveProjectFallback",
-            [nameof(MainViewViewModel.SaveFormMenuHeader)] = "Str.Menu.File.SaveFormFallback",
-            [nameof(MainViewViewModel.SaveFormAsMenuHeader)] = "Str.Menu.File.SaveFormAsFallback",
+            [nameof(MainViewViewModel.SaveFormMenuHeader)] = "Str.Menu.File.SaveFallback",
+            [nameof(MainViewViewModel.SaveFormAsMenuHeader)] = "Str.Menu.File.SaveAsFallback",
             [nameof(MainViewViewModel.MakeProjectMenuHeader)] = "Str.Menu.File.MakeProjectFallback",
             [nameof(MainViewViewModel.UndoHeader)] = "Str.Menu.Edit.Undo",
             [nameof(MainViewViewModel.RedoHeader)] = "Str.Menu.Edit.Redo",

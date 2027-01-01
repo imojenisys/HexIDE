@@ -12,8 +12,11 @@ using Avalonia.Input;
 using Avalonia.Labs.Input;
 using Avalonia.Threading;
 using AvaloniaEdit;
+using HexIDE.Addins;
+using HexIDE.Automation;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
+using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
 using HexIDE.Forms.Views;
 using HexIDE.IDE;
@@ -21,6 +24,7 @@ using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Lsp;
 using HexIDE.Lsp.Messages;
+using HexIDE.Menus;
 using HexIDE.Runtime;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Debugging;
@@ -58,6 +62,99 @@ public class ActiveFormSaveTests
             Composition.DocumentDockService.CloseAll();
             Window.Close();
             await owned.DisposeAsync();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("designer", "Form1")]
+    [InlineData("form code", "Form1")]
+    [InlineData("module", "Utilities")]
+    [InlineData("class", "Customer")]
+    [InlineData("related", "notes.txt")]
+    [InlineData("add-in", "Settings")]
+    [InlineData("none", null)]
+    public async Task File_menu_names_the_save_target_and_follows_its_rename(string kind, string? name)
+    {
+        await using var shell = new Shell();
+        var setup = shell.Composition;
+        var declaration = MainMenuDeclaration.Load().Single(item => item.Id == "file");
+        using var renderer = new MenuRenderer(setup.Root, [declaration]);
+        var file = (MenuItem)renderer.Menu.Items.Single()!;
+        var ids = declaration.Children!.Select(item => item.Id).ToList();
+        var save = (MenuItem)file.Items[ids.IndexOf("file.saveformfallback")]!;
+        var saveAs = (MenuItem)file.Items[ids.IndexOf("file.saveformasfallback")]!;
+
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var form = new FormDefinition(project, FormComponentClass.Instance, "Form1");
+        var module = new ModuleDefinition(project, name ?? "Module1",
+            kind == "class" ? ModuleKind.ClassModule : ModuleKind.StandardModule);
+        var path = Path.GetTempFileName();
+        var carried = new RelatedDocumentDefinition(project, "notes.txt", path);
+        var addinSaves = 0;
+        try
+        {
+            if (kind == "designer")
+                setup.DocumentDockService.OpenDocument(new FormEditViewModel(null!, setup.EventBus, setup.ProjectService,
+                    setup.EditorService, null!, setup.SettingsService, setup.LocalizationService).Initialize(form));
+            else if (kind is "form code" or "module" or "class")
+            {
+                var editor = new CodeEditorViewModel(Substitute.For<IWindowManager>(), setup.EditorService, setup.ProjectService,
+                    setup.EventBus, Substitute.For<ILspClient>(), setup.SettingsService, Substitute.For<IStatusBarService>(),
+                    Substitute.For<IBookmarkService>(), Substitute.For<IBreakpointService>(), Substitute.For<IDebugController>(),
+                    new RunScope(), setup.LocalizationService);
+                setup.DocumentDockService.OpenDocument(kind == "form code" ? editor.Initialize(form) : editor.Initialize(module));
+            }
+            else if (kind == "related")
+                setup.DocumentDockService.OpenDocument(new RelatedDocumentEditorViewModel(Substitute.For<ILspClient>(),
+                    Substitute.For<IWindowManager>(), setup.LocalizationService, setup.SettingsService, editors: null).Initialize(carried));
+            else if (kind == "add-in")
+            {
+                var content = new TextBox();
+                CommandManager.GetCommandBindings(content).Add(new CommandBinding
+                {
+                    Command = ApplicationCommands.SaveCommand,
+                    ExecutingCommand = new HexIDE.Utils.DelegateCommand(() => addinSaves++),
+                });
+                var addin = new AddinToolWindowViewModel("settings", name!, () => content) { ForDocuments = true };
+                var dock = setup.DocumentDockService.FocusedArea!;
+                dock.VisibleDockables!.Add(addin);
+                dock.ActiveDockable = addin;
+                shell.Content.Children.Add(content);
+                content.Focus();
+                await WaitFor(() => content.IsFocused, focused => focused, "add-in focus");
+                PressSave(content);
+                addinSaves.Should().Be(1);
+            }
+
+            string Read(MenuItem item) => MenuPath.StripAccessKey((string)item.Header!);
+            await WaitFor(() => Read(save), header => header == (name is null ? "Save" : $"Save {name}"), "Save header");
+            Read(saveAs).Should().Be(name is null ? "Save As..." : $"Save {name} As...");
+            if (name is null)
+            {
+                ApplicationCommands.SaveCommand.CanExecute(null, shell.Main).Should().BeFalse();
+                ApplicationCommands.SaveAsCommand.CanExecute(null, shell.Main).Should().BeFalse();
+            }
+            if (kind is "module" or "class" or "designer" or "form code" or "related")
+            {
+                const string renamed = "Re_named";
+                switch (kind)
+                {
+                    case "module" or "class": module.Name = renamed; break;
+                    case "designer" or "form code":
+                        form.Components[0].SetProperty(VBProperties.NameProperty, renamed);
+                        form.NotifyRootPropertiesChanged();
+                        break;
+                    case "related": carried.Name = renamed; break;
+                }
+                Read(save).Should().Be("Save " + renamed);
+                Read(saveAs).Should().Be("Save " + renamed + " As...");
+            }
+        }
+        finally
+        {
+            setup.DocumentDockService.CloseAll();
+            setup.EventBus.Publish(new ProjectUnloadedEvent(project));
+            File.Delete(path);
         }
     }
 

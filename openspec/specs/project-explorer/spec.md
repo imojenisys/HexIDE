@@ -165,6 +165,18 @@ the project, which misrepresents what the project is and grows the tree with dir
 not think of as theirs. Placing such members at the root, labelled with where they actually are, keeps the
 project as the root while still telling the truth about the file.
 
+### Requirement: The tree SHALL mark missing related files
+
+The Project Explorer SHALL mark a missing related file with the same badge and localized status as a missing
+preserved member. It SHALL treat paths the project may not reach as absent and SHALL refresh related files on a
+tree rebuild, a matching file watcher notification, or activation of the main window. A related-file tree entry
+SHALL NOT start a watch outside the project directory.
+
+#### Scenario: A related file is restored
+- **GIVEN** a related file is missing and its row is marked
+- **WHEN** the file reappears and the tree refreshes its status
+- **THEN** the row returns to its ordinary appearance
+
 ### Requirement: Opening a member from the tree SHALL open it appropriately
 Activating a loaded member in the tree SHALL open it — code-only members in the code editor, and members with a
 visual definition on the design surface.

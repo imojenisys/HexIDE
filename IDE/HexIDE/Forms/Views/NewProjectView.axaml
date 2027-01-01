@@ -5,12 +5,13 @@
              xmlns:commonControls="clr-namespace:Classic.CommonControls;assembly=Classic.CommonControls.Avalonia"
              xmlns:chrome="clr-namespace:HexIDE.Chrome;assembly=HexIDE.Chrome"
              xmlns:viewModels="clr-namespace:HexIDE.Forms.ViewModels"
+             xmlns:views="clr-namespace:HexIDE.Forms.Views"
              xmlns:ide="clr-namespace:HexIDE.IDE;assembly=HexIDE"
              xmlns:core="clr-namespace:HexIDE.IDE;assembly=HexIDE.Core"
              x:DataType="viewModels:NewProjectViewModel"
-             mc:Ignorable="d" d:DesignWidth="470" d:DesignHeight="401"
-             Width="470"
-             Height="400"
+             mc:Ignorable="d" d:DesignWidth="560" d:DesignHeight="430"
+             Width="560"
+             Height="430"
              x:Class="HexIDE.Forms.Views.NewProjectView">
 
     <Grid RowDefinitions="64,*,Auto" Margin="6,3">
@@ -42,6 +43,7 @@
                         </TextBlock.Styles>
                     </TextBlock>
                     <ListBox x:Name="TemplateList" Classes="dialogInitialFocus"
+                             Height="192" VerticalAlignment="Top"
                              IsVisible="{CompiledBinding !HasNoTemplates}"
                              ItemsSource="{CompiledBinding Templates}"
                              SelectedItem="{CompiledBinding SelectedTemplate}"
@@ -52,19 +54,22 @@
                             <!-- The template's own name, so automation can tell Standard EXE from the rest; each item
                                  was otherwise named after its view model's type, all eight alike. (#526) -->
                             <Style Selector="ListBoxItem" x:DataType="viewModels:ProjectTemplateViewModel">
-                                <Setter Property="AutomationProperties.Name" Value="{CompiledBinding Name}" />
+                                <Setter Property="AutomationProperties.Name" Value="{CompiledBinding DisplayName}" />
                             </Style>
                         </ListBox.Styles>
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal" />
+                                <!-- Four tiles fit across the dialog even with the vertical scroll bar present. -->
+                                <WrapPanel Orientation="Horizontal" ItemWidth="120" ItemHeight="82" />
                             </ItemsPanelTemplate>
                         </ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="viewModels:ProjectTemplateViewModel">
-                                <StackPanel Orientation="Vertical" Width="64" Margin="4">
+                                <StackPanel Orientation="Vertical">
                                     <Image Source="{CompiledBinding Icon}" Width="32" Height="32" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{CompiledBinding DisplayName}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" />
+                                    <views:ProjectTemplateCaption Text="{CompiledBinding DisplayName}"
+                                                                  Width="106" Height="42"
+                                                                  TextAlignment="Center" TextWrapping="WrapWithOverflow" FontSize="11" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

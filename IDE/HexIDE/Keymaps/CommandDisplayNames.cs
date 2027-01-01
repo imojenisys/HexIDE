@@ -126,8 +126,8 @@ internal static class CommandDisplayNames
         ["MakeProjectCommand"] = "Str.Menu.File.MakeProjectFallback",
         ["RemoveProjectCommand"] = "Str.Menu.File.RemoveProjectFallback",
         ["ProjectPropertiesCommand"] = "Str.Menu.Project.PropertiesFallback",
-        ["SaveCommand"] = "Str.Menu.File.SaveFormFallback",
-        ["SaveAsCommand"] = "Str.Menu.File.SaveFormAsFallback",
+        ["SaveCommand"] = "Str.Menu.File.SaveFallback",
+        ["SaveAsCommand"] = "Str.Menu.File.SaveAsFallback",
     };
     /// <summary>
     /// Where the menu a submenu command opens sits, as the menus show it, for instance Run ▸ Start Once With: the place a

@@ -50,6 +50,7 @@ public sealed class FileWatcherService : IFileWatcherService
     private readonly ISettingsService settings;
     private readonly IFileBaselineStore baselineStore;
     private readonly IProjectService projectService;
+    private readonly IEventBus eventBus;
     private readonly IDisposable savedSubscription;
     private readonly IDisposable openedSubscription;
     private readonly IDisposable closedSubscription;
@@ -57,6 +58,8 @@ public sealed class FileWatcherService : IFileWatcherService
     // The carried files open in an editor, as the watchers name them. Replaced whole on the UI thread, and read on theirs. By
     // the host's rule for case: on Linux README.md and readme.md are two files, each with its own edit to lose.
     private volatile HashSet<string> carriedPaths = new(HostFilePath.Comparer);
+    private volatile ILookup<string, RelatedDocumentDefinition> relatedTreeDocuments =
+        Enumerable.Empty<RelatedDocumentDefinition>().ToLookup(_ => "", HostFilePath.Comparer);
 
     // The folders watched for one of those alone, with no file of a project's own in them. The same way.
     private volatile HashSet<string> carriedOnlyFolders = new(HostFilePath.Comparer);
@@ -126,6 +129,7 @@ public sealed class FileWatcherService : IFileWatcherService
         this.settings = settings;
         this.baselineStore = baselineStore;
         this.projectService = projectService;
+        this.eventBus = eventBus;
 
         coalescer = new ChangeCoalescer(clock);
         dirtyDetector = new DirtyDetector(baselineStore, projectService);
@@ -218,10 +222,14 @@ public sealed class FileWatcherService : IFileWatcherService
         project.FormDeleted += OnFormDeleted;
         project.ModuleAdded += OnModuleAdded;
         project.ModuleDeleted += OnModuleDeleted;
+        project.RelatedDocumentAdded += OnRelatedDocumentAdded;
+        project.RelatedDocumentDeleted += OnRelatedDocumentDeleted;
         foreach (var form in project.Forms)
             form.PropertyChanged += OnPathChanged;
         foreach (var module in project.Modules)
             module.PropertyChanged += OnPathChanged;
+        foreach (var document in project.RelatedDocuments)
+            document.PropertyChanged += OnPathChanged;
         AttachProject(project);
         ForgetAnswersFor(project);
         // Its files were read before its folders were watched again. One that git has written since brings no event.
@@ -245,10 +253,14 @@ public sealed class FileWatcherService : IFileWatcherService
         project.FormDeleted -= OnFormDeleted;
         project.ModuleAdded -= OnModuleAdded;
         project.ModuleDeleted -= OnModuleDeleted;
+        project.RelatedDocumentAdded -= OnRelatedDocumentAdded;
+        project.RelatedDocumentDeleted -= OnRelatedDocumentDeleted;
         foreach (var form in project.Forms)
             form.PropertyChanged -= OnPathChanged;
         foreach (var module in project.Modules)
             module.PropertyChanged -= OnPathChanged;
+        foreach (var document in project.RelatedDocuments)
+            document.PropertyChanged -= OnPathChanged;
         undecided.Clear();
         ForgetAnswersFor(project);
         lock (watchersLock)
@@ -301,6 +313,18 @@ public sealed class FileWatcherService : IFileWatcherService
         AttachProject(project);
     }
 
+    private void OnRelatedDocumentAdded(ProjectDefinition project, RelatedDocumentDefinition document)
+    {
+        document.PropertyChanged += OnPathChanged;
+        AttachProject(project);
+    }
+
+    private void OnRelatedDocumentDeleted(ProjectDefinition project, RelatedDocumentDefinition document)
+    {
+        document.PropertyChanged -= OnPathChanged;
+        AttachProject(project);
+    }
+
     private void AttachAll()
     {
         foreach (var project in projectManager.LoadedProjects)
@@ -318,9 +342,12 @@ public sealed class FileWatcherService : IFileWatcherService
         var share = ShareOf(project);
         var projectFolder = DirectoryOf(project.AbsolutePath, share);
         carriedPaths = CarriedPathsNow();
-        carriedOnlyFolders = carriedPaths.Select(Path.GetDirectoryName).OfType<string>()
+        var relatedFolders = RelatedFoldersInProject(project, projectFolder, share).ToArray();
+        carriedOnlyFolders = carriedPaths.Concat(relatedTreeDocuments.Select(group => group.Key))
+            .Select(Path.GetDirectoryName).OfType<string>()
             .Except(projectManager.LoadedProjects.SelectMany(SourceFoldersOf), HostFilePath.Comparer).ToHashSet(HostFilePath.Comparer);
         var desired = SourceFoldersOf(project)
+            .Concat(relatedFolders)
             .Concat(CarriedEditors().Where(editor => editor.RelatedDocument!.Owner == project)
                 .Select(editor => DirectoryOf(editor.RelatedDocument!.AbsolutePath, share)).OfType<string>())
             .Where(dir => ProjectPathReach.MayRead(dir, projectFolder) && Directory.Exists(dir))
@@ -356,6 +383,11 @@ public sealed class FileWatcherService : IFileWatcherService
         }
     }
 
+    private static IEnumerable<string> RelatedFoldersInProject(ProjectDefinition project, string? projectFolder, string? share) =>
+        projectFolder is null ? [] : project.RelatedDocuments
+            .Select(doc => DirectoryOf(doc.AbsolutePath, share)).OfType<string>()
+            .Where(dir => ConfinedPath.IsWithin(projectFolder, dir));
+
     private static IEnumerable<string> SourceFoldersOf(ProjectDefinition project)
     {
         var share = ShareOf(project);
@@ -389,6 +421,10 @@ public sealed class FileWatcherService : IFileWatcherService
             string? AsReported(string path) => DirectoryOf(path, share) is { } directory ? Path.Join(directory, Path.GetFileName(path)) : null;
         }
         members = found;
+        relatedTreeDocuments = projectDirectories.Keys.SelectMany(project => project.RelatedDocuments)
+            .Select(document => (Document: document, Path: FileOf(document)))
+            .Where(item => item.Path != null)
+            .ToLookup(item => item.Path!, item => item.Document, HostFilePath.Comparer);
     }
 
     private void ReleaseDirectory(string dir)
@@ -513,7 +549,8 @@ public sealed class FileWatcherService : IFileWatcherService
     private void OnFsError(object? sender, ErrorEventArgs e) =>
         Log.Warning(e.GetException(), "FileWatcher: watcher error");
 
-    private bool IsWatchedFile(string path) => IsSourceFile(path) || carriedPaths.Contains(path);
+    private bool IsWatchedFile(string path) =>
+        IsSourceFile(path) || carriedPaths.Contains(path) || relatedTreeDocuments.Contains(path);
 
     private bool IsSourceFile(string path)
     {
@@ -582,6 +619,11 @@ public sealed class FileWatcherService : IFileWatcherService
 
     internal void ProcessBatch(IReadOnlyCollection<string> batch)
     {
+        var treeDocuments = relatedTreeDocuments;
+        var affected = batch.SelectMany(path => treeDocuments[path]).Distinct().ToArray();
+        if (affected.Length > 0)
+            Dispatcher.UIThread.Post(() => eventBus.Publish(new RelatedDocumentFilesChangedEvent(affected)));
+
         var changed = new List<string>();
         var changedOwners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var changedCarried = new HashSet<string>(HostFilePath.Comparer);
