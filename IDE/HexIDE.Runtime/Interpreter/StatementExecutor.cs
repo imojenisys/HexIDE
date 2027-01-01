@@ -5529,6 +5529,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (source.Sinks.Count == 0)
             return ControlFlow.Nothing;
 
+        // #8471 measured F8 into a class's explicit raise. The oracle leaves form and UserControl sources unmeasured.
+        var stepIntoEvent = source.ClassDef is { Kind: InterpreterModuleKind.Class, HostedControl: false };
+
         // What isn't a variable gets a slot the handlers share, as a variable's own is (measured, #8018).
         for (var i = 0; i < args.Count; i++)
             if (args[i].Ref is null && (args[i].Location is not { } slot || interpreter.ExecutionContext.State.IsValue(slot)))
@@ -5581,7 +5584,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     try
                     {
                         await interpreter.RunProcedure(listener.ClassDef, handler, handlerArgs, listener.InstanceEnv, sink.Listener, stmtFrames,
-                            isEntry: true);
+                            isEntry: true, stepIntoEvent: stepIntoEvent);
                     }
                     finally
                     {
@@ -8694,7 +8697,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     internal bool ReachedProcedureEnd { get; private set; }
 
-    internal async ValueTask ProcedureBoundary(int line, bool breakpointOnly = false, bool entry = false, bool stepEntry = false)
+    internal async ValueTask ProcedureBoundary(int line, bool breakpointOnly = false, bool entry = false, bool stepEntry = false,
+        bool stepIntoEvent = false)
     {
         if (interpreter.Ending)
             throw new Debugging.StopExecutionSignal();
@@ -8703,6 +8707,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         currentLine = line;
         _suspendedAtTopLevel = false;
         var gate = stepEntry ? dbg.OnStatementAsync(line, currentModule.Name, this)
+            : stepIntoEvent ? dbg.OnRaisedEventEntryAsync(line, currentModule.Name, this)
             : entry ? dbg.OnProcedureEntryAsync(line, currentModule.Name, this)
             : breakpointOnly ? dbg.OnBreakpointPositionAsync(line, currentModule.Name, this)
             : DebugGate(dbg);

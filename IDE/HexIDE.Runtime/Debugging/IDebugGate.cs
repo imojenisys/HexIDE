@@ -58,6 +58,10 @@ public interface IDebugGate : IDebugController
     ValueTask OnProcedureEntryAsync(int line, string module, IDebugFrame frame)
         => OnBreakpointPositionAsync(line, module, frame);
 
+    /// <summary>A class's explicit RaiseEvent also allows Step Into to stop at the handler's declaration (#8471).</summary>
+    internal ValueTask OnRaisedEventEntryAsync(int line, string module, IDebugFrame frame)
+        => OnProcedureEntryAsync(line, module, frame);
+
     /// <summary>The cooperative pause-gate — the interpreter awaits this before executing each statement. Fast,
     /// synchronous, and allocation-free on the hot path (no breakpoint here, not stepping, not paused); it only
     /// goes async to suspend at a break, to hold a frozen newcomer, or to time-slice a yield so a Ctrl+Break can

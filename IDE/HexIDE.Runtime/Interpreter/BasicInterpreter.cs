@@ -2838,9 +2838,14 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// behaviour exactly (base = owner's ModuleEnv, no Me).</summary>
     /// <param name="isEntry">Whether the program is entered here: an event's procedure, a <c>RaiseEvent</c> sink or
     /// <c>Sub Main</c>. A handler below an entry never sees an error raised above it (#1011).</param>
-    public async Task<Vb6Value?> RunProcedure(ModuleInfo owner, ProcedureInfo proc, IReadOnlyList<CallArg> args,
+    public Task<Vb6Value?> RunProcedure(ModuleInfo owner, ProcedureInfo proc, IReadOnlyList<CallArg> args,
         ExecutionEnvironment? baseEnv = null, Vb6Value? me = null, Stack<List<Vb6Value>>? callerFrames = null,
-        bool isEntry = false)
+        bool isEntry = false) =>
+        RunProcedure(owner, proc, args, baseEnv, me, callerFrames, isEntry, stepIntoEvent: false);
+
+    internal async Task<Vb6Value?> RunProcedure(ModuleInfo owner, ProcedureInfo proc, IReadOnlyList<CallArg> args,
+        ExecutionEnvironment? baseEnv, Vb6Value? me, Stack<List<Vb6Value>>? callerFrames,
+        bool isEntry, bool stepIntoEvent)
     {
         if (proc.DeclareLibrary is { } library)
         {
@@ -3046,7 +3051,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                             stepEntry: !isEntry || me is null ||
                                 !(InStartupDispatch && owner.Kind != InterpreterModuleKind.Form) &&
                                 (proc.Name.Equals(owner.FormEventName("Load"), StringComparison.OrdinalIgnoreCase) ||
-                                 proc.Name.Equals(owner.FormEventName("Initialize"), StringComparison.OrdinalIgnoreCase)));
+                                 proc.Name.Equals(owner.FormEventName("Initialize"), StringComparison.OrdinalIgnoreCase)),
+                            stepIntoEvent: stepIntoEvent);
                     if (proc.Body is { } procedureBody)
                         await executor.Execute(procedureBody);
                     // A handler the last statement raised finishes inside the call, as it does in VB6, before the caller
