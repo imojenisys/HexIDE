@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Diagnostics;
 using System.Linq;
@@ -150,17 +151,216 @@ public class ShellTests : BaseVBTestFixture
         AssertDebugLog([new Vb6Value((long)error)]);
     }
 
-    // An object's default member is VB6's PathName, and isn't read yet (#8046). Nothing may start meanwhile.
+    // vb6.exe SP6, native and p-code: docs/vb6-fidelity-oracle/shell.md, "Objects with a default member" (#8046).
+    private static readonly (string Call, int Style)[] ObjectCalls =
+    [
+        ("Shell {0}", 2),
+        ("Shell {0}, 0", 0),
+        ("x = Shell({0}, 0)", 0),
+        ("shell {0}", 2),
+        ("Shell WindowStyle:=0, PathName:={0}", 0),
+        ("x = Shell(WindowStyle:=0, PathName:={0})", 0),
+        ("VBA.Shell {0}, 0", 0),
+        ("x = VBA.shell(PathName:={0}, WindowStyle:=0)", 0),
+        ("Call Shell({0}, 0)", 0)
+    ];
+
+    public static TheoryData<string, int, string> CommandDefaults()
+    {
+        var data = new TheoryData<string, int, string>();
+        foreach (var (call, style) in ObjectCalls)
+            foreach (var memberType in new[] { "String", "Variant", "Widget" })
+                data.Add(call, style, memberType);
+        return data;
+    }
+
     [Theory]
-    [InlineData("Shell o, 0")]
-    [InlineData("shell o, 0")]
-    [InlineData("Shell \"nosuchprogram_x.exe\", o")]
-    public async Task ClassDefaultRefusesWithoutStartingAProcess(string statement)
+    [MemberData(nameof(CommandDefaults))]
+    public async Task ClassDefaultSuppliesCommand(string call, int style, string memberType)
+    {
+        var nested = memberType == "Widget";
+        var returns = nested ? "Set Value = New Widget" : $"Value = {Literal(Command)}";
+        var receiverType = memberType == "Variant" ? "Variant" : "Object";
+        var statement = call.Replace("{0}", "o");
+        var returnsId = statement.StartsWith("x = ", StringComparison.Ordinal);
+        await RunClasses($"""
+            Dim o As {receiverType}, x As Double
+            Set o = New CommandSource
+            {statement}
+            Debug.Print x
+            """,
+            ("CommandSource", $"""
+                Public Property Get Value() As {memberType}
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "Value"
+                    {returns}
+                End Property
+                """),
+            ("Widget", $"""
+                Public Property Get Value() As String
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "Widget.Value"
+                    Value = {Literal(Command)}
+                End Property
+
+                Private Sub Class_Terminate()
+                    Debug.Print "gone"
+                End Sub
+                """));
+        var launch = ShellLaunches.All.Last();
+        try
+        {
+            launch.Command.Should().Be(Command);
+            launch.WindowStyle.Should().Be(style);
+            launch.ProcessId.Should().BeGreaterThan(0);
+            List<Vb6Value> expected = [new("Value")];
+            if (nested)
+                expected.AddRange([new("Widget.Value"), new("gone")]);
+            expected.Add(new Vb6Value(returnsId ? (double)launch.ProcessId : 0d));
+            AssertDebugLog(expected);
+        }
+        finally
+        {
+            await WaitForHelper(launch.ProcessId);
+        }
+    }
+
+    public static TheoryData<string, string, int> RejectedObjectCommands()
+    {
+        var data = new TheoryData<string, string, int>();
+        foreach (var (call, _) in ObjectCalls)
+        {
+            data.Add(call, "New Widget", 53);
+            data.Add(call, "New NullValue", 94);
+            data.Add(call, "New EmptyValue", 5);
+            data.Add(call, "New NeedsArgument", 449);
+            data.Add(call, "New RaisesError", 1234);
+            data.Add(call, "New NoDefault", 438);
+            data.Add(call, "App", 438);
+            data.Add(call, "Err", 53);
+            data.Add(call, "New StdFont", 53);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RejectedObjectCommands))]
+    public async Task MeasuredObjectCommandErrors(string call, string expression, int error)
     {
         var before = ShellLaunches.All;
-        Func<Task> run = () => RunClasses("Dim o As New Widget\n" + statement,
-            ("Widget", $"Public Property Get Value() As String\nAttribute Value.VB_UserMemId = 0\nValue = {Literal(Command)}\nEnd Property"));
-        await run.Should().ThrowAsync<Exception>();
+        // Numeric defaults, Err and StdFont must be looked up without finding an executable of that name.
+        var empty = Path.Combine(Path.GetTempPath(), "hexide-shell-" + Guid.NewGuid());
+        Directory.CreateDirectory(empty);
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        var originalDirectory = Environment.CurrentDirectory;
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", empty);
+            Environment.CurrentDirectory = empty;
+            var statement = call.Replace("{0}", "o");
+            await RunClasses($"Dim o As Object, x As Double\nSet o = {expression}\nOn Error Resume Next\n{statement}\nDebug.Print Err.Number",
+                ("Widget", DefaultReturning("5")),
+                ("NullValue", DefaultReturning("Null")),
+                ("EmptyValue", DefaultReturning("Empty")),
+                ("NeedsArgument", "Public Property Get Value(ByVal index As Long) As String\nAttribute Value.VB_UserMemId = 0\nEnd Property"),
+                ("RaisesError", "Public Property Get Value() As String\nAttribute Value.VB_UserMemId = 0\nErr.Raise 1234\nEnd Property"),
+                ("NoDefault", ""));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalDirectory;
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+            Directory.Delete(empty, recursive: true);
+        }
+        AssertDebugLog([new Vb6Value((long)error)]);
+        ShellLaunches.All.Should().Equal(before);
+    }
+
+    private static string DefaultReturning(string expression) =>
+        $"Public Property Get Value() As Variant\nAttribute Value.VB_UserMemId = 0\nValue = {expression}\nEnd Property";
+
+    // #8046's review compares the explicit read with the implicit one. The returned object is a statement temporary
+    // (docs/vb6-fidelity-oracle/class_terminate-lifecycle.md) and ends before the statement following Shell.
+    [Theory]
+    [InlineData("o.Value")]
+    [InlineData("o")]
+    public async Task ReturnedDefaultTerminatesAtStatementEnd(string argument)
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"hexide-shell-missing-{Guid.NewGuid():N}.exe");
+        await RunClasses($"""
+            Dim o As New Widget
+            On Error Resume Next
+            Shell {argument}, 0
+            Debug.Print Err.Number
+            """,
+            ("Widget", """
+                Public Property Get Value() As CommandSource
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "Widget.Value"
+                    Set Value = New CommandSource
+                End Property
+                """),
+            ("CommandSource", $"""
+                Public Property Get Value() As String
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "CommandSource.Value"
+                    Value = {Literal(missing)}
+                End Property
+
+                Private Sub Class_Terminate()
+                    Debug.Print "gone"
+                End Sub
+                """));
+        AssertDebugLog([new("Widget.Value"), new("CommandSource.Value"), new("gone"), new(53L)]);
+    }
+
+    // #8046 changes PathName only. Keep the existing WindowStyle conversion for both spellings.
+    [Theory]
+    [InlineData("Shell")]
+    [InlineData("shell")]
+    public async Task ClassDefaultRefusesWithoutStartingAProcess(string name)
+    {
+        var before = ShellLaunches.All;
+        await RunClasses($"""
+            Dim o As New Widget
+            On Error Resume Next
+            {name} {Literal(Command)}, o
+            Debug.Print Err.Number
+            """,
+            ("Widget", """
+                Public Property Get Value() As String
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "Value"
+                    Value = "not a window style"
+                End Property
+                """));
+        AssertDebugLog([new("Value"), new(13L)]);
+        ShellLaunches.All.Should().Equal(before);
+    }
+
+    // #8046's first implementation read a project UserControl's default as if it were an ordinary class.
+    [Fact]
+    public async Task HostedControlRefusesWithoutReadingItsDefault()
+    {
+        var vb = new BasicInterpreter(new MockStdLib(debug), context, rootEnv, "", "Module1",
+            additionalModules: null, classModules: null, primaryKind: InterpreterModuleKind.Standard,
+            formModules: null, compilationConstants: null, hostedControls: [("Widget", $"""
+                Public Sub TryShell()
+                    Shell Me, 0
+                End Sub
+
+                Public Property Get Value() As String
+                Attribute Value.VB_UserMemId = 0
+                    Debug.Print "Value"
+                    Value = {Literal(Command)}
+                End Property
+                """)]);
+        vb.Modules.TryGet("Widget", out var definition).Should().BeTrue();
+        var instance = vb.NewUnboundFormInstance(definition!);
+        var before = ShellLaunches.All;
+        Func<Task> run = () => vb.RaiseFormEvent(instance, "TryShell");
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*#790*");
+        debug.Should().BeEmpty();
         ShellLaunches.All.Should().Equal(before);
     }
 

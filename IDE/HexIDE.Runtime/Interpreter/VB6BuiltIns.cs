@@ -97,7 +97,11 @@ public partial class VB6BuiltIns
 
     internal Func<Vb6Value, string, Task<Vb6Value>>? ResolveDefaultForUse { get; set; }
 
-    public async Task<Vb6Value?> EvaluateBuiltInFunction(string name, List<Vb6Value> args, bool compareText = false)
+    public Task<Vb6Value?> EvaluateBuiltInFunction(string name, List<Vb6Value> args, bool compareText = false) =>
+        EvaluateBuiltInFunction(name, args, compareText, readShellPathName: null);
+
+    private async Task<Vb6Value?> EvaluateBuiltInFunction(string name, List<Vb6Value> args, bool compareText,
+        Func<Vb6Value, ValueTask<Vb6Value>>? readShellPathName)
     {
         if (IsLongLongConversion(name) && VbaBitness != VbaBitness.Bit64
             && !(VbaBitness == VbaBitness.Bit32 && name.Equals("CLngPtr", StringComparison.OrdinalIgnoreCase)))
@@ -125,7 +129,9 @@ public partial class VB6BuiltIns
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
-            if (ReadsArgumentValue(name, i)
+            if (i == 0 && readShellPathName is not null)
+                arg = await readShellPathName(arg);
+            else if (ReadsArgumentValue(name, i)
                 && !(i > 0 && name.Equals("Format", StringComparison.OrdinalIgnoreCase))
                 && ResolveDefaultForUse is { } resolve)
                 arg = await resolve(arg, name.Equals("Format", StringComparison.OrdinalIgnoreCase) ? "Format"

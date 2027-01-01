@@ -504,7 +504,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// A built-in call. With a pump, a built-in that waits (MsgBox, InputBox) is a suspension the pump is told of, and
     /// <c>DoEvents</c> runs what is waiting, as VB6's does (#766). Without one, DoEvents does nothing, as before.
     /// </summary>
-    internal async Task<Vb6Value?> CallBuiltIn(string name, List<Vb6Value> args, bool compareText)
+    internal async Task<Vb6Value?> CallBuiltIn(string name, List<Vb6Value> args, bool compareText,
+        Stack<List<Vb6Value>>? callerFrames = null)
     {
         if (name.Equals("CreateObject", StringComparison.OrdinalIgnoreCase) && args.Count is 1 or 2)
         {
@@ -518,6 +519,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     return NewLibraryObject(cls);
             }
         }
+        if (name.Equals("Shell", StringComparison.OrdinalIgnoreCase) && args.Count > 0 && args[0].IsObject)
+            return await BuiltIns.EvaluateShell(name, args, this, callerFrames);
         if (Events is not { } events)
             return await BuiltIns.EvaluateBuiltInFunction(name, args, compareText);
         if (args.Count == 0 && string.Equals(name, "DoEvents", StringComparison.OrdinalIgnoreCase))
@@ -2848,7 +2851,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return await CallByName(args, callerFrames);
 
         var flat = await VB6BuiltIns.ArrangeIntrinsicArguments(name, args);
-        if (await CallBuiltIn(name, flat, currentModule.PrePass.OptionCompareText) is { } result)
+        if (await CallBuiltIn(name, flat, currentModule.PrePass.OptionCompareText, callerFrames) is { } result)
             return result.Value is LibraryObject && callerFrames is not null ? AdoptNewTemp(result, callerFrames) : result;
         if (!ignoreMissing)
             throw UnqualifiedProcedureNotFound(name);

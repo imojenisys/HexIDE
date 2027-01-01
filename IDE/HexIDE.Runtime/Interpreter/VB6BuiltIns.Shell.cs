@@ -4,30 +4,90 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using HexIDE.IDE;
 using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinControls;
 
 namespace HexIDE.Runtime.Interpreter;
 
 public partial class VB6BuiltIns
 {
+    internal async Task<Vb6Value?> EvaluateShell(string name, List<Vb6Value> args, BasicInterpreter interpreter,
+        Stack<List<Vb6Value>>? callerFrames)
+    {
+        // A host can call ExecuteSub without an enclosing VB statement. Hold any returns for that call too.
+        List<Vb6Value>? frame = null;
+        if (callerFrames is not { Count: > 0 })
+            callerFrames = new Stack<List<Vb6Value>>([frame = []]);
+        try
+        {
+            return await EvaluateBuiltInFunction(name, args, compareText: false,
+                path => ReadShellPathName(path, interpreter, callerFrames));
+        }
+        finally
+        {
+            if (frame is not null)
+                await interpreter.FlushFrame(frame);
+        }
+    }
+
+    // vb6.exe SP6, native and p-code: docs/vb6-fidelity-oracle/shell.md, "Objects with a default member" (#8046).
+    private static async ValueTask<Vb6Value> ReadShellPathName(Vb6Value path, BasicInterpreter interpreter,
+        Stack<List<Vb6Value>> callerFrames)
+    {
+        HashSet<VbObject>? read = null;
+        while (path.IsObject)
+        {
+            CheckShellObject(path);
+            switch (path.Value)
+            {
+                case VbObject obj:
+                    if (interpreter.DefaultMemberOf(path, obj) is null)
+                        throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+                    read ??= [];
+                    // Bound cycles and chains that keep returning a fresh object.
+                    if (read.Count >= BasicInterpreter.MaxCallDepth || !read.Add(obj))
+                        throw ShellDefaultNotImplemented();
+                    path = await interpreter.ReadDefaultMemberOfOperand(path, "Shell", callerFrames,
+                        wrapRuntimeError: false, keepRuntimeError: null);
+                    break;
+                case VbErr or ControlFont or VbApp:
+                    path = ObjectAsValue.Scalar(path, null);
+                    break;
+                default:
+                    throw ShellDefaultNotImplemented();
+            }
+        }
+        return path;
+    }
+
+    private static void CheckShellObject(Vb6Value path)
+    {
+        if (path.Value is VbObject { ClassDef.HostedControl: true })
+            throw new NotImplementedException("Shell: a control's PathName default member is not implemented (#790)");
+        // vb6.exe SP6, native and p-code: #4406 (oracle PR #4721).
+        if (path.Value is null)
+            throw new VBRunTimeException(VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
+        if (path.Value is VbCollection or VbObject { ClassDef.Kind: InterpreterModuleKind.Form } or IRuntimeFormView)
+            throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
+        if (path.Type == Vb6Value.ValueType.Control || path.Value is Control or LibraryControlObject
+            or VBUserControl.RootObject or VBUserControl.Extender)
+            throw new NotImplementedException("Shell: a control's PathName default member is not implemented (#790)");
+    }
+
+    private static NotImplementedException ShellDefaultNotImplemented() =>
+        new("Shell: an object's default member as PathName is not implemented (#8046)");
+
     private static Vb6Value Shell(IReadOnlyList<Vb6Value> args)
     {
         if (args[0].IsNull)
             throw InvalidUseOfNull();
-        // vb6.exe SP6, native and p-code: #4406 (oracle PR #4721).
-        if (args[0].Type == Vb6Value.ValueType.Object
-            || args[0].Type == Vb6Value.ValueType.Control
-            || args[0].Type == Vb6Value.ValueType.CSharpProxyObject)
+        if (args[0].IsObject)
         {
-            if (args[0].Value is null)
-                throw new VBRunTimeException(VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
-            if (args[0].Value is VbCollection or VbObject { ClassDef.Kind: InterpreterModuleKind.Form } or IRuntimeFormView)
-                throw new VBRunTimeException(VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment);
-            if (args[0].Type == Vb6Value.ValueType.Control || args[0].Value is Control)
-                throw new NotImplementedException("Shell: a control's PathName default member is not implemented (#790)");
-            throw new NotImplementedException("Shell: an object's default member as PathName is not implemented (#8046)");
+            CheckShellObject(args[0]);
+            throw ShellDefaultNotImplemented();
         }
         if (args[0].Type == Vb6Value.ValueType.UserDefinedType || args[0].Value is VbUdt
             || args[0].Type == Vb6Value.ValueType.Missing
