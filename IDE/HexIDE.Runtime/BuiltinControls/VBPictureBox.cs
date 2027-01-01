@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Classic.Avalonia.Theme;
@@ -134,15 +135,24 @@ public class VBPictureBox : TemplatedControl, IVBContainerControl
     public byte[]? PictureData
     {
         get => GetValue(PictureDataProperty);
-        set
-        {
-            // Validate before replacing the picture. Initial loading sets AutoSize afterwards (#922).
-            if (AutoSize)
-                MdiFormLayout.Of(this)?.RefuseRightBoxChange(this, "AutoSize");
-            var size = AutoSize ? PictureBoxComponentClass.AutoSizePixels(value, ClientBorderStyle) : null;
-            SetValue(PictureDataProperty, value);
-            ApplyAutoSize(size);
-        }
+        set => SetPictureData(value, null);
+    }
+
+    internal void SetPictureData(byte[]? value, NotImplementedException? refusal)
+    {
+        // Validate before replacing the picture. Initial loading sets AutoSize afterwards (#922).
+        if (AutoSize)
+            MdiFormLayout.Of(this)?.RefuseRightBoxChange(this, "AutoSize");
+        var size = AutoSize ? PictureBoxComponentClass.AutoSizePixels(value, ClientBorderStyle) : null;
+        PictureDrawingRefusal.Set(this, refusal);
+        SetValue(PictureDataProperty, value);
+        ApplyAutoSize(size);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        PictureDrawingRefusal.Report(this);
     }
 
     internal bool TryClearRuntimePicture()
@@ -199,6 +209,14 @@ public class VBPictureBox : TemplatedControl, IVBContainerControl
 
     static VBPictureBox()
     {
+        AffectsRender<VBPictureBox>(IsVisibleProperty, PictureDrawingRefusal.Property);
+        // #7982: ActiveControl is the PictureBox in MouseDown on these buttons too. PressOrder holds the focus events.
+        PointerPressedEvent.AddClassHandler<VBPictureBox>((box, e) =>
+        {
+            if (e.GetCurrentPoint(box).Properties.PointerUpdateKind is PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed
+                && AttachedEvents.OwnsThePointerEvent(box, e.Source) && !AttachedEvents.IsPressHeld(box) && FocusMoves.CanTake(box))
+                box.Focus(NavigationMethod.Pointer, e.KeyModifiers);
+        }, handledEventsToo: true);
         // Before Click, so MouseUp comes first, as VB6 raises them (#974).
         AttachedEvents.AttachMouse<VBPictureBox>(AttachedEvents.DblClick.InPlaceOfMouseDown);
         AttachedEvents.AttachClick<VBPictureBox>(AttachedEvents.ClickRelease.OverTheControl);

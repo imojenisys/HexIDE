@@ -29,7 +29,8 @@ public sealed class LeavingAControlTests : IDisposable
     private static readonly string[] Focusable =
         ["Text1", "TextV", "TextN", "CmdV", "CmdN", "Check1", "Option1", "Option2", "List1", "Combo1", "HScroll1", "Picture1", "TextP", "TextF", "CmdDefault", "CmdCancel"];
     private static readonly string[] Pressable =
-        ["TextV", "TextN", "CmdV", "CmdN", "Check1", "Option1", "List1", "Picture1", "Frame1", "Image1", "LabelP", "TextOff", "CmdOff", "LabelOff"];
+        ["TextV", "TextN", "CmdV", "CmdN", "Check1", "Option1", "List1", "Picture1", "Frame1", "Image1", "LabelP",
+            "TextOff", "CmdOff", "LabelOff", "PictureOff", "PictureLabel", "PictureImage"];
 
     private static string Block(string type, string name, int left, int top, int tab, string more = "", string inside = "", int width = 1200, int height = 420) =>
         $"Begin VB.{type} {name}\nHeight = {height}\nLeft = {left}\nTop = {top}\nWidth = {width}\n"
@@ -46,11 +47,15 @@ public sealed class LeavingAControlTests : IDisposable
         + Block("CheckBox", "Check1", 4080, 720, 5, "Caption = \"&c\"\n")
         + Block("OptionButton", "Option1", 5400, 720, 6, "Caption = \"&o\"\n") + Block("OptionButton", "Option2", 6720, 720, 7, "Caption = \"&p\"\n")
         + Block("ListBox", "List1", 120, 1440, 8, height: 900) + Block("ComboBox", "Combo1", 1440, 1440, 9) + Block("HScrollBar", "HScroll1", 2760, 1440, 10)
-        + Block("PictureBox", "Picture1", 4080, 1440, 11, height: 1200, width: 1800, inside: Block("TextBox", "TextP", 120, 600, 12, width: 900))
+        + Block("PictureBox", "Picture1", 4080, 1440, 11, height: 1200, width: 1800, inside:
+            Block("TextBox", "TextP", 120, 600, 12, width: 900)
+            + Block("Label", "PictureLabel", 480, 120, 21, "Caption = \"plain\"\n", width: 480)
+            + Block("Image", "PictureImage", 1080, 120, 0, "BorderStyle = 1\n", width: 480))
         + Block("Frame", "Frame1", 6240, 1440, 13, "Caption = \"f\"\n", Block("TextBox", "TextF", 120, 600, 14, width: 900), 1800, 1200)
         + Block("Image", "Image1", 120, 2880, 0, "BorderStyle = 1\n") + Block("Label", "LabelP", 1440, 2880, 15, "Caption = \"plain\"\n")
         + Block("TextBox", "TextOff", 2760, 2880, 16, Off) + Block("CommandButton", "CmdOff", 4080, 2880, 17, Off) + Block("Label", "LabelOff", 5400, 2880, 18, Off)
         + Block("CommandButton", "CmdDefault", 120, 3600, 19, "Default = -1\n") + Block("CommandButton", "CmdCancel", 1440, 3600, 20, "Cancel = -1\n")
+        + Block("PictureBox", "PictureOff", 6240, 2880, 22, Off)
         + "Begin VB.Menu mnuTop\nCaption = \"&Menu\"\nBegin VB.Menu mnuKey\nCaption = \"Key\"\nShortcut = {F5}\nEnd\nEnd\n"
         + "End\nAttribute VB_Name = \"Form1\"\n"
         + """
@@ -110,6 +115,9 @@ public sealed class LeavingAControlTests : IDisposable
           Public Sub CmdNAsks()
               CmdN.CausesValidation = True
           End Sub
+          Public Sub PictureSkipsTab()
+              Picture1.TabStop = False
+          End Sub
           Public Sub UnloadMe()
               Unload Me
           End Sub
@@ -149,6 +157,7 @@ public sealed class LeavingAControlTests : IDisposable
             $"Public Sub Do_{d.Replace(" ", "")}()\nDoes = \"{d}\"\nEnd Sub\n"));
 
     // action | allowed | cancelled. An empty cell is no event at all.
+    // Right and middle button rows: #7982 and the oracle's "Each control, clicked with each button".
     private const string Leaving = """
         click TextV | Text1 Validate (active Text1); TextV MouseDown (active TextV); Text1 LostFocus (active TextV); TextV GotFocus (active TextV); TextV MouseUp; TextV Click | Text1 Validate (active Text1)
         click TextN | TextN MouseDown (active TextN); Text1 LostFocus (active TextN); TextN GotFocus (active TextN); TextN MouseUp; TextN Click | =
@@ -160,14 +169,20 @@ public sealed class LeavingAControlTests : IDisposable
         click Combo1 | Text1 Validate (active Text1); Text1 LostFocus (active Combo1); Combo1 GotFocus (active Combo1) | Text1 Validate (active Text1)
         click HScroll1 | Text1 Validate (active Text1); Text1 LostFocus (active HScroll1); HScroll1 GotFocus (active HScroll1) | Text1 Validate (active Text1)
         click Picture1 | Text1 Validate (active Text1); Picture1 MouseDown (active Picture1); Text1 LostFocus (active Picture1); Picture1 GotFocus (active Picture1); Picture1 MouseUp; Picture1 Click | Text1 Validate (active Text1)
+        right Picture1 | Text1 Validate (active Text1); Picture1 MouseDown (active Picture1); Text1 LostFocus (active Picture1); Picture1 GotFocus (active Picture1); Picture1 MouseUp; Picture1 Click | Text1 Validate (active Text1)
+        middle Picture1 | Text1 Validate (active Text1); Picture1 MouseDown (active Picture1); Text1 LostFocus (active Picture1); Picture1 GotFocus (active Picture1); Picture1 MouseUp; Picture1 Click | Text1 Validate (active Text1)
         click TextP | Text1 Validate (active Text1); Text1 LostFocus (active TextP); TextP GotFocus (active TextP) | Text1 Validate (active Text1)
         click TextF | Text1 Validate (active Text1); Text1 LostFocus (active TextF); TextF GotFocus (active TextF) | Text1 Validate (active Text1)
         click Frame1 | Text1 Validate (active Text1); Frame1 MouseDown (active Text1); Frame1 MouseUp; Frame1 Click | Text1 Validate (active Text1)
         click Image1 | Text1 Validate (active Text1); Image1 MouseDown (active Text1); Image1 MouseUp; Image1 Click | Text1 Validate (active Text1)
         click LabelP | Text1 Validate (active Text1); LabelP MouseDown (active Text1); LabelP MouseUp; LabelP Click | Text1 Validate (active Text1)
         right CmdV | Text1 Validate (active Text1); CmdV MouseDown (active Text1); CmdV MouseUp | Text1 Validate (active Text1)
+        right Check1 | Text1 Validate (active Text1); Check1 MouseDown (active Text1); Check1 MouseUp | Text1 Validate (active Text1)
+        right Option1 | Text1 Validate (active Text1); Option1 MouseDown (active Text1); Option1 MouseUp | Text1 Validate (active Text1)
+        right List1 | Text1 Validate (active Text1); List1 MouseDown (active Text1); List1 MouseUp | Text1 Validate (active Text1)
         right Frame1 | Text1 Validate (active Text1); Frame1 MouseDown (active Text1); Frame1 MouseUp; Frame1 Click | Text1 Validate (active Text1)
         right LabelP | Text1 Validate (active Text1); LabelP MouseDown (active Text1); LabelP MouseUp; LabelP Click | Text1 Validate (active Text1)
+        middle TextV | Text1 Validate (active Text1); TextV MouseDown (active Text1); TextV MouseUp; TextV Click | Text1 Validate (active Text1)
         click TextOff | Form MouseDown; Form Click | =
         click CmdOff | Form MouseDown; Form Click | =
         click LabelOff | Form MouseDown; Form Click | =
@@ -210,6 +225,40 @@ public sealed class LeavingAControlTests : IDisposable
     {
         using var run = new Form(cancels, yields ? Yielding() : null);
         run.Do(action).Should().Be(expected);
+        run.Errors.Should().BeEmpty();
+    }
+
+    // #7982: TabStop keeps the box out of Tab navigation, but its own right or middle press still takes focus.
+    [AvaloniaTheory]
+    [InlineData("right")]
+    [InlineData("middle")]
+    public void A_picture_box_takes_focus_with_TabStop_false(string button)
+    {
+        using var run = new Form(false);
+        run.Do("call PictureSkipsTab");
+        run.Do($"{button} Picture1").Should().Be("Text1 Validate (active Text1); Picture1 MouseDown (active Picture1); "
+            + "Text1 LostFocus (active Picture1); Picture1 GotFocus (active Picture1); Picture1 MouseUp; Picture1 Click");
+        run.Errors.Should().BeEmpty();
+    }
+
+    // #7982: A disabled PictureBox cannot take focus, and a label or image inside owns its own click.
+    [AvaloniaTheory]
+    [InlineData("right", "PictureOff")]
+    [InlineData("middle", "PictureOff")]
+    [InlineData("right", "PictureLabel")]
+    [InlineData("middle", "PictureLabel")]
+    [InlineData("right", "PictureImage")]
+    [InlineData("middle", "PictureImage")]
+    public void A_press_on_a_disabled_picture_box_or_a_windowless_child_keeps_focus(string button, string target)
+    {
+        using var run = new Form(false);
+        var log = run.Do($"{button} {target}");
+        if (target == "PictureOff")
+            log.Should().NotContain("PictureOff");
+        else
+            log.Should().Contain($"{target} MouseDown (active Text1); {target} MouseUp; {target} Click");
+        log.Should().NotContain("LostFocus").And.NotContain("GotFocus");
+        run.Named("Text1").IsKeyboardFocusWithin.Should().BeTrue();
         run.Errors.Should().BeEmpty();
     }
 
@@ -615,8 +664,13 @@ public sealed class LeavingAControlTests : IDisposable
             var (verb, what) = action.Split(' ') is [var v, var w] ? (v, w) : (action, "");
             switch (verb)
             {
-                case "click" or "right":
-                    var button = verb == "click" ? MouseButton.Left : MouseButton.Right;
+                case "click" or "right" or "middle":
+                    var button = verb switch
+                    {
+                        "right" => MouseButton.Right,
+                        "middle" => MouseButton.Middle,
+                        _ => MouseButton.Left,
+                    };
                     run.Window.MouseMove(new Point(1, 1));
                     run.Window.MouseDown(At(what), button);
                     OptionTabStopTests.Pump();

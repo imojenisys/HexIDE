@@ -5956,6 +5956,13 @@ OptionButton's after them. Tab SHALL pass over the form's menu bar.
 - **WHEN** Command1 is clicked with the focus in Text1
 - **THEN** Command1_MouseDown, Text1_LostFocus, Command1_GotFocus, Command1_Click and Command1_MouseUp run in that order
 
+#### Scenario: Right- or middle-clicking a PictureBox
+- **WHEN** the right or middle button clicks an enabled PictureBox's own area, and validation allows the press ([#7982](https://github.com/hexide-io/HexIDE/issues/7982))
+- **THEN** the PictureBox has focus by MouseDown, even with TabStop False
+- **AND** the previous control's LostFocus and the PictureBox's GotFocus follow MouseDown and precede MouseUp and Click, in that order
+- **AND** a click on a Label or Image inside the PictureBox belongs to that child and leaves focus where it was
+- **AND** a disabled PictureBox does not take focus
+
 ### Requirement: A TextBox, ListBox or FileListBox can disable its pending Click
 
 On release of a click in a TextBox, ListBox or FileListBox, the control SHALL still raise MouseUp and omit Click if

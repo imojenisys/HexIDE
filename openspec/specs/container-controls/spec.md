@@ -649,6 +649,11 @@ picture object and report it only when drawn.
 - **THEN** drawing the assigned picture reports the refusal
 - **AND** replacing it with a drawable picture or Nothing clears the refusal from that tab
 
+#### Scenario: Copy a saved picture to an Image or PictureBox
+- **WHEN** a running program copies a saved tab picture that cannot be drawn to an Image or PictureBox ([#8073](https://github.com/hexide-io/HexIDE/issues/8073))
+- **THEN** drawing the destination reports the same refusal, once it is shown
+- **AND** copying the picture back from the control to a tab retains that refusal
+
 ### Requirement: SSTab previews its saved strip in the designer
 The designer SHALL apply the implemented saved strip properties and select the saved Tab, without
 running the runtime-only ControlEnabled tab-zero load quirk. The initial preview SHALL leave saved child

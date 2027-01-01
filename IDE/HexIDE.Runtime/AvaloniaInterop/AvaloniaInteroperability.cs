@@ -447,7 +447,7 @@ public static class AvaloniaInteroperability
             if (picture.IsDrawn) picture = picture.Copy();
             var drawn = picture.DrawingBytes;
             RuntimeDrawing.BeforePicture(box);
-            box.PictureData = drawn;
+            box.SetPictureData(drawn, picture.SavedTabDrawRefusal);
             // Fitting it raises Resize, whose handler can have given the box another picture, which was remembered then.
             if (ReferenceEquals(box.PictureData, drawn))
                 RememberPicture(box, drawn, picture);
