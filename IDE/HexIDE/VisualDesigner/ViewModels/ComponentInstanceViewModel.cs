@@ -27,6 +27,16 @@ public partial class ComponentInstanceViewModel : ObservableObject
         this.Instance.OnComponentPropertyChanging += InstancePropertyChanging;
     }
 
+    /// <summary>
+    /// Stops listening to the control, which the form keeps when its designer closes. A closed designer that went on listening stayed in memory with the form, and
+    /// refused names that only its own old list still had.
+    /// </summary>
+    internal void LetGo()
+    {
+        instance.OnComponentPropertyChanged -= InstanceOnOnComponentPropertyChanged;
+        instance.OnComponentPropertyChanging -= InstancePropertyChanging;
+    }
+
     private string? previewFailure;
     public string? PreviewFailure
     {

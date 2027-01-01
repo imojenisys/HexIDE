@@ -7,6 +7,7 @@ using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Recycling;
 using Avalonia.Labs.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -915,6 +916,16 @@ public partial class MainViewViewModel : ObservableObject
             }
 
             static bool IsThere(IDockable tab) => tab.Owner is IDock { VisibleDockables: { } tabs } && tabs.Contains(tab);
+        }
+
+        // Dock keeps the view of each tab it has shown, and the tab with it, for as long as the layout is the same. A closed document never comes back to it: opened again it's
+        // a new one.
+        public override void OnDockableClosed(IDockable? dockable)
+        {
+            base.OnDockableClosed(dockable);
+            if (dockable is BaseEditorWindowViewModel)
+                foreach (var shown in DockControls.OfType<Dock.Avalonia.Controls.DockControl>())
+                    (ControlRecyclingDataTemplate.GetControlRecycling(shown) as ControlRecycling)?.Remove(dockable);
         }
 
         public override void CloseDockable(IDockable? dockable)

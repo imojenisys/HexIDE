@@ -97,10 +97,10 @@ A test that reaches the provider only at run time, through the application's com
 | `Vb6Types.cs` | split |
 | `Views/ActiveFormSaveTests.cs` | split |
 | `Views/AddInsMenuTests.cs` | split |
-| `Views/AddinWindowRegisteredAgainTests.cs` | split |
 | `Views/AddWatchDialogTests.cs` | split |
 | `Views/AddedPlacementTests.cs` | split |
 | `Views/AddinDocumentWindowTests.cs` | split |
+| `Views/AddinWindowRegisteredAgainTests.cs` | split |
 | `Views/ArchiveProjectBrowsingTests.cs` | split |
 | `Views/ArchiveProjectSavingTests.cs` | split |
 | `Views/ArchiveProjectStructureTests.cs` | split |
@@ -113,6 +113,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Views/CarriedBoxStackingTests.cs` | split |
 | `Views/CarriedFileStopMarkTests.cs` | split |
 | `Views/CarriedPasteTests.cs` | split |
+| `Views/ClosedDesignerTests.cs` | split |
 | `Views/CodeEditorSplitTests.cs` | split |
 | `Views/CodeLensTests.cs` | split |
 | `Views/CodeWindowCompositionTests.cs` | split |

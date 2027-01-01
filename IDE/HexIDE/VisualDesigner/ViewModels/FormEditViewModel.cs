@@ -130,6 +130,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
     {
         disposed = true;
         Form.PropertyChanged -= OnFormPropertyChanged;
+        LetGoOfControls();
         if (runEngine is not null)
             runEngine.DesignerChanged -= OnRunEngineChanged;
         base.Dispose();
@@ -137,6 +138,12 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
         CaptionIcon = null;
         BackgroundPicture?.Dispose();
         BackgroundPicture = null;
+    }
+
+    private void LetGoOfControls()
+    {
+        foreach (var component in AllComponents)
+            component.LetGo();
     }
 
     private bool disposed;
@@ -854,6 +861,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
     // AllComponents keeps the file's order; Components takes the order the canvas draws in.
     private void Populate(IReadOnlyList<ComponentInstance> fileOrder)
     {
+        LetGoOfControls();
         AllComponents.Clear();
         Components.Clear();
         var viewModels = new Dictionary<ComponentInstance, ComponentInstanceViewModel>(ReferenceEqualityComparer.Instance);

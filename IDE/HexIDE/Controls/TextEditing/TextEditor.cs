@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using AvaloniaEdit;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 
 namespace HexIDE.Controls.TextEditing;
 
@@ -21,6 +25,55 @@ internal sealed class TextArea : AvaloniaEdit.Editing.TextArea
         // The protected constructor omits the public constructor's key forwarding to stacked handlers.
         AddHandler(KeyDownEvent, (_, args) => ForwardKey(args, down: true), RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, args) => ForwardKey(args, down: false), RoutingStrategies.Tunnel);
+        DocumentChanged += (_, e) =>
+        {
+            selections.Clear();
+            if (e.NewDocument is { } document)
+                RememberWeakly(document);
+        };
+    }
+
+    // The selections that an Undo brings back, by its step. They hold this text area, so they're kept here and not in the step.
+    private readonly Dictionary<CaretAndSelection, Selection> selections = [];
+
+    // AvaloniaEdit puts a step of its own into the document's undo list for this. That one is weak about the text area, but holds its selection, which holds the area. So every code
+    // window that somebody had typed in stayed in memory as long as its document, one with each run (#8553). A handler is taken off by whose it is, so the library's goes here.
+    private void RememberWeakly(TextDocument document)
+    {
+        TextDocumentWeakEventManager.UpdateStarted.RemoveHandler(document, Remember);
+        TextDocumentWeakEventManager.UpdateStarted.AddHandler(document, Remember);
+    }
+
+    private void Remember(object? sender, EventArgs e) => Document.UndoStack.PushOptional(new CaretAndSelection(this));
+
+    private sealed class CaretAndSelection : IUndoableOperation
+    {
+        private readonly WeakReference<TextArea> area;
+        private readonly TextViewPosition caret;
+
+        public CaretAndSelection(TextArea area)
+        {
+            this.area = new(area);
+            // Only a box has its caret past the end of a line. Elsewhere the place in the text is enough, and asking for more would lay the line out.
+            var box = area.Selection is RectangleSelection;
+            caret = box ? area.Caret.Position : new TextViewPosition(area.Caret.Location);
+            if (box || !area.Selection.IsEmpty)
+                area.selections.Add(this, area.Selection);
+        }
+
+        public void Undo()
+        {
+            if (!area.TryGetTarget(out var target))
+                return;
+            if (caret.VisualColumn >= 0 || target.Caret.Location != caret.Location)
+                target.Caret.Position = caret;
+            if (target.selections.TryGetValue(this, out var selection))
+                target.Selection = selection;
+            else
+                target.ClearSelection();
+        }
+
+        public void Redo() => Undo();
     }
 
     // Tab and Shift+Tab change a selection's lines one after another, which hangs over a closed fold (#8598).
