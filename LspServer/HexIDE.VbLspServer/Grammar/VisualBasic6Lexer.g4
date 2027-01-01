@@ -10,7 +10,7 @@ options {
 
 @members {
     private int previousTokenType;
-    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug, inBangBrackets;
+    private bool previousEndsName, afterDot, afterDebugDot, previousIsDebug, inBangBrackets, beginsStatement, inFor;
     private readonly System.Collections.Generic.Stack<bool> bracketsOfNames = new();
 
     public override IToken NextToken()
@@ -18,7 +18,8 @@ options {
         if (InputStream.Index == 0)
         {
             previousTokenType = TokenConstants.InvalidType;
-            previousEndsName = afterDot = afterDebugDot = previousIsDebug = inBangBrackets = false;
+            previousEndsName = afterDot = afterDebugDot = previousIsDebug = inBangBrackets = inFor = false;
+            beginsStatement = true;
             bracketsOfNames.Clear();
         }
         if (Interpreter is not PhysicalLineSimulator)
@@ -68,21 +69,34 @@ options {
         else if (token.Type == PRINT || afterDebugDot && token.Text.Equals("Assert", System.StringComparison.OrdinalIgnoreCase))
             previousEndsName = false;
         else
-            previousEndsName = afterDot || token.Type is IDENTIFIER or ME or R_SQUARE_BRACKET or BRACKETED_BANG_KEY;
+            previousEndsName = afterDot || token.Type is IDENTIFIER or ME or R_SQUARE_BRACKET or BRACKETED_BANG_KEY || IsAWordForAName(token.Type);
+        beginsStatement = token.Type is NEWLINE or COLON or THEN or ELSE;
+        inFor = token.Type == FOR || inFor && token.Type is not (NEWLINE or COLON);
         afterDot = token.Type is DOT or EXCLAMATIONMARK;
         afterDebugDot = afterDot && previousIsDebug;
         previousIsDebug = isDebug;
     }
 
+    // A word of VB6's that somebody has for a name takes the dot like any other name (measured with 41 of them, #9398). `Step` is the loop's own in
+    // a For, and at the start of a statement `Load _` and the like leave the dot to the With block. VB6 refuses those.
+    private bool IsAWordForAName(int type) => type switch
+    {
+        ACCESS or ALIAS or APPEND or BEEP or BINARY or CLASS or COLLECTION or LIB or LINE or MID or OBJECT or OUTPUT or RANDOM or READ or RESET
+            or TEXT or TIME or VERSION or WIDTH => true,
+        STEP => !inFor,
+        APPACTIVATE or CHDIR or CHDRIVE or DELETESETTING or ERROR or FILECOPY or KILL or LOAD or MKDIR or NAME or RANDOMIZE or RMDIR
+            or SAVEPICTURE or SAVESETTING or SENDKEYS or SETATTR or UNLOAD => !beginsStatement,
+        _ => false,
+    };
+
     // VB6 counts a line continued before a dot as no space, however far the next line is indented: `o.Take _` and `.Sub1.Label` below it
     // are `o.Take.Sub1.Label`. Only a name takes the dot, or a name's own brackets. After a keyword, a sign, a literal, `Print` or
-    // `Debug.Assert`, the dot is the With block's, and the parser sees the space (measured, #8630).
-    // A leading decimal point is part of a number, and can need the separating WS (#6603).
+    // `Debug.Assert`, the dot is the With block's, and the parser sees the space (measured, #8630), in the first column too. An exclamation
+    // mark goes the same way (#9398). A leading decimal point is part of a number, and can need the separating WS (#6603).
     private void EmitContinuationWhitespace()
     {
-        var beforeDot = InputStream.LA(1) == '.' && !char.IsAsciiDigit((char)InputStream.LA(2));
-        if (beforeDot && previousEndsName
-            || InputStream.LA(-1) is '\r' or '\n' && (previousTokenType == DOT || InputStream.LA(1) == '!'))
+        var beforeMember = InputStream.LA(1) == '!' || InputStream.LA(1) == '.' && !char.IsAsciiDigit((char)InputStream.LA(2));
+        if (beforeMember && previousEndsName || InputStream.LA(-1) is '\r' or '\n' && previousTokenType == DOT)
             Skip();
         else
             Type = WS;

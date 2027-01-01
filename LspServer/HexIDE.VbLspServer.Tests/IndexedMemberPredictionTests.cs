@@ -260,12 +260,20 @@ public class IndexedMemberPredictionTests
     [InlineData("Select Case _\n    .c\nEnd Select", "Select Case .c\nEnd Select")]
     [InlineData("For x = 5 To _\n    .c\nNext", "For x = 5 To .c\nNext")]
     [InlineData("y = 1 And _\n    .c", "y = 1 And .c")]
+    [InlineData("Access _\n    .c = 1", "Access.c = 1")]
+    [InlineData("y = Text _\n    .c", "y = Text.c")]
+    [InlineData("Line _\n    .c = 1", "Line.c = 1")]
+    [InlineData("For x = 5 To 6 Step _\n    .c\nNext", "For x = 5 To 6 Step .c\nNext")]
+    [InlineData("If _\n    !c = 1 Then y = 1", "If !c = 1 Then y = 1")]
+    [InlineData("y = _\n    !c", "y = !c")]
+    [InlineData("y = a _\n    !c", "y = a!c")]
+    [InlineData("y = Text _\n    !c", "y = Text!c")]
     public void A_line_continued_before_a_dot_reads_like_one_line(string continued, string oneLine)
     {
         static string InWith(string statement) => "With z\n        " + statement + "\n    End With";
         static string WithoutBreaks(string tree) => System.Text.RegularExpressions.Regex.Replace(tree, @"( |_|\\r|\\n)+", " ");
         // How far the next line is indented makes no difference (measured, #9398).
-        foreach (var written in new[] { continued, System.Text.RegularExpressions.Regex.Replace(continued, @"\n +\.", "\n.") })
+        foreach (var written in new[] { continued, System.Text.RegularExpressions.Regex.Replace(continued, @"\n +(?=[.!])", "\n") })
         {
             var (tree, errors) = Parse(InWith(written), PredictionMode.LL);
 

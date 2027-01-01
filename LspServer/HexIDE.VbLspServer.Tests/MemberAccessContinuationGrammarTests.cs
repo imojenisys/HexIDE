@@ -15,7 +15,8 @@ public class MemberAccessContinuationGrammarTests
     [InlineData("c. _\n    Add 3\n    L c.Count")]
     [InlineData("L c _\n    .Count")]
     [InlineData("Debug _\n.Print \"LEADDOT\"")] // Measured in corpus/conformance/results.json.
-    [InlineData("L c _\n!k")] // Preserve the existing HexIDE parse.
+    [InlineData("L c _\n!k")]
+    [InlineData("L c _\n    !k")] // VB6 runs `r = c _` with both (#9398).
     [InlineData("With c\n        L (! _\nk)\n    End With")] // Preserve the existing HexIDE parse.
     public void MemberAccessAcrossAContinuationProducesNoDiagnostic(string statement)
     {
@@ -26,7 +27,6 @@ public class MemberAccessContinuationGrammarTests
     [InlineData("L c! _\n    k")]
     [InlineData("L c! _\nk")]
     [InlineData("L c. Count")] // Preserve the existing refusal. VB6 was not measured for this shape.
-    [InlineData("L c _\n    !k")] // Only the continuation on both sides of the bang was measured.
     public void InvalidMemberAccessProducesASyntaxDiagnostic(string statement)
     {
         VbDiagnosticsProvider.GetDiagnostics(ModuleWith(statement)).Should().Contain(d => d.Severity == 1);

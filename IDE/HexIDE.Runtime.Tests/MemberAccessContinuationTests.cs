@@ -15,6 +15,8 @@ public class MemberAccessContinuationTests : BaseVBTestFixture
     [InlineData("x = c. _\n    Count\n    L x", 2L)]
     [InlineData("c. _\n    Add 3\n    L c.Count", 3L)]
     [InlineData("L c _\n    .Count", 2L)]
+    [InlineData("L c _\n!k", 2)]
+    [InlineData("L c _\n    !k", 2)] // VB6 runs `r = c _` with both (#9398).
     [InlineData("With c\n        L (! _\nk)\n    End With", 2)] // Preserve the existing HexIDE parse and lookup.
     public async Task MemberAccessRunsAcrossAContinuation(string statement, object expected)
     {
@@ -27,7 +29,6 @@ public class MemberAccessContinuationTests : BaseVBTestFixture
     [InlineData("L c! _\n    k")]
     [InlineData("L c! _\nk")]
     [InlineData("L c. Count")] // Preserve the existing refusal. VB6 was not measured for this shape.
-    [InlineData("L c _\n    !k")] // Only the continuation on both sides of the bang was measured.
     public async Task InvalidMemberAccessIsRefusedAtLoad(string statement)
     {
         Func<Task> run = () => RunMain(statement);

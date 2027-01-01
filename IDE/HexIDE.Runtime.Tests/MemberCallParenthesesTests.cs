@@ -205,4 +205,45 @@ public class MemberCallParenthesesTests : BaseVBTestFixture
 
         AssertDebugLog([shown, shown, shown]);
     }
+
+    // The same (1 January 2027): a word of VB6's that is also a variable's name takes the dot.
+    [Theory]
+    [InlineData("Access", "Alias", "AppActivate", "Append", "Base", "Beep", "Binary", "ChDir", "ChDrive", "Class", "Collection", "Compare", "DeleteSetting", "Error")]
+    [InlineData("Explicit", "FileCopy", "Kill", "Lib", "Line", "Load", "Mid", "MkDir", "Name", "Object", "Output", "Property", "Random", "Randomize")]
+    [InlineData("Read", "Reset", "RmDir", "SavePicture", "SaveSetting", "SendKeys", "SetAttr", "Step", "Text", "Time", "Unload", "Version", "Width")]
+    public async Task A_word_that_is_somebodys_name_takes_the_dot_below_it(params string[] words)
+    {
+        string[] errorsInVb6 = ["AppActivate", "ChDir", "ChDrive", "DeleteSetting", "Error", "FileCopy", "Kill", "Load", "MkDir", "Name", "Randomize", "RmDir", "SavePicture",
+            "SaveSetting", "SendKeys", "SetAttr", "Unload"];
+        foreach (var word in words)
+            foreach (var indent in new[] { "", "    " })
+            {
+                debug.Clear();
+                var stored = Array.IndexOf(errorsInVb6, word) < 0 ? $"{word} _\n{indent}.N = 9\n" : $"{word}.N = 9\n";
+                await RunClasses($"Dim p As New Part, {word} As New Part, r As Variant\np.N = 3\n{word}.N = 8\nWith p\nr = {word} _\n{indent}.N\n{stored}End With\nDebug.Print r & {word}.N & p.N\n",
+                    ("Part", "Public N As Long\n"));
+                AssertDebugLog([new("893")]);
+            }
+    }
+
+    // A bang goes the same way.
+    [Theory]
+    [InlineData("If _\n@!Key = 3 Then r = 5", "5")]
+    [InlineData("Do While _\n@!Key = 3\nr = r & \"x\": p.Remove \"Key\": p.Add 4, \"Key\"\nLoop", "x")]
+    [InlineData("Select Case _\n@!Key\nCase 3: r = 5\nEnd Select", "5")]
+    [InlineData("r = _\n@!Key", "3")]
+    [InlineData("r = 1 + _\n@!Key", "4")]
+    [InlineData("r = o _\n@!Key", "8")]
+    [InlineData("r = Access _\n@!Key", "8")]
+    [InlineData("r = Text _\n@!Key", "8")]
+    [InlineData("For x = 1 To 7 Step _\n@!Key\nr = r & x\nNext", "147")]
+    public async Task A_bang_below_a_broken_line_belongs_to_the_With_or_to_the_name_above(string code, string shown)
+    {
+        foreach (var indent in new[] { "", " ", "        " })
+        {
+            await Run($"Dim p As New Collection, o As New Collection, r As Variant, x As Long\nDim Access As Collection, Text As Collection\nSet Access = o: Set Text = o\np.Add 3, \"Key\"\no.Add 8, \"Key\"\nWith p\n{code.Replace("@", indent)}\nEnd With\nDebug.Print CStr(r)\n");
+        }
+
+        AssertDebugLog([shown, shown, shown]);
+    }
 }
