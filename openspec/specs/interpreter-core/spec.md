@@ -1738,6 +1738,18 @@ An invalid destination SHALL raise 425 before the control moves
 - **WHEN** code runs `Set Form1.Label1(NextIndex()).Font = f`
 - **THEN** `NextIndex` runs once
 
+### Requirement: Controls without Container raise error 438 when late-bound
+
+The interpreter SHALL treat `Container` as absent on a Winsock, CommonDialog, ImageList or Timer for late-bound
+access, including through `CallByName`. Measured on VB6 SP6, native and p-code, in
+[#9427](https://github.com/hexide-io/HexIDE/issues/9427).
+
+#### Scenario: A program reads or writes an absent Container
+- **WHEN** a program reads, sets or assigns `Container` through a `Control`, `Object` or Variant reference,
+  or through `CallByName`
+- **THEN** the interpreter SHALL raise trappable error 438 and leave the control in place
+- **AND** a write SHALL evaluate the right-hand expression before reporting the missing member, without coercing its value
+
 ### Requirement: Controls retain and clear the MouseIcon picture
 
 The controls measured in [#9379](https://github.com/hexide-io/HexIDE/issues/9379), a form and Screen SHALL

@@ -162,6 +162,23 @@ internal static class ContainerMembers
     internal static bool HasContainer(Control control) =>
         control is not (VBTimer or VBCommonDialog or VBImageList) && !MenuMembers.IsMenu(control) && !UserControlMembers.IsInvisibleAtRuntime(control);
 
+    internal static bool IsName(string member) => member.Equals("Container", StringComparison.OrdinalIgnoreCase);
+
+    internal static void RefuseAbsent(Vb6Value reference, string member)
+    {
+        if (!IsName(member) || reference.Value is not (VBWinsock or VBCommonDialog or VBImageList or VBTimer))
+            return;
+        // #9427: late binding asks whether the member exists before inspecting or coercing the assigned value.
+        if (ExpressionExecutor.IsLateBoundMemberRead(reference))
+        {
+            VBProps.RefuseIfRemoved((Control)reference.Value);
+            throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        }
+        // Container is absent: VB6 SP6, native and p-code, #4516 (oracle PR #4508), in a Variant too (2026-12-26, #9011).
+        if (reference.Value is VBCommonDialog)
+            throw new VBMethodOrDataMemberNotFoundException(member, reference.Type);
+    }
+
     private static bool IsInside(Control destination, Control moving)
     {
         // During Form_Load a container's child Canvas may not have joined the logical tree.

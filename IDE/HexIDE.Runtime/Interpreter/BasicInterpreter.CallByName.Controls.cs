@@ -23,8 +23,9 @@ public partial class BasicInterpreter
             return await CallFormByName(form, receiver, name, kind, callArgs, args, callerFrames);
 
         var control = (Control)receiver.Value!;
-        if (kind == 8 && args.Count == 1 && name.Equals("Container", StringComparison.OrdinalIgnoreCase)
-            && IsCallByNameObject(args[0]) && control is not VBCommonDialog)
+        if (kind == 2 && args.Count == 0 || kind is 4 or 8 && args.Count == 1)
+            ContainerMembers.RefuseAbsent(receiver.ViewedAs("Object"), name);
+        if (kind == 8 && args.Count == 1 && ContainerMembers.IsName(name) && IsCallByNameObject(args[0]))
         {
             ContainerMembers.TrySet(control, args[0]);
             return new Vb6Value(Vb6Value.ValueType.EmptyVariant);

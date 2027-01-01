@@ -1250,6 +1250,7 @@ public class ToolbarRuntimeTests
     }
 
     // #7309 applies the measured containment rule to runnable windowed controls and ImageList by inference.
+    // #9427 measured the ImageList's late-bound Container as absent, despite its placement.
     [AvaloniaFact]
     public void A_toolbar_holds_a_picturebox_and_a_nondrawing_imagelist()
     {
@@ -1267,7 +1268,12 @@ public class ToolbarRuntimeTests
         """;
         var run = MDIChildRuntimeTests.Run("""
             Form1.Show
-            Debug.Print "owners|" & Form1.Picture1.Container.Name & "|" & Form1.Images.Container.Name
+            Debug.Print "owner|" & Form1.Picture1.Container.Name
+            Dim images As Control, owner As Object
+            Set images = Form1.Images
+            On Error Resume Next
+            Set owner = images.Container
+            Debug.Print "images|" & Err.Number
             """, designerLines: HoldingControlsToolbar(withTextBox: false, extraControls: extra), ordinaryForm: true,
             errorSink: new NullSink(), input: window =>
             {
@@ -1277,7 +1283,7 @@ public class ToolbarRuntimeTests
             });
 
         run.Errors.Should().BeEmpty();
-        run.Log.Should().Contain("owners|Toolbar1|Toolbar1");
+        run.Log.Should().ContainInOrder("owner|Toolbar1", "images|438");
     }
 
     [AvaloniaTheory]

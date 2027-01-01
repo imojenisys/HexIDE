@@ -1416,6 +1416,7 @@ public class VBLoader
         // A missing companion may leave no OleObjectBlob on the instance (#858).
         if (control is VBOLE ole && (form.UnfaithfulSaveCauses & UnfaithfulSaveCause.UnreproducibleBinaryContent) != 0)
             ole.HasObjectState = true;
+        // #7309 includes the non-drawing ImageList in the Toolbar's containment rule.
         var target = componentClass.IsVisual || control is VBImageList && VBEnabled.ContainerOrParent(host) is VBToolbar
             ? host : formCanvas;
 
