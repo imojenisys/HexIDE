@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using HexIDE.IDE;
+using HexIDE.Imaging;
 
 namespace HexIDE.Runtime.Interpreter;
 
@@ -15,12 +16,15 @@ public interface ITextClipboard
     Task<string?> GetRtf();
     Task SetRtf(string text);
     Task<bool> HasOtherFormats();
+    internal Task<bool> HasBitmap() => Task.FromResult(false);
+    internal Task<PanelPicture?> GetPicture(int format) => Task.FromResult<PanelPicture?>(null);
+    internal Task SetPicture(PanelPicture picture) => throw new NotImplementedException("This host does not implement clipboard pictures (#4682)");
 }
 
-/// <summary>VB6's text Clipboard surface, measured native and p-code (#1156).</summary>
+/// <summary>VB6's Clipboard surface, measured native and p-code (#1156, #4682).</summary>
 public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy, INamedParameterSource
 {
-    // #7584, SP6 native and p-code (oracle PR #7721). GetData and SetData still refuse at execution when picture data is involved.
+    // #7584, SP6 native and p-code (oracle PR #7721).
     bool INamedParameterSource.TryGetParameters(string member, out IReadOnlyList<string> names, out int required)
     {
         (IReadOnlyList<string> Names, int Required) signature = member.ToUpperInvariant() switch
@@ -39,7 +43,9 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
     void ICSharpProxy.Call(string method, List<Vb6Value> args) =>
         throw new InvalidOperationException("Clipboard calls must be awaited");
 
-    public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
+    public Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args) => CallAsync(method, args, lateBound: false);
+
+    internal async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args, bool lateBound)
     {
         // A control stands for its default member here, as wherever a value is wanted (#790).
         if (method.ToLowerInvariant() is "gettext" or "settext" or "getformat")
@@ -80,18 +86,88 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
                     return new Vb6Value(await host.Clipboard.GetText() is not null);
                 if (format == -16639)
                     return new Vb6Value(await host.Clipboard.GetRtf() is not null);
+                if (await host.Clipboard.HasBitmap())
+                {
+                    if (format is 2 or 8)
+                        return new Vb6Value(true);
+                    if (format is not (3 or 9 or 14 or -16640))
+                        throw UnmeasuredHostFormat("GetFormat");
+                }
                 await RequireOwnFormats("GetFormat");
                 return new Vb6Value(false);
             case "getdata":
                 // text-clipboard.md: a clipboard with only text and RTF has no picture, even when they hold data.
-                if ((args.Count == 0 || args is [{ IsMissing: true }] || args is [{ Value: (short)2 or 2 or 2L }])
-                    && !await host.Clipboard.HasOtherFormats())
-                    return new Vb6Value(new PanelPicture([]));
-                goto case "setdata";
+                if (args.Count > 1)
+                    throw UnimplementedPicture("GetData");
+                var requested = PictureFormat(args, 0, "GetData");
+                if (requested is 1 or 99 or -1)
+                    throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
+                if (requested is not (0 or 2 or 3 or 8 or 9 or 14))
+                    throw UnimplementedPicture("GetData");
+                return new Vb6Value(await host.Clipboard.GetPicture(requested) ?? new PanelPicture([]));
             case "setdata":
-                throw new NotImplementedException("Clipboard." + method + " is not implemented (#4682)");
+                if (args.Count is < 1 or > 2)
+                    throw UnimplementedPicture("SetData");
+                await SetData(args, lateBound);
+                return null;
             default:
                 throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod, "Clipboard." + method);
+        }
+    }
+
+    private async Task SetData(List<Vb6Value> args, bool lateBound)
+    {
+        var source = args[0];
+        if (source.IsObject && source.Value is null)
+            throw new VBRunTimeException(VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
+        if (lateBound && source.Value is string or short or int or long or byte or float or double or decimal)
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+        if (source.Value is string)
+        {
+            if (source.HeldAsVariant) throw new VBRunTimeException(VBStandardError.ObjectRequired);
+            throw new VBCompileErrorException("Type mismatch");
+        }
+        if (source.Value is not PanelPicture picture)
+            throw UnimplementedPicture("SetData");
+        var kind = picture.IsDrawn ? FrxImageHelper.FrxBlobKind.Bitmap : FrxImageHelper.DetectKind(picture.FileBytes);
+        if (picture.FromCursor || kind is FrxImageHelper.FrxBlobKind.Icon or FrxImageHelper.FrxBlobKind.Cursor)
+            throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
+        var format = PictureFormat(args, 1, "SetData");
+        if (picture.IsEmpty && !picture.AmbientPalette && format == 0)
+            return;
+        if (picture.IsEnhancedMetafile)
+        {
+            if (format is 1 or 2 or 8 or 9 or 99 or -1 or -16639)
+                throw new VBRunTimeException(PictureFormatMismatch);
+            if (format is 0 or 3 or 14)
+                throw new NotImplementedException("Clipboard.SetData of a metafile is not implemented (#4682)");
+        }
+        if (kind is not (FrxImageHelper.FrxBlobKind.Bitmap or FrxImageHelper.FrxBlobKind.Gif or FrxImageHelper.FrxBlobKind.Jpeg))
+            throw UnimplementedPicture("SetData");
+        if (format is 1 or 3 or 14 or 99 or -1 or -16639)
+            throw new VBRunTimeException(PictureFormatMismatch);
+        if (format == 9)
+            return;
+        if (format is not (0 or 2 or 8))
+            throw UnimplementedPicture("SetData");
+        await host.Clipboard.SetPicture(picture);
+    }
+
+    private static readonly VBStandardError PictureFormatMismatch = new(461, "Specified format doesn't match format of data");
+
+    private static NotImplementedException UnimplementedPicture(string method) =>
+        new("Clipboard." + method + " is not implemented (#4682)");
+
+    private static int PictureFormat(List<Vb6Value> args, int index, string method)
+    {
+        if (args.Count <= index || args[index].IsMissing) return 0;
+        var value = args[index];
+        if (value.Value is not (short or int or long) && (index != 0 || value.Value is not (string or double)))
+            throw UnimplementedPicture(method);
+        try { return Format(value, false); }
+        catch (VBRunTimeException error) when (error.Error.ErrNo == VBStandardError.Overflow.ErrNo)
+        {
+            throw UnimplementedPicture(method);
         }
     }
 
@@ -121,8 +197,11 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
     private async Task RequireOwnFormats(string method)
     {
         if (await host.Clipboard.HasOtherFormats())
-            throw new NotImplementedException("Clipboard." + method + " of a format another application put on the clipboard is unmeasured (#5075)");
+            throw UnmeasuredHostFormat(method);
     }
+
+    private static NotImplementedException UnmeasuredHostFormat(string method) =>
+        new("Clipboard." + method + " of a format another application put on the clipboard is unmeasured (#5075)");
 
     private static string AnsiText(string text)
     {

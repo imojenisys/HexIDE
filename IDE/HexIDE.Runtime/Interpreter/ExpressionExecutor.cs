@@ -3190,7 +3190,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 && TabOrder.HasTabIndex(tabControl)))
         {
             var result = await AsBound(variable, name, async () =>
-                await interpreter.CallProxy(proxy, name, await EvaluateMemberArgs(variable, name, MemberArgs(member)))
+                await interpreter.CallProxy(proxy, name, await EvaluateMemberArgs(variable, name, MemberArgs(member)), variable)
                     ?? throw new VBSubOrFunctionNotDefinedException(name));
             return proxy is VbScreen ? FixedNumericMember(proxy, result) : result;
         }

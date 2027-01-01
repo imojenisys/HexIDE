@@ -200,10 +200,11 @@ public class StdPictureTests : BaseVBTestFixture
     }
 
     [Fact]
-    public async Task Clipboard_keeps_its_picture_refusal()
+    public async Task Clipboard_accepts_an_empty_new_picture()
     {
-        var run = () => Run($"{Explicit}\nClipboard.SetData p");
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("Clipboard.SetData is not implemented (#4682)");
+        // #4682, 31 December: New StdPicture puts no picture on the clipboard, without error.
+        await Run($"{Explicit}\nOn Error Resume Next\nClipboard.SetData p\nDebug.Print Err.Number");
+        AssertDebugLog([new Vb6Value(0L)]);
     }
 
     // Once anything has read it, it's what LoadPicture() gives.
