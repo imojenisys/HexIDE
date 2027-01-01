@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "Type",
     "Str.Tool.Watches.Column.Context": "Context",
     "Str.Tool.Watches.OutOfContext": "<Buiten context>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expressie is niet gedefinieerd in de context>",
     "Str.Tool.Watches.Menu.Edit": "Controle bewerken...",
     "Str.Tool.Watches.Menu.Delete": "Controle verwijderen",
     "Str.Dialog.AddWatch.Title": "Controle toevoegen",

@@ -119,14 +119,15 @@ public class AddWatchDialogTests
 
     // Measured in docs/vb6-fidelity-oracle/a-watch-and-its-context.md.
     [AvaloniaTheory]
-    [InlineData("modvar", false, false, "5")]
-    [InlineData("inner", false, false, "<Expression not defined in context>")]
-    [InlineData("inner", true, false, "49")]
-    [InlineData("inner", true, true, "<Out of context>")]
-    public async System.Threading.Tasks.Task DialogChoiceFeedsMeasuredEvaluation(string expression, bool procedure, bool stepOut, string expected)
+    [InlineData("modvar", false, false, "5", "5")]
+    [InlineData("inner", false, false, "<Expression not defined in context>", "<Lauseketta ei ole määritelty kontekstissa>")]
+    [InlineData("inner", true, false, "49", "49")]
+    [InlineData("inner", true, true, "<Out of context>", "<Kontekstin ulkopuolella>")]
+    public async System.Threading.Tasks.Task DialogChoiceFeedsMeasuredEvaluation(string expression, bool procedure, bool stepOut,
+        string expected, string shown)
     {
-        var localization = Substitute.For<ILocalizationService>();
-        localization.GetString("Str.Dialog.AddWatch.AllContext").Returns("(All Procedures)");
+        var localization = new LocalizationService { Areas = new LanguagePackAreas() };
+        localization.Apply("fi");
         var store = new WatchService();
         var vm = new AddWatchDialogViewModel(localization, store, "Form1.Square", expression);
         var view = new AddWatchDialog { DataContext = vm };
@@ -139,8 +140,11 @@ public class AddWatchDialogTests
             vm.OkCommand.Execute(null);
             var context = procedure ? "Form1.Square" : "Form1";
             store.Watches.Single().Context.Should().Be(context);
-            new HexIDE.Tools.WatchRowViewModel(store.Watches.Single(), localization).Context.Should().Be(context);
             var debugger = new HexIDE.Runtime.Debugging.DebugController();
+            var watches = new HexIDE.Tools.WatchesToolViewModel(localization, store, debugger,
+                Substitute.For<HexIDE.IDE.IWindowManager>());
+            watches.Rows.Single().Context.Should().Be(context);
+            watches.Rows.Single().Value.Should().Be("<Kontekstin ulkopuolella>");
             var interpreter = new HexIDE.Runtime.Interpreter.BasicInterpreter(
                 Substitute.For<HexIDE.Runtime.Interpreter.IBasicStandardLibrary>(),
                 new HexIDE.Runtime.Interpreter.ModuleExecutionContext(),
@@ -177,6 +181,7 @@ public class AddWatchDialogTests
                 var result = await ((HexIDE.Runtime.Debugging.IDebugController)debugger)
                     .EvaluateScopedWatchAsync(expression, store.Watches.Single().Context);
                 result!.Display.Should().Be(expected);
+                watches.Rows.Single().Value.Should().Be(shown);
             }
             finally { debugger.Stop(); await run; }
         }

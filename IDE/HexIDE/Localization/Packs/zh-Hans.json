@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "类型",
     "Str.Tool.Watches.Column.Context": "上下文",
     "Str.Tool.Watches.OutOfContext": "<超出上下文>",
+    "Str.Tool.Watches.NotDefinedInContext": "<表达式未在上下文中定义>",
     "Str.Tool.Watches.Menu.Edit": "编辑监视...",
     "Str.Tool.Watches.Menu.Delete": "删除监视",
     "Str.Dialog.AddWatch.Title": "添加监视",

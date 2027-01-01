@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "型別",
     "Str.Tool.Watches.Column.Context": "內容",
     "Str.Tool.Watches.OutOfContext": "<超出內容>",
+    "Str.Tool.Watches.NotDefinedInContext": "<運算式未在內容中定義>",
     "Str.Tool.Watches.Menu.Edit": "編輯監看式...",
     "Str.Tool.Watches.Menu.Delete": "刪除監看式",
     "Str.Dialog.AddWatch.Title": "新增監看式",

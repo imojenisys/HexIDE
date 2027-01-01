@@ -532,6 +532,7 @@
     "Str.Tool.Watches.Column.Type": "Type",
     "Str.Tool.Watches.Column.Context": "Context",
     "Str.Tool.Watches.OutOfContext": "<Out of context>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expression not defined in context>",
     "Str.Tool.Watches.Menu.Edit": "Edit Watch...",
     "Str.Tool.Watches.Menu.Delete": "Delete Watch",
     "Str.Dialog.AddWatch.Title": "Add Watch",

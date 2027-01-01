@@ -575,6 +575,7 @@
     "Str.Tool.Watches.Column.Type": "Type",
     "Str.Tool.Watches.Column.Context": "Contexte",
     "Str.Tool.Watches.OutOfContext": "<Hors contexte>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expression non définie dans le contexte>",
     "Str.Tool.Watches.Menu.Edit": "Modifier l'espion...",
     "Str.Tool.Watches.Menu.Delete": "Supprimer l'espion",
     "Str.Dialog.AddWatch.Title": "Ajouter un espion",

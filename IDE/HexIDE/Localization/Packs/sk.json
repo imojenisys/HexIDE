@@ -489,6 +489,7 @@
     "Str.Tool.Watches.Column.Type": "Typ",
     "Str.Tool.Watches.Column.Context": "Kontext",
     "Str.Tool.Watches.OutOfContext": "<Mimo kontextu>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Výraz nie je definovaný v kontexte>",
     "Str.Tool.Watches.Menu.Edit": "Upraviť sledovanie...",
     "Str.Tool.Watches.Menu.Delete": "Odstrániť sledovanie",
     "Str.Dialog.AddWatch.Title": "Pridať sledovanie",

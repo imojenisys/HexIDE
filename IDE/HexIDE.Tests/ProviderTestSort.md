@@ -79,6 +79,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Infrastructure/Vb6FormatAttribute.cs` | provider |
 | `Infrastructure/Vb6FormatFixture.cs` | provider |
 | `Infrastructure/Vb6Types.cs` | split |
+| `Infrastructure/WatchToolTests.cs` | split |
 | `Infrastructure/WaylandStartupTests.cs` | split |
 | `Infrastructure/WorkingCopyReplyTests.cs` | split |
 | `Localization/QuestionBoxWordsTests.cs` | split |

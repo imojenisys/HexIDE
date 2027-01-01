@@ -620,6 +620,12 @@ Watches persist an expression across breaks, so the developer does not re-type i
 - **THEN** the all-procedures context label SHALL refresh in existing Watches rows and the Add/Edit Watch dialog
 - **AND** named module/procedure contexts SHALL remain unchanged
 
+#### Scenario: Localizing a watch's context message
+- **WHEN** Watches or Quick Watch displays an out-of-context or undefined-in-context result
+- **THEN** the message SHALL use the active IDE language, including while paused
+- **AND** existing Watches rows SHALL refresh their context messages when the IDE language changes
+- **AND** the watch values returned by `add_watch` and `get_watches` SHALL use the English context messages
+
 #### Scenario: The Watches window's row order
 - **WHEN** interpreter watch rows are rebuilt after adding, editing or deleting a watch
 - **THEN** the window SHALL sort by displayed Context, then Expression, both ordinal, with a blank Context first

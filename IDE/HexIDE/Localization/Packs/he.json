@@ -609,6 +609,7 @@
     "Str.Tool.Watches.Column.Type": "סוג",
     "Str.Tool.Watches.Column.Context": "הקשר",
     "Str.Tool.Watches.OutOfContext": "<מחוץ להקשר>",
+    "Str.Tool.Watches.NotDefinedInContext": "<הביטוי אינו מוגדר בהקשר>",
     "Str.Tool.Watches.Menu.Edit": "ערוך מעקב...",
     "Str.Tool.Watches.Menu.Delete": "מחק מעקב",
     "Str.Dialog.AddWatch.Title": "הוסף מעקב",

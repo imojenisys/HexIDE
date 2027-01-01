@@ -536,6 +536,7 @@
     "Str.Tool.Watches.Column.Type": "Τύπος",
     "Str.Tool.Watches.Column.Context": "Περιβάλλον",
     "Str.Tool.Watches.OutOfContext": "<Εκτός περιβάλλοντος>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Η παράσταση δεν έχει οριστεί στο περιβάλλον>",
     "Str.Tool.Watches.Menu.Edit": "Επεξεργασία παρακολούθησης...",
     "Str.Tool.Watches.Menu.Delete": "Διαγραφή παρακολούθησης",
     "Str.Dialog.AddWatch.Title": "Προσθήκη παρακολούθησης",

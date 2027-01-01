@@ -531,6 +531,7 @@
     "Str.Tool.Watches.Column.Type": "Тип",
     "Str.Tool.Watches.Column.Context": "Контекст",
     "Str.Tool.Watches.OutOfContext": "<Вне контекста>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Выражение не определено в контексте>",
     "Str.Tool.Watches.Menu.Edit": "Изменить контрольное значение...",
     "Str.Tool.Watches.Menu.Delete": "Удалить контрольное значение",
     "Str.Dialog.AddWatch.Title": "Добавление контрольного значения",

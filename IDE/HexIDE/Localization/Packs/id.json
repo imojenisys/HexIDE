@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "Tipe",
     "Str.Tool.Watches.Column.Context": "Konteks",
     "Str.Tool.Watches.OutOfContext": "<Di luar konteks>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Ekspresi tidak didefinisikan dalam konteks>",
     "Str.Tool.Watches.Menu.Edit": "Edit Pantauan...",
     "Str.Tool.Watches.Menu.Delete": "Hapus Pantauan",
     "Str.Dialog.AddWatch.Title": "Tambah Pantauan",

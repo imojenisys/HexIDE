@@ -528,6 +528,7 @@
     "Str.Tool.Watches.Column.Type": "Tipas",
     "Str.Tool.Watches.Column.Context": "Kontekstas",
     "Str.Tool.Watches.OutOfContext": "<Už konteksto ribų>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Reiškinys kontekste neapibrėžtas>",
     "Str.Tool.Watches.Menu.Edit": "Redaguoti stebėjimą...",
     "Str.Tool.Watches.Menu.Delete": "Šalinti stebėjimą",
     "Str.Dialog.AddWatch.Title": "Pridėti stebėjimą",

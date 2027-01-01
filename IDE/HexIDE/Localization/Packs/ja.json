@@ -609,6 +609,7 @@
     "Str.Tool.Watches.Column.Type": "型",
     "Str.Tool.Watches.Column.Context": "コンテキスト",
     "Str.Tool.Watches.OutOfContext": "<コンテキスト外>",
+    "Str.Tool.Watches.NotDefinedInContext": "<式がコンテキスト内で定義されていません>",
     "Str.Tool.Watches.Menu.Edit": "ウォッチの編集...",
     "Str.Tool.Watches.Menu.Delete": "ウォッチの削除",
     "Str.Dialog.AddWatch.Title": "ウォッチの追加",

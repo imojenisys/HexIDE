@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "Type",
     "Str.Tool.Watches.Column.Context": "Kontekst",
     "Str.Tool.Watches.OutOfContext": "<Utenfor kontekst>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Uttrykket er ikke definert i konteksten>",
     "Str.Tool.Watches.Menu.Edit": "Rediger overvåking...",
     "Str.Tool.Watches.Menu.Delete": "Slett overvåking",
     "Str.Dialog.AddWatch.Title": "Legg til overvåking",

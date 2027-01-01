@@ -742,12 +742,13 @@ public class CodeEditorViewModelTests : IDisposable
     [Vb6Format]
     [AvaloniaTheory]
     [InlineData("total = 7", "total", "Module1.Work", "7")]
-    [InlineData("shared = n", "shared", "Module1.Other", "<Out of context>")]
-    [InlineData("Sub Other(", "n", "Module1.Other", "<Out of context>")]
-    [InlineData("End Sub ' Other", "n", "Module1.Other", "<Out of context>")]
-    [InlineData("X = 1", "shared", "Module1.X(Get)", "<Out of context>")]
-    [InlineData("Property Let", "v", "Module1.X(Let)", "<Out of context>")]
-    [InlineData("' between", "shared", "Module1", "<Expression not defined in context>")]
+    [InlineData("shared = n", "shared", "Module1.Other", "<Kontekstin ulkopuolella>")]
+    [InlineData("Sub Other(", "n", "Module1.Other", "<Kontekstin ulkopuolella>")]
+    [InlineData("End Sub ' Other", "n", "Module1.Other", "<Kontekstin ulkopuolella>")]
+    [InlineData("X = 1", "shared", "Module1.X(Get)", "<Kontekstin ulkopuolella>")]
+    [InlineData("Property Let", "v", "Module1.X(Let)", "<Kontekstin ulkopuolella>")]
+    [InlineData("' between", "shared", "Module1", "<Lauseketta ei ole määritelty kontekstissa>")]
+    [InlineData("total = 7", "1 / 0", "Module1.Work", "Run-time error '11':  Division by zero")]
     public async Task AWatchStartsInTheCaretsProcedureWhileAnotherIsPaused(string caret, string expression, string context, string value)
     {
         const string code = """
@@ -769,8 +770,8 @@ public class CodeEditorViewModelTests : IDisposable
             Property Let X(ByVal v As Long)
             End Property
             """;
-        _localization.GetString("Str.Dialog.AddWatch.AllContext").Returns("(All Procedures)");
-        _localization.GetString("Str.Dialog.AddWatch.AllModules").Returns("(All Modules)");
+        var localization = new LocalizationService { Areas = new LanguagePackAreas() };
+        localization.Apply("fi");
         var module = TestHelpers.CreateModule();
         module.Owner.AddModule(module);
         var editor = CreateSut().Initialize(module);
@@ -786,7 +787,7 @@ public class CodeEditorViewModelTests : IDisposable
         var interpreter = new HexIDE.Runtime.Interpreter.BasicInterpreter(
             Substitute.For<HexIDE.Runtime.Interpreter.IBasicStandardLibrary>(), new HexIDE.Runtime.Interpreter.ModuleExecutionContext(),
             new HexIDE.Runtime.Interpreter.ExecutionEnvironment(), code, module.Name) { DebugController = debugger };
-        var watches = new HexIDE.Tools.WatchesToolViewModel(_localization, new HexIDE.Debugging.WatchService(), debugger, _windowManager)
+        var watches = new HexIDE.Tools.WatchesToolViewModel(localization, new HexIDE.Debugging.WatchService(), debugger, _windowManager)
         { DialogContextSource = new HexIDE.Tools.WatchDialogContextSource(dock, projects, InBoxRegistry.LanguageEditing()) };
         var stopped = new TaskCompletionSource();
         debugger.Stopped += _ => stopped.TrySetResult();
@@ -794,6 +795,10 @@ public class CodeEditorViewModelTests : IDisposable
         try
         {
             await stopped.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            await watches.QuickWatch(expression);
+            var quickWatch = (QuickWatchDialogViewModel)_windowManager.ReceivedCalls()
+                .Last(c => c.GetMethodInfo().Name == "ShowDialog").GetArguments()[0]!;
+            quickWatch.Value.Should().Be(value);
             await watches.OpenAddWatchDialog(expression);
             Dialog().OkCommand.Execute(null);
             watches.Service.Watches.Single().Context.Should().Be(context);

@@ -816,6 +816,8 @@ HexIDE.Runtime.Debugging.DebugEvalResult.BreaksWhenTrue.get -> bool
 HexIDE.Runtime.Debugging.DebugEvalResult.BreaksWhenTrue.init -> void
 HexIDE.Runtime.Debugging.DebugEvalResult.ChangeKey.get -> string?
 HexIDE.Runtime.Debugging.DebugEvalResult.ChangeKey.init -> void
+HexIDE.Runtime.Debugging.DebugEvalResult.ContextError.get -> HexIDE.Runtime.Debugging.WatchContextError?
+HexIDE.Runtime.Debugging.DebugEvalResult.ContextError.init -> void
 HexIDE.Runtime.Debugging.DebugEvalResult.DebugEvalResult(bool Ok, string! Display, string! TypeName, bool Truthy, HexIDE.Runtime.Debugging.DebugNode! Node) -> void
 HexIDE.Runtime.Debugging.DebugEvalResult.Deconstruct(out bool Ok, out string! Display, out string! TypeName, out bool Truthy, out HexIDE.Runtime.Debugging.DebugNode! Node) -> void
 HexIDE.Runtime.Debugging.DebugEvalResult.Display.get -> string!
@@ -948,6 +950,9 @@ HexIDE.Runtime.Debugging.WatchBreakSpec.Expression.get -> string!
 HexIDE.Runtime.Debugging.WatchBreakSpec.Expression.init -> void
 HexIDE.Runtime.Debugging.WatchBreakSpec.WatchBreakSpec() -> void
 HexIDE.Runtime.Debugging.WatchBreakSpec.WatchBreakSpec(string! Expression, bool BreakOnChange) -> void
+HexIDE.Runtime.Debugging.WatchContextError
+HexIDE.Runtime.Debugging.WatchContextError.NotDefinedInContext = 1 -> HexIDE.Runtime.Debugging.WatchContextError
+HexIDE.Runtime.Debugging.WatchContextError.OutOfContext = 0 -> HexIDE.Runtime.Debugging.WatchContextError
 HexIDE.Runtime.ProjectElements.FormDefinition.HasOuterRectangleOnDisk.get -> bool
 HexIDE.Runtime.ProjectElements.FormDefinition.HasOuterRectangleOnDisk.set -> void
 HexIDE.Runtime.ProjectElements.FormDefinition.HeldOuterLines.get -> (string? Left, string? Top, string? Width, string? Height, string? ScaleWidth, string? ScaleHeight)

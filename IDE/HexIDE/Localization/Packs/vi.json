@@ -531,6 +531,7 @@
     "Str.Tool.Watches.Column.Type": "Kiểu",
     "Str.Tool.Watches.Column.Context": "Ngữ cảnh",
     "Str.Tool.Watches.OutOfContext": "<Ngoài ngữ cảnh>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Biểu thức không được định nghĩa trong ngữ cảnh>",
     "Str.Tool.Watches.Menu.Edit": "Chỉnh sửa theo dõi...",
     "Str.Tool.Watches.Menu.Delete": "Xóa theo dõi",
     "Str.Dialog.AddWatch.Title": "Thêm theo dõi",

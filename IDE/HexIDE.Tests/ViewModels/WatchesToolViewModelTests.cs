@@ -322,6 +322,39 @@ public class WatchesToolViewModelTests
         sut.Rows[0].Value.Should().Be("Str.Tool.Watches.OutOfContext");
     }
 
+    [AvaloniaTheory]
+    [InlineData(WatchContextError.OutOfContext, "<Out of context>", "<Kontekstin ulkopuolella>")]
+    [InlineData(WatchContextError.NotDefinedInContext, "<Expression not defined in context>", "<Lauseketta ei ole määritelty kontekstissa>")]
+    public async Task PausedWatchValueFollowsTheLanguageChange(WatchContextError error, string english, string finnish)
+    {
+        var localization = new LocalizationService { Areas = new LanguagePackAreas() };
+        localization.Apply("fi");
+        _watchService.Add(new WatchExpression("count", WatchType.Expression, "Module1.Go"));
+        _debug.EvaluateScopedWatchAsync("count", "Module1.Go").Returns(
+            new DebugEvalResult(false, english, "Empty", false, new DebugNode("", english, "Empty")) { ContextError = error });
+        var sut = new WatchesToolViewModel(localization, _watchService, _debug, _windowManager);
+        sut.Rows.Single().Value.Should().Be("<Kontekstin ulkopuolella>");
+        localization.Apply("en");
+        _debug.State.Returns(DebugState.Paused);
+        _debug.Stopped += Raise.Event<Action<StoppedInfo>>(new StoppedInfo(StopReason.Breakpoint, "Module1", 7));
+        await Task.Yield();
+        var row = sut.Rows.Single();
+        row.Value.Should().Be(english);
+        var values = new List<string>();
+        row.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(row.Value)) values.Add(row.Value);
+        };
+
+        localization.Apply("fi");
+
+        sut.Title.Should().Be("Tarkkailtavat");
+        sut.Rows.Single().Should().BeSameAs(row);
+        row.Value.Should().Be(finnish);
+        values.Should().Equal(finnish);
+        await _debug.Received(1).EvaluateScopedWatchAsync("count", "Module1.Go");
+    }
+
     [AvaloniaFact]
     public void AddingWatchToService_CreatesRow()
     {

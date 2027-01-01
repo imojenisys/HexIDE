@@ -408,7 +408,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 else if (interpreter.Modules.TryGet(module, out var named) && named.Kind == InterpreterModuleKind.Standard)
                     target = new StatementExecutor(interpreter, named.ModuleEnv, named);
                 else
-                    return ContextError("<Out of context>");
+                    return ContextError(WatchContextError.OutOfContext);
             }
         }
         else
@@ -421,7 +421,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                     && string.Equals(stack[i].ContextProcedure, procedure, StringComparison.OrdinalIgnoreCase))
                     matches.Add(stack[i]);
             if (matches.Count == 0)
-                return ContextError("<Out of context>");
+                return ContextError(WatchContextError.OutOfContext);
             if (matches.Count > 1)
                 return await ((Debugging.IDebugFrame)this).EvaluateTypedAsync(expression);
             target = matches[0];
@@ -432,11 +432,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     private async Task<Debugging.DebugEvalResult> EvaluateStoredWatch(string expression)
     {
         var result = await ((Debugging.IDebugFrame)this).EvaluateTypedAsync(expression);
-        return result.UndefinedName ? ContextError("<Expression not defined in context>") : result;
+        return result.UndefinedName ? ContextError(WatchContextError.NotDefinedInContext) : result;
     }
 
-    private static Debugging.DebugEvalResult ContextError(string message)
-        => new(false, message, "Empty", false, new Debugging.DebugNode(string.Empty, message, "Empty"));
+    private static Debugging.DebugEvalResult ContextError(WatchContextError error)
+    {
+        var message = error == WatchContextError.NotDefinedInContext
+            ? "<Expression not defined in context>" : "<Out of context>";
+        return new Debugging.DebugEvalResult(false, message, "Empty", false, new Debugging.DebugNode(string.Empty, message, "Empty"))
+        {
+            ContextError = error,
+        };
+    }
 
     // The 1-based source line this activation is currently at (set at each pause-gate) — its line in the Call Stack.
     private int currentLine;

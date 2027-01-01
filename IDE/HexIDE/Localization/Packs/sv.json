@@ -531,6 +531,7 @@
     "Str.Tool.Watches.Column.Type": "Typ",
     "Str.Tool.Watches.Column.Context": "Kontext",
     "Str.Tool.Watches.OutOfContext": "<Utanför kontext>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Uttrycket är inte definierat i kontexten>",
     "Str.Tool.Watches.Menu.Edit": "Redigera bevakning...",
     "Str.Tool.Watches.Menu.Delete": "Ta bort bevakning",
     "Str.Dialog.AddWatch.Title": "Lägg till bevakning",

@@ -533,6 +533,7 @@
     "Str.Tool.Watches.Column.Type": "Tipus",
     "Str.Tool.Watches.Column.Context": "Context",
     "Str.Tool.Watches.OutOfContext": "<Fora de context>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expressió no definida en el context>",
     "Str.Tool.Watches.Menu.Edit": "Edita l'expressió de seguiment...",
     "Str.Tool.Watches.Menu.Delete": "Suprimeix l'expressió de seguiment",
     "Str.Dialog.AddWatch.Title": "Afegeix una expressió de seguiment",
