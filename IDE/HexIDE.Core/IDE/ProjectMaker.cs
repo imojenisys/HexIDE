@@ -231,6 +231,9 @@ public sealed record ToolchainReads(IReadOnlyList<string> Refused, IReadOnlyList
 public sealed record ToolchainBuildRequest(ProjectDefinition Project, string ProjectFile, string Program, string? Sources,
     Action<string> KeepRecovery)
 {
+    /// <summary>Whether the IDE just created the program's output folder for this build.</summary>
+    public bool OutputDirectoryCreated { get; init; }
+
     /// <summary>
     /// The switches the developer agreed to, as <see cref="IProjectToolchain.SwitchesToAgree"/> gave them. A toolchain that gives
     /// any refuses to build a project file that holds others.
@@ -264,7 +267,17 @@ public sealed record ToolchainBuildRequest(ProjectDefinition Project, string Pro
 /// <param name="Diagnostics">What it reported, each in the document it's in.</param>
 /// <param name="FilesWritten">The files it wrote.</param>
 public sealed record ToolchainResult(bool Succeeded, string Output, IReadOnlyList<ToolchainDiagnostic> Diagnostics,
-    IReadOnlyList<string> FilesWritten);
+    IReadOnlyList<string> FilesWritten)
+{
+    /// <summary>Whether the toolchain failed while replacing the requested output with the one it built.</summary>
+    public bool OutputReplacementFailed { get; init; }
+
+    /// <summary>Source files whose line endings the compiler has trouble reading, with the primary cause first.</summary>
+    public IReadOnlyList<string> LineEndingFiles { get; init; } = [];
+
+    /// <summary>A provider language-pack key that explains the line-ending issue in the first file.</summary>
+    public string? LineEndingMessageKey { get; init; }
+}
 
 /// <summary>One diagnostic a build reported (#6812).</summary>
 /// <param name="Uri">The document it's in, by its wire name.</param>

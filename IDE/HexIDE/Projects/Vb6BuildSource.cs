@@ -34,7 +34,12 @@ public interface IVb6BuildSources
     /// </summary>
     /// <param name="source">What was built, from <see cref="PrepareVb6BuildAsync"/>.</param>
     Task TakeBuiltProjectFileAsync(ProjectDefinition project, Vb6BuildSource source);
+
+    internal BuildLineEndingRepair? PrepareLineEndingRepair(ProjectDefinition project, string projectFile, IReadOnlyList<string> files) =>
+        null;
 }
+
+internal sealed record BuildLineEndingRepair(IReadOnlyList<string> Files, Action Save);
 
 /// <summary>
 /// The project file one VB6 build reads, from <see cref="IVb6BuildSources.PrepareVb6BuildAsync"/>. Dispose it once the build

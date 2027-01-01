@@ -3,6 +3,10 @@
   "direction": "ltr",
   "strings": {
     "Str.Designer.PasteAddedComponents": "Se agregó {0} a los componentes del proyecto {1}.",
+    "Str.Dialog.ProgramPlace.AskOutsideSingle": "¿Quieres generar el programa ahí? Si eliges Sí, HexIDE recordará la carpeta para este proyecto. HexIDE podrá generar e iniciar el programa de este proyecto en esa carpeta sin volver a preguntar.",
+    "Str.Dialog.ProgramPlace.AskOutsideAndReplaceSingle": "¿Quieres generar el programa ahí y reemplazar los archivos indicados? Si eliges Sí, HexIDE recordará la carpeta para este proyecto. HexIDE podrá generar e iniciar el programa de este proyecto en esa carpeta sin volver a preguntar.",
+    "Str.Dialog.ProgramPlace.CreateFolder": "La carpeta {0} no existe. Si eliges Sí, HexIDE la creará antes de generar el programa.",
+    "Str.Dialog.Build.ProgramRunning": "{0} se sigue ejecutando. Ciérralo y vuelve a generarlo.",
     "Str.Menu.File.MakeWith.NotInstalled": "No se puede generar {0} con {1} porque la cadena de herramientas no está instalada. Elige una cadena de herramientas en Archivo > Generar con.",
     "Str.Menu.File.MakeWith.UnsupportedPlatform": "No se puede generar {0} con {1} porque la cadena de herramientas no es compatible con esta plataforma. Elige una cadena de herramientas en Archivo > Generar con.",
     "Str.Menu.File.MakeWith.NoLongerOffered": "No se puede generar {0} con {1} porque la cadena de herramientas ya no se ofrece para este proyecto. Elige una cadena de herramientas en Archivo > Generar con.",

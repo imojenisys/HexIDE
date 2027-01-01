@@ -83,6 +83,11 @@ internal static class MakeReply
     // A project can name any number, and a reply is read by a model.
     private const int MostReads = 10;
 
+    private static string AskingLineEndings(IReadOnlyList<string> files) =>
+        "The build failed. A security prompt is asking the person whether to save files with Windows line endings and build again ("
+        + string.Join(", ", files.Take(MostReads).Select(file => HexIDE.IDE.CodeTrust.Shown(file, most: 200)))
+        + (files.Count > MostReads ? $", and {files.Count - MostReads} more" : "") + ").";
+
     public static async Task<string> AwaitAsync(MakeOutcomes.Make make, CancellationToken ct, TimeSpan? limit = null)
     {
         var wait = limit ?? Limit;
@@ -103,6 +108,8 @@ internal static class MakeReply
                 return AskingSwitches(switches);
             if (make.Current == MakeOutcomes.Stage.AskingReads && make.InStage >= PickerGrace && make.AskedReads is { } reads)
                 return AskingReads(reads);
+            if (make.Current == MakeOutcomes.Stage.AskingLineEndings && make.InStage >= PickerGrace && make.AskedLineEndings is { } lineEndings)
+                return AskingLineEndings(lineEndings);
             if (Environment.TickCount64 >= deadline)
                 return $"Make hasn't finished after {wait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} s, and "
                        + (make.Current == MakeOutcomes.Stage.Writing

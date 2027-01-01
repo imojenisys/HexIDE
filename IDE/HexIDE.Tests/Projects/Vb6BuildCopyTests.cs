@@ -1,5 +1,7 @@
 using System.IO;
+using System.Text;
 using HexIDE.Debugging;
+using HexIDE.Desktop.Server;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
@@ -115,6 +117,267 @@ public sealed class Vb6BuildCopyTests : IDisposable
     }
 
     private static string[] Lines(string path) => File.ReadAllText(path).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+    // SP6 /make measurements in #8518. A .vbp can lose a member line without a file-load diagnostic.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_build_with_Unix_project_lines_offers_to_save_and_retry(bool yes)
+    {
+        const string original = "Type=Exe\r\nModule=M; M.bas\nStartup=\"Sub Main\"\r\nExeName32=\"Made.exe\"\r\n";
+        File.WriteAllText(ProjectFile, original);
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        answer = yes ? MessageBoxResult.Yes : MessageBoxResult.No;
+        compiler.Fails = _ => "Sub or Function not defined";
+        compiler.Reads = path =>
+        {
+            if (File.ReadAllText(path) == original.ReplaceLineEndings("\r\n"))
+                compiler.Fails = null;
+        };
+
+        (await build.MakeWithVb6Async(project)).Should().Be(yes);
+
+        shown[0].Should().Contain("Str.Dialog.BuildLineEndings.Found").And.Contain("P.vbp");
+        // The compiler may have failed for a reason of its own, so a No still gets its message.
+        shown.Skip(1).Should().HaveCount(yes ? 0 : 1).And.OnlyContain(text => text.Contains("Sub or Function not defined"));
+        log.Count(line => line.StartsWith("compiler reads")).Should().Be(yes ? 2 : 1);
+        File.ReadAllText(ProjectFile).Should().Be(yes ? original.ReplaceLineEndings("\r\n") : original);
+    }
+
+    [Theory]
+    [InlineData("Notes.frm")]
+    [InlineData("Wide.frm")]
+    public async Task Only_a_text_file_of_the_project_is_ever_repaired(string name)
+    {
+        File.WriteAllText(ProjectFile, "Type=Exe\r\nForm=Wide.frm\r\nExeName32=\"Made.exe\"\r\n");
+        const string form = "VERSION 5.00\nBegin VB.Form Wide\nEnd\nAttribute VB_Name = \"Wide\"\n";
+        var wide = Path.Join(Folder, "Wide.frm");
+        File.WriteAllText(wide, form);
+        var file = Path.Join(Folder, name);
+        if (name != "Wide.frm")
+            File.WriteAllText(file, form);
+        var (service, project) = await Opened();
+        ((IVb6BuildSources)service).PrepareLineEndingRepair(project, ProjectFile, [wide]).Should().NotBeNull("this one is the project's");
+
+        if (name == "Wide.frm")
+            File.WriteAllText(file, form, System.Text.Encoding.Unicode);
+
+        ((IVb6BuildSources)service).PrepareLineEndingRepair(project, ProjectFile, [file]).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_make_waiting_for_line_ending_repair_reports_the_question()
+    {
+        File.WriteAllText(ProjectFile, "Type=Exe\nExeName32=\"Made.exe\"\n");
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => "a compiler error";
+        var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        windows.MessageBox(Arg.Is<string>(message => message.Contains("Str.Dialog.BuildLineEndings.SaveAndBuild")),
+            Arg.Any<string?>(), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, Arg.Any<Avalonia.Controls.Window?>(),
+            Arg.Any<MessageBoxLayout>()).Returns(_ =>
+        {
+            open.SetResult();
+            return reply.Task;
+        });
+
+        var making = build.MakeWithVb6Async(project);
+        try
+        {
+            var cancellation = TestContext.Current.CancellationToken;
+            await open.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellation);
+            var words = await MakeReply.AwaitAsync(MakeOutcomes.Latest!, cancellation, TimeSpan.FromSeconds(5));
+            words.Should().Contain("security prompt").And.Contain("Windows line endings and build again").And.Contain(ProjectFile);
+        }
+        finally { reply.SetResult(MessageBoxResult.No); }
+        (await making).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_load_failure_repairs_the_UTF8_form_without_saving_unsaved_code_or_touching_its_companion()
+    {
+        var form = Path.Join(Folder, "F.frm");
+        var frx = Path.ChangeExtension(form, ".frx");
+        const string original = "VERSION 5.00\r\nBegin VB.Form F\n   Caption = \"Café\"\r\nEnd\r\n"
+            + "Attribute VB_Name = \"F\"\r\nOption Explicit\n";
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        File.WriteAllText(form, original, encoding);
+        File.WriteAllBytes(frx, [1, 2, 3]);
+        WriteProject("Form=F.frm\r\nExeName32=\"Made.exe\"\r\n");
+        var (service, project) = await Opened();
+        var module = Module(project);
+        var savedCode = File.ReadAllBytes(ModuleFile);
+        Edit(module);
+        var editedCode = module.Code;
+        var (build, compiler, _, _) = Toolchain(service, project);
+        answer = MessageBoxResult.Yes;
+        compiler.Fails = _ => "Errors during load.  Refer to 'F.log' for details\r\n'F.frm' could not be loaded";
+        compiler.Reads = _ =>
+        {
+            if (File.ReadAllText(form, encoding) == original.ReplaceLineEndings("\r\n"))
+                compiler.Fails = null;
+        };
+
+        (await build.MakeWithVb6Async(project)).Should().BeTrue();
+
+        shown.Should().ContainSingle().Which.Should().Contain("Str.Dialog.BuildLineEndings.Found").And.Contain("F.frm");
+        File.ReadAllBytes(form).Should().Equal([.. encoding.GetPreamble(), .. encoding.GetBytes(original.ReplaceLineEndings("\r\n"))]);
+        File.ReadAllBytes(frx).Should().Equal([1, 2, 3]);
+        File.ReadAllBytes(ModuleFile).Should().Equal(savedCode);
+        module.Code.Should().Be(editedCode);
+        compiler.MemberText.Should().Contain("' edited");
+        CopyExists.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("C.cls", "VERSION 1.0 CLASS\r")]
+    [InlineData("U.ctl", "VERSION 5.00\nBegin VB.UserControl U\r\nEnd\r\n")]
+    public async Task A_named_class_or_UserControl_with_affected_header_lines_is_offered_for_repair(string name, string header)
+    {
+        var path = Path.Join(Folder, name);
+        var original = header + $"Attribute VB_Name = \"{Path.GetFileNameWithoutExtension(name)}\"\r\nOption Explicit\n";
+        File.WriteAllText(path, original);
+        File.WriteAllText(ProjectFile, $"Type=Exe\r\n{(name == "C.cls" ? "Class=C; C.cls" : "UserControl=U.ctl")}\r\nExeName32=\"Made.exe\"\r\n");
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => $"'{name}' could not be loaded";
+        answer = MessageBoxResult.No;
+
+        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+        shown.Should().HaveCount(2);
+        shown[0].Should().Contain("Str.Dialog.BuildLineEndings.Found").And.Contain(name)
+            .And.Contain("Str.Dialog.BuildLineEndings.SaveAndBuild");
+        shown[1].Should().Contain("could not be loaded");
+        File.ReadAllText(path).Should().Be(original);
+    }
+
+    public static bool CanCreateSymbolicLinks => SymbolicLinks.RunTests;
+
+    [Fact(Skip = SymbolicLinks.SkipReason, SkipUnless = nameof(CanCreateSymbolicLinks))]
+    public async Task A_form_path_that_links_to_a_companion_is_never_offered_for_repair()
+    {
+        var (service, project) = await Opened();
+        var form = Path.Join(Folder, "F.frm");
+        var companion = Path.ChangeExtension(form, ".frx");
+        const string content = "VERSION 5.00\nAttribute VB_Name = \"F\"\r\n";
+        File.WriteAllText(companion, content);
+        File.CreateSymbolicLink(form, companion);
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => "'F.frm' could not be loaded";
+        answer = MessageBoxResult.Yes;
+
+        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+        shown.Should().ContainSingle().Which.Should().NotContain("Str.Dialog.BuildLineEndings.SaveAndBuild");
+        File.ReadAllText(companion).Should().Be(content);
+        new FileInfo(form).LinkTarget.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("F.frm", "VERSION 5.00\r\nAttribute VB_Name = \"F\"\r\nOption Explicit\n")]
+    [InlineData("B.bas", "Attribute VB_Name = \"B\"\nOption Explicit\r\n")]
+    public async Task A_load_failure_keeps_the_compilers_message_for_endings_it_accepts(string name, string content)
+    {
+        var (service, project) = await Opened();
+        File.WriteAllText(Path.Join(Folder, name), content);
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => $"'{name}' could not be loaded";
+        answer = MessageBoxResult.Yes;
+
+        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+        shown.Should().ContainSingle().Which.Should().Contain("Str.Vb6Toolchain.CompilationFailed").And.NotContain("LineEndings");
+        File.ReadAllText(Path.Join(Folder, name)).Should().Be(content);
+    }
+
+    [Fact]
+    public async Task A_successful_compile_never_offers_to_repair_Unix_line_endings()
+    {
+        const string original = "Type=Exe\nExeName32=\"Made.exe\"\n";
+        File.WriteAllText(ProjectFile, original);
+        var (service, project) = await Opened();
+        var (build, _, _, _) = Toolchain(service, project);
+
+        (await build.MakeWithVb6Async(project)).Should().BeTrue();
+
+        shown.Should().BeEmpty();
+        File.ReadAllText(ProjectFile).Should().Be(original);
+    }
+
+    [Fact]
+    public async Task A_read_only_project_file_is_diagnosed_without_a_repair_offer()
+    {
+        const string original = "Type=Exe\nExeName32=\"Made.exe\"\n";
+        File.WriteAllText(ProjectFile, original);
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => "Sub or Function not defined";
+        answer = MessageBoxResult.Yes;
+        File.SetAttributes(ProjectFile, FileAttributes.ReadOnly);
+        try
+        {
+            (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+            shown.Should().ContainSingle().Which.Should().Contain("Str.Vb6Toolchain.LineEndings").And.Contain("P.vbp")
+                .And.Contain("Sub or Function not defined").And.NotContain("Str.Dialog.BuildLineEndings.SaveAndBuild");
+            File.ReadAllText(ProjectFile).Should().Be(original);
+        }
+        finally { File.SetAttributes(ProjectFile, FileAttributes.Normal); }
+    }
+
+    [Fact]
+    public async Task Line_ending_repair_does_not_overwrite_a_project_file_changed_while_the_question_was_open()
+    {
+        const string original = "Type=Exe\nExeName32=\"Made.exe\"\n";
+        const string replacement = "Type=Exe\nExeName32=\"Made.exe\"\nName=\"New\"\n";
+        File.WriteAllText(ProjectFile, original);
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => "a compiler error";
+        windows.MessageBox(Arg.Is<string>(message => message.Contains("Str.Dialog.BuildLineEndings.SaveAndBuild")),
+            Arg.Any<string?>(), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, Arg.Any<Avalonia.Controls.Window?>(),
+            Arg.Any<MessageBoxLayout>()).Returns(_ =>
+        {
+            File.WriteAllText(ProjectFile, replacement);
+            return MessageBoxResult.Yes;
+        });
+
+        (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+        File.ReadAllText(ProjectFile).Should().Be(replacement);
+        log.Count(line => line.StartsWith("compiler reads")).Should().Be(1);
+        shown.Should().ContainSingle().Which.Should().Contain("Str.Dialog.Save.ChangedMeanwhile");
+    }
+
+    public static bool UnixDirectoryPermissions => !OperatingSystem.IsWindows() && Environment.UserName != "root";
+
+    [Fact(Skip = "Requires Unix directory permissions with an unprivileged account", SkipUnless = nameof(UnixDirectoryPermissions))]
+    public async Task A_read_only_project_folder_is_diagnosed_without_a_repair_offer()
+    {
+        if (OperatingSystem.IsWindows())
+            throw new InvalidOperationException();
+        var output = Directory.CreateDirectory(Path.Join(Folder, "out")).FullName;
+        const string original = "Type=Exe\nExeName32=\"Made.exe\"\nPath32=\"out\"\n";
+        File.WriteAllText(ProjectFile, original);
+        var (service, project) = await Opened();
+        var (build, compiler, _, _) = Toolchain(service, project);
+        compiler.Fails = _ => "Sub or Function not defined";
+        answer = MessageBoxResult.Yes;
+        var mode = File.GetUnixFileMode(Folder);
+        File.SetUnixFileMode(Folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            (await build.MakeWithVb6Async(project)).Should().BeFalse();
+
+            shown.Should().ContainSingle().Which.Should().Contain("Str.Vb6Toolchain.LineEndings").And.NotContain("Str.Dialog.BuildLineEndings.SaveAndBuild");
+            File.ReadAllText(ProjectFile).Should().Be(original);
+            Directory.GetFileSystemEntries(output).Should().BeEmpty();
+        }
+        finally { File.SetUnixFileMode(Folder, mode); }
+    }
 
     [Fact]
     public async Task With_nothing_unsaved_the_build_reads_the_projects_own_file_and_nothing_is_written()
@@ -726,6 +989,9 @@ public sealed class Vb6BuildCopyTests : IDisposable
 
         public Task TakeBuiltProjectFileAsync(ProjectDefinition project, Vb6BuildSource source) =>
             failsAfterwards ? throw new InvalidOperationException("nothing was expected here") : inner.TakeBuiltProjectFileAsync(project, source);
+
+        BuildLineEndingRepair? IVb6BuildSources.PrepareLineEndingRepair(ProjectDefinition project, string projectFile,
+            IReadOnlyList<string> files) => inner.PrepareLineEndingRepair(project, projectFile, files);
     }
 
     private bool failsAfterwards;

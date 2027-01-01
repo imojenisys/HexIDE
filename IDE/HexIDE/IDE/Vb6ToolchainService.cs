@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
+using HexIDE.IO;
 using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Lsp;
@@ -52,6 +54,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
     private readonly ProgramPlaces places;
     private readonly BuildGuard builds;
     private readonly IVb6BuildSources sources;
+    private readonly ConcurrentDictionary<Process, string> startedPrograms = new();
 
     // More than anyone could read before answering, so it's refused rather than cut: what was cut could be what matters.
     private const int MostSwitchText = 4096;
@@ -88,6 +91,9 @@ public class Vb6ToolchainService : IVb6ToolchainService
 
     /// <summary>Opens a made program to hash it; for tests, which record every path touched (#5930).</summary>
     internal Func<string, Stream> OpenRead { get; init; } = File.OpenRead;
+
+    internal Func<ProcessStartInfo, Process?> LaunchProgram { get; init; } = Process.Start;
+    internal Func<IEnumerable<string>> RunningImages { get; init; } = ReadRunningImages;
 
     public bool IsAvailableFor(ProjectDefinition? project) => toolchains.StartingToolchainFor(project) is not null;
 
@@ -155,7 +161,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
     }
 
     private async Task<(Built? Built, bool Unavailable)> BuildCoreAsync(ProjectDefinition project, bool forRun,
-        IProjectToolchain? selected, MakeOutcomes.Make? make)
+        IProjectToolchain? selected, MakeOutcomes.Make? make, bool offerLineEndingRepair = true)
     {
         // Found once, so the toolchain whose declaration decides the trust question below is the one that builds.
         if (makers.For(project) is not { } maker
@@ -308,12 +314,14 @@ public class Vb6ToolchainService : IVb6ToolchainService
         // No save dialog showed the path, so a program made outside the project's folder and its group's is asked about, with
         // the replacing of what's there in the same question. The Yes is kept for that folder.
         var place = places.Judge(projectFile, exePath);
+        var missingFolder = ProgramPlaces.MissingLocalFolder(place);
         var exists = FileExists(exePath);
         var replaces = exists && !(forRun && IsLastRunExe(projectFile, exePath, toolchain));
         var landsIn = Path.GetDirectoryName(place.Lands) ?? place.Lands;
         if (place.Place == ProgramPlace.Outside && !networkOutput.AllowsOutside(projectFile, landsIn))
         {
-            if (!await places.AskAsync([place.Lands], replaces ? [place.Lands] : [], security: true, make))
+            if (!await places.AskAsync([place.Lands], replaces ? [place.Lands] : [], security: true, make,
+                    singleProgram: true, createFolder: missingFolder))
             {
                 make?.NotMade("permission to make the program outside the project's folder was declined", false);
                 return default;
@@ -419,7 +427,16 @@ public class Vb6ToolchainService : IVb6ToolchainService
                         + "nothing was built. Build it again.");
                 before = !moved && FileExists(exePath) ? new ProgramBefore(true, HashOf(exePath)) : new ProgramBefore(false, null);
                 changed = moved || before.Existed && !exists;
-                outcome = changed ? null : await toolchain.BuildAsync(request);
+                if (changed)
+                    outcome = null;
+                else
+                {
+                    using var outputFolders = new ProgramPlaces.OutputFolders();
+                    if (ProgramPlaces.MissingLocalFolder(place) is { } folder)
+                        changed = !outputFolders.TryCreate(folder) || places.Judge(projectFile, exePath) != place || FileExists(exePath);
+                    outcome = changed ? null : await toolchain.BuildAsync(request with { OutputDirectoryCreated = outputFolders.Created });
+                    outputFolders.Keep = outcome is { Succeeded: true };
+                }
             }
             finally
             {
@@ -482,7 +499,49 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
 
         if (!outcome.Succeeded)
-            await ReportFailureAsync(outcome, source, make);
+        {
+            string? explanation = null;
+            var diagnosed = outcome.LineEndingFiles.FirstOrDefault();
+            if (outcome.OutputReplacementFailed && IsRunning(place.Lands))
+                explanation = string.Format(_localization.GetString("Str.Dialog.Build.ProgramRunning"),
+                    CodeTrust.Shown(Path.GetFileName(exePath)));
+            else if (diagnosed is not null && outcome.LineEndingMessageKey is { } key)
+            {
+                var name = CodeTrust.Shown(Path.GetFileName(source.MapOutput(diagnosed)));
+                var repairable = outcome.LineEndingFiles.Where(path => !source.IsCopy
+                    || !HostFilePath.Comparer.Equals(path, source.ProjectFile)
+                    && !source.CopiedMembers.ContainsKey(path) && !source.CopiedUntitledMembers.ContainsKey(path)).ToArray();
+                if (offerLineEndingRepair && repairable.Length > 0 && repairable[0] == diagnosed
+                    && sources.PrepareLineEndingRepair(project, projectFile, repairable) is { } repair)
+                {
+                    make?.AskingLineEndings(repair.Files);
+                    var question = string.Format(_localization.GetString("Str.Dialog.BuildLineEndings.Found"), name)
+                        + "\n\n" + _localization.GetString("Str.Dialog.BuildLineEndings.SaveAndBuild")
+                        + "\n\n" + string.Join("\n", repair.Files.Select(path => "  • " + CodeTrust.Whole(path)));
+                    var answer = await windowManager.MessageBox(question, buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Warning,
+                        layout: MessageBoxLayout.SecondButtonDefault | MessageBoxLayout.SecurityPrompt);
+                    make?.Reached(MakeOutcomes.Stage.Started);
+                    if (answer == MessageBoxResult.Yes)
+                    {
+                        try { repair.Save(); }
+                        catch (Exception ex)
+                        {
+                            await ReportThrownAsync(ex, project, make);
+                            await ReportRecoveryAsync();
+                            return default;
+                        }
+                        await ReportRecoveryAsync();
+                        return await BuildCoreAsync(project, forRun, toolchain, make, offerLineEndingRepair: false);
+                    }
+                    // The compiler may have failed for a reason of its own, so a No still gets its message.
+                    await ReportFailureAsync(outcome, source, make);
+                    await ReportRecoveryAsync();
+                    return default;
+                }
+                explanation = string.Format(_localization.GetString(key), name);
+            }
+            await ReportFailureAsync(outcome, source, make, explanation, replaceMessage: outcome.OutputReplacementFailed);
+        }
 
         await ReportRecoveryAsync();
         return (outcome.Succeeded ? new Built(exePath, before, toolchain, projectFile) : null, false);
@@ -496,7 +555,8 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
     }
 
-    private async Task ReportFailureAsync(ToolchainResult outcome, Vb6BuildSource source, MakeOutcomes.Make? make)
+    private async Task ReportFailureAsync(ToolchainResult outcome, Vb6BuildSource source, MakeOutcomes.Make? make,
+        string? explanation = null, bool replaceMessage = false)
     {
         // The toolchain read its own output into these (#6812): the IDE parses no compiler's text.
         var byUri = outcome.Diagnostics.GroupBy(d => d.UnmappedPath is { } path
@@ -537,6 +597,8 @@ public class Vb6ToolchainService : IVb6ToolchainService
         make?.NotMade(location is null
             ? "the toolchain reported a build failure"
             : "the toolchain reported a build failure. See the build diagnostics in the editor", true);
+        if (explanation is not null)
+            message = replaceMessage ? explanation : explanation + "\n\n" + message;
         await windowManager.MessageBox(message, _localization.GetString("Str.Vb6Toolchain.BuildFailedTitle"),
             MessageBoxButtons.Ok, MessageBoxIcon.Error);
         if (location is not null || errors.Length > 1)
@@ -709,8 +771,67 @@ public class Vb6ToolchainService : IVb6ToolchainService
         return MakeAndStartOutcome.Accepted;
     }
 
-    internal virtual void StartExe(string exePath) =>
-        Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true });
+    internal virtual void StartExe(string exePath)
+    {
+        var image = LocalPath.Follow(LocalPath.FullPath(exePath), null) is { Stays: true } local
+            ? Path.GetFullPath(local.Path) : exePath;
+        if (LaunchProgram(new ProcessStartInfo(exePath) { UseShellExecute = true }) is not { } process)
+            return;
+        startedPrograms.TryAdd(process, image);
+        _ = ForgetOnExitAsync(process);
+    }
+
+    private async Task ForgetOnExitAsync(Process process)
+    {
+        try { await process.WaitForExitAsync().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Log.Debug(ex, "Could not watch the program started by the build");
+        }
+        finally
+        {
+            startedPrograms.TryRemove(process, out _);
+            process.Dispose();
+        }
+    }
+
+    private bool IsRunning(string image) =>
+        startedPrograms.Any(pair => HostFilePath.Comparer.Equals(pair.Value, image) && IsAlive(pair.Key))
+        || RunningImages().Contains(image, HostFilePath.Comparer);
+
+    private static bool IsAlive(Process process)
+    {
+        try { return !process.HasExited; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    private static IReadOnlyList<string> ReadRunningImages()
+    {
+        var paths = new List<string>();
+        Process[] processes;
+        try { processes = Process.GetProcesses(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return paths;
+        }
+        foreach (var process in processes)
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.MainModule?.FileName is { } path && !process.HasExited)
+                        paths.Add(path);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                    or NotSupportedException or UnauthorizedAccessException)
+                {
+                    // The process exited or this account cannot inspect its image.
+                }
+            }
+        }
+        return paths;
+    }
 
     // The record is the user's profile's, never the sidecar's: a download can carry a sidecar naming the program it ships,
     // which would let the first Run with VB6 replace it unasked (#5922).

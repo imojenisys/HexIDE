@@ -114,6 +114,7 @@ internal static partial class BrandText
         "Str.Dialog.MessageBox.Button.*", "Str.Options.Shell.Buttons.*",
         "Str.AdapterLaunch.*", "Str.CodeTrust.*", "Str.Dialog.AddinConsent.*", "Str.Dialog.AddinNotLoaded.*", "Str.Dialog.AddinRevoked.*",
         "Str.Dialog.BuildSwitches.*",
+        "Str.Dialog.BuildLineEndings.*",
         "Str.Dialog.NetworkOutput.*", "Str.Dialog.ProgramPlace.*", "Str.Dialog.SaveOutside.*", "Str.Dialog.TrustChain.*",
         "Str.FilePicker.ReplaceExisting", "Str.LspArtifact.*", "Str.Tool.LanguageServers.Trial.*",
         // What a screen reader calls the scroll bar's buttons, which a long question has.

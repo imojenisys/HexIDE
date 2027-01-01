@@ -1498,6 +1498,10 @@ open SHALL say that, and SHALL NOT say the person declined.
 - **THEN** the Make that automation follows says a security prompt is open and names the program's full path
 - **AND** once a person allows it, that same Make goes on to be the first project's
 
+#### Scenario: Make waits on a line-ending repair
+- **WHEN** a failed build offers to save affected sources with Windows line endings and build again
+- **THEN** the reply identifies the repair question and names up to ten of the files it lists
+
 ### Requirement: hover SHALL report a tip by the text it shows
 `hover` SHALL report a tooltip by its text: a string as written, and a tip that is a control by its visible text
 blocks in order. A tip with no text to read SHALL be reported as such, never by a type's name, and an open tip whose

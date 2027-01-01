@@ -1,6 +1,8 @@
 using HexIDE.Forms.ViewModels;
 using HexIDE.IO;
 using HexIDE.Localization;
+using HexIDE.Printing;
+using Serilog;
 
 namespace HexIDE.Projects;
 
@@ -155,16 +157,82 @@ internal sealed class ProgramPlaces(NetworkOutputConsent consent, IWindowManager
     /// Asks whether to write programs to <paramref name="outside"/> and to replace <paramref name="replaced"/>, both full paths of
     /// where each lands. No is the default. It is a security prompt, which only a person answers, when anything lands outside.
     /// </summary>
-    internal async Task<bool> AskAsync(IReadOnlyList<string> outside, IReadOnlyList<string> replaced, bool security, MakeOutcomes.Make? make)
+    internal async Task<bool> AskAsync(IReadOnlyList<string> outside, IReadOnlyList<string> replaced, bool security,
+        MakeOutcomes.Make? make, bool singleProgram = false, string? createFolder = null)
     {
         if (security)
             make?.AskingPlaces([.. outside.Concat(replaced).Distinct(HostFilePath.Comparer)]);
         else
             make?.Asking(string.Join(", ", replaced));
-        var yes = await windows.ShowDialog(new ProgramPlacesViewModel(outside, replaced, security, strings));
+        var yes = await windows.ShowDialog(new ProgramPlacesViewModel(outside, replaced, security, strings, singleProgram, createFolder));
         if (yes)
             make?.Reached(MakeOutcomes.Stage.Started);
         return yes;
+    }
+
+    // A missing output directory can be made only on this computer, at the same place that was checked for the program.
+    internal static string? MissingLocalFolder((ProgramPlace Place, string Lands) place) =>
+        place.Place != ProgramPlace.OtherComputer && Path.GetDirectoryName(place.Lands) is { } folder
+        && LocalPath.IsLocal(place.Lands) && !Directory.Exists(folder) ? folder : null;
+
+    internal sealed class OutputFolders : IDisposable
+    {
+        private readonly List<(string Path, FileIdentity? Identity)> created = [];
+
+        internal bool Created => created.Count > 0;
+        internal bool Keep { get; set; }
+
+        internal bool TryCreate(string folder)
+        {
+            var missing = new Stack<string>();
+            for (var at = folder; !Directory.Exists(at); at = Path.GetDirectoryName(at)!)
+            {
+                if (Path.GetDirectoryName(at) is null || !StillLocal(at))
+                    return false;
+                missing.Push(at);
+            }
+            foreach (var path in missing)
+            {
+                if (!StillLocal(path))
+                    return false;
+                if (Directory.Exists(path))
+                    continue;
+                Directory.CreateDirectory(path);
+                if (!StillLocal(path))
+                    return false;
+                created.Add((path, Identify(path)));
+            }
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (Keep)
+                return;
+            for (var i = created.Count - 1; i >= 0; i--)
+            {
+                var (folder, identity) = created[i];
+                try
+                {
+                    if (identity is not null && StillLocal(folder) && Identify(folder) == identity
+                        && !Directory.EnumerateFileSystemEntries(folder).Any())
+                        Directory.Delete(folder, recursive: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log.Debug(ex, "Could not remove output folder {Folder}", folder);
+                }
+            }
+        }
+
+        private static bool StillLocal(string path) =>
+            LocalPath.Follow(path, null) is { Stays: true } current && HostFilePath.Comparer.Equals(current.Path, path);
+
+        private static FileIdentity? Identify(string path)
+        {
+            try { return PinnedFolder.Identify(path); }
+            catch (PrintedDocumentsFolderException) { return null; }
+        }
     }
 
     // Nothing asks what is at a path the walk says is another computer's, unless its use was agreed.

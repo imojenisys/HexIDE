@@ -112,7 +112,7 @@ internal static partial class Vb6BuildReads
 
     // The paths a member line can name, as the load reads them: `Name; path` on a Module or Class line. On any other a ";" may end a
     // name or be the file name's own, so both readings count, but for a whole value holding a drive's colon past a drive's place.
-    private static IEnumerable<string> PathsIn(string key, string value)
+    internal static IEnumerable<string> PathsIn(string key, string value)
     {
         var semicolon = value.IndexOf(';');
         var after = semicolon < 0 ? "" : Unquoted(value[(semicolon + 1)..]);
@@ -124,6 +124,9 @@ internal static partial class Vb6BuildReads
         }
         yield return value;
     }
+
+    internal static bool IsHeaderMember(string key) =>
+        Is(key, Vb6ProjectPaths.FormKey) || Is(key, Vb6ProjectPaths.ClassKey) || Is(key, Vb6ProjectPaths.UserControlKey);
 
     // The binary files a form's or a control's own file cites, which VB6 opens with it. The file is on this computer, or on the
     // project's own share: Leaves judged it.

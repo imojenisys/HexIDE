@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Avalonia.Headless.XUnit;
@@ -47,14 +48,20 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
         build = NewBuild(records);
     }
 
-    private Build NewBuild(ProjectRunRecords store, string? outputPath = null, ILspClient? lsp = null, BuildGuard? builds = null)
+    private Build NewBuild(ProjectRunRecords store, string? outputPath = null, ILspClient? lsp = null, BuildGuard? builds = null,
+        Func<IEnumerable<string>>? running = null, Func<ProcessStartInfo, Process?>? launch = null)
     {
         var previous = Environment.GetEnvironmentVariable("VB6_EXE");
         Environment.SetEnvironmentVariable("VB6_EXE", Environment.ProcessPath);
         try
         {
             return new Build(windows, events, strings, store, outputPath ?? ExePath, new Compiler(outputPath ?? ExePath),
-                builds: builds, lsp: lsp);
+                builds: builds, lsp: lsp)
+            {
+                RunningImages = running ?? (() => []),
+                LaunchProgram = launch ?? Process.Start,
+                TrackLaunch = launch is not null,
+            };
         }
         finally { Environment.SetEnvironmentVariable("VB6_EXE", previous); }
     }
@@ -94,6 +101,7 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
         public int ExitCode { get; set; }
         public bool Timeout { get; set; }
         public bool WriteOnFailure { get; set; }
+        public string Output { get; set; } = "";
         public string? OutputDirectory { get; private set; }
         public Action<string>? DuringBuild { get; set; }
         public Action? AfterBuild { get; set; }
@@ -110,7 +118,7 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
                     Text ?? "built by RunVb6Async " + Builds);
             AfterBuild?.Invoke();
             if (Timeout) return Task.FromResult<Vb6CompilerRun?>(null);
-            return Task.FromResult<Vb6CompilerRun?>(new(ExitCode, ""));
+            return Task.FromResult<Vb6CompilerRun?>(new(ExitCode, Output));
         }
     }
 
@@ -142,6 +150,8 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
         public int ExitCode { get => compiler.ExitCode; set => compiler.ExitCode = value; }
         public bool Timeout { get => compiler.Timeout; set => compiler.Timeout = value; }
         public bool WriteOnFailure { get => compiler.WriteOnFailure; set => compiler.WriteOnFailure = value; }
+        public string Output { get => compiler.Output; set => compiler.Output = value; }
+        public bool TrackLaunch { get; init; }
         public string? OutputDirectory => compiler.OutputDirectory;
         public Action<string>? DuringBuild { get => compiler.DuringBuild; set => compiler.DuringBuild = value; }
         public Action? AfterBuild { get => compiler.AfterBuild; set => compiler.AfterBuild = value; }
@@ -150,6 +160,8 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
             path.Should().Be(exePath);
             Starts++;
             StartedText.Add(File.ReadAllText(path));
+            if (TrackLaunch)
+                base.StartExe(path);
         }
 
         /// <summary>What each program it started held when it started it.</summary>
@@ -813,6 +825,41 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
         records.LastRunExes(project.AbsolutePath!).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_Path32_exists_when_the_compiler_runs_and_only_empty_folders_are_removed_on_failure(bool fails)
+    {
+        InFolder(@"out\bin");
+        var output = Path.Combine(directory, "out", "bin", "Output.exe");
+        var compiler = NewBuild(records, output);
+        compiler.ExitCode = fails ? 1 : 0;
+        var folderExistedDuringBuild = false;
+        compiler.DuringBuild = _ => folderExistedDuringBuild = Directory.Exists(Path.GetDirectoryName(output));
+
+        (await compiler.MakeWithVb6Async(project)).Should().Be(!fails);
+
+        folderExistedDuringBuild.Should().BeTrue();
+        Directory.Exists(Path.Combine(directory, "out")).Should().Be(!fails);
+        File.Exists(output).Should().Be(!fails);
+        await Asked(0);
+    }
+
+    [Fact]
+    public async Task Failed_build_keeps_a_new_output_directory_if_the_compiler_left_a_file_there()
+    {
+        InFolder("out");
+        var folder = Path.Combine(directory, "out");
+        var compiler = NewBuild(records, Path.Combine(folder, "Output.exe"));
+        compiler.ExitCode = 1;
+        var log = Path.Combine(folder, "compiler.log");
+        compiler.DuringBuild = _ => File.WriteAllText(log, "failure");
+
+        (await compiler.MakeWithVb6Async(project)).Should().BeFalse();
+
+        File.ReadAllText(log).Should().Be("failure");
+    }
+
     // With no ExeName32, VB6 writes the .vbp file's stem as the program's name (#6647, oracle PR #6650).
     [Fact]
     public async Task Make_and_Run_without_ExeName32_use_the_project_files_name()
@@ -979,6 +1026,59 @@ public sealed partial class Vb6ToolchainReplacementTests : IDisposable
         // Windows' own text names no file, so the message names the destination itself.
         await windows.Received(1).MessageBox(
             Arg.Is<string>(message => message.StartsWith("Compilation failed: " + ExePath + ": ")),
+            "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Only_a_failed_replacement_with_the_exact_program_running_says_to_close_it(bool exact, bool compileError)
+    {
+        const string close = "{0} is still running. Close it, and make it again.";
+        strings.GetString("Str.Dialog.Build.ProgramRunning").Returns(close);
+        strings.GetString("Str.Vb6Toolchain.CompilationFailed").Returns("Compilation failed: {0}");
+        var image = exact ? ExePath : Path.Join(directory, "other", "Output.exe");
+        var compiler = NewBuild(records, running: () => [image]);
+        if (compileError)
+        {
+            compiler.ExitCode = 1;
+            compiler.Output = "a compiler error";
+        }
+        else
+            Directory.CreateDirectory(ExePath);
+
+        (await compiler.MakeWithVb6Async(project)).Should().BeFalse();
+
+        var message = exact && !compileError ? string.Format(close, "Output.exe") : "Compilation failed: ";
+        await windows.Received(1).MessageBox(Arg.Is<string>(text => text.StartsWith(message, StringComparison.Ordinal)),
+            "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_program_started_by_the_IDE_is_recognized_only_while_its_process_is_alive(bool exited)
+    {
+        strings.GetString("Str.Dialog.Build.ProgramRunning").Returns("{0} is still running.");
+        strings.GetString("Str.Vb6Toolchain.CompilationFailed").Returns("Compilation failed: {0}");
+        var compiler = NewBuild(records, launch: _ =>
+        {
+            if (!exited)
+                return Process.GetCurrentProcess();
+            var child = Process.Start(new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true })!;
+            child.WaitForExit();
+            return child;
+        });
+        await compiler.RunWithVb6Async(project);
+        compiler.Starts.Should().Be(1);
+        File.Delete(ExePath);
+        Directory.CreateDirectory(ExePath);
+
+        (await compiler.MakeWithVb6Async(project)).Should().BeFalse();
+
+        var message = exited ? "Compilation failed: " : "Output.exe is still running.";
+        await windows.Received(1).MessageBox(Arg.Is<string>(text => text.StartsWith(message, StringComparison.Ordinal)),
             "Str.Vb6Toolchain.BuildFailedTitle", MessageBoxButtons.Ok, MessageBoxIcon.Error);
     }
 

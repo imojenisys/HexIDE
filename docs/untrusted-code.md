@@ -110,6 +110,15 @@ If the folder, what's in it, the switches or the files change after you answer, 
 Make with VB6 also stops when a line of the project file can't be read for certain, and says which line (#8426). A file VB6 saved
 never stops it.
 
+If a local output folder is missing, HexIDE creates it just before the build. The question for an output outside the project
+shows where it goes and says when Yes will create the folder. HexIDE removes the empty folders it created if the build fails.
+The same checks and consent still apply to where the output path leads. [#8518](https://github.com/hexide-io/HexIDE/issues/8518)
+
+If the VB6 compiler fails on a project file with non-Windows line endings, HexIDE names that file first. A compiler load failure
+can also identify a form, class or UserControl with affected header lines. The repair question names the files HexIDE can save.
+Yes changes their saved line endings to CRLF and retries through the normal build checks. Unsaved edits, encodings and companion
+binaries are preserved. [VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/issues/8518)
+
 ## Language servers
 
 This part matters only if you've [attached a language server](language-servers.md) of your own.
