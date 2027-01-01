@@ -2416,6 +2416,10 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             }
         }
 
+        var form = formDefinition;
+        var format = form is null ? null : form.Owner.FormFormat ?? ProjectFormats.Find(form.Owner);
+        var before = ClientTopOffset(TopLevelMenu);
+
         foreach (var deleted in vm.Deleted)
         {
             if (deleted.Menu != null)
@@ -2467,10 +2471,16 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
         foreach (var x in topLevel)
             TopLevelMenu.Add(x);
 
+        if (ClientTopOffset(topLevel) - before is { } offset && offset != 0)
+            Form.Top += offset;
+
         // The first of the three paths that bypass the undo stack: the menu editor adds, removes and
         // re-parents components and pushes nothing, so nothing else would announce it. Commit the menu
         // tree to the model and refresh the code buffer, subject to the form's fidelity gate.
         CommitLayout();
+
+        double? ClientTopOffset(IEnumerable<ComponentInstanceViewModel> menus) =>
+            form is null ? null : format?.MenuBarClientTopOffset(form, menus.Select(menu => menu.Instance));
     }
 
     public void RequestCode(string? subName, string? objectName, string? eventName)

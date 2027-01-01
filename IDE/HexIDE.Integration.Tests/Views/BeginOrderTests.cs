@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,6 +17,9 @@ using HexIDE.Events;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Projects;
+using HexIDE.Runtime;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
 using HexIDE.Runtime.ProjectElements;
@@ -157,12 +161,12 @@ public class BeginOrderTests
     }
 
     private static (FormEditViewModel Vm, FormDefinition Form) Open(string spec, IWindowManager? windows = null,
-        RuntimeLibrary? library = null, ProjectDefinition? project = null)
+        RuntimeLibrary? library = null, ProjectDefinition? project = null, string? source = null)
     {
         project ??= new ProjectDefinition(VBProjectType.EXE, "P");
         if (library is not null)
             project.AddObjectLine(library.ProjectLine);
-        var form = new FormDeserializer().Deserialize(project, Frm(spec, library: library), new NullSink(),
+        var form = new FormDeserializer().Deserialize(project, source ?? Frm(spec, library: library), new NullSink(),
             extraComponents: ProjectLoader.BuildUserControlRegistry(project))!;
         project.AddForm(form);
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(),
@@ -729,6 +733,178 @@ public class BeginOrderTests
     }
 
     // ── menus ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static string MenuPositionForm(int top, int startup, int border, string menus = "") => $"""
+        VERSION 5.00
+        Begin VB.Form Form1
+           Caption = "Menu position"
+           BorderStyle = {border}
+           ClientLeft = 1800
+           ClientTop = {top}
+           ClientWidth = 6000
+           ClientHeight = 3015
+           StartUpPosition = {startup}
+        {menus}
+        End
+        Attribute VB_Name = "Form1"
+        """;
+
+    private static FormDefinition ReadMenuPositionForm(string source)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var form = new FormDeserializer().Deserialize(project, source.ReplaceLineEndings("\r\n"), new NullSink())!;
+        project.AddForm(form);
+        return form;
+    }
+
+    private static void CheckSavedClientRectangle(string text, int top)
+    {
+        text.Should().MatchRegex($@"(?m)^ +ClientTop *= +{top}\r?$");
+        text.Should().MatchRegex(@"(?m)^ +ClientHeight *= +3015\r?$");
+        text.Should().MatchRegex(@"(?m)^ +ScaleHeight *= +3015\r?$");
+        text.Should().MatchRegex(@"(?m)^ +ClientLeft *= +1800\r?$");
+        text.Should().MatchRegex(@"(?m)^ +ClientWidth *= +6000\r?$");
+    }
+
+    // #8700 measured the 300-twip change separately from VB6's rounding of 2465 to 2460.
+    [AvaloniaTheory]
+    [InlineData(1, 2465, 2765)]
+    [InlineData(1.5, 2460, 2760)]
+    public async Task FormPosition_stays_fixed_when_the_first_menu_is_saved(double scaling, int top, int withMenu)
+    {
+        var (vm, form) = Open("", MenuEditor(AddHelp), source: MenuPositionForm(top, startup: 0, border: 2));
+        using var designer = vm;
+        var before = await RunMenuPositionForm(new FormSerializer().Serialize(form, "Form1.frm").Item1, scaling);
+
+        await designer.EditMenu();
+
+        var (saved, _) = new FormSerializer().Serialize(form, "Form1.frm");
+        var after = await RunMenuPositionForm(saved, scaling);
+        after.Position.Should().Be(before.Position);
+        (before.Top, before.Height).Should().Be((1995d, 3600d));
+        (after.Top, after.Height).Should().Be((1995d, 3900d));
+        CheckSavedClientRectangle(saved, withMenu);
+        new FormSerializer().Serialize(ReadMenuPositionForm(saved), "Form1.frm").Item1.Should().Be(saved);
+    }
+
+    private static async Task<(PixelPoint Position, double Top, double Height)> RunMenuPositionForm(string source, double scaling)
+    {
+        using var setScaling = Window.TitleProperty.Changed.AddClassHandler<VBFormRuntime>((window, _) =>
+        {
+            if (window.Title == "Menu position")
+                window.SetRenderScaling(scaling);
+        });
+        var systemMenu = FormNativeMenu.UseSystemMenuBar;
+        FormNativeMenu.UseSystemMenuBar = false;
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var run = VBLoader.RunForm(ReadMenuPositionForm(source), stop.Token, out var window);
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.IsVisible.Should().BeTrue();
+                window.RenderScaling.Should().Be(scaling);
+                return (window.Position, FormPosition.Read(window, vertical: true), FormFrame.Read(window, vertical: true));
+            }
+            finally
+            {
+                stop.Cancel();
+                await run.WaitAsync(TimeSpan.FromSeconds(15), token);
+            }
+        }
+        finally { FormNativeMenu.UseSystemMenuBar = systemMenu; }
+    }
+
+    private const string FileMenu = """
+           Begin VB.Menu mnuFile
+              Caption = "File"
+           End
+        """;
+
+    [AvaloniaTheory]
+    [InlineData("delete", 0, 2, FileMenu, 2460)]
+    [InlineData("second", 0, 2, FileMenu, 2760)]
+    [InlineData("rename", 0, 2, FileMenu, 2760)]
+    [InlineData("cancel", 0, 2, "", 2760)]
+    [InlineData("unchanged", 0, 2, FileMenu, 2760)]
+    [InlineData("add", 3, 2, "", 2760)]
+    [InlineData("add", 0, 0, "", 2760)]
+    [InlineData("hidden", 0, 2, "", 2760)]
+    public async Task Menu_editor_saves_the_client_rectangle(string edit, int startup, int border, string menus, int expectedTop)
+    {
+        var windows = Substitute.For<IWindowManager>();
+        windows.ShowDialog(Arg.Any<IDialog>()).Returns(call =>
+        {
+            var editor = (MenuEditorViewModel)call[0];
+            switch (edit)
+            {
+                case "delete":
+                    editor.SelectedMenu = editor.FlatMenu.First();
+                    editor.Delete();
+                    break;
+                case "rename":
+                    editor.FlatMenu.First().Name = "mnuRenamed";
+                    break;
+                case "add" or "second" or "cancel" or "hidden":
+                    AddHelp(editor);
+                    if (edit == "hidden")
+                        editor.SelectedMenu!.IsVisible = false;
+                    break;
+            }
+            return Task.FromResult(edit != "cancel");
+        });
+        var (vm, form) = Open("", windows, source: MenuPositionForm(2760, startup, border, menus));
+        using var designer = vm;
+
+        await designer.EditMenu();
+
+        var (saved, _) = new FormSerializer().Serialize(form, "Form1.frm");
+        CheckSavedClientRectangle(saved, expectedTop);
+        var expectedMenus = edit switch
+        {
+            "rename" => new[] { "mnuRenamed" },
+            "second" => ["mnuFile", "mnuHelp"],
+            "add" or "hidden" => ["mnuHelp"],
+            "unchanged" => ["mnuFile"],
+            _ => [],
+        };
+        Saved(designer, form).Should().Be(string.Join(",", expectedMenus));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(45, 2760)]
+    [InlineData(240, 2460)]
+    public async Task Menu_editor_applies_the_measured_offset_only_to_a_single_row(int captionWidth, int expectedTop)
+    {
+        var (vm, form) = Open("", MenuEditor(editor =>
+        {
+            if (editor.FlatMenu.Count == 1)
+            {
+                AddHelp(editor);
+                editor.SelectedMenu!.Name = "mnuFile";
+                AddHelp(editor);
+                return;
+            }
+            editor.SelectedMenu = editor.FlatMenu.First();
+            editor.Delete();
+            editor.Delete();
+        }), source: MenuPositionForm(2460, startup: 0, border: 2));
+        using var designer = vm;
+        var previous = MenuBarLayout.MeasureCaption;
+        MenuBarLayout.MeasureCaption = _ => captionWidth;
+        try
+        {
+            await designer.EditMenu();
+            CheckSavedClientRectangle(new FormSerializer().Serialize(form, "Form1.frm").Item1, expectedTop);
+            designer.TopLevelMenu.Select(menu => menu.Name).Should().Equal("mnuFile", "mnuHelp");
+            await designer.EditMenu();
+            CheckSavedClientRectangle(new FormSerializer().Serialize(form, "Form1.frm").Item1, 2460);
+            designer.TopLevelMenu.Should().BeEmpty();
+        }
+        finally { MenuBarLayout.MeasureCaption = previous; }
+    }
 
     // VB6's files put every menu after every control: no corpus file has a control after a menu. A menu made in the menu
     // editor used to sort with the first control drawn, so it could be written among them.

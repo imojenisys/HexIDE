@@ -1487,6 +1487,25 @@ An element’s own submenu SHALL NOT break contiguity.
 - **WHEN** a menu row uses a non-menu component's name on the form
 - **THEN** OK refuses with "'{name}' is a control name" and selects that row
 
+### Requirement: A menu bar edit preserves a manual form's window position
+
+When the Menu Editor commits a menu tree change that adds or removes a manually positioned form's one-row menu bar, the designer
+SHALL adjust `ClientTop` by the measured one-row bar height of 300 twips, with `ClientHeight` unchanged.
+The form keeps the same window position when it runs. See the measurements in [#8700](https://github.com/hexide-io/HexIDE/issues/8700).
+
+#### Scenario: Add the first visible top-level menu or delete the last
+- **GIVEN** an ordinary, bordered form with manual startup placement and a saved `ClientTop`
+- **WHEN** OK adds its first visible top-level menu or deletes its last visible top-level menu
+- **THEN** saving adds 300 twips to `ClientTop` on addition and subtracts 300 on deletion
+
+#### Scenario: The edit leaves the bar in place
+- **WHEN** the user renames a menu, adds a second menu to the bar, opens and saves the form again, or closes the Menu Editor with Cancel or unchanged OK
+- **THEN** saving keeps `ClientTop`
+
+#### Scenario: The bar wraps
+- **WHEN** the edit adds or removes a bar that wraps onto more than one row
+- **THEN** saving SHALL keep `ClientTop`
+
 ### Requirement: The designer caption follows the form Icon
 
 The form designer SHALL draw the form's own Icon at 16 × 16 in the caption. With no Icon line it SHALL

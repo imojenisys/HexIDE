@@ -153,6 +153,7 @@ HexIDE.IDE.IDesignerIconImport.CheckIconImport(System.ReadOnlySpan<byte> payload
 HexIDE.IDE.IEngineRun
 HexIDE.IDE.IEngineRun.End() -> void
 HexIDE.IDE.IEngineRun.RunToEndAsync() -> System.Threading.Tasks.Task<HexIDE.IDE.RunFailure?>!
+HexIDE.IDE.IFormFileFormat.MenuBarClientTopOffset(HexIDE.Runtime.ProjectElements.FormDefinition! form, System.Collections.Generic.IEnumerable<HexIDE.Runtime.Components.ComponentInstance!>! topLevelMenus) -> double?
 HexIDE.IDE.IFormFileReader.ReadDesignerPart(HexIDE.Runtime.ProjectElements.ModuleDefinition! module, string! text, byte[]? companion, HexIDE.IDE.Vb6TextEncoding! encoding, bool byteForByte, HexIDE.Runtime.Serialization.IDeserializeErrorSink! problems) -> HexIDE.Runtime.ProjectElements.FormDefinition?
 HexIDE.IDE.IFormFileReader.ReadDesignerPart(HexIDE.Runtime.ProjectElements.ModuleDefinition! module, string! text, byte[]? companion, HexIDE.Runtime.Serialization.IDeserializeErrorSink! problems) -> HexIDE.Runtime.ProjectElements.FormDefinition?
 HexIDE.IDE.IFormFileReader.ReadDesignerPart(HexIDE.Runtime.ProjectElements.ProjectDefinition! project, string! text, byte[]? companion, HexIDE.IDE.Vb6TextEncoding! encoding, bool byteForByte, HexIDE.Runtime.Serialization.IDeserializeErrorSink! problems) -> HexIDE.Runtime.ProjectElements.FormDefinition?

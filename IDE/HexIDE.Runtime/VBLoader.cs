@@ -924,7 +924,10 @@ public class VBLoader
     /// top-level menus are all hidden has no bar and is no taller (measured, #1127).
     /// </summary>
     public static bool HasMenuBar(FormDefinition element) =>
-        TopLevelMenus(element).Any(menu => menu.GetPropertyOrDefault(VBProperties.VisibleProperty));
+        VisibleTopLevelMenus(TopLevelMenus(element)).Any();
+
+    internal static IEnumerable<ComponentInstance> VisibleTopLevelMenus(IEnumerable<ComponentInstance> topLevelMenus) =>
+        topLevelMenus.Where(menu => menu.GetPropertyOrDefault(VBProperties.VisibleProperty));
 
     private static bool HasInWindowMenuBar(FormDefinition element, bool nativeMenus) =>
         HasMenuBar(element) && !nativeMenus;

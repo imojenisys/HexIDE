@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 
 namespace HexIDE.IDE;
@@ -44,4 +46,11 @@ public interface IFormFileFormat : IFormFileReader
 
     /// <summary>The part of a form's file above its code, which the code window shows in front of the code.</summary>
     string RenderDesignerHeader(FormDefinition form, string fileName);
+
+    /// <summary>
+    /// The menu bar's contribution to a form's saved client top, in designer pixels, or null to leave the top alone.
+    /// The designer asks before and after applying a menu tree edit, using its working top-level menus each time.
+    /// It applies the difference only when the format supplies a value for both states.
+    /// </summary>
+    double? MenuBarClientTopOffset(FormDefinition form, IEnumerable<ComponentInstance> topLevelMenus) => null;
 }
