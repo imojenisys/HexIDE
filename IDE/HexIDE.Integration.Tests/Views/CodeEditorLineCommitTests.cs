@@ -442,8 +442,9 @@ public class CodeEditorLineCommitTests
                 case "down": Press(Key.Down); break;
                 case "up": Press(Key.Up); break;
                 case "page": Press(Key.PageDown); break;
-                case "home": Press(Key.Home, CommandModifier()); break;
-                case "end": Press(Key.End, CommandModifier()); break;
+                // The editor has these two from the platform, and a headless one on a Mac has Windows' (seen on macOS 15).
+                case "home": Press(Application.Current!.PlatformSettings!.HotkeyConfiguration.MoveCursorToTheStartOfDocument); break;
+                case "end": Press(Application.Current!.PlatformSettings!.HotkeyConfiguration.MoveCursorToTheEndOfDocument); break;
                 case "left":
                     Press(Key.Home);
                     Press(Key.Left);
@@ -456,6 +457,8 @@ public class CodeEditorLineCommitTests
                 default: throw new ArgumentOutOfRangeException(nameof(route));
             }
         }
+
+        private void Press(List<KeyGesture> gestures) => Press(gestures[0].Key, (RawInputModifiers)gestures[0].KeyModifiers);
 
         public void Undo()
         {
