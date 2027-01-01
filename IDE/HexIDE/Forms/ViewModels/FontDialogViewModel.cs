@@ -8,12 +8,14 @@ using Avalonia.Media.Fonts;
 using HexIDE.IDE;
 using HexIDE.Runtime.BuiltinTypes;
 using PropertyChanged.SourceGenerator;
+using SkiaSharp;
 
 namespace HexIDE.Forms.ViewModels;
 
 public partial class FontDialogViewModel
 {
-    [Notify] private string _selectedFamily;
+    [Notify] private string? _selectedFamily;
+    private string _familyName;
     [Notify] private string _selectedStyle;
     [Notify] private string _familyText;
     [Notify] private string _styleText;
@@ -51,7 +53,12 @@ public partial class FontDialogViewModel
 
     /// <summary>The sample's face. Bound straight to the name, the sample drew in the default face: the compiled binding
     /// does not make a FontFamily of a string (#1353).</summary>
-    public FontFamily PreviewFontFamily => new(SelectedFamily);
+    public FontFamily PreviewFontFamily => FamilyForDrawing(SelectedFamily);
+
+    private static FontFamily FamilyForDrawing(string? family) =>
+        string.IsNullOrWhiteSpace(family) || family.AsSpan().ContainsAny(',', '#')
+            ? FontFamily.Default
+            : new FontFamily(family);
 
     // Runtime CommonDialog's choice contract does not yet carry effects (#1084).
     public bool CanEditEffects { get; }
@@ -88,8 +95,8 @@ public partial class FontDialogViewModel
     private static bool IsBitmapFamily(string family) =>
         string.Equals(family, "MS Sans Serif", StringComparison.OrdinalIgnoreCase);
 
-    private static FontCodePageCoverage ReadCoverage(string family) =>
-        FontManager.Current.TryGetGlyphTypeface(new Typeface(new FontFamily(family)), out var glyphs)
+    private static FontCodePageCoverage ReadCoverage(string? family) =>
+        FontManager.Current.TryGetGlyphTypeface(new Typeface(FamilyForDrawing(family)), out var glyphs)
             ? glyphs.CodePageCoverage : FontCodePageCoverage.None;
 
     private IReadOnlyList<double> SizesFor(string family) =>
@@ -107,39 +114,44 @@ public partial class FontDialogViewModel
     public event Action<FontDialogResult?>? AcceptRequested;
     public event Action? CancelRequested;
 
-    public FontDialogViewModel(FontDialogResult? initial) : this(initial, ReadCoverage) { }
+    public FontDialogViewModel(FontDialogResult? initial) : this(initial, null) { }
 
-    internal FontDialogViewModel(FontDialogResult? initial, Func<string, FontCodePageCoverage> coverage)
+    internal FontDialogViewModel(FontDialogResult? initial, Func<string, FontCodePageCoverage>? coverage,
+        IEnumerable<string>? installedFamilies = null)
     {
-        _coverage = coverage;
         CanEditEffects = initial?.Underline != null && initial.Strikethrough != null;
         _underline = initial?.Underline ?? false;
         _strikethrough = initial?.Strikethrough ?? false;
-        _selectedFamily = initial?.Family.Name ?? "Arial";
-        var families = FontManager.Current.SystemFonts
-            .Select(f => f.Name)
-            .ToList();
-        if (!families.Contains(_selectedFamily))
-            families.Add(_selectedFamily);
-        FontFamilies = families.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        // A case-insensitive list match can have a different spelling from the saved name.
+        _familyName = initial?.FamilyName ?? "Arial";
+        // Avalonia's FontFamily parses commas and source names before exposing its Name.
+        FontFamilies = (installedFamilies ?? SKFontManager.Default.FontFamilies)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
+        _selectedFamily = MatchFamily(_familyName);
+        _coverage = coverage ?? (family => ReadCoverage(MatchFamily(family)));
         _selectedSize   = initial?.Size ?? 12;
         _initialSize = _selectedSize;
         _selectedSizeItem = _selectedSize;
         _sizeText = Math.Round(_selectedSize, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
         _initialCharset = initial?.Charset;
-        _scriptKeys = GetScriptKeys(_selectedFamily, _coverage(_selectedFamily));
+        _scriptKeys = GetScriptKeys(_familyName, _coverage(_familyName));
         _selectedScriptIndex = Enumerable.Range(0, ScriptKeys.Count)
             .FirstOrDefault(index => CharsetAt(index) == (_initialCharset ?? 0), -1);
-        _fontSizes = SizesFor(_selectedFamily);
+        _fontSizes = SizesFor(_familyName);
         _selectedStyle  = initial != null ? ToStyleName(initial.Style, initial.Weight) : "Regular";
-        _familyText = _selectedFamily;
+        _familyText = _familyName;
         _styleText = _selectedStyle;
     }
 
+    private string? MatchFamily(string name) =>
+        FontFamilies.FirstOrDefault(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase));
+
     private void OnFamilyTextChanged()
     {
-        var match = FontFamilies.FirstOrDefault(f => string.Equals(f, FamilyText, StringComparison.OrdinalIgnoreCase));
-        if (match != null) SelectedFamily = match;
+        if (MatchFamily(FamilyText) is not { } family) return;
+        _familyName = family;
+        SelectedFamily = family;
     }
 
     private void OnStyleTextChanged()
@@ -150,12 +162,14 @@ public partial class FontDialogViewModel
 
     private void OnSelectedFamilyChanged()
     {
+        if (SelectedFamily is not { } family) return;
+        _familyName = family;
         var selected = SelectedScriptIndex >= 0 && SelectedScriptIndex < ScriptKeys.Count
             ? ScriptKeys[SelectedScriptIndex] : null;
-        ScriptKeys = GetScriptKeys(SelectedFamily, _coverage(SelectedFamily));
+        ScriptKeys = GetScriptKeys(family, _coverage(family));
         SelectedScriptIndex = Math.Max(0, ScriptKeys.ToList().IndexOf(selected!));
-        FontSizes = SizesFor(SelectedFamily);
-        FamilyText = SelectedFamily;
+        FontSizes = SizesFor(family);
+        FamilyText = family;
     }
     private void OnSelectedStyleChanged() => StyleText = SelectedStyle;
 
@@ -205,7 +219,7 @@ public partial class FontDialogViewModel
             }
         }
         var result = new FontDialogResult(
-            new FontFamily(_selectedFamily),
+            _familyName,
             _selectedStyle.Contains("Italic") ? FontStyle.Italic : FontStyle.Normal,
             _selectedStyle.Contains("Bold")   ? FontWeight.Bold   : FontWeight.Normal,
             size, _underline, _strikethrough,

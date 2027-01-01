@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using HexIDE.Debugging;
 using HexIDE.Events;
+using HexIDE.Forms.ViewModels;
+using HexIDE.Forms.Views;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Runtime;
@@ -516,7 +519,7 @@ public class CommonDialogTests
     {
         var windows = Opening();
         windows.ShowFontDialog(Arg.Any<FontDialogResult?>(), isProgramDialog: true).Returns(
-            Task.FromResult<FontDialogResult?>(new FontDialogResult(new FontFamily("Courier New"), FontStyle.Italic, FontWeight.Bold, 10)),
+            Task.FromResult<FontDialogResult?>(new FontDialogResult("Courier New", FontStyle.Italic, FontWeight.Bold, 10)),
             Task.FromResult<FontDialogResult?>(null));
         var ran = Run(Form(Dialog,
             "    dlg.Flags = cdlCFScreenFonts\r\n"
@@ -530,6 +533,62 @@ public class CommonDialogTests
 
         ran.Failures.Should().BeEmpty();
         ran.Printed.Should().Equal("Courier New 10 True True 1", "32755 Courier New");
+    }
+
+    // VB6 SP6's real dialog, measured in #9249. The rejected names keep the previous name without an error.
+    [AvaloniaTheory]
+    [InlineData("#")]
+    [InlineData(",")]
+    [InlineData("a,b")]
+    [InlineData("Arial#Bold")]
+    [InlineData("@Arial")]
+    public void FontName_assignment_ignores_a_missing_family(string family)
+    {
+        if (family == "@Arial" && new Runtime.AvaloniaInterop.AvaloniaDisplay(() => null).Fonts
+                .Contains(family, StringComparer.OrdinalIgnoreCase))
+            throw Xunit.Sdk.SkipException.ForSkip("The measured @Arial row applies on a machine without that face.");
+        var ran = Run(Form(Dialog, $"""
+            dlg.FontName = "Arial"
+            dlg.FontName = "{family}"
+            Debug.Print CStr(Err.Number) & " " & dlg.FontName
+            """.ReplaceLineEndings("\r\n") + "\r\n"), Opening());
+
+        ran.Failures.Should().BeEmpty();
+        ran.Printed.Should().Equal("0 Arial");
+    }
+
+    // VB6 SP6 shows a blank name and no selection, and OK returns an empty name (#9249).
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ShowFont_opens_blank_and_OK_returns_an_empty_name(string family)
+    {
+        var windows = Opening();
+        windows.ShowFontDialog(Arg.Any<FontDialogResult?>(), isProgramDialog: true).Returns(call =>
+        {
+            var vm = new FontDialogViewModel(call.Arg<FontDialogResult?>());
+            var view = new FontDialog { DataContext = vm };
+            var window = new Window { Content = view };
+            window.Show();
+            try
+            {
+                FontDialogFamilyTests.CheckStartingName(view, "");
+                FontDialogResult? answer = null;
+                vm.AcceptRequested += result => answer = result;
+                FontDialogFamilyTests.Click(window, view.FindControl<Button>("OkButton")!);
+                answer.Should().NotBeNull();
+                return Task.FromResult<FontDialogResult?>(answer);
+            }
+            finally { window.Close(); }
+        });
+        var ran = Run(Form(Dialog, $"""
+            dlg.FontName = "{family}"
+            dlg.ShowFont
+            Debug.Print "[" & dlg.FontName & "]"
+            """.ReplaceLineEndings("\r\n") + "\r\n"), windows);
+
+        ran.Failures.Should().BeEmpty();
+        ran.Printed.Should().Equal("[]");
     }
 
     [AvaloniaTheory]

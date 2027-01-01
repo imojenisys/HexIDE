@@ -110,7 +110,7 @@ public class FontDialogScriptTests
 
     private static string Key(string name) => "Str.Dialog.Font.Script." + name;
     private static FontDialogResult Initial(string family, int charset) =>
-        new(new FontFamily(family), FontStyle.Normal, FontWeight.Normal, 8, false, false, charset);
+        new(family, FontStyle.Normal, FontWeight.Normal, 8, false, false, charset);
     private static FontDialogViewModel Create(string family, int charset) => new(Initial(family, charset), _ => Measured);
     private static FontDialogResult Accept(FontDialogViewModel vm)
     {
