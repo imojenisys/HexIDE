@@ -229,8 +229,18 @@ public static class DebugInspector
     {
         public static readonly Declared Variant = new(null, null, true);
 
+        public int? FixedStringWidth { get; init; }
+        public EnumDeclaration? Enum { get; init; }
+        public bool IsVariantVariable { get; init; }
+
         public static Declared? Of(ModuleExecutionContext ctx, ExecutionEnvironment env, string name) =>
-            ctx.DeclarationOf(env, name) is { } d ? new Declared(d.Class, d.Scalar, d.IsVariant) : null;
+            ctx.DeclarationOf(env, name) is { } d ? new Declared(d.Class, d.Scalar, d.IsVariant)
+            {
+                FixedStringWidth = d.FixedStringWidth,
+                Enum = d.Enum,
+                IsVariantVariable = env.Parameters.Contains(name)
+                    ? env.VariantParameters.Contains(name) && !env.ObjectParameters.Contains(name) : d.IsVariant,
+            } : null;
     }
 
     /// <summary>
@@ -243,6 +253,8 @@ public static class DebugInspector
     {
         if (declared is null)
             return actual;
+        if (value.Type == Vb6Value.ValueType.String && declared.FixedStringWidth is { } width)
+            return FixedStringType(width);
         if (value.Type == Vb6Value.ValueType.Object && value.Value is null)
             return declared.Class ?? (declared.IsVariant ? "Variant/Object" : actual);
         if (value.Type == Vb6Value.ValueType.Object || value.Type == Vb6Value.ValueType.Control
@@ -262,11 +274,13 @@ public static class DebugInspector
     };
 
     // An array's Type as VB6 writes it: its element type and bounds, Class1(1 to 2) (measured, #2329 and #2700).
-    private static string ArrayType(VBArray arr, Declared declared, string elementType) =>
+    private static string ArrayType(VBArray arr, string elementType) =>
         arr.Rank == 0
             ? $"{elementType}()"
             : $"{elementType}({string.Join(", ", Enumerable.Range(1, arr.Rank).Select(d =>
                 $"{arr.LowerBound(d).ToString(CultureInfo.InvariantCulture)} to {arr.UpperBound(d).ToString(CultureInfo.InvariantCulture)}"))})";
+
+    private static string FixedStringType(int width) => $"String * {width.ToString(CultureInfo.InvariantCulture)}";
 
     // What an array's elements were declared as: its class, or Object, or its scalar type, or Variant.
     private static (Declared Element, string TypeName) ElementOf(VBArray arr, Declared declared)
@@ -274,9 +288,15 @@ public static class DebugInspector
         if ((declared.Class ?? arr.DeclaredClass) is { } elementClass)
             return (new Declared(elementClass, null, false), elementClass);
         if (arr.ElementType is { } scalar && scalar != Vb6Value.ValueType.EmptyVariant)
-            return scalar == Vb6Value.ValueType.Object
-                ? (new Declared("Object", null, false), "Object")
-                : (new Declared(null, scalar, false), VB6BuiltIns.DebugTypeName(new Vb6Value(scalar)));
+        {
+            if (scalar == Vb6Value.ValueType.Object)
+                return (new Declared("Object", null, false), "Object");
+            // #8295 measured the array headers. The element rows keep their existing formatting.
+            var typeName = arr.ElementRecordType?.Name
+                ?? (arr.DeclaredEnum is { } enumName && !enumName.Contains('.') ? enumName : null)
+                ?? (arr.FixedStringWidth is { } width ? FixedStringType(width) : VB6BuiltIns.DebugTypeName(new Vb6Value(scalar)));
+            return (new Declared(null, scalar, false), typeName);
+        }
         return (Declared.Variant, "Variant");
     }
 
@@ -301,20 +321,30 @@ public static class DebugInspector
         string name, Vb6Value value, ModuleExecutionContext ctx, HashSet<VbObject> ancestors, int depth,
         Declared? declared = null)
     {
+        if (declared?.Enum is { } enumDeclaration && value.Type == Vb6Value.ValueType.Long && value.Value is long number)
+            return new DebugNode(name, enumDeclaration.MemberForDisplay(number) ?? FormatValue(value), enumDeclaration.Name);
+
         string type = TypeText(value, VB6BuiltIns.DebugTypeName(value), declared);
 
         // Array — expand to elements by real subscript (capped). An undimensioned OR zero-length array (any
         // dimension with UBound < LBound, e.g. Split("") or ReDim a(1 To 0)) is a leaf — expanding it would index
         // an empty backing store and throw (review finding). A declared array is named and typed as VB6 writes it,
-        // Grid of type Long(1 to 2) (measured, #2329 and #2700). A watch's array result, and a Variant holding an array,
-        // which nothing has measured, keep their name and value's type.
+        // Grid of type Long(1 to 2) (measured, #2329 and #2700). A Variant holding an allocated Variant array shows its
+        // bare name and both types with bounds (#8295). A watch's array result keeps its value's type.
         if (value.Type.IsArray && value.Value is VBArray arr)
         {
+            bool empty = arr.Rank == 0 || IsEmptyArray(arr);
             var (element, elementType) = declared is null || declared.IsVariant ? (null, null) : ElementOf(arr, declared);
             var header = element is null ? name + "()" : name;
-            if (element is not null)
-                type = ArrayType(arr, declared!, elementType!);
-            if (arr.Rank == 0 || IsEmptyArray(arr) || depth >= MaxDepth)
+            if (declared is { IsVariantVariable: true } && !empty
+                && (arr.ElementType is null || arr.ElementType == Vb6Value.ValueType.EmptyVariant))
+            {
+                header = name;
+                type = ArrayType(arr, "Variant/Variant");
+            }
+            else if (elementType is not null)
+                type = ArrayType(arr, elementType);
+            if (empty || depth >= MaxDepth)
                 return new DebugNode(header, string.Empty, type);
             return new DebugNode(header, string.Empty, type,
                 () => ArrayChildren(name, arr, ctx, ancestors, depth + 1, element));

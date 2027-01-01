@@ -369,6 +369,12 @@ Locals is the primary inspection surface, showing what is in scope where executi
 - **THEN** `objO`'s Type reads `Object/Class1`, and `nilC` reads `Nothing` with type `Class1`
 - **AND** an array declared `(1 To 2) As Class1` reads `Class1(1 to 2)`, and its elements follow the same rule
 
+#### Scenario: Arrays, fixed-length strings and Enums in Locals
+- **WHEN** the paused frame has the variables measured in [#8295](../../../docs/vb6-fidelity-oracle/object-rows-in-the-locals-window.md#arrays-of-a-user-defined-type-fixed-strings-and-enums-in-the-locals-window-2026-12-24-ide-sp6)
+- **THEN** the Type column SHALL show the declared record or Enum name or the fixed string width, including in array headers with their bounds
+- **AND** `e As Colour` set to `Red` SHALL show `Red` as the value and `Colour` as the type
+- **AND** `v As Variant` holding `Array(1, 2)` SHALL show `v` as the expression and `Variant/Variant(0 to 1)` as the type
+
 #### Scenario: Expanding a running form's Me
 - **WHEN** the developer expands `Me` on a running form
 - **THEN** its first row is `[_Default]`, reading VB6's "Wrong number of arguments" error with type `Object`
@@ -691,6 +697,10 @@ continuing SHALL run that statement again, all of it. End SHALL end the program 
 - **WHEN** an event procedure with no error handler raises a run-time error under the debugger
 - **THEN** the program stops at that statement, and the run-time error dialog offers End and Debug
 - **AND** no timer tick or other event runs until the developer chooses
+
+#### Scenario: The IDE shows a negative run-time error number
+- **WHEN** the IDE's run-time error dialog reports a negative error number
+- **THEN** the heading SHALL include its eight lower-case hex digits in parentheses after the decimal number, inside the quotes, as measured in [#8294](../../../docs/vb6-fidelity-oracle/an-unhandled-run-time-error.md#the-number-in-the-box-with-its-hex-2026-12-24-ide-sp6)
 
 #### Scenario: Debug, then continue
 - **WHEN** the developer chooses Debug

@@ -84,6 +84,13 @@ public class ExecutionEnvironment
 
     internal HashSet<string> ByValParameters { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    // The parameter's display declaration belongs to its binding, even when it shares a caller's Long slot.
+    private Dictionary<string, EnumDeclaration>? parameterEnums;
+    internal void SetParameterEnum(string name, EnumDeclaration declaration) =>
+        (parameterEnums ??= new(StringComparer.OrdinalIgnoreCase))[name] = declaration;
+    internal EnumDeclaration? ParameterEnumOf(string name) =>
+        parameterEnums is not null && parameterEnums.TryGetValue(name, out var declaration) ? declaration : null;
+
     /// <summary>
     /// The parameters declared untyped or <c>As Variant</c>, which ReDim treats by the Variant rule even when they share a
     /// caller's slot marked as a declared array (measured, #970). Not copied by <see cref="Clone"/>.

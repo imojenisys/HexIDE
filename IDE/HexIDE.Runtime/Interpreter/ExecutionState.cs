@@ -72,6 +72,12 @@ public class ExecutionState
     internal int? FixedStringWidthOf(int location) => fixedStringWidths.TryGetValue(location, out var width) ? width : null;
     internal void MarkFixedString(int location, int width) => fixedStringWidths[location] = width;
 
+    // The debugger names an Enum's declaration while its slot still stores and coerces a Long (#8295).
+    private Dictionary<int, EnumDeclaration>? enumDeclarations;
+    internal void MarkEnum(int location, EnumDeclaration declaration) => (enumDeclarations ??= new())[location] = declaration;
+    internal EnumDeclaration? EnumDeclarationOf(int location) =>
+        enumDeclarations is not null && enumDeclarations.TryGetValue(location, out var declaration) ? declaration : null;
+
     private int nextFreeLocation = 0;
 
     public int Alloc(Vb6Value value) => Alloc(value, null);
@@ -372,6 +378,7 @@ public class ExecutionState
             Pointers.FreeRecord(identity.Number, identity.RecordSize);
         declaredTypes.Remove(location);
         fixedStringWidths.Remove(location);
+        enumDeclarations?.Remove(location);
         declaredClasses.Remove(location);
         objectStoreTypes.Remove(location);
         specificReadLocations.Remove(location);

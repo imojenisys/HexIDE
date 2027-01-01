@@ -12,6 +12,24 @@ public class RunErrorTextTests : BaseVBTestFixture
 {
     private const string NotImplementedYet = "Not implemented yet: {0}";
 
+    // #8294, an-unhandled-run-time-error.md, "The number in the box, with its hex" (IDE SP6, 2026-12-24).
+    [Theory]
+    [InlineData("Err.Raise vbObjectError + 513, \"Account\", \"Not enough money\"", "-2147220991", " (80040201)")]
+    [InlineData("Err.Raise -2147467259", "-2147467259", " (80004005)")]
+    [InlineData("Err.Raise -5, \"Me\", \"Mine\"", "-5", " (fffffffb)")]
+    [InlineData("Err.Raise 40000, \"Me\", \"Mine\"", "40000", "")]
+    public async Task Only_the_IDE_heading_adds_hex_for_a_negative_error(string statement, string number, string hex)
+    {
+        var interpreter = new BasicInterpreter(new MockStdLib(debug),
+            new ModuleExecutionContext(), new ExecutionEnvironment(), statement + "\n");
+        var run = () => interpreter.Execute();
+        var raised = (await run.Should().ThrowAsync<VBRunTimeException>()).Which;
+
+        var originalHeading = $"Run-time error '{number}':";
+        raised.Message.Should().StartWith(originalHeading);
+        RunErrorText.For(raised).Should().StartWith($"Run-time error '{number}{hex}':" + raised.Message[originalHeading.Length..]);
+    }
+
     [Fact]
     public void Something_HexIDE_does_not_implement_says_so_and_carries_no_error_number()
     {
