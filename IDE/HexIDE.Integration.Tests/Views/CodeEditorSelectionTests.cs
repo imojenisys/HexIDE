@@ -249,14 +249,15 @@ public class CodeEditorSelectionTests : IDisposable
     }
 
     // The file is reloaded, or a Replace All runs over the project, while its tab is hidden. Showing the tab again ended HexIDE (#8746).
-    // One letter selected near the end is enough, and how most people would meet it.
+    // One letter selected near the end is enough, and how most people would meet it. A reload that leaves the selected text as it was takes the
+    // selection along with it, so that row is the Replace All's alone (#8477).
     public static TheoryData<string, ModuleKind, bool, bool, string> HiddenSelections()
     {
         var rows = new TheoryData<string, ModuleKind, bool, bool, string>();
         foreach (var selected in new[] { "last letter", "everything", "last four lines", "box" })
             foreach (var kind in new[] { ModuleKind.StandardModule, ModuleKind.ClassModule })
                 foreach (var sameView in new[] { false, true })
-                    foreach (var pane in new[] { "", "upper", "lower" })
+                    foreach (var pane in kind == ModuleKind.StandardModule && selected == "last letter" ? [] : new[] { "", "upper", "lower" })
                         rows.Add(selected, kind, sameView, kind == ModuleKind.ClassModule, pane);
         return rows;
     }
@@ -335,11 +336,13 @@ public class CodeEditorSelectionTests : IDisposable
         (vm.SelectionStart, vm.SelectionLength).Should().Be((start, 4));
     }
 
-    // A line more above it, and the old place covers other text, which the next key would replace (#8771).
+    // A line more above it, and the old place covers other text, which the next key would replace (#8771). A reload knows where the text went (#8477).
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ASelectionWhoseTextHasMovedIsDroppedWhenItsTabIsShownAgain(bool sameView)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ASelectionWhoseTextHasMovedIsDroppedOrFollowsItWhenItsTabIsShownAgain(bool sameView, bool reloaded)
     {
         using var vm = MakeViewModel().Initialize(AModule("Sub Main()\r\n    first = 1\r\n    second = 2\r\nEnd Sub\r\n"));
         var view = Show(vm);
@@ -348,11 +351,16 @@ public class CodeEditorSelectionTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var body = vm.Document.Text.IndexOf("Sub Main", StringComparison.Ordinal);
 
-        vm.ReloadFrom(vm.Document.Text[..body], "Sub Main()\r\n    zeroth = 0\r\n    first = 1\r\n    second = 2\r\nEnd Sub\r\n");
+        if (reloaded)
+            vm.ReloadFrom(vm.Document.Text[..body], "Sub Main()\r\n    zeroth = 0\r\n    first = 1\r\n    second = 2\r\nEnd Sub\r\n");
+        else
+            vm.Document.Insert(vm.Document.Text.IndexOf("    first", StringComparison.Ordinal), "    zeroth = 0\r\n");
         var text = vm.Document.Text;
         var editor = ShowAgain(vm, sameView ? view : null).FindControl<TextEditor>("TextEditor")!;
 
-        (vm.SelectionLength, editor.SelectionLength).Should().Be((0, 0));
+        (vm.SelectionLength, editor.SelectedText).Should().Be(reloaded ? (6, "second") : (0, ""));
+        if (reloaded)
+            return;
         editor.CaretOffset = text.IndexOf("End Sub", StringComparison.Ordinal);
         editor.TextArea.PerformTextInput("x");
         vm.Document.Text.Should().Be(text.Replace("End Sub", "xEnd Sub"), "the key replaces nothing");

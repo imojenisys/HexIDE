@@ -123,6 +123,23 @@ either alone leaves them disagreeing.
 - **WHEN** a file has been reloaded from disk
 - **THEN** a companion binary is re-read with the file that owns it
 
+### Requirement: An editor keeps its place when its text is reloaded
+Reloading a source or carried file SHALL map the caret, both selection ends and the first visible line
+from the previous text to the new text in each editor pane, including when the tab is in the background.
+A selection SHALL be kept only where it covers the same text afterwards. Otherwise it SHALL be dropped, since the next key
+would replace text that nobody selected.
+
+#### Scenario: An external edit inserts or removes lines
+- **WHEN** the editor reloads a file after lines are inserted or removed on disk
+- **THEN** each pane keeps its selection, caret and viewport with the corresponding lines
+- **AND** a selection that the edit changed inside is gone
+- **AND** a position in a changed line keeps its column up to the end of the new line, or takes the line
+  now in its place, up to the last line, if the original line was removed
+
+#### Scenario: Taking disk text after a conflict or restoring recovered source
+- **WHEN** the editor replaces its buffer after the developer chooses Reload from Disk or restores recovered source
+- **THEN** the same position mapping applies
+
 ### Requirement: Directory watches follow loaded source paths
 The IDE SHALL keep watches on the directories holding loaded forms and modules, including subfolders and
 shared directories outside the project folder. It SHALL update those watches when documents are added,

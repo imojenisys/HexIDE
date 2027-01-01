@@ -193,6 +193,8 @@ public partial class RelatedDocumentEditorViewModel
     private static string? ProjectFolder(RelatedDocumentDefinition carried) =>
         carried.Owner.AbsolutePath is { } projectFile ? Path.GetDirectoryName(LocalPath.FullPath(projectFile)) : null;
 
+    internal EditorReload ReloadPosition { get; } = new();
+
     // Shows the file's text in place of what's here, whether or not that was saved.
     private void Show(byte[] bytes)
     {
@@ -209,7 +211,8 @@ public partial class RelatedDocumentEditorViewModel
         while (end < old.Length - start && end < text.Length - start && old[^(end + 1)] == text[^(end + 1)]) end++;
         if (start + end < old.Length || start + end < text.Length)
         {
-            Document.Replace(start, old.Length - start - end, text.Substring(start, text.Length - start - end));
+            ReloadPosition.Replace(this, CaretPlace.Between(old, text),
+                () => Document.Replace(start, old.Length - start - end, text.Substring(start, text.Length - start - end)));
             // As a module's reload: undoing back across it would bring back text the file no longer has (#673).
             Document.UndoStack.ClearAll();
         }

@@ -1,4 +1,5 @@
 using System;
+using HexIDE.Language;
 
 namespace HexIDE.IDE;
 
@@ -37,4 +38,7 @@ internal static class CaretPlace
             result += now[i].Length + 1;
         return result + Math.Min(offset - start, now[there].TrimEnd('\r').Length);
     }
+
+    /// <summary>Aligns a reload once for all the positions in its editor panes.</summary>
+    internal static Func<int, int> Between(string before, string after) => LineEdits.MapPositions(before, after);
 }

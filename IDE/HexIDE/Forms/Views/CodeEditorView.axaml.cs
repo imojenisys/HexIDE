@@ -109,6 +109,7 @@ public partial class CodeEditorView : UserControl
     private int _inlayRevision;
     private System.ComponentModel.PropertyChangedEventHandler? _vmSelectionSync;
     private EventHandler? _editorSelectionSync;
+    private EditorReloadView? _reloadView;
     private bool _syncingSelection;
     private bool _resetPromptOpen;
     private bool IsResetPromptOpen => (_splitOwner ?? this)._resetPromptOpen;
@@ -419,7 +420,11 @@ public partial class CodeEditorView : UserControl
             SplitHost.Children.RemoveAt(1);
             _secondPane.DataContext = null;
             _secondPane = null;
-            if (DataContext is CodeEditorViewModel vm) vm.SplitRows = null;
+            if (DataContext is CodeEditorViewModel vm)
+            {
+                vm.SplitRows = null;
+                vm.ReloadPosition.Secondary.Forget();
+            }
             _activePane = this;
             SplitHost.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
             SplitHost.RowDefinitions[1].Height = new GridLength(0);
@@ -484,8 +489,13 @@ public partial class CodeEditorView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        var restoreReloadPosition = true;
         if (DataContext is CodeEditorViewModel shown)
+        {
+            // The caller may be opening onto a new destination in a tab that reloaded while hidden.
+            restoreReloadPosition = !IsActivePane || shown.ReloadPosition.HasMappedNavigation(shown);
             shown.DropChangedSelection(lostBox: IsActivePane && shown.IsRectangularSelection && TextEditor.TextArea.Selection is not RectangleSelection);
+        }
         if (_splitOwner is null && _secondPane is null && DataContext is CodeEditorViewModel { SplitRows: { } rows })
         {
             ToggleSplit();
@@ -499,16 +509,13 @@ public partial class CodeEditorView : UserControl
             sub = vm.ObservePropertyChanged(x => x.CaretOffset)
                 .Subscribe(offset =>
                 {
-                    if (!IsActivePane) return;
+                    if (!IsActivePane || vm.ReloadPosition.IsReplacing) return;
                     var caret = Math.Clamp(offset, 0, TextEditor.Document.TextLength);
                     if (TextEditor.CaretOffset != caret)
                     {
                         // A caret navigated into a fold is opened onto, or it would sit unseen, or be moved off a
                         // folded member run's end, where it was put (#700 review).
-                        if (_foldingManager is { } folds)
-                            foreach (var fold in folds.GetFoldingsContaining(caret))
-                                if (fold.IsFolded && fold.StartOffset < caret && caret <= fold.EndOffset)
-                                    fold.IsFolded = false;
+                        OpenFoldsOver(caret);
                         TextEditor.CaretOffset = caret;
                         // Navigation can arrive while this editor is already active. Moving the
                         // caret alone does not reveal an offscreen caller or next statement.
@@ -532,7 +539,7 @@ public partial class CodeEditorView : UserControl
             // would accumulate on the VM and fire redundantly on every later selection change.
             _vmSelectionSync = (_, args) =>
             {
-                if (IsActivePane && !_syncingSelection && args.PropertyName is nameof(CodeEditorViewModel.SelectionStart) or nameof(CodeEditorViewModel.SelectionLength))
+                if (IsActivePane && !vm.ReloadPosition.IsReplacing && !_syncingSelection && args.PropertyName is nameof(CodeEditorViewModel.SelectionStart) or nameof(CodeEditorViewModel.SelectionLength))
                 {
                     if (TextEditor.SelectionStart != vm.SelectionStart ||
                         TextEditor.SelectionLength != vm.SelectionLength)
@@ -559,7 +566,7 @@ public partial class CodeEditorView : UserControl
             _editorSelectionSync = (_, _) =>
             {
                 CommandManager.InvalidateRequerySuggested();
-                if (_syncingSelection || !IsActivePane) return;
+                if (_syncingSelection || !IsActivePane || vm.ReloadPosition.IsReplacing) return;
                 _syncingSelection = true;
                 try
                 {
@@ -665,6 +672,15 @@ public partial class CodeEditorView : UserControl
                 () => _foldingManager?.AllFoldings.Where(f =>
                     !ReferenceEquals(f.Tag, HeaderFoldTag) && !ReferenceEquals(f.Tag, RunFoldTag)) ?? []);
             ApplyFolds(vm, []);
+            _reloadView = new EditorReloadView(TextEditor, vm,
+                _splitOwner is null ? vm.ReloadPosition.Primary : vm.ReloadPosition.Secondary, OpenFoldsOver,
+                (start, end) => !ClosedFolds(TextEditor.TextArea).Any(f =>
+                    f.StartOffset <= Math.Max(start, end) && f.EndOffset > Math.Min(start, end)),
+                () =>
+                {
+                    OnCaretPositionChanged(this, EventArgs.Empty);
+                    _editorSelectionSync?.Invoke(this, EventArgs.Empty);
+                }, ownsNavigation: () => IsActivePane, restoreOnAttach: restoreReloadPosition);
             _semanticColorizer = new SemanticTokensColorizer();
             TextEditor.TextArea.TextView.LineTransformers.Insert(
                 TextEditor.TextArea.TextView.LineTransformers.IndexOf(_readOnlyColorizer), _semanticColorizer);
@@ -899,6 +915,14 @@ public partial class CodeEditorView : UserControl
         _quickFixList?.Bulb.LookAgain();
     }
 
+    private void OpenFoldsOver(int caret)
+    {
+        if (_foldingManager is not { } folds) return;
+        foreach (var fold in folds.GetFoldingsContaining(caret))
+            if (fold.IsFolded && fold.StartOffset < caret && caret <= fold.EndOffset)
+                fold.IsFolded = false;
+    }
+
     private void VmOnFocusWindowRequest()
     {
         if (!IsActivePane) return;
@@ -911,6 +935,8 @@ public partial class CodeEditorView : UserControl
         if (_splitOwner is null && DataContext is CodeEditorViewModel owner)
             owner.SplitRows = _secondPane is null ? null :
                 (SplitHost.RowDefinitions[0].Height, SplitHost.RowDefinitions[2].Height);
+        _reloadView?.Dispose();
+        _reloadView = null;
         (DataContext as CodeEditorViewModel)?.RememberSelection();
         base.OnDetachedFromVisualTree(e);
         if (_editorSelectionSync is not null)
@@ -1106,11 +1132,14 @@ public partial class CodeEditorView : UserControl
         CommandManager.InvalidateRequerySuggested();
         if (IsActivePane && DataContext is CodeEditorViewModel vm)
         {
-            vm.CaretOffset = TextEditor.CaretOffset;
-            if (!_selectingTypedLine) CheckTypedLine(vm);
-            // Clearing a selection can raise SelectionChanged before the caret moves to its new start.
-            if (TextEditor.TextArea.Selection.IsEmpty)
-                _editorSelectionSync?.Invoke(sender, e);
+            if (!vm.ReloadPosition.IsReplacing)
+            {
+                vm.CaretOffset = TextEditor.CaretOffset;
+                if (!_selectingTypedLine) CheckTypedLine(vm);
+                // Clearing a selection can raise SelectionChanged before the caret moves to its new start.
+                if (TextEditor.TextArea.Selection.IsEmpty)
+                    _editorSelectionSync?.Invoke(sender, e);
+            }
 
             var caret = TextEditor.TextArea.Caret;
             vm.StatusBar.Line = caret.Line;
