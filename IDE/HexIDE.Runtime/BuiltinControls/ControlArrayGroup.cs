@@ -259,6 +259,7 @@ public sealed class ControlArrayGroup : ICSharpProxy, ICSharpPropertyBag
             ControlStacking.PlaceUnder(control, componentClass.IsWindowless || AvaloniaInterop.UserControlMembers.Windowless(control), parent);
         if (control.Parent is null)
             parent.Children.Add(control);
+        (control as VBOptionButton)?.TakeSelection();
         if (control is VBToolbar { Align: 1 or 2 } loadedBar && toolbarLayout is not null)
         {
             // #7400: the ordinary form's new element starts hidden, with its template's size and saved buttons.

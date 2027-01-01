@@ -6256,6 +6256,22 @@ it was already unselected. [VB6 SP6 measurements and December 26 correction](htt
 - **WHEN** Tab enters from before the first option
 - **THEN** the first option takes the focus, reads selected during GotFocus, and raises Click after GotFocus
 
+#### Scenario: Code shows an option that was loaded
+- **GIVEN** no visible, enabled option in the container has a stop
+- **WHEN** code sets the loaded option's `Visible` or `Enabled` to True, even if it already was
+- **THEN** that option's stop reads True and the others' stay as they were
+
+#### Scenario: Code hides or disables the selected option
+- **GIVEN** the middle option is selected
+- **WHEN** code sets its `Visible` or `Enabled` to False
+- **THEN** its stop reads False, the next visible and enabled option's reads True, and Tab goes there and selects it
+- **AND** the selected one has its stop back once it's shown or enabled again
+
+#### Scenario: Load copies a selected option
+- **GIVEN** the first element of an option array is selected
+- **WHEN** code loads another element
+- **THEN** the new one is selected and has the stop, no other option in the container is or has, and no Click is raised
+
 ### Requirement: A startup form hidden before its start ends stays hidden
 
 A startup form SHALL NOT be shown when its Load ends if code last hid it, by `Hide` or `Visible = False`, in Load or in

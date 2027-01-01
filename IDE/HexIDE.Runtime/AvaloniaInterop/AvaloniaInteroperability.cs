@@ -163,9 +163,17 @@ public static class AvaloniaInteroperability
         // Not Visual.IsVisibleProperty: hiding a CONTAINER that way unrealises everything inside it, and an
         // unrealised control dispatches no events at all. See VBVisibility.
         Register<Control, bool>(VBProperties.KeyPreviewProperty, AttachedProperties.GetKeyPreview, AttachedProperties.SetKeyPreview);
-        Register<Control, bool>(VBProperties.VisibleProperty, VBVisibility.GetForProgram, VBVisibility.Set);
+        Register<Control, bool>(VBProperties.VisibleProperty, VBVisibility.GetForProgram, (c, value) =>
+        {
+            VBVisibility.Set(c, value);
+            (c as VBOptionButton)?.VisibleOrEnabledWasSet(value);
+        });
         // A disabled container masks the read, but the setter keeps the control's own value (#2245, measured).
-        Register<Control, bool>(VBProperties.EnabledProperty, VBEnabled.Get, (c, value) => c.IsEnabled = value);
+        Register<Control, bool>(VBProperties.EnabledProperty, VBEnabled.Get, (c, value) =>
+        {
+            c.IsEnabled = value;
+            (c as VBOptionButton)?.VisibleOrEnabledWasSet(value);
+        });
         Register<Control, object?>(VBProperties.TagProperty, Control.TagProperty);
         // The controls the VB6 type library has it on, OLE apart (OleMembers): not a Label, a Frame, an Image or a Timer (#7947).
         RegisterCausesValidation<VBTextBox>();

@@ -1453,8 +1453,13 @@ public class VBLoader
         var windowless = componentClass.IsWindowless || (forRun && UserControlMembers.Windowless(control));
         ControlStacking.PlaceUnder(control, windowless, target);
         target.Children.Add(control);
-        if (forRun && fromFile && control is VBOptionButton option)
-            option.ApplySavedTabStops();
+        if (forRun && control is VBOptionButton option)
+        {
+            // Two that are written as selected: the later one is (measured, #9445).
+            option.TakeSelection();
+            if (fromFile)
+                option.ApplySavedTabStops();
+        }
         onPlaced?.Invoke(component, control, target);
 
         // A PictureBox's ScaleMode is the unit of the controls inside it (measured: in a pixel PictureBox, a TextBox at 150

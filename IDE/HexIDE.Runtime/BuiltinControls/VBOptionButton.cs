@@ -171,9 +171,10 @@ public class VBOptionButton : RadioButton, IPictureButton
 
     internal void SetValueFromCode(bool value)
     {
-        // An explicit False clears the stop even on an unselected option (measured, #8226).
-        if (!value)
-            KeyboardNavigation.SetIsTabStop(this, false);
+        // Also where nothing changes: False clears the stop of an option that isn't selected, and True gives it back to the one that is (measured, #8226).
+        KeyboardNavigation.SetIsTabStop(this, value);
+        if (value)
+            ClearSiblingTabStops();
         Value = value;
     }
 
@@ -182,6 +183,50 @@ public class VBOptionButton : RadioButton, IPictureButton
 
     private IEnumerable<VBOptionButton> Siblings => (Parent as Panel)?.Children.OfType<VBOptionButton>()
         .Where(option => !ReferenceEquals(option, this)) ?? [];
+
+    /// <summary>
+    /// A selected option that's put into a container, by Load or from its form file, takes the selection from the one that had it, without a Click (measured, #9445).
+    /// A RadioButton does so only when it becomes selected, and this one came selected.
+    /// </summary>
+    internal void TakeSelection()
+    {
+        if (IsChecked != true)
+            return;
+        foreach (var other in Siblings)
+            other.IsChecked = false;
+        KeyboardNavigation.SetIsTabStop(this, true);
+        ClearSiblingTabStops();
+    }
+
+    /// <summary>
+    /// The program has set Visible or Enabled, perhaps to the value it had. As in VB6 (measured, #8226), True gives the option a stop if no other one in its container that's visible
+    /// and enabled has one, and a selected option takes theirs. False takes its stop away, and hands one on if nobody else has any.
+    /// </summary>
+    internal void VisibleOrEnabledWasSet(bool value)
+    {
+        if (Parent is not Panel)
+            return;
+        var others = Siblings.Where(other => other.CanBeReached).ToArray();
+        var taken = others.Any(KeyboardNavigation.GetIsTabStop);
+        if (value)
+        {
+            if (IsChecked == true)
+                foreach (var other in others)
+                    KeyboardNavigation.SetIsTabStop(other, false);
+            if (IsChecked == true || !taken)
+                KeyboardNavigation.SetIsTabStop(this, true);
+            return;
+        }
+        KeyboardNavigation.SetIsTabStop(this, false);
+        if (taken)
+            return;
+        // To the next one in the tab order. That the first one follows the last is reasoned.
+        var index = KeyboardNavigation.GetTabIndex(this);
+        if (others.OrderBy(other => KeyboardNavigation.GetTabIndex(other) < index).ThenBy(KeyboardNavigation.GetTabIndex).FirstOrDefault() is { } next)
+            KeyboardNavigation.SetIsTabStop(next, true);
+    }
+
+    private bool CanBeReached => IsVisible && IsEnabled;
 
     private void ClearSiblingTabStops()
     {
