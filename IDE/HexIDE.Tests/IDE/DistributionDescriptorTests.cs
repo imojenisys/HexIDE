@@ -621,6 +621,8 @@ public sealed class DistributionDescriptorTests
     [InlineData("Str.ProjectRunner.NotImplementedYet")]
     [InlineData("Str.Dialog.UnfaithfulSave.Body.One")]
     [InlineData("Str.Dialog.UnfaithfulSave.Body.Many")]
+    [InlineData("Str.Dialog.UnfaithfulMake.Body.One")]
+    [InlineData("Str.Dialog.UnfaithfulMake.Body.Many")]
     [InlineData("Str.Designer.ReadOnly.Banner")]
     [InlineData("Str.CodeEditor.FileNotSaved.Banner")]
     [InlineData("Str.ProjectLoad.ActiveXDocuments")]

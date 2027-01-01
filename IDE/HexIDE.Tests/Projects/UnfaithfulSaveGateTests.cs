@@ -670,6 +670,35 @@ public class UnfaithfulSaveGateTests : IDisposable
             File.ReadAllBytes(paths[i]).Should().Equal(before[i]);
     }
 
+    /// <summary>A project can have files that are refused for different reasons. A Make says so in one box, and leaves none of it for the next save.</summary>
+    [Fact]
+    public async Task Make_names_files_of_every_kind_in_one_box()
+    {
+        foreach (var name in new[] { "Form1", "Form2", "Module1" })
+            File.WriteAllText(Path.Join(dir, name + ".frm"), FlatForm.Replace("Form1", name));
+        File.WriteAllText(Path.Join(dir, "Plain.bas"), "Attribute VB_Name = \"Plain\"\r\n");
+        var vbp = Path.Join(dir, "Test.vbp");
+        File.WriteAllText(vbp, "Type=Exe\r\nForm=Form1.frm\r\nForm=Form2.frm\r\nModule=Module1; Module1.frm\r\nModule=Plain; Plain.bas\r\nName=\"Test\"\r\n");
+        var english = new LocalizationService();
+        var svc = MakeService(english).WithMaker(dir);
+        await svc.OpenProject(vbp);
+        var project = loaded.Single();
+        project.Forms.Single(form => form.Name == "Form1").MarkUnfaithfulToSave(UnfaithfulSaveCause.RefusedByFormat, "It holds a gauge.");
+        project.Forms.Single(form => form.Name == "Form2").MarkCouldNotBeWritten("The disk said no.");
+
+        var make = () => svc.MakeProject(project);
+        await make.Should().ThrowAsync<OperationCanceledException>();
+
+        var module = string.Format(english.GetString("Str.ContributedProject.DesignerModuleReadOnly"), "Module1.frm", project.ContributorTitle);
+        await lastWindowManager!.Received(1).MessageBox(
+            $"No program was made. HexIDE can't yet write these files faithfully:\n\n  • Form2: The disk said no.\n\n{module}\n\n{english.GetString("Str.ContributedProject.FormReadOnly")}"
+            + "\n\n  • Form1: It holds a gauge.\n\nThe files on disk are unchanged.", Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        warningsShown.Should().Be(1);
+
+        await svc.SaveModule(project.Modules.Single(module => module.Name == "Plain"), saveAs: false);
+        warningsShown.Should().Be(1, "the forms aren't this save's business");
+    }
+
     [Fact]
     public async Task Make_says_no_program_was_made_when_a_form_becomes_unfaithful_during_the_picker()
     {

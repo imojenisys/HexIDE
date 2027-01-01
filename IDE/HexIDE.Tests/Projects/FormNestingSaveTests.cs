@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using HexIDE.IDE;
 using HexIDE.IO;
+using HexIDE.Printing;
 using HexIDE.Projects;
 using HexIDE.Recovery;
 using HexIDE.Runtime.Making;
@@ -196,6 +197,18 @@ public class FormNestingSaveTests : IDisposable
         await windows.Received(2).SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>());
         await windows.Received(1).MessageBox($"Localized warning for {designer.Name}: choose another file.", icon: MessageBoxIcon.Warning);
         File.ReadAllText(copy).Should().Contain("PictureBox24").And.NotContain("PictureBox25");
+    }
+
+    /// <summary>A folder that can't be read may be the original's own, so the form isn't written there under the original's name.</summary>
+    [Theory]
+    [InlineData("Form1.frm", true)]
+    [InlineData("Form2.frm", false)]
+    public void A_folder_that_does_not_tell_who_it_is_counts_as_the_originals(string chosen, bool original)
+    {
+        static FileIdentity? Unreadable(string folder) => throw new PrintedDocumentsFolderException("no identity", new IOException());
+
+        ProjectService.IsInOneFolder(Path.Join(dir, "a", "Form1.frm"), Path.Join(dir, "b", chosen), Unreadable).Should().Be(original);
+        ProjectService.IsInOneFolder(Path.Join(dir, "a", "Form1.frm"), Path.Join(dir, "b", "Form1.frm"), _ => null).Should().BeFalse("nothing is there yet");
     }
 
     public static bool OnWindows => OperatingSystem.IsWindows();

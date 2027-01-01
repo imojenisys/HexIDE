@@ -4249,10 +4249,10 @@ public partial class ProjectService : IProjectService
     /// save's result instead. The list is still cleared, so the next save does not report it.</param>
     /// <param name="leaving">True where a close follows the save. Changed line ends are only a notice, which nobody should have
     /// to press OK on to get out, so they wait for another save (#8336).</param>
-    /// <param name="making">True when the refusal prevented a program from being made.</param>
+    /// <param name="making">True when the refusal prevented a program from being made. That's one thing to say, so it's one box for all of them.</param>
     private async Task ReportRefusedSaves(bool interactive = true, bool leaving = false, bool making = false)
     {
-        if (interactive && !leaving)
+        if (interactive && !leaving && !making)
             await SayLineEndsChanged();
         lineEndsChanged.Clear();
         if (refusedThisSave.Count == 0)
@@ -4269,24 +4269,32 @@ public partial class ProjectService : IProjectService
 
         var moduleWords = refusedDesignerModules.Values.ToList();
         refusedDesignerModules.Clear();
-        if (interactive && moduleWords.Count > 0)
+        List<string> refusals = [];
+        if (moduleWords.Count > 0)
+            refusals.Add(string.Join("\n\n", moduleWords));
+        if (byAddin.Count > 0)
+            refusals.Add(localization.GetString("Str.ContributedProject.FormReadOnly") + "\n\n" + string.Join("\n", byAddin.Select(n =>
+                addinWords[n] is { Length: > 0 } words ? $"  • {n}: {words}" : $"  • {n}")));
+        var names = string.Join("\n", others.Select(n => reasons.TryGetValue(n, out var reason) ? $"  • {n}: {reason}" : $"  • {n}"));
+
+        if (making)
         {
-            var details = string.Join("\n\n", moduleWords);
-            await windowManager.MessageBox(making ? MakeRefusal(details, moduleWords.Count) : details,
-                HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+            // The bare names come first, or they'd read as belonging to the sentence of another kind.
+            if (others.Count > 0)
+                refusals.Insert(0, names);
+            var body = localization.GetString(moduleWords.Count + byAddin.Count + others.Count == 1
+                ? "Str.Dialog.UnfaithfulMake.Body.One"
+                : "Str.Dialog.UnfaithfulMake.Body.Many");
+            await Warn(string.Format(body, string.Join("\n\n", refusals)));
+            return;
         }
 
-        if (interactive && byAddin.Count > 0)
-        {
-            var details = localization.GetString("Str.ContributedProject.FormReadOnly") + "\n\n" + string.Join("\n", byAddin.Select(n =>
-                addinWords[n] is { Length: > 0 } words ? $"  • {n}: {words}" : $"  • {n}"));
-            await windowManager.MessageBox(making ? MakeRefusal(details, byAddin.Count) : details,
-                HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
-        }
+        if (interactive)
+            foreach (var refusal in refusals)
+                await Warn(refusal);
         if (others.Count == 0)
             return;
 
-        var names = string.Join("\n", others.Select(n => reasons.TryGetValue(n, out var reason) ? $"  • {n}: {reason}" : $"  • {n}"));
         var singular = others.Count == 1;
 
         // The body is a whole localized sentence rather than an English frame with a reason injected into
@@ -4295,16 +4303,12 @@ public partial class ProjectService : IProjectService
         // literal from FormDeserializer appearing verbatim in a user-facing dialog in every language.
         // UnfaithfulSaveReason stays as-is for the log, which is developer-facing.
         if (interactive)
-        {
-            var body = making ? MakeRefusal(names, others.Count) : string.Format(localization.GetString(singular
+            await Warn(string.Format(localization.GetString(singular
                 ? "Str.Dialog.UnfaithfulSave.Body.One"
-                : "Str.Dialog.UnfaithfulSave.Body.Many"), names);
-            await windowManager.MessageBox(body, HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
-        }
+                : "Str.Dialog.UnfaithfulSave.Body.Many"), names));
 
-        string MakeRefusal(string details, int count) => string.Format(localization.GetString(count == 1
-            ? "Str.Dialog.UnfaithfulMake.Body.One"
-            : "Str.Dialog.UnfaithfulMake.Body.Many"), details);
+        Task Warn(string text) =>
+            windowManager.MessageBox(text, HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
     }
 
     public async Task SaveAllProjects(bool saveAs)
@@ -4366,13 +4370,15 @@ public partial class ProjectService : IProjectService
     }
 
     // The same name in the same folder, though the two paths say something else: a drive letter made with subst is no link that the walk could follow.
-    private static bool IsInOneFolder(string first, string second)
+    // So is the same name in a folder that doesn't tell who it is: to ask for another name does no harm, and the original would be gone.
+    internal static bool IsInOneFolder(string first, string second, Func<string, FileIdentity?>? identify = null)
     {
         if (!HostFilePath.Comparer.Equals(Path.GetFileName(first), Path.GetFileName(second))
             || Path.GetDirectoryName(first) is not { } folder || Path.GetDirectoryName(second) is not { } other)
             return false;
-        try { return PinnedFolder.Identify(folder) is { } identity && identity == PinnedFolder.Identify(other); }
-        catch (PrintedDocumentsFolderException) { return false; }
+        identify ??= PinnedFolder.Identify;
+        try { return identify(folder) is { } identity && identity == identify(other); }
+        catch (PrintedDocumentsFolderException) { return true; }
     }
 
     /// <summary>

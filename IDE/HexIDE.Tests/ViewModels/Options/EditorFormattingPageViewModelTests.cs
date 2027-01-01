@@ -85,4 +85,18 @@ public class EditorFormattingPageViewModelTests
             page.FontWarning.Should().BeNull();
         }
     }
+
+    /// <summary>A Japanese Windows can list a font by its Japanese name and still find it by the English one, which is how the font calls itself.</summary>
+    [Theory]
+    [InlineData("MS Gothic", true)]
+    [InlineData("ms gothic", true)]
+    [InlineData("ＭＳ ゴシック", true)]
+    [InlineData("MS Gothik", false)]
+    [InlineData("broken", false)]
+    public void A_font_counts_by_the_name_it_is_found_by_too(string name, bool installed)
+    {
+        var catalog = new EditorFontCatalog(() => ["ＭＳ ゴシック"], _ => true, asked => asked == "broken" ? throw new InvalidOperationException() : "MS Gothic");
+
+        catalog.Contains(name).Should().Be(installed);
+    }
 }

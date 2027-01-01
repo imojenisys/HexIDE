@@ -754,6 +754,7 @@ file that looks correct and is not.
 - **WHEN** Make's faithful-save gate refuses a read-only form or designer module needed for the build
 - **THEN** the warning SHALL say no program was made before giving the names and reasons
 - **AND** it SHALL say the files on disk are unchanged (#9329)
+- **AND** it SHALL be one box, also where the files are refused for reasons of different kinds
 
 ### Requirement: A file the IDE will not save SHALL be presented as read-only
 Where the IDE would refuse to save a file, its editing surfaces SHALL be read-only and SHALL state the

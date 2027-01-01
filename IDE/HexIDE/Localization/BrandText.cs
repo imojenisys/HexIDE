@@ -162,6 +162,8 @@ internal static partial class BrandText
         "Str.ProjectRunner.NotRunByDesign",
         "Str.Dialog.UnfaithfulSave.Body.One",
         "Str.Dialog.UnfaithfulSave.Body.Many",
+        "Str.Dialog.UnfaithfulMake.Body.One",
+        "Str.Dialog.UnfaithfulMake.Body.Many",
         "Str.Designer.ReadOnly.Banner",
         "Str.CodeEditor.FileNotSaved.Banner",
         "Str.ProjectLoad.ActiveXDocuments",

@@ -208,6 +208,7 @@ public interface ISettingsService : INotifyPropertyChanged
     bool HasLanguageServerSettings(string id);
     /// <summary>Stores a user object and raises PropertyChanged for LanguageServerSettings.</summary>
     void SetLanguageServerSettings(string id, JsonElement settings);
+    /// <summary>Removes them and raises PropertyChanged for LanguageServerSettings. Throws an IOException when that can't be saved.</summary>
     void RemoveLanguageServerSettings(string id);
 
     // ── Language server ─────────────────────────────────────────
