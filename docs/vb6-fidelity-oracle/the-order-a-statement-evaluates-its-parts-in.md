@@ -293,3 +293,28 @@ one object, early- and late-bound. `One` and `Two` take `ByVal` Variants, `TwoR`
 - **Native code** gives the new value for `As Object`, `As Control` and `As Variant` in each `r = … & C()`, and the old one in `r = C() & t` with a declared type. The `Print` rows are the same in both.
 
 **In HexIDE** (2026-12-31, the tree for the release of 11 January) 306 of the 359 are right. The bare object in `Print` has the old value there, and `As Variant` is read in its turn like the others.
+
+## A value that doesn't fit, for an element that isn't there (2027-01-01, #8271, `/make`, native and p-code, SP6)
+
+**The question.** `a(9) = 1E+300` has two faults when `a` ends at 3: the index, error 9, and the value, error 6. Which one does VB6 raise?
+
+**The probe:** 560 rows, ten types of element, eight values and seven places: `a(9)`, `a(I())` with a function that gives 9, `t.a(9)` in a Type, `r(9).f` a field of an element, `m(0, 9)`, an array without a `ReDim`, and `a(1)`, which is there. `d` is a Double with 1E+300.
+
+P-code, and **the error is the same in all six places that aren't there**:
+
+| Element | `1E+300`, `d`, `d * 1`, `V()` | a Variant holding 1E+300 | a Variant holding `"ABC"` | `CSng(d)` | a value that fits |
+|---|---|---|---|---|---|
+| Byte, Integer, Long, Currency | 6 | 6 | 13 | 6 | 9 |
+| Date | 6 | **13** | 13 | 6 | 9 |
+| **Single** | **9** | **9** | 13 | **9** | 9 |
+| Double | 9 | 9 | 13 | **9** | 9 |
+| Boolean | 9 | 9 | 13 | 6 | 9 |
+| String, Variant | 9 | 9 | 9 | 6 | 9 |
+
+- **The value is converted first, then VB6 looks for the element.** So a value that doesn't fit gives 6 or 13, and the missing element isn't mentioned.
+- **A Single is the exception.** That it's too large shows only when it's stored, and by then the index has failed. The same goes for `CSng(d)` on its way into a Single or a Double: 9. On its way into any other type it's converted again, which brings out the 6.
+- In `a(1)`, which is there, `CSng(d)` raises 6 for every type.
+- **A field, `r(9).f`, is no different** from an element.
+- **Native code looks for the element first:** 9 in every row, but 6 for `CSng(d)` into a Boolean or a Variant.
+
+**In HexIDE** (2027-01-01) main raises 9 wherever the element isn't there, but 6 for `CSng(d)`. The tree for the release of 11 January has 490 of the 560 as p-code. The others: 6 where a Single gives 9, `CSng(d)` into a Double among them, and 9 for a field of an element that isn't there.
