@@ -43,6 +43,9 @@ public sealed partial class ProjectLoader
     /// <summary>Whether a member file, or a companion binary, exists; for tests, which record what is asked (#5920).</summary>
     internal Func<string, bool> FileExists { get; init; } = File.Exists;
 
+    /// <summary>What an error sink is told under for a member whose file isn't there, and for one that <see cref="MayOpenMember"/> refuses.</summary>
+    internal const string MemberNotFound = "Str.ProjectLoad.MemberNotFound", MemberRefused = "Str.ProjectLoad.MemberRefused";
+
     /// <summary>The local mapping for a drive root, never a member path (#5896).</summary>
     internal Func<string, DriveType> DriveTypeOf { get; init; } = root => new DriveInfo(root).DriveType;
 
@@ -125,7 +128,7 @@ public sealed partial class ProjectLoader
                 }
                 if (formAbsolutePath is null || !FileExists(formAbsolutePath))
                 {
-                    errorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", formPath);
+                    errorSink.LogError(MemberNotFound, "Project file not found: {0}", formPath);
                     // Preserve the Form= line so the missing node survives an open->save round-trip
                     // (mirrors modules, whose lines are kept when their files are absent). Not loaded into
                     // the model — Project Explorer shows the preserved entry with a missing-file marker.
@@ -181,7 +184,7 @@ public sealed partial class ProjectLoader
                 var absolute = Vb6ProjectPaths.ResolveMemberPath(projectDir, docPath);
                 if (absolute is null)
                 {
-                    projectErrorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", docPath);
+                    projectErrorSink.LogError(MemberNotFound, "Project file not found: {0}", docPath);
                     project.PreserveItemLine(originalItemLine ?? $"{SerializedProject.RelatedDocKey}={docPath}",
                         serializedProject.RelatedDocumentLineSlots[index]);
                     continue;
@@ -224,7 +227,7 @@ public sealed partial class ProjectLoader
                 }
                 if (moduleAbsolutePath is null || !FileExists(moduleAbsolutePath))
                 {
-                    errorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", modulePath);
+                    errorSink.LogError(MemberNotFound, "Project file not found: {0}", modulePath);
                     project.PreserveItemLine(ItemLineFor(moduleKind, moduleName, modulePath), serializedProject.ModuleLineSlots[index]);
                     continue;
                 }
@@ -385,7 +388,7 @@ public sealed partial class ProjectLoader
                 }
                 if (moduleAbsolutePath is null || !FileExists(moduleAbsolutePath))
                 {
-                    errorSink.LogError("Str.ProjectLoad.MemberNotFound", "Project file not found: {0}", modulePath);
+                    errorSink.LogError(MemberNotFound, "Project file not found: {0}", modulePath);
                     project.PreserveItemLine(ItemLineFor(moduleKind, moduleName, modulePath), serializedProject.ModuleLineSlots[index]);
                     continue;
                 }
@@ -520,7 +523,7 @@ public sealed partial class ProjectLoader
     {
         if (MayOpenMember(written, joined, projectDir, DriveTypeOf))
             return false;
-        errorSink.LogError("Str.ProjectLoad.MemberRefused",
+        errorSink.LogError(MemberRefused,
             "Not opened, because it names another computer, a device or a file stream: {0}", written);
         var refused = RefusedPath.Of(written, joined);
         project.RecordRefusedMember(refused.Written, refused.Where);

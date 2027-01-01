@@ -407,8 +407,8 @@ public class Program
 
         public void LogError(string key, string fallback, params object[] arguments)
         {
-            Missing |= key == "Str.ProjectLoad.MemberNotFound";
-            Refused |= key == "Str.ProjectLoad.MemberRefused";
+            Missing |= key == ProjectLoader.MemberNotFound;
+            Refused |= key == ProjectLoader.MemberRefused;
             LogError(string.Format(fallback, arguments));
         }
     }
