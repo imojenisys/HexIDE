@@ -229,6 +229,8 @@ each with its module's name, the project's or both in front. The interpreter SHA
 variable must be Variant or Object”, and `Next` and a loop inside another SHALL compare declarations as they do for a `For`.
 
 An object over an array SHALL raise run-time error 424 at the header, and “For Each control variable on arrays must be Variant” where the array is declared.
+An `As Object` loop variable SHALL raise 424 at the header when the collection expression is a Variant holding no object or array.
+With a Variant loop variable, Empty or a number in the collection Variant SHALL raise 13.
 Under `On Error Resume Next`, a place that can't be found at the header SHALL leave a loop that never started: its body runs once, and `Next` raises 92. An
 error at `Next` SHALL end the loop, and `Resume` in a handler SHALL store the same item again.
 
@@ -236,6 +238,7 @@ An item of another class than the variable's SHALL raise 13 and leave the variab
 Variant SHALL raise 13 for any item, and at the end, and leave what that variable holds. The interpreter SHALL read the variable before each store, so
 that one declared As New makes an object there when it holds Nothing, and lets go of it at once.
 [Oracle measurements (#9024)](../../../docs/vb6-fidelity-oracle/for-each-with-longer-names.md)
+[Oracle measurements (#8811)](../../../docs/vb6-fidelity-oracle/is-typeof-set-and-for-each-with-nothing-or-no-object.md#for-each-over-what-isnt-a-collection)
 
 #### Scenario: The elements of an array take the items
 - **GIVEN** `Dim w(3) As Variant` and `i` at 0
@@ -251,6 +254,11 @@ that one declared As New makes an object there when it holds Nothing, and lets g
 - **WHEN** `For Each o In a` runs under On Error Resume Next
 - **THEN** the body runs once with `o` as it was, and the error is 92
 
+#### Scenario: An Object loop variable with a non-object collection expression
+- **GIVEN** `o As Object` holds an object and `v As Variant` holds 5
+- **WHEN** a multi-line `For Each o In v` runs under `On Error Resume Next`
+- **THEN** the body runs once with `Err.Number` 424 and `o` as it was, and `Next` raises 92
+
 #### Scenario: An item of another class
 - **GIVEN** `c As Class1` holds an object, and the Collection has a Class2 first
 - **WHEN** `For Each c In items` runs under On Error Resume Next
@@ -264,6 +272,28 @@ that one declared As New makes an object there when it holds Nothing, and lets g
 #### Scenario: Resume at Next loses no item
 - **WHEN** `For Each w(i) In a` raises 9 at its second item, and the handler mends `i` and runs `Resume`
 - **THEN** the body runs with the second item
+
+### Requirement: Object identity and Set distinguish Nothing from other Variant values
+
+`Is` SHALL evaluate its operands from left to right, then raise run-time error 424 if either Variant
+holds Empty, Null, an omitted argument, a scalar, an array or an Error value. Objects compare by
+reference, with Nothing equal to Nothing.
+
+`Set` from a Variant holding one of those non-object values SHALL raise 13 for a Variant variable,
+a Variant field of a Type or a class, or a Variant array element, leaving the value in place. An
+object-typed destination or a Property Set SHALL raise 424. A Variant holding Nothing can be assigned
+with `Set`.
+[Oracle measurements (#8811, #9056)](../../../docs/vb6-fidelity-oracle/is-typeof-set-and-for-each-with-nothing-or-no-object.md)
+
+#### Scenario: Resume Next after a failed identity comparison
+- **GIVEN** `w As Variant` holds 5 and `On Error Resume Next` is active
+- **WHEN** `If w Is Nothing Then` or `If Not w Is Nothing Then` runs
+- **THEN** execution enters the Then branch with `Err.Number` 424
+
+#### Scenario: The declaration of the Set destination decides the error
+- **GIVEN** `w As Variant` holds 5, `v As Variant` holds a string, and `o As Object` holds Nothing
+- **WHEN** `Set v = w` and `Set o = w` run under `On Error Resume Next`
+- **THEN** the first raises 13 and keeps the string, and the second raises 424
 
 ### Requirement: For Each protects the array variable during enumeration
 

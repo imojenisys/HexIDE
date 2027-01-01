@@ -4024,6 +4024,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         || value.Type == Vb6Value.ValueType.Error || value.Type == Vb6Value.ValueType.Decimal || value.Type == Vb6Value.ValueType.LongLong
         || value.Type == Vb6Value.ValueType.UserDefinedType;
 
+    internal static bool IsVariantWithoutObject(Vb6Value value) => !value.IsNothingOrZero
+        && (value.HeldAsVariant && IsNoObject(value) || value.Type == Vb6Value.ValueType.EmptyVariant
+            || value.IsNull || value.Type == Vb6Value.ValueType.Error);
+
     private static VBCompileErrorException ArgumentLeftOut(ParamInfo parameter, ProcedureInfo proc) =>
         new($"Argument not optional: '{parameter.Name}' in '{proc.Name}'");
 

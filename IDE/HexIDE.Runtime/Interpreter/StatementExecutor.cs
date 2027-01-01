@@ -1797,6 +1797,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             misplaced = ex;
         }
         var needsVariant = array is not null && variable.Object != LoopObject.None;
+        // A Variant holding no object gives 424 at the header with an Object loop variable (#9056, #8811).
+        var noCollectionObject = variable.Object == LoopObject.Any && !collection.Type.IsArray
+            && BasicInterpreter.IsVariantWithoutObject(collection);
         if (needsVariant && DeclaredOtherThanAnArray(context.implicitCallStmt_InStmt()) is false)
             throw new VBCompileErrorException("For Each control variable on arrays must be Variant") { Line = context.Start.Line };
         if (array is not { IsDefined: true } || needsVariant)
@@ -1804,7 +1807,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // Measured (#839): an unallocated array raises 92 here, Nothing raises 424, and any other value 13. Arrays are
             // all For Each walks so far, so an object is refused rather than raised: a trappable error let On Error Resume
             // Next step over the whole loop.
-            var refusal = needsVariant ? new VBRunTimeException(context, VBStandardError.ObjectRequired) : collection.Value switch
+            var refusal = needsVariant || noCollectionObject ? new VBRunTimeException(context, VBStandardError.ObjectRequired) : collection.Value switch
             {
                 VBArray => new VBRunTimeException(context, VBStandardError.ForLoopNotInitialized),
                 VbCollectionEnumerator => new VBRunTimeException(context, VBStandardError.TypeMismatch),
@@ -6147,15 +6150,17 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             throw new VBCompileErrorException("Invalid use of base class name");
         // Set requires an object (a class instance, control, or proxy) or Nothing on the RHS. (Object type
         // covers both a live instance and Nothing, whose Value is null.)
-        var objectValue = value.Type == Vb6Value.ValueType.Object || value.Type == Vb6Value.ValueType.Control
-            || value.Type == Vb6Value.ValueType.CSharpProxyObject;
+        var objectValue = IsObjectReference(value);
         // The DragIcon refusal also covers a Variant without an object. Resolve its receiver before refusing it.
-        if (!objectValue && !((value.HeldAsVariant || value.Type == Vb6Value.ValueType.EmptyVariant || value.IsNull)
+        var dragIcon = !objectValue && (value.HeldAsVariant || value.Type == Vb6Value.ValueType.EmptyVariant || value.IsNull)
             && assignment.iCS_S_MembersCall()?.iCS_S_MemberCall() is { Length: 1 } dragMembers
-            && IsDragIcon(dragMembers[0])))
-            throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
+            && IsDragIcon(dragMembers[0]);
+        var variantWithoutObject = !objectValue && context.valueStmt() is not VB6Parser.VsStructContext
+            && BasicInterpreter.IsVariantWithoutObject(value);
+        if (!objectValue && !dragIcon)
+            throw NonObjectSet(context, variantWithoutObject && SetTargetsVariant(assignment));
 
-        if (await TryStoreBareModuleProperty(context.implicitCallStmt_InStmt(), value, true, context))
+        if (await TryStoreBareModuleProperty(assignment, value, true, context))
             return default;
 
         // Store the REFERENCE (never a copy — objects are reference types, so `Set b = a` shares).
@@ -6255,7 +6260,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return ControlFlow.Nothing;
         }
 
-        if (context.implicitCallStmt_InStmt().iCS_S_MembersCall() is { } indexedMembers
+        if (assignment.iCS_S_MembersCall() is { } indexedMembers
             && indexedMembers.iCS_S_ProcedureOrArrayCall() is { } indexedLead
             && interpreter.ExecutionContext.TryInspectVariable(currentEnv, indexedLead.ambiguousIdentifier().LookupName(), out var indexedValue)
             && indexedValue.Value is ControlArrayGroup indexedDialogs
@@ -6358,7 +6363,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (ownMember && target.Value is Control removable and not VBUserControl)
                 VBProps.RefuseIfRemoved(removable);
             if (!objectValue)
-                throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
+                throw NonObjectSet(context, variantWithoutObject && setLead && chainMembers.Length == 1 && SetTargetsVariant(target, chainMembers[0]));
             if (setLead && chainMembers.Length == 1)
             {
                 var member = UdtFieldName(chainMembers[0]);
@@ -6746,6 +6751,89 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         throw new NotImplementedException("Set to this target is not yet supported");
     }
+
+    // #8811: the destination's declaration decides the error.
+    private static VBRunTimeException NonObjectSet(ParserRuleContext context, bool variant) =>
+        new(context, variant ? VBStandardError.TypeMismatch : VBStandardError.ObjectRequired);
+
+    // A non-object RHS can stop Set before a receiver's subscript runs (PictureThroughAFormTests). Inspect the storage already available.
+    private bool SetTargetsVariant(VB6Parser.ImplicitCallStmt_InStmtContext assignment)
+    {
+        if (WholeName(assignment) is { Name: var name, Hint: null })
+            return SetTargetsVariant(currentEnv, name, indexed: false);
+        if (assignment.iCS_S_ProcedureOrArrayCall() is { } indexed)
+            return indexed.baseType() is null && indexed.iCS_S_NestedProcedureCall() is null && indexed.typeHint() is null
+                && indexed.dictionaryCallStmt() is null && indexed.argsCall().Length == 1
+                && indexed.ambiguousIdentifier().LookupName() is { } arrayName && SetTargetsVariant(currentEnv, arrayName, indexed: true);
+        if (assignment.iCS_S_MembersCall() is not { } chain || chain.iCS_S_ProcedureOrArrayCall() is not null
+            || chain.dictionaryCallStmt() is not null || chain.iCS_S_DictionaryCall() is not null)
+            return false;
+        var members = chain.iCS_S_MemberCall();
+        Vb6Value receiver;
+        var first = 0;
+        if (ModuleOf(chain) is { } qualified)
+        {
+            var member = members[qualified.First];
+            var memberName = ParseContextCache.UnbracketName(UdtFieldName(member));
+            if (ExpressionExecutor.BangOf(member) is not null || !SeesVariable(qualified.Module, memberName))
+                return false;
+            first = qualified.First + 1;
+            if (first == members.Length)
+                return SetTargetsVariant(qualified.Module.ModuleEnv, memberName, MemberHasArgs(member));
+            if (MemberHasArgs(member) || !interpreter.ExecutionContext.TryInspectVariable(qualified.Module.ModuleEnv, memberName, out receiver))
+                return false;
+        }
+        else if (chain.iCS_S_VariableOrProcedureCall() is { } lead)
+        {
+            if (lead.dictionaryCallStmt() is not null
+                || !interpreter.ExecutionContext.TryInspectVariable(currentEnv, lead.ambiguousIdentifier().LookupName(), out receiver))
+                return false;
+        }
+        else if (!withTargets.TryPeek(out receiver))
+            return false;
+
+        for (var index = first; index < members.Length - 1; index++)
+        {
+            var member = members[index];
+            if (MemberHasArgs(member) || ExpressionExecutor.BangOf(member) is not null)
+                return false;
+            var field = ParseContextCache.UnbracketName(UdtFieldName(member, receiver));
+            if (receiver.Value is VbUdt record && record.TryInspect(field, out receiver))
+                continue;
+            if (receiver.Value is VbObject obj && SetFieldName(receiver, obj, field) is { } own
+                && interpreter.ExecutionContext.TryInspectVariable(obj.InstanceEnv, own, out receiver))
+                continue;
+            return false;
+        }
+        return SetTargetsVariant(receiver, members[^1]);
+    }
+
+    private bool SetTargetsVariant(ExecutionEnvironment env, string name, bool indexed)
+    {
+        if (indexed)
+            return interpreter.ExecutionContext.TryInspectVariable(env, name, out var held) && IsVariantElement(held);
+        return env.TryGetVariableLocation(name, out var slot) && IsVariantPlace(env, name, slot);
+    }
+
+    private bool SetTargetsVariant(Vb6Value target, VB6Parser.ICS_S_MemberCallContext member)
+    {
+        if (ExpressionExecutor.BangOf(member) is not null)
+            return false;
+        var name = ParseContextCache.UnbracketName(UdtFieldName(member, target));
+        var indexed = MemberHasArgs(member);
+        if (target.Value is VbUdt record)
+            return indexed ? record.TryInspect(name, out var held) && IsVariantElement(held) : record.IsVariantField(name);
+        return target.Value is VbObject obj && SetFieldName(target, obj, name) is { } field
+            && SetTargetsVariant(obj.InstanceEnv, field, indexed);
+    }
+
+    private string? SetFieldName(Vb6Value receiver, VbObject obj, string name) =>
+        VbInterface.ResolveMember(receiver, obj, name) is { } field && !obj.ClassDef.PrePass.Properties.ContainsKey(field)
+        && (obj.ClassDef.PrePass.PublicVariables.Contains(field) || ReferenceEquals(obj.ClassDef, currentModule) && !BasicInterpreter.CallsLateBound(receiver))
+            ? field : null;
+
+    private static bool IsVariantElement(Vb6Value value) => value.Value is VBArray array
+        && (array.ElementType is null || array.ElementType == Vb6Value.ValueType.EmptyVariant);
 
     private static bool IsDragIcon(VB6Parser.ICS_S_MemberCallContext member) =>
         !MemberHasArgs(member) && UdtFieldName(member).Equals("DragIcon", StringComparison.OrdinalIgnoreCase);
