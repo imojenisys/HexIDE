@@ -6,6 +6,7 @@ using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 using HexIDE.VisualDesigner;
+using HexIDE.VisualDesigner.Commands;
 using NSubstitute;
 
 namespace HexIDE.Integration.Tests.Views;
@@ -37,13 +38,14 @@ public class DesignerRenameTests
     {
         var loc = Substitute.For<ILocalizationService>();
         loc.GetString("Str.Naming.Msg.NameNotUniqueInForm").Returns("Name must be unique in form");
+        loc.GetString("Str.ControlArray.InvalidIndex").Returns("Invalid Index");
         return loc;
     }
 
-    private static FormEditViewModel Designer(out FormDefinition form, bool array = false)
+    private static FormEditViewModel Designer(out FormDefinition form, bool array = false, string source = TwoButtons)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
-        form = new FormDeserializer().Deserialize(project, TwoButtons, new NullSink())!;
+        form = new FormDeserializer().Deserialize(project, source, new NullSink())!;
         project.AddForm(form);
         if (array)
         {
@@ -156,5 +158,124 @@ public class DesignerRenameTests
         command1.SetUntypedProperty(VBProperties.NameProperty, "cmdOk");
 
         command1.GetPropertyOrDefault(VBProperties.NameProperty).Should().Be("cmdOk");
+    }
+
+    [AvaloniaFact]
+    public void A_batch_can_restore_a_repeated_name_and_the_other_changes()
+    {
+        using var designer = Designer(out _, source: TwoButtons.Replace("Command2", "COMMAND1"));
+        var target = designer.Components.Single(c => c.Name == "COMMAND1").Instance;
+        var rename = Edit(target, VBProperties.NameProperty, "cmdOk");
+        var caption = Edit(target, VBProperties.CaptionProperty, "OK");
+        designer.UndoStack.Push(new BatchCommand(rename.Description, rename.DisplayName, [rename, caption]));
+
+        designer.UndoStack.Undo();
+        target.GetPropertyOrDefault(VBProperties.NameProperty).Should().Be("COMMAND1");
+        target.TryGetBoxedProperty(VBProperties.CaptionProperty, out _).Should().BeFalse();
+        designer.CanUndo.Should().BeFalse();
+
+        designer.UndoStack.Redo();
+        target.GetPropertyOrDefault(VBProperties.NameProperty).Should().Be("cmdOk");
+        target.GetPropertyOrDefault(VBProperties.CaptionProperty).Should().Be("OK");
+
+        designer.UndoStack.Undo();
+        target.GetPropertyOrDefault(VBProperties.NameProperty).Should().Be("COMMAND1");
+        target.TryGetBoxedProperty(VBProperties.CaptionProperty, out _).Should().BeFalse();
+    }
+
+    [AvaloniaFact]
+    public void Undo_restores_an_index_that_a_new_edit_would_refuse()
+    {
+        using var designer = Designer(out _, source: TwoButtons.Replace("Begin VB.CommandButton Command2",
+            "Begin VB.CommandButton Command2\n      Index = -1").ReplaceLineEndings("\n"));
+        var target = designer.Components.Single(c => c.Name == "Command2").Instance;
+        PropertyText.ArrayIndexOf(target).Should().Be(-1);
+        var before = target.GetBoxedPropertyOrUnset(VBProperties.DesignIndexProperty);
+        target.SetUntypedProperty(VBProperties.DesignIndexProperty, "2");
+        designer.PushSetPropertyCommand(target, VBProperties.DesignIndexProperty, before, "2");
+
+        designer.UndoStack.Undo();
+        PropertyText.ArrayIndexOf(target).Should().Be(-1);
+        designer.UndoStack.Redo();
+        PropertyText.ArrayIndexOf(target).Should().Be(2);
+        var typeIndex = () => target.SetUntypedProperty(VBProperties.DesignIndexProperty, "-1");
+        typeIndex.Should().Throw<Avalonia.Data.DataValidationException>();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Redo_restores_a_name_that_has_become_taken_since_undo(bool indexed)
+    {
+        using var designer = Designer(out _);
+        var first = designer.Components.Single(c => c.Name == "Command1").Instance;
+        var second = designer.Components.Single(c => c.Name == "Command2").Instance;
+        designer.UndoStack.Push(Edit(second, VBProperties.NameProperty, "cmdOk"));
+        designer.UndoStack.Undo();
+
+        if (indexed)
+            first.SetUntypedProperty(VBProperties.DesignIndexProperty, "0");
+        first.SetUntypedProperty(VBProperties.NameProperty, "cmdOk");
+        designer.UndoStack.Redo();
+
+        second.GetPropertyOrDefault(VBProperties.NameProperty).Should().Be("cmdOk");
+        PropertyText.ArrayIndexOf(second).Should().BeNull();
+        designer.CanRedo.Should().BeFalse();
+        designer.CanUndo.Should().BeTrue();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_failed_batch_restores_the_form_and_stays_available_to_retry(bool redo)
+    {
+        using var designer = Designer(out var form);
+        var target = designer.Components.Single(c => c.Name == "Command2").Instance;
+        var before = new FormSerializer().Serialize(form, "Form1.frm").frmText;
+        var rename = Edit(target, VBProperties.NameProperty, "cmdOk");
+        var caption = Edit(target, VBProperties.CaptionProperty, "OK");
+        var after = new FormSerializer().Serialize(form, "Form1.frm").frmText;
+        var middle = Substitute.For<IDesignerCommand>();
+        var batch = new BatchCommand(rename.Description, rename.DisplayName, [rename, middle, caption]);
+        var stack = designer.UndoStack;
+        stack.Push(batch);
+        if (redo)
+            stack.Undo();
+
+        var fail = true;
+        var error = new InvalidOperationException();
+        middle.When(command =>
+        {
+            if (redo) command.Execute(designer);
+            else command.Undo(designer);
+        }).Do(_ =>
+        {
+            if (fail) throw error;
+        });
+        var changes = 0;
+        stack.Changed += () => changes++;
+        Action replay = redo ? stack.Redo : stack.Undo;
+
+        replay.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(error);
+
+        new FormSerializer().Serialize(form, "Form1.frm").frmText.Should().Be(redo ? before : after);
+        stack.UndoDescription.Should().Be(redo ? null : batch.Description);
+        stack.RedoDescription.Should().Be(redo ? batch.Description : null);
+        changes.Should().Be(0);
+        var typeIndex = () => target.SetUntypedProperty(VBProperties.DesignIndexProperty, "-1");
+        typeIndex.Should().Throw<Avalonia.Data.DataValidationException>();
+
+        fail = false;
+        replay();
+
+        new FormSerializer().Serialize(form, "Form1.frm").frmText.Should().Be(redo ? after : before);
+        changes.Should().Be(1);
+    }
+
+    private static SetPropertyCommand Edit(ComponentInstance target, PropertyClass property, object value)
+    {
+        var before = target.GetBoxedPropertyOrUnset(property);
+        target.SetUntypedProperty(property, value);
+        return new SetPropertyCommand(target, property, before, value);
     }
 }

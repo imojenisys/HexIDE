@@ -33,6 +33,18 @@ be repeatable in the forward direction. A save after an undo SHALL write the for
 - **THEN** the Tag is not set again, rather than set to its default, and the form saves as it did before the change
 - **AND** the same holds for every property the Properties window offers, and for what the designer changed along with it
 
+#### Scenario: Restoring a name that appears twice in the form file
+
+- **WHEN** the developer renames one of two controls that loaded with the same name and no Index, then undoes the rename
+- **THEN** the name SHALL return with its original spelling, and the Properties window and code window SHALL reflect the restored form
+- **AND** Redo SHALL restore the new name, while fresh edits SHALL continue to pass the designer's usual checks
+
+#### Scenario: A designer history step fails
+
+- **WHEN** a command throws during Undo or Redo
+- **THEN** the step SHALL stay available in the same direction
+- **AND** a batch SHALL reverse its completed commands before reporting the failure
+
 #### Scenario: Undoing a bulk arrangement
 - **WHEN** an alignment or spacing command is applied to several controls and undo is invoked
 - **THEN** every affected control returns to where it was
