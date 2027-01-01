@@ -3560,7 +3560,7 @@ public partial class ProjectService : IProjectService
             if (built is null)
                 throw new InvalidOperationException("the build ran too long and was stopped.");
             if (!built.Succeeded)
-                throw new InvalidOperationException(string.IsNullOrWhiteSpace(built.Output) ? "the build failed." : built.Output);
+                throw new InvalidOperationException(PackagedBuildFailure(built));
             writtenByBuild = built.FilesWritten;
         }
         finally
@@ -3596,6 +3596,19 @@ public partial class ProjectService : IProjectService
             ? string.Format(localization.GetString("Str.StatusBar.BuildSucceeded"), programName, folder)
             : string.Format(localization.GetString("Str.StatusBar.BuildSucceededWithFiles"),
                 string.Join(", ", companions.Prepend(programName)), folder);
+    }
+
+    private string PackagedBuildFailure(ToolchainResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.Output))
+            return result.Output;
+        if (result.Diagnostics.FirstOrDefault() is not { } problem)
+            return "the build failed.";
+        var message = problem.Diagnostic.Message;
+        return problem.UnmappedPath is { } member
+            ? message + "\n" + string.Format(localization.GetString("Str.ProjectRunner.CompileErrorLocation"),
+                CodeTrust.Whole(member), problem.Diagnostic.Range.Start.Line + 1)
+            : message;
     }
 
     /// <summary>

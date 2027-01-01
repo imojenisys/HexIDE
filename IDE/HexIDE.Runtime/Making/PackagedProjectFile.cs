@@ -46,6 +46,35 @@ internal static class PackagedProjectFile
         Vb6ProjectPaths.PropertyPageKey,
     };
 
+    /// <summary>Read the sources the program will see, with their packaged headers and conditional arguments.</summary>
+    internal static async Task<ProjectDefinition> ReadSourcesAsync(ProjectDefinition project, string sources, string projectFile)
+    {
+        var files = Directory.EnumerateFiles(sources, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(sources, file)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var members = FormCodeText.Sources(project).Where(member => member.AbsolutePath is not null)
+            .ToLookup(member => member.AbsolutePath!, HostFilePath.Comparer);
+        var written = Vb6TextFile.Decode(await File.ReadAllBytesAsync(projectFile), project.TextEncoding);
+        var loader = new ProjectLoader
+        {
+            IsForRun = true,
+            FileExists = path => files.Contains(Path.GetRelativePath(sources, path)) && File.Exists(path),
+            ProjectSourceText = (path, bytes) =>
+            {
+                var member = members[path].FirstOrDefault();
+                var text = Vb6TextFile.Decode(bytes, member?.Form?.TextEncoding ?? member?.Module?.TextEncoding);
+                return member is { IsForm: true } || member?.Module?.Kind is ModuleKind.UserControl or ModuleKind.PropertyPage
+                    ? WithLibrariesAlone(text) : text;
+            },
+        };
+        return (await loader.LoadTextAsync(projectFile, Of(written, project, files, resourceFile: null, CompanionLines(project, sources)),
+            Vb6TextEncoding.Utf8WithBom, new CheckSink())).Project;
+    }
+
+    private sealed class CheckSink : IDeserializeErrorSink
+    {
+        public void LogError(string _) { }
+    }
+
     /// <summary>
     /// The bytes of the resource file <paramref name="project"/> names, or null when it names none. The same file F5 reads,
     /// after the same checks (<see cref="Win32Resources.PathFor"/>).
@@ -89,15 +118,10 @@ internal static class PackagedProjectFile
             for (var i = 1; packed.Contains(resourceFile = i == 1 ? "Resources.res" : $"Resources{i}.res"); i++) { }
             AtomicFileWriter.WriteAllBytes(Path.Join(sources, resourceFile), resources);
         }
-        (string File, Vb6TextEncoding Companion)[] designers = [.. project.Forms.Select(form => (form.AbsolutePath!, form.TextEncoding)),
-            .. project.Modules.Where(module => module.Kind is ModuleKind.UserControl or ModuleKind.PropertyPage).Select(module => (module.AbsolutePath!, module.TextEncoding))];
-        // One that was read byte for byte has no code page, and one that was UTF-8 can't have such a text at all.
-        var companions = designers.Where(designer => designer.Companion.CodePage != Vb6TextEncoding.Latin1.CodePage && designer.Companion.CodePage != 65001)
-            .Select(designer => ProjectEncodingRecords.CompanionLine(Path.GetRelativePath(sources, designer.File), designer.Companion));
-        Rewrite(projectFile, written => Of(written, project, packed, resourceFile, string.Concat(companions)));
+        Rewrite(projectFile, written => Of(written, project, packed, resourceFile, CompanionLines(project, sources)));
 
         // A designer's header lists control libraries as the project file does, and is read the same way.
-        foreach (var designer in designers)
+        foreach (var designer in Designers(project))
             Rewrite(designer.File, WithLibrariesAlone);
 
         static void Rewrite(string path, Func<string, string> change)
@@ -107,6 +131,17 @@ internal static class PackagedProjectFile
                 AtomicFileWriter.WriteAllBytes(path, Vb6TextFile.Encode(after, Vb6TextEncoding.Utf8WithBom));
         }
     }
+
+    private static IEnumerable<(string File, Vb6TextEncoding Companion)> Designers(ProjectDefinition project) =>
+        project.Forms.Select(form => (form.AbsolutePath!, form.TextEncoding))
+            .Concat(project.Modules.Where(module => module.Kind is ModuleKind.UserControl or ModuleKind.PropertyPage)
+                .Select(module => (module.AbsolutePath!, module.TextEncoding)));
+
+    private static string CompanionLines(ProjectDefinition project, string sources) =>
+        // One that was read byte for byte has no code page, and one that was UTF-8 can't have such a text at all.
+        string.Concat(Designers(project)
+            .Where(designer => designer.Companion.CodePage != Vb6TextEncoding.Latin1.CodePage && designer.Companion.CodePage != 65001)
+            .Select(designer => ProjectEncodingRecords.CompanionLine(Path.GetRelativePath(sources, designer.File), designer.Companion)));
 
     /// <summary>The package's project file, from <paramref name="written"/>, the one the IDE wrote.</summary>
     /// <param name="packed">The files in the package, by name.</param>

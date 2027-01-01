@@ -1451,6 +1451,10 @@ whether a message box saying so is open. A Make waiting at a save dialog nothing
 - **WHEN** a Debug build with no published runner runs File/Make
 - **THEN** the note says no program was made, names the folder the runner was looked for in, and says a box is open
 
+#### Scenario: The runner toolchain reports a startup compile error
+- **WHEN** the runner toolchain refuses to make a program because its packaged source fails startup compilation
+- **THEN** the note says no program was made and includes the compile error shown in the dialog, with its source location when available
+
 #### Scenario: The project type builds a library or component
 - **WHEN** `invoke_menu_item` runs File/Make for a project whose maker reports that its type builds no program
 - **THEN** the note says the project builds a library or component and says a box is open before any output picker

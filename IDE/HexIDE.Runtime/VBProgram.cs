@@ -166,45 +166,12 @@ public sealed class VBProgram : IFormProgram
             foreach (var form in project.Forms)
                 formOrder.TryAdd(form.Name, formOrder.Count);
         StandardLibrary = rootContext.StandardLibrary;
-        var (standardModules, classModules) = VBLoader.InterpreterModules(project);
-        string primaryName, primaryCode;
-        var primaryKind = InterpreterModuleKind.Form;
-        IReadOnlyList<(string Name, string Code)> additional = standardModules;
-        if (startup is not null)
-        {
-            primaryName = VBLoader.FormComponentOf(startup).GetPropertyOrDefault(VBProperties.NameProperty)?.ToString()
-                          ?? "Module1";
-            // Every form's whole file, header included, as the code window and the debugger count its lines (#273).
-            primaryCode = FormCodeText.WholeFile(startup);
-            definitions[primaryName] = startup;
-        }
-        else
-        {
-            // Sub Main may be in any standard module (measured); the first is primary only so the gate has a name for it.
-            if (standardModules.Count == 0)
-                throw new VBCompileErrorException(BasicInterpreter.NoStartupObject);
-            (primaryName, primaryCode) = standardModules[0];
-            primaryKind = InterpreterModuleKind.Standard;
-            additional = standardModules.Skip(1).ToList();
-        }
-        var others = new List<(string Name, string Code)>();
-        if (project is not null)
-            foreach (var form in project.Forms)
-                if (!ReferenceEquals(form, startup) && definitions.TryAdd(form.Name, form))
-                    others.Add((form.Name, FormCodeText.WholeFile(form)));
-
         ExecutionContext = rootContext.ExecutionContext;
-        // The project's Conditional Compilation Arguments, or vb6.exe's refusal of them before anything runs (#1112).
-        var compilation = project is null ? null : CompilationConstants.ForProject(project, host, win64OnlySetOnWindows);
-        var hostedControls = project?.Modules.Where(m => m.Kind == ModuleKind.UserControl && m.FormPart is not null)
-            .Select(m => (m.Name, FormCodeText.WholeFile(m))).ToList();
-        interpreter = new BasicInterpreter(rootContext.StandardLibrary, ExecutionContext, rootContext.RootEnv,
-            primaryCode, primaryName, additional, classModules, primaryKind, others, compilation, hostedControls, compileOnDemand)
-        {
-            DebugController = debugController,
-            Events = Events,
-            Forms = this,
-        };
+        (interpreter, var primaryCode) = BuildInterpreter(project, startup, rootContext, definitions, win64OnlySetOnWindows,
+            host, compileOnDemand);
+        interpreter.DebugController = debugController;
+        interpreter.Events = Events;
+        interpreter.Forms = this;
         if (compileOnDemand)
             interpreter.ModuleText = CurrentModuleText;
         if (StandardLibrary is StandaloneStandardLib library)
@@ -237,6 +204,70 @@ public sealed class VBProgram : IFormProgram
                     || m.Kind == ModuleKind.UserControl && m.FormPart is not null));
             return module is null ? null : FormCodeText.WholeFile(module);
         }
+    }
+
+    /// <summary>Compile the made program's source without creating windows or running its entry point (#8528).</summary>
+    internal static void CheckStartupSyntax(ProjectDefinition project) => ParseStack.Run(() =>
+        BuildInterpreter(project, project.StartsAtSubMain ? null : project.StartupForm, new VBWindowContext(new BuildLibrary()),
+            new Dictionary<string, FormDefinition>(StringComparer.OrdinalIgnoreCase), win64OnlySetOnWindows: false,
+            host: null, compileOnDemand: false, syntaxOnly: true));
+
+    private sealed class BuildLibrary : IBasicStandardLibrary
+    {
+        Task<HexIDE.IDE.MessageBoxResult> IBasicStandardLibrary.MsgBox(string text, string? caption,
+            HexIDE.IDE.MessageBoxButtons buttons, HexIDE.IDE.MessageBoxIcon icon) => throw new InvalidOperationException();
+
+        Task<string?> IBasicStandardLibrary.InputBox(string prompt, string? title, string defaultText) => throw new InvalidOperationException();
+
+        void IBasicStandardLibrary.DebugPrint(Vb6Value value) => throw new InvalidOperationException();
+    }
+
+    private static (BasicInterpreter Interpreter, string PrimaryCode) BuildInterpreter(ProjectDefinition? project,
+        FormDefinition? startup, VBWindowContext rootContext, Dictionary<string, FormDefinition> definitions,
+        bool win64OnlySetOnWindows, OSPlatform? host, bool compileOnDemand, bool syntaxOnly = false)
+    {
+        var (standardModules, classModules) = VBLoader.InterpreterModules(project);
+        string primaryName, primaryCode;
+        var primaryKind = InterpreterModuleKind.Form;
+        IReadOnlyList<(string Name, string Code)> additional = standardModules;
+        if (startup is not null)
+        {
+            primaryName = VBLoader.FormComponentOf(startup).GetPropertyOrDefault(VBProperties.NameProperty)?.ToString()
+                          ?? "Module1";
+            // Every form's whole file, header included, as the code window and the debugger count its lines (#273).
+            primaryCode = FormCodeText.WholeFile(startup);
+            definitions[primaryName] = startup;
+        }
+        else
+        {
+            // Sub Main may be in any standard module (measured); the first is primary only so the gate has a name for it.
+            if (standardModules.Count > 0)
+            {
+                (primaryName, primaryCode) = standardModules[0];
+                additional = standardModules.Skip(1).ToList();
+            }
+            else
+            {
+                if (!syntaxOnly)
+                    throw new VBCompileErrorException(BasicInterpreter.NoStartupObject);
+                // A project without a selected startup object still has source to check.
+                (primaryName, primaryCode) = ("", "");
+            }
+            primaryKind = InterpreterModuleKind.Standard;
+        }
+        var others = new List<(string Name, string Code)>();
+        if (project is not null)
+            foreach (var form in project.Forms)
+                if (!ReferenceEquals(form, startup) && definitions.TryAdd(form.Name, form))
+                    others.Add((form.Name, FormCodeText.WholeFile(form)));
+
+        // The project's Conditional Compilation Arguments, or vb6.exe's refusal of them before anything runs (#1112).
+        var compilation = project is null ? null : CompilationConstants.ForProject(project, host, win64OnlySetOnWindows);
+        var hostedControls = project?.Modules.Where(m => m.Kind == ModuleKind.UserControl && m.FormPart is not null)
+            .Select(m => (m.Name, FormCodeText.WholeFile(m))).ToList();
+        return (new BasicInterpreter(rootContext.StandardLibrary, rootContext.ExecutionContext, rootContext.RootEnv,
+            primaryCode, primaryName, additional, classModules, primaryKind, others, compilation, hostedControls, compileOnDemand),
+            primaryCode);
     }
 
     // Sub Main is running. The program doesn't end while it is, however many forms have unloaded (measured).

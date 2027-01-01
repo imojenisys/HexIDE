@@ -143,19 +143,15 @@ public class Program
             return 1;
         }
 
+        var sources = FormCodeText.Sources(project).ToDictionary(member => LoadedMemberPaths.SlotOf(member.Definition)!.Value);
         // Forms
-        var forms = project.Forms.ToDictionary(form => LoadedMemberPaths.SlotOf(form)!.Value,
-            form => new CheckSource(form.Name, FormCodeText.WholeFile(form), true, false, form.Components.Count));
         var unknownTypes = new Dictionary<string, int>();
         var formTotals = ReportGroup("Forms", serializedProject.FormLineSlots,
-            serializedProject.RelativeFormPaths, forms);
+            serializedProject.RelativeFormPaths);
 
         // Modules
-        var modules = project.Modules.ToDictionary(module => LoadedMemberPaths.SlotOf(module)!.Value,
-            module => new CheckSource(module.Name, FormCodeText.WholeFile(module), module.Kind != ModuleKind.StandardModule,
-                module.Kind == ModuleKind.UserControl, null, module.LoadedLineMap));
         var moduleTotals = ReportGroup("Modules", serializedProject.ModuleLineSlots,
-            serializedProject.RelativeModulePaths.Select(module => module.Path).ToArray(), modules);
+            serializedProject.RelativeModulePaths.Select(module => module.Path).ToArray());
 
         // Summary
         Console.WriteLine();
@@ -177,7 +173,7 @@ public class Program
         return exitCode;
 
         (int Ok, int Failed, int Missing, int Refused) ReportGroup(string group, IReadOnlyList<int> slots,
-            IReadOnlyList<string> paths, Dictionary<int, CheckSource> sources)
+            IReadOnlyList<string> paths)
         {
             int ok = 0, failed = 0, missing = 0, refused = 0;
             Console.WriteLine();
@@ -214,7 +210,8 @@ public class Program
                 {
                     try
                     {
-                        SyntaxChecker.CheckModule(source.Code, source.Name, constants, source.ObjectModule, source.HostedControl);
+                        SyntaxChecker.CheckModule(FormCodeText.WholeFile(source), source.Name, constants,
+                            source.Module?.Kind != ModuleKind.StandardModule, source.Module?.Kind == ModuleKind.UserControl);
                     }
                     catch (Exception e)
                     {
@@ -223,7 +220,7 @@ public class Program
                             error = HeadlessRun.WithoutHeading(e.Message);
                             line = (e as VBCompileErrorException)?.Line ?? ErrorPlace.Of(e)?.Location.Line;
                             // The loader can move a late VB_Name into the header (#3777).
-                            if (line is { } parsed && source.LineMap is { } map)
+                            if (line is { } parsed && source.Module?.LoadedLineMap is { } map)
                             {
                                 var original = Array.IndexOf(map, parsed - 1);
                                 if (original >= 0)
@@ -233,7 +230,7 @@ public class Program
                     }
                     if (error is null)
                     {
-                        Console.WriteLine($"  [OK]   {fileName}" + (source.Controls is { } count ? $" ({count} controls)" : ""));
+                        Console.WriteLine($"  [OK]   {fileName}" + (source.Form is { } form ? $" ({form.Components.Count} controls)" : ""));
                         ok++;
                         continue;
                     }
@@ -254,8 +251,6 @@ public class Program
             return 3;
         }
     }
-
-    private sealed record CheckSource(string Name, string Code, bool ObjectModule, bool HostedControl, int? Controls, int[]? LineMap = null);
 
     /// <summary>The option that lets the runner run a project's sources that came from outside this computer (#7015).</summary>
     public const string AllowDownloaded = "--allow-downloaded";

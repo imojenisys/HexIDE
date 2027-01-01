@@ -52,6 +52,9 @@ public sealed partial class ProjectLoader
     /// <summary>Optional sink per source member, keyed by its project-file slot.</summary>
     internal Func<int, IDeserializeErrorSink>? MemberErrorSink { get; init; }
 
+    /// <summary>Read a staged member as it will appear in the made program, before writing the archive.</summary>
+    internal Func<string, byte[], string>? ProjectSourceText { get; init; }
+
     /// <summary>What a load produced.</summary>
     /// <param name="Project">The project, with every member that loaded.</param>
     /// <param name="Serialized">The project file as it was read, for what a caller reports beyond the project itself.</param>
@@ -508,7 +511,9 @@ public sealed partial class ProjectLoader
     {
         var read = await Vb6TextFile.ReadDocumentAsync(path, null, HostAnsi, recorded);
         FileRead?.Invoke(path, read.Bytes);
-        return read;
+        return ProjectSourceText is { } projectSourceText
+            ? (projectSourceText(path, read.Bytes), read.Bytes, Vb6TextEncoding.Utf8WithBom, false)
+            : read;
     }
 
     /// <summary>

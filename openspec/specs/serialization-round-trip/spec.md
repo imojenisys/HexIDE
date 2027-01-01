@@ -1664,6 +1664,24 @@ The Basic provider SHALL give that answer for ActiveX DLL and ActiveX control pr
 - **WHEN** both projects are selected in Make Project Group
 - **THEN** Make reports the library as not made before choosing a path for it and continues to make the executable
 
+### Requirement: The runner checks the packaged source before Make writes a program
+
+The Basic provider's runner toolchain SHALL check packaged code with the same eager compilation as a made
+program's startup, using the packaged project's conditional compilation constants. When that check raises
+a compile error, Make SHALL show the first error in its failed-build dialog with the module and code-window
+line when available and SHALL leave the program and its archive untouched. The check SHALL run off the UI
+thread and SHALL execute none of the project's code.
+[#8528](https://github.com/hexide-io/HexIDE/issues/8528),
+[VB6 measurements](../../../docs/vb6-fidelity-oracle/what-make-says-for-a-syntax-error-or-an-unbalanced-block.md).
+
+#### Scenario: A syntax error in an uncalled procedure
+- **WHEN** the HexIDE runner makes a project with a block If missing its End If in an uncalled procedure
+- **THEN** Make reports `Block If without End If` with the module and code-window line and writes neither output
+
+#### Scenario: An inactive conditional compilation branch contains a syntax error
+- **WHEN** the packaged project's constants exclude the branch containing the only syntax error
+- **THEN** the source check permits Make to write the program and archive
+
 ### Requirement: Make reports the files it wrote
 
 After a successful packaged Make, the IDE SHALL show a temporary status message naming the program,
