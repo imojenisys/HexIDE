@@ -2377,18 +2377,20 @@ public partial class MainViewViewModel : ObservableObject
         {
             var reported = projectRunnerService.ReportedFailure;
             var location = projectRunnerService.FailureLocation;
-            var detail = reported?.Failure.ParserDetail;
-            RuntimeErrors.Record(message, location, detail);
-            var text = startFailed || detail is not null ? WithErrorLocation(message, reported?.Project, location) : message;
-            windowManager.ShowDialog(new RuntimeErrorViewModel(WithDialogDetail(text, reported?.Failure))).ListenErrors();
+            var failure = reported?.Failure;
+            RuntimeErrors.Record(message, location, failure?.ParserDetail, failure?.Procedure);
+            var text = startFailed || failure?.ParserDetail is not null || failure?.RevealLocation == true
+                ? WithErrorLocation(message, reported?.Project, location, failure?.Procedure) : message;
+            windowManager.ShowDialog(new RuntimeErrorViewModel(WithDialogDetail(text, failure))).ListenErrors();
         }
 
         RuntimeErrorViewModel RecordErrorInRun(RunFailure failure, bool canDebug = false)
         {
-            RuntimeErrors.Record(failure.Text, failure.Location, failure.ParserDetail);
+            RuntimeErrors.Record(failure.Text, failure.Location, failure.ParserDetail, failure.Procedure);
             // A halt shows the error's location in the dialog. Debug then reveals the suspended frame.
-            var text = failure.ParserDetail is null ? failure.Text
-                : WithErrorLocation(failure.Text, canDebug ? null : projectRunnerService.RunningProject, failure.Location);
+            var text = failure.ParserDetail is not null || failure.RevealLocation
+                ? WithErrorLocation(failure.Text, !canDebug || failure.RevealLocation ? projectRunnerService.RunningProject : null,
+                    failure.Location, failure.Procedure) : failure.Text;
             return new RuntimeErrorViewModel(WithDialogDetail(text, failure), canDebug);
         }
 
@@ -3144,11 +3146,12 @@ public partial class MainViewViewModel : ObservableObject
         return true;
     }
 
-    private string WithErrorLocation(string message, ProjectDefinition? project, ErrorLocation? location)
+    private string WithErrorLocation(string message, ProjectDefinition? project, ErrorLocation? location, string? procedure)
     {
         if (location is not { } at || TryRevealError(project, at))
             return message;
-        return message + "\n" + string.Format(localization.GetString("Str.ProjectRunner.CompileErrorLocation"), at.Module, at.Line);
+        var member = procedure is { Length: > 0 } ? $"{at.Module}.{procedure}" : at.Module;
+        return message + "\n" + string.Format(localization.GetString("Str.ProjectRunner.CompileErrorLocation"), member, at.Line);
     }
 
     private bool TryRevealError(ProjectDefinition? project, ErrorLocation at)

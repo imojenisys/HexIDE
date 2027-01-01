@@ -16,8 +16,9 @@ internal readonly record struct ErrorPlace(ErrorLocation Location, string? Proce
 {
     private const string Key = "HexIDE.ErrorPlace";
 
-    // Noted by NoteDeclaration, which ErrorLocation isn't told of.
-    private bool IsDeclaration { get; init; }
+    // A procedure declares its locals before its first statement runs. The #6609 declaration note reported that
+    // place to the runner only, so ErrorLocation and the IDE still had the call, or nothing at entry.
+    public bool IsDeclaration { get; private init; }
 
     /// <summary>Where <paramref name="error"/> was raised, or null when nothing it passed noted it.</summary>
     /// <remarks>The procedure is given only beside the location it was noted with, so one is never put to another's line.</remarks>
@@ -26,7 +27,7 @@ internal readonly record struct ErrorPlace(ErrorLocation Location, string? Proce
         var at = ErrorLocation.Of(error);
         ErrorPlace? innermost = null;
         for (var each = error; each is not null; each = each.InnerException)
-            if (each.Data[Key] is ErrorPlace place && (place.IsDeclaration || place.Location == at))
+            if (each.Data[Key] is ErrorPlace place && place.Location == at)
                 innermost = place;
         return innermost ?? (at is { } location ? new ErrorPlace(location, null) : null);
     }
@@ -35,21 +36,11 @@ internal readonly record struct ErrorPlace(ErrorLocation Location, string? Proce
     /// Notes where <paramref name="error"/> was raised, as <see cref="ErrorLocation.Note"/> does, with the procedure. Answers
     /// false, for an exception filter that only looks.
     /// </summary>
-    public static bool Note(Exception error, string module, int line, string? procedure, string? statement = null)
+    public static bool Note(Exception error, string module, int line, string? procedure, string? statement = null,
+        bool isDeclaration = false)
     {
-        Keep(error, new ErrorPlace(new ErrorLocation(module, line), procedure));
+        Keep(error, new ErrorPlace(new ErrorLocation(module, line), procedure) { IsDeclaration = isDeclaration });
         return ErrorLocation.Note(error, module, line, statement);
-    }
-
-    /// <summary>
-    /// Notes the declaration at fault, a local's or a Const's, for what reads an <see cref="ErrorPlace"/> alone. A procedure declares its
-    /// locals before its first statement runs, so nothing in it has noted the error, and <see cref="ErrorLocation"/> is left with the
-    /// call in its caller, or nothing. The IDE's messages read that, and don't change here (#6609).
-    /// </summary>
-    public static bool NoteDeclaration(Exception error, string module, int line, string? procedure)
-    {
-        Keep(error, new ErrorPlace(new ErrorLocation(module, line), procedure) { IsDeclaration = true });
-        return false;
     }
 
     // The first place noted is the innermost.

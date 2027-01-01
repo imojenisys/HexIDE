@@ -3069,6 +3069,16 @@ deferred to its procedure's first call SHALL keep that line for the halt.
 - **AND** `get_last_runtime_error` returns them in its `module` and `line` fields
 - **AND** the compile-error dialog still offers only End
 
+### Requirement: A local declaration error carries the declaration's location
+An error raised while checking or allocating a procedure's locals at entry SHALL carry the declaration's module,
+procedure and physical line, including the line of a declarator on a continuation. The IDE run engine SHALL ask
+the IDE to reveal that location, and the headless runner SHALL report the same place. See the
+[#8233 IDE and `/make` measurements](../../../docs/vb6-fidelity-oracle/a-compile-error-met-while-a-program-runs.md#where-vb6-shows-an-error-in-a-local-declaration-2026-12-25-8233-ide-and-make-sp6).
+
+#### Scenario: A called procedure declares a local with an unknown type
+- **WHEN** a call enters a procedure whose `Dim` has an unknown type
+- **THEN** the error SHALL carry the line of the `Dim` in that procedure
+
 ### Requirement: Parse failures report the classified message and carry parser detail separately
 After `Compile error:`, parse failures SHALL show the classified VB6 message, defaulting to `Syntax error`.
 `ParserDetail` and `get_last_runtime_error.parserDetail` SHALL retain the parser's explanation and position.

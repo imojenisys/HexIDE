@@ -100,6 +100,11 @@ interpreter exception (#3498, #3670).
 - **WHEN** a program raises an error nothing handles
 - **THEN** the IDE's error text and `get_last_runtime_error` give the module and line from the failure
 
+#### Scenario: A failure asks the IDE to reveal its source
+- **WHEN** the engine reports a failure with a source location marked for display
+- **THEN** the IDE SHALL reveal that line before showing the error, or give the module and line in the dialog
+- **AND** `get_last_runtime_error` SHALL return the failure's `procedure` when the engine supplies one
+
 ### Requirement: A program's Shell launches SHALL be recorded in Core
 The processes a program starts with `Shell` SHALL be recorded in Core (`ShellLaunches`), and `get_process_windows` SHALL
 read only those (#3566).

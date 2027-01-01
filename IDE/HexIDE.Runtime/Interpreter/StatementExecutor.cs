@@ -7836,7 +7836,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 await DeclareLocal(subStmt);
             }
         }
-        catch (Exception ex) when (ErrorPlace.NoteDeclaration(ex, currentModule.Name, line, PlaceProcedure))
+        catch (Exception ex) when (ErrorPlace.Note(ex, currentModule.Name, line, PlaceProcedure, isDeclaration: true))
         {
             throw;
         }

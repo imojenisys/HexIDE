@@ -361,15 +361,21 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
     }
 
     private RunFailure? FaultOf(RunWatch watch) =>
-        watch.Fault is { } fault ? new RunFailure(DescribeFault(fault), ErrorLocation.Of(fault)) : null;
+        watch.Fault is { } fault ? FailureOf(DescribeFault(fault), fault) : null;
 
-    private RunFailure FailureOf(string message, Exception error) =>
-        new(message, ErrorLocation.Of(error))
+    private RunFailure FailureOf(string message, Exception error)
+    {
+        var place = ErrorPlace.Of(error);
+        var declaration = place is { IsDeclaration: true } ? place : null;
+        return new RunFailure(message, place?.Location)
         {
             ParserDetail = (error as VBCompileErrorException)?.ParserDetail,
             DialogDetail = error is VBRunTimeException { WindowsLibrary: { } library }
-                ? programHost.WindowsLibraryUnavailable(library) : null
+                ? programHost.WindowsLibraryUnavailable(library) : null,
+            Procedure = declaration?.Procedure,
+            RevealLocation = declaration is not null
         };
+    }
 
     /// <summary>
     /// What a start that never became a run says, the same way on both paths (#759). A compile error is the program's

@@ -102,6 +102,12 @@ public sealed record RunFailure(string Text, ErrorLocation? Location)
 
     /// <summary>An explanation to show in the error dialog after <see cref="Text"/>.</summary>
     public string? DialogDetail { get; init; }
+
+    /// <summary>The source procedure containing <see cref="Location"/>, when supplied by the engine.</summary>
+    public string? Procedure { get; init; }
+
+    /// <summary>Whether the IDE should reveal <see cref="Location"/> when showing this failure.</summary>
+    public bool RevealLocation { get; init; }
 }
 
 /// <summary>What <see cref="IRunEngine.PrepareAsync"/> answers: a program ready to run, or why there is none.</summary>

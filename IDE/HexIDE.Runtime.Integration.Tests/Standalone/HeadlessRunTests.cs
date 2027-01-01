@@ -169,6 +169,22 @@ public sealed class HeadlessRunTests : IDisposable
         await CheckStop(2, diagnostic, place);
     }
 
+    // The #8233 rows in vb6-fidelity-oracle/a-compile-error-met-while-a-program-runs.md name the declaration itself.
+    // The forward Const is measured in #894. The fixed ReDim is already located as an executable statement in HexIDE
+    // (see the #970 oracle rows for its error).
+    [Theory]
+    [InlineData("Dim a As Nowhere", "User-defined type not defined: Nowhere", 7)]
+    [InlineData("Const A = B + 1\nConst B = 2", "Constant expression required", 7)]
+    [InlineData("Dim a(5 To 1) As Integer", "Range has no values", 7)]
+    [InlineData("Static a As Nowhere", "User-defined type not defined: Nowhere", 7)]
+    [InlineData("Dim a(3) As Byte\nReDim a(10)", "Array already dimensioned", 8)]
+    public async Task A_local_declaration_error_names_its_line_and_procedure(string body, string message, int line)
+    {
+        WriteProject($"Inner\nEnd Sub\nSub Inner()\n{body}");
+
+        await CheckStop(2, $"compile: {message}", $"module Module1, procedure Inner, line {line}");
+    }
+
     [Fact]
     public async Task A_project_with_nothing_to_start_has_no_place()
     {
