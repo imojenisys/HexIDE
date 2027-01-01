@@ -126,6 +126,8 @@
     "Str.Tool.Properties.LoadPicture": "Încarcă imaginea",
     "Str.Tool.Properties.Binary": "(binar)",
     "Str.Tool.Properties.LoadPictureFailed": "Nu se poate încărca imaginea din „{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Nu se poate încărca „{0}”. Imaginea selectată din pictogramă este în format PNG. Salvați pictograma cu imagini bitmap.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Nu se poate încărca „{0}”. Imaginii selectate din pictogramă îi lipsește masca de transparență. Salvați pictograma cu o mască de transparență.",
     "Str.Designer.ShowTabOrder": "Afișează ordinea de tabulare (tăiat: TabStop dezactivat)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Derulare cu antete fixate",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Numărul maxim de antete fixate",

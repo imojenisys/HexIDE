@@ -162,6 +162,8 @@
     "Str.Tool.Properties.LoadPicture": "Bild laden",
     "Str.Tool.Properties.Binary": "(binär)",
     "Str.Tool.Properties.LoadPictureFailed": "Das Bild aus „{0}“ kann nicht geladen werden.",
+    "Str.Tool.Properties.LoadIconPng": "„{0}“ kann nicht geladen werden. Das ausgewählte Symbolbild liegt im PNG-Format vor. Speichern Sie das Symbol mit Bitmapbildern.",
+    "Str.Tool.Properties.LoadIconMissingMask": "„{0}“ kann nicht geladen werden. Dem ausgewählten Symbolbild fehlt die Transparenzmaske. Speichern Sie das Symbol mit einer Transparenzmaske.",
     "Str.Designer.ShowTabOrder": "Tabulatorreihenfolge anzeigen (durchgestrichen: TabStop aus)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Angeheftete Kopfzeilen beim Scrollen",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximale Anzahl angehefteter Kopfzeilen",

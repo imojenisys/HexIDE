@@ -114,6 +114,11 @@ HexIDE.IDE.DeferredProcedure.Member.get -> string!
 HexIDE.IDE.DeferredProcedure.Member.init -> void
 HexIDE.IDE.DeferredProcedure.Text.get -> string!
 HexIDE.IDE.DeferredProcedure.Text.init -> void
+HexIDE.IDE.DesignerIconProblem
+HexIDE.IDE.DesignerIconProblem.MissingMask = 2 -> HexIDE.IDE.DesignerIconProblem
+HexIDE.IDE.DesignerIconProblem.None = 0 -> HexIDE.IDE.DesignerIconProblem
+HexIDE.IDE.DesignerIconProblem.PngImage = 1 -> HexIDE.IDE.DesignerIconProblem
+HexIDE.IDE.DesignerIconProblem.Unreadable = 3 -> HexIDE.IDE.DesignerIconProblem
 HexIDE.IDE.ErrorLocation
 HexIDE.IDE.ErrorLocation.Deconstruct(out string! Module, out int Line) -> void
 HexIDE.IDE.ErrorLocation.Equals(HexIDE.IDE.ErrorLocation other) -> bool
@@ -143,6 +148,8 @@ HexIDE.IDE.HostedFormState.FullScreen = 3 -> HexIDE.IDE.HostedFormState
 HexIDE.IDE.HostedFormState.Maximized = 2 -> HexIDE.IDE.HostedFormState
 HexIDE.IDE.HostedFormState.Minimized = 1 -> HexIDE.IDE.HostedFormState
 HexIDE.IDE.HostedFormState.Normal = 0 -> HexIDE.IDE.HostedFormState
+HexIDE.IDE.IDesignerIconImport
+HexIDE.IDE.IDesignerIconImport.CheckIconImport(System.ReadOnlySpan<byte> payload) -> HexIDE.IDE.DesignerIconProblem
 HexIDE.IDE.IEngineRun
 HexIDE.IDE.IEngineRun.End() -> void
 HexIDE.IDE.IEngineRun.RunToEndAsync() -> System.Threading.Tasks.Task<HexIDE.IDE.RunFailure?>!

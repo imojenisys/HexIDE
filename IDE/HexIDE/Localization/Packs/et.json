@@ -129,6 +129,8 @@
     "Str.Tool.Properties.LoadPicture": "Laadi pilt",
     "Str.Tool.Properties.Binary": "(binaarne)",
     "Str.Tool.Properties.LoadPictureFailed": "Pilti asukohast „{0}” ei saa laadida.",
+    "Str.Tool.Properties.LoadIconPng": "Faili „{0}” ei saa laadida. Valitud ikoonipilt on PNG-vormingus. Salvesta ikoon rasterpiltidega.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Faili „{0}” ei saa laadida. Valitud ikoonipildil puudub läbipaistvusmask. Salvesta ikoon koos läbipaistvusmaskiga.",
     "Str.Designer.ShowTabOrder": "Näita tabeldusjärjekorda (läbikriipsutatud: TabStop on välja lülitatud)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Kinnitatud päised kerimisel",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Kinnitatud päiste ülempiir",

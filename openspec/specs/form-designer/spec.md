@@ -1131,6 +1131,12 @@ read SHALL be refused with a localized message naming the file, retaining the ol
 The picker follows the scope in [#2653](https://github.com/hexide-io/HexIDE/issues/2653).
 Record framing is measured in [the serialization oracle](../../../docs/vb6-fidelity-oracle/serialization--file-format-fidelity.md).
 
+For VB6 forms, the format SHALL also check the image LoadPicture would select from a newly chosen icon.
+A selected PNG image or an image without its AND mask SHALL be refused with a localized explanation
+naming the file. Other entries' encodings and masks do not decide this check. The check SHALL apply only
+to imports from picture rows. See [#8580](https://github.com/hexide-io/HexIDE/issues/8580) and
+[the icon oracle](../../../docs/vb6-fidelity-oracle/a-forms-window-icon-no-icon-line.md).
+
 #### Scenario: Replace a picture and undo
 - **WHEN** a picture file the decoder accepts is chosen from a picture row's ellipsis button
 - **THEN** the row and control hold that picture and saving and reopening retains it
@@ -1140,6 +1146,11 @@ Record framing is measured in [the serialization oracle](../../../docs/vb6-fidel
 - **WHEN** the picker is cancelled or the chosen file cannot be read as a picture
 - **THEN** the property and undo history remain unchanged
 - **AND** a refused file produces a message naming it
+
+#### Scenario: An icon's selected image cannot be loaded by VB6
+- **WHEN** a user chooses an icon whose selected image is stored as PNG or lacks its AND mask
+- **THEN** the Properties window names the file and explains the refusal
+- **AND** the previous picture and undo history remain as they were
 
 ### Requirement: Show and clear pictures in the Properties window
 The read-only value cells for Picture, Icon, DragIcon and MouseIcon SHALL show the VB6 value labels

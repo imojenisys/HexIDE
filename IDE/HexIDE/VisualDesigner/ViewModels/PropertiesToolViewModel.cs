@@ -371,6 +371,23 @@ public partial class PropertiesToolViewModel : Tool
             var outcome = FrxImageHelper.Decode(payload, PictureLimits.Preview, out var bitmap);
             bitmap?.Dispose();
             if (outcome == PictureDecodeOutcome.Undecodable) throw new InvalidDataException();
+            if (FrxImageHelper.DetectKind(payload) == FrxImageHelper.FrxBlobKind.Icon
+                && document.FormDefinition is { } form
+                && (form.Owner.FormFormat ?? ProjectFormats.Find(form.Owner)) is IDesignerIconImport import)
+            {
+                var message = import.CheckIconImport(payload) switch
+                {
+                    DesignerIconProblem.PngImage => localization.GetString("Str.Tool.Properties.LoadIconPng"),
+                    DesignerIconProblem.MissingMask => localization.GetString("Str.Tool.Properties.LoadIconMissingMask"),
+                    DesignerIconProblem.Unreadable => throw new InvalidDataException(),
+                    _ => null,
+                };
+                if (message != null)
+                {
+                    await windowManager.MessageBox(string.Format(message, path), icon: MessageBoxIcon.Error);
+                    return;
+                }
+            }
 
             // The framing is measured in docs/vb6-fidelity-oracle/serialization--file-format-fidelity.md.
             using var stream = new MemoryStream();

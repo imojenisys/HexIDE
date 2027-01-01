@@ -126,6 +126,8 @@
     "Str.Tool.Properties.LoadPicture": "โหลดรูปภาพ",
     "Str.Tool.Properties.Binary": "(ไบนารี)",
     "Str.Tool.Properties.LoadPictureFailed": "ไม่สามารถโหลดรูปภาพจาก “{0}” ได้",
+    "Str.Tool.Properties.LoadIconPng": "ไม่สามารถโหลด “{0}” ได้ รูปภาพที่เลือกจากไอคอนเป็นรูปแบบ PNG ให้บันทึกไอคอนโดยใช้รูปภาพบิตแมป",
+    "Str.Tool.Properties.LoadIconMissingMask": "ไม่สามารถโหลด “{0}” ได้ รูปภาพที่เลือกจากไอคอนไม่มีมาสก์ความโปร่งใส ให้บันทึกไอคอนพร้อมมาสก์ความโปร่งใส",
     "Str.Designer.ShowTabOrder": "แสดงลำดับแท็บ (ขีดฆ่า: ปิด TabStop)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "ตรึงหัวข้อขณะเลื่อน",
     "Str.Options.EditorGeneral.Display.StickyDepth": "จำนวนหัวข้อที่ตรึงสูงสุด",

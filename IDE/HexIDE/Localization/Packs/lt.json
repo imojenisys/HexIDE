@@ -163,6 +163,8 @@
     "Str.Tool.Properties.LoadPicture": "Įkelti paveikslėlį",
     "Str.Tool.Properties.Binary": "(dvejetainiai duomenys)",
     "Str.Tool.Properties.LoadPictureFailed": "Nepavyko įkelti paveikslėlio iš „{0}“.",
+    "Str.Tool.Properties.LoadIconPng": "Nepavyko įkelti „{0}“. Pasirinktas piktogramos vaizdas yra PNG formato. Įrašykite piktogramą su taškinės grafikos vaizdais.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Nepavyko įkelti „{0}“. Pasirinktas piktogramos vaizdas neturi skaidrumo kaukės. Įrašykite piktogramą su skaidrumo kauke.",
     "Str.Designer.ShowTabOrder": "Rodyti tabuliavimo tvarką (perbraukta: TabStop išjungta)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Prisegtos antraštės slenkant",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Didžiausias prisegtų antraščių skaičius",

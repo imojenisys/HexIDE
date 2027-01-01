@@ -126,6 +126,8 @@
     "Str.Tool.Properties.LoadPicture": "Naloži sliko",
     "Str.Tool.Properties.Binary": "(binarno)",
     "Str.Tool.Properties.LoadPictureFailed": "Slike iz »{0}« ni mogoče naložiti.",
+    "Str.Tool.Properties.LoadIconPng": "Datoteke »{0}« ni mogoče naložiti. Izbrana slika ikone je v obliki PNG. Shranite ikono z bitnimi slikami.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Datoteke »{0}« ni mogoče naložiti. Izbrani sliki ikone manjka maska prosojnosti. Shranite ikono z masko prosojnosti.",
     "Str.Designer.ShowTabOrder": "Prikaži vrstni red tabulatorja (prečrtano: TabStop izklopljen)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Pripeto drsenje",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Največ pripetih glav",

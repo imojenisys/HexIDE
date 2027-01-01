@@ -120,6 +120,8 @@
     "Str.Tool.Properties.LoadPicture": "Загрузить изображение",
     "Str.Tool.Properties.Binary": "(двоичные данные)",
     "Str.Tool.Properties.LoadPictureFailed": "Не удалось загрузить изображение из «{0}».",
+    "Str.Tool.Properties.LoadIconPng": "Не удалось загрузить «{0}». Выбранное изображение значка сохранено в формате PNG. Сохраните значок с изображениями в формате битовой карты.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Не удалось загрузить «{0}». У выбранного изображения значка нет маски прозрачности. Сохраните значок с маской прозрачности.",
     "Str.Designer.ShowTabOrder": "Показать порядок табуляции (зачёркнуто: TabStop выключен)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Закреплять заголовки при прокрутке",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Максимальное число закреплённых заголовков",

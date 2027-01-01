@@ -163,6 +163,8 @@
     "Str.Tool.Properties.LoadPicture": "Load picture",
     "Str.Tool.Properties.Binary": "(binary)",
     "Str.Tool.Properties.LoadPictureFailed": "Cannot load picture from “{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Cannot load “{0}”. The selected icon image uses PNG. Save the icon with bitmap images.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Cannot load “{0}”. The selected icon image is missing its transparency mask. Save the icon with a transparency mask.",
     "Str.Designer.ShowTabOrder": "Show tab order (crossed out: TabStop off)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Sticky scroll",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximum pinned headers",

@@ -162,6 +162,8 @@
     "Str.Tool.Properties.LoadPicture": "تحميل صورة",
     "Str.Tool.Properties.Binary": "(ثنائي)",
     "Str.Tool.Properties.LoadPictureFailed": "تعذر تحميل الصورة من «{0}».",
+    "Str.Tool.Properties.LoadIconPng": "يتعذر تحميل «{0}». صورة الأيقونة المختارة بتنسيق PNG. احفظ الأيقونة بصور نقطية.",
+    "Str.Tool.Properties.LoadIconMissingMask": "يتعذر تحميل «{0}». صورة الأيقونة المختارة تفتقد قناع الشفافية. احفظ الأيقونة مع قناع شفافية.",
     "Str.Designer.ShowTabOrder": "إظهار ترتيب التنقل (المشطوب: TabStop معطل)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "التمرير الثابت",
     "Str.Options.EditorGeneral.Display.StickyDepth": "الحد الأقصى للعناوين المثبتة",

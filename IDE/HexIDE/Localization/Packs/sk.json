@@ -126,6 +126,8 @@
     "Str.Tool.Properties.LoadPicture": "Načítať obrázok",
     "Str.Tool.Properties.Binary": "(binárne)",
     "Str.Tool.Properties.LoadPictureFailed": "Obrázok z „{0}“ sa nedá načítať.",
+    "Str.Tool.Properties.LoadIconPng": "Súbor „{0}“ sa nedá načítať. Vybraný obrázok ikony je vo formáte PNG. Uložte ikonu s bitovými mapami.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Súbor „{0}“ sa nedá načítať. Vybranému obrázku ikony chýba maska priehľadnosti. Uložte ikonu s maskou priehľadnosti.",
     "Str.Designer.ShowTabOrder": "Zobraziť poradie tabulátora (prečiarknuté: TabStop vypnuté)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Pripnuté hlavičky pri posúvaní",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maximálny počet pripnutých hlavičiek",

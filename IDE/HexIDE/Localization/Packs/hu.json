@@ -163,6 +163,8 @@
     "Str.Tool.Properties.LoadPicture": "Kép betöltése",
     "Str.Tool.Properties.Binary": "(bináris)",
     "Str.Tool.Properties.LoadPictureFailed": "Nem tölthető be kép innen: „{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "A(z) „{0}” nem tölthető be. Az ikon kiválasztott képe PNG formátumú. Mentse az ikont bitképekkel.",
+    "Str.Tool.Properties.LoadIconMissingMask": "A(z) „{0}” nem tölthető be. Az ikon kiválasztott képéről hiányzik az átlátszósági maszk. Mentse az ikont átlátszósági maszkkal.",
     "Str.Designer.ShowTabOrder": "Tabulátorsorrend megjelenítése (áthúzva: a TabStop kikapcsolva)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Rögzített fejlécek görgetéskor",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Rögzített fejlécek maximális száma",

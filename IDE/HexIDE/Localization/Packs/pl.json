@@ -157,6 +157,8 @@
     "Str.Tool.Properties.LoadPicture": "Wczytaj obraz",
     "Str.Tool.Properties.Binary": "(dane binarne)",
     "Str.Tool.Properties.LoadPictureFailed": "Nie można wczytać obrazu z „{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Nie można wczytać pliku „{0}”. Wybrany obraz ikony jest zapisany w formacie PNG. Zapisz ikonę z obrazami w formacie bitmapy.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Nie można wczytać pliku „{0}”. W wybranym obrazie ikony brakuje maski przezroczystości. Zapisz ikonę z maską przezroczystości.",
     "Str.Designer.ShowTabOrder": "Pokaż kolejność tabulacji (przekreślone: TabStop wyłączone)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Przypięte nagłówki podczas przewijania",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Maksymalna liczba przypiętych nagłówków",

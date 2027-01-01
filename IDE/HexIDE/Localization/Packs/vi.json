@@ -120,6 +120,8 @@
     "Str.Tool.Properties.LoadPicture": "Tải hình ảnh",
     "Str.Tool.Properties.Binary": "(nhị phân)",
     "Str.Tool.Properties.LoadPictureFailed": "Không thể tải hình ảnh từ “{0}”.",
+    "Str.Tool.Properties.LoadIconPng": "Không thể tải “{0}”. Hình được chọn trong biểu tượng có định dạng PNG. Hãy lưu biểu tượng với các ảnh bitmap.",
+    "Str.Tool.Properties.LoadIconMissingMask": "Không thể tải “{0}”. Hình được chọn trong biểu tượng thiếu mặt nạ trong suốt. Hãy lưu biểu tượng kèm mặt nạ trong suốt.",
     "Str.Designer.ShowTabOrder": "Hiện thứ tự tab (gạch ngang: TabStop tắt)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Ghim tiêu đề khi cuộn",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Số tiêu đề được ghim tối đa",

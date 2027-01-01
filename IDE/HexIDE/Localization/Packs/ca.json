@@ -168,6 +168,8 @@
     "Str.Tool.Properties.LoadPicture": "Carrega una imatge",
     "Str.Tool.Properties.Binary": "(binari)",
     "Str.Tool.Properties.LoadPictureFailed": "No es pot carregar la imatge de «{0}».",
+    "Str.Tool.Properties.LoadIconPng": "No es pot carregar «{0}». La imatge seleccionada de la icona és en format PNG. Deseu la icona amb imatges de mapa de bits.",
+    "Str.Tool.Properties.LoadIconMissingMask": "No es pot carregar «{0}». A la imatge seleccionada de la icona li falta la màscara de transparència. Deseu la icona amb una màscara de transparència.",
     "Str.Designer.ShowTabOrder": "Mostra l'ordre de tabulació (ratllat: TabStop desactivat)",
     "Str.Options.EditorGeneral.Display.StickyScroll": "Desplaçament amb capçaleres fixades",
     "Str.Options.EditorGeneral.Display.StickyDepth": "Nombre màxim de capçaleres fixades",

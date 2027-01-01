@@ -690,7 +690,8 @@ public class DesignerRootPropertiesTests
     public async Task Loading_the_Icon_row_updates_the_caption_and_undo_restores_it()
     {
         var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".ico");
-        System.IO.File.WriteAllBytes(path, IconBytes("avares://HexIDE/Icons/AppIcon/hexide.ico"));
+        // The picker needs a masked bitmap entry here. The app icon's 32-by-32 entry is PNG (#8580).
+        System.IO.File.WriteAllBytes(path, PictureLoadTests.CompatibleIcon());
         try
         {
             var bus = new EventBus();
