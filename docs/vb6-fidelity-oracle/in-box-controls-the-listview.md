@@ -943,4 +943,5 @@ Nine of them in one ascending list: `co-o`, `coop`, `coop'`, `coo-p`, `co'op`, `
 
 **Not measured:** another locale; a sort by a sub-item; punctuation other than these; texts over 127.
 
-**In HexIDE,** by #8223, run on main on 2026-12-23: the second `Add` of such a pair stops the program.
+**In HexIDE,** the second `Add` of such a pair stopped the program on main on 2026-12-23 (#8223).
+The #8223 fix uses the runtime's `StrComp` text comparison for sorting and keeps the order of equal items.

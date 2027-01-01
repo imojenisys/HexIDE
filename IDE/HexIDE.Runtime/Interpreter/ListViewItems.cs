@@ -12,11 +12,8 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
     internal VBListView Owner => owner;
     private int changes;
 
-    IEnumerable<Vb6Value> IIndexedControlCollection.EnumerateByIndex()
-    {
-        owner.CheckSort();
-        return ControlCollectionEnumeration.ByIndex(Entries, () => changes);
-    }
+    IEnumerable<Vb6Value> IIndexedControlCollection.EnumerateByIndex() =>
+        ControlCollectionEnumeration.ByIndex(Entries, () => changes);
 
     internal static VBRunTimeException Error(int number) => new ListViewError(number, number switch
     {
@@ -52,7 +49,6 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
 
     public Vb6Value Item(IReadOnlyList<Vb6Value> args)
     {
-        owner.CheckSort();
         if (args.Count != 1)
             throw new NotImplementedException("ListItems argument count is unmeasured (#1085)");
         owner.SortPendingItems();
@@ -63,7 +59,6 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
 
     public async Task<Vb6Value?> CallAsync(string method, List<Vb6Value> args)
     {
-        owner.CheckSort();
         var arity = method.ToLowerInvariant() switch { "add" => 5, "item" or "remove" => 1, _ => 0 };
         if (args.Count > arity || (arity == 1 && args.Count != 1))
             throw new NotImplementedException("ListItems argument count is unmeasured (#1085)");
@@ -86,8 +81,7 @@ internal sealed class ListViewItems(VBListView owner) : ICSharpAsyncProxy, IName
                 if (!smallIcon.IsMissing) item.SmallIcon = smallIcon;
                 var first = Entries.Count == 0;
                 Entries.Insert(at, item);
-                try { owner.ItemAdded(item); }
-                catch { Entries.Remove(item); throw; }
+                owner.ItemAdded();
                 changes++;
                 if (first)
                     owner.Select(item);
@@ -207,7 +201,6 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     private bool bold;
     // Without one of its own, an item is written in its list's colour, also when that changes.
     private long? foreColor;
-    // For drawing and input, which must not raise a refusal kept for the program's next read (#8101).
     internal bool Ghosted => ghosted;
     internal bool Bold => bold;
     internal bool Checked
@@ -259,16 +252,11 @@ internal sealed class ListViewItem(VBListView owner, ListViewItems items, string
     // A removed item keeps some members of its own (#9132). None belongs to the list's sort any more.
     private void Alive(bool kept = false)
     {
-        if (!Removed)
-            owner.CheckSort();
-        else if (!kept)
+        if (Removed && !kept)
             throw ListViewItems.Error(35605);
     }
 
-    internal Vb6Value DefaultText
-    {
-        get { Alive(kept: true); return new Vb6Value(caption); }
-    }
+    internal Vb6Value DefaultText => new(caption);
 
     public bool TryGetProperty(string name, out Vb6Value value)
     {

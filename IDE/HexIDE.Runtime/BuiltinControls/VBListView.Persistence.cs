@@ -16,7 +16,6 @@ public sealed partial class VBListView
     /// </summary>
     internal void CopyTo(VBListView element)
     {
-        CheckSort();
         SortPendingItems();
         // VB6 says 372 to a list whose items use an ImageList, or one whose column has an object as its Tag. Which of the two it is, wasn't asked.
         if (Items.Entries.Exists(item => UsesImage(item.Icon) || UsesImage(item.SmallIcon) || item.SubItems.Entries.Exists(sub => UsesImage(sub.ReportIcon)))

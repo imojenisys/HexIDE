@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -202,24 +201,10 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     // An item read can sort before the paint that settles an add (#8101).
     private bool pendingSort;
     private bool addedSincePaint;
-    private NotImplementedException? sortFailure;
-    internal void CheckSort()
-    {
-        if (sortFailure is { } missing)
-            throw missing;
-    }
-    internal void ItemAdded(ListViewItem item)
+    internal void ItemAdded()
     {
         if (!addedSincePaint)
-        {
-            if (Sorted)
-            {
-                var key = (int)properties["SortKey"].Value!;
-                foreach (var other in Items.Entries)
-                    Compare(item.SortText(key), other.SortText(key));
-            }
             Dispatcher.UIThread.Post(PaintIfOnScreen);
-        }
         pendingSort |= Sorted;
         addedSincePaint = true;
     }
@@ -243,19 +228,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     private void PaintIfOnScreen()
     {
-        if (!addedSincePaint || !IsOnScreen)
-            return;
-        try
-        {
+        if (addedSincePaint && IsOnScreen)
             SettlePaint();
-        }
-        catch (NotImplementedException missing)
-        {
-            // A deferred comparison can refuse too; report it on the next model access, not on the UI dispatcher.
-            sortFailure = missing;
-            pendingSort = false;
-            addedSincePaint = false;
-        }
     }
 
     // Stable. A loop that adds an item and then reads one by key sorts on every pass (#8101), so only the items after the
@@ -264,20 +238,13 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     {
         var key = (int)properties["SortKey"].Value!;
         var direction = (long)properties["SortOrder"].Value! == 0 ? 1 : -1;
-        var order = Comparer<string>.Create((a, b) => direction * Compare(a, b));
+        // #8223 measured the same order as StrComp with vbTextCompare.
+        var order = Comparer<string>.Create((a, b) => direction * VbTextCompare.Compare(a, b));
         var entries = Items.Entries.Select(item => (Item: item, Text: item.SortText(key))).ToArray();
         var settled = Math.Min(1, entries.Length);
         while (settled < entries.Length && order.Compare(entries[settled - 1].Text, entries[settled].Text) <= 0)
             settled++;
-        (ListViewItem Item, string Text)[] added;
-        try
-        {
-            added = entries.Skip(settled).OrderBy(entry => entry.Text, order).ToArray();
-        }
-        catch (InvalidOperationException ex) when (ex.InnerException is NotImplementedException missing)
-        {
-            throw missing;
-        }
+        var added = entries.Skip(settled).OrderBy(entry => entry.Text, order).ToArray();
         var sorted = new List<ListViewItem>(entries.Length);
         var next = 0;
         foreach (var (item, text) in added)
@@ -301,29 +268,11 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
             InvalidateVisual();
     }
 
-    private static readonly CompareInfo WordOrder = CultureInfo.GetCultureInfo("en-US").CompareInfo;
-
-    private static int Compare(string a, string b)
-    {
-        static string Word(string s) => s.Replace("-", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal);
-        var word = WordOrder.Compare(Word(a), Word(b), CompareOptions.IgnoreCase);
-        if (word != 0)
-            return word;
-        if (a.Equals(b, StringComparison.OrdinalIgnoreCase))
-            return 0;
-        var aPunctuation = a.Length - Word(a).Length;
-        var bPunctuation = b.Length - Word(b).Length;
-        if (aPunctuation == 0 || bPunctuation == 0)
-            return aPunctuation.CompareTo(bPunctuation);
-        throw new NotImplementedException("ListView sorting ties between two punctuated words are unmeasured (#1085)");
-    }
-
     internal Vb6Value CallMember(string name, IReadOnlyList<Vb6Value> args) => CallMember(name, args, lateBound: false);
 
     internal Vb6Value CallMember(string name, IReadOnlyList<Vb6Value> args, bool lateBound)
     {
         VBProps.RefuseIfRemoved(this);
-        CheckSort();
         switch (name.ToLowerInvariant())
         {
             case "columnheaders": return Columns.Item(args);
@@ -346,7 +295,6 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
     internal ValueTask<Vb6Value> FindItem(IReadOnlyList<Vb6Value> args, BasicInterpreter interpreter)
     {
         VBProps.RefuseIfRemoved(this);
-        CheckSort();
         return Find(args, interpreter);
     }
 
@@ -410,7 +358,6 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     public bool TryGetProperty(string name, out Vb6Value value)
     {
-        CheckSort();
         if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
         {
             value = new Vb6Value(ControlFont.Get(this));
@@ -459,7 +406,6 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
 
     public bool TrySetProperty(string name, Vb6Value value)
     {
-        CheckSort();
         if (value.Value is ListViewItem { Removed: true } && name.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))
             throw ListViewItems.Error(35610);
         InvalidateVisual();
