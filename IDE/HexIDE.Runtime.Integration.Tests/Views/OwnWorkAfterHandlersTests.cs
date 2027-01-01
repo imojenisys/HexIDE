@@ -92,10 +92,6 @@ public class OwnWorkAfterHandlersTests
         "Rtf MouseDown hide, mouse: MouseDown() MouseUp() Click() -> Rtf" => "Rtf MouseDown hide, mouse: MouseDown() MouseUp() Click() -> Other",
         // A DriveListBox opens the list of a box that is hidden, disabled or left. A ComboBox doesn't, and HexIDE's DriveListBox does as that.
         _ when line.StartsWith("Drv", StringComparison.Ordinal) && !line.Contains("nothing", StringComparison.Ordinal) && !line.Contains("refill", StringComparison.Ordinal) => line.Replace(" open", ""),
-        // A TextBox, a ListBox and a FileListBox that MouseDown disables still raise Click here (#9157).
-        "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) -> abc Lst" => "Txt MouseDown disable, mouse: MouseDown(abc) MouseUp(abc) Click(abc) -> abc Lst",
-        "Lst MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Cb0" => "Lst MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Cb0",
-        "Fil MouseDown disable, mouse: MouseDown(0) MouseUp(0) -> 0 Hsb" => "Fil MouseDown disable, mouse: MouseDown(0) Click(0) MouseUp(0) -> 0 Hsb",
         _ => line,
     };
 
@@ -133,11 +129,111 @@ public class OwnWorkAfterHandlersTests
 
     private static void Check(string name, bool sliced)
     {
+        // The TextBox, ListBox and FileListBox release rows, including disable in MouseDown or in MouseUp, are measured in #9157.
         var expected = Read("vb6.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.StartsWith(name + " ", StringComparison.Ordinal)).Select(Here).ToList();
 
         var did = Did([.. expected.Select(line => line.Split(':')[0])], sliced);
 
         string.Join("\n", did).Should().Be(string.Join("\n", expected));
+    }
+
+    private const string Disable = "Box1.Enabled = False";
+    private const string Enable = "Box1.Enabled = True";
+    private const string HideAndDisable = "Box1.Visible = False: " + Disable;
+    private const string DisableAndEnable = Disable + ": " + Enable;
+
+    [AvaloniaTheory]
+    // #9157 checks Enabled at release. These combinations exercise that rule, including a MouseUp that changes it again.
+    [InlineData("TextBox", Disable, Enable, "Down Up")]
+    [InlineData("TextBox", HideAndDisable, "", "Down Up")]
+    [InlineData("ListBox", HideAndDisable, "", "Down Up")]
+    [InlineData("FileListBox", HideAndDisable, "", "Down Up")]
+    // Re-enabling within MouseDown is reasoned from the release rule in #9157, not measured.
+    [InlineData("TextBox", DisableAndEnable, "", "Down Up Click")]
+    [InlineData("ListBox", DisableAndEnable, "", "Down Click Up")]
+    [InlineData("FileListBox", DisableAndEnable, "", "Down Click Up")]
+    // Disabling the container is unmeasured in VB6. Keep HexIDE's existing click order.
+    [InlineData("TextBox", "Frame1.Enabled = False", "", "Down Up Click")]
+    [InlineData("ListBox", "Frame1.Enabled = False", "", "Down Click Up")]
+    [InlineData("FileListBox", "Frame1.Enabled = False", "", "Down Click Up")]
+    [InlineData("ListBox", Disable, "", "Down Up", "MultiSelect = 1")]
+    [InlineData("TextBox", "Box1(7).Enabled = False", "", "Down7 Up7", "Index = 7")]
+    // A second press takes the DblClick path (the oracle's "A click with real input", #1364).
+    [InlineData("TextBox", "", "", "Down Up Click DblClick Up", "", 2)]
+    [InlineData("ListBox", "", "", "Down Click Up DblClick Up", "", 2)]
+    public void A_release_uses_the_controls_own_enabled_state_before_MouseUp(
+        string type, string down, string up, string expected, string property = "", int clicks = 1)
+    {
+        var array = property == "Index = 7";
+        var index = array ? "Index As Integer" : "";
+        var mouseArgs = (array ? index + ", " : "") + "Button As Integer, Shift As Integer, X As Single, Y As Single";
+        var suffix = array ? " & Index" : "";
+        var folder = Directory.CreateTempSubdirectory("hexide-ownwork-release-");
+        try
+        {
+            File.WriteAllText(Path.Join(folder.FullName, "item.txt"), "x");
+            var setup = type switch
+            {
+                "ListBox" => """Box1.AddItem "item" """,
+                "FileListBox" => $"""Box1.Path = "{folder.FullName}" """,
+                _ => "",
+            };
+            var printed = ComboBoxSelectionTests.Run($"""
+                VERSION 5.00
+                Begin VB.Form Form1
+                   ClientHeight = 3000
+                   ClientWidth = 4000
+                   Begin VB.Frame Frame1
+                      Left = 120
+                      Top = 120
+                      Height = 1800
+                      Width = 3000
+                      Begin VB.{type} Box1
+                         Height = {(type == "TextBox" ? 315 : 900)}
+                         Left = 120
+                         Top = 315
+                         Width = 2000
+                         {property}
+                      End
+                   End
+                End
+                Attribute VB_Name = "Form1"
+                Private Sub Form_Load()
+                    {setup}
+                End Sub
+                Private Sub Box1_MouseDown({mouseArgs})
+                    Debug.Print "Down"{suffix}
+                    {down}
+                End Sub
+                Private Sub Box1_MouseUp({mouseArgs})
+                    Debug.Print "Up"{suffix}
+                    {up}
+                End Sub
+                Private Sub Box1_Click({index})
+                    Debug.Print "Click"{suffix}
+                End Sub
+                Private Sub Box1_DblClick({index})
+                    Debug.Print "DblClick"{suffix}
+                End Sub
+                """, (window, _) =>
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                var control = window.GetVisualDescendants().OfType<Control>().Single(c => VBProps.GetName(c) == "Box1");
+                var at = control.TranslatePoint(new Point(14, 8), window)!.Value;
+                for (var i = 0; i < clicks; i++)
+                {
+                    window.MouseDown(at, MouseButton.Left);
+                    window.MouseUp(at, MouseButton.Left);
+                }
+                Dispatcher.UIThread.RunJobs();
+            });
+
+            printed.Should().Equal(expected.Split(' '));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     // Space clears a box with Value 2, and Click comes once (measured, #9108).

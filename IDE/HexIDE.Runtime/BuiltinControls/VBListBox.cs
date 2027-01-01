@@ -897,7 +897,10 @@ public class VBListBox : ListBox
     {
         if (AttachedEvents.IsPressHeld(this))
             return;
-        var click = pressedOnItem && e.InitialPressMouseButton == MouseButton.Left && !AttachedEvents.IsSecondPress(this);
+        // #9157: ListBox and FileListBox use their own Enabled at release. DirListBox was not measured.
+        var checksEnabled = GetType() == typeof(VBListBox) || this is VBFileListBox;
+        var click = pressedOnItem && e.InitialPressMouseButton == MouseButton.Left && !AttachedEvents.IsSecondPress(this)
+                    && (!checksEnabled || IsEnabled);
         pressedOnItem = false;
         if (shiftPressed)
         {
