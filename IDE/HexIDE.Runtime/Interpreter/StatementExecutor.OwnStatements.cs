@@ -35,6 +35,16 @@ public partial class StatementExecutor
         ["Unload"] = new("VB", "Global", VB6Parser.UNLOAD, VB6Parser.RULE_unloadStmt, 1, 1, call => new VB6Parser.UnloadStmtContext(call, -1)),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    // An expression must refuse the library statement before evaluating its arguments or running it (#9184).
+    internal static void RefuseLibraryStatementValue(string name, string? library = null)
+    {
+        if (!LibraryStatements.ContainsKey(name))
+            return;
+        if (library is not null)
+            RequireInLibrary(name, library, libraryModule: null);
+        throw new VBCompileErrorException("Expected Function or variable");
+    }
+
     // By the token that begins the statement, the rule that reads it as VB6's own. Every statement asks, so it's an array.
     private static readonly int[] LibraryStatementRules = RulesByToken();
 
@@ -123,6 +133,17 @@ public partial class StatementExecutor
     }
 
     private static readonly ConditionalWeakTable<ParserRuleContext, ParserRuleContext> CalledStatements = new();
+
+    // With a blank Section and a Key, the grammar reads this as a keyword call. VB6 accepts it and raises 5 at execution (#9186).
+    internal static bool IsDeleteSettingWithBlankSection(string name, VB6Parser.ArgsCallContext? arguments) =>
+        name.Equals("DeleteSetting", StringComparison.OrdinalIgnoreCase)
+        && arguments?.children.Where(child => child is not ITerminalNode { Symbol.Type: VB6Parser.WS }).ToArray()
+            is [VB6Parser.ArgCallContext app, ITerminalNode { Symbol.Type: VB6Parser.COMMA },
+                ITerminalNode { Symbol.Type: VB6Parser.COMMA }, VB6Parser.ArgCallContext key]
+        && PlainArgument(app) && PlainArgument(key);
+
+    private static bool PlainArgument(VB6Parser.ArgCallContext argument) =>
+        argument.BYVAL() is null && argument.BYREF() is null && argument.PARAMARRAY() is null;
 
     private static ParserRuleContext Statement(LibraryStatement known, VB6Parser.ArgsCallContext? arguments, ParserRuleContext call)
     {

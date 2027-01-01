@@ -2089,6 +2089,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 if (interpreter.GlobalMember(identifier) is { } global)
                     return await interpreter.CallLibraryMember(global, identifier, [])
                         ?? throw new VBSubOrFunctionNotDefinedException(identifier);
+                StatementExecutor.RefuseLibraryStatementValue(identifier);
                 // ...or a zero-argument intrinsic (Now, Date, Time, Timer, Rnd, ...). Consulted last, so a
                 // variable/constant/user Function of the same name still wins above.
                 if (await EvaluateFunction(identifier, []) is { } builtInFn)
@@ -2144,6 +2145,14 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             {
                 return await ResolveQualifiedMemberValue(qualifier, membersCall.iCS_S_MemberCall(), ctx);
             }
+
+            // Global is a module of VB's library. Global.App without VB in front is a syntax error (#8944).
+            if (membersCall.iCS_S_VariableOrProcedureCall() is { Start.Type: VB6Parser.GLOBAL } globalLead
+                && membersCall.iCS_S_MemberCall() is [var first, ..]
+                && MemberName(first).Equals("App", StringComparison.OrdinalIgnoreCase)
+                && !env.TryGetVariableLocation(globalLead.LeadName(), out _)
+                && !interpreter.IsProgramsOwn(globalLead.LeadName(), currentModule))
+                throw new VBCompileErrorException("Syntax error");
 
             // A leading dot (`.Member`) has no leading part — resolve against the innermost With target.
             Vb6Value variable;
@@ -2938,6 +2947,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (interpreter.TryResolveProcedure(name, currentModule, out var owner, out var procedure)
             && (ownHint is not null || !PassesOverProjectLeft(name, owner, procedure, argsCtx)))
         {
+            if (!procedure.IsFunction)
+                StatementExecutor.RefuseLibraryStatementValue(name);
             // The program's own Trim answers Trim$, and only a String Function matches the `$`: a Variant one, declared
             // with no As clause, is the mismatch (measured, TU_01 and TV_01).
             if (dollar && (procedure.ReturnType != Vb6Value.ValueType.String || procedure.ReturnsVariant))
@@ -2966,6 +2977,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return forms.Item(await EvaluateCallArgs(argsCtx));
         if (!dollar && interpreter.UnclaimedLibraryObject(name) is { Value: VbPrinters printers })
             return printers.Item(await EvaluateCallArgs(argsCtx));
+        if (!dollar)
+            StatementExecutor.RefuseLibraryStatementValue(name);
         if (dollar && DollarRefused.Contains(name))
             throw new VBCompileErrorException(TypeCharacterMismatch);
         if (dollar && !DollarForms.Contains(name) && !DollarIgnored.Contains(name))
@@ -3369,6 +3382,38 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             // An instance of a project class named Control reads as on main (#7539 round 11's review).
             && receiver.Value is not VbObject { ClassDef.Kind: InterpreterModuleKind.Class };
 
+    // VB.App and VB.Global.App select the library's own App (#8944), as VB.Forms and VB.Screen select theirs.
+    // Clipboard and Printer, and Global for the other objects, use the same lookup by extension.
+    internal (Vb6Value Value, int Index)? QualifiedVbObject(BasicInterpreter.QualifierTarget qualifier,
+        VB6Parser.ICS_S_MemberCallContext[] members)
+    {
+        if (qualifier.Kind != BasicInterpreter.QualifierKind.Library || !string.Equals(qualifier.Name, "VB", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var index = members.Length > 1
+            && members[0].iCS_S_VariableOrProcedureCall() is { } global
+            && global.typeHint() is null && global.dictionaryCallStmt() is null
+            && global.LeadName().Equals("Global", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        var member = members[index];
+        var name = ParseContextCache.UnbracketName(MemberName(member)).ToLowerInvariant();
+        if (member.iCS_S_ProcedureOrArrayCall() is { } call
+            && (name != "forms" || call.typeHint() is not null || ParenGroups(call).Count != 1)
+            || member.iCS_S_VariableOrProcedureCall()?.typeHint() is not null)
+            return null;
+        Vb6Value? value = name switch
+        {
+            "app" => new Vb6Value(interpreter.App),
+            "clipboard" => new Vb6Value(interpreter.Clipboard),
+            "forms" or "screen" or "printer" => interpreter.UnclaimedLibraryObject(name),
+            _ => null,
+        };
+        return value is { } held ? (held, index) : null;
+    }
+
+    internal async ValueTask<Vb6Value> IndexQualifiedVbObject(Vb6Value value, VB6Parser.ICS_S_MemberCallContext member) =>
+        value.Value is VbForms forms && member.iCS_S_ProcedureOrArrayCall() is not null
+            ? forms.Item(await EvaluateCallArgs(MemberArgs(member)))
+            : value;
+
     internal async Task<object?> ResolveQualifiedMemberValue(
         BasicInterpreter.QualifierTarget qualifier,
         VB6Parser.ICS_S_MemberCallContext[] members,
@@ -3391,6 +3436,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return idx + 1 < members.Length
                 ? await ResolveMemberChain(head, members, idx + 1, ctx)
                 : head;
+        }
+
+        if (QualifiedVbObject(qualifier, members) is { } vbObject)
+        {
+            idx = vbObject.Index;
+            return await ThenTheRest(await IndexQualifiedVbObject(vbObject.Value, members[idx]));
         }
 
         var member = members[idx];
@@ -3434,6 +3485,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             var library = qualifier.Name!;
             while (true)
             {
+                StatementExecutor.RefuseLibraryStatementValue(memberName, library);
                 if (memberName.Equals("CallByName", StringComparison.OrdinalIgnoreCase))
                     return await ThenTheRest(await interpreter.CallByName(await ResolveCallArgs(argsCtx), stmtFrames));
                 // `VBA.Split(t)(0)`: its later groups are evaluated when a bare Split's are.

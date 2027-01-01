@@ -357,8 +357,8 @@ expr	MonthName(v, True)	err 13	err 13
 expr	WeekdayName(v, True)	err 13	err 13
 stmt	c.Add 3, , , v: r = c.Count	Long [2]	err 13
 stmt	c.Add 3, "k", v, v: r = c.Count	Long [2]	err 5
-stmt!e	Err.Raise 5, v: r = 1	err 5	err -2147352571
-stmt!e	Err.Raise 5, , v: r = Err.Description	err 5	err -2147352571
+stmt	Err.Raise 5, v: r = 1	err 5	err -2147352571
+stmt	Err.Raise 5, , v: r = Err.Description	err 5	err -2147352571
 stmt	Err.Number = v: r = 1	err 13	err 13
 stmt	Err.Source = v: r = 1	err 13	err 13
 stmt	Beep: r = 1	Integer [1]	Integer [1]

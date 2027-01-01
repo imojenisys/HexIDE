@@ -45,6 +45,18 @@ public class ClipboardTests : BaseVBTestFixture
         return new AvaloniaTextClipboard(() => host);
     }
 
+    // The qualified Clipboard spellings are reasoned in https://github.com/hexide-io/HexIDE/issues/8944. Both reach the existing clipboard.
+    [Theory]
+    [InlineData("VB.Clipboard.Clear")]
+    [InlineData("Call VB.Global.Clipboard.Clear")]
+    public async Task Qualified_Clipboard_statements_use_the_programs_clipboard(string statement)
+    {
+        clipboard.Text = "old";
+        await Interpreter("Dim Clipboard As String\n" + statement).Execute();
+
+        clipboard.Text.Should().BeNull();
+    }
+
     [Fact]
     public async Task Text_round_trip_distinguishes_empty_text_from_no_text()
     {

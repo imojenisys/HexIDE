@@ -305,6 +305,23 @@ public class OwnStatementTests : BaseVBTestFixture
         AssertDebugLog([]);
     });
 
+    // https://github.com/hexide-io/HexIDE/issues/9184 and docs/vb6-fidelity-oracle/a-procedure-of-your-own-named-like-a-statement.md.
+    [Theory]
+    [InlineData("Beep")]
+    [InlineData("MkDir(\"a\")")]
+    [InlineData("Randomize(1)")]
+    [InlineData("SaveSetting(\"a\", \"b\", \"c\", \"d\")")]
+    [InlineData("VBA.SaveSetting(\"a\", \"b\", \"c\", \"d\")")]
+    [InlineData("VBA.FileSystem.Kill(\"a\")")]
+    public async Task A_library_statement_cannot_be_used_as_a_value(string expression)
+    {
+        var run = () => Run($"On Error Resume Next\nDim x\nx = {expression}\nDebug.Print \"went on\"");
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage("Compile error:\n\nExpected Function or variable");
+
+        AssertDebugLog([]);
+        SettingsStore.Values(["a", "b"]).Should().BeNull();
+    }
+
     [Fact]
     public Task A_Function_of_the_name_is_called_in_an_expression_and_by_Call() => OnTheDisk(async folder =>
     {

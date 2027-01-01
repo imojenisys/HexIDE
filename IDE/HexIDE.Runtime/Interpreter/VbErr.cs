@@ -128,14 +128,24 @@ public class VbErr(Func<string>? projectName = null) : ICSharpProxy, ICSharpProp
                 if (args.Count < 1)
                     throw new VBRunTimeException(VBStandardError.InvalidProcedureCall);
                 Raise(ToLong(args[0]),
-                    args.Count >= 2 ? VbDisplay.ToTextOrNull(args[1]) : null,
-                    args.Count >= 3 ? VbDisplay.ToTextOrNull(args[2]) : null,
+                    args.Count >= 2 ? RaiseText(args[1], isSource: true) : null,
+                    args.Count >= 3 ? RaiseText(args[2], isSource: false) : null,
                     args.Count >= 4 && !args[3].IsMissing ? HelpFileValue(args[3]) : null,
                     args.Count >= 5 && !args[4].IsMissing ? HelpContextValue(args[4]) : null);
                 break;
             default:
                 throw new VBRunTimeException(VBStandardError.MethodOrDataMemberNotFound, "Err." + method);
         }
+    }
+
+    // Raise's argument conversion reports the dispatch error directly. Raise itself still maps an explicitly given HRESULT (#9180).
+    private static string? RaiseText(Vb6Value value, bool isSource)
+    {
+        if (isSource && value.IsNull)
+            throw new VBRunTimeException(VBStandardError.InvalidUseOfNull);
+        if (value.Type == Vb6Value.ValueType.Error)
+            throw new VBRunTimeException(VBStandardError.DispatchTypeMismatch);
+        return VbDisplay.ToTextOrNull(value);
     }
 
     public bool TryGetProperty(string name, out Vb6Value value)

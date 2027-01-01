@@ -76,6 +76,9 @@ public partial class VB6BuiltIns
         var section = Supplied(a, 1) ? ElementText(a[1]) : null;
         var path = SettingsPath(app, section);
         var key = Supplied(a, 2) ? ElementText(a[2]) : null;
+        // A key needs a section. An omitted section must never let this delete a value on the application's own key (#9186).
+        if (section is null && key is not null)
+            throw InvalidCall();
         var store = stdLib.Settings;
         if (key is not null)
         {

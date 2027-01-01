@@ -52,6 +52,101 @@ public class AppObjectTests
         public void DebugPrint(Vb6Value value) => log.Add(value);
     }
 
+    // Major in both spellings was measured in SP6 native and p-code (https://github.com/hexide-io/HexIDE/issues/8944).
+    [Theory]
+    [InlineData("VB")]
+    [InlineData("VB.Global")]
+    public async Task Qualified_App_reads_the_projects_version(string qualifier)
+    {
+        var log = await Run($"Debug.Print CStr({qualifier}.App.Major)", Probe);
+
+        log.Should().ContainSingle().Which.Value.Should().Be("1");
+    }
+
+    // A qualified Let and With use the same App as a bare read (#8944).
+    [Theory]
+    [InlineData("VB")]
+    [InlineData("VB.Global")]
+    public async Task Qualified_App_store_and_With_reach_the_same_object(string qualifier)
+    {
+        var log = await Run($"""
+            Dim App As String
+            {qualifier}.App.Title = "changed"
+            With {qualifier}.App
+                Debug.Print .Title
+            End With
+            Debug.Print App
+            """, Probe);
+
+        log.Select(v => v.Value).Should().Equal("changed", "");
+    }
+
+    [Fact]
+    public async Task Qualified_App_bypasses_a_procedure_of_the_same_name()
+    {
+        var log = await Run("""
+            Debug.Print CStr(VB.App.Major)
+            Function App() As Long
+                Debug.Print "called App"
+                App = 7
+            End Function
+            """, Probe);
+
+        log.Should().ContainSingle().Which.Value.Should().Be("1");
+    }
+
+    [Fact]
+    public async Task The_project_named_VB_is_the_qualifier()
+    {
+        var log = await Run("""
+            Debug.Print VB.App
+            Public Function App() As String
+                App = "project"
+            End Function
+            """, Probe with { ProjectName = "VB" });
+
+        log.Should().ContainSingle().Which.Value.Should().Be("project");
+    }
+
+    [Fact]
+    public async Task A_variable_named_VB_hides_the_library()
+    {
+        var log = await Run("""
+            Dim VB As Collection
+            Set VB = New Collection
+            VB.Add "local", "App"
+            Debug.Print VB("App")
+            Debug.Print VB.Count
+            """, Probe);
+
+        log.Select(v => v.Value).Should().Equal("local", 1L);
+    }
+
+    // #8944 measured a syntax error for Global.App without the VB library.
+    [Theory]
+    [InlineData("Global.App.Major", "*Syntax error*")]
+    [InlineData("VBA.App.Major", "*Method or data member not found*")]
+    public async Task App_cannot_be_read_through_another_qualifier(string expression, string message)
+    {
+        var run = () => Run($"Debug.Print {expression}", Probe);
+
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage(message);
+    }
+
+    // The #8944 issue and its measuring comment confirm these already work.
+    [Theory]
+    [InlineData("VB.LoadPicture().Type", "0")]
+    [InlineData("VBA.UCase(\"a\")", "A")]
+    [InlineData("VBA.Strings.UCase(\"a\")", "A")]
+    [InlineData("VBRUN.ColorConstants.vbRed", "255")]
+    [InlineData("VBA.VbMsgBoxResult.vbYes", "6")]
+    public async Task Other_library_members_still_resolve(string expression, string expected)
+    {
+        var log = await Run($"Debug.Print CStr({expression})", Probe);
+
+        log.Should().ContainSingle().Which.Value.Should().Be(expected);
+    }
+
     [Fact]
     public async Task App_reports_the_projects_title()
     {

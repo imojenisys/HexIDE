@@ -1277,6 +1277,8 @@ take a value.
 - **WHEN** a program calls `DeleteSetting "app", v` with `v` left out
 - **THEN** every section of the program is deleted, as in VB6
 - **AND** with `DeleteSetting "app", "s1", v` only the section `s1`
+- **AND** with `DeleteSetting "app", , "k"` or `DeleteSetting "app", v, "k"` it raises error 5 and deletes nothing
+  ([#9186](https://github.com/hexide-io/HexIDE/issues/9186), [forwarded argument measurements](../../../docs/vb6-fidelity-oracle/an-argument-left-out-is-an-error-value.md))
 
 #### Scenario: Stored in a PropertyBag
 - **WHEN** a program writes one with `WriteProperty "a", v` and reads it back
@@ -2542,6 +2544,11 @@ procedure of your own named like a statement](../../../docs/vb6-fidelity-oracle/
 - **WHEN** the program runs `Kill "a.txt"`
 - **THEN** its own Sub runs, and the file is deleted
 
+#### Scenario: A library statement used as a value
+- **WHEN** a program uses a library statement such as `Beep` or `SaveSetting("a", "b", "c", "d")` as a value
+- **THEN** the interpreter SHALL report "Expected Function or variable" and SHALL leave the settings intact
+  ([#9184](https://github.com/hexide-io/HexIDE/issues/9184))
+
 #### Scenario: Another thing of the name
 - **WHEN** a variable, a constant, a property, a control, a form, an Enum or a module that this procedure can see is named `Kill`, and it runs `Kill "a.txt"`
 - **THEN** the statement is refused with VB6's message, and the file is still there
@@ -2550,6 +2557,19 @@ procedure of your own named like a statement](../../../docs/vb6-fidelity-oracle/
 #### Scenario: At a line's start with a colon
 - **WHEN** a line begins with `MkDir:`
 - **THEN** it's a label, also beside an own `Sub MkDir`
+
+### Requirement: The VB library SHALL expose its program-wide objects
+
+`VB.` and `VB.Global.` SHALL select the running program's built-in `App`, `Forms`, `Screen`, `Clipboard` and `Printer`
+even if a program declares a member of the same name. A visible variable, form or project named `VB` takes precedence.
+The qualifiers for Clipboard and Printer, and the Global spelling for objects other than App, are reasoned in
+[#8944](https://github.com/hexide-io/HexIDE/issues/8944).
+
+#### Scenario: Qualified reads
+- **WHEN** a project with major version 1 reads `VB.App.Major` or `VB.Global.App.Major`
+- **THEN** it reads 1, as measured in [#8944](https://github.com/hexide-io/HexIDE/issues/8944)
+- **AND** with one form loaded `VB.Forms.Count` reads 1
+- **AND** at 96 DPI `VB.Screen.TwipsPerPixelX` reads 15 as a Single
 
 ### Requirement: A name with a colon at a line's start SHALL be a label unless it's a reserved word
 At the start of a line, or after a line number that has no colon of its own, the interpreter SHALL read a name and a colon as a
@@ -4834,6 +4854,16 @@ emptied alike. Whatever else a parameter shares, a typed variable or an array, S
 - **THEN** Err.Number is 438 and r is Empty
 - **WHEN** r is "none" again and r = q executes
 - **THEN** Err.Number is 438 and r is still "none"
+
+### Requirement: Err.Raise SHALL report conversion errors in its text arguments
+
+`Err.Raise` SHALL raise the argument's conversion error before setting the requested error number
+in the following cases measured in [#9180](https://github.com/hexide-io/HexIDE/issues/9180).
+
+#### Scenario: Null source or an Error value in either text argument
+- **WHEN** `Err.Raise 5, Null` executes
+- **THEN** an error handler sees error 94
+- **AND** with `Err.Raise 5, CVErr(5)` or `Err.Raise 5, , CVErr(5)` the handler sees -2147352571
 
 ### Requirement: Err help properties
 

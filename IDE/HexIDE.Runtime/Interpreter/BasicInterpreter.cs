@@ -1962,6 +1962,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     && HasProcedure(other, name, publicOnly: true)))
                 continue;
 
+            if (StatementExecutor.IsDeleteSettingWithBlankSection(name, call.argsCall()))
+                continue;
+
             var error = new VBCompileErrorException(StatementExecutor.WrongCount(name, call.argsCall()) ?? "Syntax error") { Line = keyword.Line };
             ErrorPlace.Note(error, module.Name, keyword.Line, procedure: null);
             // As a syntax error, it stops only its own procedure under Compile On Demand (#8845).
@@ -3467,7 +3470,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         //
         // The library level now carries its NAME, because it selects: VBRUN.vbCancel is 0 and
         // VBA.vbCancel is 2. It used to be nameless, which is exactly why it could only be transparent.
-        if (IsLibraryName(name)) { target = new QualifierTarget(QualifierKind.Library, null, null, name); return true; }
+        // A project named VB owns its qualifier, including where it would otherwise select the global objects (#8944).
+        if (IsLibraryName(name) && !(name.Equals("VB", StringComparison.OrdinalIgnoreCase)
+            && name.Equals(ProjectName, StringComparison.OrdinalIgnoreCase)))
+        { target = new QualifierTarget(QualifierKind.Library, null, null, name); return true; }
         // An in-box enum or constant module used as the leading qualifier: `DragConstants.vbCancel`.
         // Measured: the container selects on its own, and `DragConstants.vbYes` is refused.
         if (VB6InBoxLibraries.IsContainer(name) && !IsProgramsOwn(name, from))
