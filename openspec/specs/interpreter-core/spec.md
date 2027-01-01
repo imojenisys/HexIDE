@@ -5324,10 +5324,28 @@ the object it began with (#9065, [measured](../../../docs/vb6-fidelity-oracle/wh
 - **WHEN** it runs `v = Empty` or `Set v = Nothing`, and the next statement reads `.X`
 - **THEN** that raises 424 or 91
 
+### Requirement: Lifetime of a With's own object
+
+A `With` SHALL release its reference to the object it made at `End With`. If control leaves early, it
+SHALL keep the object until it runs again or its procedure invocation ends. This includes direct factory
+calls that return a new object (#8083). [VB6 SP6 measurements for `With New`](../../../docs/vb6-fidelity-oracle/class_terminate-lifecycle.md#when-a-withs-own-object-goes-if-the-with-is-left-early-2026-12-23-8047-sp6).
+
+#### Scenario: The same With runs again in a loop
+
+- **WHEN** `GoTo`, `Exit For` or an error's handler leaves a `With` early and the loop reaches it again
+- **THEN** the previous object is released before the header runs again
+- **AND** another `With` or another invocation of the procedure has its own object
+
+#### Scenario: The procedure ends
+
+- **WHEN** a procedure returns or unwinds on an unhandled error
+- **THEN** its saved With objects are released with the locals
+- **AND** ending the program with `End` suppresses termination hooks
+
 ### Requirement: With New holds an ordinary form through the block
 
 `With New Form1` SHALL create a separate instance through the `New` expression path. The With statement
-SHALL release its reference when the block ends and use the same error unwinding as `With New` of a class.
+SHALL release its reference at `End With` and use the same error unwinding as `With New` of a class.
 MDI forms and MDI children SHALL refuse with #7121 pending measurement. The ordinary form's lifetime was
 measured in VB6 SP6, native and p-code ([oracle PR #7716](https://github.com/hexide-io/HexIDE/pull/7716)).
 

@@ -161,6 +161,8 @@ public sealed class VbObject
     /// </summary>
     internal StaticLocals? Statics { get; set; }
 
+    internal long CreationVersion { get; set; }
+
     /// <summary>Live reference count — how many named-storage holds (variable/field slots) + transient holders
     /// (<c>Me</c> during a method, <c>ByVal</c> object params, statement temporaries) currently reference this
     /// instance. Maintained incrementally by <see cref="BasicInterpreter.AddRef"/>/<c>ReleaseRef</c> as the

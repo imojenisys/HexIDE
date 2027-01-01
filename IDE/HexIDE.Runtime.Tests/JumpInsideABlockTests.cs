@@ -146,10 +146,33 @@ public class JumpInsideABlockTests : BaseVBTestFixture
     }
 
     // The blocks round the label are let go of too when leaving the ones inside it raises.
+    // Use an existing Bad so the With releases its temporary reference on the way out (#8083).
     [Fact]
     public async Task An_error_in_Class_Terminate_on_the_way_to_the_label_leaves_nothing_behind()
     {
-        var run = () => RunClasses("Sub Main()\nDim i\nOn Error GoTo H\nWith New Good\nFor i = 1 To 2\nWith New Bad\nErr.Raise 5\nEnd With\nSkip: Debug.Print \"skip\"\nNext\nEnd With\nExit Sub\nH: Resume Skip\nEnd Sub\nMain",
+        var run = () => RunClasses("""
+            Dim pending As Bad
+            Main
+            Sub Main()
+                Dim i
+                On Error GoTo H
+                With New Good
+                    For i = 1 To 2
+                        Set pending = New Bad
+                        With TakeBad()
+                            Err.Raise 5
+                        End With
+            Skip:       Debug.Print "skip"
+                    Next
+                End With
+                Exit Sub
+            H:  Resume Skip
+            End Sub
+            Function TakeBad() As Bad
+                Set TakeBad = pending
+                Set pending = Nothing
+            End Function
+            """,
             ("Good", "Private Sub Class_Terminate()\nDebug.Print \"good gone\"\nEnd Sub\n"),
             ("Bad", "Private Sub Class_Terminate()\nDebug.Print \"bad gone\"\nErr.Raise 1234\nEnd Sub\n"));
 

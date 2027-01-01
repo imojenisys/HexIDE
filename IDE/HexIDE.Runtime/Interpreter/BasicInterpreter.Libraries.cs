@@ -52,7 +52,7 @@ public partial class BasicInterpreter
         return null;
     }
 
-    internal Vb6Value NewLibraryObject(LibraryClass cls) => new(new LibraryObject(cls.Factory()));
+    internal Vb6Value NewLibraryObject(LibraryClass cls) => new(new LibraryObject(cls.Factory()) { CreationVersion = ++ObjectCreationVersion });
 
     internal async Task<Vb6Value?> CallLibraryMember(LibraryClass cls, string name, List<Vb6Value> args)
     {
@@ -88,6 +88,7 @@ public partial class BasicInterpreter
     internal sealed class LibraryObject(ICSharpProxy host) : ICSharpAsyncProxy, ICSharpPropertyBag
     {
         internal ICSharpProxy Host { get; } = host;
+        internal long CreationVersion { get; init; }
         internal int References;
         internal bool Released;
         public bool TryGetProperty(string name, out Vb6Value value)
