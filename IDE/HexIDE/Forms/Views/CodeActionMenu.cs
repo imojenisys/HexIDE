@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
-using HexIDE.Forms.ViewModels;
 using HexIDE.Lsp;
 
 namespace HexIDE.Forms.Views;
@@ -11,7 +10,7 @@ namespace HexIDE.Forms.Views;
 internal static class CodeActionMenu
 {
     /// <summary>One action: its title as the server sent it, and why it can't be chosen where it can't.</summary>
-    internal static MenuItem Item(CodeEditorViewModel vm, OfferedCodeAction action)
+    internal static MenuItem Item(IQuickFixDocument vm, OfferedCodeAction action)
     {
         var item = new MenuItem
         {
@@ -34,7 +33,7 @@ internal static class CodeActionMenu
     /// The fixes in one list, with nothing to open first: under the server's name where there is more than one, and that name can't
     /// be chosen. <c>First</c> is the one to start at, which is the first that its server prefers, or else the first there is.
     /// </summary>
-    internal static (IReadOnlyList<MenuItem> Items, MenuItem? First) Fixes(CodeEditorViewModel vm, IReadOnlyList<OfferedCodeAction> actions)
+    internal static (IReadOnlyList<MenuItem> Items, MenuItem? First) Fixes(IQuickFixDocument vm, IReadOnlyList<OfferedCodeAction> actions)
     {
         List<MenuItem> items = [];
         MenuItem? first = null, preferred = null;

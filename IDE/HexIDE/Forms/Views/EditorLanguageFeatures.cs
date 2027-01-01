@@ -99,6 +99,7 @@ internal sealed class EditorLanguageFeatures : IDisposable
     private Task _completionShown = Task.CompletedTask;
     private Task _signatureShown = Task.CompletedTask;
     internal Task PendingRequests => Task.WhenAll(_completionShown, _signatureShown);
+    internal CompletionWindow? OpenCompletionWindow => _completionWindow;
     internal IReadOnlyList<Avalonia.Controls.Primitives.Popup> OpenPopups =>
         new Avalonia.Controls.Primitives.Popup?[] { _completionWindow, _insightWindow }
             .Concat(CompletionSnippet.OpenChoiceWindows(area)).Where(p => p is { IsOpen: true }).Select(p => p!).ToList();

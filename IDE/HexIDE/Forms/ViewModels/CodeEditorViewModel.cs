@@ -15,6 +15,7 @@ using AvaloniaEdit.Document;
 using HexIDE.Bookmarks;
 using HexIDE.Controls;
 using HexIDE.Events;
+using HexIDE.Forms.Views;
 using HexIDE.IDE;
 using HexIDE.Language;
 using HexIDE.Localization;
@@ -31,7 +32,7 @@ using Serilog;
 
 namespace HexIDE.Forms.ViewModels;
 
-public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchableDocument, IOutlineDocument, HexIDE.Forms.Views.IEditorNavigationQueries
+public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchableDocument, IOutlineDocument, HexIDE.Forms.Views.IEditorNavigationQueries, IQuickFixDocument
 {
     private readonly IWindowManager windowManager;
     private readonly HexIDE.Debugging.IRunScope runScope;
@@ -2196,9 +2197,15 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         return placed;
     }
 
-    internal string NoQuickFixMenuLabel => localization.GetString("Str.CodeEditor.Context.NoQuickFix");
+    string IQuickFixDocument.QuickFixesCaption => QuickFixesCaption;
+    string IQuickFixDocument.NoCodeActionsMenuLabel => NoCodeActionsMenuLabel;
+    bool IQuickFixDocument.MayHaveQuickFix(int offset) => MayHaveQuickFix(offset);
+    Task<bool> IQuickFixDocument.HasQuickFixAsync(int offset, CancellationToken ct) => HasQuickFixAsync(offset, ct);
+    Task<OfferedCodeAction[]> IQuickFixDocument.RequestCodeActionsAsync(int offset, CancellationToken ct) => RequestCodeActionsAsync(offset, ct);
+    Task<string?> IQuickFixDocument.ApplyCodeActionAsync(OfferedCodeAction action) => ApplyCodeActionAsync(action);
+    Task IQuickFixDocument.ShowRefusalAsync(string message) => ShowRefusalAsync(message);
 
-    internal string NoQuickFix => localization.GetString("Str.CodeEditor.QuickFix.NoEdit");
+    internal string NoQuickFixMenuLabel => localization.GetString("Str.CodeEditor.Context.NoQuickFix");
 
     internal async Task<OfferedCodeAction[]> RequestCodeActionsAsync(int offset, CancellationToken ct = default)
     {
@@ -2221,13 +2228,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     internal bool MayHaveQuickFix(int offset) => !IsReadOnly && LiveDocumentUri is { } uri && !AwaitingDiagnostics
         && lspClient.SupportsCapability(uri, "codeActionProvider") && ProblemsToFix(offset, out _).Length > 0;
 
-    private Diagnostic[] ProblemsToFix(int offset, out HexIDE.Lsp.Messages.Range caret)
-    {
-        var location = Document.GetLocation(offset);
-        var at = new Position(location.Line - 1, location.Column - 1);
-        caret = new(at, at);
-        return QuickFixProblems.OnLineOf(at, session?.Diagnostics ?? []);
-    }
+    private Diagnostic[] ProblemsToFix(int offset, out HexIDE.Lsp.Messages.Range caret) =>
+        QuickFixProblems.OnLineOf(Document, offset, session?.Diagnostics ?? [], out caret);
 
     /// <summary>The name of the list of quick fixes, without its access key.</summary>
     internal string QuickFixesCaption => HexIDE.Automation.MenuPath.StripAccessKey(localization.GetString("Str.CodeEditor.QuickFix.Title"));
@@ -2253,38 +2255,26 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         return await lspClient.RequestCodeActionsAsync(uri, range, diagnostics, only, ct);
     }
 
-    internal async Task<string?> ApplyCodeActionAsync(OfferedCodeAction action, CancellationToken ct = default)
+    internal Task<string?> ApplyCodeActionAsync(OfferedCodeAction action, CancellationToken ct = default) =>
+        EditorCodeAction.ApplyAsync(action, localization,
+            (edit, documentFor) => ApplyRename(edit, "", documentFor, codeAction: true),
+            FlushCodeActionTargetAsync, TryRunClientCommandAsync, ct);
+
+    private Task FlushCodeActionTargetAsync(string uri, CancellationToken ct)
     {
-        if (action.DisabledReason is { } disabled) return disabled;
-        if (action.Resolve is { } resolve) action = await resolve(ct);
-        if (action.DisabledReason is { } resolvedReason) return resolvedReason;
-        if (action.Edit is null && action.Command is null) return NoQuickFix;
-        if (action.Edit is { } edit && ApplyRename(edit, "", action.DocumentFor, codeAction: true) is { } refusal) return refusal;
-        if (action.Command is { } command)
-        {
-            if (action.Edit is { } applied)
-            {
-                var uris = applied.DocumentChanges is { } changes
-                    ? changes.Where(c => c.TextDocument is not null).Select(c => c.TextDocument!.Uri)
-                    : applied.Changes?.Keys.AsEnumerable() ?? [];
-                foreach (var uri in uris.Distinct(LspDocumentUri.Comparer))
-                {
-                    var target = LspDocumentUri.AreSame(uri, GetDocumentUriPublic()) ? this
-                        : editorService.CodeDocumentForUri(uri) is { } identity ? editorService.FindOpenCode(identity) : null;
-                    if (target is not null) await target.FlushDocumentAsync(ct);
-                }
-            }
-            if (await TryRunClientCommandAsync(command)) return null;
-            if (action.CanExecute?.Invoke(command) != true || action.Execute is not { } execute)
-                return string.Format(localization.GetString("Str.CodeEditor.QuickFix.UnsupportedCommand"), command.CommandName);
-            try { await execute(command, ct); }
-            catch (HexIDE.Addins.AddinCommandException ex) { return ex.Message; }
-        }
-        return null;
+        var target = LspDocumentUri.AreSame(uri, GetDocumentUriPublic()) ? this
+            : editorService.CodeDocumentForUri(uri) is { } identity ? editorService.FindOpenCode(identity) : null;
+        return target?.FlushDocumentAsync(ct) ?? Task.CompletedTask;
     }
 
     /// <summary>Checks every target before writing any buffer, then gives each its own undo step.</summary>
-    internal string? ApplyRename(WorkspaceEdit edit, string oldName, Func<string, RenameDocumentSnapshot?>? documentFor = null, bool codeAction = false, bool takeFocus = true)
+    internal string? ApplyRename(WorkspaceEdit edit, string oldName, Func<string, RenameDocumentSnapshot?>? documentFor = null, bool codeAction = false, bool takeFocus = true) =>
+        ApplyWorkspaceCodeEdit(edit, oldName, documentFor, codeAction, takeFocus, editorService,
+            projectService, localization, lspClient, this);
+
+    internal static string? ApplyWorkspaceCodeEdit(WorkspaceEdit edit, string oldName,
+        Func<string, RenameDocumentSnapshot?>? documentFor, bool codeAction, bool takeFocus, IEditorService editorService,
+        IProjectService? projectService, ILocalizationService localization, ILspClient lspClient, CodeEditorViewModel? source)
     {
         string Refuse(string uri, string key = "Str.CodeEditor.Msg.RenameDocumentRefused")
         {
@@ -2315,13 +2305,15 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         var versions = targets.Select(t => (Local: LspDocumentSession.VersionsFor(lspClient, t.Uri),
             Server: documentFor?.Invoke(t.Uri))).ToArray();
         var prepared = new List<(string Uri, DocumentIdentity Identity, List<TextChange> Changes)>();
+        var sourceUri = targets.Count > 0 ? source?.GetDocumentUriPublic() : null;
+        var sourceIdentity = source?.OpenDocument;
         for (var i = 0; i < targets.Count; i++)
         {
             var target = targets[i];
-            var identity = LspDocumentUri.AreSame(target.Uri, GetDocumentUriPublic())
-                ? Identity : editorService.CodeDocumentForUri(target.Uri);
+            var identity = sourceUri is not null && LspDocumentUri.AreSame(target.Uri, sourceUri)
+                ? sourceIdentity : editorService.CodeDocumentForUri(target.Uri);
             if (identity is null) return Refuse(target.Uri);
-            var editor = identity == Identity ? this : editorService.FindOpenCode(identity);
+            var editor = identity == sourceIdentity ? source : editorService.FindOpenCode(identity);
             var module = identity.Module;
             var form = module is not null ? module.FormPart : identity.Form;
             if (module is { CanSaveFaithfully: false } || form is { CanSaveFaithfully: false }) return Refuse(target.Uri);
@@ -2349,8 +2341,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             else
             {
                 editor?.RefreshModelModified();
-                var modified = editor?.IsModified ?? (module is not null
-                    ? projectService.HasUnsavedChanges(module) : projectService.HasUnsavedChanges(form!));
+                var modified = editor?.IsModified ?? (projectService is null || (module is not null
+                    ? projectService.HasUnsavedChanges(module) : projectService.HasUnsavedChanges(form!)));
                 if (modified) return Refuse(target.Uri, "Str.CodeEditor.Msg.RenameUnsavedChanges");
             }
 
@@ -2382,8 +2374,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             prepared.Add((target.Uri, identity, resolved));
         }
 
-        var caret = CaretOffset;
-        var sourceChanges = prepared.FirstOrDefault(p => p.Identity == Identity).Changes;
+        var caret = source?.CaretOffset ?? 0;
+        var sourceChanges = prepared.FirstOrDefault(p => p.Identity == sourceIdentity).Changes;
         if (sourceChanges is not null)
         {
             var shift = 0;
@@ -2401,12 +2393,13 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             caret += shift;
         }
         foreach (var target in prepared)
-            (target.Identity == Identity ? this : takeFocus ? editorService.OpenCodeForUri(target.Uri)!
+            (target.Identity == sourceIdentity ? source! : takeFocus ? editorService.OpenCodeForUri(target.Uri)!
                 : editorService.OpenCodeForUri(target.Uri, false)!).ApplyAsOneStep(target.Changes);
-        if (prepared.Count > 0 && takeFocus) editorService.OpenCodeForUri(GetDocumentUriPublic());
-        CaretOffset = Math.Clamp(caret, 0, Document.TextLength);
+        if (source is null) return null;
+        if (prepared.Count > 0 && takeFocus) editorService.OpenCodeForUri(source.GetDocumentUriPublic());
+        source.CaretOffset = Math.Clamp(caret, 0, source.Document.TextLength);
         if (prepared.Count > 0 && !codeAction)
-            statusBarService.SetTemporaryMessage(string.Format(localization.GetString("Str.CodeEditor.Msg.RenamedInModules"),
+            source.statusBarService.SetTemporaryMessage(string.Format(localization.GetString("Str.CodeEditor.Msg.RenamedInModules"),
                 prepared.Count), TimeSpan.FromSeconds(5));
         return null;
     }
@@ -2700,53 +2693,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         }
     }
 
-    private async Task<bool> TryRunClientCommandAsync(Command command)
-    {
-        if (command.CommandName is "editor.action.rename")
-        {
-            try
-            {
-                if (command.Arguments is not { Length: >= 2 } args) return false;
-                var uri = args[0].GetString();
-                if (uri is null) return false;
-                var position = new Position(args[1].GetProperty("line").GetInt32(), args[1].GetProperty("character").GetInt32());
-                return await CodeEditorClientActions.StartRenameAsync(editorService, this, uri, position);
-            }
-            catch (Exception error) when (error is System.Text.Json.JsonException or InvalidOperationException
-                or KeyNotFoundException or FormatException)
-            {
-                Log.Warning(error, "Invalid rename client command arguments");
-                return false;
-            }
-        }
-        if (command.CommandName is "editor.action.showReferences")
-        {
-            if (command.Arguments is not { Length: >= 3 } arguments
-                || arguments[2].ValueKind != System.Text.Json.JsonValueKind.Array) return true;
-            try
-            {
-                var locations = arguments[2].EnumerateArray().Select(item =>
-                {
-                    var range = item.GetProperty("range");
-                    Position ReadPosition(string name)
-                    {
-                        var p = range.GetProperty(name);
-                        return new Position(p.GetProperty("line").GetInt32(), p.GetProperty("character").GetInt32());
-                    }
-                    return new Location(item.GetProperty("uri").GetString()!,
-                        new HexIDE.Lsp.Messages.Range(ReadPosition("start"), ReadPosition("end")));
-                }).ToArray();
-                CodeEditorClientActions.ShowReferences(eventBus, locations);
-            }
-            catch (Exception error) when (error is System.Text.Json.JsonException or InvalidOperationException
-                or KeyNotFoundException or FormatException)
-            {
-                Log.Warning(error, "Invalid show-references code lens arguments");
-            }
-            return true;
-        }
-        return false;
-    }
+    private Task<bool> TryRunClientCommandAsync(Command command) =>
+        CodeEditorClientActions.TryRunAsync(command, editorService, eventBus, this);
 
     internal async Task<bool> StartRenameAtAsync(Position position)
     {

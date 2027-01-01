@@ -21,6 +21,7 @@ namespace HexIDE.Forms.Views;
 public partial class RelatedDocumentEditorView : UserControl
 {
     private EditorLanguageFeatures? _languageFeatures;
+    private EditorQuickFixList? _quickFixList;
     private EditorDocumentLinks? _documentLinks;
     private HexIDE.Debugging.ExternalStopMark? _stopMark;
     private void RefreshLinks(object? sender, EventArgs args) => _documentLinks?.Refresh();
@@ -73,6 +74,15 @@ public partial class RelatedDocumentEditorView : UserControl
         if (_languageFeatures is { } features && _foldingEditor is { } editor && DataContext is RelatedDocumentEditorViewModel vm)
             _ = features.GoToDeclarationAsync(editor, vm.NavigateToUri);
     }
+
+    private void CanShowQuickFixes(object? sender, Avalonia.Labs.Input.CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = _quickFixList is not null && DataContext is RelatedDocumentEditorViewModel { LoadError: null };
+        e.Handled = true;
+    }
+
+    private void ShowQuickFixesExecuted(object? sender, Avalonia.Labs.Input.ExecutedRoutedEventArgs e) =>
+        _quickFixList?.ShowQuickFixes();
 
     private sealed class CarriedFileCompletionRules(RelatedDocumentEditorViewModel vm) : IEditorCompletionRules
     {
@@ -176,6 +186,8 @@ public partial class RelatedDocumentEditorView : UserControl
             () => _languageFeatures?.Hover?.Dismiss(), position => _languageFeatures?.Hover?.ConfigurePlacement(position));
         vm.LinksRefreshed += RefreshLinks;
         _languageFeatures = new EditorLanguageFeatures(editor.TextArea, vm, new CarriedFileCompletionRules(vm));
+        _quickFixList = new EditorQuickFixList(this, editor, this.FindControl<Canvas>("QuickFixLayer")!,
+            this.FindControl<Border>("QuickFixAnchor")!, null, vm, () => _languageFeatures?.OpenCompletionWindow);
         _languageFeatures.AttachHighlights(editor);
         _languageFeatures.AttachHover(editor, () => vm.Markers, marker => new TextBlock { Text = marker.Message }, uri =>
         {
@@ -395,6 +407,8 @@ public partial class RelatedDocumentEditorView : UserControl
         _documentLinks?.Dispose();
         _documentLinks = null;
         if (DataContext is RelatedDocumentEditorViewModel linksOwner) linksOwner.LinksRefreshed -= RefreshLinks;
+        _quickFixList?.Dispose();
+        _quickFixList = null;
         _languageFeatures?.Dispose();
         _languageFeatures = null;
         if (_tabWidthSettings is not null) _tabWidthSettings.PropertyChanged -= _tabWidthChanged;
@@ -455,6 +469,7 @@ public partial class RelatedDocumentEditorView : UserControl
     {
         _markerService?.SetMarkers(markers);
         _colorizer?.SetMarkers(markers);
+        _quickFixList?.Bulb.LookAgain();
 
         // A publish means a server started, initialized and read this document - which is the one thing
         // the folding request needs and the one thing the settle below can only guess at.

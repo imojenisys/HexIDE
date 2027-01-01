@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using AvaloniaEdit.Document;
 using HexIDE.Lsp.Messages;
 
 namespace HexIDE.Forms.ViewModels;
@@ -7,6 +8,15 @@ namespace HexIDE.Forms.ViewModels;
 /// <summary>Which problems the quick fixes at a place can be for.</summary>
 internal static class QuickFixProblems
 {
+    internal static Diagnostic[] OnLineOf(TextDocument document, int offset, IReadOnlyList<Diagnostic> problems,
+        out HexIDE.Lsp.Messages.Range range)
+    {
+        var location = document.GetLocation(offset);
+        var at = new Position(location.Line - 1, location.Column - 1);
+        range = new(at, at);
+        return OnLineOf(at, problems);
+    }
+
     /// <summary>
     /// Those on the line of <paramref name="caret"/>, the nearest first: the caret needn't be inside a problem to have it fixed.
     /// Whose they are isn't known here. Which of them a server is asked about, it is for each server by itself.

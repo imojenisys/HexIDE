@@ -13,7 +13,6 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Rendering;
-using HexIDE.Forms.ViewModels;
 using Serilog;
 using Path = Avalonia.Controls.Shapes.Path;
 
@@ -38,8 +37,8 @@ internal sealed class QuickFixBulb : IDisposable
 
     private readonly TextEditor editor;
     private readonly Canvas layer;
-    private readonly Control headers;
-    private readonly CodeEditorViewModel vm;
+    private readonly Control? headers;
+    private readonly IQuickFixDocument vm;
     private readonly ISettingsService settings;
     private readonly DispatcherTimer resting = new() { Interval = Rest };
     private CancellationTokenSource? asking;
@@ -53,7 +52,7 @@ internal sealed class QuickFixBulb : IDisposable
     /// <param name="layer">A canvas over the text, for the bulb alone.</param>
     /// <param name="headers">What lies over the top of the text, such as the procedure's own line once it has scrolled away.</param>
     /// <param name="open">Opens the list, as the key does.</param>
-    public QuickFixBulb(TextEditor editor, Canvas layer, Control headers, CodeEditorViewModel vm, Action open)
+    public QuickFixBulb(TextEditor editor, Canvas layer, Control? headers, IQuickFixDocument vm, Action open)
     {
         this.editor = editor;
         this.layer = layer;
@@ -113,7 +112,7 @@ internal sealed class QuickFixBulb : IDisposable
 
     private void OnWindowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CodeEditorViewModel.IsReadOnly)) LookAgain();
+        if (e.PropertyName == nameof(IQuickFixDocument.IsReadOnly)) LookAgain();
     }
 
     private void OnSettingChanged(object? sender, PropertyChangedEventArgs e)
@@ -209,7 +208,7 @@ internal sealed class QuickFixBulb : IDisposable
             var edge = view.Bounds.Width - size;
             if (end > edge) continue;
             var place = new Rect(at == own ? Math.Max(0, end) : edge, (top + bottom - size) / 2, size, size);
-            if (at == own || place.Y >= headers.Bounds.Height && place.Bottom <= view.Bounds.Height) return place;
+            if (at == own || place.Y >= (headers?.Bounds.Height ?? 0) && place.Bottom <= view.Bounds.Height) return place;
         }
         return null;
     }
@@ -217,6 +216,7 @@ internal sealed class QuickFixBulb : IDisposable
     public void Dispose()
     {
         asking?.Cancel();
+        asking = null;
         resting.Stop();
         resting.Tick -= OnRested;
         editor.TextChanged -= OnTextChanged;

@@ -59,6 +59,11 @@ public partial class CodeEditorView : UserControl
     private int _semanticVersion;
     // Retained as an observation point for the existing completion tests. The component owns the window.
     private CompletionWindow? _completionWindow;
+    private EditorQuickFixList? _quickFixList;
+
+    internal QuickFixBulb? QuickFixBulb => _quickFixList?.Bulb;
+    public void ShowQuickFixes() => _quickFixList?.ShowQuickFixes();
+    internal Task ShowQuickFixesAsync() => _quickFixList?.ShowQuickFixesAsync() ?? Task.CompletedTask;
     private int _onTypeGeneration;
     internal Task PendingOnTypeFormatting { get; private set; } = Task.CompletedTask;
     internal Task PendingDocumentLinks => _documentLinks?.PendingRequest ?? Task.CompletedTask;
@@ -584,7 +589,8 @@ public partial class CodeEditorView : UserControl
             codeLenses = new CodeLensDisplay(TextEditor, CodeLensLayer, vm.CreateCodeLensSession(),
                 command => vm.RunCodeLensAsync(command).ListenErrors());
 
-            AttachQuickFixBulb(vm);
+            _quickFixList = new EditorQuickFixList(this, TextEditor, QuickFixLayer, QuickFixAnchor, StickyHeaders,
+                vm, () => _completionWindow);
 
             _inlayHintRenderer = new InlayHintRenderer(TextEditor);
             TextEditor.TextArea.TextView.ElementGenerators.Add(_inlayHintRenderer);
@@ -890,7 +896,7 @@ public partial class CodeEditorView : UserControl
     {
         _markerService?.SetMarkers(markers);
         _colorizer?.SetMarkers(markers);
-        _quickFixBulb?.LookAgain();
+        _quickFixList?.Bulb.LookAgain();
     }
 
     private void VmOnFocusWindowRequest()
@@ -966,7 +972,8 @@ public partial class CodeEditorView : UserControl
 
         TextEditor.TextArea.TextView.VisualLinesChanged -= OnInlineValueViewportChanged;
         TextEditor.TextArea.TextView.ScrollOffsetChanged -= OnInlineValueViewportChanged;
-        DetachQuickFixBulb();
+        _quickFixList?.Dispose();
+        _quickFixList = null;
         _inlineValues?.Dispose();
         _inlineValues = null;
         ++_inlayRevision;
