@@ -653,6 +653,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Não é possível mudar o nome de {0}: existem alterações por guardar. Guarde e tente novamente.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} não tem nenhuma janela aberta, por isso o servidor de linguagem pode tê-lo lido noutra codificação. Abra-o e tente novamente.",
     "Str.CodeEditor.Msg.RenamedInModules": "Nome alterado em {0} módulos",
+    "Str.CodeEditor.General": "(Geral)",
+    "Str.CodeEditor.Declarations": "(Declarações)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Não se pode definir um ponto de interrupção nesta linha",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nenhuma expressão de inspeção selecionada",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "A expressão de inspeção selecionada não é válida",

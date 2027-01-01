@@ -71,15 +71,16 @@ public partial class KeymapPageViewModel : ObservableObject, IOptionsPage
             Error = string.Format(Text("Str.Archive.OpenErrorFormat"), SelectedKeymap, ex.Message);
             baseline = _keymapService.GetPackBindings("Default");
         }
+        var staged = _overrides.ToDictionary(pair => pair.Key,
+            pair => (IReadOnlyList<KeyGesture>)(pair.Value.Length == 0 ? [] : [KeyGesture.Parse(pair.Value)]));
+        var bindings = KeymapService.WithOverrides(baseline, staged);
         Commands = CommandKeyMapping.Table.Select(p =>
         {
             var name = CommandDisplayNames.DisplayName(p.Key, Text);
-            var user = _overrides.TryGetValue(p.Key, out var gesture);
+            var keys = bindings.TryGetValue(p.Key, out var keysForCommand) ? keysForCommand : [];
             return new KeymapCommandViewModel(p.Key, name,
-                user ? DisplayGesture(gesture!) : baseline.TryGetValue(p.Key, out var keys) ? string.Join(", ", keys.Select(k => DisplayGesture(k.ToString()))) : "",
-                Text(user ? "Str.Options.Keymap.User" : "Str.Options.Keymap.Pack"),
-                user ? (gesture!.Length == 0 ? [] : [KeyGesture.Parse(gesture)]) :
-                    baseline.TryGetValue(p.Key, out var values) ? values : []);
+                string.Join(", ", keys.Select(key => DisplayGesture(key.ToString()))),
+                Text(staged.ContainsKey(p.Key) ? "Str.Options.Keymap.User" : "Str.Options.Keymap.Pack"), keys);
         }).ToArray();
         OnPropertyChanged(nameof(Commands));
         OnPropertyChanged(nameof(FilteredCommands));

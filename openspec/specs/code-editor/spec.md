@@ -1009,6 +1009,18 @@ SHALL NOT navigate the caret while updating those selections. Choosing a procedu
 - **WHEN** diagnostics cause the document symbols and Procedure list to refresh
 - **THEN** the procedure containing the caret is selected and the caret and document text are unchanged
 
+### Requirement: The code window localizes its navigation labels
+
+The Object and Procedure boxes SHALL display the General and Declarations entries in the active IDE language.
+Changing the IDE language SHALL update those labels in every open code window while preserving the selected
+entries, caret, and source text. Control, procedure, and event entries SHALL keep their existing names.
+
+#### Scenario: Changing the language with a code window open
+- **GIVEN** General and Declarations are selected in an open code window
+- **WHEN** the user changes the IDE language to German
+- **THEN** the same entries display `(Allgemein)` and `(Deklarationen)`
+- **AND** the caret and document text are unchanged
+
 ### Requirement: Object and Procedure boxes follow the caret
 
 With document symbols available, both boxes SHALL follow the caret's innermost procedure range, without

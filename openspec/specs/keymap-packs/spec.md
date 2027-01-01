@@ -114,6 +114,12 @@ remove one override. Switching packs SHALL preserve staged overrides.
 - **THEN** its displayed gesture and source change without rebinding the running IDE
 - **AND** switching packs preserves the edits and previews the new pack's other bindings
 
+#### Scenario: Previewing a shortcut claimed by another command
+- **GIVEN** the selected pack or a staged override assigns a default Quick Fixes gesture to another command
+- **WHEN** the user views the Keymap page before applying the selection
+- **THEN** that gesture appears beside the command that claims it
+- **AND** Quick Fixes shows it only if a staged user override explicitly assigns it there
+
 ### Requirement: The Keymap page presents searchable, accessible command rows
 The Keymap page SHALL list every command in `CommandKeyMapping.Table` with its localized name where
 available, effective gesture and pack or user source. Ambiguous labels SHALL include their localized

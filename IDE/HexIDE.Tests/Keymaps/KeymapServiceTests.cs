@@ -145,6 +145,78 @@ public sealed class KeymapServiceTests : IDisposable
         ApplicationCommands.GoToDefinitionCommand.Gestures.Should().Contain(gesture);
     }
 
+    [AvaloniaFact]
+    public void PreviewMatchesTheAppliedPackWhenAnotherCommandTakesAQuickFixKey()
+    {
+        const string fix = nameof(ApplicationCommands.QuickFixCommand);
+        const string select = nameof(ApplicationCommands.SelectAllCommand);
+        var key = _gestures[fix].First(gesture => gesture.Key == Key.OemPeriod);
+        File.WriteAllText(Path.Combine(_directory, "Custom.json"),
+            """{"name":"Custom","bindings":{"SelectAllCommand":"KEY"}}""".Replace("KEY", key.ToString()));
+        var service = new KeymapService(_directory);
+        service.Apply("Default");
+        var settings = Substitute.For<ISettingsService>();
+        settings.ActiveKeymap.Returns("Default");
+        var page = new KeymapPageViewModel(settings, service);
+        IReadOnlyList<KeyGesture> Preview(string command) => page.Commands.Single(row => row.Id == command).Keys;
+
+        page.SelectedKeymap = "Custom";
+
+        File.Exists(service.OverridesPath).Should().BeFalse();
+        service.ActiveKeymap.Should().Be("Default");
+        ApplicationCommands.QuickFixCommand.Gestures.Should().Contain(key);
+        ApplicationCommands.SelectAllCommand.Gestures.Should().NotContain(key);
+        var expected = _gestures[fix].Where(gesture => !gesture.Equals(key)).ToArray();
+        Preview(fix).Should().Equal(expected);
+        Preview(select).Should().Equal(key);
+
+        page.SaveToSettings();
+        ApplicationCommands.QuickFixCommand.Gestures.Should().Equal(expected);
+        ApplicationCommands.SelectAllCommand.Gestures.Should().Equal(key);
+
+        page.SelectedKeymap = "Default";
+        page.SaveToSettings();
+        page.SelectedKeymap = "Custom";
+        Preview(fix).Should().Equal(expected);
+        Preview(select).Should().Equal(key);
+        ApplicationCommands.QuickFixCommand.Gestures.Should().Contain(key);
+        File.Exists(service.OverridesPath).Should().BeFalse();
+    }
+
+    [AvaloniaFact]
+    public void PreviewHonoursStagedQuickFixOverridesAndKeepsClipboardAliasesOut()
+    {
+        const string fix = nameof(ApplicationCommands.QuickFixCommand);
+        const string select = nameof(ApplicationCommands.SelectAllCommand);
+        var key = _gestures[fix].First(gesture => gesture.Key == Key.OemPeriod);
+        var service = new KeymapService(_directory, isWindows: true);
+        service.Apply("Default");
+        var settings = Substitute.For<ISettingsService>();
+        settings.ActiveKeymap.Returns("Default");
+        var page = new KeymapPageViewModel(settings, service);
+        IReadOnlyList<KeyGesture> Preview(string command) => page.Commands.Single(row => row.Id == command).Keys;
+
+        page.ImportJson("""{"bindings":{"SelectAllCommand":"KEY"}}""".Replace("KEY", key.ToString())).Should().BeTrue();
+        Preview(fix).Should().NotContain(key);
+        Preview(select).Should().Contain(key);
+        foreach (var command in new[] { "CutCommand", "CopyCommand", "PasteCommand" })
+        {
+            var live = CommandKeyMapping.Table[command].Gestures;
+            live.Should().HaveCount(2);
+            Preview(command).Should().Equal(live[0]);
+        }
+        ApplicationCommands.QuickFixCommand.Gestures.Should().Contain(key);
+        File.Exists(service.OverridesPath).Should().BeFalse();
+
+        page.ImportJson("""{"bindings":{"SelectAllCommand":"KEY","QuickFixCommand":"KEY"}}"""
+            .Replace("KEY", key.ToString())).Should().BeTrue();
+        Preview(fix).Should().Equal(key);
+        Preview(select).Should().Equal(key);
+        page.SaveToSettings();
+        ApplicationCommands.QuickFixCommand.Gestures.Should().Equal(key);
+        ApplicationCommands.SelectAllCommand.Gestures.Should().Equal(key);
+    }
+
     // The built-in keymaps bind Alt+F5 themselves: a custom pack starts without it, one that can't be read falls back to
     // Default with it, and the baseline Options shows agrees with what is applied (#7635).
     [AvaloniaFact]

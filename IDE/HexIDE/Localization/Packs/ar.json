@@ -692,6 +692,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "تعذرت إعادة تسمية {0}: توجد تغييرات غير محفوظة. احفظ ثم حاول مرة أخرى.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "لا توجد نافذة مفتوحة لـ {0}، لذا ربما قرأه خادم اللغة بترميز آخر. افتحه وحاول مرة أخرى.",
     "Str.CodeEditor.Msg.RenamedInModules": "أُعيدت التسمية في {0} وحدات",
+    "Str.CodeEditor.General": "(عام)",
+    "Str.CodeEditor.Declarations": "(التصريحات)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "لا يمكن وضع نقطة توقف في هذا السطر",
     "Str.CodeEditor.Msg.NoWatchExpression": "لم يتم تحديد تعبير مراقبة",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "تعبير المراقبة المحدد غير صالح",

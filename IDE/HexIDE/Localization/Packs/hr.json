@@ -684,6 +684,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Nije moguće preimenovati {0}: postoje nespremljene promjene. Spremite i pokušajte ponovno.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} nema otvoren prozor, pa ga je jezični poslužitelj možda pročitao u drugom kodiranju. Otvorite ga i pokušajte ponovno.",
     "Str.CodeEditor.Msg.RenamedInModules": "Preimenovano u {0} modula",
+    "Str.CodeEditor.General": "(Općenito)",
+    "Str.CodeEditor.Declarations": "(Deklaracije)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Na ovom se retku ne može postaviti prijelomna točka",
     "Str.CodeEditor.Msg.NoWatchExpression": "Nije odabran nadzirani izraz",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Odabrani nadzirani izraz nije valjan",

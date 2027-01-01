@@ -687,6 +687,8 @@
     "Str.CodeEditor.Msg.RenameUnsavedChanges": "Kan ikke endre navn på {0}: det finnes ulagrede endringer. Lagre og prøv igjen.",
     "Str.CodeEditor.Msg.ClosedInAnotherEncoding": "{0} har ikke noe åpent vindu, så språkserveren kan ha lest det i en annen tegnkoding. Åpne det og prøv igjen.",
     "Str.CodeEditor.Msg.RenamedInModules": "Navn endret i {0} moduler",
+    "Str.CodeEditor.General": "(Generelt)",
+    "Str.CodeEditor.Declarations": "(Deklarasjoner)",
     "Str.CodeEditor.Msg.BreakpointNotAllowed": "Det kan ikke settes et brytepunkt på denne linjen",
     "Str.CodeEditor.Msg.NoWatchExpression": "Ingen overvåkingsuttrykk er valgt",
     "Str.CodeEditor.Msg.InvalidWatchExpression": "Det valgte overvåkingsuttrykket er ugyldig",
