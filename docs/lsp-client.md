@@ -56,7 +56,12 @@ path; `#L<n>` and `#<n>` fragments select a one-based target line, and `,<column
 one-based column, as vscode-json-language-server writes a `$ref`'s. Other targets go through
 the unchanged external-document policy: http, https and mailto ask every time; other schemes,
 including unloaded file URIs, are refused. A status message identifies a target not open in
-HexIDE. Links without targets do nothing; `documentLink/resolve` remains unsupported ([#7559](https://github.com/hexide-io/HexIDE/issues/7559)).
+HexIDE. Command-clicking a link without a target asks its originating server for the target
+when it advertises `documentLinkProvider.resolveProvider: true`. The resolve request echoes
+the link and its opaque `data`. A returned target follows the same navigation policy and
+is remembered until the editor requests links again. If the server cannot supply a target,
+the status bar says so. An edit, closing the editor, or another link click discards a pending
+answer. [#7559](https://github.com/hexide-io/HexIDE/issues/7559)
 
 ## The design claim this document is accountable to
 
@@ -2058,7 +2063,7 @@ specification's own [`metaModel.json`](https://raw.githubusercontent.com/microso
 the canonical machine-readable list, so the method names and directions are the specification's rather than
 this document's recollection of them.
 
-**HexIDE implements 69 of the 93.** That is not a deficiency in itself: no client implements them all. It is
+**HexIDE implements 70 of the 93.** That is not a deficiency in itself: no client implements them all. It is
 here so the shape of the gap is visible rather than inferred.
 
 **Legend** — ✅ implemented · ◐ partial · ○ not wired. Direction is → client-to-server, ← server-to-client,
@@ -2205,11 +2210,11 @@ here so the shape of the gap is visible rather than inferred.
 |---|---|---|---|
 | ✅ | `codeLens/resolve` | → | Requested individually on the issuing connection |
 
-### `documentLink/*` — 0 of 1
+### `documentLink/*` — 1 of 1
 
 | | Method | Dir | Notes |
 |---|---|---|---|
-| ○ | `documentLink/resolve` | → |  |
+| ✅ | `documentLink/resolve` | → | Command-click resolves a missing target through its originating server when offered (#7559). |
 
 ### `inlayHint/*` — 0 of 1
 

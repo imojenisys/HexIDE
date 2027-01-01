@@ -764,7 +764,7 @@ public class ShutdownWireShapeTests : IAsyncDisposable
 
     // ---- LSP framing, by hand ------------------------------------------------------------------
 
-    private static async Task<string?> ReadFrameAsync(Stream stream, CancellationToken ct)
+    internal static async Task<string?> ReadFrameAsync(Stream stream, CancellationToken ct)
     {
         var header = new List<byte>(64);
         var one = new byte[1];
@@ -804,7 +804,7 @@ public class ShutdownWireShapeTests : IAsyncDisposable
         return Encoding.UTF8.GetString(body);
     }
 
-    private static async Task WriteFrameAsync(Stream stream, string json, CancellationToken ct)
+    internal static async Task WriteFrameAsync(Stream stream, string json, CancellationToken ct)
     {
         // Collapse the interpolated literals' incidental newlines; the header must state the real length.
         var compact = JsonSerializer.Serialize(JsonDocument.Parse(json).RootElement);

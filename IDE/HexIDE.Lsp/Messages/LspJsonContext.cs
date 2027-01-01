@@ -57,6 +57,7 @@ namespace HexIDE.Lsp;
 [JsonSerializable(typeof(SelectionRange[]))]
 [JsonSerializable(typeof(DocumentLinkClientCapabilities))]
 [JsonSerializable(typeof(DocumentLinkParams))]
+[JsonSerializable(typeof(DocumentLink))]
 [JsonSerializable(typeof(DocumentLink[]))]
 [JsonSerializable(typeof(FoldingRangeParams))]
 [JsonSerializable(typeof(FoldingRange[]))]

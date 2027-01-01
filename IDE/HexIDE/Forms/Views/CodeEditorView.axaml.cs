@@ -920,6 +920,8 @@ public partial class CodeEditorView : UserControl
         }
         codeLenses?.Dispose();
         codeLenses = null;
+        _documentLinks?.Dispose();
+        _documentLinks = null;
         Minimap.Detach();
         _indentGuideRenderer?.Dispose();
         _indentGuideRenderer = null;
@@ -951,8 +953,6 @@ public partial class CodeEditorView : UserControl
             }
             vm.LanguageServerStateChanged -= OnLanguageServerStateChanged;
             vm.Analysis.Refreshed -= OnAnalysisRefreshed;
-            _documentLinks?.Dispose();
-            _documentLinks = null;
             vm.EditingChanged -= OnEditingChanged;
             if (_fontSettingsChanged is not null) vm.Settings.PropertyChanged -= _fontSettingsChanged;
             _fontSettingsChanged = null;

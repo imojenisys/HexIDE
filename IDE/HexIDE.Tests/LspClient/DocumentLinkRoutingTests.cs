@@ -31,4 +31,37 @@ public sealed class DocumentLinkRoutingTests
         await clients[1].Received(1).RequestDocumentLinksAsync(uri, Arg.Any<CancellationToken>());
         await clients[2].Received(noAnswer ? 1 : 0).RequestDocumentLinksAsync(uri, Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task ResolveGoesToTheServerThatReturnedTheLink()
+    {
+        const string uri = "file:///main.txt";
+        var first = Substitute.For<ILspClient>();
+        var second = Substitute.For<ILspClient>();
+        foreach (var client in new[] { first, second })
+        {
+            client.IsRunning.Returns(true);
+            client.SupportsCapability(uri, "documentLinkProvider").Returns(true);
+        }
+        first.RequestDocumentLinksAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult<DocumentLink[]?>(null));
+        var link = new DocumentLink(new(new(0, 0), new(0, 4)));
+        var resolved = link with { Target = "file:///other.txt" };
+        second.RequestDocumentLinksAsync(uri, Arg.Any<CancellationToken>()).Returns([link]);
+        second.ResolveDocumentLinkAsync(Arg.Is<DocumentLink>(value => ReferenceEquals(value, link)), Arg.Any<CancellationToken>())
+            .Returns(resolved);
+        await using var registry = new LspClientRegistry(
+            [new("first", "First", [".txt"], "plaintext", () => first, Priority: 20),
+             new("second", "Second", [".txt"], "plaintext", () => second, Priority: 10)],
+            Substitute.For<ILogger<LspClientRegistry>>());
+        var token = TestContext.Current.CancellationToken;
+        await registry.OpenDocumentAsync(uri, "text", isProjectMember: false, cancellationToken: token);
+
+        var links = await registry.RequestDocumentLinksAsync(uri, token);
+        var returned = links.Should().ContainSingle().Subject;
+        await second.DidNotReceive().ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+        (await registry.ResolveDocumentLinkAsync(returned, token)).Should().BeSameAs(resolved);
+        (await registry.ResolveDocumentLinkAsync(returned with { }, token)).Should().BeNull();
+        await first.DidNotReceive().ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+        await second.Received(1).ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+    }
 }

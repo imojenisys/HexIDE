@@ -260,6 +260,9 @@ public interface ILspClient : IAsyncDisposable
 
     Task<DocumentLink[]?> RequestDocumentLinksAsync(string uri, CancellationToken cancellationToken = default);
 
+    /// <summary>Asks the originating server for a missing link target when it offers resolution.</summary>
+    Task<DocumentLink?> ResolveDocumentLinkAsync(DocumentLink link, CancellationToken cancellationToken = default);
+
     Task<FoldingRange[]> RequestFoldingRangesAsync(string uri, CancellationToken cancellationToken = default);
 
     /// <summary>Sends textDocument/completion and returns completion items, or empty.</summary>

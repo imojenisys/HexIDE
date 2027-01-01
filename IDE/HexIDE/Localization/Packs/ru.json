@@ -70,6 +70,7 @@
     "Str.Menu.Edit.CallHierarchy": "Иерархия вызовов",
     "Str.CodeEditor.Context.CallHierarchy": "Иерархия вызовов",
     "Str.Lsp.LinkTargetNotOpen": "Цель ссылки не открыта в HexIDE: {0}",
+    "Str.Lsp.LinkTargetUnavailable": "Языковой сервер не смог указать цель этой ссылки.",
     "Str.Lsp.OpenExternalUri": "Открыть этот URI вне HexIDE?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Иерархия вызовов",
     "Str.Menu.Edit.TypeHierarchy": "Иерархия типов",

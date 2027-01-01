@@ -112,6 +112,7 @@
     "Str.Menu.Edit.CallHierarchy": "_Jerarquía de llamadas",
     "Str.CodeEditor.Context.CallHierarchy": "_Jerarquía de llamadas",
     "Str.Lsp.LinkTargetNotOpen": "El destino del enlace no está abierto en HexIDE: {0}",
+    "Str.Lsp.LinkTargetUnavailable": "El servidor de lenguaje no pudo proporcionar un destino para este enlace.",
     "Str.Lsp.OpenExternalUri": "¿Abrir este URI fuera de HexIDE?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Jerarquía de llamadas",
     "Str.Menu.Edit.TypeHierarchy": "Jerar_quía de tipos",

@@ -107,6 +107,7 @@
     "Str.Menu.Edit.CallHierarchy": "Gerarc_hia delle chiamate",
     "Str.CodeEditor.Context.CallHierarchy": "_Gerarchia delle chiamate",
     "Str.Lsp.LinkTargetNotOpen": "La destinazione del collegamento non è aperta in HexIDE: {0}",
+    "Str.Lsp.LinkTargetUnavailable": "Il server del linguaggio non ha potuto fornire la destinazione di questo collegamento.",
     "Str.Lsp.OpenExternalUri": "Aprire questo URI al di fuori di HexIDE?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Gerarchia delle chiamate",
     "Str.Menu.Edit.TypeHierarchy": "Gerarchia dei tipi",

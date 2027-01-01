@@ -2642,6 +2642,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     }
 
     internal Task FollowDocumentLinkAsync(string target) => editorService.FollowDocumentLinkAsync(target);
+    internal Task FollowDocumentLinkAsync(DocumentLink link, CancellationToken ct) =>
+        editorService.FollowDocumentLinkAsync(link, Analysis.ResolveLinkTargetAsync, ct);
 
     public Task<FoldingRange[]> RequestFoldingRangesAsync(CancellationToken ct = default)
         => LiveDocumentUri is { } uri ? lspClient.RequestFoldingRangesAsync(uri, ct) : Task.FromResult<FoldingRange[]>([]);

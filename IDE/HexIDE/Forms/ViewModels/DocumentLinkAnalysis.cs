@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaEdit.Document;
+using HexIDE.Lsp;
 using HexIDE.Lsp.Messages;
 
 namespace HexIDE.Forms.ViewModels;
@@ -11,6 +13,7 @@ internal sealed class DocumentLinkAnalysis : IDisposable
     private object? version;
     private string? uri;
     private Task<DocumentLink[]>? answer;
+    private readonly Dictionary<DocumentLink, string> resolvedTargets = new(ReferenceEqualityComparer.Instance);
     private CancellationTokenSource lifetime = new();
     private bool disposed;
 
@@ -26,6 +29,17 @@ internal sealed class DocumentLinkAnalysis : IDisposable
         return (answer ??= request(lifetime.Token)).WaitAsync(token);
     }
 
+    internal async Task<string?> ResolveTargetAsync(DocumentLink link, ILspClient client, CancellationToken token)
+    {
+        if (disposed || token.IsCancellationRequested || answer is not { } request) return null;
+        if (resolvedTargets.TryGetValue(link, out var target)) return target;
+        var resolved = await client.ResolveDocumentLinkAsync(link, token);
+        if (disposed || token.IsCancellationRequested || !ReferenceEquals(request, answer)
+            || resolved?.Target is not { Length: > 0 } resolvedTarget) return null;
+        resolvedTargets[link] = resolvedTarget;
+        return resolvedTarget;
+    }
+
     internal void Invalidate()
     {
         if (disposed) return;
@@ -34,6 +48,7 @@ internal sealed class DocumentLinkAnalysis : IDisposable
         lifetime = new();
         version = null;
         answer = null;
+        resolvedTargets.Clear();
     }
 
     public void Dispose()
@@ -42,5 +57,6 @@ internal sealed class DocumentLinkAnalysis : IDisposable
         disposed = true;
         lifetime.Cancel();
         lifetime.Dispose();
+        resolvedTargets.Clear();
     }
 }
