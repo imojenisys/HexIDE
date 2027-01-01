@@ -93,7 +93,8 @@ public class IdleBreakTests
         }
     }
 
-    /// <summary>A procedure's undeclared variable is its own, new at each call. One that was made in the Immediate window mustn't become it.</summary>
+    /// <summary>A procedure's undeclared variable is its own, new at each call, and one made in the Immediate window at an idle break is another (measured,
+    /// SP6, 2027-01-01, the-immediate-window-at-a-break.md).</summary>
     [AvaloniaFact]
     public async Task A_name_made_at_an_idle_break_is_none_of_the_programs()
     {
@@ -134,6 +135,21 @@ public class IdleBreakTests
 
             await Dispatcher.UIThread.InvokeAsync(debug.Pause);
             (await debug.EvaluateAsync("?total; m")).Should().Be(" 100  12 ");
+
+            // Stopped in the procedure, only its own is there. What that's given, the procedure goes on with, and it ends with the call.
+            var lines = FormCodeText.WholeFile(form).ReplaceLineEndings("\n").Split('\n');
+            debug.SetBreakpoints("Form1", [Array.FindIndex(lines, line => line.Trim() == "total = total + 1") + 1]);
+            debug.Continue();
+            window.MouseDown(new Point(180, 20), MouseButton.Left);
+            window.MouseUp(new Point(180, 20), MouseButton.Left);
+            await WaitForStop(debug);
+            (await debug.EvaluateAsync("?total")).Should().Be("\n");
+            (await debug.EvaluateAsync("total = 50")).Should().BeEmpty();
+            debug.Continue();
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            window.Title.Should().Be("51 13");
+            await Dispatcher.UIThread.InvokeAsync(debug.Pause);
+            (await debug.EvaluateAsync("?total")).Should().Be(" 100 ");
         }
         finally
         {
