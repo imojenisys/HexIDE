@@ -1274,6 +1274,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Tämä kielipalvelin on tarkoitettu tiedostolle, jossa olet. Napsauta nähdäksesi, miksi se ei käynnistynyt.",
     "Str.StatusBar.BuildWith": "Käännetään työkalulla {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} luotiin kansioon {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Tiedostot {0} luotiin kansioon {1}.",
     "Str.StatusBar.BuildInProgress": "Koonti on jo käynnissä. Odota sen valmistumista.",
     "Str.StatusBar.Ready": "Valmis",
     "Str.FindReplace.Msg.TitleFind": "Etsi",

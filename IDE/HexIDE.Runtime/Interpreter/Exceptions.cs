@@ -12,6 +12,9 @@ public class VBRunTimeException : Exception
     internal string? VbHelpFile { get; set; }
     internal long? VbHelpContext { get; set; }
 
+    // For the host's fatal-error display only (#8780). Err and diagnostic logs read the original error.
+    internal string? WindowsLibrary { get; init; }
+
     /// <summary>The frame below that this error, while unwinding, was found to be trapped by. It lets each frame it
     /// passes skip the scan for it (#3250).</summary>
     internal StatementExecutor? TrappedBy { get; set; }
@@ -50,7 +53,7 @@ public class VBRunTimeException : Exception
     /// </summary>
     public VBRunTimeException At(ParserRuleContext statement) =>
         Context != null ? this : new VBRunTimeException(Message, statement, stdError, this)
-            { VbSource = VbSource, VbHelpFile = VbHelpFile, VbHelpContext = VbHelpContext };
+            { VbSource = VbSource, VbHelpFile = VbHelpFile, VbHelpContext = VbHelpContext, WindowsLibrary = WindowsLibrary };
 }
 
 public class VBCompileErrorException : Exception

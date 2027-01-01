@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 oznámil, že {0} bol zostavený, ale HexIDE nedokázal overiť, že zostavenie zapísalo jeho program, a preto ho nespustil. Spustenie pomocou VB6 spúšťa len program, ktorý jeho zostavenie práve zapísalo.\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "Kompilátor VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE toto zatiaľ neimplementuje:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} je súčasťou systému Windows, takže tento program môže túto knižnicu volať iba v systéme Windows.",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE toto nespúšťa:\n\n{0}",
     "Str.MakeProject.NoStartup": "Nenašiel sa žiadny spúšťací projekt.",
     "Str.MakeProject.Browser": "Zostavenie programu nie je dostupné v prehliadači. Použite počítačovú verziu HexIDE.",

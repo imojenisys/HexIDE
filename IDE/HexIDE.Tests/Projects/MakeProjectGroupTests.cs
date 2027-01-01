@@ -51,6 +51,7 @@ public class MakeProjectGroupTests : IDisposable
         localization.GetString("Str.MakeProject.NoProgram").Returns("{0} has no program. Choose “{1}”.");
         localization.GetString("Str.MakeProject.NoProgramWithoutToolchain").Returns("{0} has no program. Nothing was made.");
         localization.GetString("Str.MakeProject.ProgramIsArchive").Returns("{0} would be its own archive.");
+        localization.GetString("Str.StatusBar.BuildSucceededWithFiles").Returns("Made {0} in {1}.");
         localization.GetString("Str.Menu.File").Returns("_File");
         localization.GetString("Str.Menu.File.MakeWith").Returns("Make Wit_h");
         localization.GetString("Str.Menu.File.MakeWith.Bitness").Returns("{0} ({1})");
@@ -91,6 +92,9 @@ public class MakeProjectGroupTests : IDisposable
             File.ReadAllText(project.Modules[0].AbsolutePath!).Should().Be("original module");
         }
         events.Received().Publish(Arg.Any<ApplyAllUnsavedChangesEvent>());
+        events.Received(1).Publish(Arg.Any<StatusMessageEvent>());
+        events.Received(1).Publish(new StatusMessageEvent(
+            $"Made Made1.exe, Made1.dll in {Path.Join(root, "P1")}. · Made Made2.exe, Made2.dll in {Path.Join(root, "P2", "out")}."));
         await windows.DidNotReceiveWithAnyArgs().SaveFilePickerAsync(default!);
     }
 
@@ -218,6 +222,25 @@ public class MakeProjectGroupTests : IDisposable
         events.Received(1).Publish(Arg.Any<ApplyAllUnsavedChangesEvent>());
         Directory.GetFiles(root, "*.dll", SearchOption.AllDirectories).Should().BeEmpty();
         File.Exists(ProjectOutputPath.OutputExePath(projects[1])).Should().BeFalse();
+    }
+
+    [Vb6Format]
+    [Fact]
+    public async Task Cancel_on_the_second_picker_does_not_announce_a_completed_group()
+    {
+        windows.ShowDialog(Arg.Any<IDialog>()).Returns(call =>
+        {
+            ((MakeProjectGroupViewModel)call.Arg<IDialog>()).UseDefaultBuildOptions = false;
+            return true;
+        });
+        var first = ProjectOutputPath.OutputExePath(projects[0]);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Path.GetDirectoryName(projects[0].AbsolutePath)).Returns(first);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Path.GetDirectoryName(projects[1].AbsolutePath)).Returns((string?)null);
+
+        await service.MakeProjectGroup();
+
+        File.Exists(first).Should().BeTrue();
+        events.DidNotReceive().Publish(Arg.Any<StatusMessageEvent>());
     }
 
     [Vb6Format]

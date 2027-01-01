@@ -202,6 +202,7 @@ HexIDE.IDE.IProgramHost.PrintDialog() -> System.Threading.Tasks.Task<bool>!
 HexIDE.IDE.IProgramHost.PrintedDocumentsFolder() -> string?
 HexIDE.IDE.IProgramHost.StartupFormFailedToLoad(string! formName, string! description) -> string!
 HexIDE.IDE.IProgramHost.UserControlLimitExceeded(string! controlName, string! controlType, bool nesting, int maxLevels, int maxControls) -> string?
+HexIDE.IDE.IProgramHost.WindowsLibraryUnavailable(string! library) -> string?
 HexIDE.IDE.IProjectFileFormat.AttributeBlock(string! code) -> string!
 HexIDE.IDE.IProjectFileFormat.IsDesignerFile(string! text) -> bool
 HexIDE.IDE.IProjectFileFormat.ModuleNameFor(string! fallbackName, string? header) -> string!
@@ -310,6 +311,8 @@ HexIDE.IDE.RunEngineServices.SingleView.get -> bool
 HexIDE.IDE.RunFailure
 HexIDE.IDE.RunFailure.<Clone>$() -> HexIDE.IDE.RunFailure!
 HexIDE.IDE.RunFailure.Deconstruct(out string! Text, out HexIDE.IDE.ErrorLocation? Location) -> void
+HexIDE.IDE.RunFailure.DialogDetail.get -> string?
+HexIDE.IDE.RunFailure.DialogDetail.init -> void
 HexIDE.IDE.RunFailure.Equals(HexIDE.IDE.RunFailure? other) -> bool
 HexIDE.IDE.RunFailure.Location.get -> HexIDE.IDE.ErrorLocation?
 HexIDE.IDE.RunFailure.Location.init -> void

@@ -150,7 +150,8 @@ internal static class HeadlessRun
             VBCompileErrorException compile => Report(2, $"compile: {WithoutHeading(compile.Message)}"),
             _ => Report(5, $"internal: {error.GetType().Name}: {error.Message}")
         };
-        return Report(exitCode, "at: " + ErrorPlace.Describe(error));
+        Report(exitCode, "at: " + ErrorPlace.Describe(error));
+        return App.WindowsLibraryHint(error, App.ErrorString) is { } hint ? Report(exitCode, hint) : exitCode;
     }
 
     // A compile error's message starts with the heading VB6's box shows; the line keeps what follows it, when it's there.

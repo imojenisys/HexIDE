@@ -1217,6 +1217,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "เซิร์ฟเวอร์ภาษานี้ใช้กับไฟล์ที่คุณเปิดอยู่ คลิกเพื่อดูว่าทำไมจึงไม่เริ่มทำงาน",
     "Str.StatusBar.BuildWith": "กำลังสร้างด้วย {0}…",
     "Str.StatusBar.BuildSucceeded": "สร้าง {0} ใน {1} แล้ว",
+    "Str.StatusBar.BuildSucceededWithFiles": "สร้างไฟล์ {0} ใน {1} แล้ว",
     "Str.StatusBar.BuildInProgress": "กำลังสร้างโปรแกรมอยู่แล้ว โปรดรอจนกว่าจะเสร็จ",
     "Str.StatusBar.Ready": "พร้อม",
     "Str.StatusBar.FileReloaded": "โหลด {0} ใหม่แล้ว",

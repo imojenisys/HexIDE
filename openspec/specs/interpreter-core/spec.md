@@ -112,6 +112,14 @@ The interpreter SHALL collect Declare names, parameter lists, Lib strings and Su
 - **THEN** the interpreter SHALL resolve it as the same call with empty parentheses, following the VB6 SP6 measurements in [#6601](https://github.com/hexide-io/HexIDE/issues/6601)
 - **AND** both forms reach the same missing-library error or native-call refusal
 
+#### Scenario: An unhandled missing Windows library
+
+- **WHEN** an off-Windows Declare call raises error 53 for a bare library name on the fixed Windows system-library list
+- **THEN** the IDE and standalone error dialogs SHALL explain that the library can only be called on Windows
+- **AND** standalone headless mode SHALL print the explanation on stderr after the error and its location
+- **AND** the explanation SHALL stay out of the program's error number and description and the IDE's recorded error
+- **AND** the hosts SHALL omit the explanation for paths and for names outside the list ([#8780](https://github.com/hexide-io/HexIDE/issues/8780))
+
 ### Requirement: Unqualified calls to unread libraries
 
 If an unqualified call reaches the missing-procedure fallback for an unknown name and the project references an unread library, the interpreter SHALL stop with an untrappable refusal naming the procedure and explaining that it may come from that library. [#7132](https://github.com/hexide-io/HexIDE/issues/7132)

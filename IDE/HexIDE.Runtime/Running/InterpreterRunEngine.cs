@@ -62,7 +62,7 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
         // And a form's MsgBox and InputBox are shown in windows the IDE makes, so it knows them as the program's (#5616).
         HostDialogs.BoxWindows = services.Dialogs;
 
-        runTimeError = (_, e) => ErrorMet?.Invoke(new RunFailure(RunErrorText.For(e), ErrorLocation.Of(e)));
+        runTimeError = (_, e) => ErrorMet?.Invoke(FailureOf(RunErrorText.For(e), e));
         VBWindowContext.RunTimeError += runTimeError;
 
         // Compile errors met while running halt through the same dialog (#759, #833), with Debug breaking.
@@ -168,7 +168,7 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
         {
             haltHost = value;
             debugController.HaltHost = value is { } host
-                ? error => host(new RunFailure(RunErrorText.For(error), ErrorLocation.Of(error)))
+                ? error => host(FailureOf(RunErrorText.For(error), error))
                 : null;
             debugController.CompileHaltHost = value is { } compileHost
                 ? error => compileHost(FailureOf(error.Message, error))
@@ -363,8 +363,13 @@ public sealed class InterpreterRunEngine : IRunEngine, IDesignerRunEngine, IDisp
     private RunFailure? FaultOf(RunWatch watch) =>
         watch.Fault is { } fault ? new RunFailure(DescribeFault(fault), ErrorLocation.Of(fault)) : null;
 
-    private static RunFailure FailureOf(string message, Exception error) =>
-        new(message, ErrorLocation.Of(error)) { ParserDetail = (error as VBCompileErrorException)?.ParserDetail };
+    private RunFailure FailureOf(string message, Exception error) =>
+        new(message, ErrorLocation.Of(error))
+        {
+            ParserDetail = (error as VBCompileErrorException)?.ParserDetail,
+            DialogDetail = error is VBRunTimeException { WindowsLibrary: { } library }
+                ? programHost.WindowsLibraryUnavailable(library) : null
+        };
 
     /// <summary>
     /// What a start that never became a run says, the same way on both paths (#759). A compile error is the program's

@@ -2668,6 +2668,38 @@ public partial class MainViewViewModelTests : IDisposable
 
     // --- A halt on an error nothing handles (#1011) ---
 
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    [AvaloniaFact(Skip = "Off-Windows behavior", SkipWhen = nameof(OnWindows))]
+    public void F5_shows_a_missing_Windows_library_hint_in_the_dialog_only()
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        module.UpdateCode("""
+            Private Declare Sub Draw Lib "gdi32" ()
+            Sub Main()
+                Draw
+            End Sub
+            """.ReplaceLineEndings("\r\n"));
+        project.AddModule(module);
+        _localization.GetString("Str.ProjectRunner.WindowsLibraryUnavailable").Returns("Windows required for {0}.");
+        _windowManager.ShowDialog(Arg.Any<IDialog>()).Returns(true);
+        var runner = TestRunners.WithInterpreter(_eventBus, _windowManager, _projectManager, _localization,
+            new HexIDE.Runtime.Debugging.DebugController(), Substitute.For<HexIDE.Debugging.IBreakpointService>(),
+            new HexIDE.Debugging.WatchService(), new HexIDE.Debugging.RunScope());
+        var sut = Build(runner);
+
+        runner.RunProject(project);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var recorded = sut.RuntimeErrors.Last;
+        recorded.Should().NotBeNull();
+        recorded!.Value.Message.Should().Contain("File not found: gdi32").And.NotContain("Windows required");
+        _windowManager.Received(1).ShowDialog(Arg.Is<RuntimeErrorViewModel>(
+            vm => vm.ErrorText == recorded.Value.Message + "\n\nWindows required for gdi32."));
+        runner.IsRunning.Should().BeFalse();
+    }
+
     [AvaloniaTheory]
     [InlineData(false, true, true, false)]    // Debug, or closed by stop_project: it breaks there, and nothing ends
     [InlineData(true, true, false, true)]     // End while the run goes on: it ends

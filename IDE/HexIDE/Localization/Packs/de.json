@@ -1313,6 +1313,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Dieser Sprachserver ist für die Datei, in der Sie sind. Klicken Sie, um zu sehen, warum er nicht gestartet ist.",
     "Str.StatusBar.BuildWith": "Build mit {0} läuft…",
     "Str.StatusBar.BuildSucceeded": "{0} wurde in {1} erstellt",
+    "Str.StatusBar.BuildSucceededWithFiles": "{0} wurden in {1} erstellt.",
     "Str.StatusBar.BuildInProgress": "Ein Build läuft bereits. Warten Sie, bis er abgeschlossen ist.",
     "Str.StatusBar.Ready": "Bereit",
     "Str.FindReplace.Msg.TitleFind": "Suchen",

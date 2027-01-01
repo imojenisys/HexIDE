@@ -56,6 +56,10 @@ public partial class App : Application
         return pack.RootElement.GetProperty("strings").GetProperty(key).GetString()!;
     }
 
+    internal static string? WindowsLibraryHint(Exception error, Func<string, string> text) =>
+        error is VBRunTimeException { WindowsLibrary: { } library }
+            ? string.Format(text("Str.ProjectRunner.WindowsLibraryUnavailable"), library) : null;
+
     /// <summary>The window that says why a program didn't start, named for the program, as its own message boxes are (#8319).</summary>
     public static Window StartErrorWindow(string error, string? program)
     {

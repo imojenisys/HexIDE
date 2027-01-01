@@ -1222,6 +1222,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Hizkuntza-zerbitzari hau zauden fitxategirako da. Egin klik zergatik ez den abiarazi ikusteko.",
     "Str.StatusBar.BuildWith": "{0} erabiliz eraikitzen…",
     "Str.StatusBar.BuildSucceeded": "{0} eraiki da {1} kokalekuan",
+    "Str.StatusBar.BuildSucceededWithFiles": "{0} fitxategiak {1} kokalekuan sortu dira.",
     "Str.StatusBar.BuildInProgress": "Eraikuntza bat abian da dagoeneko. Itxaron amaitu arte.",
     "Str.StatusBar.Ready": "Prest",
     "Str.StatusBar.FileReloaded": "{0} birkargatuta",

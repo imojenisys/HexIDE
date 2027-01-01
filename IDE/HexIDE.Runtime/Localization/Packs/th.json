@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 รายงานว่า {0} สร้างสำเร็จ แต่ HexIDE ยืนยันไม่ได้ว่าการสร้างได้เขียนโปรแกรมของโปรเจกต์นี้ จึงไม่ได้เริ่มโปรแกรมนั้น การเรียกใช้ด้วย VB6 จะเริ่มเฉพาะโปรแกรมที่การสร้างเพิ่งเขียนเท่านั้น\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "คอมไพเลอร์ VB6",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE ยังไม่ได้พัฒนาส่วนนี้:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} เป็นส่วนหนึ่งของ Windows โปรแกรมนี้จึงเรียกใช้ไลบรารีนี้ได้บน Windows เท่านั้น",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE ไม่เรียกใช้สิ่งนี้:\n\n{0}",
     "Str.MakeProject.NoStartup": "ไม่พบโครงการเริ่มต้น",
     "Str.MakeProject.Browser": "ไม่สามารถสร้างโปรแกรมในเบราว์เซอร์ได้ ใช้ HexIDE รุ่นเดสก์ท็อป",

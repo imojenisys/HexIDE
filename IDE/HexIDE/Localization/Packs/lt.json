@@ -1256,6 +1256,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Šis kalbos serveris skirtas failui, kuriame esate. Spustelėkite, kad pamatytumėte, kodėl jis nepasileido.",
     "Str.StatusBar.BuildWith": "Kompiliuojama naudojant {0}…",
     "Str.StatusBar.BuildSucceeded": "Failas {0} sukurtas aplanke {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Failai {0} sukurti aplanke {1}.",
     "Str.StatusBar.BuildInProgress": "Darinys jau kuriamas. Palaukite, kol kūrimas bus baigtas.",
     "Str.StatusBar.Ready": "Parengta",
     "Str.StatusBar.FileReloaded": "Iš naujo įkelta {0}",

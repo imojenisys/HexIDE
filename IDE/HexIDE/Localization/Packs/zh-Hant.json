@@ -1308,6 +1308,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "此語言伺服器用於您目前所在的檔案。按一下可查看它未啟動的原因。",
     "Str.StatusBar.BuildWith": "正在使用 {0} 建置…",
     "Str.StatusBar.BuildSucceeded": "已在 {1} 中建置 {0}",
+    "Str.StatusBar.BuildSucceededWithFiles": "已在 {1} 中建立檔案 {0}。",
     "Str.StatusBar.BuildInProgress": "建置已在進行中。請等待建置完成。",
     "Str.StatusBar.Ready": "就緒",
     "Str.FindReplace.Msg.TitleFind": "尋找",

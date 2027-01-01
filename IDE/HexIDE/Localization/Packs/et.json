@@ -1222,6 +1222,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "See keeleserver on mõeldud failile, milles olete. Klõpsake, et näha, miks see ei käivitunud.",
     "Str.StatusBar.BuildWith": "Järk koostatakse tööriistaga {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} koostati asukohta {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Failid {0} loodi asukohta {1}.",
     "Str.StatusBar.BuildInProgress": "Järk on juba koostamisel. Oodake, kuni koostamine lõpeb.",
     "Str.StatusBar.Ready": "Valmis",
     "Str.StatusBar.FileReloaded": "{0} laaditi uuesti",

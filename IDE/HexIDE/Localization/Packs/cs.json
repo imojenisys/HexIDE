@@ -1278,6 +1278,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Tento jazykový server je pro soubor, ve kterém jste. Kliknutím zjistíte, proč se nespustil.",
     "Str.StatusBar.BuildWith": "Probíhá sestavení pomocí {0}…",
     "Str.StatusBar.BuildSucceeded": "Soubor {0} byl sestaven v {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Soubory {0} byly vytvořeny v {1}.",
     "Str.StatusBar.BuildInProgress": "Sestavení už probíhá. Počkejte, až skončí.",
     "Str.StatusBar.Ready": "Připraveno",
     "Str.FindReplace.Msg.TitleFind": "Najít",

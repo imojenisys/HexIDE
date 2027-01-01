@@ -1234,6 +1234,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Máy chủ ngôn ngữ này dành cho tệp bạn đang mở. Nhấp để xem vì sao nó không khởi động.",
     "Str.StatusBar.BuildWith": "Đang biên dịch bằng {0}…",
     "Str.StatusBar.BuildSucceeded": "Đã tạo {0} trong {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Đã tạo các tệp {0} trong {1}.",
     "Str.StatusBar.BuildInProgress": "Đang có một bản dựng được thực hiện. Hãy đợi cho đến khi hoàn tất.",
     "Str.StatusBar.Ready": "Sẵn sàng",
     "Str.FindReplace.Msg.TitleFind": "Tìm kiếm",

@@ -33,6 +33,9 @@ public interface IProgramHost
     /// <summary>The text for a startup form that failed to load, in the IDE's language.</summary>
     string StartupFormFailedToLoad(string formName, string description);
 
+    /// <summary>A fatal error's explanation for a Windows system library unavailable on this host, in the IDE's language.</summary>
+    string? WindowsLibraryUnavailable(string library) => null;
+
     /// <summary>The heading for a construct the engine doesn't implement yet, in the IDE's language.</summary>
     string NotImplementedYet { get; }
 

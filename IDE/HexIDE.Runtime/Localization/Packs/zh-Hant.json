@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 回報 {0} 已建立，但 HexIDE 無法確認此次建置寫入了其程式，因此未啟動它。使用 VB6 執行只會啟動其建置剛剛寫入的程式。\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "VB6 編譯器",
     "Str.ProjectRunner.NotImplementedYet": "HexIDE 尚未實作此項目：\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} 是 Windows 的一部分，因此這個程式只能在 Windows 上呼叫該程式庫。",
     "Str.ProjectRunner.NotRunByDesign": "HexIDE 不執行此項目：\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "無法載入模組 {0}：{1}",
     "Str.ProjectLoad.NotARegularFile": "未開啟 {0}，因為它不是一般檔案，而是裝置、管道或類似物件。",

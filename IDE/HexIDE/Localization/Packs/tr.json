@@ -1234,6 +1234,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Bu dil sunucusu, içinde bulunduğunuz dosya içindir. Neden başlamadığını görmek için tıklayın.",
     "Str.StatusBar.BuildWith": "{0} ile derleniyor…",
     "Str.StatusBar.BuildSucceeded": "{0}, {1} konumunda oluşturuldu",
+    "Str.StatusBar.BuildSucceededWithFiles": "{0} dosyaları {1} konumunda oluşturuldu.",
     "Str.StatusBar.BuildInProgress": "Bir derleme zaten çalışıyor. Tamamlanmasını bekleyin.",
     "Str.StatusBar.Ready": "Hazır",
     "Str.FindReplace.Msg.TitleFind": "Bul",

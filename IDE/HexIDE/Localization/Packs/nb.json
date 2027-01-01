@@ -1273,6 +1273,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Denne språkserveren er for filen du er i. Klikk for å se hvorfor den ikke startet.",
     "Str.StatusBar.BuildWith": "Bygger med {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} ble bygd i {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Filene {0} ble opprettet i {1}.",
     "Str.StatusBar.BuildInProgress": "Et bygg pågår allerede. Vent til det er ferdig.",
     "Str.StatusBar.Ready": "Klar",
     "Str.FindReplace.Msg.TitleFind": "Søk",

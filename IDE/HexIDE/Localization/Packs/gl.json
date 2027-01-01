@@ -1261,6 +1261,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Este servidor de linguaxe é para o ficheiro no que está. Prema para ver por que non se iniciou.",
     "Str.StatusBar.BuildWith": "Compilando con {0}…",
     "Str.StatusBar.BuildSucceeded": "Creouse {0} en {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Creáronse os ficheiros {0} en {1}.",
     "Str.StatusBar.BuildInProgress": "Xa hai unha compilación en curso. Agarde a que remate.",
     "Str.StatusBar.Ready": "Listo",
     "Str.StatusBar.FileReloaded": "Recargouse {0}",

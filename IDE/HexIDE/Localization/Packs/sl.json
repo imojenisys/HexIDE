@@ -1252,6 +1252,7 @@
     "Str.StatusBar.LanguageServerFailedTip": "Ta jezikovni strežnik je za datoteko, v kateri ste. Kliknite, da vidite, zakaj se ni zagnal.",
     "Str.StatusBar.BuildWith": "Gradnja z orodjem {0}…",
     "Str.StatusBar.BuildSucceeded": "{0} je bil zgrajen v mapi {1}",
+    "Str.StatusBar.BuildSucceededWithFiles": "Datoteke {0} so bile ustvarjene v mapi {1}.",
     "Str.StatusBar.BuildInProgress": "Gradnja že poteka. Počakajte, da se konča.",
     "Str.StatusBar.Ready": "Pripravljeno",
     "Str.StatusBar.FileReloaded": "Znova naloženo: {0}",

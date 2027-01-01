@@ -124,6 +124,7 @@
     "Str.Vb6Toolchain.RunNotBuilt": "VB6 は {0} のビルドが成功したと報告しましたが、ビルドがそのプログラムを書き込んだことを HexIDE で確認できなかったため、起動しませんでした。VB6 で実行では、そのビルドが書き込んだばかりのプログラムだけを起動します。\n\n{1}",
     "Str.Vb6Toolchain.ToolchainCaption": "VB6 コンパイラ",
     "Str.ProjectRunner.NotImplementedYet": "次の機能は HexIDE にまだ実装されていません:\n\n{0}",
+    "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} は Windows の一部なので、このプログラムから呼び出せるのは Windows 上だけです。",
     "Str.ProjectRunner.NotRunByDesign": "次のものは HexIDE では実行されません:\n\n{0}",
     "Str.ProjectLoad.ModuleFailed": "モジュール {0} を読み込めませんでした: {1}",
     "Str.ProjectLoad.NotARegularFile": "{0} は通常のファイルではないため、開かれませんでした。デバイス、パイプなどです。",

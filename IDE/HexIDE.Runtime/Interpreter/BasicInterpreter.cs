@@ -2840,7 +2840,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 throw new NotImplementedException($"Calling {name} in {library} isn't implemented yet: HexIDE doesn't call native code (#6383)");
             }
             throw new VBRunTimeException(new VBStandardError(VBStandardError.FileNotFound.ErrNo,
-                "File not found: " + library));
+                "File not found: " + library))
+            {
+                WindowsLibrary = ProcedureInfo.WindowsLibraryUnavailable(library, OperatingSystem.IsWindows())
+            };
         }
 
         if (me?.Value is VbObject accessedInstance)
