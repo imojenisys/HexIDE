@@ -150,7 +150,8 @@ public class ErrorLocationTests : BaseVBTestFixture
     }
 
     // A procedure's locals are declared before its first statement, so only the declaration can say whose line it is. Without it the
-    // place was the call in the caller. The IDE's messages still read ErrorLocation, which is that call (#6609).
+    // place was the call in the caller. The IDE still read that call through ErrorLocation after #6609.
+    // See vb6-fidelity-oracle/a-compile-error-met-while-a-program-runs.md, the #8233 IDE and /make rows.
     [Theory]
     [InlineData("Dim a As Nowhere")]
     [InlineData("Dim b, a As New Nowhere")]
@@ -163,7 +164,73 @@ public class ErrorLocationTests : BaseVBTestFixture
             ("Module2", "Public Sub Inner()\n    Debug.Print 2\n    Dim fine\n    " + declaration + "\nEnd Sub\n")));
 
         ErrorPlace.Describe(error).Should().Be("module Module2, procedure Inner, line 4");
-        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", 2));
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module2", 4));
+    }
+
+    public static TheoryData<string, string, bool> LocalDeclarationSites()
+    {
+        var cases = new TheoryData<string, string, bool>();
+        foreach (var (body, hoisted) in new[]
+        {
+            ("Dim a As Nowhere", true),
+            ("Const A = B + 1\nConst B = 2", true),
+            ("Dim a(5 To 1) As Integer", true),
+            ("Static a As Nowhere", true),
+            ("Dim a(3) As Byte\nReDim a(10)", false)
+        })
+        foreach (var site in new[] { "Main", "Inner", "Deep", "Class", "Property" })
+            cases.Add(body, site, hoisted);
+        return cases;
+    }
+
+    // #8233's measured declarations above, with the forward Const measured in #894, through different call paths.
+    // ReDim still fails as a statement in HexIDE (see the #970 rows on
+    // vb6-fidelity-oracle/subscripts-bounds-and-a-method-called-from-class_initialize.md).
+    [Theory]
+    [MemberData(nameof(LocalDeclarationSites))]
+    public async Task The_fault_points_to_its_own_line_at_each_call_depth(string body, string site, bool hoisted)
+    {
+        var member = site switch { "Main" => "Main", "Property" => "Total", _ => "Inner" };
+        var property = site == "Property";
+        var code = $"Public {(property ? "Property Get" : "Sub")} {member}()\n"
+            + $"Debug.Print 2\n{body}\nEnd {(property ? "Property" : "Sub")}\n";
+        var call = site switch
+        {
+            "Inner" => "Module2.Inner",
+            "Deep" => "Outer",
+            "Class" => "Dim instance As New Worker\ninstance.Inner",
+            _ => "Dim instance As New Worker\nDebug.Print instance.Total"
+        };
+        var main = site == "Main" ? code : $"Sub Main()\nOn Error Resume Next\nDebug.Print 1\n{call}\nDebug.Print 3\nEnd Sub\n";
+        if (site == "Deep")
+            main += "Sub Outer()\nMiddle\nEnd Sub\nSub Middle()\nModule2.Inner\nEnd Sub\n";
+        var (vb, _) = NewDebuggableProject(main,
+            site is "Inner" or "Deep" ? [("Module2", code)] : [],
+            site is "Class" or "Property" ? [("Worker", code)] : []);
+
+        var error = await Raised(vb.RunStartupSubMain);
+
+        var module = site == "Main" ? "Module1" : site is "Inner" or "Deep" ? "Module2" : "Worker";
+        var line = hoisted ? 3 : 4;
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation(module, line));
+        ErrorPlace.Of(error)!.Value.Procedure.Should().Be(property ? "Total(Get)" : member);
+        if (site == "Main")
+            AssertDebugLog(hoisted ? [] : [2]);
+        else
+            AssertDebugLog(hoisted ? [1] : [1, 2]);
+    }
+
+    // #8233's line rule, using the source layout requested for HexIDE.
+    [Theory]
+    [InlineData("Dim ok As Integer, _\n    bad As Nowhere", 3)]
+    [InlineData("Dim ok As Integer: Dim bad As Nowhere", 2)]
+    [InlineData("Here: Dim bad As Nowhere", 2)]
+    public async Task The_fault_points_to_the_declarators_physical_line(string declaration, int line)
+    {
+        var at = await RaisedAt(() => RunModules("Module2.Inner\n",
+            ("Module2", $"Public Sub Inner()\n{declaration}\nEnd Sub\n")));
+
+        at.Should().Be(new ErrorLocation("Module2", line));
     }
 
     [Fact]

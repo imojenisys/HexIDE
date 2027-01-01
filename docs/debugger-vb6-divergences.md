@@ -607,6 +607,9 @@ position, and so does a refused step. What VB6 does with the caret there hasn't 
   The dialog and `get_last_runtime_error` report the error's own line. The code window does not select that line.
   Compile errors raised by the pre-pass, such as a bare `Exit` (#5064), still fail the start.
   [SP6 measurements, #7204](vb6-fidelity-oracle/a-compile-error-met-while-a-program-runs.md#a-syntax-error-beside-procedures-that-compile-2026-12-17-7204)
+  For a fault while a procedure's locals are declared, F5 reveals the faulty declaration's line (#8233).
+  The caret goes to the start of the line. VB6 selects the offending text within it.
+  [SP6 measurements, #8233](vb6-fidelity-oracle/a-compile-error-met-while-a-program-runs.md#where-vb6-shows-an-error-in-a-local-declaration-2026-12-25-8233-ide-and-make-sp6)
 - **Why:** one dialog for every error a run meets remains the #759 decision. Finding a missing Sub at procedure
   entry would require binding, so the tree-walker raises that error when it executes the statement. A parse failure
   is known at load and can be held until procedure entry.
