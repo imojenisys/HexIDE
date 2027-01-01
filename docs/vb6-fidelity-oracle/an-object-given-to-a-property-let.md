@@ -273,3 +273,29 @@ Native code calls `R()` before `V()`.
   that can take an object.
 
 **Not run:** a Property Let of an OCX.
+
+## `o.P = Nothing` without `Set`, late-bound (2027-01-01, `/make`, native and p-code, SP6)
+
+**The question.** Early-bound, VB6 doesn't compile `o.P = Nothing`. With `o As Object` it does. What happens when it runs?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike, 120 statements on 12 classes and 180 on 30 properties of controls. Each with the word `Nothing`, with a variable `As Object` and with a Variant that hold it, and with `Set` beside it.
+
+| `o.P = Nothing`, late-bound | VB6 | With `Set` |
+|---|---|---|
+| `Property Let P`, ByVal or ByRef, `As Variant` or `As Object` | **runs, and the procedure gets Nothing** | 450, unless there's a `Property Set` |
+| `Property Let P(ByVal v As Long)` | 13 | 450 |
+| only a `Property Set P` | 438 | runs |
+| `Public P As Variant`, `As Object` or `As` a class; a form's `Public V As Variant` | 91, and it keeps its value | runs |
+| `Public P As Long`, `As String` | 13 | 451 |
+| `Picture`, `Icon`, `MouseIcon`; a ListView's `Picture` | **runs: the picture is gone** | the same |
+| `ImageList` of a Toolbar, TreeView and TabStrip; `SelectedItem` of a TreeView, ListView and TabStrip | **runs: it's Nothing after** | the same |
+| a TreeView's `Font` | runs, and the font stays | the same |
+| `Font` of a form, PictureBox, TextBox, Label | 13 | 380 |
+| `Container` | 13 | 425 |
+| `Tag`, `Text`, `Caption`, a TreeView's `Tag` | 13 | 438 |
+| `DataSource` of a TextBox | 91 | runs |
+| a form's `ActiveControl` | no error, and nothing changes | 383 |
+
+- **The word and a variable that holds Nothing are the same thing** in all 144 pairs.
+- **Nothing goes over as an object, and the member decides.** A `Property Let` that can take an object takes this one too. Only a `Public` variable wants a value, and asks Nothing for its default member: 91. (discriminating: `Property Let P(ByVal v As Variant)` beside `Public P As Variant`)
+- **A real object does as on the rest of this page:** a `Public P As Long` or `As String` says 13, not 438, for one without a default member, and 451 for a `Set`.

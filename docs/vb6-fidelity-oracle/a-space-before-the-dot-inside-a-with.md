@@ -66,3 +66,25 @@
 - **On one line a space separates two items of `Print`:** `Picture1.Print (.N) .Label` prints both. `Print #1, x .Label` is `x` and the With's Label, and then error 438, as this `x` has no default member.
 
 **Not measured:** a bang after a space, but for `o.Take !Label` on a class with no default member, which is 438; what the IDE's editor does to these lines as they're typed.
+
+## A name that is also one of VB6's words, above a line that starts with a dot (2027-01-01, #9398, `/make`, native and p-code, SP6)
+
+**The question.** A variable may be called `Access`, `Text` or `Step`. When such a name ends a line, does the dot below go on with it, or is the word a keyword there, and the dot the `With`'s?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike, 199 small programs, each in one project of its own. Inside `With w`, whose `N` is 3, a variable of a class with `N` = 8 carries the word. Each was written with the second line flush left and indented.
+
+| The lines | VB6 |
+|---|---|
+| `r = Access _` / `.N`, and the same for 40 more words, `Step`, `Property` and `Class` among them | 8, **the name's** |
+| `Access _` / `.N = 9` as a statement; also Text, Line, Name, Error, Width, Step, Object, Reset, Load | **the name's** is 9, the With's stays 3 |
+| `Dim Date As C1` | "Syntax error" already there |
+| `For i = 1 To 3 Step _` / `.N`; `Print #1, _`; `Write #1, _`; `Width #1, _`; `Debug.Print _`; `Call Rx( _` | the With's |
+| `Load _` / `.F`; `Unload _` / `.F`; `Kill _` / `.A` | "Argument not optional": **the dot goes to the word,** and the statement has nothing left |
+| `Name _` / `.A As .B`; `Name .A As _` / `.B` | "Syntax error" |
+| `Error _` / `.N` | compiles, and raises 424 |
+| `If _` / `!Key`; `Do While _`; `Select Case _`; `r = _`; `r = 1 + _` | the With's |
+| `r = o _` / `!Key`; `r = Access _`; `r = Text _` | the name's |
+
+- **Whatever can be a name in that place takes the dot,** a variable with a word's name just like any other. (discriminating: `r = Access _` / `.N`, 8 and not 3)
+- **The statements `Load`, `Unload`, `Kill`, `Name` and `Error` lose their argument that way,** as an ordinary Sub does: `Show1 _` / `.Label` above. `Step`, `Print #1,` and `Debug.Print` don't.
+- **A bang does as the dot does.**

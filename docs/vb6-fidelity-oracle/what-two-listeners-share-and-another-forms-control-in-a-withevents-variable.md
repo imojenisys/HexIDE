@@ -132,3 +132,32 @@ K1 and K3 are both disabled as long as K2 is open. The next listener is called o
 | A's, which held nothing until then, by the form or by B | form, B |
 
 - (discriminating: A set to the same control again in `KeyPress` is called, and set again in `GotFocus` isn't; rules out "the list is made at `SetFocus`" and "a variable set again always misses the event")
+
+## A UserControl of the project that listens to a control, inside it and on the form (2027-01-01, #9325, `/make`, native and p-code, SP6)
+
+**The question.** A UserControl has `WithEvents` variables of its own, on a TextBox inside it and on one of the form. In which order do the handlers run, what does it hear in `UserControl_Terminate`, and does listening keep it alive?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike, four programs that differ only in where the UserControl sets its two inner variables. `U` stands in a control array on the form. `T` listens to the TextBox inside it, `FT` to the form's. A class and the form listen as well.
+
+| What happens | What runs, in order |
+|---|---|
+| the inner TextBox changes, from inside or from the form | `Text1_Change`, `T_Change` |
+| the same, after a class was set to it | `Text1_Change`, the class's, `T_Change` |
+| the form's TextBox changes | the form's `TF_Change`, then `FT_Change` |
+| the same, after the form's own `WithEvents` was set to it | `TF_Change`, the form's listener, `FT_Change` |
+| two of the array listen to it | the one set last, then the other; setting the other again brings it to the front |
+
+- **The control's own handler first, then the listeners, the newest `Set` first,** wherever they live. A CommandButton's `Click` does the same.
+- **In `UserControl_Terminate` everything is heard still:** a change to the inner TextBox there runs `Text1_Change` and `T_Change`, and one to the form's runs every listener, the ending one's too.
+
+**What `Unload U(1)` does:**
+
+| `Set T = Text1` was | `UserControl_Terminate` |
+|---|---|
+| in `UserControl_Initialize`, or never | runs |
+| in `UserControl_ReadProperties`, or later in a Sub | **doesn't run, and the unloaded control still hears the form's TextBox** |
+| the same, and set to Nothing before the `Unload` | runs |
+
+- **So a UserControl that listens to its own control keeps itself alive, unless it began in `Initialize`.** Measured, no rule known for why `Initialize` is different.
+
+**Not measured:** the designer, where a UserControl's code runs too, and a UserControl in an OCX.

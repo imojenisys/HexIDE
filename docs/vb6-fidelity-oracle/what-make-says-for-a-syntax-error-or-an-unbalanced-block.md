@@ -178,3 +178,21 @@ design mode. So the declarations rows match, and the others don't (#7370, D39 in
 - a valid declaration, such as `Dim x As Long`, after a procedure;
 - any of these in a class module or a UserControl, or with Compile On Demand off;
 - taking the line out during the break, and continuing.
+
+## A missing `End Sub`, `End Function` or `End Property`: the message and its line (2027-01-01, #8307, `/make`, native and p-code, and IDE, SP6)
+
+**The question.** What does VB6 say with another procedure below, or with a block left open as well, and which line does it mark?
+
+**The probe:** 26 modules, VB6 SP6 (6.00.9782), `/make`, native and p-code alike. Six of them were started with Ctrl+F5 in the IDE too, and the marked text was copied.
+
+| What's missing | Message |
+|---|---|
+| `End Function`, `End Property`, another procedure below or the module's last | "Expected End Function", "Expected End Property" |
+| `End Sub`, another procedure below or the last | "Expected End Sub" |
+| `End Sub`, and an `If`, `For`, `Do`, `While`, `With` or `Select Case` is open too | **"Expected End Sub"** for each; the block isn't named |
+| only the block's end, `End Sub` is there | "Block If without End If", "For without Next", "Do without Loop", "While without Wend", "Expected End With", "Select Case without End Select" |
+| `End Sub`, but there's an `End Function` in its place | "Expected End Sub" |
+
+- **The line is the last one before the next procedure's first,** or the module's last. Blank lines and comments count: in `Sub Test()`, two lines, a blank one, `Sub Other()` it's the blank one. With `End Function` in the wrong place it's that line.
+- With only the block's end missing it's the `End Sub`.
+- **The IDE marks the same line,** and in it the last word: the `2` of `n = 2`, the whole `End Function`.

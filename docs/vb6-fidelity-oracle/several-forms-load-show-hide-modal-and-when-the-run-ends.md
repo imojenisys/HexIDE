@@ -556,3 +556,18 @@ The key, focus and Click events of the controls and the Activate and Deactivate 
 - **For comparison:** with `Form2.Show`, the same click activates Form1, and the keys go to its button. A `MsgBox` in Form2's place takes the next keys, as Form2 does.
 
 **Not measured:** p-code, Form1's mouse events, a click on Form1's close box or its taskbar button, a second modal form over the first, and an MDI form behind a modal one.
+
+## `Show` and `Hide` in the `Unload` of a modal form and of its owner (2027-01-01, `/make`, native and p-code, SP6)
+
+**The question.** `F2` is shown modally by `F1`. `F1` or `F2` is unloaded while it's up, and the `Unload` event shows, hides or loads a fourth form. Is the modal form still in the way then?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike, eight small programs. A timer on a hidden form unloaded the form.
+
+| | `F4.Show` | `F4.Hide` | `Load F4` |
+|---|---|---|---|
+| in the modal `F2`'s own `Unload`, unloaded by itself or along with `F1` | 401 | 402 | not asked |
+| in `F2`'s `QueryUnload` | 401 | not asked | not asked |
+| in `F1`'s `Unload`, after `F2` has gone with it | no error, visible | no error | no error |
+
+- **The modal form is in the way until its own `Unload` event has ended.**
+- `F4` is loaded by the refused `Show` and `Hide`, and stays loaded and hidden.

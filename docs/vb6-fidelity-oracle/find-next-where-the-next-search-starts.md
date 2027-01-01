@@ -640,3 +640,21 @@ Two more runs had the box ticked and other text in Find What:
 
 **Not measured:** Find Next with the box ticked; most of these characters before the match, as only the underscore, `9`, `x`, `$`, `%`, `&`,
 `#`, `é`, `.`, `"`, `[` and `,` were tried there; the box together with a pattern; and any other code page.
+
+## The caret inside the only match, or behind it (2027-01-01, #8600, IDE, SP6)
+
+**The question.** `s = "abcabc"` is the module's only match, and the caret stands in the middle of it. Is it found with Direction Up at once, after Yes, or not at all?
+
+**The probe:** VB6 SP6, Find What `abcabc`, Current Module, Up; the caret is set first with the keys. Each case in a project opened anew.
+
+| The caret | Find Next |
+|---|---|
+| right behind the match, and behind the line's last character | found at once |
+| right before it | "Beginning of search scope has been reached; do you want to continue from the end?"; Yes: found |
+| **inside it, the only match** | the same question; Yes: **"Search text is not found"** |
+| inside the first of two | the question; Yes: one of them is found |
+| inside the second of two | the first is found at once |
+
+- **So a match the caret stands inside is never found by going upwards, if it's the only one.**
+- **With Direction Down** the same caret asks "End of search scope has been reached; do you want to continue from the beginning?", and Yes finds the match. **With All** it's found at once. With the whole match selected, Up asks, and Yes finds it again.
+- **HexIDE finds it after Yes, on purpose:** "not found" for a text that stands at the caret helps nobody.

@@ -305,7 +305,7 @@ Late-bound, `0.4` raised **380** and `32768` **6**, as early-bound.
 **It has no Container, Left or Top:**
 - Early-bound, `cd2.Container`, `Set cd2.Container = Frame1` and `cd(0).Container` don't compile: "Method or data member not found".
 - Late-bound, Container raises **438**, and Left and Top raise **393**. That was so for the element inside the Frame too.
-- In a Variant, Container is **438** as well, to read, to Set and to assign, also for what `For Each` gives. An ImageList and a Timer do the same, and `Parent` is the form for all three (2026-12-26, #9011, native and p-code).
+- In a Variant, Container is **438** as well, to read, to Set and to assign, also for what `For Each` gives. An ImageList and a Timer do the same, and `Parent` is the form for all three (2026-12-26, #9011, native and p-code). A Winsock too. Assigned were a number, a text, `Nothing`, a PictureBox and a form, all five 438 on each of the four (2027-01-01).
 - `Parent` is the form, and `Tag` and `Name` read.
 
 **Unmeasured:**
@@ -381,3 +381,19 @@ Action 1–6 now dispatches to the corresponding Show methods, awaiting their re
 The old native dialog appearance, uppercase CurDir side effect and font-effect writeback remain outstanding. The measured CommonDialog save now round-trips byte for byte in the saved corpus lane;
 explicit own-property defaults are omitted in the measured order, with six separate font lines and no Font block.
 ShowHelp does not start HelpPane.exe as Windows 10 does: the supervisor directed HexIDE to return without launching it (#1084).
+
+## ShowFont for a name the machine hasn't got (2027-01-01, #9249, `/make`, native and p-code, SP6)
+
+**The question.** What does the Font dialog show for `FontName = "Nonesuch Font"`, for `" "` or `"a,b"`, and what does OK give back?
+
+**The probe:** VB6 SP6 (6.00.9782), 16 names, each after `FontName = "Courier New"`, after `"Times New Roman"` and after `""`, and once with cdlCFForceFontExist: 64 calls of `ShowFont`. A Timer read the dialog's three boxes and its list, and pressed OK. Both builds the same.
+
+| `FontName =` | reads | The dialog | After OK |
+|---|---|---|---|
+| a font that's there, `"arial"` too | as typed | its name, chosen in the list | its name as the list has it, `Arial` |
+| `"Nonesuch Font"`, `"Ari"`, `"@Arial"`, a name of 48 letters, `"#"`, `","`, `",a"`, `"a,b"`, `"Arial,Tahoma"`, `"Arial#Bold"`, a path to a `.ttf` with `#Foo` | **the name before it,** no error | that one | that one |
+| `""` | `""` | **an empty box, nothing chosen in the list** | `""` |
+| `" "` | `" "` | the same | `""` |
+
+- **So no odd name gets as far as the dialog,** since the property doesn't take it. Size and style are kept with an empty name as well.
+- **With cdlCFForceFontExist** an empty name can't leave by OK: "There is no font with that name.  Choose a font from the list of fonts."

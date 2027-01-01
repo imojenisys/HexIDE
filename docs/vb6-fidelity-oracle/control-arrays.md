@@ -413,3 +413,19 @@ Each line is every control in the order `For Each c In Form1.Controls` gave, wit
   follow in the order they were loaded, windowed or not. The obvious guess, file order throughout, is wrong.
 
 **Not measured:** `Controls(i)` by number, and where a Shape, a Line, a Timer or a menu comes.
+
+### A variable that holds an element, unloaded and loaded again (2027-01-01, #9033, `/make`, native and p-code, SP6)
+
+**The question.** `Set c = Text1(1)`, then `Unload Text1(1)`, and then `Load Text1(1)`. Is `c` still dead?
+
+**The probe:** a TextBox's and a ListBox's array, `c As Object`, VB6 SP6 (6.00.9782), `/make`, native and p-code alike.
+
+| | While it's unloaded | After the second `Load` |
+|---|---|---|
+| `c.Left`, `c.Text`, `c.SelStart`, `c.hWnd`, `c.Index`, `c.ListCount`, the bare `c` | 340, "Control array element '1' doesn't exist" | read |
+| `c.Text = "x"`, `c.Refresh`, `c.AddItem "x"`, `c.Clear` | 340 | |
+| `CallByName(c, "Left", VbGet)`, `"Text"`, `"ListCount"` | 340, but "Application-defined or object-defined error" | |
+| `c Is Text1(1)` | | **True** |
+| `c.Left = 77` | | **moves the new element** |
+
+**So the variable holds the array's place number 1, not the window that was there.** (discriminating: `c.Left = 77` and then `Text1(1).Left`, 77)

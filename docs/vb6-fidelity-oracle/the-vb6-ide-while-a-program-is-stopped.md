@@ -129,3 +129,24 @@ over three lines.
 opened to `mName` and `Value` only, and the module to its one `Public` variable. The form wasn't listed under either.
 
 **Not measured:** a type the typed text doesn't fit, Escape while typing, and how much of a long string a wider column shows.
+
+## A number in Locals, Watches, Quick Watch and the tip (2027-01-01, #9407, IDE, SP6)
+
+**The question.** With how many digits does VB6 show a Double or a Single at a stop, and in which form?
+
+**The probe:** VB6 SP6 (6.00.9782), a breakpoint behind the assignments. Locals and Watches were read from a picture, Quick Watch from its own text for 37 numbers. 24 of them were also written to a file by the program itself, with `CStr` and with `Print #`.
+
+**All of them show what `CStr` gives:** 24 of 24, and `Print` writes the same digits. So 15 digits for a Double and 7 for a Single.
+
+| Value | Shown |
+|---|---|
+| `13 / 3`; `0.1 + 0.2`; `2 / 3` | `4.33333333333333`; `0.3`; `0.666666666666667` |
+| `1E+20`; `1E+15`; `100000000000000#`; `999999999999999#`; `1234567890123456#` | `1E+20`; `1E+15`; `100000000000000`; `999999999999999`; `1.23456789012346E+15` |
+| `1E-7`; `1E-15`; `1E-16`; `1.5E-7`; `1.23456789012345E-5` | `0.0000001`; `0.000000000000001`; `1E-16`; `0.00000015`; `1.23456789012345E-05` |
+| a Single: `1 / 3`; `1E+7`; `12345678`; `1E-7`; `1.5E-10`; `-1E-9` | `0.3333333`; `1E+07`; `1.234568E+07`; `0.0000001`; `1.5E-10`; `-1E-09` |
+| a Currency `1 / 3`; a Variant with the Double or the Decimal | `0.3333`; `0.333333333333333` |
+
+- **Locals, Watches and Quick Watch agree** on all 13 values they were all asked for, and so does the tip on the six that were pointed at: `b = 0.3`.
+- The editor writes a literal the same way: `1E-7` typed or loaded stands as `0.0000001`.
+
+**HexIDE** on main shows `4.333333333333334` in Locals and `4.33333333333333` in Watches for the first one.

@@ -22,6 +22,7 @@
 
 - **What starts with a bang goes on like any other expression:** a dot, another bang, or an index in parentheses. It stands wherever an expression can, `If`, `Select Case`, `For`'s end and an argument included. (scope: 28 rows)
 - Names that are keywords need no brackets after a bang: `!Loop`, `!Next` and `!Sub`. `![a b]` needs them for its space.
+- **`!Rem` and `!Currency` are names too, and the line goes on behind them** (2027-01-01, #9413): `c!Rem + 1`, `c!Rem & "x"`, `c!Rem: r = r + 1`, `c!Rem 'x`, `Abs(c!Rem)`, and `!Rem + !Currency` in a `With`. `c!Rem Rem x` is "Syntax error".
 
 **An index on a class's own Collection.** `h` is declared as a class with `Public Kid As Collection` and `Public V As Variant`, and both hold a Collection like `c`:
 

@@ -742,3 +742,29 @@ With x an ordinary form, an MDI form and an MDI child, each by its name, as `Me`
 | the MDI child | True | False | True | False | True | False |
 
 `VB.Form`, `VB.MDIForm` and `VB.Control` are the same as without `VB.`. `Set m = o`, with `m As MDIForm`, takes the MDI form and is 13 for a child.
+
+## A child under a modal form, and `Visible` and `Hide` while the MDI form is hidden (2027-01-01, #9437, `/make`, native and p-code, SP6)
+
+**The question.** A modal form is up, and the program loads, shows or hides an MDI child. And what does a child say of itself while its MDI form is hidden?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike, 38 small programs, once with `AutoShowChildren` True and once False. `F1` was shown with `Show 1`, and a timer on a hidden form took the steps. After each step the program wrote which forms were loaded, and the `Visible` of each.
+
+**Under a modal form,** with neither the child `C1` nor its MDI form loaded before:
+
+| | Error | `AutoShowChildren` True | False |
+|---|---|---|---|
+| `Load C1` | none | **both visible** | both hidden |
+| `C1.Visible = True` | none; 401 with False | both visible | both hidden |
+| `C1.Show` | 401 | **both visible** | both hidden |
+| `C1.Hide` | 402 | **both visible** | both hidden |
+| `Load MD` | none | `MD` hidden | the same |
+| `MD.Show`, `MD.Visible = True` | 401 | `MD` hidden | the same |
+
+- **Loading shows the child, and the modal form doesn't stop that.** `Show` and `Hide` load it first and are refused after. (discriminating: `C1.Show` is 401 and `C1` visible; with `AutoShowChildren` False it's 401 and hidden)
+- With `MD` loaded already, visible or hidden, it's the same. A child that's loaded already gets 401 for `Show` and 402 for `Hide`, and nothing changes.
+
+**While `MD` is hidden,** after `C1.Show` and `MD.Hide`:
+
+- **`C1.Visible` reads False.** `MD.Show` or `MD.Visible = True` brings back what was visible before, and a child that was hidden by itself stays hidden.
+- **`C1.Hide` does nothing:** after `MD.Show` the child is there.
+- `C1.Show`, `C1.Visible = True` and `C2.Show` of another child show `MD` again, with `C1`. `Load C2` does it with `AutoShowChildren` True only.

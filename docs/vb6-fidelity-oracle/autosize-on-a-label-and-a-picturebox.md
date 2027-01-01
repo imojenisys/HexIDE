@@ -539,3 +539,59 @@ Toolbar whose buttons wrap.
 
 **In HexIDE,** by #7897, on main at `61e695645` on 2026-12-23: beside a StatusBar, turning `AutoSize` on by code gave the box the picture's 540 by 300, and one
 saved on kept its saved height.
+
+## A PictureBox with `AutoSize` in a form saved at 120 dpi (2027-01-01, IDE and `/make`, native and p-code, SP6)
+
+**The question.** A form was saved with the screen at 125 %. A bitmap of 32 by 16 pixels is 384 by 192 twips there and 480 by 240 at 100 %. What does VB6 at 100 % make of a PictureBox with `AutoSize = True`, and what does it save?
+
+**The probe:** VB6 SP6 (6.00.9782) at 96 dpi. Three boxes with the picture, one with a border, one without, one with a border inside a Frame. Saved with Ctrl+S in four projects: only the code edited and the designer never opened; the designer opened; both; a box selected as well.
+
+| | In the file | Saved, and read in `Form_Load` | `ScaleWidth`, `ScaleHeight` |
+|---|---|---|---|
+| with a border | 432 × 240 | **540 × 300** | 480, 240 |
+| without | 384 × 192 | **480 × 240** | 480, 240 |
+| with a border, in a Frame | 432 × 240 | **540 × 300** | 480, 240 |
+
+- **The box is fitted to its picture on loading, in the IDE too, and that's what's saved,** in all four projects, also where the designer was never opened.
+- `Left` and `Top` stay, and so does the size of the form and the Frame. The form's `ClientLeft` 48 and `ClientTop` 336 became 45 and 330, whole pixels at 96 dpi.
+- The `.frx` held the picture once for all three. VB6 writes it three times.
+
+### In other containers, and with a scale of its own (2027-01-01, #9431, IDE, SP6)
+
+The same picture and the same probe, 15 boxes in nine projects, saved with the designer open and, for the scales, also without.
+
+- **In a PictureBox, on an SSTab's page and directly on a UserControl** it's the same: 540 × 300, `ScaleWidth` 480, `ScaleHeight` 240.
+- **On a form or in a PictureBox with `ScaleMode = 3`** it's 540 × 300 too, beside `Left = 10` and `Top = 10`. All four are twips in a `.frm`, whatever the container's unit ([`what-vb6s-properties-window-shows-a-position-in.md`](what-vb6s-properties-window-shows-a-position-in.md)). (discriminating: without `AutoSize` and with `Width = 36`, `Height = 20`, VB6 keeps both and saves `ScaleWidth = 30` and `ScaleHeight = 15`)
+
+The box's own `ScaleMode`, with 384 × 192 twips inside before and 480 × 240 after:
+
+| `ScaleMode` | `ScaleWidth`, `ScaleHeight` in the file | Saved |
+|---|---|---|
+| 0, User | 100, 50 | **128, 66.667** |
+| 2, Point | 19.2, 9.6 | 24, 12 |
+| 3, Pixel | 32, 16 | 32, 16 |
+| 4, Character | 3.2, 0.8 | 4, 1 |
+| 5, Inch | 0.267, 0.133 | 0.333, 0.167 |
+| 6, Millimeter | 6.773, 3.387 | 8.467, 4.233 |
+| 7, Centimeter | 0.677, 0.339 | 0.847, 0.423 |
+
+- At most three digits stand behind the point, and no zeros at the end.
+- **A scale of the user's own grows along with the box.** The numbers fit this: 432 × 240 twips are 29 × 16 pixels at 96 dpi, 25 × 12 of them inside. The fitted inside is 32 × 16, and 100 × 32/25 is 128, 50 × 16/12 is 66.667. That's reasoned from this one pair.
+
+
+### Resized in the designer, with a scale of its own (2027-01-01, #9431, IDE, SP6)
+
+**The question.** A PictureBox with `ScaleMode = 0` gets a new `Width` in the Properties window. Does its `ScaleWidth` stay, and what becomes of a button in it?
+
+**The probe:** a box of 3060 × 1560 on a twips form, with a button in it. `Width` was typed as 6060, and the form saved.
+
+| The box | Saved |
+|---|---|
+| `ScaleMode = 0`, 100 × 50 | `ScaleWidth = 200`, `ScaleHeight = 50` |
+| the same, `ScaleLeft = -10`, `ScaleTop = 40`, `ScaleHeight = -50` | 200 and -50; -10 and 40 stay |
+| `ScaleMode = 3`, 200 × 100 | 400, 100 |
+| twips, 3000 × 1500 | 6000, 1500 |
+| `ScaleMode = 0`, 100 × 50, made one grid step larger each way with Shift and the arrow keys | `Width = 3090`, `Height = 1575`, **`ScaleWidth = 101`, `ScaleHeight = 50.5`** |
+
+- **The scale per pixel stays, and the scale's width grows with the box,** typed or by the keys.
+- The button's `Left`, `Top`, `Width` and `Height` in the file stay as they were, and so does its place on the screen.

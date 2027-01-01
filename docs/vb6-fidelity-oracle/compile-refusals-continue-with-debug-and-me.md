@@ -18,3 +18,17 @@ the measured message through the existing compile-error mechanism.
 The private-field measurement covers a scalar assignment through explicit `Me.` in a class. It supplies
 no separate results for reads, private methods/properties, `Set`, indexed stores, module-level `Dim`,
 forms or access through another reference. Those forms retain their existing behaviour.
+
+## A member `Debug` doesn't have (2027-01-01, #9025, `/make`, native and p-code, SP6)
+
+**The question.** Is a misspelled `Debug.Print` "Method or data member not found", as for other objects?
+
+**No, it's "Syntax error",** VB6 SP6 (6.00.9782), `/make`, native and p-code alike: `Debug.PriEnt "n", 1`, `Debug.PriEnt`, `Debug.Print1 5`, `Debug.Foo`, `Debug.Foo 5`, `Call Debug.Foo`, `r = Debug.Foo` and `Debug.Assert1 True`. `App.Foo` beside them is "Method or data member not found". So `Debug.Print` and `Debug.Assert` are words of the language, not members.
+
+| The same day, on a form | |
+|---|---|
+| `Picture1.CurrentX` or `Picture1.Tag` alone on its line | "Invalid use of property" |
+| `Picture1.Lin (0, 0)-(100, 50), vbRed, BF` | "Syntax error" |
+| `E Picture1.Line (0, 0)-(100, 50), vbRed, BF` | "Syntax error" |
+
+A stray `Loop` inside `While` … `Wend` is "Loop without Do", at the `Loop`, also when the line before it ends in `: _` (#8803).

@@ -100,3 +100,35 @@ Win10-C through the agent, with the code window open, and saved with Ctrl+S. Ope
 **In HexIDE.** #6858 converts the code's line ends to CRLF as a designer file is read, so its save of these forms writes
 CRLF too. A `.bas` or `.cls` saved from VB6's IDE wasn't probed here.
 
+## A UserControl, mixed line endings, and the project file's own (2027-01-01, #8485, `/make`, native and p-code, SP6)
+
+**The question.** Which files of a project downloaded with Unix line endings does VB6 refuse, and with what words?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike. 27 copies of a project with a form, a module, a class and a UserControl, each with other line endings in one file; then 24 projects and 12 more where only the `.vbp` has them.
+
+| Line endings | `.frm` | `.ctl` | `.cls` | `.bas` |
+|---|---|---|---|---|
+| LF alone, or CR alone | refused | refused | refused | fine |
+| the same only from `Attribute VB_Name` on | fine | fine | fine | fine |
+| the same only above it | refused | refused | refused | not asked |
+| every second line LF, the others CRLF | refused, "Line 15" | fine | loads, then "Invalid outside procedure" | fine |
+| one line LF, near the file's end | fine | fine | fine | fine |
+
+- **The words for a form and a UserControl:** "Errors during load.  Refer to 'Form1.log' for details", "'Form1.frm' could not be loaded", and in the log "Line 0: The file Form1.frm could not be loaded."
+- **For a class** "'C2.cls' could not be loaded", and no log.
+
+**The project file itself is never refused, and VB6 loses lines of it without a word.** Five modules, and `Sub Main` in the first calls one of them:
+
+| `.vbp`, every line LF | VB6 |
+|---|---|
+| `Module=` A, B, C, D, E | A, C and E are there; **B and D aren't** ("Sub or Function not defined") |
+| A, an empty line, B, C | A and B, not C |
+| A, `HelpFile=""`, B, C | A and B, not C |
+| `Reference=`, A, B, C | A, not B |
+| `Form=`, `Module=`, `Class=` | the module isn't there |
+| `Object=`, `Form=`, `Module=`, `Startup="Form1"` | the form isn't there, and `Sub Main` runs instead |
+| the same with CRLF | everything is there |
+
+- **The line behind each `Module=`, `Form=` or `Object=` line is skipped, whatever it is.** A `Reference=` line costs nothing. `Title`, `MajorVer` and `Startup` at the end arrive, as long as no such line stands directly above them. (discriminating: B behind A is lost, B behind A and an empty line isn't)
+- **CR alone does the same,** and with every second line LF it depends on which ones.
+- So a project with one form, one module or one of each can go unnoticed, and a bigger one misses files that are in its list.

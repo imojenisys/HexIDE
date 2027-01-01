@@ -416,3 +416,21 @@ unmeasured saved BuddyProperty DISPIDs refuse explicitly.
 **What it shows.** **SyncBuddy writes the buddy, and the buddy's Change comes first, wherever Value is assigned:** in `Form_Load`, in `Form_Activate`, in an event handler and from plain code, for a TextBox buddy and for a Label. Before a buddy is bound, the UpDown's Change comes alone. So HexIDE's order in `Form_Load`, the UpDown's Change first, is the one #2458 suspected was the defect.
 
 **Not evidence here:** `Form1.Visible` read False after the `Show`, as it does in the session these probes run in. `Form_Activate` was raised all the same.
+
+### A second UpDown loaded from one that has a buddy: the places (2027-01-01, #9426, `/make`, native and p-code, SP6)
+
+**The question.** `Load UD(1)` copies `BuddyControl` ([measured the same day](the-members-every-control-has.md)). Does the box get narrower a second time, and does it get its width back?
+
+**The probe:** VB6 SP6 (6.00.9782). Four boxes, 1500 wide, each with an array of one UpDown, 255 wide: `Alignment` 0 and 1, bound in the form's file as VB6 saves it and by code. Both builds the same.
+
+| | The box | `UD(0)` | `UD(1)` |
+|---|---|---|---|
+| bound, `Alignment` 1 | 1200, 1245 wide | 2445 | |
+| `Load UD(1)` | **the same** | the same | **2445, on top of `UD(0)`, hidden** |
+| `UD(1).Visible = True` | the same | the same | 2445 |
+| `UD(1).Alignment = 0`, the other side | **1455**, still 1245 wide | the same, now over the box's end | 1200 |
+| `UD(1).Alignment = 1` again | 1200 | the same | 2445 |
+| `Unload UD(1)` | the same | the same | |
+| `UD(0).BuddyControl = Nothing` | **1200, 1500 wide** | back at its place before it was bound | |
+
+`Alignment` 0 is the mirror of it, and it makes no difference whether the file or code bound the first one. Places that were worked out by code can be one twip off (1199 for 1200).

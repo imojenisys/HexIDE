@@ -342,4 +342,18 @@ Every value read was a String. `GetText(2)`, `GetText(7)` and `GetText(13)` rais
 - `Picture1.Picture = Clipboard.GetData`, with `Set` and without, shows the picture; with nothing there it empties the box.
 - A picture of the screen, taken with Windows' own key, came back as `Type` 1 in the screen's size.
 
-**Not measured:** a picture copied in Paint, an old metafile from a file, and another program holding the clipboard open.
+**Not measured:** a picture copied in Paint, and an old metafile from a file.
+
+## While another program holds the clipboard open (2027-01-01, #9315, `/make`, native and p-code, SP6)
+
+**The question.** Which of the Clipboard's methods fail then, and with what?
+
+**The probe:** VB6 SP6 (6.00.9782), native and p-code alike. The program starts itself a second time, and that one calls `OpenClipboard` with its window and sleeps. `GetOpenClipboardWindow` confirmed that it was open.
+
+| | While it's held | Before and after |
+|---|---|---|
+| `GetText`, `SetText`, `Clear` | 521, "Can't open Clipboard" | no error |
+| `GetData` without a format, with `vbCFBitmap`, `vbCFDIB`; `SetData` of a bitmap, with and without a format | 521, the same | no error |
+| `GetFormat` | **no error** | no error |
+
+- **VB6 doesn't wait or try again:** each call came back at once, in under 0.1 seconds.

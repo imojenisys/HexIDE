@@ -523,3 +523,39 @@ calls Foo.
 
 **The colon after a line number decides.** `10 Foo: Out "a"` is a number and a label. `10: Foo: Out "a"` is a number and a call, so
 `GoTo 10` runs the call and `GoTo Foo` is "Label not defined". So it is for `: Foo:` and `z = 1: _` ⏎ `Foo:`.
+
+## A dot in the first column of a continued line (2027-01-01, #9398, `/make`, native and p-code, SP6)
+
+**The question.** Inside a `With` block a line is broken behind a keyword, and the next one begins with the dot, flush left. Is it still the block's?
+
+**The probe:** 15 small programs, VB6 SP6 (6.00.9782), `/make`, native and p-code alike. `w` is an object of a class with a Variant `B` and a Sub `M`, `F(1)` gives another one.
+
+| Inside `With w` | flush left | indented by one |
+|---|---|---|
+| `If _`, then `.B = 7 Then r = 5` | `w.B` | the same |
+| `Do While _`, `Select Case _`, `For x = 5 To _`, `r = _`, `r = 3 And _` | `w.B` | not asked |
+| `r = F(1) _`, then `.B` | **`F(1).B`** | the same |
+| `F(1) _`, then `.M`, as a statement | **`F(1).M`** | the same |
+| `r = w _`, then `.B`, inside a `With` of another object | **`w.B`**, not the other's | the same |
+
+- **Behind a keyword or an operator the dot is the block's, behind a name or a closing bracket it goes on with what stands before.** The column makes no difference. (discriminating: `r = w _` inside a `With` of something else, 7 and not 9)
+
+**HexIDE** on main refuses the first four, "Syntax error", when the dot stands in the first column.
+
+## A string without its closing quotation mark, typed into the code window (2027-01-01, #9420, IDE, SP6)
+
+**The question.** Above, a file's unterminated string ends with its line. What does the editor make of it when it's typed?
+
+**The probe:** VB6 SP6, each line typed with real keys and left by one of six ways, then read back from the editor.
+
+| Typed | The line afterwards |
+|---|---|
+| `msgbox "abc ` with one blank or three at its end | `MsgBox "abc "`, `MsgBox "abc   "`: the blanks are in the text |
+| `msgbox "abc' note` | `MsgBox "abc' note"` |
+| `x = "a" & "b` | `x = "a" & "b"` |
+| `debug.print "a"; "` | `Debug.Print "a"; ""` |
+| `exit sub : msgbox "a` | `Exit Sub: MsgBox "a"` |
+| **`msgbox "abc _`** | **`MsgBox "abc" _`: the blank and the underscore at the end are a continued line, not text** |
+
+- **Leaving by Down, Up, Enter, Page Down or a click on another line does the same.** **A click into the Properties window doesn't:** the caret is still in the line, which stays as it was typed until it leaves it (a picture before and after).
+- The capitals and the blanks around the colon come with it.

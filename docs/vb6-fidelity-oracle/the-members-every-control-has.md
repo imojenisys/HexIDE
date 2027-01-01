@@ -103,7 +103,8 @@ A value that is no number comes first: `Left = "abc"` on an ImageList is 13, not
 | RichTextBox: the text with its looks, and the settings | the selection |
 | SSTab: `Tabs`, `Tab`, captions, pictures and the settings | `TabEnabled` and `TabVisible` |
 | Slider: the settings, `Value`, and the selection while `SelectRange` is True | `Text` |
-| CommonDialog, MonthView, DTPicker, UpDown, FlatScrollBar, Animation: every property asked | |
+| CommonDialog, MonthView, DTPicker, UpDown, FlatScrollBar, Animation: every property asked |
+
 | ProgressBar: the settings | `Value`: it's 0 |
 
 - **An item's `Tag` is copied as a text:** a number too, and an object or an array becomes an empty text.

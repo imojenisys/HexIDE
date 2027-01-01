@@ -37,3 +37,15 @@ loops. Native and p-code logged the same lines for every project.
 - `Next j,` and `Next , i` are left as written, and stay syntax errors.
 - The names on a `Next` are not checked against the open loops, with or without a list. So the four refusals above
   that name a counter are missing errors here: `Next i, j` runs as `Next i: Next j`.
+
+### `Next` with another variable's name (2027-01-01, #8305, `/make`, native and p-code, SP6)
+
+Under `Option Explicit`, VB6 SP6 (6.00.9782), `/make`, native and p-code alike:
+
+| | |
+|---|---|
+| `For i`, `Next j`, both declared | "Invalid Next control variable reference", at the `Next` |
+| `For i`, `Next g`, `g` a Public variable of another module | the same |
+| `For g`, `Next g`, `g` of another module | runs |
+| `For i`, `For j`, `Next i`, `Next j` | the same message, at `Next i` |
+| `For i`, `For j`, `Next i, j` | the same message, at that line |

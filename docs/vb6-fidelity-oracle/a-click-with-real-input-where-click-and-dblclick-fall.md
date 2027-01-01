@@ -342,3 +342,28 @@ Real keys, native code and p-code alike. Each form has a TextBox with the focus,
 - a right click gives a TabStrip and an SSTab the focus, a middle one an SSTab. A right or middle one doesn't give it to a PictureBox and a RichTextBox, a middle one not to a TreeView, TabStrip and Slider (#7982);
 - a TabStrip and a MonthView raise nothing for the middle button;
 - the rest is as in VB6, in the same order, but that a TreeView's NodeClick comes before the focus moves, and an MSFlexGrid's rows as well.
+
+## A control or its Frame, disabled or hidden while the button is down (2027-01-01, #9157, `/make`, native and p-code, SP6)
+
+**The question.** A `MouseDown` handler that disables its control keeps the `Click` away. And if it disables the Frame the control stands in, or switches it back on at once?
+
+**The probe:** VB6 SP6 (6.00.9782) in the Windows 10 guest, on its console. Ten controls in a Frame, 80 left clicks with `mouse_event`, 120 ms between down and up, the focus on another TextBox before each. Both builds logged the same lines. What came after `MouseDown`, without the focus events:
+
+| `MouseDown` does | ListBox, FileListBox | TextBox | PictureBox | CommandButton, CheckBox, OptionButton | Label, Image |
+|---|---|---|---|---|---|
+| nothing | Click, MouseUp | MouseUp, Click | MouseUp, Click | Click, MouseUp | MouseUp, Click |
+| `Enabled = False` for itself | **the Frame's MouseUp** | **the Frame's MouseUp** | **the Frame's MouseUp** | **the Frame's MouseUp** | **MouseUp** |
+| the same, and True again | **MouseUp** | **MouseUp** | **MouseUp** | **MouseUp** | MouseUp, Click |
+| the Frame's `Enabled = False` | Click, the form's MouseUp | MouseUp, Click | **MouseUp** | **the form's MouseUp** | **the form's MouseUp** |
+| the same, and True again | Click, MouseUp | MouseUp, Click | MouseUp, Click | **MouseUp** | **MouseUp** |
+| the form's False and True again | Click, MouseUp | MouseUp, Click | MouseUp, Click | Click, MouseUp | MouseUp, Click |
+| `Visible` False and True again | Click, MouseUp | MouseUp, Click | MouseUp, Click | **MouseUp** | MouseUp, Click |
+| the Frame's `Visible` False and True again | Click, MouseUp | MouseUp, Click | MouseUp, Click | **MouseUp** | MouseUp, Click |
+
+- **Off and on again isn't the same as never off:** for a control with a window of its own the `Click` is gone. A Label and an Image, which the form draws, keep theirs.
+- **A ListBox and a FileListBox raise `Click` although their Frame is disabled,** and a TextBox as well. The other controls don't.
+- **With a real mouse the `MouseUp` of a disabled control goes to what it stands in,** the Frame, or the form if it's the Frame that's off. A Label and an Image, disabled themselves, keep it. (#9157 has the control's own `MouseUp`, from posted messages, which go to the window they're sent to.)
+- **A CheckBox and an OptionButton change with their `Click`:** without it the value stays as it was. A ListBox has chosen its item in every row.
+- Hiding and showing takes the `Click` from the three buttons only.
+
+**Not measured:** the right button.
