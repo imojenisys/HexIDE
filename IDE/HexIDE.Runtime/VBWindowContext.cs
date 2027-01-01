@@ -1342,7 +1342,7 @@ public class VBWindowContext : IModuleExecutionRoot
         EventCoalescing coalescing = EventCoalescing.None, string? key = null, Func<bool>? when = null,
         int? byRefIndex = null, Action<Vb6Value>? completed = null, bool startupShowResize = false, Action? onDispatch = null,
         FormStatusBarLayout? statusBarLayout = null, VbObject? listener = null, Func<Task>? controlEvent = null,
-        object? scope = null, bool keyboard = false, Func<Func<Task>, Task>? runHandler = null)
+        object? scope = null, bool keyboard = false, Func<Func<Task>, Task>? runHandler = null, long? dueAt = null)
     {
         // An event raised before SetCode has no code to run, as when a form's controls fail to build and the
         // run is abandoned half way. It used to reach here anyway and log a NullReferenceException after the
@@ -1429,7 +1429,7 @@ public class VBWindowContext : IModuleExecutionRoot
         if (coalescing == EventCoalescing.Timer && unloads > 0)
             key = $"{key ?? name} #{unloads}";
         // One handler at a time: at once if nothing runs or the running handler's own code raised it, else in turn (#766).
-        Events.Raise(key ?? name, Work, coalescing, scope ?? (coalescing == EventCoalescing.Timer ? form : null));
+        Events.Raise(key ?? name, Work, coalescing, scope ?? (coalescing == EventCoalescing.Timer ? form : null), dueAt);
     }
 
     // The classes of control that have been said to stay unpainted. A run makes its modules anew, so each run says it again.
@@ -1446,7 +1446,8 @@ public class VBWindowContext : IModuleExecutionRoot
     }
 
     internal void RaiseControlEvent(string name, Func<Task> work, EventCoalescing coalescing, Func<bool>? when, object? scope,
-        bool keyboard) => Raise(name, () => null, coalescing, when: when, controlEvent: work, scope: scope, keyboard: keyboard);
+        bool keyboard, long? dueAt = null) => Raise(name, () => null, coalescing, when: when, controlEvent: work, scope: scope,
+            keyboard: keyboard, dueAt: dueAt);
 
     internal Task DispatchInput(Func<Task> work) => Dispatch(work);
 

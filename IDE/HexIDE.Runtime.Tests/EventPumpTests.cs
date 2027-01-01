@@ -199,6 +199,121 @@ public class EventPumpTests
         ran.Should().Equal("busy", "timer 1", "timer 2");
     });
 
+    // #8269 measures the due-time order. The issue's review also specifies the tie and queue boundaries.
+    [Theory]
+    [InlineData(90, 30L, 60, "two", "three", "one")]
+    [InlineData(30, 30L, 30, "one", "two", "three")]
+    [InlineData(90, null, 30, "one", "two", "three")]
+    public void Waiting_Timer_ticks_sort_stably_where_their_due_times_are_known(long first, long? second, long third,
+        string a, string b, string c) => OnPump(async () =>
+    {
+        var pump = new EventPump();
+        var ran = new List<string>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RaiseBusy(pump, ran, gate);
+        pump.Raise("Timer1_Timer", Logs(ran, "one"), EventCoalescing.Timer, null, first);
+        pump.Raise("Timer2_Timer", Logs(ran, "two"), EventCoalescing.Timer, null, second);
+        pump.Raise("Timer3_Timer", Logs(ran, "three"), EventCoalescing.Timer, null, third);
+        var finished = WhenIdle(pump);
+        gate.SetResult();
+        await finished;
+
+        ran.Should().Equal("busy", a, b, c);
+    });
+
+    [Fact]
+    public void A_click_keeps_earlier_and_later_Timer_ticks_apart() => OnPump(async () =>
+    {
+        var pump = new EventPump();
+        var ran = new List<string>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RaiseBusy(pump, ran, gate);
+        pump.Raise("Timer1_Timer", Logs(ran, "one"), EventCoalescing.Timer, null, 90);
+        pump.Raise("Command1_Click", Logs(ran, "click"));
+        pump.Raise("Timer2_Timer", Logs(ran, "two"), EventCoalescing.Timer, null, 30);
+        pump.Raise("Timer1_Timer", Logs(ran, "duplicate"), EventCoalescing.Timer, null, 10);
+        var finished = WhenIdle(pump);
+        gate.SetResult();
+        await finished;
+
+        ran.Should().Equal("busy", "one", "click", "two");
+    });
+
+    [Fact]
+    public void A_modal_wait_runs_waiting_Timer_ticks_in_due_order() => OnPump(async () =>
+    {
+        var pump = new EventPump();
+        var ran = new List<string>();
+        var shown = true;
+        pump.Raise("Command1_Click", async () =>
+        {
+            await pump.WhileModal(() => shown);
+            ran.Add("returned");
+        });
+        pump.Raise("Timer1_Timer", Logs(ran, "one"), EventCoalescing.Timer, null, 90);
+        pump.Raise("Timer2_Timer", Logs(ran, "two"), EventCoalescing.Timer, null, 30);
+        pump.Raise("Close_Click", () =>
+        {
+            shown = false;
+            return Task.CompletedTask;
+        });
+        await WhenIdle(pump);
+
+        ran.Should().Equal("two", "one", "returned");
+    });
+
+    [Fact]
+    public void Waiting_Timer_ticks_match_a_stable_sort_of_each_run_of_timed_ticks() => OnPump(async () =>
+    {
+        var random = new Random(8269);
+        for (var trial = 0; trial < 500; trial++)
+        {
+            var pump = new EventPump();
+            var ran = new List<string>();
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RaiseBusy(pump, ran, gate);
+            var accepted = new HashSet<int>();
+            var expected = new List<string> { "busy" };
+            var timed = new List<(string Label, long DueAt)>();
+            void Flush()
+            {
+                expected.AddRange(timed.OrderBy(tick => tick.DueAt).Select(tick => tick.Label));
+                timed.Clear();
+            }
+
+            for (var i = 0; i < 24; i++)
+            {
+                var id = random.Next(16);
+                var time = random.Next(8);
+                long? dueAt = time == 0 ? null : time;
+                var label = $"{id}:{i}";
+                if (id == 0)
+                {
+                    pump.Raise("Click", Logs(ran, label));
+                    Flush();
+                    expected.Add(label);
+                    continue;
+                }
+                pump.Raise($"Timer{id}_Timer", Logs(ran, label), EventCoalescing.Timer, null, dueAt);
+                if (!accepted.Add(id))
+                    continue;
+                if (dueAt is { } due)
+                    timed.Add((label, due));
+                else
+                {
+                    Flush();
+                    expected.Add(label);
+                }
+            }
+            Flush();
+            var finished = WhenIdle(pump);
+            gate.SetResult();
+            await finished;
+
+            ran.Should().Equal(expected, $"the queue should match the model in trial {trial}");
+        }
+    });
+
     [Fact]
     public void A_closed_pump_forgets_what_waits_and_takes_nothing_more() => OnPump(async () =>
     {
