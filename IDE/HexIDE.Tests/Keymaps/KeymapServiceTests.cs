@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Avalonia.Controls;
 using Avalonia.Labs.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -10,6 +11,7 @@ using HexIDE.IDE;
 using HexIDE.Keymaps;
 using HexIDE.Localization;
 using HexIDE.Tests.Sidecar;
+using HexIDE.Utils;
 
 namespace HexIDE.Tests.Keymaps;
 
@@ -176,9 +178,10 @@ public sealed class KeymapServiceTests : IDisposable
     [InlineData("MakeWithVb6Command", "OpenMakeWithCommand", "File ▸ Make With")]
     public void RetiredOverrideIsDroppedAndNamedOnce(string retired, string replacement, string where)
     {
-        var gesture = new KeyGesture(Key.M, ApplicationCommands.CopyCommand.Gestures.Single().KeyModifiers | KeyModifiers.Shift);
-        WriteOverrides($"\"{retired}\":\"{gesture}\"");
         var service = new KeymapService(_directory);
+        var modifiers = service.GetPackBindings("Default")[nameof(ApplicationCommands.CopyCommand)][0].KeyModifiers;
+        var gesture = new KeyGesture(Key.M, modifiers | KeyModifiers.Shift);
+        WriteOverrides($"\"{retired}\":\"{gesture}\"");
         using var log = new CapturedLog();
         service.Apply("Default");
 
@@ -289,7 +292,7 @@ public sealed class KeymapServiceTests : IDisposable
         var service = new KeymapService(_directory);
         service.Apply(keymap);
 
-        var gesture = new KeyGesture(Key.W, ApplicationCommands.CopyCommand.Gestures.Single().KeyModifiers);
+        var gesture = new KeyGesture(Key.W, ApplicationCommands.CopyCommand.Gestures[0].KeyModifiers);
         ApplicationCommands.EditWatchCommand.Gestures.Should().Equal(gesture);
         CommandKeyMapping.Table.Where(pair => pair.Value.Gestures.Contains(gesture))
             .Select(pair => pair.Key).Should().Equal(nameof(ApplicationCommands.EditWatchCommand));
@@ -342,12 +345,12 @@ public sealed class KeymapServiceTests : IDisposable
         page.SaveToSettings();
 
         service.ActiveKeymap.Should().Be("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
-        ApplicationCommands.CutCommand.Gestures.Should().BeEmpty();
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(_gestures["PasteCommand"]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
+        ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", []));
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", _gestures["PasteCommand"]));
         service.Apply("Default");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(_gestures["CopyCommand"]);
-        ApplicationCommands.CutCommand.Gestures.Should().Equal(_gestures["CutCommand"]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _gestures["CopyCommand"]));
+        ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", _gestures["CutCommand"]));
     }
 
     [AvaloniaFact]
@@ -372,7 +375,7 @@ public sealed class KeymapServiceTests : IDisposable
             if (OperatingSystem.IsWindows() && name == nameof(ApplicationCommands.BreakProjectCommand)
                 && !expected.Any(g => g.Key == Key.Cancel))
                 expected.Add(new KeyGesture(Key.Cancel, expected.Single(g => g.Key == Key.Pause).KeyModifiers));
-            command.Gestures.Should().Equal(expected);
+            command.Gestures.Should().Equal(WithClipboardAlias(name, expected));
         }
     }
 
@@ -391,10 +394,10 @@ public sealed class KeymapServiceTests : IDisposable
         var service = new KeymapService(_directory);
         service.Apply("Default");
 
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
-        ApplicationCommands.CutCommand.Gestures.Should().BeEmpty();
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
+        ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", []));
         ApplicationCommands.ExpandSelectionCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(_gestures["PasteCommand"]);
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", _gestures["PasteCommand"]));
         service.AvailableKeymaps.Should().Equal("Default", "VB6");
     }
 
@@ -407,16 +410,16 @@ public sealed class KeymapServiceTests : IDisposable
         foreach (var keymap in new[] { "Custom", "VB6", "Default" })
         {
             service.Apply(keymap);
-            ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+            ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
             service.ActiveKeymap.Should().Be(keymap);
         }
         File.WriteAllText(Path.Combine(_directory, "Custom.json"),
             """{"bindings":{"CopyCommand":"F12","PasteCommand":"Shift+F10"}}""");
         service.Apply("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F10"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", [KeyGesture.Parse("Shift+F10")]));
         new KeymapService(_directory).Apply("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
     }
 
     [AvaloniaFact]
@@ -426,10 +429,10 @@ public sealed class KeymapServiceTests : IDisposable
         WriteOverrides("\"CopyCommand\":\"Shift+F11\"");
         var service = new KeymapService(_directory);
         service.Apply("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
         WriteOverrides("");
         service.Apply("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
     }
 
     [AvaloniaFact]
@@ -437,7 +440,7 @@ public sealed class KeymapServiceTests : IDisposable
     {
         WriteOverrides("\"UnknownCommand\":\"NotAKey\",\"CopyCommand\":\"Shift+F11\"");
         new KeymapService(_directory).Apply("Default");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
     }
 
     [AvaloniaFact]
@@ -447,7 +450,7 @@ public sealed class KeymapServiceTests : IDisposable
         WriteOverrides("\"CopyCommand\":\"Shift+F11\"");
         var service = new KeymapService(_directory);
         service.Apply("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
         foreach (var content in new[]
                  {
                      """{"bindings":{"CopyCommand":"F11","CutCommand":"NotAKey"}}""",
@@ -459,8 +462,8 @@ public sealed class KeymapServiceTests : IDisposable
             File.WriteAllText(Path.Combine(_directory, "overrides", "bindings.json"), content);
             service.Apply("Custom");
             service.ActiveKeymap.Should().Be("Custom");
-            ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
-            ApplicationCommands.CutCommand.Gestures.Should().BeEmpty();
+            ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
+            ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", []));
         }
     }
 
@@ -470,18 +473,80 @@ public sealed class KeymapServiceTests : IDisposable
         WriteOverrides("\"CopyCommand\":\"Shift+F11\"");
         var service = new KeymapService(_directory);
         service.Apply("Default");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
         var previous = Static.IsRecoveryMode;
         try
         {
             Static.IsRecoveryMode = true;
             service.Apply("Default");
-            ApplicationCommands.CopyCommand.Gestures.Should().Equal(_gestures["CopyCommand"]);
+            ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _gestures["CopyCommand"]));
         }
         finally
         {
             Static.IsRecoveryMode = previous;
         }
+    }
+
+    [AvaloniaFact]
+    public void ClipboardAliasesPreservePrimaryMenuAndEditableBindings()
+    {
+        var service = new KeymapService(_directory);
+        var settings = Substitute.For<ISettingsService>();
+        settings.ActiveKeymap.Returns("Default");
+        service.Apply("Default");
+        var editable = service.GetPackBindings("Default");
+        var page = new KeymapPageViewModel(settings, service);
+        foreach (var (name, alias) in new[]
+                 {
+                     ("CutCommand", "Shift+Delete"),
+                     ("CopyCommand", "Ctrl+Insert"),
+                     ("PasteCommand", "Shift+Insert"),
+                 })
+        {
+            var primary = _gestures[name].First();
+            var command = CommandKeyMapping.Table[name];
+            var menu = new MenuItem();
+            MenuUtils.SetCommand(menu, command);
+            menu.InputGesture.Should().Be(primary);
+            editable[name].Should().Equal(primary);
+            page.Commands.Single(c => c.Id == name).Gesture.Should().Be(primary.ToString());
+            command.Gestures.Should().Equal(OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
+                ? [primary, KeyGesture.Parse(alias)] : [primary]);
+        }
+
+        page.SaveToSettings();
+        service.LoadOverrides().Should().BeEmpty();
+        var reopened = new KeymapService(_directory).GetPackBindings("Default");
+        foreach (var name in new[] { "CutCommand", "CopyCommand", "PasteCommand" })
+            reopened[name].Should().Equal(editable[name]);
+    }
+
+    [AvaloniaFact]
+    public void MacDoesNotGetTheClipboardAliases()
+    {
+        var windows = new KeymapService(_directory, isWindows: true, isLinux: false);
+        windows.Apply("Default");
+        var editable = windows.GetPackBindings("Default");
+
+        var service = new KeymapService(_directory, isWindows: false, isLinux: false);
+        service.Apply("Default");
+        foreach (var name in new[] { "CutCommand", "CopyCommand", "PasteCommand" })
+            CommandKeyMapping.Table[name].Gestures.Should().Equal(editable[name]);
+    }
+
+    // The platform aliases from #9078 supplement the bindings under test.
+    internal static KeyGesture[] WithClipboardAlias(string command, IEnumerable<KeyGesture> primary)
+    {
+        var alias = command switch
+        {
+            "CutCommand" => KeyGesture.Parse("Shift+Delete"),
+            "CopyCommand" => KeyGesture.Parse("Ctrl+Insert"),
+            "PasteCommand" => KeyGesture.Parse("Shift+Insert"),
+            _ => null,
+        };
+        var expected = primary.ToArray();
+        return alias is not null && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && !expected.Contains(alias)
+            ? [..expected, alias] : expected;
     }
 
     [AvaloniaFact]

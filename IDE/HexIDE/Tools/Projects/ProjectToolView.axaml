@@ -27,7 +27,7 @@
                 <Path Data="{StaticResource Geo.Object}" Fill="{DynamicResource IconInk}" Stretch="Uniform" Width="16" Height="16" />
             </Button>
         </StackPanel>
-        <TreeView ItemsSource="{CompiledBinding RootItems}"
+        <TreeView x:Name="ProjectTree" ItemsSource="{CompiledBinding RootItems}"
                   SelectedItem="{CompiledBinding SelectedItem}"
                   DoubleTapped="TreeView_OnDoubleTapped">
             <TreeView.Styles>

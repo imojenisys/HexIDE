@@ -1,7 +1,9 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using HexIDE.Forms.Views;
 
 namespace HexIDE.Tools;
 
@@ -18,6 +20,8 @@ public partial class ImmediateToolView : UserControl
     public ImmediateToolView()
     {
         InitializeComponent();
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            PlainEditorCommands.BindClipboard(Editor);
         // Tunnel so we own Enter before AvaloniaEdit inserts its newline: on a non-blank line, Enter EVALUATES
         // the line and prints the result below (VB6's Immediate window), rather than just breaking the line.
         Editor.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);

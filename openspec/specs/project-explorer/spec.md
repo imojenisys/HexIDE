@@ -13,6 +13,16 @@ Recovery capture of project-file tab text, `.vbg` editing and add-in project-fil
 
 ## Requirements
 
+### Requirement: Home and End navigate the visible project tree
+The Project Explorer tree SHALL select, scroll to and focus its first visible row on Home and its last
+visible row on End. The traversal SHALL include children of expanded rows. Shift, Ctrl and Alt with
+either key SHALL leave the selection and focus alone ([#8282](https://github.com/hexide-io/HexIDE/issues/8282)).
+
+#### Scenario: Open code from the end of a group
+- **WHEN** End is pressed in a project group whose last visible row has code
+- **THEN** the last row is selected, visible and focused
+- **AND** F7 opens its code
+
 ### Requirement: A project with a chosen home shows its own file
 Every loaded project with a chosen home SHALL show its own file as its first child, named by filename,
 including contributed types and a group's `.vbg`. Activating it SHALL read the file directly, without

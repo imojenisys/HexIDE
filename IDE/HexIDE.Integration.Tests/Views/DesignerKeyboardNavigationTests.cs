@@ -11,6 +11,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using HexIDE.IDE;
+using HexIDE.Keymaps;
 using HexIDE.Localization;
 using HexIDE.Menus;
 using HexIDE.Runtime.BuiltinTypes;
@@ -323,6 +324,43 @@ public class DesignerKeyboardNavigationTests
             copied.Single(c => c.Name == "SSTab1").Children.Should().ContainSingle().Which.Name.Should().Be("Check1");
         }
         finally { DesignerClipboard.Clear(); window.Close(); vm.Dispose(); }
+    }
+
+    [AvaloniaFact]
+    public void AlternateClipboardKeysActOnTheSelectedDesignerControls()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            throw Xunit.Sdk.SkipException.ForSkip("The IDE's alternate clipboard gestures are for Windows and Linux.");
+        var directory = Directory.CreateTempSubdirectory("hexide-designer-keys-");
+        var original = CommandKeyMapping.Table.ToDictionary(pair => pair.Key, pair => pair.Value.Gestures.ToArray());
+        var (vm, view, window) = DesignedForSelectAll();
+        try
+        {
+            new KeymapService(directory.FullName).Apply("Default");
+            DesignerClipboard.Clear();
+            ClickDesignerControl(vm, view, window, "Frame1");
+            PressDesignerCommand(window, PhysicalKey.Insert);
+            DesignerClipboard.Contents.Should().ContainSingle().Which.Name.Should().Be("Frame1");
+
+            window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
+            window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
+            vm.Components.Should().NotContain(c => c.Name == "Frame1");
+            window.KeyPressQwerty(PhysicalKey.Insert, RawInputModifiers.Shift);
+            window.KeyReleaseQwerty(PhysicalKey.Insert, RawInputModifiers.Shift);
+            vm.Components.Should().ContainSingle(c => c.Name == "Frame1");
+        }
+        finally
+        {
+            DesignerClipboard.Clear();
+            window.Close();
+            vm.Dispose();
+            foreach (var (name, command) in CommandKeyMapping.Table)
+            {
+                command.Gestures.Clear();
+                foreach (var gesture in original[name]) command.Gestures.Add(gesture);
+            }
+            directory.Delete(recursive: true);
+        }
     }
 
     [AvaloniaFact]

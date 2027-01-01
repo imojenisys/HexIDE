@@ -532,6 +532,7 @@ The former Add-In Manager dialog has been replaced by Options → Add-Ins, which
 | Ctrl+Y | Delete Line | Done | Remappable through the keymap; Redo stays on Ctrl+Shift+Z (#513). On protected text, Delete Line refuses with the read-only message and preserves the caret, selection, Undo and Redo (#3880) |
 | Ctrl+Shift+Z | Redo | Done | |
 | Ctrl+X / C / V | Cut / Copy / Paste | Done | |
+| Shift+Delete / Ctrl+Insert / Shift+Insert | Cut / Copy / Paste | Done | Windows and Linux aliases yield to keys assigned to another command. In the code window Shift+Delete with no selection leaves the text and clipboard alone. [VB6 measurements](https://github.com/hexide-io/HexIDE/issues/9078) |
 | Ctrl+A | Select All | Done | Selects text in the editor or controls directly on the form in the designer ([#8575](https://github.com/hexide-io/HexIDE/issues/8575)). |
 | Ctrl+F | Find | Done | |
 | F3 | Find Next | Done | |
@@ -547,6 +548,7 @@ The former Add-In Manager dialog has been replaced by Options → Add-Ins, which
 | Shift+F7 | View Object | Done | |
 | Ctrl+G | Immediate Window | Done | |
 | Ctrl+R | Project Explorer | Done | Functional; Replace is Ctrl+H (Cmd+Alt+F on macOS) |
+| Home / End | First / last visible Project Explorer row | Done | Selects, scrolls to and focuses the row, following expanded folders. End then F7 measured in VB6 ([#8282](https://github.com/hexide-io/HexIDE/issues/8282)) |
 | F5 | Start | Done | |
 | Ctrl+F5 | Start with Full Compile | Partial | Compiles every module first; a missing Sub still waits for its call (D40, #7311) |
 | Ctrl+Break | Break | Done | Pauses the running interpreter at the next statement, or on the waiting `Show` line during a quiet modal wait (#4708), including from a focused desktop running form; entering break mode activates the IDE (#1297). Windows accepts both Ctrl+Cancel (the keyboard’s Ctrl+Break) and Ctrl+Pause, with one Break binding in Options (#4260) |

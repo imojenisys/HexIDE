@@ -1,3 +1,4 @@
+using static HexIDE.Tests.Keymaps.KeymapServiceTests;
 using Avalonia.VisualTree;
 using Avalonia.LogicalTree;
 using System.Collections;
@@ -106,7 +107,7 @@ public sealed class KeymapEditingTests : IDisposable
         Click(page, "Clear");
         Binding(page, nameof(ApplicationCommands.CopyCommand)).Should().BeEmpty();
         page.SaveToSettings();
-        ApplicationCommands.CopyCommand.Gestures.Should().BeEmpty();
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", []));
     }
 
     [AvaloniaFact]
@@ -120,11 +121,11 @@ public sealed class KeymapEditingTests : IDisposable
         Select(page, nameof(ApplicationCommands.CopyCommand));
         Click(page, "Reset");
         page.SaveToSettings();
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(_original[nameof(ApplicationCommands.CopyCommand)]);
-        ApplicationCommands.PasteCommand.Gestures.Should().BeEmpty();
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _original[nameof(ApplicationCommands.CopyCommand)]));
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", []));
         Click(page, "ResetAll");
         page.SaveToSettings();
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(_original[nameof(ApplicationCommands.PasteCommand)]);
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", _original[nameof(ApplicationCommands.PasteCommand)]));
     }
 
     [AvaloniaFact]
@@ -143,7 +144,7 @@ public sealed class KeymapEditingTests : IDisposable
         Click(page, "Keep");
         page.SaveToSettings();
         ApplicationCommands.ExpandSelectionCommand.Gestures.Should().Equal(gesture);
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(_original[nameof(ApplicationCommands.CopyCommand)]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _original[nameof(ApplicationCommands.CopyCommand)]));
     }
 
     [AvaloniaFact]
@@ -239,7 +240,7 @@ public sealed class KeymapEditingTests : IDisposable
         Click(page, "Clear");
         shell.CancelCommand.Execute(null);
         File.ReadAllText(FilePath).Should().Be(saved);
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(_original[nameof(ApplicationCommands.CopyCommand)]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _original[nameof(ApplicationCommands.CopyCommand)]));
         var reopened = Page();
         Select(reopened, nameof(ApplicationCommands.CopyCommand));
         ((string)Property(Property(reopened, "SelectedCommand"), "Gesture")).Should().NotBeEmpty();
@@ -281,7 +282,7 @@ public sealed class KeymapEditingTests : IDisposable
         Select(page, nameof(ApplicationCommands.CopyCommand));
         Click(page, "Reset");
         page.SaveToSettings();
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
         _service.ActiveKeymap.Should().Be("VB6");
         settings.HasExplicitKeymapChoice.Should().BeFalse();
     }
@@ -374,7 +375,7 @@ public sealed class KeymapEditingTests : IDisposable
             Click(page, "Clear");
             page.SaveToSettings();
             File.ReadAllText(FilePath).Should().Be(saved);
-            ApplicationCommands.CopyCommand.Gestures.Should().Equal(_original[nameof(ApplicationCommands.CopyCommand)]);
+            ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", _original[nameof(ApplicationCommands.CopyCommand)]));
         }
         finally { Static.IsRecoveryMode = previous; }
     }

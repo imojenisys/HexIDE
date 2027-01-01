@@ -37,6 +37,8 @@ public class RoutedCommand : ICommand
 
     internal KeyGesture? NativeGesture { get; init; }
 
+    internal Predicate<KeyEventArgs>? SuppressGesture { get; init; }
+
     // Let a binding nearer the focused control handle the gesture before the shell's fallback.
     internal bool RouteGestureFromSource { get; init; }
 

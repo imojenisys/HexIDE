@@ -487,6 +487,9 @@ clipboard, concatenated in selection order exactly as they stood, and SHALL remo
 Cut on a protected line. Copy SHALL continue to copy the whole selection, including read-only text.
 This is a HexIDE editing decision, not measured VB6 behaviour.
 
+A Shift+Delete bound to Cut SHALL leave the code and clipboard alone when the selection is empty,
+including when the primary Cut gesture takes the current line ([VB6 measurement](https://github.com/hexide-io/HexIDE/issues/9078)).
+
 A refused Cut, Delete Line, Indent or Outdent over protected text SHALL give the read-only
 sentence without Backspace or typing advice (#3899). Automation SHALL still quote the code window's
 status-bar message when one was posted. Typing and Backspace SHALL retain their existing advice, with

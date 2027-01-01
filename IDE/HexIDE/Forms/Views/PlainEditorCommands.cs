@@ -26,10 +26,7 @@ internal static class PlainEditorCommands
 
         Add(ApplicationCommands.UndoCommand, () => editor.Undo(), () => Writable() && editor.CanUndo);
         Add(ApplicationCommands.RedoCommand, () => editor.Redo(), () => Writable() && editor.CanRedo);
-        // With nothing selected, Cut and Copy take the caret's line, as their keys do.
-        Add(ApplicationCommands.CutCommand, editor.Cut, () => Writable() && editor.CanCut);
-        Add(ApplicationCommands.CopyCommand, editor.Copy, () => editor.CanCopy);
-        Add(ApplicationCommands.PasteCommand, editor.Paste, () => Writable() && editor.CanPaste);
+        BindClipboard(editor);
         // The Delete key is this command's gesture, so with nothing selected it deletes the next character, as the key does.
         Add(ApplicationCommands.DeleteCommand, () =>
         {
@@ -46,6 +43,18 @@ internal static class PlainEditorCommands
         // The menu and the toolbar ask again on these alone: focus moving here is the command manager's own.
         editor.TextChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
         area.SelectionChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
+    }
+
+    internal static void BindClipboard(TextEditor editor)
+    {
+        var bindings = CommandManager.GetCommandBindings(editor);
+        // With nothing selected, Cut and Copy take the caret's line, as their keys do.
+        bindings.Add(new CommandBinding { Command = ApplicationCommands.CutCommand,
+            ExecutingCommand = new DelegateCommand(editor.Cut, () => !editor.IsReadOnly && editor.CanCut) });
+        bindings.Add(new CommandBinding { Command = ApplicationCommands.CopyCommand,
+            ExecutingCommand = new DelegateCommand(editor.Copy, () => editor.CanCopy) });
+        bindings.Add(new CommandBinding { Command = ApplicationCommands.PasteCommand,
+            ExecutingCommand = new DelegateCommand(editor.Paste, () => !editor.IsReadOnly && editor.CanPaste) });
     }
 
     /// <summary>

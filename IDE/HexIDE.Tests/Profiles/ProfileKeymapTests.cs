@@ -1,3 +1,4 @@
+using static HexIDE.Tests.Keymaps.KeymapServiceTests;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using HexIDE.IDE;
@@ -34,9 +35,9 @@ public sealed class ProfileKeymapTests : IDisposable
         var keymaps = new KeymapService(root);
         keymaps.Apply(profile, settings);
         keymaps.ActiveKeymap.Should().Be("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
-        ApplicationCommands.CutCommand.Gestures.Should().BeEmpty();
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(gestures["PasteCommand"]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
+        ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", []));
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", gestures["PasteCommand"]));
         settings.Save();
         File.Exists(SettingsPath).Should().BeFalse();
         settings.ActiveKeymap = "Default";
@@ -45,7 +46,7 @@ public sealed class ProfileKeymapTests : IDisposable
         settings.Save();
         keymaps.Apply(profile, settings);
         keymaps.ActiveKeymap.Should().Be("Default");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(gestures["CopyCommand"]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", gestures["CopyCommand"]));
     }
 
     [AvaloniaFact]
@@ -59,9 +60,9 @@ public sealed class ProfileKeymapTests : IDisposable
         keymaps.Apply(profile, new SettingsService(SettingsPath, profile));
 
         keymaps.ActiveKeymap.Should().Be("Custom");
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F11"));
-        ApplicationCommands.CutCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F10"));
-        ApplicationCommands.PasteCommand.Gestures.Should().Equal(gestures["PasteCommand"]);
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F11")]));
+        ApplicationCommands.CutCommand.Gestures.Should().Equal(WithClipboardAlias("CutCommand", [KeyGesture.Parse("Shift+F10")]));
+        ApplicationCommands.PasteCommand.Gestures.Should().Equal(WithClipboardAlias("PasteCommand", gestures["PasteCommand"]));
     }
 
     // A profile's binding to a retired command is dropped and named once, as a pack's or an override's is (#7635).
@@ -117,7 +118,7 @@ public sealed class ProfileKeymapTests : IDisposable
         var profile = Profile("\"UnknownCommand\":\"NotAKey\",\"CopyCommand\":\"Shift+F12\"");
         var keymaps = new KeymapService(root);
         keymaps.Apply(profile, new SettingsService(SettingsPath, profile));
-        ApplicationCommands.CopyCommand.Gestures.Should().Equal(KeyGesture.Parse("Shift+F12"));
+        ApplicationCommands.CopyCommand.Gestures.Should().Equal(WithClipboardAlias("CopyCommand", [KeyGesture.Parse("Shift+F12")]));
         log.Messages.Should().Contain(message => message.Contains("UnknownCommand")
             && message.Contains(root) && message.Contains("keymap.json"));
     }

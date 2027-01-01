@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -21,6 +23,103 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class ProjectToolViewCodeTests
 {
+    // End and then F7 were measured in the VB6 Project window (#8282, recorded in #9078).
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task EndSelectsTheLastExpandedRowAndLeavesFocusThere(bool group, bool open) =>
+        WithWindow(async (composition, window, directory) =>
+        {
+            if (group) window.SetRenderScaling(1.5);
+            var path = Path.Combine(directory.FullName, "Last.vbp");
+            var sources = directory.CreateSubdirectory("Sources");
+            var names = Enumerable.Range(0, 30).Select(i => $"Module{i:00}").ToArray();
+            File.WriteAllText(path, "Type=Exe\r\nName=\"Last\"\r\n" + string.Concat(names.Select(
+                name => $"Module={name}; Sources\\{name}.bas\r\n")));
+            foreach (var name in names)
+                File.WriteAllText(Path.Combine(sources.FullName, name + ".bas"), $"Attribute VB_Name = \"{name}\"\r\n");
+            if (group)
+            {
+                WriteSavedProject(directory, "First");
+                path = Path.Combine(directory.FullName, "SavedGroup.vbg");
+                File.WriteAllText(path, "VBGROUP 5.0\r\nStartupProject=First.vbp\r\nProject=Last.vbp\r\n");
+            }
+            await composition.ProjectService.OpenProject(path);
+
+            var explorer = composition.Root.ProjectExplorer;
+            var project = explorer.LoadedProjects.Last();
+            var folder = project.Elements.OfType<DirectoryViewModel>().Single();
+            folder.IsExpanded = open;
+            var first = explorer.RootItems.OfType<IProjectTreeElement>().Single();
+            var firstRow = await FocusSelection(composition, window, first);
+            window.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.End, RawInputModifiers.None);
+            await Settle(window);
+
+            var last = open ? folder.Children.Last() : folder;
+            explorer.SelectedItem.Should().BeSameAs(last);
+            var lastRow = window.FocusManager!.GetFocusedElement().Should().BeOfType<TreeViewItem>().Which;
+            lastRow.DataContext.Should().BeSameAs(last);
+            var scroll = lastRow.FindAncestorOfType<ScrollViewer>()!;
+            if (open) scroll.Offset.Y.Should().BeGreaterThan(0);
+            HeaderIsInView(lastRow);
+            folder.IsExpanded.Should().Be(open);
+
+            if (open)
+            {
+                await PressF7(window);
+                CodeIsFocused(composition, window, project.Definition.Modules.Last());
+                lastRow.Focus().Should().BeTrue();
+            }
+
+            window.KeyPressQwerty(PhysicalKey.Home, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Home, RawInputModifiers.None);
+            await Settle(window);
+            explorer.SelectedItem.Should().BeSameAs(first);
+            window.FocusManager.GetFocusedElement().Should().BeSameAs(firstRow);
+            HeaderIsInView(firstRow);
+            if (group)
+            {
+                var projects = composition.ProjectManager;
+                projects.CurrentGroup!.Name.Should().Be("SavedGroup");
+                projects.CurrentGroup.AbsolutePath.Should().Be(path);
+                projects.LoadedProjects.Select(p => p.Name).Should().Equal("First", "Last");
+                projects.StartupProject.Should().BeSameAs(projects.LoadedProjects[0]);
+                projects.LoadedProjects.Should().OnlyContain(p => !composition.ProjectService.HasUnsavedChanges(p));
+            }
+        });
+
+    private static void HeaderIsInView(TreeViewItem row)
+    {
+        var viewport = row.FindAncestorOfType<ScrollContentPresenter>()!;
+        var header = row.HeaderPresenter!;
+        var pixel = 1 / TopLevel.GetTopLevel(row)!.RenderScaling;
+        var top = header.TranslatePoint(default, viewport)!.Value.Y;
+        top.Should().BeGreaterThanOrEqualTo(-pixel);
+        (top + header.Bounds.Height).Should().BeLessThanOrEqualTo(viewport.Bounds.Height + pixel);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(RawInputModifiers.Shift)]
+    [InlineData(RawInputModifiers.Control)]
+    [InlineData(RawInputModifiers.Alt)]
+    public Task ModifiedHomeAndEndKeepTheSameRow(RawInputModifiers modifiers) =>
+        WithProject(async (composition, window, _) =>
+        {
+            var explorer = composition.Root.ProjectExplorer;
+            var selected = explorer.LoadedProjects.Single().Elements.OfType<DirectoryViewModel>().Single();
+            var row = await FocusSelection(composition, window, selected);
+            foreach (var key in new[] { PhysicalKey.Home, PhysicalKey.End })
+            {
+                window.KeyPressQwerty(key, modifiers);
+                window.KeyReleaseQwerty(key, modifiers);
+                explorer.SelectedItem.Should().BeSameAs(selected);
+                window.FocusManager!.GetFocusedElement().Should().BeSameAs(row);
+            }
+        });
+
     // Measured in VB6 SP6 in docs/vb6-fidelity-oracle/which-property-the-properties-window-marks.md, row 1, and
     // docs/vb6-fidelity-oracle/which-property-is-selected-for-another-control.md, Project window table.
     [AvaloniaTheory]
