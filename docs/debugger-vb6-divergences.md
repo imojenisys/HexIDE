@@ -146,6 +146,10 @@ HexIDE → Why → Status**.
   tests now cover all three, No restoring the deletion, and Delete Line refusing the header without asking.
   This fixes HexIDE's reset affordance; it does not establish new VB6 behaviour. Undo and Redo remain
   unmeasured and unchanged (#710, #513).
+- **Since [#8447](https://github.com/hexide-io/HexIDE/issues/8447):** dropping text in the code window also follows
+  the reset rule. The question opens after the drag ends. Cancel restores both ends of an editor move,
+  including between modules, and leaves the earlier undo step available. A drop from outside the code windows
+  uses the source's copy offer so Cancel can safely put the destination back.
 - **"Every edit" is unmeasured for the routes that are not keystrokes.** Replace All, formatting, Insert File,
   rename and an add-in's `ApplyEdits`/`SetContent` while paused have not been
   checked against the prompt. Paste, cut and Delete were assumed covered until they were tested, and were not.
