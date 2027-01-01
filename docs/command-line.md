@@ -388,6 +388,26 @@ After the project, `--command <text>` and the allow option may come in either or
 `<n>` is the number `Err.Number` would report. A startup form is refused before its code runs. Showing
 a form, `MsgBox` or `InputBox` also ends the run. The caller can impose a timeout by stopping the process.
 
+## Standalone: --check
+
+`HexIDE.Standalone --check <project.vbp>` reads every form, UserControl, property page, standard module
+and class listed in the project. It uses the same source decoder and conditional compilation constants as
+a run. It checks syntax and declarations within each file, including duplicate procedure names, and
+continues through the member list after a problem. Checking downloaded sources needs no consent because
+project code never runs. The project loader's path refusals still apply.
+
+Stdout lists the results and ends with counts of successful, failed, missing and refused members. A
+diagnostic such as `Module1.bas(5): Syntax error` uses the line counted from the top of the file, including
+any designer block or class header. A file-level diagnostic with no source position uses line 1.
+
+| Exit | Outcome |
+|---|---|
+| 0 | All source members were read and checked successfully |
+| 1 | A project setting or source file has a problem, or a member is missing or was refused |
+| 3 | The project file could not be loaded |
+
+[#8976](https://github.com/hexide-io/HexIDE/issues/8976)
+
 ## A made program's own arguments
 
 A program made with **File > Make** is the Standalone runner, renamed for the project, beside an archive of

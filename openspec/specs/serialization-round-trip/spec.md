@@ -1692,7 +1692,7 @@ archive and executable untouched. The archive SHALL be staged and flushed throug
 
 Make SHALL encode the package's project, form and module source copies as UTF-8 with a BOM, without
 changing the source documents' encodings. The source-encoding refusal before Make SHALL still apply.
-Standalone `--check` SHALL read project and form files with the IDE's source decoder.
+Standalone `--check` SHALL read the project and each source member with the IDE's source decoder (#8976).
 A form's companion SHALL go into the package byte for byte. The package's project file SHALL name the code page its texts are in, for
 each form, UserControl and property page, and the program SHALL read them with that one, on every machine (#9127).
 
@@ -1707,7 +1707,7 @@ each form, UserControl and property page, and the program SHALL read them with t
 - **THEN** the program shows the caption and the items as the IDE does
 
 #### Scenario: Check reads an ANSI project from disk
-- **WHEN** Standalone checks a project whose project or form files contain ANSI text
+- **WHEN** Standalone checks a project whose project file or a source member contains ANSI text
 - **THEN** it decodes those files as the IDE does, including UTF-8 BOM declarations
 
 ### Requirement: Form save commands follow the active document

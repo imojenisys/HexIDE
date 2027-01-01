@@ -56,8 +56,9 @@ The run writes a per-file report to `hexide-roundtrip-report.txt` beside the tes
 (`AppContext.BaseDirectory`, normally `IDE/HexIDE.Runtime.Tests/bin/Debug/net11.0/`), listing
 every `DIFF`, `BLOB-LOSS` and `BLOB-DIFF` with the first few differing lines. That is the full report — the
 JSON report and the `--roundtrip` / `--corpus` / `--report` flags described here previously do not exist;
-`HexIDE.Standalone` implements two non-GUI modes: `--check <project.vbp>`, which loads a project and prints
-per-module results, and `--headless`, which runs a `Sub Main` project ([docs/command-line.md](command-line.md)).
+`HexIDE.Standalone` implements two non-GUI modes. `--check <project.vbp>` reads and parses each source
+member and reports the first problem per file, with whole-file line numbers. `--headless` runs a
+`Sub Main` project. Both are described in [the command-line guide](command-line.md).
 Only the runner under its own name reads them: a made program takes every argument as its own (#6391).
 
 The `.vbp` lane writes `hexide-vbp-report.txt` in that same assembly directory. The whole-file grammar

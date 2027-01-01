@@ -154,7 +154,7 @@ internal static class HeadlessRun
     }
 
     // A compile error's message starts with the heading VB6's box shows; the line keeps what follows it, when it's there.
-    private static string WithoutHeading(string message)
+    internal static string WithoutHeading(string message)
     {
         const string heading = "Compile error:\n\n";
         return message.StartsWith(heading, StringComparison.Ordinal) ? message[heading.Length..] : message;

@@ -23,7 +23,7 @@ public sealed class RootedProjectCheckTests : IDisposable
             method.Invoke(null, [path]).Should().Be(1);
             output.ToString().Should().Contain("[REFUSED] Form1.frm").And.Contain("[REFUSED] Util.bas")
                 .And.Contain("Forms:   0 OK, 0 failed, 0 missing, 1 refused")
-                .And.Contain("Modules: 0 OK, 0 missing, 1 refused").And.NotContain("[MISS]");
+                .And.Contain("Modules: 0 OK, 0 failed, 0 missing, 1 refused").And.NotContain("[MISS]");
             var asked = new List<string>();
             Func<string, bool> exists = member => { asked.Add(member); return File.Exists(member); };
             Func<string, DriveType> driveType = _ => DriveType.Fixed;
