@@ -20,6 +20,7 @@ public class TestApp : Application
     {
         Console.Error.WriteLine("1085 probe: Initialize entered");
         HexIDE.Automation.WaylandToolTips.Initialize();
+        HexIDE.Controls.ShiftDeleteCuts.Initialize();
         HeadlessFontWarmUp.Run();
         Console.Error.WriteLine("1085 probe: font warmup finished");
         RequestedThemeVariant = ThemeVariant.Light;

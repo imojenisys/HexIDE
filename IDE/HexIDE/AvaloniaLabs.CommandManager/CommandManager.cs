@@ -262,6 +262,11 @@ public sealed class CommandManager : AvaloniaObject
 
             if (command is RoutedCommand routedCommand)
             {
+                if (routedCommand.SuppressGesture?.Invoke(inputEventArgs) == true)
+                {
+                    inputEventArgs.Handled = true;
+                    return;
+                }
                 if (routedCommand.CanExecuteCore(parameter, target, out continueRouting))
                 {
                     // If the command can be executed, we never continue to route the

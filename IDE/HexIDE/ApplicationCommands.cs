@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Input;
 using Avalonia.Input;
 using Avalonia.Labs.Input;
+using AvaloniaEdit.Editing;
 
 namespace HexIDE;
 
@@ -51,7 +52,14 @@ public class ApplicationCommands
     public static readonly RoutedCommand RestartProjectCommand = new RoutedCommand(nameof(RestartProjectCommand), new KeyGesture(Key.F5, KeyModifiers.Shift));
     public static readonly RoutedCommand UndoCommand = new RoutedCommand(nameof(UndoCommand), new KeyGesture(Key.Z, GetPlatformCommandKey()));
     public static readonly RoutedCommand RedoCommand = new RoutedCommand(nameof(RedoCommand), new KeyGesture(Key.Z, GetPlatformCommandKey() | KeyModifiers.Shift));
-    public static readonly RoutedCommand CutCommand = new RoutedCommand(nameof(CutCommand), new KeyGesture(Key.X, GetPlatformCommandKey()));
+    internal static readonly KeyGesture AlternateCutGesture = new(Key.Delete, KeyModifiers.Shift);
+
+    public static readonly RoutedCommand CutCommand = new RoutedCommand(nameof(CutCommand), new KeyGesture(Key.X, GetPlatformCommandKey()))
+    {
+        // The code window's Shift+Delete takes only a selection (#9078). Consume it even when there is nothing to cut.
+        SuppressGesture = e => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) &&
+            AlternateCutGesture.Matches(e) && e.Source is TextArea { Selection.IsEmpty: true }
+    };
     public static readonly RoutedCommand CopyCommand = new RoutedCommand(nameof(CopyCommand), new KeyGesture(Key.C, GetPlatformCommandKey()));
     public static readonly RoutedCommand PasteCommand = new RoutedCommand(nameof(PasteCommand), new KeyGesture(Key.V, GetPlatformCommandKey()));
     public static readonly RoutedCommand PasteAsCommentCommand = new RoutedCommand(nameof(PasteAsCommentCommand));

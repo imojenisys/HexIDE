@@ -70,6 +70,7 @@ public partial class App : Application
     internal void LoadMarkup()
     {
         Automation.WaylandToolTips.Initialize();
+        Controls.ShiftDeleteCuts.Initialize();
         AvaloniaXamlLoader.Load(this);
     }
 

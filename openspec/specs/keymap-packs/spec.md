@@ -95,6 +95,16 @@ retaining the baseline. Recovery mode SHALL bypass the file.
 - **WHEN** a profile supplies a keymap payload and user overrides exist
 - **THEN** the user overrides take precedence without changing the profile's keymap name
 
+### Requirement: Alternate clipboard gestures follow the effective keymap
+On Windows and Linux, the IDE SHALL append Shift+Delete to Cut, Ctrl+Insert to Copy and Shift+Insert
+to Paste after applying the keymap and overrides. An alias SHALL yield when another command already
+owns that gesture. The derived aliases SHALL stay outside the editable and saved keymap ([#9078](https://github.com/hexide-io/HexIDE/issues/9078)).
+
+#### Scenario: Remapping the primary Cut gesture
+- **WHEN** Cut receives a different primary gesture and Shift+Delete is free
+- **THEN** Shift+Delete still invokes Cut
+- **AND** the menu displays the primary gesture
+
 ### Requirement: Options stages individual shortcut edits
 Set SHALL capture a pressed gesture, Clear SHALL create an empty override, and Reset SHALL
 remove one override. Switching packs SHALL preserve staged overrides.

@@ -26,11 +26,19 @@ public sealed class KeymapService : IKeymapService
         [nameof(ApplicationCommands.OpenStartOnceWithCommand)] = new(Key.F5, KeyModifiers.Alt),
     };
 
+    private static readonly IReadOnlyDictionary<string, KeyGesture> ClipboardAliases = new Dictionary<string, KeyGesture>
+    {
+        [nameof(ApplicationCommands.CutCommand)] = ApplicationCommands.AlternateCutGesture,
+        [nameof(ApplicationCommands.CopyCommand)] = new(Key.Insert, KeyModifiers.Control),
+        [nameof(ApplicationCommands.PasteCommand)] = new(Key.Insert, KeyModifiers.Shift),
+    };
+
     private readonly Dictionary<string, IReadOnlyList<KeyGesture>> _defaults;
     private readonly Dictionary<string, IReadOnlyList<KeyGesture>> _defaultKeymap;
     private readonly string _overridesPath;
     internal string OverridesPath => _overridesPath;
     private readonly bool _isWindows;
+    private readonly bool _isLinux;
     private Dictionary<string, IReadOnlyList<KeyGesture>>? _activeBaseline;
     private IReadOnlyList<RetiredBinding> _baselineRetired = [];
     private IReadOnlyList<RetiredBinding> _effectiveRetired = [];
@@ -57,9 +65,12 @@ public sealed class KeymapService : IKeymapService
 
     internal KeymapService(string packDirectory) : this(packDirectory, OperatingSystem.IsWindows()) { }
 
-    internal KeymapService(string packDirectory, bool isWindows)
+    internal KeymapService(string packDirectory, bool isWindows) : this(packDirectory, isWindows, OperatingSystem.IsLinux()) { }
+
+    internal KeymapService(string packDirectory, bool isWindows, bool isLinux)
     {
         _isWindows = isWindows;
+        _isLinux = isLinux;
         _overridesPath = Path.Combine(packDirectory, "overrides", "bindings.json");
         var names = new List<string> { "Default", "VB6" };
         try
@@ -90,6 +101,9 @@ public sealed class KeymapService : IKeymapService
                 ? cmd.Gestures.Where(g => g.Key != Key.Cancel || !cmd.Gestures.Contains(
                     new KeyGesture(Key.Pause, g.KeyModifiers))).ToArray()
                 : [..cmd.Gestures];
+        // A previous service may have applied these. Keep an explicitly assigned gesture of the same value.
+        foreach (var (name, alias) in ClipboardAliases)
+            _defaults[name] = _defaults[name].Where(gesture => !ReferenceEquals(gesture, alias)).ToArray();
         _defaultKeymap = new(_defaults);
         foreach (var (name, gesture) in OnlyInDefault)
         {
@@ -280,6 +294,11 @@ public sealed class KeymapService : IKeymapService
         var cancel = new KeyGesture(Key.Cancel, KeyModifiers.Control);
         if (_isWindows && gestures.Contains(new KeyGesture(Key.Pause, KeyModifiers.Control)) && !gestures.Contains(cancel))
             gestures.Add(cancel);
+        // Like Break's alias, these come after overrides and stay out of the editable keymap (#9078).
+        if (_isWindows || _isLinux)
+            foreach (var (name, alias) in ClipboardAliases)
+                if (!CommandKeyMapping.Table.Values.Any(command => command.Gestures.Contains(alias)))
+                    CommandKeyMapping.Table[name].Gestures.Add(alias);
         _reportNextRetired?.Invoke();
         GesturesChanged?.Invoke();
     }
