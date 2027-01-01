@@ -577,6 +577,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "The search could not be completed. See the log for details.",
     "Str.Dialog.UnfaithfulSave.Body.One": "This form was not saved, because HexIDE cannot yet reproduce it faithfully:\n\n{0}\n\nIts file on disk is unchanged. Saving it would change the form silently — Visual Basic 6 opens the result without complaining, which is what makes the damage easy to miss — so HexIDE leaves it alone rather than damage it.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "These forms were not saved, because HexIDE cannot yet reproduce them faithfully:\n\n{0}\n\nTheir files on disk are unchanged. Saving them would change the forms silently — Visual Basic 6 opens the results without complaining, which is what makes the damage easy to miss — so HexIDE leaves them alone rather than damage them.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "No program was made. HexIDE can't yet write this file faithfully:\n\n{0}\n\nThe file on disk is unchanged.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "No program was made. HexIDE can't yet write these files faithfully:\n\n{0}\n\nThe files on disk are unchanged.",
     "Str.Dialog.LineEndsChanged": "The project's format needs CRLF line ends, so HexIDE saved these files with CRLF instead of LF:\n\n{0}\n\nOther files in this project will change in the same way when you save them.",
     "Str.Designer.NestingLimit": "{0} can't go here: VB6 nests controls at most 24 levels below the form.",
     "Str.Designer.PasteAddedComponents": "Added {0} to the components for {1}.",

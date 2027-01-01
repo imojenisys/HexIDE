@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
+using HexIDE.Localization;
 using HexIDE.Projects;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Sidecar;
@@ -72,7 +73,7 @@ public class UnfaithfulSaveGateTests : IDisposable
     private readonly List<string> requestedKeys = new();
     private IWindowManager? lastWindowManager;
 
-    private ProjectService MakeService()
+    private ProjectService MakeService(ILocalizationService? strings = null)
     {
         var projectManager = Substitute.For<IProjectManager>();
         projectManager.LoadedProjects.Returns(_ => loaded);
@@ -91,7 +92,12 @@ public class UnfaithfulSaveGateTests : IDisposable
                      .Returns(_ => { warningsShown++; return Task.FromResult(MessageBoxResult.Ok); });
 
         var localization = Substitute.For<HexIDE.Localization.ILocalizationService>();
-        localization.GetString(Arg.Any<string>()).Returns(ci => { requestedKeys.Add(ci.Arg<string>()); return "{0}"; });
+        localization.GetString(Arg.Any<string>()).Returns(ci =>
+        {
+            var key = ci.Arg<string>();
+            requestedKeys.Add(key);
+            return strings?.GetString(key) ?? "{0}";
+        });
 
         var sidecar = Substitute.For<IUserSidecarService>();
         sidecar.LoadAsync(Arg.Any<ProjectDefinition>()).Returns(Task.CompletedTask);
@@ -585,7 +591,109 @@ public class UnfaithfulSaveGateTests : IDisposable
         (await make.Should().ThrowAsync<OperationCanceledException>()).Which.Should().NotBeOfType<SourceEncodingRefusal>();
         await lastWindowManager!.DidNotReceive().SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>());
         warningsShown.Should().Be(1);
-        requestedKeys.Should().Contain("Str.Dialog.UnfaithfulSave.Body.Many", "both are named in the one warning");
+        requestedKeys.Should().Contain("Str.Dialog.UnfaithfulMake.Body.Many", "both are named in the one warning");
+    }
+
+    [Theory]
+    [InlineData("form", 1, false)]
+    [InlineData("form", 2, false)]
+    [InlineData("add-in", 1, false)]
+    [InlineData("add-in", 2, false)]
+    [InlineData("module", 1, false)]
+    [InlineData("module", 2, false)]
+    [InlineData("form", 1, true)]
+    [InlineData("form", 2, true)]
+    [InlineData("add-in", 1, true)]
+    [InlineData("add-in", 2, true)]
+    [InlineData("module", 1, true)]
+    [InlineData("module", 2, true)]
+    public async Task The_refusal_names_the_requested_operation_and_all_the_files(string kind, int count, bool making)
+    {
+        var names = Enumerable.Range(1, count).Select(i => $"Form{i}").ToArray();
+        var paths = names.Select(name => Path.Join(dir, name + ".frm")).ToArray();
+        foreach (var (name, path) in names.Zip(paths))
+            File.WriteAllText(path, FlatForm.Replace("Form1", name));
+        var vbp = Path.Join(dir, "Test.vbp");
+        var entries = names.Select(name => kind == "module" ? $"Module={name}; {name}.frm" : $"Form={name}.frm");
+        File.WriteAllText(vbp, "Type=Exe\r\n" + string.Join("\r\n", entries) + "\r\nName=\"Test\"\r\n");
+        var before = paths.Select(File.ReadAllBytes).ToArray();
+        var projectBefore = File.ReadAllBytes(vbp);
+        var english = new LocalizationService();
+        var svc = MakeService(english).WithMaker(dir);
+        await svc.OpenProject(vbp);
+        var project = loaded.Single();
+        const string reason = "The gauge cannot be written.";
+        foreach (var form in project.Forms)
+        {
+            if (kind == "form")
+                form.MarkCouldNotBeWritten(reason);
+            else
+                form.MarkUnfaithfulToSave(UnfaithfulSaveCause.RefusedByFormat, reason);
+        }
+
+        string body;
+        if (kind == "module")
+            body = string.Join("\n\n", names.Select(name => string.Format(
+                english.GetString("Str.ContributedProject.DesignerModuleReadOnly"), name + ".frm", project.ContributorTitle)));
+        else
+        {
+            body = string.Join("\n", names.Select(name => $"  • {name}: {reason}"));
+            if (kind == "add-in")
+                body = english.GetString("Str.ContributedProject.FormReadOnly") + "\n\n" + body;
+        }
+
+        if (making)
+        {
+            var make = () => svc.MakeProject(project);
+            await make.Should().ThrowAsync<OperationCanceledException>();
+            var outcome = await MakeOutcomes.Latest!.Ended.WaitAsync(TestContext.Current.CancellationToken);
+            outcome.BoxOpen.Should().BeTrue();
+            outcome.ProgramPath.Should().BeNull();
+            outcome.WhyNot.Should().EndWith("so nothing was written");
+            File.ReadAllBytes(vbp).Should().Equal(projectBefore);
+            body = count == 1
+                ? $"No program was made. HexIDE can't yet write this file faithfully:\n\n{body}\n\nThe file on disk is unchanged."
+                : $"No program was made. HexIDE can't yet write these files faithfully:\n\n{body}\n\nThe files on disk are unchanged.";
+        }
+        else
+        {
+            await svc.SaveProject(project, saveAs: false, writeUnchangedMembers: true);
+            if (kind == "form")
+                body = string.Format(english.GetString(count == 1
+                    ? "Str.Dialog.UnfaithfulSave.Body.One" : "Str.Dialog.UnfaithfulSave.Body.Many"), body);
+        }
+
+        warningsShown.Should().Be(1);
+        await lastWindowManager!.Received(1).MessageBox(body, Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        await lastWindowManager!.DidNotReceive().SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>());
+        for (var i = 0; i < paths.Length; i++)
+            File.ReadAllBytes(paths[i]).Should().Equal(before[i]);
+    }
+
+    [Fact]
+    public async Task Make_says_no_program_was_made_when_a_form_becomes_unfaithful_during_the_picker()
+    {
+        var svc = MakeService(new LocalizationService()).WithMaker(dir);
+        var standalone = Directory.CreateDirectory(Path.Join(dir, "standalone")).FullName;
+        File.WriteAllText(Path.Join(standalone, HexIDE.Runtime.Making.Vb6ProjectMaker.StandaloneRunnerName()!), "runner");
+        await svc.OpenProject(Stage(FlatForm));
+        var project = loaded.Single();
+        var output = Path.Join(dir, "Made.exe");
+        lastWindowManager!.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(_ =>
+        {
+            project.Forms.Single().MarkUnfaithfulToSave(UnfaithfulSaveCause.NestedContainers, "a container can't be written");
+            return output;
+        });
+
+        var make = () => svc.MakeProject(project);
+        await make.Should().ThrowAsync<OperationCanceledException>();
+
+        warningsShown.Should().Be(1);
+        await lastWindowManager.Received(1).MessageBox(
+            "No program was made. HexIDE can't yet write this file faithfully:\n\n  • Form1\n\nThe file on disk is unchanged.",
+            Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        File.Exists(output).Should().BeFalse();
+        File.ReadAllText(project.Forms.Single().AbsolutePath!).Should().Be(FlatForm);
     }
 
     // ── #149: a project written elsewhere takes its modules with it ─────────────────────────

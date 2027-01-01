@@ -654,6 +654,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "検索を完了できませんでした。詳細はログを参照してください。",
     "Str.Dialog.UnfaithfulSave.Body.One": "このフォームは、HexIDE がまだ忠実に再現できないため、保存されませんでした:\n\n{0}\n\nディスク上のファイルは変更されていません。保存すると、フォームは警告なく書き換えられます。Visual Basic 6 はその結果を問題なく開いてしまうため、破損に気づきにくいのです。そのため HexIDE は、破損させるのではなくそのままにしています。",
     "Str.Dialog.UnfaithfulSave.Body.Many": "これらのフォームは、HexIDE がまだ忠実に再現できないため、保存されませんでした:\n\n{0}\n\nディスク上のファイルはいずれも変更されていません。保存すると、フォームは警告なく書き換えられます。Visual Basic 6 はその結果を問題なく開いてしまうため、破損に気づきにくいのです。そのため HexIDE は、破損させるのではなくそのままにしています。",
+    "Str.Dialog.UnfaithfulMake.Body.One": "プログラムは作成されませんでした。 HexIDE はまだこのファイルを忠実に書き出せません。\n\n{0}\n\nディスク上のファイルは変更されていません。",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "プログラムは作成されませんでした。 HexIDE はまだこれらのファイルを忠実に書き出せません。\n\n{0}\n\nディスク上のファイルはいずれも変更されていません。",
     "Str.Dialog.LineEndsChanged": "HexIDE は次のファイルを改行コード CRLF で保存しました。元は LF でしたが、プロジェクトの形式には CRLF が必要です:\n\n{0}\n\nこのプロジェクトの他のファイルも、保存すると同じように変わります。",
     "Str.Designer.NestingLimit": "{0} はここに配置できません。VB6 では、フォームの下にコントロールを最大 24 階層まで入れ子にできます。",
     "Str.Designer.PasteAddedComponents": "{1} プロジェクトのコンポーネントに {0} を追加しました。",

@@ -319,7 +319,7 @@ public sealed class FailedSaveTests : IDisposable
         var standalone = Path.Join(directory, "standalone");
         Directory.CreateDirectory(standalone);
         File.WriteAllText(Path.Join(standalone, Vb6ProjectMaker.StandaloneRunnerName()!), "runner");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(FileOf("Made.exe"));
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(FileOf("Made.exe"));
         AtomicFileWriter.OpenStream.Value = _ => throw new IOException("There is not enough space on the disk.");
 
         var make = () => service.MakeProject(project);

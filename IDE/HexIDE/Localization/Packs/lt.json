@@ -573,6 +573,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Nepavyko užbaigti paieškos. Daugiau informacijos žurnale.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Ši forma neįrašyta, nes HexIDE dar negali jos tiksliai atkurti:\n\n{0}\n\nJos failas diske nepakeistas. Įrašymas nepastebimai pakeistų formą — Visual Basic 6 atveria rezultatą be įspėjimo, todėl žalą lengva pražiūrėti. HexIDE palieka ją nepakeistą, kad nesugadintų.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Šios formos neįrašytos, nes HexIDE dar negali jų tiksliai atkurti:\n\n{0}\n\nJų failai diske nepakeisti. Įrašymas nepastebimai pakeistų formas — Visual Basic 6 atveria rezultatus be įspėjimo, todėl žalą lengva pražiūrėti. HexIDE palieka jas nepakeistas, kad nesugadintų.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Programa nesukurta. „HexIDE“ dar negali įrašyti šio failo nepakeisdama jo turinio:\n\n{0}\n\nDiske esantis failas nepakeistas.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Programa nesukurta. „HexIDE“ dar negali įrašyti šių failų nepakeisdama jų turinio:\n\n{0}\n\nDiske esantys failai nepakeisti.",
     "Str.Dialog.LineEndsChanged": "HexIDE įrašė šiuos failus su CRLF eilučių pabaigomis. Jos buvo LF, o projekto formatui reikia CRLF:\n\n{0}\n\nKiti šio projekto failai įrašant pasikeis taip pat.",
     "Str.Designer.NestingLimit": "{0} čia įdėti negalima: VB6 po forma leidžia ne daugiau kaip 24 įdėtų valdiklių lygius.",
     "Str.Designer.PasteAddedComponents": "{0} įtraukta į projekto {1} komponentus.",

@@ -513,7 +513,7 @@ public sealed class Vb6BuildCopyTests : IDisposable
 
         form.UpdateCode(form.Code + "' edited\r\n");
         (await Prepare(service, project)).Should().BeNull();
-        shown.Should().ContainSingle();
+        shown.Should().Equal("Str.Dialog.UnfaithfulMake.Body.One |   • Form1");
         refusals.Should().ContainSingle().Which.WhyNot.Should().Contain("Form1");
         FolderNames().Should().Equal("Form1.frm", "M.bas", "P.vbp");
     }

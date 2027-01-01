@@ -573,6 +573,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Meklēšanu nevarēja pabeigt. Plašāku informāciju skatiet žurnālā.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Šī forma netika saglabāta, jo HexIDE vēl nevar to precīzi atveidot:\n\n{0}\n\nTās fails diskā nav mainīts. Saglabāšana nemanāmi mainītu formu — Visual Basic 6 atver rezultātu bez iebildumiem, tāpēc bojājumu viegli nepamanīt. Tādēļ HexIDE atstāj to neskartu.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Šīs formas netika saglabātas, jo HexIDE vēl nevar tās precīzi atveidot:\n\n{0}\n\nTo faili diskā nav mainīti. Saglabāšana nemanāmi mainītu formas — Visual Basic 6 atver rezultātus bez iebildumiem, tāpēc bojājumus viegli nepamanīt. Tādēļ HexIDE atstāj tās neskartas.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Programma netika izveidota. HexIDE vēl nevar ierakstīt šo failu, precīzi saglabājot tā saturu:\n\n{0}\n\nFails diskā nav mainīts.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Programma netika izveidota. HexIDE vēl nevar ierakstīt šos failus, precīzi saglabājot to saturu:\n\n{0}\n\nFaili diskā nav mainīti.",
     "Str.Dialog.LineEndsChanged": "HexIDE saglabāja šos failus ar rindu beigām CRLF. Tiem bija LF, bet projekta formātam vajadzīgs CRLF:\n\n{0}\n\nCiti šī projekta faili, tos saglabājot, mainīsies tāpat.",
     "Str.Designer.NestingLimit": "Šeit nevar novietot {0}: VB6 zem formas atļauj ne vairāk kā 24 vadīklu ligzdošanas līmeņus.",
     "Str.Designer.PasteAddedComponents": "Projekta {1} komponentiem pievienots {0}.",

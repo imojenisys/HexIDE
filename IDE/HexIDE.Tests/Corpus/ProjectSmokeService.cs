@@ -60,7 +60,7 @@ internal static class ProjectSmokeService
             Substitute.For<IHeaderRefresher>(), InBoxRegistry.Create());
         service.WithMaker(runtimeDirectory ?? MadeProgramFactAttribute.MakeRuntime);
         var output = Path.Join(Path.GetDirectoryName(path)!, "smoke-output", OperatingSystem.IsWindows() ? "Program.exe" : "Program");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(output);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(output);
         await service.OpenProject(path);
         if (loaded.Count != 1) throw new InvalidOperationException("Open did not load one project: " + string.Join("; ", messages));
         var project = loaded.Single();

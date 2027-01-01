@@ -49,7 +49,7 @@ public sealed class PackagedProjectFileTests : IDisposable
         program = Path.Join(Directory.CreateDirectory(Path.Join(root, "out")).FullName, "Book.exe");
         var standalone = Directory.CreateDirectory(Path.Join(root, "ide", "standalone")).FullName;
         File.WriteAllText(Path.Join(standalone, Vb6ProjectMaker.StandaloneRunnerName()!), "the runner");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(program);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(program);
         windows.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.Yes);
     }
 

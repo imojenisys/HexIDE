@@ -615,6 +615,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "검색을 완료하지 못했습니다. 자세한 내용은 로그를 참조하십시오.",
     "Str.Dialog.UnfaithfulSave.Body.One": "다음 폼은 HexIDE가 아직 충실하게 재현할 수 없으므로 저장되지 않았습니다:\n\n{0}\n\n디스크에 있는 파일은 변경되지 않았습니다. 저장하면 아무런 표시 없이 폼이 바뀝니다. Visual Basic 6은 그 결과를 아무 문제 없이 열기 때문에 손상을 알아차리기 어렵습니다. 그래서 HexIDE는 폼을 손상시키지 않고 그대로 두었습니다.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "다음 폼들은 HexIDE가 아직 충실하게 재현할 수 없으므로 저장되지 않았습니다:\n\n{0}\n\n디스크에 있는 파일들은 변경되지 않았습니다. 저장하면 아무런 표시 없이 폼이 바뀝니다. Visual Basic 6은 그 결과를 아무 문제 없이 열기 때문에 손상을 알아차리기 어렵습니다. 그래서 HexIDE는 폼들을 손상시키지 않고 그대로 두었습니다.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "프로그램을 만들지 못했습니다. HexIDE는 아직 이 파일을 원본과 동일하게 쓸 수 없습니다.\n\n{0}\n\n디스크에 있는 파일은 변경되지 않았습니다.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "프로그램을 만들지 못했습니다. HexIDE는 아직 이 파일들을 원본과 동일하게 쓸 수 없습니다.\n\n{0}\n\n디스크에 있는 파일들은 변경되지 않았습니다.",
     "Str.Dialog.LineEndsChanged": "HexIDE가 다음 파일을 CRLF 줄 끝으로 저장했습니다. 원래는 LF였으며, 프로젝트 형식에는 CRLF가 필요합니다:\n\n{0}\n\n이 프로젝트의 다른 파일도 저장하면 같은 방식으로 바뀝니다.",
     "Str.Designer.NestingLimit": "{0}을(를) 여기에 배치할 수 없습니다. VB6에서는 폼 아래에 컨트롤을 최대 24단계까지 중첩할 수 있습니다.",
     "Str.Designer.PasteAddedComponents": "{1} 프로젝트의 구성 요소에 {0}을(를) 추가했습니다.",

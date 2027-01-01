@@ -534,6 +534,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Vyhľadávanie sa nepodarilo dokončiť. Podrobnosti nájdete v denníku.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Tento formulár nebol uložený, pretože ho HexIDE zatiaľ nedokáže verne reprodukovať:\n\n{0}\n\nJeho súbor na disku sa nezmenil. Uloženie by formulár nepozorovane zmenilo — Visual Basic 6 otvorí výsledok bez upozornenia, preto sa poškodenie ľahko prehliadne — a tak ho HexIDE ponechá bez zmien, aby ho nepoškodilo.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Tieto formuláre neboli uložené, pretože ich HexIDE zatiaľ nedokáže verne reprodukovať:\n\n{0}\n\nIch súbory na disku sa nezmenili. Uloženie by formuláre nepozorovane zmenilo — Visual Basic 6 otvorí výsledky bez upozornenia, preto sa poškodenie ľahko prehliadne — a tak ich HexIDE ponechá bez zmien, aby ich nepoškodilo.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Program nebol vytvorený. HexIDE zatiaľ nedokáže verne zapísať tento súbor:\n\n{0}\n\nSúbor na disku sa nezmenil.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Program nebol vytvorený. HexIDE zatiaľ nedokáže verne zapísať tieto súbory:\n\n{0}\n\nSúbory na disku sa nezmenili.",
     "Str.Dialog.LineEndsChanged": "HexIDE uložil tieto súbory s koncami riadkov CRLF. Mali LF, ale formát projektu vyžaduje CRLF:\n\n{0}\n\nOstatné súbory tohto projektu sa pri uložení zmenia rovnako.",
     "Str.Designer.NestingLimit": "{0} sa sem nedá umiestniť: VB6 povoľuje najviac 24 úrovní vnorenia ovládacích prvkov pod formulárom.",
     "Str.Designer.PasteAddedComponents": "Do súčastí projektu {1} bolo pridané {0}.",

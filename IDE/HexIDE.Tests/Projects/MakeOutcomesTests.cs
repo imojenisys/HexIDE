@@ -189,7 +189,7 @@ public class MakeOutcomesTests : IDisposable
     {
         Runner();
         var archive = Path.Join(ide, "Made.dll");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(Path.Join(ide, "Made.exe"));
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(Path.Join(ide, "Made.exe"));
         windows.MessageBox(Arg.Is<string>(text => text.StartsWith("Str.Tool.ProtocolInspector.ReplaceFiles")), Arg.Any<string?>(),
             MessageBoxButtons.YesNo, Arg.Any<MessageBoxIcon>(), layout: MessageBoxLayout.SecondButtonDefault).Returns(MessageBoxResult.Yes);
         var service = Service();

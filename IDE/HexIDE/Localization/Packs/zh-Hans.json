@@ -615,6 +615,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "无法完成搜索。有关详细信息，请参阅日志。",
     "Str.Dialog.UnfaithfulSave.Body.One": "此窗体未保存，因为 HexIDE 目前还无法忠实地重现它：\n\n{0}\n\n它在磁盘上的文件未发生更改。保存会悄无声息地改变该窗体，而 Visual Basic 6 打开改动后的文件时不会有任何提示，这正是损坏容易被忽视的原因，因此 HexIDE 选择保持原样，而不是破坏它。",
     "Str.Dialog.UnfaithfulSave.Body.Many": "这些窗体未保存，因为 HexIDE 目前还无法忠实地重现它们：\n\n{0}\n\n它们在磁盘上的文件未发生更改。保存会悄无声息地改变这些窗体，而 Visual Basic 6 打开改动后的文件时不会有任何提示，这正是损坏容易被忽视的原因，因此 HexIDE 选择保持原样，而不是破坏它们。",
+    "Str.Dialog.UnfaithfulMake.Body.One": "未生成程序。HexIDE 目前还无法如实写入此文件：\n\n{0}\n\n磁盘上的文件未更改。",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "未生成程序。HexIDE 目前还无法如实写入这些文件：\n\n{0}\n\n磁盘上的这些文件均未更改。",
     "Str.Dialog.LineEndsChanged": "HexIDE 已将这些文件以 CRLF 换行符保存。它们原来使用 LF，而项目的格式需要 CRLF：\n\n{0}\n\n此项目中的其他文件在保存时也会发生同样的变化。",
     "Str.Designer.NestingLimit": "无法在此放置 {0}：VB6 允许控件在窗体下最多嵌套 24 层。",
     "Str.Designer.PasteAddedComponents": "已将 {0} 添加到项目 {1} 的部件中。",
