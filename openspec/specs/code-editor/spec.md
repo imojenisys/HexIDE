@@ -1402,9 +1402,11 @@ reopened. An empty selection SHALL keep the current span.
 - **THEN** the operation searches within the new span ([#6199](https://github.com/hexide-io/HexIDE/issues/6199))
 
 ### Requirement: Module and procedure searches SHALL ask before wrapping
-In Current Module and Current Procedure, Find Next and Replace SHALL remember the caret at the first
-press as the search start. Before wrapping, a press with no further match SHALL ask whether to continue
-from the beginning (Down) or end (Up), using Yes/No and the Question icon with the IDE's display name.
+In Current Module and Current Procedure, Find Next and Replace SHALL remember where the first press
+starts searching. With a selection, that point SHALL be the selection's end when searching Down or
+its start when searching Up. With no selection, it SHALL be the caret. Before wrapping, a press with
+no further match SHALL ask whether to continue from the beginning (Down) or end (Up), using Yes/No
+and the Question icon with the IDE's display name.
 No SHALL preserve the selection and search start. Yes SHALL wrap, accepting matches starting before
 that point Down or ending after it Up. Once those matches are exhausted, Find SHALL report
 "The specified region has been searched." with OK and the Warning icon, then end the search. If there
@@ -1415,9 +1417,11 @@ text matches. Plain and pattern searches SHALL obey the same wrap rules.
 F3, the dialog's Find Next, Replace and caret movement SHALL retain the search start. Opening Find or
 Replace, changing Find What, direction, scope or any search check box, or pressing in another document
 SHALL start a new search. Completion SHALL also end the search so the next press starts anew.
-These rules are measured in [#5307](https://github.com/hexide-io/HexIDE/issues/5307). The
-[Find Next oracle](../../../docs/vb6-fidelity-oracle/find-next-where-the-next-search-starts.md) also
-records the Selected Text and Current Project sequences covered by the requirement below.
+The wrap from a caret is measured in [#5307](https://github.com/hexide-io/HexIDE/issues/5307).
+The selection boundary in [#8600](https://github.com/hexide-io/HexIDE/issues/8600) follows the measured
+Replace All rule from rows C1–C5 of the
+[Find Next oracle](../../../docs/vb6-fidelity-oracle/find-next-where-the-next-search-starts.md).
+The oracle also records the Selected Text and Current Project sequences covered below.
 
 #### Scenario: Continuing from the beginning
 - **GIVEN** a Down module search started at the second `ab` in `abab`
@@ -1429,6 +1433,12 @@ records the Selected Text and Current Project sequences covered by the requireme
 - **WHEN** the developer answers No to the wrap prompt
 - **THEN** the selection and original search start remain unchanged
 - **AND** another press at the same place asks again
+
+#### Scenario: Finding upwards after Select All
+- **GIVEN** the developer has selected the entire module and set Direction to Up
+- **WHEN** Find Next asks to continue from the end and the developer answers Yes
+- **THEN** it selects the last match and subsequent presses select the remaining matches in reverse order
+- **AND** the following press reports that the specified region has been searched
 
 ### Requirement: Replace All in a module or procedure SHALL ask before wrapping
 In Current Module and Current Procedure, Replace All SHALL replace from the caret, or from past a
@@ -1479,10 +1489,11 @@ rows R1 to R8 and B1 to B7.
 
 ### Requirement: Selected Text and multi-document searches SHALL stop where they began without asking
 Selected Text SHALL search once from the selection's start (Down) or end (Up), regardless of the
-caret. In Current Project, All Open Documents and All Projects, Find SHALL search from the caret,
-then visit each other document once in scope order (Down) or reverse order (Up), wrapping as needed.
+caret. In Current Project, All Open Documents and All Projects, Find SHALL start at the same
+directional boundary as a module search, then visit each other document once in scope order (Down)
+or reverse order (Up), wrapping as needed.
 It SHALL finish with matches in the starting document that start before (Down) or end after (Up) the
-initial caret. These scopes SHALL complete without a wrap prompt.
+search start. These scopes SHALL complete without a wrap prompt.
 
 #### Scenario: A project search ends where it began
 - **GIVEN** Module1, Module2 and Module3, where Module1 and Module2 each hold one `ab`, and a Down search starts in Module3 at the second `ab` of `abab`

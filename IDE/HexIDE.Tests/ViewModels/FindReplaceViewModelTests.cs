@@ -332,6 +332,183 @@ public partial class FindReplaceViewModelTests
             editor.SelectionStart.Should().NotBe(0);
     }
 
+    // #8600 applies the selection boundary from Replace All to Find Next. The measured Replace All cases
+    // are C1–C5 in docs/vb6-fidelity-oracle/find-next-where-the-next-search-starts.md.
+    [AvaloniaTheory]
+    [InlineData(FindDirection.Up, false, false)]
+    [InlineData(FindDirection.Up, false, true)]
+    [InlineData(FindDirection.Up, true, false)]
+    [InlineData(FindDirection.Up, true, true)]
+    [InlineData(FindDirection.Down, false, false)]
+    [InlineData(FindDirection.Down, false, true)]
+    [InlineData(FindDirection.Down, true, false)]
+    [InlineData(FindDirection.Down, true, true)]
+    public async Task FindNext_FullModuleSelectionFindsEveryMatchAfterYes(
+        FindDirection direction, bool caretAtEnd, bool pattern)
+    {
+        foreach (var text in new[] { "ab", "ab ab ab" })
+        {
+            var document = new SearchRangeDocument(text)
+            {
+                SelectionLength = text.Length,
+                CaretOffset = caretAtEnd ? text.Length : 0
+            };
+            SetActiveEditor(document);
+            var sut = CreateSut();
+            sut.Scope = FindScope.CurrentModule;
+            sut.SearchText = pattern ? "a?" : "ab";
+            sut.UsePatternMatching = pattern;
+            sut.Direction = direction;
+            int[] offsets = text.Length == 2 ? [0] : direction == FindDirection.Down ? [0, 3, 6] : [6, 3, 0];
+
+            // The selection must still cover the module when the prompt is shown.
+            _windowManager.MessageBox(Arg.Any<string>(), null, MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+                .Returns(_ =>
+                {
+                    document.SelectionStart.Should().Be(0);
+                    document.SelectionLength.Should().Be(text.Length);
+                    return MessageBoxResult.Yes;
+                });
+            await CheckModuleSearch(sut, document, offsets, matchesBeforeWrap: 0, text);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(FindDirection.Up, false)]
+    [InlineData(FindDirection.Up, true)]
+    [InlineData(FindDirection.Down, false)]
+    [InlineData(FindDirection.Down, true)]
+    public async Task FindNext_MatchAcrossSelectionEdgeWaitsForTheWrap(FindDirection direction, bool pattern)
+    {
+        var down = direction == FindDirection.Down;
+        var document = new SearchRangeDocument("ab ab ab ab ab")
+        {
+            SelectionStart = 4,
+            SelectionLength = 6,
+            CaretOffset = down ? 4 : 10
+        };
+        SetActiveEditor(document);
+        var sut = CreateSut();
+        sut.Scope = FindScope.CurrentModule;
+        sut.SearchText = pattern ? "a?" : "ab";
+        sut.UsePatternMatching = pattern;
+        sut.Direction = direction;
+
+        await CheckModuleSearch(sut, document, down ? [12, 0, 3, 6, 9] : [0, 12, 9, 6, 3],
+            matchesBeforeWrap: 1, $"selection at 4–10, {direction}, pattern={pattern}");
+    }
+
+    [StandInProjectFormat]
+    [AvaloniaTheory]
+    [InlineData(FindDirection.Up, false)]
+    [InlineData(FindDirection.Up, true)]
+    [InlineData(FindDirection.Down, false)]
+    [InlineData(FindDirection.Down, true)]
+    public async Task FindNext_ProjectReturnsToTheSelectionAfterOtherModules(FindDirection direction, bool pattern)
+    {
+        var down = direction == FindDirection.Down;
+        var project = SearchProject("P");
+        var origin = CreateMockEditor("").Initialize(SearchModule(project, "Origin", "ab ab"));
+        var other = SearchModule(project, "Other", "ab");
+        var firstOffset = origin.Document.Text.IndexOf("ab ab", StringComparison.Ordinal);
+        _findOpen.Add(origin);
+        SetActiveEditor(origin);
+        ActivateFindEditorOnSelection();
+        origin.SelectionStart = 0;
+        origin.SelectionLength = origin.Document.TextLength;
+        origin.CaretOffset = down ? 0 : origin.SelectionLength;
+        var sut = ProjectFind();
+        sut.SearchText = pattern ? "a?" : "ab";
+        sut.UsePatternMatching = pattern;
+        sut.Direction = direction;
+
+        await sut.FindNextAsync();
+        ActiveEditor.ModuleDefinition.Should().BeSameAs(other);
+        AssertAbSelected(ActiveEditor, ActiveEditor.Document.Text.IndexOf("ab", StringComparison.Ordinal));
+
+        await sut.FindNextAsync();
+        ActiveEditor.Should().BeSameAs(origin);
+        AssertAbSelected(origin, firstOffset + (down ? 0 : 3));
+
+        await sut.FindNextAsync();
+        AssertAbSelected(origin, firstOffset + (down ? 3 : 0));
+        _ = _windowManager.DidNotReceiveWithAnyArgs().MessageBox(default!, default, default, default);
+
+        await sut.FindNextAsync();
+        AssertAbSelected(origin, firstOffset + (down ? 3 : 0));
+        AssertScopeSearched();
+    }
+
+    [AvaloniaFact]
+    public async Task FindNext_RandomModuleSearchFindsEveryMatchOnceInOrder()
+    {
+        var random = new Random(8600);
+        for (var sample = 0; sample < 400; sample++)
+        {
+            // Fill with disjoint matches so the expected sequence is independent of overlap rules.
+            var chunks = Enumerable.Range(0, random.Next(1, 25))
+                .Select(_ => random.Next(3) == 0 ? "ab" : new string('x', random.Next(1, 5))).ToArray();
+            chunks[random.Next(chunks.Length)] = "ab";
+            var text = string.Concat(chunks);
+            var offsets = new List<int>();
+            for (var index = 0; index < text.Length; index++)
+            {
+                if (text[index] == 'a') offsets.Add(index);
+            }
+
+            var start = random.Next(text.Length + 1);
+            var end = random.Next(start, text.Length + 1);
+            var caret = random.Next(2) == 0 ? start : end;
+            var down = random.Next(2) == 0;
+            var pattern = random.Next(2) == 0;
+            var document = new SearchRangeDocument(text)
+            {
+                SelectionStart = start,
+                SelectionLength = end - start,
+                CaretOffset = caret
+            };
+            SetActiveEditor(document);
+            var sut = CreateSut();
+            sut.Scope = FindScope.CurrentModule;
+            sut.SearchText = pattern ? "a?" : "ab";
+            sut.UsePatternMatching = pattern;
+            sut.Direction = down ? FindDirection.Down : FindDirection.Up;
+
+            if (!down) offsets.Reverse();
+            var skip = down ? offsets.Count(offset => offset < end) : offsets.Count(offset => offset + 2 > start);
+            await CheckModuleSearch(sut, document, offsets.Skip(skip).Concat(offsets.Take(skip)).ToArray(),
+                offsets.Count - skip, $"sample {sample}: '{text}', selection {start}–{end}, caret {caret}, {sut.Direction}, pattern={pattern}");
+        }
+    }
+
+    private async Task CheckModuleSearch(FindReplaceViewModel sut, SearchRangeDocument document,
+        IReadOnlyList<int> offsets, int matchesBeforeWrap, string testCase)
+    {
+        var prompt = sut.Direction == FindDirection.Up
+            ? "Beginning of search scope has been reached; do you want to continue from the end?"
+            : "End of search scope has been reached; do you want to continue from the beginning?";
+
+        _windowManager.ClearReceivedCalls();
+        for (var index = 0; index < offsets.Count; index++)
+        {
+            await sut.FindNextAsync();
+            document.SelectionStart.Should().Be(offsets[index], $"match {index + 1} in {testCase}");
+            document.SelectionLength.Should().Be(2, $"match {index + 1} in {testCase}");
+            var promptCount = index >= matchesBeforeWrap ? 1 : 0;
+            await _windowManager.Received(promptCount).MessageBox(prompt, null,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            _ = _windowManager.ReceivedWithAnyArgs(promptCount).MessageBox(default!, default, default, default);
+        }
+
+        await sut.FindNextAsync();
+        document.SelectionStart.Should().Be(offsets[^1], $"the search ended in {testCase}");
+        document.SelectionLength.Should().Be(2, $"the search ended in {testCase}");
+        await _windowManager.Received(1).MessageBox("The specified region has been searched.", null,
+            MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        await _windowManager.Received(1).MessageBox(prompt, null, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        _ = _windowManager.ReceivedWithAnyArgs(2).MessageBox(default!, default, default, default);
+    }
+
     // --- Replace ---
 
     [AvaloniaFact]
