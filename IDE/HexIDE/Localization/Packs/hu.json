@@ -528,6 +528,7 @@
     "Str.Tool.Watches.Column.Type": "Típus",
     "Str.Tool.Watches.Column.Context": "Környezet",
     "Str.Tool.Watches.OutOfContext": "<Környezeten kívül>",
+    "Str.Tool.Watches.NotDefinedInContext": "<A kifejezés nincs definiálva a környezetben>",
     "Str.Tool.Watches.Menu.Edit": "Figyelés szerkesztése...",
     "Str.Tool.Watches.Menu.Delete": "Figyelés törlése",
     "Str.Dialog.AddWatch.Title": "Figyelés hozzáadása",

@@ -528,6 +528,7 @@
     "Str.Tool.Watches.Column.Type": "Tips",
     "Str.Tool.Watches.Column.Context": "Konteksts",
     "Str.Tool.Watches.OutOfContext": "<Ārpus konteksta>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Izteiksme kontekstā nav definēta>",
     "Str.Tool.Watches.Menu.Edit": "Rediģēt novērojumu...",
     "Str.Tool.Watches.Menu.Delete": "Dzēst novērojumu",
     "Str.Dialog.AddWatch.Title": "Pievienot novērojumu",

@@ -494,6 +494,7 @@
     "Str.Tool.Watches.Column.Type": "Tüüp",
     "Str.Tool.Watches.Column.Context": "Kontekst",
     "Str.Tool.Watches.OutOfContext": "<Väljaspool konteksti>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Avaldis pole kontekstis määratletud>",
     "Str.Tool.Watches.Menu.Edit": "Muuda jälgitavat avaldist...",
     "Str.Tool.Watches.Menu.Delete": "Kustuta jälgitav avaldis",
     "Str.Dialog.AddWatch.Title": "Lisa jälgitav avaldis",

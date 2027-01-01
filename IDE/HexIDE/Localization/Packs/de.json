@@ -575,6 +575,7 @@
     "Str.Tool.Watches.Column.Type": "Typ",
     "Str.Tool.Watches.Column.Context": "Kontext",
     "Str.Tool.Watches.OutOfContext": "<Außerhalb des Kontexts>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Ausdruck im Kontext nicht definiert>",
     "Str.Tool.Watches.Menu.Edit": "Überwachung bearbeiten...",
     "Str.Tool.Watches.Menu.Delete": "Überwachung löschen",
     "Str.Dialog.AddWatch.Title": "Überwachung hinzufügen",

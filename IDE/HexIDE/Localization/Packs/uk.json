@@ -531,6 +531,7 @@
     "Str.Tool.Watches.Column.Type": "Тип",
     "Str.Tool.Watches.Column.Context": "Контекст",
     "Str.Tool.Watches.OutOfContext": "<Поза контекстом>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Вираз не визначено в контексті>",
     "Str.Tool.Watches.Menu.Edit": "Редагувати спостереження...",
     "Str.Tool.Watches.Menu.Delete": "Видалити спостереження",
     "Str.Dialog.AddWatch.Title": "Додати спостереження",

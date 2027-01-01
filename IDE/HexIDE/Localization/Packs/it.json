@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "Tipo",
     "Str.Tool.Watches.Column.Context": "Contesto",
     "Str.Tool.Watches.OutOfContext": "<Fuori contesto>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Espressione non definita nel contesto>",
     "Str.Tool.Watches.Menu.Edit": "Modifica espressione di controllo...",
     "Str.Tool.Watches.Menu.Delete": "Elimina espressione di controllo",
     "Str.Dialog.AddWatch.Title": "Aggiungi espressione di controllo",

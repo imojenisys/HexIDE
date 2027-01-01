@@ -575,6 +575,7 @@
     "Str.Tool.Watches.Column.Type": "Tipo",
     "Str.Tool.Watches.Column.Context": "Contexto",
     "Str.Tool.Watches.OutOfContext": "<Fuera de contexto>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expresión no definida en el contexto>",
     "Str.Tool.Watches.Menu.Edit": "Editar inspección...",
     "Str.Tool.Watches.Menu.Delete": "Eliminar inspección",
     "Str.Dialog.AddWatch.Title": "Agregar inspección",

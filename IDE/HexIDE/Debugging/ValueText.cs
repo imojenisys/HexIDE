@@ -1,4 +1,5 @@
 using System;
+using HexIDE.Localization;
 using HexIDE.Runtime.Debugging;
 
 namespace HexIDE.Debugging;
@@ -18,6 +19,14 @@ internal static class ValueText
     /// of its own there, and none here (measured, #8481).</summary>
     internal static string Of(DebugEvalResult result)
         => OneLine(result.Ok && (result.TypeName is "String" or "Variant/String" || result.Node.Value.Length == 0) ? result.Node.Value : result.Display);
+
+    internal static string Of(DebugEvalResult result, ILocalizationService localization)
+        => result.ContextError is { } error ? OfWatchContext(error, localization) : Of(result);
+
+    internal static string OfWatchContext(WatchContextError error, ILocalizationService localization)
+        => error == WatchContextError.NotDefinedInContext
+            ? localization.GetString("Str.Tool.Watches.NotDefinedInContext")
+            : localization.GetString("Str.Tool.Watches.OutOfContext");
 
     internal static string OneLine(string value, int longest = LongestRow)
     {

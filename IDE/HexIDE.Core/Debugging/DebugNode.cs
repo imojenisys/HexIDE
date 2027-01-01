@@ -72,6 +72,13 @@ public sealed record DebugScope(string Context, IReadOnlyList<DebugNode> Locals)
 /// line it is currently at). Front-end-agnostic (DAP <c>stackTrace</c>-shaped).</summary>
 public sealed record CallStackFrame(string ProcName, string Module, int Line);
 
+/// <summary>Why a stored watch has no value in its selected context.</summary>
+public enum WatchContextError
+{
+    OutOfContext,
+    NotDefinedInContext,
+}
+
 /// <summary>The typed result of evaluating a Watch / condition expression against a paused frame. Richer than the
 /// Immediate window's flat string: <see cref="Node"/> is an expandable <see cref="DebugNode"/> (so an object/array/
 /// UDT watch expands like Locals), <see cref="Truthy"/> is the conditional-breakpoint truth rule,
@@ -89,6 +96,9 @@ public sealed record DebugEvalResult(bool Ok, string Display, string TypeName, b
     public bool BreaksWhenTrue { get; init; }
 
     public bool UndefinedName { get; init; }
+
+    /// <summary>The context error, if any. <see cref="Display"/> carries its English text.</summary>
+    public WatchContextError? ContextError { get; init; }
 
     /// <summary>The text isn't an expression at all, such as <c>count +</c>. Never true with <see cref="Ok"/>.</summary>
     public bool Malformed { get; init; }

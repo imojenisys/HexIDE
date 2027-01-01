@@ -494,6 +494,7 @@
     "Str.Tool.Watches.Column.Type": "Mota",
     "Str.Tool.Watches.Column.Context": "Testuingurua",
     "Str.Tool.Watches.OutOfContext": "<Testuingurutik kanpo>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Adierazpena ez dago testuinguruan definituta>",
     "Str.Tool.Watches.Menu.Edit": "Editatu jarraipena...",
     "Str.Tool.Watches.Menu.Delete": "Ezabatu jarraipena",
     "Str.Dialog.AddWatch.Title": "Gehitu jarraipena",

@@ -531,6 +531,7 @@
     "Str.Tool.Watches.Column.Type": "Tür",
     "Str.Tool.Watches.Column.Context": "Bağlam",
     "Str.Tool.Watches.OutOfContext": "<Bağlam dışı>",
+    "Str.Tool.Watches.NotDefinedInContext": "<İfade bağlamda tanımlı değil>",
     "Str.Tool.Watches.Menu.Edit": "İzlemeyi Düzenle...",
     "Str.Tool.Watches.Menu.Delete": "İzlemeyi Sil",
     "Str.Dialog.AddWatch.Title": "İzleme Ekle",

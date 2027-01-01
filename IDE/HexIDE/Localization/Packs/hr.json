@@ -567,6 +567,7 @@
     "Str.Tool.Watches.Column.Type": "Vrsta",
     "Str.Tool.Watches.Column.Context": "Kontekst",
     "Str.Tool.Watches.OutOfContext": "<Izvan konteksta>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Izraz nije definiran u kontekstu>",
     "Str.Tool.Watches.Menu.Edit": "Uredi nadzor...",
     "Str.Tool.Watches.Menu.Delete": "Izbriši nadzor",
     "Str.Dialog.AddWatch.Title": "Dodaj nadzor",

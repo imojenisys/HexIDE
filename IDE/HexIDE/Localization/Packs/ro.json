@@ -489,6 +489,7 @@
     "Str.Tool.Watches.Column.Type": "Tip",
     "Str.Tool.Watches.Column.Context": "Context",
     "Str.Tool.Watches.OutOfContext": "<În afara contextului>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Expresia nu este definită în context>",
     "Str.Tool.Watches.Menu.Edit": "Editează urmărirea...",
     "Str.Tool.Watches.Menu.Delete": "Șterge urmărirea",
     "Str.Dialog.AddWatch.Title": "Adaugă urmărire",

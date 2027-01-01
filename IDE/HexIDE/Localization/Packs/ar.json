@@ -575,6 +575,7 @@
     "Str.Tool.Watches.Column.Type": "النوع",
     "Str.Tool.Watches.Column.Context": "السياق",
     "Str.Tool.Watches.OutOfContext": "<خارج السياق>",
+    "Str.Tool.Watches.NotDefinedInContext": "<التعبير غير معرّف في السياق>",
     "Str.Tool.Watches.Menu.Edit": "تحرير المراقبة...",
     "Str.Tool.Watches.Menu.Delete": "حذف المراقبة",
     "Str.Dialog.AddWatch.Title": "إضافة مراقبة",

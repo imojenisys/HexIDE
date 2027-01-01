@@ -533,6 +533,7 @@
     "Str.Tool.Watches.Column.Type": "Тип",
     "Str.Tool.Watches.Column.Context": "Контекст",
     "Str.Tool.Watches.OutOfContext": "<Извън контекста>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Изразът не е дефиниран в контекста>",
     "Str.Tool.Watches.Menu.Edit": "Редактиране на наблюдение...",
     "Str.Tool.Watches.Menu.Delete": "Изтриване на наблюдение",
     "Str.Dialog.AddWatch.Title": "Добавяне на наблюдение",

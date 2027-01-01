@@ -19,7 +19,7 @@ namespace HexIDE.Tools;
 public partial class WatchRowViewModel
 {
     private readonly ILocalizationService _localization;
-    private bool showingOutOfContext = true;
+    private WatchContextError? contextError = WatchContextError.OutOfContext;
 
     public WatchRowViewModel(WatchExpression watch, ILocalizationService localization)
     {
@@ -73,7 +73,7 @@ public partial class WatchRowViewModel
     public void UpdateExternal(ExternalVariable variable, DapStop stop, ExternalDebugService debugger)
     {
         Update(null);
-        showingOutOfContext = false;
+        contextError = null;
         Value = ValueText.OneLine(variable.Value);
         TypeName = variable.Type;
         remoteRoot = new(variable, stop, debugger, _localization);
@@ -82,20 +82,20 @@ public partial class WatchRowViewModel
         OnIsExpandedChanged();
     }
 
-    public void UpdateError(string message) { Update(null); showingOutOfContext = false; Value = message; }
+    public void UpdateError(string message) { Update(null); contextError = null; Value = message; }
 
     internal void RefreshLocalization()
     {
-        if (showingOutOfContext) Value = OutOfContext;
+        if (contextError is { } error) Value = ValueText.OfWatchContext(error, _localization);
     }
 
-    private string OutOfContext => _localization.GetString("Str.Tool.Watches.OutOfContext");
+    private string OutOfContext => ValueText.OfWatchContext(WatchContextError.OutOfContext, _localization);
 
     /// <summary>Apply a fresh evaluation (from <see cref="IDebugController.EvaluateWatchAsync"/>), or null to blank
     /// the value columns (resumed / not in Break mode). Inactive interpreter contexts have type Empty.</summary>
     public void Update(DebugEvalResult? result, bool inactive = false)
     {
-        showingOutOfContext = result is null;
+        contextError = result is null ? WatchContextError.OutOfContext : result.ContextError;
         if (remoteRoot is not null) remoteRoot.PropertyChanged -= RemoteChanged;
         remoteRoot = null;
         if (result is null)
@@ -106,7 +106,7 @@ public partial class WatchRowViewModel
             PropertyChanged?.Invoke(this, new(nameof(Children)));
             return;
         }
-        Value = ValueText.Of(result);
+        Value = ValueText.Of(result, _localization);
         TypeName = result.TypeName;
         _children = result.Node.Expand().Select(c => new LocalsVariableNode(c, _localization)).ToList();
         PropertyChanged?.Invoke(this, new(nameof(Children)));

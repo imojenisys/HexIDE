@@ -99,20 +99,20 @@ public class WatchEvalTests : BaseVBTestFixture
         (await dbg.EvaluateWatchAsync("1 + 1")).Should().BeNull();
     }
     [Theory]
-    [InlineData("inner", "Module1", false, "<Expression not defined in context>", "Empty")]
-    [InlineData("total", "Module1", false, "<Expression not defined in context>", "Empty")]
-    [InlineData("nosuch", "Module1", false, "<Expression not defined in context>", "Empty")]
+    [InlineData("inner", "Module1", false, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
+    [InlineData("total", "Module1", false, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
+    [InlineData("nosuch", "Module1", false, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
     [InlineData("modvar", "Module1", false, "5", "Integer")]
     [InlineData("inner", "Module1.Square", false, "49", "Integer")]
     [InlineData("total", "Module1.Form_Load", false, "0", "Integer")]
-    [InlineData("inner", "Module1", true, "<Expression not defined in context>", "Empty")]
-    [InlineData("total", "Module1", true, "<Expression not defined in context>", "Empty")]
-    [InlineData("nosuch", "Module1", true, "<Expression not defined in context>", "Empty")]
+    [InlineData("inner", "Module1", true, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
+    [InlineData("total", "Module1", true, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
+    [InlineData("nosuch", "Module1", true, "<Expression not defined in context>", "Empty", WatchContextError.NotDefinedInContext)]
     [InlineData("modvar", "Module1", true, "5", "Integer")]
-    [InlineData("inner", "Module1.Square", true, "<Out of context>", "Empty")]
+    [InlineData("inner", "Module1.Square", true, "<Out of context>", "Empty", WatchContextError.OutOfContext)]
     [InlineData("total", "Module1.Form_Load", true, "49", "Integer")]
     public async Task StoredWatch_UsesMeasuredContext(string expression, string context, bool stepOut,
-        string display, string type)
+        string display, string type, WatchContextError? contextError = null)
     {
         var (vb, dbg) = NewDebuggable("""
             Dim modvar As Integer
@@ -147,6 +147,7 @@ public class WatchEvalTests : BaseVBTestFixture
             result!.Display.Should().Be(display);
             result.TypeName.Should().Be(type);
             result.Ok.Should().Be(type != "Empty");
+            result.ContextError.Should().Be(contextError);
         }
         finally
         {
@@ -162,11 +163,11 @@ public class WatchEvalTests : BaseVBTestFixture
     [InlineData("v", "Class1.X(Let)", false, "5", "Long")]
     [InlineData("m", "Class1", false, "0", "Long")]
     [InlineData("g", "Module2", false, "7", "Long")]
-    [InlineData("v", "Class1.X(Let)", true, "<Out of context>", "Empty")]
-    [InlineData("m", "Class1", true, "<Out of context>", "Empty")]
+    [InlineData("v", "Class1.X(Let)", true, "<Out of context>", "Empty", WatchContextError.OutOfContext)]
+    [InlineData("m", "Class1", true, "<Out of context>", "Empty", WatchContextError.OutOfContext)]
     [InlineData("g", "Module2", true, "7", "Long")]
     public async Task StoredWatch_ScopedToAnotherModule_ReadsThatModulesFrame(string expression, string context,
-        bool inFormLoad, string display, string type)
+        bool inFormLoad, string display, string type, WatchContextError? contextError = null)
     {
         var (vb, dbg) = NewDebuggableProject("""
             Form_Load
@@ -208,6 +209,7 @@ public class WatchEvalTests : BaseVBTestFixture
             result!.Display.Should().Be(display);
             result.TypeName.Should().Be(type);
             result.Ok.Should().Be(type != "Empty");
+            result.ContextError.Should().Be(contextError);
         }
         finally
         {

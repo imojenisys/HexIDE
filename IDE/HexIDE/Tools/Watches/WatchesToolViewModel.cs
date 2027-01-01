@@ -264,7 +264,7 @@ public partial class WatchesToolViewModel : Tool
             var result = await _debug.EvaluateScopedWatchAsync(expression, context);
             if (result is { Malformed: true } || result is null && expression.AsSpan().ContainsAny('\r', '\n'))
                 return await Say("Str.CodeEditor.Msg.InvalidWatchExpression");
-            value = result is null ? _localization.GetString("Str.Tool.Watches.OutOfContext") : ValueText.Of(result);
+            value = result is null ? _localization.GetString("Str.Tool.Watches.OutOfContext") : ValueText.Of(result, _localization);
         }
         var watch = new WatchExpression(expression, WatchType.Expression, context);
         var shown = context == WatchExpression.AllProceduresContext ? _localization.GetString("Str.Dialog.AddWatch.AllContext")

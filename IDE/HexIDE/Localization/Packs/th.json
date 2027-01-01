@@ -489,6 +489,7 @@
     "Str.Tool.Watches.Column.Type": "ชนิด",
     "Str.Tool.Watches.Column.Context": "บริบท",
     "Str.Tool.Watches.OutOfContext": "<นอกบริบท>",
+    "Str.Tool.Watches.NotDefinedInContext": "<ไม่ได้กำหนดนิพจน์ในบริบท>",
     "Str.Tool.Watches.Menu.Edit": "แก้ไขการเฝ้าดู...",
     "Str.Tool.Watches.Menu.Delete": "ลบการเฝ้าดู",
     "Str.Dialog.AddWatch.Title": "เพิ่มการเฝ้าดู",

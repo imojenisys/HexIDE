@@ -575,6 +575,7 @@
     "Str.Tool.Watches.Column.Type": "Typ",
     "Str.Tool.Watches.Column.Context": "Kontext",
     "Str.Tool.Watches.OutOfContext": "<Mimo kontext>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Výraz není v kontextu definován>",
     "Str.Tool.Watches.Menu.Edit": "Upravit sledování...",
     "Str.Tool.Watches.Menu.Delete": "Odstranit sledování",
     "Str.Dialog.AddWatch.Title": "Přidat sledování",

@@ -536,6 +536,7 @@
     "Str.Tool.Watches.Column.Type": "Tyyppi",
     "Str.Tool.Watches.Column.Context": "Konteksti",
     "Str.Tool.Watches.OutOfContext": "<Kontekstin ulkopuolella>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Lauseketta ei ole määritelty kontekstissa>",
     "Str.Tool.Watches.Menu.Edit": "Muokkaa valvontaa...",
     "Str.Tool.Watches.Menu.Delete": "Poista valvonta",
     "Str.Dialog.AddWatch.Title": "Lisää valvonta",

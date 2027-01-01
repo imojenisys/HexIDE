@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "Typ",
     "Str.Tool.Watches.Column.Context": "Kontekst",
     "Str.Tool.Watches.OutOfContext": "<Poza kontekstem>",
+    "Str.Tool.Watches.NotDefinedInContext": "<Wyrażenie niezdefiniowane w kontekście>",
     "Str.Tool.Watches.Menu.Edit": "Edytuj czujkę...",
     "Str.Tool.Watches.Menu.Delete": "Usuń czujkę",
     "Str.Dialog.AddWatch.Title": "Dodaj czujkę",

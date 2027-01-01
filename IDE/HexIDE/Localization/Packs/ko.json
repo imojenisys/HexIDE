@@ -570,6 +570,7 @@
     "Str.Tool.Watches.Column.Type": "형식",
     "Str.Tool.Watches.Column.Context": "컨텍스트",
     "Str.Tool.Watches.OutOfContext": "<컨텍스트를 벗어남>",
+    "Str.Tool.Watches.NotDefinedInContext": "<컨텍스트에 정의되지 않은 식>",
     "Str.Tool.Watches.Menu.Edit": "조사식 편집...",
     "Str.Tool.Watches.Menu.Delete": "조사식 삭제",
     "Str.Dialog.AddWatch.Title": "조사식 추가",
