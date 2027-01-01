@@ -2888,7 +2888,10 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             try
             {
                 var subscripts = await ResolveSubscripts(indices);
-                var element = ElementAsRead(variable, array, await ReadArrayElement(array, subscripts));
+                // A typed ByRef array parameter shares the storage. Reads use the parameter's declaration, which has no As New (#7697).
+                var read = array.AutoNew is not null && env.Parameters.Contains(name) && !env.VariantParameters.Contains(name)
+                    ? array.GetValue(subscripts) : await ReadArrayElement(array, subscripts);
+                var element = ElementAsRead(variable, array, read);
                 captureElement?.Invoke(new(array, subscripts, variable.HeldAsVariant));
                 return element;
             }

@@ -649,6 +649,70 @@ public class AsNewTests : BaseVBTestFixture
         await Run(code);
         AssertDebugLog([new(1L), new(0L)]);
     }
+
+    // #8185's store table, with Class1 exercising the same declaration rule as Collection (as-new.md, #4150).
+    // object-array-fields-in-a-type.md (#7697) records that the ByRef parameter itself doesn't make the elements.
+    [Theory]
+    [InlineData("Collection", "q = p", "q")]
+    [InlineData("Collection", "q = v", "q")]
+    [InlineData("Collection", "Gr.N = v", "Gr.N")]
+    [InlineData("Collection", "Gr.N = p", "Gr.N")]
+    [InlineData("Collection", "Fill Gr.N, p", "Gr.N")]
+    [InlineData("Collection", "", "q")]
+    [InlineData("Class1", "q = p", "q")]
+    [InlineData("Class1", "q = v", "q")]
+    [InlineData("Class1", "Gr.N = v", "Gr.N")]
+    [InlineData("Class1", "Gr.N = p", "Gr.N")]
+    [InlineData("Class1", "Fill Gr.N, p", "Gr.N")]
+    [InlineData("Class1", "", "q")]
+    public async Task A_whole_array_store_keeps_the_targets_As_New(string elementType, string store, string target)
+    {
+        var collection = elementType == "Collection";
+        var initialize = collection ? "p(0).Add 1" : "p(0).X = 1";
+        var member = collection ? "Count" : "X";
+        await RunClasses($"""
+            Private Type Group
+                N() As New {elementType}
+            End Type
+            Public Made As Long, Terms As Long
+            Sub Fill(ByRef a() As {elementType}, ByRef b() As {elementType})
+                a = b
+                Debug.Print a(1) Is Nothing
+            End Sub
+            Sub Probe()
+                Dim p() As {elementType}, q() As New {elementType}
+                Dim Gr As Group, v As Variant
+                ReDim p(1): ReDim q(1): ReDim Gr.N(1)
+                Set p(0) = New {elementType}
+                {initialize}
+                v = p
+                {store}
+                Set {target}(0) = Nothing
+                Debug.Print {target}(0) Is Nothing, {target}(0).{member}, {target}(1).{member}
+            End Sub
+            Probe
+            """, ("Class1", Counted));
+
+        AssertDebugLog(store.StartsWith("Fill") ? [new(true), new(false), new(0L), new(0L)] : [new(false), new(0L), new(0L)]);
+    }
+
+    [Fact]
+    public async Task Redim_Preserve_after_an_array_copy_keeps_As_New_for_the_added_element()
+    {
+        // as-new.md, #7697: n = c, ReDim Preserve n(2), then n(2) Is Nothing.
+        await Run("""
+            Dim n() As New Collection, c() As Collection
+            ReDim c(1)
+            Set c(0) = New Collection
+            c(0).Add 1
+            n = c
+            ReDim Preserve n(2)
+            Debug.Print n(2) Is Nothing, n(0).Count
+            """);
+
+        AssertDebugLog([new(false), new(1L)]);
+    }
+
     // VB6 SP6 native/p-code measurements: #4605, rows 6–8.
     [Theory]
     [InlineData("Public g As New C", "g")]

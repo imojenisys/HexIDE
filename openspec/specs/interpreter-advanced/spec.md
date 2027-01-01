@@ -36,6 +36,15 @@ the [As New oracle](../../../docs/vb6-fidelity-oracle/as-new.md).
 - **THEN** it visits every element and sees each untouched element as Nothing
 - **AND** it makes no instances
 
+#### Scenario: A whole-array assignment preserves the destination's As New declaration
+- **WHEN** an object array is copied into a dynamic array variable or Type field, directly, from a Variant, or through a typed ByRef parameter
+- **THEN** the destination SHALL keep its declared element class and its own As New setting
+- **AND** the copy SHALL share existing object references and leave untouched elements as Nothing until read through an As New declaration
+- **AND** a typed ByRef parameter reads the saved element without creating an object
+
+The store cases are measured in [#8185](https://github.com/hexide-io/HexIDE/issues/8185) and the
+[#7697 oracle](../../../docs/vb6-fidelity-oracle/object-array-fields-in-a-type.md#through-a-byref-parameter-and-which-arrays-a-field-takes-2026-12-24-7697-make-native-and-p-code-sp6).
+
 ### Requirement: Chained named-member writes preserve their owner's semantics
 The interpreter SHALL resolve module-qualified UDT field writes against the module-owned record,
 including an indexed record, and SHALL resolve a chained `Set` prefix before storing the final reference.

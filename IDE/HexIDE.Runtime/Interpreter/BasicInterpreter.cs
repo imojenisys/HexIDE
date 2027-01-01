@@ -1135,17 +1135,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     public Vb6Value CopyForStore(Vb6Value v) => CopyForStore(v, 0);
 
     // Whole fixed String arrays are only copyable into matching declared arrays (#179 / PR #4923).
-    internal Vb6Value CopyDeclaredArrayForStore(Vb6Value v) => v.Value is VBArray array
-        ? v.WithArray(array.CopyForLet(element => CopyElement(element, 1))) : CopyForStore(v);
-
-    internal Vb6Value CopyObjectArrayForStore(VBArray source, VBArray destination)
+    internal Vb6Value CopyDeclaredArrayForStore(Vb6Value value, VBArray? destination, bool convertObjectElements = false)
     {
-        var copy = source.CopyForLet(element => element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
-            destination.ElementType);
-        copy.DeclaredClass = destination.DeclaredClass;
-        copy.ElementObjectType = destination.ElementObjectType;
-        copy.DeclaredControlView = destination.DeclaredControlView;
-        return Vb6Value.NewArray(copy);
+        if (value.Value is not VBArray source)
+            return CopyForStore(value);
+        var copy = source.CopyForLet(element => convertObjectElements && element.Value is null ? Vb6Value.Nothing : CopyElement(element, 1),
+            convertObjectElements ? destination!.ElementType : source.ElementType);
+        // The receiving declaration supplies the class and As New, even when the store reaches it through ByRef (#8185).
+        copy.DeclaredClass = destination?.DeclaredClass;
+        copy.ElementObjectType = destination?.ElementObjectType;
+        copy.DeclaredControlView = destination?.DeclaredControlView;
+        copy.DeclaredEnum = destination?.DeclaredEnum;
+        copy.AutoNew = destination?.AutoNew;
+        return convertObjectElements ? Vb6Value.NewArray(copy) : value.WithArray(copy);
     }
 
     private Vb6Value CopyForStore(Vb6Value v, int depth) => v.Value switch
