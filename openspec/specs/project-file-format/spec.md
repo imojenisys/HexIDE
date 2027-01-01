@@ -909,6 +909,29 @@ and `.exe` for Standard and ActiveX EXEs (#6647, #6654).
 - **WHEN** Make with VB6 builds a saved ActiveX DLL project named `Q.vbp` without `ExeName32`
 - **THEN** it uses `Q.dll` as the output path in the project folder and asks before replacing an existing `Q.dll`
 
+### Requirement: An in-place build prepares its approved local output folder
+
+The IDE SHALL create a missing local output folder after its normal output checks and just before the toolchain builds.
+When the output requires consent, the question SHALL name the destination and say if Yes creates the folder. After a failed
+build, the IDE SHALL remove the folders it created that are still empty. [#8518](https://github.com/hexide-io/HexIDE/issues/8518)
+
+#### Scenario: A missing output folder outside the project
+
+- **WHEN** the developer builds the project and declines the output question
+- **THEN** the folder is absent and the toolchain has not run
+- **WHEN** the developer agrees on a subsequent build
+- **THEN** the folder is present when the toolchain starts
+
+### Requirement: A failed replacement identifies a running program
+
+If replacing the output fails and a process is still running from that program, the IDE SHALL ask the developer to close
+the program and build again.
+
+#### Scenario: Rebuilding when the program from the last start is still open
+
+- **WHEN** the developer builds again and the output cannot be replaced
+- **THEN** the message names the running program and the build leaves it running
+
 ### Requirement: A file a project names SHALL NOT take a Windows device's name
 
 HexIDE SHALL refuse to make a program whose file name is a Windows device's, whatever its extension, on every host: on

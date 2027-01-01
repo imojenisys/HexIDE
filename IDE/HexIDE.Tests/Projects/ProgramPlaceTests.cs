@@ -501,13 +501,55 @@ public sealed class ProgramPlaceTests : IDisposable
     public async Task Make_with_VB6_asks_before_it_makes_a_new_program_outside_the_projects_folder()
     {
         var project = Project("P1", "Made.exe", @"..\..\elsewhere");
+        var output = Path.Join(Elsewhere, "Made.exe");
 
         (await Compiler().MakeWithVb6Async(project)).Should().BeFalse();
 
-        asked.Should().Equal(($"{Outside}\n{List(Path.Join(Elsewhere, "Made.exe"))}\n\nStr.Dialog.ProgramPlace.AskOutside",
+        asked.Should().Equal(($"Str.Dialog.ProgramPlace.OutsideSingle\n{List(output)}\n\nStr.Dialog.ProgramPlace.AskOutsideSingle",
             MessageBoxLayout.SecondButtonDefault | MessageBoxLayout.SecurityPrompt));
         await compiler.DidNotReceiveWithAnyArgs().BuildAsync(default!);
         (await OutcomeOf(MakeOutcomes.Latest!)).WhyNot.Should().Be("permission to make the program outside the project's folder was declined");
+    }
+
+    [Vb6Format]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_single_outside_program_names_its_missing_folder_and_creates_it_only_after_Yes(bool yes)
+    {
+        var project = Project("P1", "Made.exe", @"..\..\elsewhere\out\bin");
+        var folder = Path.Join(Elsewhere, "out", "bin");
+        answer = () =>
+        {
+            Directory.Exists(folder).Should().BeFalse();
+            return yes ? MessageBoxResult.Yes : MessageBoxResult.No;
+        };
+        strings.GetString("Str.Dialog.ProgramPlace.CreateFolder").Returns("Create {0}");
+
+        (await Compiler().MakeWithVb6Async(project)).Should().Be(yes);
+
+        asked.Should().ContainSingle().Which.Text.Should().Contain("Str.Dialog.ProgramPlace.OutsideSingle")
+            .And.Contain("Str.Dialog.ProgramPlace.AskOutsideSingle").And.Contain("Create " + folder);
+        Directory.Exists(folder).Should().Be(yes);
+        File.Exists(Path.Join(folder, "Made.exe")).Should().Be(yes);
+    }
+
+    [Vb6Format]
+    [Fact(Skip = SymbolicLinks.SkipReason, SkipUnless = nameof(CanCreateSymbolicLinks))]
+    public async Task A_Yes_to_create_an_output_folder_does_not_follow_a_new_link()
+    {
+        var project = Project("P1", "Made.exe", @"..\..\elsewhere\out\bin");
+        var redirected = Directory.CreateDirectory(Path.Join(root, "redirected")).FullName;
+        answer = () =>
+        {
+            Directory.CreateSymbolicLink(Path.Join(Elsewhere, "out"), redirected);
+            return MessageBoxResult.Yes;
+        };
+
+        (await Compiler().MakeWithVb6Async(project)).Should().BeFalse();
+
+        Directory.GetFileSystemEntries(redirected).Should().BeEmpty();
+        await compiler.DidNotReceiveWithAnyArgs().BuildAsync(default!);
     }
 
     // The folder and the file in it are one question, and a Yes covers starting the program there too.
@@ -522,7 +564,8 @@ public sealed class ProgramPlaceTests : IDisposable
 
         (await Compiler().MakeWithVb6Async(project)).Should().BeTrue();
 
-        asked.Should().ContainSingle().Which.Text.Should().Contain(Outside).And.Contain(Replaced);
+        asked.Should().ContainSingle().Which.Text.Should().Contain("Str.Dialog.ProgramPlace.OutsideSingle")
+            .And.Contain(Replaced).And.Contain("Str.Dialog.ProgramPlace.AskOutsideAndReplaceSingle");
         File.Delete(program);
         await Compiler().RunWithVb6Async(project);
         asked.Should().ContainSingle();
@@ -664,7 +707,7 @@ public sealed class ProgramPlaceTests : IDisposable
 
         await TakeAsync(way, project, toolchain.Id, types);
 
-        asked.Should().Equal(($"{Outside}\n{List(program)}\n\nStr.Dialog.ProgramPlace.AskOutside",
+        asked.Should().Equal(($"Str.Dialog.ProgramPlace.OutsideSingle\n{List(program)}\n\nStr.Dialog.ProgramPlace.AskOutsideSingle",
             MessageBoxLayout.SecondButtonDefault | MessageBoxLayout.SecurityPrompt));
         await toolchain.DidNotReceiveWithAnyArgs().BuildAsync(default!);
         File.Exists(program).Should().BeFalse();

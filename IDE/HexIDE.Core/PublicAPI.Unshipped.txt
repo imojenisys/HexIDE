@@ -371,6 +371,8 @@ HexIDE.IDE.ToolchainBuildRequest.Deconstruct(out HexIDE.Runtime.ProjectElements.
 HexIDE.IDE.ToolchainBuildRequest.Equals(HexIDE.IDE.ToolchainBuildRequest? other) -> bool
 HexIDE.IDE.ToolchainBuildRequest.KeepRecovery.get -> System.Action<string!>!
 HexIDE.IDE.ToolchainBuildRequest.KeepRecovery.init -> void
+HexIDE.IDE.ToolchainBuildRequest.OutputDirectoryCreated.get -> bool
+HexIDE.IDE.ToolchainBuildRequest.OutputDirectoryCreated.init -> void
 HexIDE.IDE.ToolchainBuildRequest.Program.get -> string!
 HexIDE.IDE.ToolchainBuildRequest.Program.init -> void
 HexIDE.IDE.ToolchainBuildRequest.Project.get -> HexIDE.Runtime.ProjectElements.ProjectDefinition!
@@ -408,8 +410,14 @@ HexIDE.IDE.ToolchainResult.Diagnostics.init -> void
 HexIDE.IDE.ToolchainResult.Equals(HexIDE.IDE.ToolchainResult? other) -> bool
 HexIDE.IDE.ToolchainResult.FilesWritten.get -> System.Collections.Generic.IReadOnlyList<string!>!
 HexIDE.IDE.ToolchainResult.FilesWritten.init -> void
+HexIDE.IDE.ToolchainResult.LineEndingFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+HexIDE.IDE.ToolchainResult.LineEndingFiles.init -> void
+HexIDE.IDE.ToolchainResult.LineEndingMessageKey.get -> string?
+HexIDE.IDE.ToolchainResult.LineEndingMessageKey.init -> void
 HexIDE.IDE.ToolchainResult.Output.get -> string!
 HexIDE.IDE.ToolchainResult.Output.init -> void
+HexIDE.IDE.ToolchainResult.OutputReplacementFailed.get -> bool
+HexIDE.IDE.ToolchainResult.OutputReplacementFailed.init -> void
 HexIDE.IDE.ToolchainResult.Succeeded.get -> bool
 HexIDE.IDE.ToolchainResult.Succeeded.init -> void
 HexIDE.IDE.ToolchainResult.ToolchainResult(bool Succeeded, string! Output, System.Collections.Generic.IReadOnlyList<HexIDE.IDE.ToolchainDiagnostic!>! Diagnostics, System.Collections.Generic.IReadOnlyList<string!>! FilesWritten) -> void

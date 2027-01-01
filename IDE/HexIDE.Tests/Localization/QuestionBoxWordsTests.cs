@@ -57,6 +57,7 @@ public sealed class QuestionBoxWordsTests : IDisposable
         ["another computer's folder"] = "IDE/HexIDE/Projects/NetworkOutputConsent.cs",
         ["a file outside the project"] = "IDE/HexIDE/Projects/ProjectService.OutsideSaves.cs",
         ["a program to replace elsewhere"] = "IDE/HexIDE/IDE/Vb6ToolchainService.cs",
+        ["line endings to repair"] = "IDE/HexIDE/IDE/Vb6ToolchainService.cs",
     };
 
     [Fact]
@@ -136,9 +137,42 @@ public sealed class QuestionBoxWordsTests : IDisposable
             case "a program to replace elsewhere":
                 await ReplaceElsewhere(words, place);
                 break;
+            case "line endings to repair":
+                await RepairLineEndings(words, place);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(question), question, "a question with no case");
         }
+    }
+
+    private async Task RepairLineEndings(LocalizationService words, string place)
+    {
+        var path = Path.Join(place, "P.vbp");
+        File.WriteAllText(path, "Type=Exe\n");
+        var project = new ProjectDefinition(VBProjectType.EXE, "P") { AbsolutePath = path };
+        var compiler = TestMakers.InstalledCompiler();
+        compiler.BuildAsync(Arg.Any<ToolchainBuildRequest>()).Returns(new ToolchainResult(false, "a compiler error", [], [])
+        {
+            LineEndingFiles = [path],
+            LineEndingMessageKey = "Str.Vb6Toolchain.LineEndings",
+        });
+        var service = new Vb6ToolchainService(Substitute.For<ILspClient>(), events, windows, words, new CodeTrust(windows, words, _ => false),
+            new ProjectRunRecords(Path.Join(place, "profile", "records")), TestMakers.Vb6WithMaker(Path.GetTempPath(), compiler),
+            Consent(place), new BuildGuard(), Substitute.For<IProjectManager>(), new RepairableSources());
+        (await service.MakeWithVb6Async(project)).Should().BeFalse();
+        shown.Should().Contain(text => text.Contains("P.vbp", StringComparison.Ordinal)
+            && text.Contains(words.GetString("Str.Dialog.BuildLineEndings.SaveAndBuild"), StringComparison.Ordinal));
+    }
+
+    private sealed class RepairableSources : IVb6BuildSources
+    {
+        public Task<Vb6BuildSource?> PrepareVb6BuildAsync(ProjectDefinition project, string program, Func<string, Task<bool>> buildSavedFiles,
+            Action<string, bool> refused) => TestMakers.OwnFiles.PrepareVb6BuildAsync(project, program, buildSavedFiles, refused);
+
+        public Task TakeBuiltProjectFileAsync(ProjectDefinition project, Vb6BuildSource source) => Task.CompletedTask;
+
+        BuildLineEndingRepair? IVb6BuildSources.PrepareLineEndingRepair(ProjectDefinition project, string projectFile,
+            IReadOnlyList<string> files) => new(files, () => throw new InvalidOperationException("the repair was declined"));
     }
 
     private static NetworkOutputConsent Consent(string place) => new(() => new ConsentStore(Path.Join(place, "profile", "output.json")));

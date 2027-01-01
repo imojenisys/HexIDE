@@ -14,7 +14,11 @@ public static class MakeOutcomes
     /// folder on another computer (#5930). <see cref="AskingPlaces"/> is the one before making a program outside its project's
     /// folder, <see cref="AskingSwitches"/> the one before passing on compiler switches from the project file, and <see cref="AskingReads"/>
     /// the one before a build that opens files on another computer (#7806). A person answers all five.</summary>
-    public enum Stage { Started, AtPicker, Writing, Asking, AskingTrust, AskingFolder, AskingPlaces, AskingSwitches, AskingReads, Finished }
+    public enum Stage
+    {
+        Started, AtPicker, Writing, Asking, AskingTrust, AskingFolder, AskingPlaces, AskingSwitches, AskingReads, Finished,
+        AskingLineEndings,
+    }
 
     /// <summary>What a Make ended with: the program and project it wrote, or <see cref="WhyNot"/>.</summary>
     /// <param name="Replaced">A file was already at <see cref="ProgramPath"/> and Make wrote over it.</param>
@@ -37,6 +41,7 @@ public static class MakeOutcomes
         private IReadOnlyList<string>? askedPlaces;
         private IReadOnlyList<string>? askedSwitches;
         private IReadOnlyList<string>? askedReads;
+        private IReadOnlyList<string>? askedLineEndings;
 
         internal Make(int number) => Number = number;
 
@@ -67,6 +72,8 @@ public static class MakeOutcomes
 
         /// <summary>The files on another computer that the question before the build lists, once it has asked.</summary>
         internal IReadOnlyList<string>? AskedReads => Volatile.Read(ref askedReads);
+
+        internal IReadOnlyList<string>? AskedLineEndings => Volatile.Read(ref askedLineEndings);
 
         internal void Reached(Stage next)
         {
@@ -115,6 +122,12 @@ public static class MakeOutcomes
         {
             Volatile.Write(ref askedReads, files);
             Reached(Stage.AskingReads);
+        }
+
+        internal void AskingLineEndings(IReadOnlyList<string> files)
+        {
+            Volatile.Write(ref askedLineEndings, files);
+            Reached(Stage.AskingLineEndings);
         }
 
         internal void Made(string programPath, string projectPath, bool replaced, bool inPlace = false)

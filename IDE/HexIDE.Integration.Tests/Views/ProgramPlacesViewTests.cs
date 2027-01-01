@@ -115,4 +115,20 @@ public class ProgramPlacesViewTests
         }
         finally { dialog.Close(); owner.Close(); }
     }
+
+    [AvaloniaFact]
+    public void The_output_question_gives_Yes_and_No_the_standard_minimum_width()
+    {
+        var view = new ProgramPlacesView { DataContext = Question(1) };
+        var window = new Window { Content = view, SizeToContent = SizeToContent.WidthAndHeight };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+
+            view.FindControl<Button>("YesButton")!.Bounds.Width.Should().BeGreaterThanOrEqualTo(75);
+            view.FindControl<Button>("NoButton")!.Bounds.Width.Should().BeGreaterThanOrEqualTo(75);
+        }
+        finally { window.Close(); }
+    }
 }

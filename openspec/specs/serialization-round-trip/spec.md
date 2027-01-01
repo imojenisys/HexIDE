@@ -1440,6 +1440,23 @@ the place of one that may not be written to, so there the IDE SHALL refuse a fil
 - **WHEN** the user saves the project
 - **THEN** the first is saved, the message names only the second, and the second stays marked as unsaved
 
+### Requirement: A build's line-ending repair changes saved line endings only
+
+After a VB6 build failure, HexIDE SHALL offer to save affected writable sources with CRLF. The offer SHALL name the files,
+respect the save checks and preserve other bytes, unsaved edits and companion files. Yes SHALL save and retry the build
+through its usual checks. No SHALL leave the files as they were. [VB6 SP6 measurements](https://github.com/hexide-io/HexIDE/issues/8518)
+
+#### Scenario: A project loaded from a file with Unix line endings fails to compile
+
+- **WHEN** the compiler fails, even without naming a file it could not load
+- **THEN** the question names the project file first and offers to change the saved line endings and build again
+- **AND** declining keeps the project's files and open edits as they were
+
+#### Scenario: A form, class or UserControl fails to load
+
+- **WHEN** the compiler reports a load failure and the named file has non-Windows endings in its header or leading attributes
+- **THEN** the question names that file and offers to repair the line endings in the affected writable files
+
 ### Requirement: A close SHALL NOT discard a change the save it offered left out
 
 A close, an exit or a reload that offers to save SHALL NOT go on when a file the user chose to save was left out because the IDE

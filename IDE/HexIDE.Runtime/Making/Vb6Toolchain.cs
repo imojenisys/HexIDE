@@ -138,23 +138,30 @@ internal class Vb6Toolchain : IProjectToolchain
         if (reads.Refused.Count > 0 || reads.ToAgree.Except(request.AgreedReads, HexIDE.IO.HostFilePath.Comparer).Any())
             throw new InvalidOperationException(
                 "building the project would open files on another computer that weren't agreed to, so nothing was built.");
-        if (await BuildAndPublishAsync(request.Project, request.ProjectFile, request.Program, request.KeepRecovery) is not { } run)
+        if (await BuildAndPublishAsync(request.Project, request.ProjectFile, request.Program, request.KeepRecovery,
+                request.OutputDirectoryCreated) is not { } run)
             return null;
         return run.ExitCode == 0
             ? new ToolchainResult(true, run.Output, [], [request.Program])
             : new ToolchainResult(false, run.Output,
                 [.. ParseVb6Errors(run.Output, request.Project, request.CopiedMembers, request.CopiedUntitledMembers)],
-                []);
+                [])
+            {
+                OutputReplacementFailed = run.OutputReplacementFailed,
+                LineEndingFiles = run.FileOperationFailed ? [] : Vb6BuildLineEndings.Suspects(request.ProjectFile, projectFile, run.Output),
+                LineEndingMessageKey = "Str.Vb6Toolchain.LineEndings",
+            };
     }
 
     private async Task<Vb6CompilerRun?> BuildAndPublishAsync(ProjectDefinition project, string projectFile, string destination,
-        Action<string> keepRecovery)
+        Action<string> keepRecovery, bool outputDirectoryCreated)
     {
         string? staging = null;
         try
         {
             var folder = Path.GetDirectoryName(destination)!;
-            if (project.ProjectType != VBProjectType.EXE || !Directory.Exists(folder))
+            // A first build into a missing destination keeps the in-place route, now with the folder the IDE prepared.
+            if (project.ProjectType != VBProjectType.EXE || outputDirectoryCreated || !Directory.Exists(folder))
                 return await BuildInPlaceAsync(project, projectFile, destination, keepRecovery);
 
             var original = File.ReadAllBytes(projectFile);
@@ -188,14 +195,18 @@ internal class Vb6Toolchain : IProjectToolchain
                 {
                     // Windows' message doesn't name the file ("Access to the path is denied."), and an exe that's
                     // running is the usual reason, so say which one couldn't be replaced.
-                    return new Vb6CompilerRun(1, destination + ": " + ex.Message);
+                    return new Vb6CompilerRun(1, destination + ": " + ex.Message)
+                    {
+                        FileOperationFailed = true,
+                        OutputReplacementFailed = true,
+                    };
                 }
             }
             return outcome;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new Vb6CompilerRun(1, ex.Message);
+            return new Vb6CompilerRun(1, ex.Message) { FileOperationFailed = true };
         }
         finally
         {
@@ -503,4 +514,8 @@ internal class Vb6Toolchain : IProjectToolchain
 /// <summary>What one run of <c>VB6.EXE /make</c> reported.</summary>
 /// <param name="ExitCode">Zero when the compiler produced a program.</param>
 /// <param name="Output">Its <c>/out</c> log and console output, joined, which <see cref="Vb6Toolchain"/> reads its errors from.</param>
-internal sealed record Vb6CompilerRun(int ExitCode, string Output);
+internal sealed record Vb6CompilerRun(int ExitCode, string Output)
+{
+    internal bool FileOperationFailed { get; init; }
+    internal bool OutputReplacementFailed { get; init; }
+}

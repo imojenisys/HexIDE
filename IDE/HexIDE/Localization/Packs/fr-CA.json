@@ -2,6 +2,9 @@
   "name": "French (Canada)",
   "direction": "ltr",
   "strings": {
+    "Str.Dialog.ProgramPlace.AskOutsideSingle": "Générer le programme à cet emplacement? Si vous choisissez Oui, HexIDE mémorisera ce dossier pour ce projet. HexIDE pourra générer et lancer le programme de ce projet dans ce dossier sans vous redemander.",
+    "Str.Dialog.ProgramPlace.AskOutsideAndReplaceSingle": "Générer le programme à cet emplacement et remplacer les fichiers indiqués? Si vous choisissez Oui, HexIDE mémorisera ce dossier pour ce projet. HexIDE pourra générer et lancer le programme de ce projet dans ce dossier sans vous redemander.",
+    "Str.Dialog.BuildLineEndings.SaveAndBuild": "Enregistrer ces fichiers avec les fins de ligne Windows et relancer la génération?",
     "Str.ProjectLoad.RemoveRecent": "Voulez-vous retirer cette entrée de la liste des projets récents?",
     "Str.SystemColor.Infotext": "Texte de l’infobulle",
     "Str.SystemColor.Infobk": "Infobulle"

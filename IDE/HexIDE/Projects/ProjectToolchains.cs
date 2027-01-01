@@ -250,6 +250,9 @@ internal sealed class ProjectToolchains
         internal string Id => id;
         internal string CaptionKey => captionKey;
 
+        internal bool OwnsText(string key) =>
+            RegistrationGrants.For(owner, toolchains.Grants)?.CoversLanguagePackKey(key) == true;
+
         /// <summary>Whether it's being withdrawn: nothing asks it again from the moment its handle is disposed.</summary>
         internal bool Withdrawing
         {
@@ -359,6 +362,8 @@ internal sealed class ProjectToolchains
                         Output = result.Output ?? "",
                         Diagnostics = result.Diagnostics ?? [],
                         FilesWritten = result.FilesWritten ?? [],
+                        LineEndingFiles = result.LineEndingFiles ?? [],
+                        LineEndingMessageKey = result.LineEndingMessageKey is { } key && registration.OwnsText(key) ? key : null,
                     }
                     : null;
             }

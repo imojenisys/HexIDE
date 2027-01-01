@@ -4752,7 +4752,11 @@ public partial class ProjectService : IProjectService
     // undoes that where the move fails, since the file is read-only or open in another program (#9013). It's given the look at this
     // file, to repeat just before the companion's own move (#8945).
     private void AtomicWriteText(string targetPath, string content, byte[] bytes, string? markFrom = null, object? markOf = null,
-        Func<Action, Func<string?>?>? companionFirst = null)
+        Func<Action, Func<string?>?>? companionFirst = null) =>
+        AtomicWriteSource(targetPath, content, bytes, markFrom, markOf, companionFirst);
+
+    private void AtomicWriteSource(string targetPath, string? content, byte[] bytes, string? markFrom, object? markOf,
+        Func<Action, Func<string?>?>? companionFirst = null, Action? beforeReplace = null)
     {
         var (file, isThere, stillLeadsThere) = Behind(targetPath);
         var existed = isThere();
@@ -4760,6 +4764,7 @@ public partial class ProjectService : IProjectService
         {
             stillLeadsThere();
             LastLook(targetPath, bytes);
+            beforeReplace?.Invoke();
         }
         Func<string?>? undo = null;
         var hadIt = false;
@@ -4800,7 +4805,8 @@ public partial class ProjectService : IProjectService
         filesWritten++;
         lspClient?.Invoke().NotifyWatchedFile(targetPath, existed ? 2 : 1);
         baselineStore.Record(targetPath, bytes);
-        renderBaselines[targetPath] = FileHasher.Hash(content);
+        if (content is not null)
+            renderBaselines[targetPath] = FileHasher.Hash(content);
     }
 
     /// <summary>

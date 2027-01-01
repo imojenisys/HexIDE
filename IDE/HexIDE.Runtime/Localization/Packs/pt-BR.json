@@ -2,6 +2,7 @@
   "name": "Portuguese (Brazil)",
   "direction": "ltr",
   "strings": {
+    "Str.Vb6Toolchain.LineEndings": "O VB6 tem dificuldade para ler {0} porque o arquivo não usa finais de linha do Windows.",
     "Str.ProjectRunner.WindowsLibraryUnavailable": "{0} faz parte do Windows, então este programa só pode chamar essa biblioteca no Windows.",
     "Str.Vb6Toolchain.RunNotAProgram": "O projeto {0} gera uma biblioteca ou um componente e não produz um programa executável. Para compilá-lo, escolha “{1}”.",
     "Str.ProjectType.ActiveXControl": "Controle ActiveX",

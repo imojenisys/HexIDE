@@ -16,19 +16,28 @@ namespace HexIDE.Forms.ViewModels;
 internal sealed partial class ProgramPlacesViewModel : ObservableObject, IDialog, ISecurityPrompt
 {
     /// <param name="security">Whether only a person may answer it, as when anything lands outside its project's folder.</param>
-    public ProgramPlacesViewModel(IReadOnlyList<string> outside, IReadOnlyList<string> replaced, bool security, ILocalizationService localization)
+    public ProgramPlacesViewModel(IReadOnlyList<string> outside, IReadOnlyList<string> replaced, bool security,
+        ILocalizationService localization, bool singleProgram = false, string? createFolder = null)
     {
         IsSecurityPrompt = security;
         var sections = new List<ProgramPlacesSection>();
-        if (outside.Count > 0)
+        if (singleProgram && outside.Count == 1)
+            sections.Add(new(localization.GetString("Str.Dialog.ProgramPlace.OutsideSingle"), Lines(outside)));
+        else if (outside.Count > 0)
             sections.Add(Counted("Str.Dialog.ProgramPlace.Outside", outside));
         if (replaced.Count > 0)
             sections.Add(Counted("Str.Dialog.ProgramPlace.Replaced", replaced));
         Sections = sections;
         // The second list can be out of view below the first, so the question names all that a Yes agrees to.
         Question = localization.GetString(outside.Count == 0 ? "Str.Dialog.ProgramPlace.AskReplace"
+            : singleProgram && replaced.Count == 0 ? "Str.Dialog.ProgramPlace.AskOutsideSingle"
+            : singleProgram ? "Str.Dialog.ProgramPlace.AskOutsideAndReplaceSingle"
             : replaced.Count == 0 ? "Str.Dialog.ProgramPlace.AskOutside"
             : "Str.Dialog.ProgramPlace.AskOutsideAndReplace");
+        if (createFolder is not null)
+            Question += "\n\n" + string.Format(localization.GetString("Str.Dialog.ProgramPlace.CreateFolder"),
+                CodeTrust.Shown(createFolder, most: 1024));
+        Title = localization.GetString("Str.Dialog.ProgramPlace.Title");
 
         // How many are in it: the lists scroll, and the count says there is more below.
         ProgramPlacesSection Counted(string heading, IReadOnlyList<string> paths) =>
@@ -79,7 +88,7 @@ internal sealed partial class ProgramPlacesViewModel : ObservableObject, IDialog
     // Each path on a line of its own, with nothing in it that could start another or read as HexIDE's own words.
     private static IReadOnlyList<string> Lines(IEnumerable<string> paths) => [.. paths.Select(path => CodeTrust.Shown(path, most: 1024))];
 
-    public string Title => Distribution.DisplayName;
+    public string Title { get; } = Distribution.DisplayName;
     public bool CanResize => false;
     public bool IsSecurityPrompt { get; }
     public IReadOnlyList<ProgramPlacesSection> Sections { get; }
