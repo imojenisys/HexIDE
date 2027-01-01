@@ -44,7 +44,7 @@ namespace HexIDE.Integration.Tests.Views;
 /// Against a rendered editor, because the prompt is raised from the text area's own input path, and whether a
 /// keystroke writes anything is decided there by the section provider and the Enter handler.
 /// </remarks>
-public class ResetPromptTests : IDisposable
+public partial class ResetPromptTests : IDisposable
 {
     private readonly List<Window> windows = [];
     private readonly List<CodeEditorViewModel> made = [];
@@ -215,6 +215,11 @@ public class ResetPromptTests : IDisposable
         project.AddModule(module);
         breakpoints.Toggle(DocumentIdentity.For(module), 2);
 
+        await StartInterpreterAtBreakpoint(project, debugger);
+    }
+
+    private async Task StartInterpreterAtBreakpoint(ProjectDefinition project, DebugController debugger)
+    {
         var localization = Substitute.For<ILocalizationService>();
         interpreter = new InterpreterRunEngine(TestRunners.Services(new ProgramHost(windowManager, localization)), debugger);
         runner = new ProjectRunnerService(eventBus, Substitute.For<IProjectManager>(), localization, debugger,

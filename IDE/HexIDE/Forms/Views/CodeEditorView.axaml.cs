@@ -112,7 +112,14 @@ public partial class CodeEditorView : UserControl
     private EditorReloadView? _reloadView;
     private bool _syncingSelection;
     private bool _resetPromptOpen;
-    private bool IsResetPromptOpen => (_splitOwner ?? this)._resetPromptOpen;
+    private bool IsResetPromptOpen
+    {
+        get
+        {
+            var owner = _splitOwner ?? this;
+            return owner._resetPromptOpen || owner._dropEdit is not null;
+        }
+    }
     // The primary pane owns the anchors shared by both views of the document.
     private (TextAnchor First, TextAnchor Last, bool LineCountMayChange)? _editableLines;
     private string? _preEditBody;       // the code as it stood before the first edit while running (for Cancel→revert)
@@ -275,6 +282,7 @@ public partial class CodeEditorView : UserControl
         // is removed rather than left to a gesture race. The event follows OnApplyTemplate, where it is made.
         TextEditor.TemplateApplied += (_, _) => TextEditor.SearchPanel?.Uninstall();
         RightClickCaret.Attach(TextEditor);
+        InstallTextDropHandlers();
 
         TextEditor.TextChanged += TextChanged;
         TextEditor.TextChanged += OnTextChangedForFolding;
@@ -334,6 +342,7 @@ public partial class CodeEditorView : UserControl
 
     private void ReplayUndo(bool redo)
     {
+        if ((_splitOwner ?? this)._dropEdit is not null) return;
         if (DataContext is CodeEditorViewModel vm && vm.RefuseWholeFileWrite()) return;
         var owner = _splitOwner ?? this;
         if (owner._secondPane is null)

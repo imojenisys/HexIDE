@@ -447,6 +447,14 @@ a way to apply other edits by restarting the project.
 - **AND** a key that does nothing in the prompt, such as a letter, starts that second anew
 - **AND** the mouse answers it at once
 
+#### Scenario: Dropping text into a code window
+- **WHEN** text is dropped into writable code and any part of the edit requires a reset
+- **THEN** the reset prompt SHALL open after the drag finishes
+- **AND** OK SHALL keep the edit and end the run, and Cancel SHALL restore the affected code buffers and leave the previous undo step available
+- **AND** a move between code windows SHALL include both the insertion and the source removal in that decision
+- **AND** a drop from an outside source SHALL use its copy offer while a program is running
+- **AND** a refused drop or one whose changes all fit the deferred-halt exception SHALL ask nothing
+
 #### Scenario: Completion in a code window that opens the reset prompt
 - **WHEN** an edit in either pane opens the reset prompt
 - **THEN** both panes close completion lists and snippet choice pickers and discard pending completion replies

@@ -1036,9 +1036,11 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     /// declaration and its run name the old name together. Not after every undo of the IDE's writes, which would
     /// rewrite a stale loaded qualifier that no save had rewritten, and change a document by itself.
     /// </remarks>
-    private void ReassertOwnedText(bool qualifiers = false)
+    private void ReassertOwnedText(bool qualifiers = false) => ReassertOwnedText(ModelHeader, qualifiers);
+
+    private void ReassertOwnedText(string prefix, bool qualifiers)
     {
-        RefreshPrefix(ModelHeader);
+        RefreshPrefix(prefix);
         if (identity is { NameInCode: { Length: > 0 } name })
             RetargetVbName(name);
         if (qualifiers && RegionWriter?.SaveRewrites(Document.Text, bufferPrefix.Length) is { Count: > 0 } rewrites)
@@ -1102,6 +1104,16 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         // nothing afterwards that would ever repair it.
         if (undidOwnerWrite)
             ReassertOwnedText(qualifiers: qualifierWriteWasUndone);
+    }
+
+    internal void UndoCancelledDrop()
+    {
+        var currentPrefix = bufferPrefix;
+        ownerWriteWasUndone = qualifierWriteWasUndone = false;
+        Document.UndoStack.Undo();
+        Document.UndoStack.ClearRedoStack();
+        if (ownerWriteWasUndone)
+            ReassertOwnedText(currentPrefix, qualifierWriteWasUndone);
     }
 
     internal bool ConditionalWin64OnlySetOnWindows => Settings.RDCoreWin64OnlySetOnWindows;
