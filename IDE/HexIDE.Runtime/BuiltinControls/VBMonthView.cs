@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.LogicalTree;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
@@ -297,6 +298,11 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
     public bool TryGetProperty(string name, out Vb6Value result)
     {
         RefusePending(name);
+        if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
+        {
+            result = new Vb6Value(ControlFont.Get(this));
+            return true;
+        }
         if (name.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
         {
             result = new Vb6Value(VBEnabled.Get(this));
@@ -308,6 +314,8 @@ public sealed class VBMonthView : Control, ICSharpPropertyBag, ICSharpProxy
     public bool TrySetProperty(string name, Vb6Value value)
     {
         RefusePending(name);
+        if (name.Equals("Font", StringComparison.OrdinalIgnoreCase))
+            throw Pending(name);
         var changed = state.TrySetProperty(name.StartsWith("VisibleDays(", StringComparison.OrdinalIgnoreCase) ? "VisibleDays" : name, value);
         if (changed)
         {

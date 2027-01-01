@@ -3941,13 +3941,19 @@ Count and Index SHALL return Long, and item Indentation SHALL return Integer.
 ### Requirement: Control Font references SHALL retain identity and share mutations
 
 For the built-in font-bearing controls with runtime implementations, Font SHALL expose an object whose
-TypeName is `Font`, whose default member is Name, and whose Size reads as Currency. `Set X.Font = Y.Font`
+TypeName is `Font`, whose default member is Name, and whose measured Size reads as Currency. `Set X.Font = Y.Font`
 SHALL share that reference and propagate supported mutations to every owning control. Independent form
-and control fonts SHALL start as distinct references. `Set Font = Nothing` SHALL raise 380 without
-replacing the font. Font access on scroll bars, Timer, Shape, Line and Image SHALL raise 438.
+and control fonts SHALL start as distinct references. On the form and intrinsic controls, `Set Font = Nothing`
+SHALL raise 380 without replacing the font. Font access on scroll bars, Timer, Shape, Line and Image SHALL raise 438.
 `DriveListBox`, `DirListBox` and `FileListBox` SHALL use the same `Font` reference semantics.
 Unmeasured object-member conversions and writes SHALL refuse as not implemented.
 The Data control is out of scope ([OUT_OF_SCOPE.md](../../../docs/OUT_OF_SCOPE.md)), and a Font's Locals expansion is #7571.
+
+MaskEdBox, DTPicker and MonthView SHALL share the Font reference on Set. On those controls and MSFlexGrid,
+`Set X.Font = Nothing` SHALL restore the form's font values without changing the Font previously shared
+with another control. These assignments follow the native and p-code measurements in [#9381](https://github.com/hexide-io/HexIDE/issues/9381).
+Before a Set or reset supplies the MonthView's font metrics, its Font SHALL expose the
+[measured default name](../../../docs/vb6-fidelity-oracle/in-box-controls-the-monthview.md#defaults-from-a-block-with-no-properties).
 
 Standalone `New StdFont` and `New stdole.StdFont`, including auto-instancing, SHALL create an ownerless
 Font with the initial members and supported assignments measured in [#4781](https://github.com/hexide-io/HexIDE/issues/4781).
@@ -3975,6 +3981,18 @@ the shared object’s `Font` spelling.
 
 - **WHEN** `Set Label1.Font = Nothing` executes
 - **THEN** error 380 is raised and the original Font reference remains assigned
+
+#### Scenario: A whole Font is assigned without Set
+
+- **WHEN** code assigns a Font or a String to an ordinary form's Font using `Me.Font`, the form name or bare `Font`
+- **THEN** the existing Font SHALL take the name and keep its size and bold setting
+- **AND** MaskEdBox and MSFlexGrid SHALL use the same name-only assignment
+
+#### Scenario: A calendar Font is assigned without Set
+
+- **WHEN** code assigns a Font to DTPicker.Font or MonthView.Font without Set
+- **THEN** the control SHALL take the Font reference
+- **AND** assigning a String SHALL raise the compile error `Type mismatch` when the statement executes
 
 #### Scenario: An Arial Font is changed through a retained reference
 

@@ -158,6 +158,29 @@ public class FontMembersTests
             """).Should().Equal("12 True");
     }
 
+    // #9381, VB6 SP6 native and p-code.
+    [AvaloniaTheory]
+    [InlineData("Me.Font", "f")]
+    [InlineData("Me.Font", "\"Arial\"")]
+    [InlineData("Form1.Font", "f")]
+    [InlineData("Form1.Font", "\"Arial\"")]
+    [InlineData("Font", "f")]
+    [InlineData("Font", "\"Arial\"")]
+    public void Let_of_the_forms_Font_changes_only_its_name(string target, string source)
+    {
+        Run($$"""
+                Dim f As New StdFont, original As StdFont
+                f.Name = "Arial"
+                f.Size = 18
+                Set original = Me.Font
+                {{target}} = {{source}}
+                Debug.Print (Me.Font Is original) & "|" & Me.Font.Name & "|" & Me.Font.Size & "|" & Me.Font.Bold
+                Debug.Print Text1.Font.Name
+
+            """, formFont: Font("Tahoma", "12", 700), textBoxFont: "")
+            .Should().Equal("True|Arial|12|True", "Tahoma");
+    }
+
     [AvaloniaFact]
     public void A_local_Font_variable_still_shadows_the_forms_Font()
     {

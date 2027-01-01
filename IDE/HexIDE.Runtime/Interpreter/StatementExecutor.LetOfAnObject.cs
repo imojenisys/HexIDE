@@ -81,7 +81,7 @@ public partial class StatementExecutor
         return (HandsOverToMember(receiver.Holder, receiver.Members[0], name, value), receiver);
     }
 
-    internal enum BuiltInObjectLet { None, ImageList, BuddyControl, Selector }
+    internal enum BuiltInObjectLet { None, ImageList, BuddyControl, Selector, Font }
 
     // Preserve the bare puts that already took the result of a parenthesized expression or a literal Nothing.
     private bool HandsOverBareControlExpression(VB6Parser.LetStmtContext context, Vb6Value value)
@@ -97,6 +97,7 @@ public partial class StatementExecutor
             BuiltInObjectLet.ImageList when control is VBToolbar => value.Value is VBImageList,
             BuiltInObjectLet.ImageList => true,
             BuiltInObjectLet.BuddyControl => value.Value is Control,
+            BuiltInObjectLet.Font => value.Value is ControlFont,
             _ => false,
         };
     }
@@ -107,6 +108,9 @@ public partial class StatementExecutor
         // BuddyControl is a Variant which accepts a control reference even through Let (#1093).
         if (holder is null or VBUpDown && name.Equals("BuddyControl", StringComparison.OrdinalIgnoreCase))
             return BuiltInObjectLet.BuddyControl;
+        if (name.Equals("Font", StringComparison.OrdinalIgnoreCase)
+            && (holder is null || ControlFont.TakesReferenceByLet(holder)))
+            return BuiltInObjectLet.Font;
         // The original bare-control rules now also apply through a qualified receiver (#8176).
         // #9285: the unqualified TreeView control's ImageList takes the reference through Let as well as Set.
         // #9282: a bare TabStrip's ImageList accepts the reference through Let as well as Set.
@@ -276,6 +280,7 @@ public partial class StatementExecutor
         {
             var memberKind = BuiltInObjectLetFor(name, builtIn);
             if (memberKind is BuiltInObjectLet.ImageList or BuiltInObjectLet.Selector
+                || memberKind == BuiltInObjectLet.Font && given.Value is ControlFont
                 || memberKind == BuiltInObjectLet.BuddyControl && (given.Value is Control
                     || given == Vb6Value.Nothing && !ExpressionExecutor.IsLateBoundMemberRead(holder)))
                 return true;

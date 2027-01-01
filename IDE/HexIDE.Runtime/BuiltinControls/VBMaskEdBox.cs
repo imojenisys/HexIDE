@@ -182,6 +182,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
             "ClipMode" => new((long)Model.ClipMode),
             "MaxLength" when Model.MaxLength <= short.MaxValue && !Model.Mask.Any(c => c is '<' or '>' or '\\') => new(Model.MaxLength),
             "Enabled" => new(VBEnabled.Get(this)),
+            "Font" => new(ControlFont.Get(this)),
             "MouseIcon" => new(ControlDragIcon.ReadMouseIcon(this) ?? throw Refused(name)),
             "SelStart" => new((long)Model.SelStart),
             "SelLength" => new((long)Model.SelLength),
@@ -201,6 +202,7 @@ public sealed class VBMaskEdBox : TextBox, ICSharpPropertyBag
         }
         switch (member.Name)
         {
+            case "Font" when value.Type == Vb6Value.ValueType.String: return ControlFont.LetName(this, value);
             case "MouseIcon" when ControlDragIcon.TrySetMouseIcon(this, value): return true;
             case "Text": Model.Text = String(value); break;
             case "Mask": Model.Mask = String(value); break;

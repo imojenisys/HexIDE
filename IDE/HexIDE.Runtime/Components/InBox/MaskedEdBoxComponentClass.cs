@@ -26,7 +26,7 @@ public sealed class MaskedEdBoxComponentClass : InBoxComponentClass
             .Select(name => new InBoxMember(name, MemberKind.Property, MemberOrigin.Version6, false, true)),
         .. new[] { "MousePointer", "HideSelection", "Format", "MouseIcon", "Appearance", "BackColor", "Font",
             "ForeColor", "BorderStyle", "OLEDragMode", "OLEDropMode" }
-            .Select(name => new InBoxMember(name, MemberKind.Property, MemberOrigin.Version6, true, name == "MouseIcon")),
+            .Select(name => new InBoxMember(name, MemberKind.Property, MemberOrigin.Version6, true, name is "Font" or "MouseIcon")),
         new("hWnd", MemberKind.Property, MemberOrigin.Version6, false, false),
         new("Refresh", MemberKind.Method, MemberOrigin.Version6, false, true),
         new("OLEDrag", MemberKind.Method, MemberOrigin.Version6, false, false),

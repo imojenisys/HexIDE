@@ -217,6 +217,13 @@ internal static class FormMembers
         // the statement at compile time (measured, #1431).
         if (IsName(name))
             throw IdentityMembers.ReadOnlyAtRunTime("Name");
+        // #9381: ordinary forms take the font name through Let, including from another Font's default member.
+        if (!lateBound && !form.ClassDef.IsMdiForm && !form.ClassDef.HostedControl
+            && name.Equals("Font", StringComparison.OrdinalIgnoreCase) && value.Type == Vb6Value.ValueType.String)
+        {
+            ControlFont.LetName(Owner(form, name), value);
+            return;
+        }
         if (!member.CanLet)
         {
             if (form.ClassDef.IsMdiForm && lateBound

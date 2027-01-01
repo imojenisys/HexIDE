@@ -639,6 +639,37 @@ public class DTPickerInputTests
     }
 
     [AvaloniaFact]
+    public void The_open_calendar_redraws_when_its_Font_changes()
+    {
+        // #9381 requires the existing drawing to follow the live Font. Compare frames, not VB6 pixel metrics.
+        using var run = Start("dd", extraCode: """
+            Private Sub ChangeFont()
+                Picker.Font.Size = 12
+                Debug.Print CStr(Picker.Font.Size)
+            End Sub
+            """);
+        run.Tab();
+        Send(run, Key.F4);
+        var face = OpenFace(run);
+        var root = TopLevel.GetTopLevel(face)!;
+        var before = Pixels();
+        run.Call("ChangeFont");
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Contain("12");
+        OpenFace(run).Should().BeSameAs(face);
+        Pixels().Should().NotEqual(before);
+
+        byte[] Pixels()
+        {
+            using var frame = root.CaptureRenderedFrame()!;
+            using var buffer = frame.Lock();
+            var pixels = new byte[buffer.RowBytes * buffer.Size.Height];
+            Marshal.Copy(buffer.Address, pixels, 0, pixels.Length);
+            return pixels;
+        }
+    }
+
+    [AvaloniaFact]
     public void The_open_calendar_is_found_among_the_windows_popups()
     {
         using var run = Start("dd");

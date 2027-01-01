@@ -91,8 +91,14 @@ public class MonthViewRuntimeTests
             .Should().Equal("0", "1", "2", "1", "3", "2", "2", "True", "35776", "2");
     }
 
+    [AvaloniaFact]
+    public async Task Default_font_reads_MS_Sans_Serif()
+    {
+        // docs/vb6-fidelity-oracle/in-box-controls-the-monthview.md, "Defaults, from a block with no properties".
+        (await Run("Debug.Print MonthView1.Font")).Should().Equal("MS Sans Serif");
+    }
+
     [AvaloniaTheory]
-    [InlineData("Font")]
     [InlineData("BackColor")]
     [InlineData("ForeColor")]
     [InlineData("MonthBackColor")]

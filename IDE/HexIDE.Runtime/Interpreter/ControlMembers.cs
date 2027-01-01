@@ -473,6 +473,10 @@ internal static class ControlMembers
             }
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         }
+        if (args is null && ControlFont.TakesReferenceByLet(control)
+            && memberIdentifier.Equals("Font", StringComparison.OrdinalIgnoreCase)
+            && ControlFont.TryLetReference(control, value, ExpressionExecutor.IsLateBoundMemberRead(variable)))
+            return true;
         if (control is ICSharpPropertyBag bag && bag.TrySetProperty(memberIdentifier, value)) return true;
         VBProps.RefuseIfRemoved(control);
         VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);

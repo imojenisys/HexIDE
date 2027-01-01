@@ -101,7 +101,7 @@ internal static class FontMembers
     };
 
     // #9031 measures three absent aliases on the common controls. Keep the other scalar paths at their former reach.
-    private static bool HasScalarMembers(Control control) => control is not (VBSSTab or VBTabStrip { HasSavedFont: false });
+    private static bool HasScalarMembers(Control control) => control is not (VBSSTab or VBTabStrip { HasSavedFont: false } or VBMonthView);
 
     /// <summary>A font member, read: true with its value, false for a member this doesn't answer or a control with no font.</summary>
     public static bool TryGet(Control control, string member, out Vb6Value value)
