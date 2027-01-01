@@ -681,6 +681,12 @@ until VB6 designer undo is measured.
 - **THEN** it belongs to tab zero and follows tab zero on subsequent switches
 - **AND** saving removes its old reference and writes its new reference
 
+#### Scenario: A child returns after a move past the page edge
+- **GIVEN** an SSTab page has several controls in its saved membership list
+- **WHEN** a move or alignment takes a child wholly past the page's left or top edge
+- **THEN** the saved page list SHALL omit that child while it is outside
+- **AND** when it returns to the same page by Undo, Redo or another move, the saved list SHALL restore its previous place, even after switching pages ([#8690](https://github.com/hexide-io/HexIDE/issues/8690))
+
 ### Requirement: PictureBox AutoSize at runtime and load
 A running AutoSize PictureBox SHALL fit an assigned bitmap, GIF or JPEG plus two pixels per side for a 3-D
 Fixed Single border, one per side for a flat Fixed Single border, or zero for BorderStyle None. The same fit

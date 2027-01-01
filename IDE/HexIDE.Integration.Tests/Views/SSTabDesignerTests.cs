@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.IO;
+using AwesomeAssertions.Execution;
 using Avalonia;
 using Avalonia.Controls;
 using HexIDE.Controls;
@@ -463,6 +464,200 @@ public class SSTabDesignerTests : WindowTestFixture
             window.Close();
         }
     }
+
+    private const string OrderedPage = """
+        VERSION 5.00
+        Begin VB.Form Form1
+           ClientWidth = 8400
+           ClientHeight = 6600
+           Begin TabDlg.SSTab SSTab1
+              Left = 2400
+              Top = 1800
+              Width = 4995
+              Height = 3195
+              TabsPerRow = 3
+              Tab(0).ControlEnabled = -1
+              Tab(0).Control(0) = "Command1"
+              Tab(0).Control(1) = "Command2"
+              Tab(0).Control(2) = "Command3"
+              Tab(0).ControlCount = 3
+              Tab(1).ControlEnabled = 0
+              Tab(1).ControlCount = 0
+              Begin VB.CommandButton Command1
+                 Left = 600
+                 Top = 660
+                 Width = 900
+                 Height = 375
+                 TabIndex = 1
+              End
+              Begin VB.CommandButton Command2
+                 Left = 600
+                 Top = 1260
+                 Width = 900
+                 Height = 375
+                 TabIndex = 2
+              End
+              Begin VB.CommandButton Command3
+                 Left = 600
+                 Top = 1860
+                 Width = 900
+                 Height = 375
+                 TabIndex = 3
+              End
+           End
+           Begin VB.CommandButton Anchor
+              Left = 600
+              Top = 5400
+              Width = 900
+              Height = 375
+              TabIndex = 4
+           End
+        End
+        Attribute VB_Name = "Form1"
+        """;
+
+    // #8690: the positions must survive page changes as well as undoing and redoing the move.
+    [AvaloniaTheory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    public void Dragging_past_the_tab_edge_and_back_restores_saved_membership(int number, bool above)
+    {
+        using var vm = Designer(OrderedPage);
+        vm.ToolsBoxToolViewModel.SelectedComponent = vm.ToolsBoxToolViewModel.Arrow;
+        var target = vm.Components.Single(c => c.Name == $"Command{number}");
+        var view = new FormEditView { DataContext = vm };
+        var window = new Window { Width = 900, Height = 700, Content = view };
+        window.SetRenderScaling(1.5);
+        window.Show();
+        try
+        {
+            var canvas = view.FindControl<ControlsContainer>("ControlsContainer")!;
+            var tab = vm.Components.Single(c => c.Name == "SSTab1");
+            void ClickTab(int page)
+            {
+                window.UpdateLayout();
+                var point = canvas.TranslatePoint(PagePoint(tab, page), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+            void Drag(Vector offset)
+            {
+                window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                var item = canvas.ContainerFromIndex(vm.Components.IndexOf(target))!;
+                var from = item.TranslatePoint(new Point(target.Width / 2, target.Height / 2), window)!.Value;
+                var to = from + offset;
+                window.MouseDown(from, MouseButton.Left);
+                vm.IsDragging.Should().BeTrue();
+                window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(to, MouseButton.Left);
+                vm.IsDragging.Should().BeFalse();
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            // Visit both pages before taking the baseline so their empty picture records are already saved.
+            ClickTab(1);
+            ClickTab(0);
+            var before = SaveOrderedPage(vm);
+            var offset = above ? new Vector(0, -target.RelativeTop - target.Height - 12)
+                : new Vector(-target.RelativeLeft - target.Width - 12, 0);
+            Drag(offset);
+            CheckOutsidePage(vm, number);
+            var outside = SaveOrderedPage(vm);
+            ClickTab(1);
+            CheckSelectedPage(vm, 1);
+            CheckOutsidePage(vm, number);
+            ClickTab(0);
+            CheckSelectedPage(vm, 0);
+
+            using var assertions = new AssertionScope();
+            CheckSavedPage(vm, outside);
+            vm.UndoStack.Undo();
+            CheckSavedPage(vm, before);
+            vm.UndoStack.Redo();
+            CheckSavedPage(vm, outside);
+            Drag(-offset);
+            CheckSavedPage(vm, before);
+            vm.UndoStack.Undo();
+            CheckSavedPage(vm, outside);
+            vm.UndoStack.Redo();
+            CheckSavedPage(vm, before);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Aligning_past_the_tab_edge_and_back_restores_saved_membership(int number)
+    {
+        using var vm = Designer(OrderedPage);
+        var tab = vm.Components.Single(c => c.Name == "SSTab1");
+        vm.SwitchDesignerPage(PagePoint(tab, 1)).Should().BeTrue();
+        vm.SwitchDesignerPage(PagePoint(tab, 0)).Should().BeTrue();
+        var target = vm.Components.Single(c => c.Name == $"Command{number}");
+        var outsideAnchor = vm.Components.Single(c => c.Name == "Anchor");
+        var insideAnchor = vm.Components.First(c => c.Name.StartsWith("Command", StringComparison.Ordinal) && c != target);
+        void AlignTo(ComponentInstanceViewModel anchor)
+        {
+            vm.SelectedComponent = anchor;
+            vm.SetSelectedComponents([anchor, target]);
+            vm.AlignLefts();
+        }
+
+        var before = SaveOrderedPage(vm);
+        AlignTo(outsideAnchor);
+        CheckOutsidePage(vm, number);
+        var outside = SaveOrderedPage(vm);
+        vm.SwitchDesignerPage(PagePoint(tab, 1)).Should().BeTrue();
+        CheckSelectedPage(vm, 1);
+        CheckOutsidePage(vm, number);
+        vm.SwitchDesignerPage(PagePoint(tab, 0)).Should().BeTrue();
+        CheckSelectedPage(vm, 0);
+
+        using var assertions = new AssertionScope();
+        CheckSavedPage(vm, outside);
+        vm.UndoStack.Undo();
+        CheckSavedPage(vm, before);
+        vm.UndoStack.Redo();
+        CheckSavedPage(vm, outside);
+        AlignTo(insideAnchor);
+        CheckSavedPage(vm, before);
+        vm.UndoStack.Undo();
+        CheckSavedPage(vm, outside);
+        vm.UndoStack.Redo();
+        CheckSavedPage(vm, before);
+    }
+
+    private static (string Text, byte[]? Companion) SaveOrderedPage(FormEditViewModel vm)
+    {
+        vm.FlushComponentsToModel();
+        return new FormSerializer().Serialize(vm.FormDefinition!, "Form1.frm");
+    }
+
+    private static void CheckSavedPage(FormEditViewModel vm, (string Text, byte[]? Companion) expected)
+    {
+        var (text, companion) = SaveOrderedPage(vm);
+        text.Should().Be(expected.Text);
+        companion.Should().Equal(expected.Companion!);
+    }
+
+    private static SSTabSavedState PageState(FormEditViewModel vm) =>
+        vm.Components.Single(c => c.Name == "SSTab1").Instance.GetPropertyOrDefault(SSTabSavedState.Property)!;
+
+    private static Point PagePoint(ComponentInstanceViewModel tab, int page) =>
+        new(tab.Left + (page + 0.5) * tab.Width / 3, tab.Top + 8);
+
+    private static void CheckSelectedPage(FormEditViewModel vm, int page) =>
+        PageState(vm).Number("Tab", 0).Should().Be(page);
+
+    private static void CheckOutsidePage(FormEditViewModel vm, int number) =>
+        PageState(vm).ControlNames(0).Should().Equal(Enumerable.Range(1, 3).Where(n => n != number).Select(n => $"Command{n}"));
 
     [AvaloniaFact]
     public void RenamedHiddenChildAndUndoOfDeletionKeepMembership()

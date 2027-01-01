@@ -208,9 +208,12 @@ internal sealed class VBMenuBar : Menu
         }
     }
 
-    internal double ItemWidth(Control item, string? caption = null)
+    internal double ItemWidth(Control item, string? caption = null) =>
+        CaptionWidth(caption ?? (item as MenuItem)?.Header as string ?? "");
+
+    internal double CaptionWidth(string caption)
     {
-        var text = VBCaption.Parse(caption ?? (item as MenuItem)?.Header as string ?? "").Shown;
+        var text = VBCaption.Parse(caption).Shown;
         var typeface = new Typeface(FontFamily, FontStyle, FontWeight);
         var width = MenuBarLayout.MeasureCaption is { } measure ? measure(text)
             : OperatingSystem.IsWindows() ? ToolbarCaptionMetrics.Measure(text, typeface, FontSize)

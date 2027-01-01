@@ -12,6 +12,7 @@ internal sealed class SSTabDesignerPages
     private const double OffPage = 75000d / 15;
     private readonly ComponentInstance owner;
     private readonly List<List<ComponentInstance>> pages = [];
+    private readonly HashSet<ComponentInstance> outsidePage = [];
     private int showing;
 
     internal static SSTabDesignerPages For(ComponentInstance instance) => Instances.GetValue(instance, i => new(i));
@@ -56,9 +57,9 @@ internal sealed class SSTabDesignerPages
         // where VB6 adds one: selecting a control doesn't change a form in HexIDE (#7937).
         EnsureShownPicture();
         Synchronize(children);
-        foreach (var child in pages[showing].Where(children.Contains))
+        foreach (var child in LiveChildren(showing, children))
             child.SetProperty(LeftProperty, child.GetPropertyOrDefault(LeftProperty) - OffPage);
-        foreach (var child in pages[next].Where(children.Contains))
+        foreach (var child in LiveChildren(next, children))
             child.SetProperty(LeftProperty, child.GetPropertyOrDefault(LeftProperty) + OffPage);
         showing = next;
         EnsureShownPicture();
@@ -69,14 +70,15 @@ internal sealed class SSTabDesignerPages
     {
         var onPage = children.Where(c => c.GetPropertyOrDefault(LeftProperty) + c.GetPropertyOrDefault(WidthProperty) >= 0
             && c.GetPropertyOrDefault(TopProperty) + c.GetPropertyOrDefault(HeightProperty) >= 0).ToList();
-        var current = pages[showing].Where(onPage.Contains).ToList();
+        var order = pages[showing];
+        var current = order.Where(onPage.Contains).ToList();
         current.AddRange(onPage.Where(c => !current.Contains(c)));
-        var changed = !current.SequenceEqual(pages[showing].Where(children.Contains))
+        var changed = !current.SequenceEqual(LiveChildren(showing, children))
             || pages.Any(p => p.Any(c => !children.Contains(c)));
         var saved = owner.GetPropertyOrDefault(SSTabSavedState.Property);
         for (var page = 0; page < pages.Count; page++)
         {
-            var liveNames = pages[page].Where(children.Contains).Select(PropertyText.AddressedName);
+            var liveNames = LiveChildren(page, children).Select(PropertyText.AddressedName);
             var savedNames = saved?.ControlNames(page)
                 .Where(name => SSTabSavedState.ResolveChild(owner, name, out _) is not null) ?? [];
             changed |= !liveNames.SequenceEqual(savedNames);
@@ -84,14 +86,24 @@ internal sealed class SSTabDesignerPages
         if (!changed && saved is not null)
             return;
         // Retain deleted instances for undo; only live children are written.
-        pages[showing].RemoveAll(c => children.Contains(c) && !onPage.Contains(c));
+        // Also retain the place of a child moved wholly past the edge. While it is outside it is neither
+        // written to the page list nor shifted on a page change (#8690).
+        outsidePage.UnionWith(order.Where(c => children.Contains(c) && !onPage.Contains(c)));
         foreach (var child in current)
         {
-            if (!pages[showing].Contains(child))
-                pages[showing].Add(child);
+            var wasOutside = outsidePage.Remove(child);
+            if (order.Contains(child))
+                continue;
+            if (wasOutside)
+                foreach (var page in pages)
+                    page.Remove(child);
+            order.Add(child);
         }
         Write(children);
     }
+
+    private IEnumerable<ComponentInstance> LiveChildren(int page, IReadOnlyList<ComponentInstance> children) =>
+        pages[page].Where(child => children.Contains(child) && !outsidePage.Contains(child));
 
     internal void EnsureShownPicture()
     {
@@ -126,7 +138,7 @@ internal sealed class SSTabDesignerPages
                 && !owner.UnknownRawProperties.Any(p => p.Name.Equals($"TabCaption({page})", StringComparison.OrdinalIgnoreCase)))
                 Set($"TabCaption({page})", $"Tab {page}");
             Set($"Tab({page}).ControlEnabled", showing == page ? -1 : 0);
-            var live = pages[page].Where(children.Contains).ToList();
+            var live = LiveChildren(page, children).ToList();
             for (var i = 0; i < live.Count; i++)
             {
                 Set($"Tab({page}).Control({i})", PropertyText.AddressedName(live[i]));

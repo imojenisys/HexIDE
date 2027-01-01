@@ -1,5 +1,8 @@
 using HexIDE.IDE;
 using HexIDE.Imaging;
+using HexIDE.Runtime.AvaloniaInterop;
+using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.BuiltinTypes;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.ProjectElements;
 
@@ -52,6 +55,34 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
 
     /// <inheritdoc/>
     public IComponentClass NewMenuClass => MenuComponentClass.Instance;
+
+    double? IFormFileFormat.MenuBarClientTopOffset(FormDefinition form, IEnumerable<ComponentInstance> topLevelMenus)
+    {
+        var root = VBLoader.FormComponentOf(form);
+        // #8700 measured a one-row bar on a manually placed form. The 300 twips match FormFrame.Of, which
+        // subtracts them from ClientTop at run time. Hidden menus contribute only if the runtime gives them a bar.
+        // Borderless forms, MDI forms and children, and UserControls keep their saved position, as do forms
+        // without a saved client top or with a separate outer rectangle, whose edits were not measured.
+        const int menuBarTwips = 300;
+        if (form.RootVBTypeName != "VB.Form" || MenuMembers.IsMdiChild(root)
+            || root.GetPropertyOrDefault(FormProperties.FormBorderStyleProperty) == VBFormBorderStyle.None
+            || root.GetPropertyOrDefault(VBProperties.StartUpPositionProperty) != VBStartupPosition.StartUpManual
+            || form.OuterRect is not null || !root.TryGetProperty(VBProperties.TopProperty, out _))
+            return null;
+
+        var visible = VBLoader.VisibleTopLevelMenus(topLevelMenus).ToArray();
+        if (visible.Length == 0)
+            return 0;
+        if (visible.Length > 1)
+        {
+            // The saved adjustment was measured only for one row. Use the runtime's layout to detect wrapping.
+            var bar = new VBMenuBar();
+            var widths = visible.Select(menu => bar.CaptionWidth(menu.GetPropertyOrDefault(VBProperties.CaptionProperty) ?? ""));
+            if (MenuBarLayout.Rows(widths, FormClientRectangle.For(root).Width).Length > 1)
+                return null;
+        }
+        return menuBarTwips / (double)VBScaleModeExtensions.PixelToTwips;
+    }
 
     /// <inheritdoc/>
     public RenderedFile RenderForm(FormDefinition form, string fileName) => RenderDesigner(form, form.Code, fileName);
