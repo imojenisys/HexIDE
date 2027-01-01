@@ -1579,7 +1579,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         ExpressionExecutor.RequireMemberReceiver(value, context);
 
         if (value.Type == Vb6Value.ValueType.CSharpProxyObject)
-            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs);
+            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs, reference);
         else if (value.Type == Vb6Value.ValueType.Control)
         {
             await CallControl(value, identifier, callArgs, RuntimeScale.IsLateBound(reference));
@@ -8368,7 +8368,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         if (value.Type == Vb6Value.ValueType.CSharpProxyObject)
         {
-            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs);
+            await interpreter.CallProxy((ICSharpProxy)value.Value!, identifier, callArgs, reference);
         }
         else if (value.Type == Vb6Value.ValueType.Control)
         {

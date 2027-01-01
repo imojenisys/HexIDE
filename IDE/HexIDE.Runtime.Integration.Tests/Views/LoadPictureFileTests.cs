@@ -662,11 +662,9 @@ public class LoadPictureFileTests : WindowTestFixture
         values.Select(v => v.Value).Should().Equal(1L);
     }
 
-    // Clipboard.SetData refuses every picture. The cursor must reach these refusals after it loads.
-    [AvaloniaTheory]
-    [InlineData("Picture1.PaintPicture candidate, 0, 0", "This LoadPicture cursor image is not implemented (#6525)")]
-    [InlineData("Clipboard.SetData candidate", "Clipboard.SetData is not implemented (#4682)")]
-    public async Task InvertingCursorReachesExistingPictureMethodRefusals(string statement, string message)
+    // The cursor must reach this refusal after it loads.
+    [AvaloniaFact]
+    public async Task InvertingCursorReachesPaintPictureRefusal()
     {
         using var files = new Pictures();
         var path = files.Write("c1inv.cur", SavePictureTests.Fixture("c1inv.cur"));
@@ -674,9 +672,28 @@ public class LoadPictureFileTests : WindowTestFixture
         var run = () => ContainerRuntimeHarness.Run(ctx, env, $"""
             Dim candidate As Picture
             Set candidate = LoadPicture({Literal(path)})
-            {statement}
+            Picture1.PaintPicture candidate, 0, 0
             """);
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage(message);
+        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("This LoadPicture cursor image is not implemented (#6525)");
+    }
+
+    // #4682, 31 December: a cursor raises 460 regardless of the format given.
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData(", vbCFBitmap")]
+    public async Task ClipboardRejectsAnInvertingCursor(string format)
+    {
+        using var files = new Pictures();
+        var path = files.Write("c1inv.cur", SavePictureTests.Fixture("c1inv.cur"));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim candidate As Picture
+            Set candidate = LoadPicture({Literal(path)})
+            On Error Resume Next
+            Clipboard.SetData candidate{format}
+            Debug.Print Err.Number, Err.Description
+            """);
+        values.Select(v => v.Value).Should().Equal(460L, "Invalid Clipboard format");
     }
 
     // X1 and X2 in oracle PR #6642 retain the directory length when the AND or XOR data is cut.

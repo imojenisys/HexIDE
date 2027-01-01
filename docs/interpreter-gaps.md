@@ -90,12 +90,15 @@
   Other unmeasured Line modes and positions in containers without a runtime scale mapping remain refused
   ([#7556](https://github.com/hexide-io/HexIDE/issues/7556)).
 
-- **Clipboard text is partial (#1156):** Clear, SetText, GetText and GetFormat(vbCFText) use the host clipboard.
+- **Clipboard is partial (#1156):** Clear, SetText, GetText and GetFormat(vbCFText) use the host clipboard.
   RTF text, the measured `vbCFLink` results and queries over the formats supplied by text and RTF are implemented
-  (#4955). Image/data methods still refuse (#4682), as do other format queries and Link reads when the clipboard
-  holds formats besides text and RTF (#5075). VB6 preserves other formats on SetText. The Avalonia host
-  snapshots readable non-text formats and writes them back with the
-  replacement text (#1246). Unreadable formats are refused before writing; Clear removes all formats.
+  (#4955). Bitmap transfer and presence queries are implemented ([#4682](https://github.com/hexide-io/HexIDE/issues/4682)).
+  Metafile transfer, palette data reads, bitmap transparency, unhandled packed bitmap layouts and unmeasured picture
+  arguments still refuse (#4682). Reads apply the LoadPicture size limit before decoding where the platform exposes
+  the encoded data, and after decoding where the platform supplies a bitmap. Unexplained format
+  queries and Link reads still refuse when the clipboard holds foreign formats (#5075). VB6 preserves formats on
+  SetText and SetData. The Avalonia host snapshots readable formats and writes them back with the replacement
+  (#1246). Unreadable formats are refused before writing. Clear removes all formats.
 - **`Global`** (`Global x As Integer`) **works** and is correctly *not* a gap — `GLOBAL` is in the grammar's
   `visibility` rule, so it hoists like `Public` (subject to the same cross-module unqualified-variable-read gap in
   *Partial*). Noted only because it is an ancient construct one might expect to be missing.

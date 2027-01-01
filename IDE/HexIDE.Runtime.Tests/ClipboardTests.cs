@@ -9,12 +9,16 @@ public class ClipboardTests : BaseVBTestFixture
     {
         public string? Text;
         public string? Rtf;
+        public PanelPicture? Picture;
         public bool OtherFormats;
         public Task<string?> GetRtf() => Task.FromResult(Rtf);
         public Task SetRtf(string text) { Rtf = text; return Task.CompletedTask; }
         public Task<bool> HasOtherFormats() => Task.FromResult(OtherFormats);
+        public Task<bool> HasBitmap() => Task.FromResult(Picture is not null);
+        public Task<PanelPicture?> GetPicture(int format) => Task.FromResult(format is 0 or 2 or 8 ? Picture?.Copy() : null);
+        public Task SetPicture(PanelPicture picture) { Picture = picture; return Task.CompletedTask; }
         public TaskCompletionSource? Gate;
-        public Task Clear() { Text = Rtf = null; OtherFormats = false; return Task.CompletedTask; }
+        public Task Clear() { Text = Rtf = null; Picture = null; OtherFormats = false; return Task.CompletedTask; }
         public async Task<string?> GetText() { if (Gate is { } gate) await gate.Task; return Text; }
         public Task SetText(string text) { Text = text; return Task.CompletedTask; }
     }
@@ -114,6 +118,13 @@ public class ClipboardTests : BaseVBTestFixture
     [InlineData("Clipboard.GetData()")]
     [InlineData("Clipboard.GetData(2)")]
     [InlineData("Clipboard.GetData(Format:=2)")] // VB6 took the name (named-arguments.md, #7584).
+    [InlineData("Clipboard.GetData(0)")]
+    [InlineData("Clipboard.GetData(\"2\")")]
+    [InlineData("Clipboard.GetData(2.4)")]
+    [InlineData("Clipboard.GetData(vbCFDIB)")]
+    [InlineData("Clipboard.GetData(vbCFPalette)")]
+    [InlineData("Clipboard.GetData(vbCFMetafile)")]
+    [InlineData("Clipboard.GetData(vbCFEMetafile)")]
     public async Task GetData_on_an_empty_clipboard_returns_an_empty_picture(string expression)
     {
         // text-clipboard.md, Picture data, and #9348 section 1.
@@ -126,23 +137,73 @@ public class ClipboardTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("Clipboard.GetData(2)", 4682)]
-    [InlineData("Clipboard.GetData(Format:=2)", 4682)]
-    public async Task Unsupported_formats_are_not_silently_skipped(string expression, int issue)
+    [InlineData("Clipboard.GetData(2)")]
+    [InlineData("Clipboard.GetData(Format:=2)")]
+    public async Task GetData_returns_an_empty_picture_when_the_format_is_absent(string expression)
     {
+        // #4682, 31 December: a format that isn't there gives a Type 0 picture.
         clipboard.OtherFormats = true;
-        var run = () => Interpreter($"On Error Resume Next\nDebug.Print {expression}\nDebug.Print \"continued\"\n").Execute();
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"*(#{issue})");
-        debug.Should().BeEmpty();
+        await Interpreter($"Dim p As Picture\nSet p = {expression}\nDebug.Print p.Type, p.Handle").Execute();
+        AssertDebugLog([new((short)0), new(0L)]);
     }
 
+    // #4682, 31 December, and text-clipboard.md for the early-bound Variant and literal String.
     [Theory]
-    [InlineData("Clipboard.SetData Nothing", 4682)]
-    [InlineData("Clipboard.SetData Format:=vbCFBitmap, Picture:=Nothing", 4682)] // #7584 binds names before #4682 refuses execution.
-    public async Task Unsupported_format_statements_name_the_open_issue(string statement, int issue)
+    [InlineData("Clipboard.SetData Nothing", 91)]
+    [InlineData("Clipboard.SetData Format:=vbCFBitmap, Picture:=Nothing", 91)]
+    [InlineData("Dim v As Variant: v = \"text\": Clipboard.SetData v", 424)]
+    [InlineData("Dim c As Object: Set c = Clipboard: c.SetData \"text\"", 13)]
+    [InlineData("Dim c As Object: Set c = Clipboard: Call c.SetData(5)", 13)]
+    [InlineData("Debug.Print Clipboard.GetData(vbCFText)", 460)]
+    [InlineData("Debug.Print Clipboard.GetData(99)", 460)]
+    [InlineData("Debug.Print Clipboard.GetData(-1)", 460)]
+    [InlineData("Debug.Print Clipboard.GetData(\"a\")", 13)]
+    public async Task Picture_argument_errors_are_trappable(string statement, int error)
     {
-        var run = () => Interpreter($"On Error Resume Next\n{statement}\nDebug.Print \"continued\"\n").Execute();
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage($"*(#{issue})");
+        await Interpreter($"On Error Resume Next\n{statement}\nDebug.Print Err.Number").Execute();
+        AssertDebugLog([new((long)error)]);
+    }
+
+    [Fact]
+    public async Task A_literal_string_is_an_early_bound_type_mismatch()
+    {
+        var run = () => Interpreter("Clipboard.SetData \"text\"").Execute();
+        await run.Should().ThrowAsync<VBCompileErrorException>().WithMessage("*Type mismatch*");
+    }
+
+    // #4682 and text-clipboard.md: the measured bitmap is 96 by 56 pixels, or 2540 by 1482 HiMetric.
+    [Theory]
+    [InlineData("")]
+    [InlineData(", 0")]
+    [InlineData(", vbCFBitmap")]
+    [InlineData(", vbCFDIB")]
+    public async Task SetData_stores_both_bitmap_formats(string format)
+    {
+        rootEnv.DefineVariable("Source", context.State.Alloc(new Vb6Value(PanelPicture.OfSize("BM"u8.ToArray(), 96, 56))));
+        await Interpreter($"""
+            Dim p As Picture
+            Clipboard.SetData Source{format}
+            Debug.Print Clipboard.GetFormat(2), Clipboard.GetFormat(8)
+            Set p = Clipboard.GetData(vbCFDIB)
+            Debug.Print p.Type, p.Width, p.Height
+            """).Execute();
+        AssertDebugLog([new(true), new(true), new((short)1), new(2540L), new(1482L)]);
+    }
+
+    // #4682, 31 December: empty pictures put no formats on the clipboard.
+    [Theory]
+    [InlineData("Set p = LoadPicture()")]
+    [InlineData("Set p = New StdPicture")]
+    public async Task SetData_of_an_empty_picture_writes_nothing(string setup)
+    {
+        await Interpreter($"""
+            Dim p As Picture
+            {setup}
+            Clipboard.SetData p
+            Debug.Print Clipboard.GetFormat(vbCFBitmap)
+            """).Execute();
+        AssertDebugLog([new(false)]);
+        clipboard.Picture.Should().BeNull();
     }
 
     // #7584, SP6 native and p-code: docs/vb6-fidelity-oracle/named-arguments.md.
@@ -174,13 +235,23 @@ public class ClipboardTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("Clipboard.SetData Format:=F(2), Picture:=F(1)", new[] { "1", "2" })]
-    [InlineData("Debug.Print Clipboard.GetData(Format:=F(2))", new[] { "2" })]
+    [InlineData("Clipboard.SetData Format:=F(2), Picture:=MakePicture()", new[] { "1", "2", "91" })]
+    [InlineData("Dim p As Picture: Set p = Clipboard.GetData(Format:=F(2)): Debug.Print CStr(p.Type)", new[] { "2", "0", "0" })]
     public async Task Picture_methods_evaluate_their_names_in_parameter_order(string statement, string[] trace)
     {
-        clipboard.OtherFormats = true;
-        var run = () => Interpreter(statement + "\nFunction F(ByVal v As Variant) As Variant\nDebug.Print CStr(v)\nF = v\nEnd Function\n").Execute();
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*(#4682)");
+        await Interpreter($"""
+            On Error Resume Next
+            {statement}
+            Debug.Print CStr(Err.Number)
+            Function F(ByVal v As Variant) As Variant
+                Debug.Print CStr(v)
+                F = v
+            End Function
+            Function MakePicture() As Picture
+                Debug.Print "1"
+                Set MakePicture = Nothing
+            End Function
+            """).Execute();
         debug.Select(v => (string)v.Value!).Should().Equal(trace);
     }
 

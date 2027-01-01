@@ -203,7 +203,10 @@ public class LoadPictureMetafileTests : WindowTestFixture
     [InlineData("Set SSTab1.TabPicture(0) = p", "Drawing a metafile picture is not implemented (#6526)")]
     [InlineData("Set panel = StatusBar1.Panels.Add(, , , , p)", "Drawing a metafile picture is not implemented (#6526)")]
     [InlineData("Dim bag As New PropertyBag: bag.WriteProperty \"picture\", p", "*#4741*")]
-    [InlineData("Clipboard.SetData p, 14", "Clipboard.SetData is not implemented (#4682)")]
+    [InlineData("Clipboard.SetData p", "Clipboard.SetData of a metafile is not implemented (#4682)")]
+    [InlineData("Clipboard.SetData p, 0", "Clipboard.SetData of a metafile is not implemented (#4682)")]
+    [InlineData("Clipboard.SetData p, 3", "Clipboard.SetData of a metafile is not implemented (#4682)")]
+    [InlineData("Clipboard.SetData p, 14", "Clipboard.SetData of a metafile is not implemented (#4682)")]
     [InlineData("Picture1.PaintPicture p, 0, 0", "Drawing a metafile picture is not implemented (#6526)")]
     public async Task OtherPictureConsumersRefuse(string statement, string message)
     {
@@ -216,6 +219,30 @@ public class LoadPictureMetafileTests : WindowTestFixture
             {statement}
             """);
         await consume.Should().ThrowAsync<NotImplementedException>().WithMessage(message);
+    }
+
+    // #4682, 31 December: the enhanced metafile column of the SetData format table.
+    [AvaloniaTheory]
+    [InlineData("vbCFBitmap")]
+    [InlineData("vbCFDIB")]
+    [InlineData("vbCFPalette")]
+    [InlineData("vbCFText")]
+    [InlineData("99")]
+    [InlineData("-1")]
+    [InlineData("vbCFRTF")]
+    public async Task ClipboardReportsAnEnhancedMetafileFormatMismatch(string format)
+    {
+        using var files = new Pictures();
+        var input = files.Write("E1.emf", Metafile(true));
+        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
+        var values = await ContainerRuntimeHarness.Run(ctx, env, $"""
+            Dim p As Picture
+            Set p = LoadPicture({Literal(input)})
+            On Error Resume Next
+            Clipboard.SetData p, {format}
+            Debug.Print Err.Number, Err.Description
+            """);
+        values.Select(v => v.Value).Should().Equal(461L, "Specified format doesn't match format of data");
     }
 
     // #9361, first SP6 table: the SSTab takes the EMF and the Panel refuses it, with or without Set.

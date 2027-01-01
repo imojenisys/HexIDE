@@ -521,7 +521,10 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         return await window;
     }
 
-    internal async Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args)
+    internal Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args) =>
+        CallProxy(proxy, name, args, default);
+
+    internal async Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args, Vb6Value receiver)
     {
         // A Collection keeps a String of an odd number of bytes as it is, and a key goes without its half character (measured, #8828, #8860).
         var raises = proxy is VbErr && name.Equals("Raise", StringComparison.OrdinalIgnoreCase);
@@ -541,7 +544,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         // and none would run once the call returns: the next event it raised came at its end (#9337).
         if (proxy is HexIDE.Runtime.Components.InBox.TreeNodes or ListViewItems)
             return await asyncProxy.CallAsync(name, args);
-        var pending = asyncProxy.CallAsync(name, args);
+        var pending = proxy is VbClipboard clip ? clip.CallAsync(name, args, IsLateBound(receiver)) : asyncProxy.CallAsync(name, args);
         var suspended = Events is { } events ? events.WhileSuspended(pending) : pending;
         if (Events is not null && !suspended.IsCompleted)
             walkSuspensions++;
