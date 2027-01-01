@@ -17,7 +17,7 @@ internal static class VB6ControlMembers
 
     private static readonly Lazy<Dictionary<string, Dictionary<string, Member>>> members = new(Load);
 
-    internal static void RefuseUnresolved(Vb6Value receiver, string name, string? propertySpelling = null)
+    internal static void RefuseUnresolved(Vb6Value receiver, string name, string? propertySpelling = null, bool bareStatement = false)
     {
         if (receiver.Value is not Control control) return;
         var lateBound = receiver.HeldAsVariant
@@ -27,9 +27,19 @@ internal static class VB6ControlMembers
         if (lateBound && PlacedUserControlMembers.IsUnexposed(receiver, name))
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
         var className = VB6BuiltIns.ControlTypeName(control);
-        if (!members.Value.TryGetValue(className, out var names)) return;
+        if (!HasList(className)) return;
+        var kind = KindOf(className, name);
+        // #9025: these diagnostics are for early-bound VB statements. Print is a statement and is absent from the member list.
+        if (!lateBound)
+        {
+            if (bareStatement && kind is not (null or MemberKind.Method))
+                throw new VBCompileErrorException("Invalid use of property");
+            if (propertySpelling is not null && className == "PictureBox"
+                && name.ToUpperInvariant() is "LINE" or "PSET" or "CIRCLE" or "PRINT")
+                throw new VBCompileErrorException("Syntax error");
+        }
         // #6607: VB6 has hWnd on Frame and TextBox, including through a typed parameter.
-        if (names.ContainsKey(name))
+        if (kind is not null)
             throw new NotImplementedException($"{className}.{name} is not implemented (#7123)");
         if (lateBound)
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);

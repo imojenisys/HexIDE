@@ -1,3 +1,4 @@
+using HexIDE.IDE;
 using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.Interpreter;
 
@@ -68,6 +69,34 @@ public class DebugAssertTests : BaseVBTestFixture
         var run = () => Run("Sub S()\n    " + statement + "\nEnd Sub\nS\n");
 
         (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage("*Syntax error*");
+    }
+
+    // #9025: measured on VB6 SP6, native and p-code.
+    [Theory]
+    [InlineData("Debug.PriEnt \"n\", 1", 4)]
+    [InlineData("Debug.Foo", 4)]
+    [InlineData("r = Debug.Foo", 4)]
+    [InlineData("Call Debug.Foo", 4)]
+    [InlineData("Debug.Assert1 True", 4)]
+    [InlineData("With Debug\n.Print 5\nEnd With", 4)]
+    public async Task Invalid_debug_syntax_is_a_compile_error(string statement, int line)
+    {
+        var run = () => Run($"Sub Probe()\nDim r\nOn Error Resume Next\n{statement}\nDebug.Print 99\nEnd Sub\nProbe\n");
+
+        var error = (await run.Should().ThrowAsync<VBCompileErrorException>()).Which;
+        error.Message.ReplaceLineEndings("\n").Should().Be("Compile error:\n\nSyntax error");
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", line));
+        debug.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Call_debug_assert_keeps_its_statement_form_refusal()
+    {
+        var run = () => Run("On Error Resume Next\nCall Debug.Assert(True)\n");
+
+        var error = (await run.Should().ThrowAsync<NotImplementedException>()).Which;
+        error.Message.Should().Be("Call Debug.Assert(...) is not implemented: write it as a statement, Debug.Assert condition");
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", 2));
     }
 
     [Theory]

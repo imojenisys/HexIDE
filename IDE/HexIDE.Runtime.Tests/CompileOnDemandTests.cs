@@ -122,7 +122,8 @@ public class CompileOnDemandTests : BaseVBTestFixture
             End Sub
             """);
 
-        Check(build.Should().Throw<VBCompileErrorException>().Which, "Syntax error", "Module1", 4);
+        // #9025, point 1: the missing End Sub takes precedence over an open If.
+        Check(build.Should().Throw<VBCompileErrorException>().Which, "Expected End Sub", "Module1", 3);
     }
 
     // #4415, docs/vb6-fidelity-oracle/what-make-says-for-a-syntax-error-or-an-unbalanced-block.md.
@@ -136,7 +137,8 @@ public class CompileOnDemandTests : BaseVBTestFixture
         Check(build.Should().Throw<VBCompileErrorException>().Which, message, "Module1", line);
     }
 
-    // #8307: the following procedure exposes the missing End Sub on the open Sub's declaration.
+    // #8307: the following procedure exposes the missing End Sub. #9025 moves the diagnostic
+    // from the open Sub's declaration to the line before the next procedure.
     [Fact]
     public void A_second_declaration_instead_of_an_end_fails_the_build()
     {
@@ -147,7 +149,7 @@ public class CompileOnDemandTests : BaseVBTestFixture
             End Sub
             """);
 
-        Check(build.Should().Throw<VBCompileErrorException>().Which, "Expected End Sub", "Module1", 1);
+        Check(build.Should().Throw<VBCompileErrorException>().Which, "Expected End Sub", "Module1", 2);
     }
 
     [Fact]

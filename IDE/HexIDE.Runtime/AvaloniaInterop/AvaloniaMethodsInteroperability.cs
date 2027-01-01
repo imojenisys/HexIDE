@@ -93,7 +93,7 @@ public static class AvaloniaMethodsInteroperability
     public static Vb6Value Call(this Control c, string method, IReadOnlyList<Vb6Value> args) =>
         Call(c, method, args, null);
 
-    private static Vb6Value Call(Control c, string method, IReadOnlyList<Vb6Value> args, Vb6Value? receiver)
+    private static Vb6Value Call(Control c, string method, IReadOnlyList<Vb6Value> args, Vb6Value? receiver, bool bareStatement = false)
     {
         VBProps.RefuseIfRemoved(c);
         if (receiver is { } control)
@@ -239,7 +239,7 @@ public static class AvaloniaMethodsInteroperability
         // would leave the program believing the control had moved (#754). Intrinsic controls reached late-bound
         // distinguish a member VB6 itself lacks (438) using the measured inventory (#1433).
         // The same inventory distinguishes an absent member early-bound (#6607).
-        if (receiver is { } reference) VB6ControlMembers.RefuseUnresolved(reference, method);
+        if (receiver is { } reference) VB6ControlMembers.RefuseUnresolved(reference, method, bareStatement: bareStatement);
         var target = VBProps.GetName(c) ?? c.GetType().Name;
         throw new NotImplementedException($"The {method} method is not implemented for {target}");
     }
@@ -487,11 +487,12 @@ public static class AvaloniaMethodsInteroperability
     internal static ValueTask<Vb6Value> CallAsync(this Control c, string method, IReadOnlyList<Vb6Value> args, VbObject? callingForm) =>
         CallAsync(c, method, args, callingForm, null);
 
-    internal static ValueTask<Vb6Value> CallAsync(this Vb6Value receiver, string method, IReadOnlyList<Vb6Value> args, VbObject? callingForm) =>
-        CallAsync((Control)receiver.Value!, method, args, callingForm, receiver);
+    internal static ValueTask<Vb6Value> CallAsync(this Vb6Value receiver, string method, IReadOnlyList<Vb6Value> args, VbObject? callingForm,
+        bool bareStatement = false) =>
+        CallAsync((Control)receiver.Value!, method, args, callingForm, receiver, bareStatement);
 
     private static async ValueTask<Vb6Value> CallAsync(Control c, string method, IReadOnlyList<Vb6Value> args,
-        VbObject? callingForm, Vb6Value? receiver)
+        VbObject? callingForm, Vb6Value? receiver, bool bareStatement = false)
     {
         VBProps.RefuseIfRemoved(c);
         if (c is VBListView list && method.Equals("StartLabelEdit", StringComparison.OrdinalIgnoreCase) && args.Count == 0)
@@ -526,7 +527,7 @@ public static class AvaloniaMethodsInteroperability
                 throw new VBRunTimeException(VBStandardError.InvalidPropertyValue);
             return Vb6Value.Nothing;
         }
-        return Call(c, method, args, receiver);
+        return Call(c, method, args, receiver, bareStatement);
     }
 
     // Neither an MDI form nor its children can be modal, and the refusal does nothing else (measured, #7850).

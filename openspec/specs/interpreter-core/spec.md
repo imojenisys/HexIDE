@@ -3066,12 +3066,44 @@ Language-server diagnostics SHALL stay unchanged.
 
 [VB6 measurements for #4415 and #830](../../../docs/vb6-fidelity-oracle/what-make-says-for-a-syntax-error-or-an-unbalanced-block.md).
 
-#### Scenario: The next procedure exposes a missing End Sub
-- **WHEN** a procedure starts before the preceding Sub ends and the Sub has no open block
-- **THEN** the interpreter SHALL report `Expected End Sub` on the preceding Sub's declaration
+#### Scenario: The next procedure exposes a missing end
+- **WHEN** a procedure starts before the preceding procedure ends
+- **THEN** the interpreter SHALL report the expected `End Sub`, `End Function` or `End Property` on the line above the new declaration
+- **AND** a Sub with an open block SHALL still report `Expected End Sub`
 - **AND** the parser detail SHALL retain the parser's position
 
-[#8307](https://github.com/hexide-io/HexIDE/issues/8307).
+#### Scenario: The last procedure is missing its end
+- **WHEN** the module's last procedure has no closing statement
+- **THEN** the interpreter SHALL report the expected end on the module's last line, a blank one or a comment too
+- **AND** one line break after the text begins no further line
+
+#### Scenario: A Sub closes with End Function
+- **WHEN** a Sub closes with `End Function`
+- **THEN** the interpreter SHALL report `Expected End Sub` at that closer
+
+#### Scenario: A While is still open at End Sub
+- **WHEN** a Sub reaches `End Sub` with an unclosed While
+- **THEN** the interpreter SHALL report `While without Wend` at the `End Sub`
+
+#### Scenario: A stray Loop shares a continued line
+- **WHEN** a line continuation joins `Beep:` and a stray `Loop` inside a While
+- **THEN** the interpreter SHALL report `Loop without Do` at the `Loop`
+- **AND** a syntax error on an earlier statement line SHALL still take precedence
+
+Measured in [#9025](https://github.com/hexide-io/HexIDE/issues/9025) for
+[#8307](https://github.com/hexide-io/HexIDE/issues/8307) and [#8803](https://github.com/hexide-io/HexIDE/issues/8803).
+
+### Requirement: Misused intrinsic members report compile errors
+
+When the interpreter reaches a statement using an unknown `Debug` member, it SHALL report `Syntax error`.
+A bare statement naming an early-bound intrinsic control's property SHALL report `Invalid use of property`.
+A read of a PictureBox's `Line`, `PSet`, `Circle` or `Print` SHALL report `Syntax error`.
+These compile errors SHALL identify the executing line and bypass `On Error`. Measured in
+[#9025](https://github.com/hexide-io/HexIDE/issues/9025).
+
+#### Scenario: A drawing statement is used as a value
+- **WHEN** a program runs `E Picture1.Line (0, 0)-(100, 50), vbRed, BF`
+- **THEN** it reports `Syntax error` on that line
 
 ### Requirement: Saved designer property names parse at startup
 

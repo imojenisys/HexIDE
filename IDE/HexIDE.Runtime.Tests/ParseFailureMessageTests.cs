@@ -1,4 +1,5 @@
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Interpreter.ConditionalCompilation;
 
 namespace HexIDE.Runtime.Tests;
 
@@ -37,7 +38,7 @@ public class ParseFailureMessageTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("Private Sub Foo()\nx = 1\n", "Expected End Sub", 3)]
+    [InlineData("Private Sub Foo()\nx = 1\n", "Expected End Sub", 2)]
     [InlineData("End Sub\n", "Invalid outside procedure", 1)]
     [InlineData("Private Sub Foo(\nEnd Sub\n", "Expected: identifier", 1)]
     [InlineData("Private Function G() As\nEnd Function\n", "Expected: type name", 1)]
@@ -46,8 +47,78 @@ public class ParseFailureMessageTests : BaseVBTestFixture
 
     // #8307: a missing End Sub with another procedure below it.
     [Fact]
-    public async Task A_following_procedure_reports_the_missing_end_on_the_open_sub()
-        => await Check("\nPrivate Sub First()\nx = 1\nPrivate Sub Second()\nEnd Sub\n", "Expected End Sub", 2);
+    public async Task A_following_procedure_reports_the_missing_end_on_the_line_above_it()
+        => await Check("\nPrivate Sub First()\nx = 1\nPrivate Sub Second()\nEnd Sub\n", "Expected End Sub", 3);
+
+    // #9025, point 1: VB6 SP6 reports the missing end where it belongs.
+    [Theory]
+    [InlineData("Function F() As Long", "Function", "Sub Second()\nEnd Sub", 2)]
+    [InlineData("Function F() As Long", "Function", "", 2)]
+    [InlineData("Private Static Function F() As Long", "Function", "' comment\n\n\nSub Second()\nEnd Sub", 5)]
+    [InlineData("Property Get P() As Long", "Property", "Sub Second()\nEnd Sub", 2)]
+    [InlineData("Property Get P() As Long", "Property", "", 2)]
+    [InlineData("Private Property Let P(ByVal value As Long)", "Property", "' comment\n\n", 4)]
+    public async Task A_missing_procedure_end_names_the_open_kind(string header, string kind, string following, int line)
+        => await Check(header + "\nx = 1\n" + following, "Expected End " + kind, line);
+
+    // #8307: the module's last line, whatever stands on it. One line break after the text begins no further line (measured, 70 modules, native and p-code).
+    [Theory]
+    [InlineData("", 2)]
+    [InlineData("\n", 2)]
+    [InlineData("\n\n", 3)]
+    [InlineData("\n\n\n", 4)]
+    [InlineData("\n' comment", 3)]
+    [InlineData("\n' comment\n", 3)]
+    [InlineData("\n   ", 3)]
+    public async Task A_missing_end_at_the_bottom_is_told_on_the_last_line(string ending, int line)
+    {
+        foreach (var (header, kind) in new[] { ("Sub F()", "Sub"), ("Private Sub F()", "Sub"), ("Function F() As Long", "Function"), ("Property Get F() As Long", "Property") })
+        {
+            await Check(header + "\nx = 1" + ending, "Expected End " + kind, line);
+            await Check((header + "\nx = 1" + ending).Replace("\n", "\r\n"), "Expected End " + kind, line);
+        }
+    }
+
+    [Fact]
+    public async Task A_missing_end_before_a_conditional_procedure_keeps_the_module_line()
+    {
+        const string code = "Sub First()\nx = 1\n#If -1 Then\nSub Second()\nEnd Sub\n#End If";
+        var run = () => Run(code);
+        AssertMessage((await run.Should().ThrowAsync<VBCompileErrorException>()).Which, "Expected End Sub", 3);
+
+        var check = () => SyntaxChecker.CheckModule(code, "Module1", CompilationConstants.Vb6, objectModule: false, hostedControl: false);
+        AssertMessage(check.Should().Throw<VBCompileErrorException>().Which, "Expected End Sub", 3);
+    }
+
+    // #9025, point 1: an open block does not hide a missing End Sub.
+    public static TheoryData<string, bool> OpenBlocks => new(
+        from block in new[] { "If True Then", "For i = 1 To 3", "Do", "While True", "With c", "Select Case x\nCase 1" }
+        from following in new[] { false, true }
+        select (block, following));
+
+    [Theory]
+    [MemberData(nameof(OpenBlocks))]
+    public async Task A_missing_end_sub_takes_precedence_over_an_open_block(string block, bool following)
+    {
+        var body = "Sub First()\n" + block + "\nBeep";
+        var tail = following ? "\nSub Second()\nEnd Sub\n" : "\n";
+        await Check(body + tail, "Expected End Sub", body.Count(c => c == '\n') + 1);
+    }
+
+    [Theory]
+    [InlineData("Sub First()\nBeep\nEnd Function", "Expected End Sub", 3)]
+    [InlineData("Sub First()\nWhile True\nEnd Sub", "While without Wend", 3)]
+    public async Task A_procedure_closer_reports_the_error_at_its_own_line(string code, string message, int line)
+        => await Check(code, message, line);
+
+    // #9025, point 2 (#8803): the continuation joins Beep and Loop on one statement line.
+    [Fact]
+    public async Task A_stray_loop_on_the_same_statement_line_wins()
+        => await Check("Sub First()\nWhile True\nBeep: _\nLoop\nWend\nEnd Sub\n", "Loop without Do", 4);
+
+    [Fact]
+    public async Task A_syntax_error_on_an_earlier_statement_line_wins()
+        => await Check("Sub First()\nWhile True\nx = = 1\nBeep: _\nLoop\nWend\nEnd Sub\n", "Syntax error", 3);
 
     // The decision uses Syntax error for unmeasured inputs. These guard keyword pairing, not new VB6 measurements.
     [Theory]

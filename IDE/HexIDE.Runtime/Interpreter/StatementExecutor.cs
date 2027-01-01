@@ -3553,7 +3553,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             || currentModule.ModuleEnv.TryGetVariableLocation(name, out var moduleLocation) && moduleLocation == location;
     }
 
-    private ValueTask<Vb6Value> CallControl(Vb6Value reference, string member, IReadOnlyList<Vb6Value> args, bool lateBound)
+    private ValueTask<Vb6Value> CallControl(Vb6Value reference, string member, IReadOnlyList<Vb6Value> args, bool lateBound,
+        bool bareStatement = false)
     {
         foreach (var arg in args) arg.RefuseOddBytes(member);
         VBFlatScrollBar.RefuseEarlyBound(reference, member);
@@ -3569,7 +3570,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         if (FormRoot.View(reference.Value)?.Context.FormInstance is { } form
             && FormMembers.TryCallOwnCommand(form, member, args, lateBound))
             return new ValueTask<Vb6Value>(Vb6Value.Nothing);
-        return reference.CallAsync(member, args, ModalOwner());
+        return reference.CallAsync(member, args, ModalOwner(), bareStatement);
     }
 
     private VbObject? ModalOwner()
@@ -8500,7 +8501,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
         else if (value.Type == Vb6Value.ValueType.Control)
         {
-            await CallControl(value, identifier, callArgs, RuntimeScale.IsLateBound(reference));
+            await CallControl(value, identifier, callArgs, RuntimeScale.IsLateBound(reference),
+                bareStatement: context.argsCall() is null && context.outputList() is null
+                    && context.typeHint() is null && context.dictionaryCallStmt() is null);
         }
         else
             throw new VBRunTimeException(context, $"Unknown method {identifier} on {value}");

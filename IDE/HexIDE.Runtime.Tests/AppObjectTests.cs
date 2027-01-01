@@ -81,6 +81,17 @@ public class AppObjectTests
         log.Select(v => v.Value).Should().Equal("changed", "");
     }
 
+    // #9025: App still uses the usual missing-member diagnostic.
+    [Fact]
+    public async Task App_Foo_reports_a_missing_member()
+    {
+        var run = () => Run("Dim r\nApp.Foo\n", Probe);
+
+        var error = (await run.Should().ThrowAsync<VBRunTimeException>()).Which;
+        error.Error.Description.Should().Be("Method or data member not found");
+        ErrorLocation.Of(error).Should().Be(new ErrorLocation("Module1", 2));
+    }
+
     [Fact]
     public async Task Qualified_App_bypasses_a_procedure_of_the_same_name()
     {

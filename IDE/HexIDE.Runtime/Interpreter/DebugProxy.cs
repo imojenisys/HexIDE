@@ -50,12 +50,12 @@ public class DebugProxy(IBasicStandardLibrary stdLib) : ICSharpProxy, VbPrint.IT
             }
             VbPrint.EndLine(this);
         }
-        else
-            // Anything else VB6's Debug object has. A NotImplementedException so a run that reaches one says HexIDE does not
-            // implement it, rather than reporting an internal error (#754). Debug.Assert as a statement is the statement's
+        else if (string.Equals(method, "Assert", StringComparison.OrdinalIgnoreCase))
+            // #754 used NotImplementedException to name a gap in HexIDE rather than reporting an internal error.
+            // Debug.Assert as a statement is the statement's
             // (#1467), which is where it can break; `Call Debug.Assert(x)` reaches here and is refused.
-            throw new NotImplementedException(string.Equals(method, "Assert", StringComparison.OrdinalIgnoreCase)
-                ? "Call Debug.Assert(...) is not implemented: write it as a statement, Debug.Assert condition"
-                : $"Debug.{method} is not implemented");
+            throw new NotImplementedException("Call Debug.Assert(...) is not implemented: write it as a statement, Debug.Assert condition");
+        else
+            throw new VBCompileErrorException("Syntax error"); // #9025
     }
 }
