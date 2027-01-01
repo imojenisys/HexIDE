@@ -248,7 +248,8 @@ public static class AvaloniaInteroperability
         // The registration whose absence was #95: without a line here `Option1.Value` resolves to nothing and
         // raises error 461, which is the whole interface of an option button unreachable from VB6 code.
         Register<VBOptionButton, VBAppearance>(VBProperties.AppearanceProperty, VBOptionButton.AppearanceProperty);
-        Register<VBOptionButton, bool>(VBProperties.OptionValueProperty, VBOptionButton.ValueProperty);
+        Register<VBOptionButton, bool>(VBProperties.OptionValueProperty, option => option.Value,
+            (option, value) => option.SetValueFromCode(value));
 
         // Shape's measured default reads and Object writes (#790, oracle PR #5194).
         Register<VBShape, ShapeTypes>(VBProperties.ShapeProperty, VBShape.ShapeTypeProperty);

@@ -6236,6 +6236,26 @@ See the [VB6 SP6 measurements and saved-control evidence](https://github.com/hex
 - **WHEN** code sets the added control's index to 99
 - **THEN** it takes index 12 and the other controls return to their original places
 
+### Requirement: An option button has its own TabStop
+
+Tab and Shift+Tab SHALL include each eligible option button with `TabStop = True` in the tab order. The program SHALL
+read and write that same Boolean. Selecting an option by code, a click or focus SHALL set its `TabStop` to True and clear
+the stops of the other options in the same container. Setting `Value = False` SHALL clear only that option's stop, even if
+it was already unselected. [VB6 SP6 measurements and December 26 correction](https://github.com/hexide-io/HexIDE/issues/8226).
+
+#### Scenario: A form loads three unselected options without saved TabStop lines
+- **WHEN** the form loads
+- **THEN** all three stops read True, and the first key into the group reaches the first option for Tab or the last for Shift+Tab
+
+#### Scenario: A form loads three options with the middle one saved selected and no saved TabStop lines
+- **WHEN** the form loads
+- **THEN** only its stop reads True, including before the form is shown
+
+#### Scenario: Code restores the stop of an unselected option
+- **GIVEN** the middle option is selected and code sets the first option's TabStop to True
+- **WHEN** Tab enters from before the first option
+- **THEN** the first option takes the focus, reads selected during GotFocus, and raises Click after GotFocus
+
 ### Requirement: A startup form hidden before its start ends stays hidden
 
 A startup form SHALL NOT be shown when its Load ends if code last hid it, by `Hide` or `Visible = False`, in Load or in

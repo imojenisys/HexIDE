@@ -103,8 +103,8 @@ public class VBOptionButton : RadioButton, IPictureButton
         // MouseUp follows Click, as a CheckBox's does (#974).
         AttachedEvents.AttachMouse<VBOptionButton>(AttachedEvents.DblClick.AfterMouseDown);
         // An option button that takes the focus is selected: Windows checks an automatic radio button as it is focused. By
-        // SetFocus, and by the Tab key, which reaches only the selected option of a group, or the first it meets in a group
-        // with none (measured, #1583). Not by a press, which selects it on its own path, with Click after MouseDown
+        // SetFocus, and by the Tab key, which reaches an option by its own TabStop (measured, #1583 and #8226).
+        // Not by a press, which selects it on its own path, with Click after MouseDown
         // (measured, #974). It is selected before its GotFocus runs, which reads it selected, and its Click comes after
         // (measured, #1101 and #1583). So the Click is held here and raised by the handler after GotFocus's, whether the
         // two run at once or wait their turn behind a running handler.
@@ -128,14 +128,6 @@ public class VBOptionButton : RadioButton, IPictureButton
             // Not once the program has chosen another one since, or cleared it (measured, #9213).
             AvaloniaInterop.PressOrder.Raise(option, () => option.ExecuteSubIf(ComponentBaseClass.ClickEvent, () => option.IsChecked == true));
         }, handledEventsToo: true);
-        // The TabStop the form or code gave it, kept apart from the stop the group allows.
-        KeyboardNavigation.IsTabStopProperty.Changed.AddClassHandler<VBOptionButton>((option, e) =>
-        {
-            if (option.settingTabStop)
-                return;
-            option.tabStop = e.GetNewValue<bool>();
-            option.UpdateGroupTabStops();
-        });
         AppearanceProperty.Changed.AddClassHandler<VBOptionButton>((option, _) => option.UpdateTheme());
         StyleProperty.Changed.AddClassHandler<VBOptionButton>((option, _) => option.UpdateTheme());
 
@@ -162,12 +154,14 @@ public class VBOptionButton : RadioButton, IPictureButton
             var isChecked = option.IsChecked == true;
             if (option.Value != isChecked)
                 option.Value = isChecked;
-            if (isChecked && e.OldValue as bool? != true && !option.clickAfterFocus)
-                option.ExecuteSub(ComponentBaseClass.ClickEvent);
-            // Selecting it makes it its group's stop again, whatever TabStop it was given before (measured, #1974).
-            if (isChecked)
-                option.tabStop = true;
-            option.UpdateGroupTabStops();
+            if (isChecked && e.OldValue as bool? != true)
+            {
+                // Selecting it makes it its group's stop again, whatever TabStop it was given before (measured, #1974).
+                KeyboardNavigation.SetIsTabStop(option, true);
+                option.ClearSiblingTabStops();
+                if (!option.clickAfterFocus)
+                    option.ExecuteSub(ComponentBaseClass.ClickEvent);
+            }
         });
 
         ContentTemplateProperty.OverrideDefaultValue<VBOptionButton>(AccessTextDataTemplate.Access);
@@ -175,69 +169,35 @@ public class VBOptionButton : RadioButton, IPictureButton
         VBCaption.NameByCaption<VBOptionButton>(ContentProperty);
     }
 
-    // An option group, the option buttons in one container, is one Tab stop: its selected option, or, with none selected,
-    // each of them, so the Tab key reaches the first in its direction and selects it (measured, #1583). Each keeps its own
-    // TabStop besides.
-    private bool tabStop = true;
-
-    /// <summary>
-    /// The TabStop a program reads: its own, where its group allows it a stop, worked out now rather than read from the
-    /// stops last applied, which a form loaded but not yet shown hasn't had (measured, #1974).
-    /// </summary>
-    internal bool GroupTabStop => tabStop && (IsChecked == true || !Group.Any(o => o.IsChecked == true));
-
-    /// <summary>
-    /// A program's TabStop write. Not through IsTabStop: where its group has already made it no stop, setting that to False
-    /// changes nothing, raises no change, and the write would be lost.
-    /// </summary>
-    internal void SetTabStopFromCode(bool value)
+    internal void SetValueFromCode(bool value)
     {
-        tabStop = value;
-        UpdateGroupTabStops();
+        // An explicit False clears the stop even on an unselected option (measured, #8226).
+        if (!value)
+            KeyboardNavigation.SetIsTabStop(this, false);
+        Value = value;
     }
-    private bool settingTabStop;
 
     // Set while the focus selects it, until its GotFocus has been raised.
     private bool clickAfterFocus;
 
-    private IEnumerable<VBOptionButton> Group => (Parent as Panel)?.Children.OfType<VBOptionButton>() ?? [this];
+    private IEnumerable<VBOptionButton> Siblings => (Parent as Panel)?.Children.OfType<VBOptionButton>()
+        .Where(option => !ReferenceEquals(option, this)) ?? [];
 
-    private void UpdateGroupTabStops()
+    private void ClearSiblingTabStops()
     {
-        var group = Group.ToList();
-        var anySelected = group.Any(o => o.IsChecked == true);
-        foreach (var option in group)
-            option.ApplyTabStop(option.IsChecked == true || !anySelected);
+        foreach (var sibling in Siblings)
+            KeyboardNavigation.SetIsTabStop(sibling, false);
     }
 
-    private void ApplyTabStop(bool groupStop)
+    // A form loaded but not yet shown already reads the saved selection's stops (#1974, #8226).
+    internal void ApplySavedTabStops()
     {
-        settingTabStop = true;
-        try
-        {
-            KeyboardNavigation.SetIsTabStop(this, tabStop && groupStop);
-        }
-        finally
-        {
-            settingTabStop = false;
-        }
+        if (IsChecked == true)
+            ClearSiblingTabStops();
+        else if (Siblings.Any(option => option.IsChecked == true))
+            KeyboardNavigation.SetIsTabStop(this, false);
     }
 
     /// <summary>Alt and a letter its caption marks (<see cref="AvaloniaInterop.UserControlKeys"/>).</summary>
     internal void PressAccessKey() => OnAccessKey(new Avalonia.Interactivity.RoutedEventArgs());
-
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        UpdateGroupTabStops();
-    }
-
-    // The group it leaves may have lost its selected option, which makes the rest Tab stops again.
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        var group = Group.Where(o => !ReferenceEquals(o, this)).ToList();
-        base.OnDetachedFromVisualTree(e);
-        if (group.Count > 0)
-            group[0].UpdateGroupTabStops();
-    }
 }
