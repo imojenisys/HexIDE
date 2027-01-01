@@ -283,7 +283,7 @@ open for Input. Both builds logged the same.
 **So both rows are right.** The space depends on whether `Str` was handed the variable itself or a value. That it's the variable's address
 that makes the difference is reasoned; the table is what was seen.
 
-HexIDE puts the space before every Date but a negative one ([#8119](https://github.com/hexide-io/HexIDE/issues/8119)).
+HexIDE answers the same ([#8119](https://github.com/hexide-io/HexIDE/issues/8119)).
 
 ### The Mid statement, Dir's second argument, and Time$ and Date$ on their own (2026-12-23, #8022, `/make`, native and p-code, SP6)
 

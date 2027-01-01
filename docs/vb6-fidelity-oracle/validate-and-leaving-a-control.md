@@ -477,7 +477,7 @@ the IDE's debugger. `LeavingAControlForOthersTests` has the OCX controls, `Contr
 - **A handler that calls `SetFocus` and then waits,** at a box or a breakpoint, has those focus events before the target's MouseDown.
 - **Hiding or disabling the control with the focus** raises no Validate, and the focus doesn't move on (#7978).
 - **A click on a filled Shape** is lost, where VB6 gives it to the form (#7979).
-- **A scroll bar's Change and a dropdown list's DropDown** come after the focus events, where VB6 raises them before (#7984).
+- **A dropdown list's DropDown** comes after the focus events, where VB6 raises it before (#7984).
 - **A PictureBox** takes the focus only on a left press (#7982).
 - **A UserControl's own focus events,** and those of the controls inside it, aren't VB6's yet (#7936).
 - **Some in-box OCX controls:** a ListView and a Slider raise no GotFocus (#8035). An SSTab's access key works only from inside it (#8036), and a click

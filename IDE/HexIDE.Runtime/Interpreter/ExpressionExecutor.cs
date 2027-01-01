@@ -908,14 +908,17 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     }
 
     // Whether an argument is a typed variable's own storage: a variable, `Module1.x`, a Type's field or an array's element. A class's field, a
-    // function, a constant, `(x)` and any Variant aren't. Only in such an argument does Str put a space before a Date or a Boolean (measured
+    // function, a constant, `(x)` and a Variant of its own aren't. Only in such an argument does Str put a space before a Date or a Boolean (measured
     // in 17 places, #8138).
     private bool IsTypedStorage(VB6Parser.ValueStmtContext argument, Vb6Value value)
     {
-        if (!value.HasFixedType || argument is not VB6Parser.VsICSContext written || written.implicitCallStmt_InStmt() is not { } call)
+        if (argument is not VB6Parser.VsICSContext written || written.implicitCallStmt_InStmt() is not { } call)
             return false;
+        // A ByRef As Variant parameter that was given a typed variable is that variable (measured, #8119), though it reads as a Variant.
         if (TryGetArgLocation(argument) is { } slot)
             return interpreter.ExecutionContext.State.DeclaredTypeOf(slot) is not null;
+        if (!value.HasFixedType)
+            return false;
         if (call.iCS_S_ProcedureOrArrayCall()?.ambiguousIdentifier()?.LookupName() is { } array)
             return !CallsItself(array) && env.TryGetVariableLocation(array, out var held) && interpreter.ExecutionContext.State[held].Value is VBArray;
         if (call.iCS_S_MembersCall() is not { } chain || chain.dictionaryCallStmt() is not null)

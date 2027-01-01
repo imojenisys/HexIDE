@@ -78,4 +78,32 @@ public class StrOfADateOrBooleanTests : BaseVBTestFixture
 
         debug.Should().Equal([new Vb6Value(expected + "|" + expected)], place);
     }
+
+    // A Date given to a ByRef As Variant parameter was measured, and a Date for the two with a Variant's own storage. The Boolean is reasoned
+    // from the 17 places above, where the two never parted (#8119).
+    [Theory]
+    [InlineData("Dim q As Date: q = #1/2/2000#: ByReference q", " 02/01/2000")]
+    [InlineData("Dim q As Boolean: q = True: ByReference q", " True")]
+    [InlineData("Dim q: q = #1/2/2000#: ByReference q", "02/01/2000")]
+    [InlineData("ByReference #1/2/2000#", "02/01/2000")]
+    [InlineData("Dim q As Date: q = #1/2/2000#: ByReference (q)", "02/01/2000")]
+    [InlineData("Dim q As Date: q = #1/2/2000#: ByValue q", "02/01/2000")]
+    public async Task A_ByRef_Variant_given_a_typed_variable_is_that_variable(string call, string expected)
+    {
+        using (VbLocale.Use(System.Globalization.CultureInfo.GetCultureInfo("en-GB")))
+            await Run($"""
+                Go
+                Sub Go()
+                    {call}
+                End Sub
+                Sub ByReference(v As Variant)
+                    Debug.Print Str(v) & "|" & Str$(v)
+                End Sub
+                Sub ByValue(ByVal v As Variant)
+                    Debug.Print Str(v) & "|" & Str$(v)
+                End Sub
+
+                """);
+        debug.Should().Equal([new Vb6Value(expected + "|" + expected)], call);
+    }
 }
