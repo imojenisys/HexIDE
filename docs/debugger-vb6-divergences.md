@@ -282,14 +282,15 @@ it is still a leaf labelled Font (#7571; VB6's rows are in D7).
 - **HexIDE:** every declared local is allocated at procedure entry, before the body runs, including one in a branch
   that is never taken (#172), so Locals lists it from the start as VB6 does. This entry used to record the opposite:
   the interpreter once allocated a local only when its `Dim` ran. Value formatting is a close-but-not-identical
-  approximation (strings quoted; `True`/`False`; `#yyyy-MM-dd HH:mm:ss#` dates in the invariant culture;
-  `Nothing`/`Empty`/`Null`; objects/arrays/UDTs show their type and expand). An array of objects or of a class
+  approximation (strings quoted; `True`/`False`; `Nothing`/`Empty`/`Null`; objects/arrays/UDTs show their type and
+  expand). Numbers are `CStr`'s text, 15 digits of a Double and 7 of a Single, as in VB6's Locals, Watches, Quick
+  Watch and tips ([#9407](https://github.com/hexide-io/HexIDE/issues/9407)). An array of objects or of a class
   gives its element type and bounds in its header, `Class1(1 to 2)`, since #2700 (see D30), where it used to read
   `Variant()`. Whether a UDT-typed array's header still reads `Variant()` has not been re-checked.
 - **Dates differ, measured on 2026-12-22** ([the rows](vb6-fidelity-oracle/a-date-outside-the-date-range.md#what-the-locals-and-watches-windows-show-for-one-2026-12-22-7555-ide-sp6),
   [#7555](https://github.com/hexide-io/HexIDE/issues/7555)):
-  - **In the range,** VB6's Locals puts `#` round `CStr`'s text, `#02/01/2000#` under en-GB. HexIDE writes
-    `#2000-01-02 00:00:00#`. A watch shows `CStr`'s text alone in both.
+  - **In the range,** VB6's Locals puts `#` round `CStr`'s text, `#02/01/2000#` under en-GB, and a watch shows the text
+    alone. HexIDE does the same.
   - **Outside it,** where `CStr` raises 5, VB6's Locals shows `##` and its Watches show nothing. HexIDE shows the serial
     between `#` signs in both, as `#2958466#`.
   - **For a NaN serial,** VB6 shows the garbage its `CStr` makes, a defect HexIDE doesn't copy.

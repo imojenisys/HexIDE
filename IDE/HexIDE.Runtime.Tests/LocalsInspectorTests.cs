@@ -1,5 +1,6 @@
 using System.Linq;
 using HexIDE.Runtime.Debugging;
+using HexIDE.Runtime.Interpreter;
 
 namespace HexIDE.Runtime.Tests;
 
@@ -48,6 +49,37 @@ public class LocalsInspectorTests : BaseVBTestFixture
         var s = Child(scope, "s");
         s.Value.Should().Be("\"Ada\"");
         s.TypeName.Should().Be("String");
+
+        dbg.Stop();
+        await run.Guarded();
+    }
+
+    // VB6 SP6's Locals, Watches, Quick Watch and the tip over a name all show CStr's text (#9407); a Date has # round it in
+    // Locals alone (#7555, docs/vb6-fidelity-oracle/a-date-outside-the-date-range.md).
+    [Theory]
+    [InlineData("Double", "13 / 3", "4.33333333333333")]
+    [InlineData("Double", "0.1 + 0.2", "0.3")]
+    [InlineData("Double", "1E+20", "1E+20")]
+    [InlineData("Double", "0.0000001", "0.0000001")]
+    [InlineData("Double", "1E+15", "1E+15")]
+    [InlineData("Single", "1 / 3", "0.3333333")]
+    [InlineData("Variant", "13 / 3", "4.33333333333333")]
+    [InlineData("Date", "36527", "#02/01/2000#")]
+    [InlineData("Date", "2958465", "#31/12/9999#")]
+    [InlineData("Date", "-657434", "#01/01/100#")]
+    public async Task A_number_and_a_date_read_as_CStr_writes_them_and_as_a_watch_does(string type, string value, string shown)
+    {
+        using var british = VbLocale.Use(System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+        var (vb, dbg) = NewDebuggable($"Go\nSub Go()\nDim x As {type}\nx = {value}\nDebug.Print CStr(x)\nDebug.Print 1\nEnd Sub\n", "Module1");
+        dbg.SetBreakpoints("Module1", [6]);
+        var stop = NextStop(dbg);
+        var run = vb.Execute();
+        await stop.Guarded();
+
+        Child(dbg.GetLocals()!, "x").Value.Should().Be(shown);
+        var text = shown.Trim('#');
+        debug.Should().ContainSingle().Which.Value.Should().Be(text);
+        (await dbg.EvaluateWatchAsync("x"))!.Display.Should().Be(text);
 
         dbg.Stop();
         await run.Guarded();

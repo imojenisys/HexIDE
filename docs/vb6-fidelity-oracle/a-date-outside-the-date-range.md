@@ -156,9 +156,8 @@ reasoned, from the text being `CStr`'s and `CStr`
 - The Variant holding the same value read as nothing in all three runs.
 - Whether the count, the order or something else decides it wasn't tested. It isn't a rule to copy.
 
-**In HexIDE** (read from the code, not run): Locals and Watches show the serial, as `#2958466#`, and Locals shows a Date
-in the range as `#2000-01-02 00:00:00#` (#7555, D9 in `docs/debugger-vb6-divergences.md`). NaN's text is a defect, as
-above, and not something to copy.
+**In HexIDE,** both windows show VB6's text for a Date in the range (#9407). Outside it they show the serial, as
+`#2958466#` (D9 in `docs/debugger-vb6-divergences.md`). NaN's text is a defect, as above, and not something to copy.
 
 **Not measured:** a Date with a time of day, or the zero date, in either window; a Date inside a Type or an array.
 

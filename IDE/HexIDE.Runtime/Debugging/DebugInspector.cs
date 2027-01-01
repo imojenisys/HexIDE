@@ -475,8 +475,10 @@ public static class DebugInspector
             case null: return "Nothing";
             case string s: return "\"" + s + "\"";
             case bool b: return b ? "True" : "False";
-            // Out-of-range Dates show their serial. VB6's Watch display for these was unmeasured (#5951).
-            case VbDate dt: return "#" + dt.ToString() + "#";
+            // VB6 writes CStr's text, as its Watches do: 15 digits of a Double, 7 of a Single, and # round a Date
+            // (measured, #9407 and #7555). A Date CStr can't write shows its serial, where VB6 has nothing between the #.
+            case VbDate dt: return "#" + (VbDate.InRange(dt.Serial) ? VbDisplay.ToText(v) : dt.ToString()) + "#";
+            case float or double or decimal: return VbDisplay.ToText(v);
             case Control: return VB6BuiltIns.DebugTypeName(v);
             case ICSharpProxy: return VB6BuiltIns.DebugTypeName(v);
             case IFormattable f: return f.ToString(null, CultureInfo.InvariantCulture);
