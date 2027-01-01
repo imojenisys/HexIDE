@@ -5968,6 +5968,17 @@ OptionButton's after them. Tab SHALL pass over the form's menu bar.
 - **WHEN** Command1 is clicked with the focus in Text1
 - **THEN** Command1_MouseDown, Text1_LostFocus, Command1_GotFocus, Command1_Click and Command1_MouseUp run in that order
 
+### Requirement: A PictureBox or Label raises MouseMove after a click
+
+When the pointer stays over a PictureBox or Label that remains available for input, the control SHALL raise
+MouseDown, MouseUp, Click and MouseMove in that order for a left, right or middle click. The move's Button SHALL
+be 0 when no button is held ([#8251](https://github.com/hexide-io/HexIDE/issues/8251)).
+
+#### Scenario: Double-clicking a PictureBox or Label
+
+- **WHEN** a person double-clicks the control with the left, right or middle button
+- **THEN** the first click's MouseMove precedes DblClick, and the second release raises only MouseUp
+
 ### Requirement: A TextBox, ListBox or FileListBox can disable its pending Click
 
 On release of a click in a TextBox, ListBox or FileListBox, the control SHALL still raise MouseUp and omit Click if

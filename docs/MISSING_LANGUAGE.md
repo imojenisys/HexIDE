@@ -1539,6 +1539,7 @@ These rows are outside the language-name inventory; its counts have not moved.
 |---|---|
 | `UserControl_MouseDown`, `UserControl_MouseUp`, `UserControl_MouseMove`, `UserControl_Click`, `UserControl_DblClick` | Raised for a press on the control's own area, or on a disabled control in it, in its own ScaleMode, as VB6 raises them (measured). A control whose Enabled is False, or whose BackStyle is 0, isn't there for a click: the form gets it. |
 | A click on a Shape or a Line | What's under it gets the events, a Label included (#7979, measured). On a UserControl with BackStyle 0 a filled Shape is the control's own area. |
+| A click on a PictureBox or a Label | Left, right and middle clicks raise MouseDown, MouseUp, Click and then MouseMove with Button 0 if no other button is held. In a double click the move comes after the first Click, followed by DblClick and the second MouseUp ([#8251](https://github.com/hexide-io/HexIDE/issues/8251)). |
 | `UserControl_HitTest` | Never raised. A windowless control with BackStyle 0 and a handler for it takes every click on it, where VB6 asks the handler. |
 
 These event details are outside the language-name inventory; its counts have not moved.
