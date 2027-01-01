@@ -183,4 +183,26 @@ public class MemberCallParenthesesTests : BaseVBTestFixture
 
         AssertDebugLog([shown]);
     }
+
+    // VB6 SP6, native and p-code alike (#9398): below `If _` the dot is the With block's, and below a name or its brackets it's theirs, in the
+    // first column as well as further in.
+    [Theory]
+    [InlineData("If _\n@.N = 3 Then r = 5", "5")]
+    [InlineData("Do While _\n@.N = 3\nr = r & \"x\": .N = 4\nLoop", "x")]
+    [InlineData("Select Case _\n@.N\nCase 3: r = 5\nEnd Select", "5")]
+    [InlineData("For x = 2 To _\n@.N\nr = r & x\nNext", "23")]
+    [InlineData("r = _\n@.N", "3")]
+    [InlineData("r = 1 And _\n@.N", "1")]
+    [InlineData("r = o.Inner() _\n@.N", "8")]
+    [InlineData("r = o _\n@.N", "8")]
+    public async Task A_dot_below_a_broken_line_belongs_to_the_With_or_to_the_name_above(string code, string shown)
+    {
+        foreach (var indent in new[] { "", " ", "        " })
+        {
+            await RunClasses($"Dim p As New Part, o As New Part, r As Variant, x As Long\np.N = 3\no.N = 8\nWith p\n{code.Replace("@", indent)}\nEnd With\nDebug.Print CStr(r)\n",
+                ("Part", "Public N As Long\nPublic Property Get Inner() As Part\nSet Inner = Me\nEnd Property\n"));
+        }
+
+        AssertDebugLog([shown, shown, shown]);
+    }
 }

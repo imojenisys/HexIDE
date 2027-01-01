@@ -236,14 +236,22 @@ public class IndexedMemberPredictionTests : BaseVBTestFixture
     [InlineData("If Not _\n    .c Then y = 1", "If Not .c Then y = 1")]
     [InlineData("Call _\n    .c(1)", "Call .c(1)")]
     [InlineData("Set y = _\n    .c", "Set y = .c")]
+    [InlineData("Do While _\n    .c\nLoop", "Do While .c\nLoop")]
+    [InlineData("Select Case _\n    .c\nEnd Select", "Select Case .c\nEnd Select")]
+    [InlineData("For x = 5 To _\n    .c\nNext", "For x = 5 To .c\nNext")]
+    [InlineData("y = 1 And _\n    .c", "y = 1 And .c")]
     public void A_line_continued_before_a_dot_reads_like_one_line(string continued, string oneLine)
     {
         static string InWith(string statement) => "With z\n        " + statement + "\n    End With";
         static string WithoutBreaks(string tree) => System.Text.RegularExpressions.Regex.Replace(tree, @"( |_|\\r|\\n)+", " ");
-        var (tree, errors) = Parse(InWith(continued), PredictionMode.LL);
+        // How far the next line is indented makes no difference (measured, #9398).
+        foreach (var written in new[] { continued, System.Text.RegularExpressions.Regex.Replace(continued, @"\n +\.", "\n.") })
+        {
+            var (tree, errors) = Parse(InWith(written), PredictionMode.LL);
 
-        errors.Should().Be(0);
-        WithoutBreaks(tree).Should().Be(WithoutBreaks(Parse(InWith(oneLine), PredictionMode.LL).Tree));
+            errors.Should().Be(0);
+            WithoutBreaks(tree).Should().Be(WithoutBreaks(Parse(InWith(oneLine), PredictionMode.LL).Tree));
+        }
     }
 
     [Theory]

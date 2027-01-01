@@ -96,13 +96,13 @@ grammar VB6;
 
     // VB6 counts a line continued before a dot as no space, however far the next line is indented: `o.Take _` and `.Sub1.Label` below it
     // are `o.Take.Sub1.Label`. Only a name takes the dot, or a name's own brackets. After a keyword, a sign, a literal, `Print` or
-    // `Debug.Assert`, the dot is the With block's, and the parser sees the space (measured, #8630).
+    // `Debug.Assert`, the dot is the With block's, and the parser sees the space (measured, #8630), in the first column too (#9398).
     // A leading decimal point is part of a number, and can need the separating WS (#6603).
     private void EmitContinuationWhitespace()
     {
         var beforeDot = InputStream.LA(1) == '.' && !char.IsAsciiDigit((char)InputStream.LA(2));
         if (beforeDot && previousEndsName
-            || InputStream.LA(-1) is '\r' or '\n' && (previousTokenType == DOT || InputStream.LA(1) == '!' || beforeDot))
+            || InputStream.LA(-1) is '\r' or '\n' && (previousTokenType == DOT || InputStream.LA(1) == '!'))
             Channel = TokenConstants.HiddenChannel;
         Type = WS;
     }
