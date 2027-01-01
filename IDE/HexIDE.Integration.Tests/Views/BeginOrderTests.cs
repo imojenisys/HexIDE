@@ -167,8 +167,13 @@ public class BeginOrderTests
         project.AddForm(form);
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(),
             InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
+        if (windows is null)
+        {
+            windows = Substitute.For<IWindowManager>();
+            windows.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        }
         var vm = new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!,
-            windows!, Substitute.For<ISettingsService>(), Substitute.For<ILocalizationService>()).Initialize(form);
+            windows, Substitute.For<ISettingsService>(), Substitute.For<ILocalizationService>()).Initialize(form);
         return (vm, form);
     }
 

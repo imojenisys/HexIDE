@@ -56,7 +56,9 @@ public class ControlNameClashTests
         project.AddForm(form);
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(),
             InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
-        var vm = new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, null!,
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        var vm = new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, dialogs,
             Substitute.For<ISettingsService>(), Naming()).Initialize(form);
         return (vm, form);
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -7,9 +8,11 @@ using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using HexIDE.Automation;
 using HexIDE.IDE;
 using HexIDE.Keymaps;
 using HexIDE.Localization;
@@ -246,15 +249,20 @@ public class DesignerKeyboardNavigationTests
 
     private static (FormEditViewModel vm, FormEditView view, Window window) Designed(
         string frm = Frm, bool alignToGrid = false, int gridWidth = 8, int gridHeight = 8,
-        ToolBoxToolViewModel? toolbox = null)
+        ToolBoxToolViewModel? toolbox = null, IWindowManager? dialogs = null, ILocalizationService? localization = null)
     {
         var form = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"), frm, new NullSink())!;
         var settings = Substitute.For<ISettingsService>();
         settings.AlignToGrid.Returns(alignToGrid);
         settings.GridWidth.Returns(gridWidth);
         settings.GridHeight.Returns(gridHeight);
+        if (dialogs is null)
+        {
+            dialogs = Substitute.For<IWindowManager>();
+            dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        }
         var vm = new FormEditViewModel(toolbox!, Substitute.For<IEventBus>(), Substitute.For<HexIDE.Projects.IProjectService>(),
-            null!, null!, settings, Substitute.For<ILocalizationService>()).Initialize(form);
+            null!, dialogs, settings, localization ?? Substitute.For<ILocalizationService>()).Initialize(form);
         var view = new FormEditView { DataContext = vm };
         var window = new Window { Width = 1000, Height = 800, Content = view };
         var app = new App();
@@ -360,6 +368,108 @@ public class DesignerKeyboardNavigationTests
                 foreach (var gesture in original[name]) command.Gestures.Add(gesture);
             }
             directory.Delete(recursive: true);
+        }
+    }
+
+    // VB6 SP6 asks this question for Command1 (#8661). The Yes/No results are in the #1480 oracle's paste table.
+    [AvaloniaTheory]
+    [InlineData("key", "Yes")]
+    [InlineData("menu", "No")]
+    [InlineData("automation", "Escape")]
+    [InlineData("key", "close")]
+    public void Paste_control_array_question_through_the_designer(string route, string answer)
+    {
+        var localization = new LocalizationService();
+        var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), localization);
+        var (vm, view, window) = Designed(NudgeFrm(false), toolbox: toolbox, dialogs: new WindowManager(localization), localization: localization);
+        using var designer = vm;
+        var desktop = Substitute.For<IClassicDesktopStyleApplicationLifetime>();
+        desktop.MainWindow.Returns(window);
+        desktop.Windows.Returns(new[] { window });
+        var app = Application.Current!;
+        var lifetimeField = typeof(Application).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(field => field.FieldType == typeof(IApplicationLifetime));
+        var previous = app.ApplicationLifetime;
+        lifetimeField.SetValue(app, desktop);
+        var edit = MainMenuDeclaration.Load().Single(item => item.Id == "edit");
+        using var menu = new MenuRenderer(null!, [edit with { Children = [edit.Children!.Single(item => item.Id == "edit.paste")] }]);
+        try
+        {
+            if (route == "menu") AddDesignerCompanion(window, view, menu.Menu, DockEdge.Top);
+            IdeDialogOwnershipTests.Activate(window);
+            ClickDesignerControl(vm, view, window, "Command1");
+            var original = vm.SelectedComponent!;
+            original.Name.Should().Be("Command1");
+            var before = vm.AllComponents.ToArray();
+            PressDesignerCommand(window, PhysicalKey.C);
+            if (route == "menu")
+            {
+                var editMenu = (MenuItem)menu.Menu.Items[0]!;
+                editMenu.Open();
+                Dispatcher.UIThread.RunJobs();
+                var paste = (MenuItem)editMenu.Items[0]!;
+                paste.IsEffectivelyEnabled.Should().BeTrue();
+                ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(paste)).Invoke();
+                Dispatcher.UIThread.RunJobs();
+            }
+            else if (route == "automation")
+                UiAutomationDriver.PressKey(view, "V", CommandKey.ToString()).Success.Should().BeTrue();
+            else
+                PressDesignerCommand(window, PhysicalKey.V);
+
+            var box = window.OwnedWindows.Should().ContainSingle().Subject;
+            var prompt = (HexIDE.Dialogs.MessageBox)box.Content!;
+            prompt.Text.Should().Be("You already have a control named 'Command1'.  Do you want to create a control array?");
+            prompt.Buttons.Should().Be(MessageBoxButtons.YesNo);
+            prompt.Icon.Should().Be(MessageBoxIcon.Warning);
+            vm.AllComponents.Should().Equal(before);
+            PropertyText.ArrayIndexOf(original.Instance).Should().BeNull();
+            vm.CanUndo.Should().BeFalse();
+
+            if (answer == "Escape") Press(box, PhysicalKey.Escape, KeyModifiers.None);
+            else if (answer == "close") UiAutomationDriver.Interact(box, "close", null).Success.Should().BeTrue();
+            else
+            {
+                var button = prompt.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, answer));
+                var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), box)!.Value;
+                box.MouseDown(at, MouseButton.Left);
+                box.MouseUp(at, MouseButton.Left);
+            }
+            Dispatcher.UIThread.RunJobs();
+            window.OwnedWindows.Should().BeEmpty();
+            var copy = vm.AllComponents.Except(before).Should().ContainSingle().Subject;
+            if (answer == "Yes")
+            {
+                copy.Name.Should().Be("Command1");
+                PropertyText.ArrayIndexOf(original.Instance).Should().Be(0);
+                PropertyText.ArrayIndexOf(copy.Instance).Should().Be(1);
+
+                view.FindControl<Control>("FormContainer")!.Focus().Should().BeTrue();
+                PressDesignerCommand(window, PhysicalKey.Z);
+                vm.AllComponents.Should().Equal(before);
+                original.Instance.UnknownRawProperties.Should().NotContain(p => p.Name == "Index");
+                vm.CanUndo.Should().BeFalse();
+                view.FindControl<Control>("FormContainer")!.Focus().Should().BeTrue();
+                var redo = ApplicationCommands.RedoCommand.Gestures[0];
+                Press(window, PhysicalKey.Z, redo.KeyModifiers);
+                vm.AllComponents.Except(before).Should().ContainSingle().Which.Should().BeSameAs(copy);
+                PropertyText.ArrayIndexOf(original.Instance).Should().Be(0);
+                PropertyText.ArrayIndexOf(copy.Instance).Should().Be(1);
+            }
+            else
+            {
+                copy.Name.Should().Be("Command4");
+                PropertyText.ArrayIndexOf(original.Instance).Should().BeNull();
+                PropertyText.ArrayIndexOf(copy.Instance).Should().BeNull();
+            }
+        }
+        finally
+        {
+            foreach (var box in window.OwnedWindows.ToArray()) box.Close();
+            Dispatcher.UIThread.RunJobs();
+            DesignerClipboard.Clear();
+            window.Close();
+            lifetimeField.SetValue(app, previous);
         }
     }
 

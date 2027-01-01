@@ -784,10 +784,20 @@ developer for exactly one session, which is not when the accident happens.
 ### Requirement: Controls SHALL be copyable within the IDE and renamed on paste
 The designer SHALL support copying, cutting and pasting the selected controls, retaining their properties.
 A pasted control SHALL keep its name where the form has no control of that name, and take the next available
-name in its series otherwise. An element of a control array SHALL keep its Index too. Where the form's array of
-that name and class has that Index, the element SHALL join it with the lowest free Index. A new name SHALL
-NOT be one that another pasted control keeps. The clipboard SHALL be private to the IDE.
+name in its series when it cannot keep the name or create an array. An element of a control array SHALL keep its
+Index too. Where the form's array of that name and class has that Index, the element SHALL join it with the lowest
+free Index. A new name SHALL NOT be one that another pasted control keeps. The clipboard SHALL be private to the IDE.
 Copying a container SHALL copy what it holds and retain the contents' container-relative positions.
+
+A paste of one top-level control without an Index SHALL ask whether to create a control array when the
+only holder of the name, compared case-insensitively, is a modelled control of the same class without an Index.
+Only the top-level control can ask. Yes SHALL give the original Index 0 and the copy the same name with Index 1.
+No, Escape or closing the question SHALL use the next available name. Undo and Redo SHALL remove and restore
+the copy and the original's Index together. The designer SHALL use the clipboard contents from when Paste was
+chosen, leave the form untouched while asking, ignore another Paste while waiting, and plan against the current
+form after the answer. Yes SHALL create the array only if the same control still qualifies. If the form closed or
+became read-only, the paste SHALL be dropped.
+[#8661](https://github.com/hexide-io/HexIDE/issues/8661).
 
 A paste of cut or copied controls that includes a carried control SHALL add the source form's missing
 `Object =` lines to the target form, as written, once per library GUID. An existing declaration with the same
@@ -834,14 +844,16 @@ VB6 uses the target container's top-left as the paste origin, including on a rep
 determines the target, and the copied positions determine the spacing within the group. A kept name keeps the
 control's event procedures running (#8013). VB6 asks about a control array where a control without an Index finds its
 name taken, and settles names one control at a time: Command1 and Command2, copied to a form with a Command1, become
-Command2 and Command3 if both answers are No. HexIDE doesn't ask, so Command2 keeps its name and only Command1 gets a
-new one. The private clipboard holds designer controls for reuse within the IDE.
+Command2 and Command3 if both answers are No. HexIDE skips the question for a paste of several top-level controls,
+so Command2 keeps its name and only Command1 gets a new one. The private clipboard holds designer controls for
+reuse within the IDE.
 [VB6 measurements](../../../docs/vb6-fidelity-oracle/the-tabindex-a-new-or-pasted-control-takes.md#renaming-a-control-to-a-name-in-use-and-pasting-a-copied-control-2026-11-21-1397-1480-design-time-ide-sp6),
 [#1480](https://github.com/hexide-io/HexIDE/issues/1480), [oracle PR #6058](https://github.com/hexide-io/HexIDE/pull/6058).
 
 #### Scenario: Copying and pasting a control
-- **WHEN** a control is copied and pasted with the form selected
-- **THEN** a copy appears at the form's top-left, with its properties and a newly generated name
+- **WHEN** a single unindexed control is copied and pasted onto its own form with the form selected
+- **AND** the developer answers No to the control array question
+- **THEN** a copy appears at the form's top-left with its properties and a newly generated name
 - **AND** the copy is selected
 
 #### Scenario: Cutting a control with code into a Frame

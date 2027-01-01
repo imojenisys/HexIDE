@@ -106,8 +106,10 @@ public class DrawIntoContainerTests
         var localization = new LocalizationService();
         var german = Substitute.For<ILocalizationService>();
         german.GetString(Arg.Any<string>()).Returns(call => localization.GetStringFrom("de", call.Arg<string>()));
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
         return new FormEditViewModel(toolbox, events ?? Substitute.For<IEventBus>(), Substitute.For<IProjectService>(),
-            null!, null!, settings, german).Initialize(form);
+            null!, dialogs, settings, german).Initialize(form);
     }
 
     private static Point At(Point origin, double x, double y) => new(origin.X + x, origin.Y + y);

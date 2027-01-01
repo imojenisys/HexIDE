@@ -1816,16 +1816,57 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
         UndoStack.Push(command);
     }
 
+    private static bool pastePending;
+
     public void PasteControls()
     {
-        if (DesignerClipboard.Contents is not { Count: > 0 } entries) return;
+        if (pastePending || disposed || IsReadOnly || DesignerClipboard.Current is not { Entries.Count: > 0 } clipboard)
+            return;
+
+        // #8661 asks once for the top-level control. The Frame probe (#1481) answered No to every question.
+        // The PictureBox probe (#1458) also tried Yes for just the container. Here the children still get names
+        // by the usual paste rules without their own questions.
+        if (clipboard.Entries is [var entry]
+            && ComponentNaming.ArrayCreationHolder(entry, AllComponents.Select(c => c.Instance)) is { } holder)
+            ConfirmPasteControlArray(clipboard, entry, holder).ListenErrors();
+        else
+            ApplyPaste(clipboard, null);
+    }
+
+    private async Task ConfirmPasteControlArray(DesignerClipboard.Snapshot clipboard, DesignerClipboard.ClipboardEntry entry,
+        ComponentInstance holder)
+    {
+        var document = formDefinition;
+        pastePending = true;
+        try
+        {
+            var answer = await windowManager.MessageBox(string.Format(localization.GetString("Str.Naming.Msg.CreateControlArray"), entry.Name),
+                buttons: MessageBoxButtons.YesNo, icon: MessageBoxIcon.Warning, layout: MessageBoxLayout.DismissAsNo);
+            if (disposed || IsReadOnly || !ReferenceEquals(document, formDefinition))
+                return;
+
+            // The answer belongs to the collision we showed. The form's selection and names may have changed meanwhile.
+            var createArray = answer == MessageBoxResult.Yes
+                && ComponentNaming.ArrayCreationHolder(entry, AllComponents.Select(c => c.Instance)) == holder;
+            ApplyPaste(clipboard, createArray ? holder : null);
+        }
+        finally
+        {
+            pastePending = false;
+        }
+    }
+
+    private void ApplyPaste(DesignerClipboard.Snapshot clipboard, ComponentInstance? arrayHolder)
+    {
+        var entries = clipboard.Entries;
+        var arrayEntry = arrayHolder is null ? null : entries[0];
 
         // Plan the whole paste before editing the form. Names determine which carried blocks will actually be copied.
         var kept = new PastedNames(entries, AllComponents.Select(c => c.Instance).ToList());
         var namesInUse = kept.InUse;
         var planned = new Dictionary<DesignerClipboard.ClipboardEntry, (string Name, List<ComponentInstance.PreservedSubtree> Carried)>(
             ReferenceEqualityComparer.Instance);
-        var target = PasteTarget();
+        var target = PasteTarget(clipboard);
         var targetLevel = ControlLevel(target) + 1;
         foreach (var entry in entries)
         {
@@ -1850,7 +1891,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             if (level > FormNesting.MaxControlLevel)
                 return false;
 
-            var newName = kept.Has(entry) ? entry.Name! : FreeName(entry.BaseClass, namesInUse);
+            var newName = ReferenceEquals(entry, arrayEntry) || kept.Has(entry) ? entry.Name! : FreeName(entry.BaseClass, namesInUse);
             namesInUse.Add(newName);
             var carried = new List<ComponentInstance.PreservedSubtree>();
             foreach (var (at, block) in entry.PreservedChildren.Index())
@@ -1893,7 +1934,9 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             // carried control whose name is taken gets the next default name (#1458's measured No answer for ImageList).
             // Blocks declaring several controls still go only where every name is free.
             newInstance.UnknownRawProperties.AddRange(entry.UnknownProperties);
-            if (kept.NewIndexOf(entry) is { } newIndex)
+            if (ReferenceEquals(entry, arrayEntry))
+                newInstance.SetUntypedProperty(VBProperties.DesignIndexProperty, "1");
+            else if (kept.NewIndexOf(entry) is { } newIndex)
                 newInstance.SetUntypedProperty(VBProperties.DesignIndexProperty, newIndex.ToString(CultureInfo.InvariantCulture));
             // A project UserControl keeps its TabIndex as property text (#6535, oracle PR #6534).
             if (!hasTabIndex)
@@ -1962,6 +2005,14 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             top.CarriedBelow = CarriedBelowInPlane(container, windowless, top: intrinsic, except: top);
         }
 
+        SetPropertyCommand? originalIndex = null;
+        if (arrayHolder is not null)
+        {
+            originalIndex = new SetPropertyCommand(arrayHolder, VBProperties.DesignIndexProperty,
+                arrayHolder.GetBoxedPropertyOrUnset(VBProperties.DesignIndexProperty), "0");
+            originalIndex.Execute(this);
+        }
+
         ComponentInstanceViewModel? lastTopLevel = null;
         foreach (var entry in entries)
         {
@@ -1986,27 +2037,30 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
                 ? ($"Paste: {pastedEntries[0].Vm.Name}", DesignerUndoName.Localized("Str.Designer.Undo.Paste", pastedEntries[0].Vm.Name))
                 : ($"Paste: {pastedEntries.Count} controls", DesignerUndoName.Localized("Str.Designer.Undo.PasteControls", pastedEntries.Count));
             IDesignerCommand paste = new AddControlsCommand(pastedEntries, desc, displayName);
+            if (originalIndex is not null)
+                paste = new BatchCommand(desc, displayName, [originalIndex, paste]);
             var carries = planned.Values.Any(p => p.Carried.Count > 0);
             var libraries = pasted.Select(vm => DesignerClassCalls.PinnedLibraryOf(vm.Instance)).OfType<PinnedControlLibrary>().ToList();
             if (formDefinition is { } form && (carries || libraries.Count > 0))
-                PushPasteWithLibraries(form, paste, reference => carries || libraries.Any(library => library.IsNamedIn(reference)));
+                PushPasteWithLibraries(form, clipboard, paste, reference => carries || libraries.Any(library => library.IsNamedIn(reference)));
             else
                 UndoStack.Push(paste);
         }
     }
 
     // With the lines of the libraries that the pasted controls are in. A control HexIDE reads says which that is (#6394).
-    private void PushPasteWithLibraries(FormDefinition form, IDesignerCommand paste, Func<ObjectReference, bool> uses)
+    private void PushPasteWithLibraries(FormDefinition form, DesignerClipboard.Snapshot clipboard, IDesignerCommand paste,
+        Func<ObjectReference, bool> uses)
     {
         var commands = new List<IDesignerCommand>();
-        var references = MissingPasteProjectReferences(form.Owner, uses);
+        var references = MissingPasteProjectReferences(form.Owner, clipboard, uses);
         if (references.Count > 0)
         {
             var project = new AddProjectObjectLinesCommand(form.Owner, references, paste.Description, paste.DisplayName);
             project.Execute(this);
             commands.Add(project);
         }
-        if (MissingPasteDeclarations(form, uses) is { Count: > 0 } lines)
+        if (MissingPasteDeclarations(form, clipboard, uses) is { Count: > 0 } lines)
         {
             var header = new AddFormHeaderLinesCommand(form, lines, paste.Description, paste.DisplayName);
             header.Execute(this);
@@ -2027,14 +2081,15 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
 
     // VB6 loads a carried control by the project's Object= lines (#6129). Add them on a cross-project paste
     // so the cut control can still load in VB6 (#6130).
-    private List<(string Guid, string File, string Line)> MissingPasteProjectReferences(ProjectDefinition project, Func<ObjectReference, bool> uses)
+    private List<(string Guid, string File, string Line)> MissingPasteProjectReferences(ProjectDefinition project,
+        DesignerClipboard.Snapshot clipboard, Func<ObjectReference, bool> uses)
     {
-        if (DesignerClipboard.IsFromProject(project) || !project.Offers.SetsComponents)
+        if (clipboard.IsFromProject(project) || !project.Offers.SetsComponents)
             return [];
 
         var declared = project.ObjectReferences.Select(reference => reference.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = new List<(string Guid, string File, string Line)>();
-        foreach (var line in DesignerClipboard.SourceDeclarations)
+        foreach (var line in clipboard.SourceDeclarations)
         {
             if (!ObjectReference.TryParse(line, out var reference) || !uses(reference) || !declared.Add(reference.Guid))
                 continue;
@@ -2055,17 +2110,17 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
 
     // A carried control names only its class. Without reading type libraries, the paste brings every missing
     // declaration from the source form when it brings a carried block (#1458).
-    private static List<string> MissingPasteDeclarations(FormDefinition form, Func<ObjectReference, bool> uses)
+    private static List<string> MissingPasteDeclarations(FormDefinition form, DesignerClipboard.Snapshot clipboard, Func<ObjectReference, bool> uses)
     {
         var declared = form.ObjectReferences.Select(reference => reference.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = new List<string>();
-        foreach (var line in DesignerClipboard.SourceDeclarations)
+        foreach (var line in clipboard.SourceDeclarations)
             if (ObjectReference.TryParse(line, out var reference) && uses(reference) && declared.Add(reference.Guid))
                 missing.Add(line);
         return missing;
     }
 
-    private ComponentInstance? PasteTarget()
+    private ComponentInstance? PasteTarget(DesignerClipboard.Snapshot clipboard)
     {
         var selected = SelectedComponents.Count switch
         {
@@ -2077,7 +2132,7 @@ public partial class FormEditViewModel : BaseEditorWindowViewModel
             return null;
 
         var instance = selected.Instance;
-        var target = instance.BaseClass.PinnedIsContainer() && !DesignerClipboard.WasCopiedFrom(instance)
+        var target = instance.BaseClass.PinnedIsContainer() && !clipboard.WasCopiedFrom(instance)
             ? instance
             : instance.Container;
         return ReferenceEquals(target, Form.Instance) ? null : target;

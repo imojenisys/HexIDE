@@ -17,6 +17,7 @@ public partial class MessageBox : UserControl
     public string Text { get; set; } = "";
     public MessageBoxButtons Buttons { get; set; } = MessageBoxButtons.Ok;
     public MessageBoxIcon Icon { get; set; } = MessageBoxIcon.None;
+    internal bool DismissAsNo { get; set; }
 
     /// <summary>Which button, counted from 0, is the default: the one Enter presses, which has the focus.</summary>
     public int DefaultButton { get; set; }
@@ -37,6 +38,9 @@ public partial class MessageBox : UserControl
 
     public static MessageBoxResult? AnswerOnClose(MessageBoxButtons buttons) =>
         MessageBoxClosePolicy.AnswerOnClose(buttons);
+
+    private MessageBoxResult? CloseAnswer =>
+        DismissAsNo && Buttons == MessageBoxButtons.YesNo ? MessageBoxResult.No : AnswerOnClose(Buttons);
 
     /// <summary>
     /// Whether the window hosting a box should refuse a close, as Windows refuses one for a box with no close.
@@ -132,10 +136,10 @@ public partial class MessageBox : UserControl
         {
             if (Answer != MessageBoxResult.None)
                 return;
-            if (RefusesClose(Buttons, e.IsProgrammatic, e.CloseReason))
+            if (CloseAnswer is null && RefusesClose(Buttons, e.IsProgrammatic, e.CloseReason))
                 e.Cancel = true;
             else if (!e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing)
-                Answer = AnswerOnClose(Buttons) ?? MessageBoxResult.None;
+                Answer = CloseAnswer ?? MessageBoxResult.None;
         };
         return closed.Task;
     }
@@ -189,7 +193,7 @@ public partial class MessageBox : UserControl
                 Content = caption, MinWidth = 75,
                 IsDefault = PART_Buttons.Children.Count == DefaultButton,
                 // Escape answers as closing the box does, and a box with no close has no button for it (#7776).
-                IsCancel = result == AnswerOnClose(Buttons),
+                IsCancel = result == CloseAnswer,
             };
             btn.Click += (_, _) => AcceptRequest?.Invoke(captured);
             PART_Buttons.Children.Add(btn);

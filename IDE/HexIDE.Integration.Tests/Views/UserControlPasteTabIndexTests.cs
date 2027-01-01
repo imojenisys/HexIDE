@@ -58,7 +58,9 @@ public class UserControlPasteTabIndexTests
         project.AddForm(form);
         var localization = Substitute.For<ILocalizationService>();
         var toolbox = new ToolBoxToolViewModel(Substitute.For<IDocumentDockService>(), InBoxRegistry.Create(), localization);
-        return new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, null!,
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        return new FormEditViewModel(toolbox, Substitute.For<IEventBus>(), Substitute.For<IProjectService>(), null!, dialogs,
             Substitute.For<ISettingsService>(), localization).Initialize(form);
     }
 

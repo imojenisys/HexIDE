@@ -54,5 +54,8 @@ public enum MessageBoxLayout
     /// Not a layout: the box asks the person a security question, such as whether to run code from outside this
     /// computer (#1121). Automation describes such a box as the person's decision and never says how to answer it.
     /// </summary>
-    SecurityPrompt = 8
+    SecurityPrompt = 8,
+
+    /// <summary>In an IDE Yes/No box, Escape and the close button answer No.</summary>
+    DismissAsNo = 32
 }

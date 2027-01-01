@@ -42,7 +42,9 @@ public class FormEditViewModelContainerTests
         var settings = Substitute.For<ISettingsService>();
         settings.GridWidth.Returns(SettingsDefaults.GridWidth);
         settings.GridHeight.Returns(SettingsDefaults.GridHeight);
-        return new(null!, Substitute.For<IEventBus>(), null!, null!, null!, settings,
+        var dialogs = Substitute.For<IWindowManager>();
+        dialogs.MessageBox(default!).ReturnsForAnyArgs(MessageBoxResult.No);
+        return new(null!, Substitute.For<IEventBus>(), null!, null!, dialogs, settings,
             Substitute.For<ILocalizationService>());
     }
 
