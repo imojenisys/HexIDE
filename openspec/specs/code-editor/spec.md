@@ -293,6 +293,11 @@ to determine its availability.
 - **AND** Down selects the first enabled visible item, or Up selects the last
 - **AND** reopening the menu by keyboard selects its first enabled visible item
 
+#### Scenario: A keyboard-opened menu appears under the mouse
+- **WHEN** the developer opens an IDE context menu or one of its submenus with the keyboard
+- **THEN** focus SHALL start at the first enabled visible item
+- **AND** hover SHALL wait until the pointer moves at least two screen pixels along either axis or a pointer button is pressed (#8982)
+
 ### Requirement: The right-click menu works on what was clicked
 A right-click in the code window, or in a carried file's, SHALL move the caret to what was clicked before the menu opens, as the
 menu's commands work at the caret (#8521).

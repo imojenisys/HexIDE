@@ -36,6 +36,74 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class MenuRendererTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_File_menu_opens_at_its_first_entry_under_a_resting_mouse(bool mnemonic)
+    {
+        await using var owned = new RealComposition();
+        owned.Composition.LocalizationService.Apply("en");
+        var view = new MainView { DataContext = owned.Composition.Root, Focusable = true };
+        var window = new Window { Content = view, Width = 800, Height = 600 };
+        try
+        {
+            window.Show();
+            Settle();
+            var menu = view.GetLogicalDescendants().OfType<Menu>().Single();
+            var file = (MenuItem)menu.Items[0]!;
+            OpenFile();
+            var entries = file.GetRealizedContainers().OfType<MenuItem>()
+                .Where(item => item.IsEffectivelyVisible && item.IsEffectivelyEnabled).ToArray();
+            var under = entries[3];
+            var there = Middle(under);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            file.IsSubMenuOpen.Should().BeFalse();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            menu.IsOpen.Should().BeFalse();
+            window.MouseMove(there);
+            Settle();
+
+            OpenFile();
+            Middle(under).Should().Be(there);
+            window.MouseMove(there);
+            Settle();
+
+            under.IsPointerOver.Should().BeTrue();
+            entries[0].IsFocused.Should().BeTrue();
+
+            Point Middle(MenuItem item) => window.PointToClient(
+                item.PointToScreen(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2)));
+
+            void OpenFile()
+            {
+                view.Focus().Should().BeTrue();
+                window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+                if (mnemonic)
+                    window.KeyPress(Key.F, RawInputModifiers.Alt, PhysicalKey.F, "f");
+                window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+                Settle();
+                if (!mnemonic)
+                {
+                    file.IsFocused.Should().BeTrue();
+                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    Settle();
+                }
+                file.IsSubMenuOpen.Should().BeTrue();
+            }
+
+            void Settle()
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+        finally { window.Close(); view.DataContext = null; }
+    }
+
     [AvaloniaFact]
     public async Task German_Alt_D_opens_File_with_one_press()
     {

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Reactive;
 using Avalonia.Threading;
 using Avalonia.Utilities;
 using Avalonia.VisualTree;
@@ -23,10 +25,12 @@ public sealed class CommandManager : AvaloniaObject
 
     private sealed class MenuOpening
     {
-        public bool ByPointer;
+        public bool? ByPointer;
+        public bool IsContextFlyout;
     }
 
     private static readonly ConditionalWeakTable<object, MenuOpening> s_menuOpenings = new();
+    private static readonly ConditionalWeakTable<RoutedEventArgs, List<object>> s_menuRequests = new();
 
     private DispatcherOperation? _requerySuggestedOperation;
     private event EventHandler? PrivateRequerySuggested;
@@ -117,6 +121,7 @@ public sealed class CommandManager : AvaloniaObject
 
     static CommandManager()
     {
+        RuntimeHelpers.RunClassConstructor(typeof(KeyboardMenuPointer).TypeHandle);
         CanExecuteEvent.AddClassHandler<InputElement>(CanExecuteEventHandler);
         ExecutedEvent.AddClassHandler<InputElement>(ExecutedEventHandler);
         InputElement.GotFocusEvent.AddClassHandler<InputElement>(GotFocusEventHandler);
@@ -126,34 +131,53 @@ public sealed class CommandManager : AvaloniaObject
             if (args.Handled) return;
             var byPointer = args.TryGetPosition(null, out _);
             if (control.ContextMenu is { } menu)
-                s_menuOpenings.GetValue(menu, _ => new MenuOpening()).ByPointer = byPointer;
-            else if (control.ContextFlyout is MenuFlyout flyout)
             {
-                var opening = s_menuOpenings.GetValue(flyout, _ =>
-                {
-                    var state = new MenuOpening();
-                    flyout.Opening += (_, _) =>
-                    {
-                        if (flyout.Popup.Child is MenuFlyoutPresenter presenter)
-                        {
-                            // Focus the menu itself for pointer input, so Enter has no item to
-                            // invoke and the first arrow key starts navigation from no selection.
-                            presenter.Focusable = state.ByPointer;
-                            if (state.ByPointer) presenter.SelectedIndex = -1;
-                        }
-                        state.ByPointer = false;
-                    };
-                    return state;
-                });
-                opening.ByPointer = byPointer;
+                NoteMenuRequest(menu, args, byPointer);
+                if (!menu.IsOpen)
+                    KeyboardMenuPointer.Begin(menu, control, byPointer);
             }
+            else if (control.ContextFlyout is MenuFlyout flyout)
+                NoteMenuRequest(flyout, args, byPointer).IsContextFlyout = true;
         });
+        InputElement.KeyDownEvent.AddClassHandler<Button>((button, args) =>
+        {
+            if (args.Key == Key.Enter || (args.Key == Key.Space && button.ClickMode == ClickMode.Press))
+                NoteButtonFlyoutRequest(button, args);
+        }, RoutingStrategies.Tunnel);
+        InputElement.KeyUpEvent.AddClassHandler<Button>((button, args) =>
+        {
+            if (args.Key == Key.Space && button.ClickMode == ClickMode.Release)
+                NoteButtonFlyoutRequest(button, args);
+        }, RoutingStrategies.Tunnel);
+        FlyoutBase.IsOpenProperty.Changed.AddClassHandler<MenuFlyout>((flyout, args) =>
+        {
+            if (!s_menuOpenings.TryGetValue(flyout, out var opening)
+                || flyout.Popup.Child is not MenuFlyoutPresenter presenter) return;
+            if (!args.GetNewValue<bool>())
+            {
+                KeyboardMenuPointer.Disarm(presenter);
+                return;
+            }
+            if (opening.IsContextFlyout)
+            {
+                // Focus the menu itself for pointer input, so Enter has no item to
+                // invoke and the first arrow key starts navigation from no selection.
+                presenter.Focusable = opening.ByPointer == true;
+                if (opening.ByPointer == true) presenter.SelectedIndex = -1;
+            }
+            if (opening.ByPointer is { } byPointer && flyout.Target is { } target)
+                KeyboardMenuPointer.Begin(presenter, target, byPointer);
+        });
+        var requestFinished = new AnonymousObserver<RoutedEventArgs>(ClearMenuRequests);
+        Control.ContextRequestedEvent.RouteFinished.Subscribe(requestFinished);
+        InputElement.KeyDownEvent.RouteFinished.Subscribe(requestFinished);
+        InputElement.KeyUpEvent.RouteFinished.Subscribe(requestFinished);
         ContextMenu.OpenedEvent.AddClassHandler<ContextMenu>((menu, args) =>
         {
             if (args.Source != menu) return;
-            if (s_menuOpenings.TryGetValue(menu, out var opening) && opening.ByPointer)
+            if (s_menuOpenings.TryGetValue(menu, out var opening) && opening.ByPointer == true)
             {
-                opening.ByPointer = false;
+                opening.ByPointer = null;
                 return;
             }
             menu.UpdateLayout();
@@ -164,6 +188,33 @@ public sealed class CommandManager : AvaloniaObject
             }
         });
         InputElement.KeyDownEvent.AddClassHandler<InputElement>(KeyDownEventHandler, RoutingStrategies.Tunnel);
+    }
+
+    internal static Menu CreateMenuBar() => new(new KeyboardMenuPointer.MenuBarInteraction());
+
+    private static MenuOpening NoteMenuRequest(object menu, RoutedEventArgs args, bool byPointer)
+    {
+        s_menuRequests.GetOrCreateValue(args).Add(menu);
+        var opening = s_menuOpenings.GetOrCreateValue(menu);
+        opening.ByPointer = byPointer;
+        return opening;
+    }
+
+    private static void NoteButtonFlyoutRequest(Button button, KeyEventArgs args)
+    {
+        if (button.IsFocused && button.Flyout is MenuFlyout { IsOpen: false } flyout)
+            NoteMenuRequest(flyout, args, byPointer: false);
+    }
+
+    private static void ClearMenuRequests(RoutedEventArgs args)
+    {
+        // A request can be cancelled or can reach more than one owner. Its input applies only to this dispatch.
+        if (args.Route == RoutingStrategies.Tunnel || !s_menuRequests.Remove(args, out var menus)) return;
+        foreach (var menu in menus)
+        {
+            s_menuOpenings.GetOrCreateValue(menu).ByPointer = null;
+            if (menu is ContextMenu { IsOpen: false } contextMenu) KeyboardMenuPointer.Disarm(contextMenu);
+        }
     }
 
     private CommandManager()

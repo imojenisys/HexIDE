@@ -176,6 +176,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Views/ImmediateShownUnaskedTests.cs` | split |
 | `Views/ImplementationNavigationTests.cs` | split |
 | `Views/InBoxToolboxTests.cs` | split |
+| `Views/KeyboardContextMenuTests.cs` | split |
 | `Views/LabelAutoSizeDesignerTests.cs` | split |
 | `Views/LanguageServersAccessKeyTests.cs` | split |
 | `Views/LastPositionTests.cs` | split |
