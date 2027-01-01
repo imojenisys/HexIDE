@@ -1012,11 +1012,15 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
     {
         if (!WholeWordOnly) return true;
         var text = doc.Text;
-        if (offset > 0 && char.IsLetterOrDigit(text[offset - 1])) return false;
+        if (offset > 0 && IsWordCharacter(text[offset - 1])) return false;
         int end = offset + length;
-        if (end < text.Length && char.IsLetterOrDigit(text[end])) return false;
+        if (end < text.Length && IsWordCharacter(text[end])) return false;
         return true;
     }
+
+    // Additional word characters measured at code page 1252 (#8436).
+    private static bool IsWordCharacter(char character) =>
+        char.IsLetterOrDigit(character) || character is '~' or '|' or '£' or '€' or '×' or '÷' or '²' or '¹' or '½';
 
     private bool IsMatch(string text)
     {
