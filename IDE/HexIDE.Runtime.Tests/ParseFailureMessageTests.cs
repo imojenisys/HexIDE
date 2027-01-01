@@ -79,6 +79,16 @@ public class ParseFailureMessageTests : BaseVBTestFixture
         }
     }
 
+    // An error in the procedure's own lines comes before its missing end (measured, #8307).
+    [Theory]
+    [InlineData("Sub F()\nx = = 1\n", 2)]
+    [InlineData("Sub F()\nx = = 1\ny = 2\n", 2)]
+    [InlineData("Sub F()\nIf x Then\nx = = 1\ny = 2\n", 3)]
+    [InlineData("Function F()\nx = = 1\ny = 2\n", 2)]
+    [InlineData("Sub F()\nx = = 1\ny = 2\nSub G()\nEnd Sub\n", 2)]
+    public async Task An_error_in_its_own_lines_comes_before_the_missing_end(string code, int line)
+        => await Check(code, "Syntax error", line);
+
     [Fact]
     public async Task A_missing_end_before_a_conditional_procedure_keeps_the_module_line()
     {

@@ -111,7 +111,7 @@ internal static class ParseFailureMessage
         }
         // #8307: the end belongs on the module's last line, a blank one too. One line break after the text begins no further line (measured, 70 modules).
         var eofLine = allTokens[^1].Line;
-        if (procedure is { } unterminated && (unterminated == VB6Lexer.SUB || line >= eofLine))
+        if (procedure is { } unterminated && line >= eofLine)
         {
             var lastLine = allTokens.Count > 1 && allTokens[^2].Text is [.., '\r' or '\n'] ? eofLine - 1 : eofLine;
             return (ExpectedEnd(unterminated), lastLine);
