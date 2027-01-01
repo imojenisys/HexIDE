@@ -55,6 +55,11 @@ public partial class ProjectManager : IProjectManager
         this.eventBus = eventBus;
         // Open only after loading has established sidecars and the unedited baselines.
         eventBus.Subscribe<ProjectOpenedEvent>(e => editorService.RestoreOpenDocuments(e.Project));
+        eventBus.Subscribe<ProjectGroupOpenedEvent>(e =>
+        {
+            foreach (var project in e.Projects)
+                if (editorService.TryRestoreActiveDocument(project)) break;
+        });
         PropertyChanged += async (_, args) =>
         {
             if (args.PropertyName != nameof(StartupProject) || lspClient is null) return;
@@ -83,14 +88,22 @@ public partial class ProjectManager : IProjectManager
 
     public void UnloadAllProjects()
     {
+        // Closing one project's tabs can bring another project's tab forward (#8556).
+        foreach (var project in loadedProjects)
+            editorService.SaveOpenDocuments(project);
         for (int i = loadedProjects.Count - 1; i >= 0; --i)
-            UnloadProject(loadedProjects[i]);
+            UnloadProjectAfterSavingDocuments(loadedProjects[i]);
         CurrentGroup = null;
     }
 
     public void UnloadProject(ProjectDefinition proj)
     {
         editorService.SaveOpenDocuments(proj);
+        UnloadProjectAfterSavingDocuments(proj);
+    }
+
+    private void UnloadProjectAfterSavingDocuments(ProjectDefinition proj)
+    {
         if (reloadDepth == 0)
             editorService.ForgetPlaces();
         foreach (var form in proj.Forms)

@@ -140,6 +140,12 @@ arrangement on the next launch.
 - **WHEN** tool windows are docked, resized, opened or closed and the IDE is restarted
 - **THEN** the same arrangement is restored
 
+#### Scenario: Windows ends the session
+- **WHEN** Windows ends the session with an add-in panel open
+- **THEN** the IDE saves the arrangement from before add-in disposal and restores the panel's place and size on restart
+- **AND** during a run it saves the arrangement captured before the run
+- **AND** if capture fails, the IDE logs the failure and continues closing with the previous saved arrangement
+
 #### Scenario: A debounced layout save overlaps a later save
 - **WHEN** a newer layout snapshot is saved while an earlier debounced save is queued or in progress,
   including during close or after a layout switch
@@ -280,6 +286,13 @@ tool documents or projects themselves.
 - **WHEN** a saved project closes with a module editor, form designer and form code editor open
 - **AND** that project is opened again
 - **THEN** those tabs reopen in their recorded order with the previously active tab selected
+
+#### Scenario: Reopening a project group
+- **WHEN** all projects close
+- **THEN** the IDE records each project's session once, before closing the first project, so at most one project records an active tab
+- **WHEN** a project group finishes opening
+- **THEN** the first project in group order with a restored tab marked active brings that tab to the front
+- **AND** if no such tab reopens, the selection made during project opening stands
 
 #### Scenario: A project member disappeared between sessions
 - **WHEN** a recorded document is no longer a member or its file is missing

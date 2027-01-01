@@ -291,7 +291,7 @@ public partial class App : Application
                     closeConfirmed = true;
                     rootViewModel.SaveFailureNotifications.IsClosing = true;
                     exitStop.MarkStopped();
-                    desktop.TryShutdown();
+                    TryShutdownForSessionEnd(desktop, rootViewModel);
                     LoggingSetup.Shutdown();
                 }
             }
@@ -331,5 +331,11 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    internal static void TryShutdownForSessionEnd(IClassicDesktopStyleApplicationLifetime desktop, MainViewViewModel rootViewModel)
+    {
+        rootViewModel.CaptureLayoutForSessionEnd();
+        desktop.TryShutdown();
     }
 }
