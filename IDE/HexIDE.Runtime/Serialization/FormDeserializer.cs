@@ -298,6 +298,8 @@ public class FormDeserializer
 
         rootComponent.Type = rootType;
         var repeatedNames = rootType == "VB.Form" ? RepeatedControlNames.InFile(rootComponent) : [];
+        var repeatedIndexes = rootType is "VB.Form" or "VB.MDIForm" ? RepeatedControlIndexes.InFile(rootComponent) : [];
+        var indexPlacements = repeatedIndexes.Length == 0 ? null : new List<RepeatedControlIndexes.Placement>();
         var runtimeOmissions = repeatedNames.Length == 0 ? null : repeatedNames.Where(clash => clash.OmitAtRuntime)
             .Select(clash => clash.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var useMissingSizes = UsesMeasuredMissingSizes(rootComponent);
@@ -370,6 +372,8 @@ public class FormDeserializer
             else
                 errorSink.LogError(RepeatedControlNames.RetainedDiagnostic, repeated, clash.Line, clash.Name);
         }
+        foreach (var clash in repeatedIndexes)
+            clash.Log(errorSink);
         form.HeaderLines.AddRange(headerLines);
         // The designer half verbatim, beside the components parsed out of it (#273 task 3.1). Set here
         // rather than at the fidelity block below because `vb` is scoped to the try above, and this is
@@ -491,6 +495,9 @@ public class FormDeserializer
                 // FormComponentClass — so parent is never null here.
                 parent!.AddPreservedChildSubtree(ordinal, documentOrder, string.Join("\r\n", subtreeLines),
                     subtreeRecords.Count > 0 ? subtreeRecords : null);
+                if (indexPlacements is not null)
+                    foreach (var carriedIndex in RepeatedControlIndexes.SavedIndexes(serializedComponent))
+                        indexPlacements.Add(new(parent, documentOrder, carriedIndex));
                 if (CitedTexts.Missing(serializedComponent, frxBlobs).ToList() is { Count: > 0 } missing)
                 {
                     if (parent.GetPropertyOrDefault(CitedTexts.MissingFromBlocks) is not { } fromBlocks)
@@ -546,6 +553,8 @@ public class FormDeserializer
             }
 
             var instance = new ComponentInstance(componentClass, serializedComponent.Name);
+            if (indexPlacements is not null && parent is not null && RepeatedControlIndexes.SavedIndexOf(serializedComponent) is { } indexedPlacement)
+                indexPlacements.Add(new(instance, null, indexedPlacement));
             var (declaredScale, refusedScale) = DeclaredScale(serializedComponent);
             if (declaredScale is { } controlsScale)
                 declaredScales[instance] = controlsScale;
@@ -1706,6 +1715,8 @@ public class FormDeserializer
         form.UpdateCode(Vb6LineEndings.ToCrLf(code));
         if (runtimeOmissions is not null)
             components[0].SetProperty(RepeatedControlNames.LoadedOmissions, runtimeOmissions);
+        if (indexPlacements is not null)
+            components[0].SetProperty(RepeatedControlIndexes.LoadedPlacements, indexPlacements);
         form.UpdateComponents(components);
         if (rootComponent.Type != "VB.Form")
             form.UpdateRootTypeName(rootComponent.Type);
@@ -2342,7 +2353,7 @@ public class FormDeserializer
             && !double.IsFinite(value);
     }
 
-    private static bool TryReadShortRadixLiteral(string? text, bool allowOctal, out int value)
+    internal static bool TryReadShortRadixLiteral(string? text, bool allowOctal, out int value)
     {
         value = 0;
         var literal = text.AsSpan();

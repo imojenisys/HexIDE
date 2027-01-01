@@ -31,6 +31,72 @@ public class RepeatedControlNameTests
     private const string Second = "   Begin VB.TextBox Data1\n   End\n";
     private const string Indexed = "   Begin VB.CommandButton Data1\n      Index = 0\n   End\n"
         + "   Begin VB.CommandButton Data1\n      Index = 1\n   End\n";
+    private const string Command0 = "   Begin VB.CommandButton Command1\n      Caption = \"First\"\n      Index = 0\n   End\n";
+    private const string Second0 = "   Begin VB.CommandButton Command1\n      Caption = \"Second\"\n      Index = 0\n   End\n";
+    private const string Menu0 = "   Begin VB.Menu Menu1\n      Caption = \"Menu\"\n      Index = 0\n   End\n";
+    private const string Frame = "   Begin VB.Frame Frame1\n";
+    private const string End = "   End\n";
+
+    // #8099 and docs/vb6-fidelity-oracle/control-arrays.md: the repeated Index line, not the Begin line.
+    [Theory]
+    [InlineData(Command0 + Second0, 10, "Command1")]
+    [InlineData(Menu0 + Menu0, 10, "Menu1")]
+    [InlineData(Frame + Command0 + End + Second0, 12, "Command1")]
+    [InlineData(Command0 + "   Begin VB.CommandButton COMMAND1\n      iNdEx = 00 ' duplicate\n   End\n", 9, "COMMAND1")]
+    // docs/vb6-fidelity-oracle/more-texts-a-frm-line-can-hold.md measures hexadecimal Index.
+    [InlineData(Command0 + "   Begin VB.CommandButton Command1\n      Index = &H0&\n   End\n", 9, "Command1")]
+    public void Repeated_index_reports_the_second_index_line_and_keeps_both_elements(string controls, int line, string name)
+    {
+        var sink = new Sink();
+
+        var form = Load(controls, sink);
+
+        form.LoadedWithErrors.Should().BeFalse();
+        form.Components.Count(component => component.IsControlArrayElement).Should().Be(2);
+        var error = sink.Errors.Should().ContainSingle().Subject;
+        error.Key.Should().Be("Str.ProjectLoad.PropertyNotSet");
+        string.Format(error.Fallback, error.Arguments).Should().Be($"Line {line}: Property Index in {name} could not be set.");
+    }
+
+    [Fact]
+    public void Each_later_element_with_the_same_index_is_reported_in_file_order()
+    {
+        var sink = new Sink();
+
+        Load(Command0 + Second0 + Second0, sink);
+
+        sink.Errors.Select(error => error.Arguments[0]).Should().Equal(10, 14);
+    }
+
+    [Theory]
+    [InlineData(Command0)]
+    [InlineData(Command0 + "   Begin VB.CommandButton Command1\n      Index = 8\n   End\n")]
+    [InlineData("   Begin VB.CommandButton Command1\n      Index = 8\n   End\n" + Frame + Command0 + End)]
+    [InlineData("   Begin VB.CommandButton Command1\n      Index = 1\n   End\n"
+        + "   Begin VB.CommandButton Command1\n      Index = 2\n   End\n"
+        + "   Begin VB.CommandButton Command1\n      Index = 3\n   End\n"
+        + "   Begin VB.CommandButton Command1\n      Index = 4\n   End\n")]
+    public void Distinct_indexes_and_a_single_zero_are_accepted(string controls)
+    {
+        var sink = new Sink();
+
+        Load(controls, sink);
+
+        sink.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Rendering_a_repeated_index_keeps_both_elements_and_their_index_lines()
+    {
+        const string index = "      Index = 00 ' original spelling";
+        var form = Load(Command0 + "   Begin VB.CommandButton Command1\n" + index + "\n   End\n", new Sink());
+
+        var saved = new Vb6ProjectFileFormat().RenderForm(form, "Form1.frm");
+
+        var lines = saved.Text.ReplaceLineEndings("\n").Split('\n');
+        lines.Count(line => line.TrimEnd() == "   Begin VB.CommandButton Command1").Should().Be(2);
+        lines.Should().Contain("      Index = 0").And.Contain(index);
+    }
 
     // #8003 and docs/vb6-fidelity-oracle/two-controls-of-one-name.md: the second Begin supplies the line and spelling.
     [Theory]

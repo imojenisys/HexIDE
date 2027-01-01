@@ -200,7 +200,7 @@ public class Program
                 }
 
                 var error = sink.Errors.FirstOrDefault();
-                int? line = null;
+                var line = sink.FirstErrorLine;
                 foreach (var diagnostic in sink.Errors)
                 {
                     if (diagnostic.StartsWith("Class ") && diagnostic.Contains(" of control "))
@@ -402,6 +402,7 @@ public class Program
         public List<string> Errors { get; } = new();
         public bool Missing { get; private set; }
         public bool Refused { get; private set; }
+        public int? FirstErrorLine { get; private set; }
 
         public void LogError(string error) => Errors.Add(error);
 
@@ -409,6 +410,8 @@ public class Program
         {
             Missing |= key == ProjectLoader.MemberNotFound;
             Refused |= key == ProjectLoader.MemberRefused;
+            if (Errors.Count == 0)
+                FirstErrorLine = RepeatedControlIndexes.DiagnosticLine(key, arguments);
             LogError(string.Format(fallback, arguments));
         }
     }

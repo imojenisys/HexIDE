@@ -15,6 +15,33 @@ public class RepeatedControlNameTests
     private const string Second = "   Begin VB.TextBox Data1\n   End\n";
     private const string Indexed = "   Begin VB.CommandButton Data1\n      Index = 0\n   End\n"
         + "   Begin VB.CommandButton Data1\n      Index = 1\n   End\n";
+    private const string Command0 = "   Begin VB.CommandButton Command1\n      Index = 0\n   End\n";
+    private const string Menu0 = "   Begin VB.Menu Menu1\n      Caption = \"Menu\"\n      Index = 0\n   End\n";
+
+    // #8099; VB6 SP6's load refusal is measured in docs/vb6-fidelity-oracle/control-arrays.md.
+    [AvaloniaTheory]
+    [InlineData(Command0 + Command0, 8, "Command1")]
+    [InlineData(Menu0 + Menu0, 10, "Menu1")]
+    [InlineData("   Begin VB.Frame Frame1\n" + Command0 + "   End\n" + Command0, 10, "Command1")]
+    [InlineData(Command0 + Command0 + Command0, 8, "Command1")]
+    [InlineData(Command0 + "   Begin VB.CommandButton COMMAND1\n      Index = 00\n   End\n", 8, "COMMAND1")]
+    public async Task A_repeated_index_prevents_the_form_from_loading(string controls, int line, string name)
+    {
+        var run = () => ContainerRuntimeHarness.RunSubMain(Source(controls, """
+            Private Sub Form_Load()
+                Debug.Print "loaded"
+            End Sub
+            """), """
+            Public Sub Main()
+                On Error Resume Next
+                Load Form1
+                Unload Form1
+            End Sub
+            """);
+
+        var error = await run.Should().ThrowAsync<HexIDE.Runtime.Interpreter.VBCompileErrorException>();
+        error.Which.Message.Should().Contain("Form1.frm").And.Contain($"Line {line}: Property Index in {name} could not be set.");
+    }
 
     private static string Source(string controls, string formCode = "") =>
         ("VERSION 5.00\nBegin VB.Form Form1\n   Caption = \"Form1\"\n" + controls

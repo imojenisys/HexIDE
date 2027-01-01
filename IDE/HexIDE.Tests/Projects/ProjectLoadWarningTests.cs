@@ -23,6 +23,7 @@ public class ProjectLoadWarningTests : IDisposable
             "Str.ProjectLoad.MemberNotFound" => "Projektdatei fehlt: {0}",
             "Str.ProjectLoad.NotRead" => "Nicht gelesen:",
             "Str.ProjectLoad.MissingControls" => "Fehlt:\n{0}\nNichts verloren.",
+            "Str.ProjectLoad.PropertyNotSet" => "Zeile {0}: Die Eigenschaft {1} in {2} konnte nicht festgelegt werden.",
             "Str.ProjectLoad.StillBuilds" => "VB6 kann es.",
             "Str.ProjectLoad.MoreControls" => "Noch {0}.",
             "Str.ProjectLoad.MoreWarnings" => "Weitere: {0}",
@@ -98,6 +99,45 @@ public class ProjectLoadWarningTests : IDisposable
         var elements = string.Concat(Enumerable.Range(0, 3).Select(i => $"Begin Vendor.Widget Widget1\r\nIndex = {i}\r\nEnd\r\n"));
         await Open("VERSION 5.00\r\nBegin VB.Form Form1\r\n" + elements + "End\r\n");
         Messages.Should().ContainSingle().Which.Should().Be("Fehlt:\nForm1: Widget1 (Vendor.Widget)\nNichts verloren.\n\nVB6 kann es.");
+    }
+
+    private const string RepeatedIndexForm = """
+        VERSION 5.00
+        Begin VB.Form Form1
+           Begin VB.CommandButton Command1
+              Index = 0
+              Caption = "First"
+           End
+           Begin VB.CommandButton Command1
+              Index = 00 ' deliberately preserve the original text
+              Caption = "Second"
+           End
+        End
+        Attribute VB_Name = "Form1"
+        """;
+
+    [Fact]
+    public async Task A_repeated_index_is_reported_in_the_current_language()
+    {
+        // #8099 and docs/vb6-fidelity-oracle/control-arrays.md.
+        await Open(RepeatedIndexForm.ReplaceLineEndings("\r\n"));
+
+        Messages.Should().ContainSingle().Which.Should().Contain(
+            "Zeile 8: Die Eigenschaft Index in Command1 konnte nicht festgelegt werden.");
+        opened!.Forms.Single().Components.Count(component => component.IsControlArrayElement).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Saving_an_opened_project_keeps_the_untouched_form_byte_for_byte()
+    {
+        var service = await Open(RepeatedIndexForm.ReplaceLineEndings("\r\n"));
+        var path = Path.Join(dir, "Form1.frm");
+        var token = TestContext.Current.CancellationToken;
+        var original = await File.ReadAllBytesAsync(path, token);
+
+        await service.SaveProject(opened!, saveAs: false);
+
+        (await File.ReadAllBytesAsync(path, token)).Should().Equal(original);
     }
 
     [Fact]

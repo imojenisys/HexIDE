@@ -59,8 +59,16 @@ public class VBLoader
         ExecutionEnvironment environment, IBasicStandardLibrary? standardLibrary, VbObject? form, VBProgram? program,
         VBWindowContext? windowContext, long pictureLimit, bool forPreview = false)
     {
-        // #8003: a discarded name has no placement or scope slot, including when the designer carries its block as text.
-        var omitted = forPreview ? null : RepeatedControlNames.ForRuntime(element, FormComponentOf(element));
+        HashSet<string>? omitted = null;
+        if (!forPreview)
+        {
+            var formRoot = FormComponentOf(element);
+            if (RepeatedControlIndexes.Refusal(element, formRoot) is { } clash)
+                throw clash;
+
+            // #8003: a discarded name has no placement or scope slot, including when the designer carries its block as text.
+            omitted = RepeatedControlNames.ForRuntime(element, formRoot);
+        }
         bool KeepComponent(ComponentInstance component) => omitted is not { Count: > 0 }
             || component.BaseClass is FormComponentClass
             || component.GetPropertyOrDefault(VBProperties.NameProperty) is not { } name || !omitted.Contains(name);
@@ -882,13 +890,15 @@ public class VBLoader
                 || char.IsLetterOrDigit(line[5]))   // reject "IndexFoo"; the next char must be '=' or whitespace
                 continue;
             var eq = line.IndexOf('=');
-            if (eq >= 0 && int.TryParse(line[(eq + 1)..].Split('\'', 2)[0].Trim().TrimEnd('&'),
-                    NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
+            if (eq >= 0 && TryParseControlArrayIndexValue(line[(eq + 1)..], out index))
                 return true;
         }
         index = 0;
         return false;
     }
+
+    internal static bool TryParseControlArrayIndexValue(string value, out int index) =>
+        int.TryParse(value.Split('\'', 2)[0].Trim().TrimEnd('&'), NumberStyles.Integer, CultureInfo.InvariantCulture, out index);
 
     /// <summary>
     /// Fills the form's menu bar from its menus, and collects a key binding for each shortcut.

@@ -22,16 +22,18 @@ internal static class RepeatedControlNames
     internal static Clash[] InFile(VBSerializedComponent root) =>
         Find(Blocks(root).Skip(1)).OrderBy(clash => clash.Line).ToArray();
 
-    private static IEnumerable<Block> Blocks(VBSerializedComponent root)
+    private static IEnumerable<Block> Blocks(VBSerializedComponent root) => BlocksInFile(root).Select(part => new Block(part.Name,
+        part.OrderedRawProperties.Any(property => property.Name.Equals("Index", StringComparison.OrdinalIgnoreCase)),
+        part.SubComponents.Count > 0 || part.Type.Equals("VB.Menu", StringComparison.OrdinalIgnoreCase),
+        part.BeginLine));
+
+    internal static IEnumerable<VBSerializedComponent> BlocksInFile(VBSerializedComponent root)
     {
         var pending = new Stack<VBSerializedComponent>();
         pending.Push(root);
         while (pending.TryPop(out var part))
         {
-            yield return new(part.Name,
-                part.OrderedRawProperties.Any(property => property.Name.Equals("Index", StringComparison.OrdinalIgnoreCase)),
-                part.SubComponents.Count > 0 || part.Type.Equals("VB.Menu", StringComparison.OrdinalIgnoreCase),
-                part.BeginLine);
+            yield return part;
             for (var i = part.SubComponents.Count - 1; i >= 0; i--)
                 pending.Push(part.SubComponents[i]);
         }
