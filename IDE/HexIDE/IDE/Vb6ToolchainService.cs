@@ -502,7 +502,7 @@ public class Vb6ToolchainService : IVb6ToolchainService
         {
             string? explanation = null;
             var diagnosed = outcome.LineEndingFiles.FirstOrDefault();
-            if (outcome.OutputReplacementFailed && IsRunning(place.Lands))
+            if (outcome.OutputReplacementFailed && IsRunning(place.Lands, exePath))
                 explanation = string.Format(_localization.GetString("Str.Dialog.Build.ProgramRunning"),
                     CodeTrust.Shown(Path.GetFileName(exePath)));
             else if (diagnosed is not null && outcome.LineEndingMessageKey is { } key)
@@ -795,9 +795,10 @@ public class Vb6ToolchainService : IVb6ToolchainService
         }
     }
 
-    private bool IsRunning(string image) =>
-        startedPrograms.Any(pair => HostFilePath.Comparer.Equals(pair.Value, image) && IsAlive(pair.Key))
-        || RunningImages().Contains(image, HostFilePath.Comparer);
+    // By where the program really is or by the path the build was given: one started through a linked folder can show either.
+    private bool IsRunning(params string[] images) =>
+        startedPrograms.Any(pair => images.Contains(pair.Value, HostFilePath.Comparer) && IsAlive(pair.Key))
+        || RunningImages().Any(running => images.Contains(running, HostFilePath.Comparer));
 
     private static bool IsAlive(Process process)
     {
