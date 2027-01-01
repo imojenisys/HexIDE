@@ -32,6 +32,7 @@ public sealed class VbCollection(BasicInterpreter interpreter) : ICSharpAsyncPro
 
     /// <summary>The references the program holds to it, as <see cref="VbObject.RefCount"/> counts a class instance's.</summary>
     internal int RefCount;
+    internal long CreationVersion { get; init; }
 
     /// <summary>How many items it holds, for the debugger's Locals and Watch.</summary>
     internal int ItemCount => items.Count;

@@ -864,6 +864,25 @@ public class SeveralFormsTests
         run.Printed.Should().Equal("f2 initialize", "in with", "f2 load", "caption set in with");
     }
 
+    // #8083 changes the lifetime of a With's own object. A default instance still belongs to its form name.
+    [AvaloniaFact]
+    public void Leaving_a_With_on_a_form_name_keeps_the_default_instance_lifetime()
+    {
+        using var run = Start("""
+            Private Sub Form_Load()
+                With Form2
+                    .pub = 1
+                    GoTo H
+                End With
+            H:  Set Form2 = Nothing
+                Debug.Print "h"
+            End Sub
+            """);
+
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("f2 initialize", "f2 terminate", "h");
+    }
+
     [AvaloniaTheory]
     [InlineData("ByVal f As Object")]
     [InlineData("f As Object")]

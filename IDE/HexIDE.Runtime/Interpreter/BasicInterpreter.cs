@@ -1225,6 +1225,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         !MissingStdoleType(name) && (name.ToLowerInvariant() is "stdole.picture" or "stdole.ipicturedisp"
             || name.ToLowerInvariant() is "picture" or "ipicturedisp" && !Modules.TryGet(name, out _));
 
+    // A With can tell a fresh factory result from an object the function read from existing storage (#8083).
+    internal long ObjectCreationVersion { get; private set; }
+
     /// <summary>Instantiate a class or form (<c>New ClassName</c>). A form gets its own window context (#4598).
     /// For a class, build this instance's OWN field env by cloning the
     /// class template env (so the shared <c>Debug</c>/<c>Err</c>/global slots carry over) then re-running the
@@ -1253,12 +1256,15 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         {
             if (Forms is null)
                 throw new NotImplementedException($"New {className} requires a forms program (#4598).");
-            return await Forms.MakeInstance(classDef, publish);
+            var version = ++ObjectCreationVersion;
+            var form = await Forms.MakeInstance(classDef, publish);
+            form.CreationVersion = version;
+            return form;
         }
         await ResolveObjectModuleEnums(classDef);
         var instanceEnv = classDef.ModuleEnv.Clone();
         await RunDeclarationItems(classDef, instanceEnv);
-        var instance = new VbObject(classDef, instanceEnv) { Interpreter = this };
+        var instance = new VbObject(classDef, instanceEnv) { Interpreter = this, CreationVersion = ++ObjectCreationVersion };
         createdClasses.Add(new WeakReference<VbObject>(instance));
         if (createdClasses.Count >= compactCreatedClassesAt)
         {
@@ -1347,7 +1353,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     {
         if (SuppressUserProcedureCalls && DebugController?.State == Debugging.DebugState.Paused)
             throw new Debugging.ImmediateEvalException("Creating objects is not available in the Immediate window.");
-        return new VbCollection(this);
+        return new VbCollection(this) { CreationVersion = ++ObjectCreationVersion };
     }
 
     /// <summary>Decrement the reference count of a live class instance; fire <c>Class_Terminate</c> the instant it
@@ -2230,10 +2236,21 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         }
         finally
         {
-            topLevelExecutor?.LetGoOfWiths();
+            var executor = topLevelExecutor;
             topLevelExecutor = null;
-            if (Forms is null)
-                await ReleasePredeclaredInstances();
+            try
+            {
+                if (executor is not null)
+                {
+                    executor.LetGoOfWiths();
+                    await executor.ReleaseWithObjects();
+                }
+            }
+            finally
+            {
+                if (Forms is null)
+                    await ReleasePredeclaredInstances();
+            }
         }
     }
 
@@ -3000,6 +3017,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         var suspensionsAtEntry = walkSuspensions;
         bool holdsMe = false;
         bool hasReturnSlot = false;
+        StatementExecutor? executor = null;
         var walk = Events?.Current;
         var previousEventInstance = walk?.EventInstance;
         if (walk is not null && previousEventInstance is null && isEntry && me?.Value is VbObject eventInstance)
@@ -3064,7 +3082,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             {
                 // The callee runs with its OWN per-activation statement-frame stack (re-entrancy isolation).
                 // A class's or a form's Statics are its instance's, and a standard module's are the run's (#1491).
-                var executor = new StatementExecutor(this, callee, owner, ownedSlots, new Stack<List<Vb6Value>>(), proc.Name,
+                executor = new StatementExecutor(this, callee, owner, ownedSlots, new Stack<List<Vb6Value>>(), proc.Name,
                     checkedArrayReturn)
                 {
                     IsEntry = isEntry,
@@ -3223,10 +3241,20 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             }
             finally
             {
-                if (walk is not null)
-                    walk.EventInstance = previousEventInstance;
-                foreach (var slot in callee.AllocatedSlots)
-                    ExecutionContext.State.Free(slot);
+                try
+                {
+                    // #8083: the With's saved object goes with the locals. Its order among them is unmeasured,
+                    // so release it after them.
+                    if (executor is not null)
+                        await executor.ReleaseWithObjects();
+                }
+                finally
+                {
+                    if (walk is not null)
+                        walk.EventInstance = previousEventInstance;
+                    foreach (var slot in callee.AllocatedSlots)
+                        ExecutionContext.State.Free(slot);
+                }
             }
         }
         // A procedure whose last statement raised an event that reached End, or faulted, has no statement left for

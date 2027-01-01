@@ -39,6 +39,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // The arrays that each With in this procedure holds, until its End With, until it's entered again, or until the procedure ends.
     // Jumping out of it, with GoTo, Exit For or an error, lets go of nothing (measured, #7944).
     private Dictionary<VB6Parser.WithStmtContext, IReadOnlyList<VBArray>>? heldByWith;
+    // Only Withs left early need a saved object, one per statement in this activation (#8083).
+    private Dictionary<VB6Parser.WithStmtContext, Vb6Value>? objectsHeldByWith;
 
     // Each For statement's limit and step as this activation last evaluated them: VB6's loop state, kept per call and zero
     // at its start. Only a For whose header raised under Resume Next ever reads them (see RunUninitialisedFor).
@@ -8072,6 +8074,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     public override async Task<ControlFlow> VisitWithStmt(VB6Parser.WithStmtContext context)
     {
+        if (objectsHeldByWith is not null)
+            await ReleaseWithObject(context);
         if (context.NEW() == null)
             return await RunWith(context);
         // Its own frame: the object goes at End With (#4599, #7121), and the statements of a single-line If share one.
@@ -8092,6 +8096,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         Vb6Value target;
         IReadOnlyList<VBArray> held = [];
         Func<Vb6Value>? variant = null;
+        var creationVersion = interpreter.ObjectCreationVersion;
         try
         {
             // The With New lifetime of MDI forms and children is still unmeasured (#7121).
@@ -8121,7 +8126,48 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             interpreter.AddRef(target);
             stmtFrames.Peek().Add(target);
         }
-        return await RunWithBody(context, target, held, variant);
+        return await RunWithBody(context, target, held, variant, creationVersion);
+    }
+
+    private Task KeepWithObject(VB6Parser.WithStmtContext context, Vb6Value target, long creationVersion)
+    {
+        var created = target.Value switch
+        {
+            VbObject instance => instance.CreationVersion,
+            VbCollection collection => collection.CreationVersion,
+            BasicInterpreter.LibraryObject library => library.CreationVersion,
+            _ => 0,
+        };
+        // A direct factory result can also be the With's own. An older object can reach the same temporary
+        // frame through a call, and a variable or a member chain keeps its existing lifetime (#8083).
+        if (created <= creationVersion)
+            return Task.CompletedTask;
+        if (context.NEW() is null)
+        {
+            var header = context.implicitCallStmt_InStmt();
+            if (header.iCS_S_MembersCall() is not null || header.iCS_S_DictionaryCall() is not null
+                || header.iCS_S_VariableOrProcedureCall()?.dictionaryCallStmt() is not null
+                || header.iCS_S_ProcedureOrArrayCall()?.dictionaryCallStmt() is not null
+                || !stmtFrames.Peek().Exists(value => ReferenceEquals(value.Value, target.Value)))
+                return Task.CompletedTask;
+        }
+
+        var objects = objectsHeldByWith ??= [];
+        objects.TryGetValue(context, out var previous);
+        interpreter.AddRef(target);
+        objects[context] = target;
+        return previous.Value is null ? Task.CompletedTask : interpreter.ReleaseRef(previous);
+    }
+
+    private Task ReleaseWithObject(VB6Parser.WithStmtContext context) =>
+        objectsHeldByWith is not null && objectsHeldByWith.Remove(context, out var target)
+            ? interpreter.ReleaseRef(target) : Task.CompletedTask;
+
+    internal Task ReleaseWithObjects()
+    {
+        if (objectsHeldByWith is not { } objects) return Task.CompletedTask;
+        objectsHeldByWith = null;
+        return ReleaseEach([.. objects.Values]);
     }
 
     private void HoldForWith(VB6Parser.WithStmtContext context, IReadOnlyList<VBArray> arrays)
@@ -8147,7 +8193,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         heldByWith = null;
     }
 
-    private async Task<ControlFlow> RunWithBody(VB6Parser.WithStmtContext context, Vb6Value target, IReadOnlyList<VBArray> held, Func<Vb6Value>? variant)
+    private async Task<ControlFlow> RunWithBody(VB6Parser.WithStmtContext context, Vb6Value target, IReadOnlyList<VBArray> held,
+        Func<Vb6Value>? variant, long creationVersion)
     {
         HoldForWith(context, held);
         withTargets.Push(target, variant);
@@ -8157,13 +8204,23 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             {
                 var result = await Visit(block);
                 if (result != ControlFlow.Nothing)
+                {
+                    await KeepWithObject(context, target, creationVersion);
                     return result;
+                }
             }
             await LineGate(context.END_WITH());
         }
-        catch (VBRunTimeException ex) when (HasResumeFrames(ex))
+        catch (GoToSignal)
         {
-            await SuspendConstruct(ex, () => RunWithBody(context, target, held, variant), variant is null ? target : default);
+            await KeepWithObject(context, target, creationVersion);
+            throw;
+        }
+        catch (VBRunTimeException ex)
+        {
+            await KeepWithObject(context, target, creationVersion);
+            if (HasResumeFrames(ex))
+                await SuspendWith(ex, context, target, held, variant, creationVersion);
             throw;
         }
         finally
@@ -8173,6 +8230,16 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         LetGoOfWith(context);
         return ControlFlow.Nothing;
     }
+
+    private Task SuspendWith(VBRunTimeException error, VB6Parser.WithStmtContext context, Vb6Value target,
+        IReadOnlyList<VBArray> held, Func<Vb6Value>? variant, long creationVersion) => SuspendConstruct(error, async () =>
+    {
+        // Replay has adopted its statement temporaries. Its With is active again, so let that frame
+        // release the target normally if it reaches End With.
+        if (objectsHeldByWith?.TryGetValue(context, out var saved) == true && ReferenceEquals(saved.Value, target.Value))
+            await ReleaseWithObject(context);
+        return await RunWithBody(context, target, held, variant, creationVersion);
+    }, variant is null ? target : default);
 
     // The innermost With target for a leading-dot member reference, or Error 91 when there is no active With.
     // `withTargets` is this activation's own stack, so a leading dot in a callee (which never inherits the
