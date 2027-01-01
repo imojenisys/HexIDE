@@ -167,6 +167,47 @@ internal static class LineEdits
         return builder.ToString();
     }
 
+    /// <summary>Maps character positions through the same line alignment as the text changes.</summary>
+    internal static Func<int, int> MapPositions(string before, string after)
+    {
+        if (before == after) return offset => Math.Clamp(offset, 0, after.Length);
+
+        var old = SplitWithEnd(before);
+        var current = SplitWithEnd(after);
+        var hunks = Hunks(old, current);
+        return offset =>
+        {
+            offset = Math.Clamp(offset, 0, before.Length);
+            var line = old.FindLastIndex(candidate => candidate.Start <= offset);
+            var shift = 0;
+            foreach (var (a, b, c, d) in hunks)
+            {
+                if (line < a) break;
+                if (line < b)
+                {
+                    // A changed line keeps its place within the replacement. A deletion takes the line
+                    // that follows it, or the last line when the deletion reaches the end.
+                    var last = Math.Min(Math.Max(c, d - 1), current.Count - 1);
+                    return InLine(Math.Min(c + line - a, last));
+                }
+                shift = d - b;
+            }
+            return InLine(line + shift);
+
+            int InLine(int target) => current[target].Start
+                + Math.Clamp(offset - old[line].Start, 0, current[target].Content.Length);
+        };
+    }
+
+    // An editor also has a line at EOF when the file is empty or ends in a newline.
+    private static List<Line> SplitWithEnd(string text)
+    {
+        var lines = Split(text);
+        if (lines.Count == 0 || lines[^1].Terminated)
+            lines.Add(new Line("", text.Length, text.Length, false));
+        return lines;
+    }
+
     /// <summary>One line: its text without terminator, and where it sits in the original string.</summary>
     private readonly record struct Line(string Content, int Start, int Next, bool Terminated)
     {

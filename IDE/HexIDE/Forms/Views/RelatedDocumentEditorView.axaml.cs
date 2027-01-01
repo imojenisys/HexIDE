@@ -115,6 +115,7 @@ public partial class RelatedDocumentEditorView : UserControl
     private System.ComponentModel.PropertyChangedEventHandler? _vmCaretSync;
     private EventHandler? _caretMoved;
     private EventHandler? _selectionChanged;
+    private EditorReloadView? _reloadView;
     private bool _syncingSelection;
     private System.ComponentModel.PropertyChangedEventHandler? _tabWidthChanged;
     private ISettingsService? _tabWidthSettings;
@@ -161,6 +162,7 @@ public partial class RelatedDocumentEditorView : UserControl
 
         var editor = this.FindControl<TextEditor>("TextEditor");
         if (editor is null || DataContext is not RelatedDocumentEditorViewModel vm) return;
+        var restoreReloadPosition = vm.ReloadPosition.HasMappedNavigation(vm);
 
         _markerService = new LspTextMarkerService(editor);
         editor.TextArea.TextView.BackgroundRenderers.Add(_markerService);
@@ -173,7 +175,6 @@ public partial class RelatedDocumentEditorView : UserControl
         // that has not changed — so without this the squiggles would vanish on a dock move and stay gone.
         OnMarkersChanged(vm.Markers);
 
-        AttachCaretSync(editor, vm);
         PlainEditorCommands.IndentAsTheTextDoes(editor, vm.Settings.TabWidth);
         _tabWidthChanged = (_, e) =>
         {
@@ -207,6 +208,9 @@ public partial class RelatedDocumentEditorView : UserControl
         _onTextChangedForFolding = (_, _) => ScheduleFolding(editor, vm);
         editor.TextChanged += _onTextChangedForFolding;
         _foldingEditor = editor;
+        _reloadView = new EditorReloadView(editor, vm, vm.ReloadPosition.Primary, OpenFoldsOver,
+            restoreOnAttach: restoreReloadPosition);
+        AttachCaretSync(editor, vm);
         ScheduleFolding(editor, vm);
         if (vm.ExternalDebugger is { } debugger)
             _stopMark = new(editor, debugger, () => vm.RelatedDocument?.AbsolutePath,
@@ -321,7 +325,7 @@ public partial class RelatedDocumentEditorView : UserControl
     {
         _vmCaretSync = (_, args) =>
         {
-            if (_syncingSelection) return;
+            if (_syncingSelection || vm.ReloadPosition.IsReplacing) return;
             switch (args.PropertyName)
             {
                 case nameof(RelatedDocumentEditorViewModel.SelectionStart):
@@ -355,7 +359,8 @@ public partial class RelatedDocumentEditorView : UserControl
         // once laid out, and scrolls to it, as the code window does: the document arrives by binding, and moving the caret
         // before it has would be lost.
         var placed = vm.CaretOffset;
-        if (placed > 0 || vm.SelectionLength > 0)
+        // A reload already queued its selection, caret and viewport together.
+        if (_reloadView?.IsRestoring != true && (placed > 0 || vm.SelectionLength > 0))
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (DataContext != vm) return;
@@ -365,11 +370,14 @@ public partial class RelatedDocumentEditorView : UserControl
                         nameof(RelatedDocumentEditorViewModel.SelectionLength)));
             }, Avalonia.Threading.DispatcherPriority.Loaded);
 
-        _caretMoved = (_, _) => vm.CaretOffset = editor.CaretOffset;
+        _caretMoved = (_, _) =>
+        {
+            if (!vm.ReloadPosition.IsReplacing) vm.CaretOffset = editor.CaretOffset;
+        };
         editor.TextArea.Caret.PositionChanged += _caretMoved;
         _selectionChanged = (_, _) =>
         {
-            if (_syncingSelection) return;
+            if (_syncingSelection || vm.ReloadPosition.IsReplacing) return;
             _syncingSelection = true;
             try
             {
@@ -402,6 +410,8 @@ public partial class RelatedDocumentEditorView : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        _reloadView?.Dispose();
+        _reloadView = null;
         _stopMark?.Dispose();
         _stopMark = null;
         _documentLinks?.Dispose();

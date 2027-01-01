@@ -1274,6 +1274,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         }
     }
 
+    internal EditorReload ReloadPosition { get; } = new();
+
     /// <summary>
     /// Replaces the whole buffer -- header and code both -- after the file watcher reloaded the underlying
     /// file from disk. Preserves the caret position best-effort. The <c>Document.Text</c> assignment raises
@@ -1300,13 +1302,18 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     /// designer block gained a longer caption -- and the editor unfolds a fold the caret moves into, so the
     /// header opened as though the developer had expanded it (#273 task 3.14). A caret that was in the header
     /// is left at its offset, clamped, since nothing says where the same text now is.
+    /// This was the behaviour before #8477.
+    /// </para>
+    /// <para>
+    /// Since #8477, the caret, selection and viewport follow the lines of their text. The header and body
+    /// are aligned separately so a concurrent change to either half cannot move positions in the other.
     /// </para>
     /// </remarks>
     internal void ReloadFrom(string newPrefix, string newBody)
     {
         EndTypedLine();
         var whole = newPrefix + newBody;
-        var oldPrefixLength = bufferPrefix.Length;
+        var oldPrefix = bufferPrefix;
         bufferPrefix = newPrefix;
 
         // The reload has already adopted the file's fidelity verdict into the same FormDefinition, so nothing
@@ -1320,13 +1327,15 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         // recovery restores unsaved work into it (#499).
         RefreshModelModified();
 
-        if (string.Equals(Document.Text, whole, StringComparison.Ordinal))
+        var before = Document.Text;
+        if (string.Equals(before, whole, StringComparison.Ordinal))
             return;
-        var caret = CaretOffset;
-        Document.Text = whole;
-        if (caret >= oldPrefixLength)
-            caret += newPrefix.Length - oldPrefixLength;
-        CaretOffset = Math.Clamp(caret, 0, Document.TextLength);
+        var boundary = Math.Min(oldPrefix.Length, before.Length);
+        var header = CaretPlace.Between(before[..boundary], newPrefix);
+        var body = CaretPlace.Between(before[boundary..], newBody);
+        ReloadPosition.Replace(this, offset => offset < boundary
+            ? header(offset) : newPrefix.Length + body(offset - boundary), () => Document.Text = whole);
+        RememberSelection();
 
         // The history is discarded, because what it describes is gone: every entry holds an absolute offset
         // into a document that has just been replaced wholesale from disk, and undoing back across the
@@ -1350,7 +1359,8 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
 
     /// <summary>Forgets a selection that no longer covers the text that was selected, or that runs past the end.</summary>
     /// <remarks>No view keeps the selection in step while the tab is hidden, and a reload or a Replace All can change the text then.
-    /// Dropped, not shortened or moved: it would cover text nobody selected, and the next key would replace it (#8746, #8771).</remarks>
+    /// Dropped, not shortened or moved: it would cover text nobody selected, and the next key would replace it (#8746, #8771).
+    /// A reload now maps the ends of the selection itself and remembers the resulting text (#8477).</remarks>
     /// <param name="lostBox">A box was selected, and the view that shows the document now is a new one, without it. As an ordinary
     /// selection it would cover all the text between its corners.</param>
     internal void DropChangedSelection(bool lostBox)

@@ -250,21 +250,22 @@ public class CodeEditorSelectionTests : IDisposable
 
     // The file is reloaded, or a Replace All runs over the project, while its tab is hidden. Showing the tab again ended HexIDE (#8746).
     // One letter selected near the end is enough, and how most people would meet it.
-    public static TheoryData<string, ModuleKind, bool, bool, string> HiddenSelections()
+    // Reloads now map the selection (#8477). Replace All still exercises the stale-selection guard.
+    public static TheoryData<string, ModuleKind, bool, string> HiddenSelections()
     {
-        var rows = new TheoryData<string, ModuleKind, bool, bool, string>();
+        var rows = new TheoryData<string, ModuleKind, bool, string>();
         foreach (var selected in new[] { "last letter", "everything", "last four lines", "box" })
             foreach (var kind in new[] { ModuleKind.StandardModule, ModuleKind.ClassModule })
                 foreach (var sameView in new[] { false, true })
                     foreach (var pane in new[] { "", "upper", "lower" })
-                        rows.Add(selected, kind, sameView, kind == ModuleKind.ClassModule, pane);
+                        rows.Add(selected, kind, sameView, pane);
         return rows;
     }
 
     [AvaloniaTheory]
     [MemberData(nameof(HiddenSelections))]
     public async System.Threading.Tasks.Task ASelectionThatNoLongerFitsIsDroppedWhenItsTabIsShownAgain(
-        string selected, ModuleKind kind, bool sameView, bool replaceAll, string pane)
+        string selected, ModuleKind kind, bool sameView, string pane)
     {
         using var vm = MakeViewModel().Initialize(AModule("Sub Main()\r\n    needle = needle\r\n    needle = 1\r\nEnd Sub\r\n", kind: kind));
         var view = Show(vm);
@@ -285,7 +286,7 @@ public class CodeEditorSelectionTests : IDisposable
         else editor.Select(fourUp.Offset, end - fourUp.Offset);
         vm.SelectionLength.Should().Be(editor.SelectionLength).And.BeGreaterThan(0);
 
-        await Hide(vm, replaceAll);
+        await Hide(vm, replaceAll: true);
         var text = vm.Document.Text;
         view = ShowAgain(vm, sameView ? view : null);
         editor = Pane(view);
@@ -306,11 +307,12 @@ public class CodeEditorSelectionTests : IDisposable
     {
         using var vm = MakeViewModel().Initialize(AModule());
         var view = Show(vm);
-        view.FindControl<TextEditor>("TextEditor")!.SelectAll();
+        var body = vm.Document.Text.IndexOf("Sub Main", StringComparison.Ordinal);
+        view.FindControl<TextEditor>("TextEditor")!.Select(body, vm.Document.TextLength - body);
         _windows.Single().Content = null;
         Dispatcher.UIThread.RunJobs();
 
-        vm.ReloadFrom(vm.Document.Text[..vm.Document.Text.IndexOf("Sub Main", StringComparison.Ordinal)], "");
+        vm.ReloadFrom(vm.Document.Text[..body], "");
 
         ShowAgain(vm, sameView ? view : null).FindControl<TextEditor>("TextEditor")!.SelectionLength.Should().Be(0);
         vm.SelectionLength.Should().Be(0);
@@ -346,9 +348,9 @@ public class CodeEditorSelectionTests : IDisposable
         view.FindControl<TextEditor>("TextEditor")!.Select(vm.Document.Text.IndexOf("second", StringComparison.Ordinal), 6);
         _windows.Single().Content = null;
         Dispatcher.UIThread.RunJobs();
-        var body = vm.Document.Text.IndexOf("Sub Main", StringComparison.Ordinal);
+        var first = vm.Document.Text.IndexOf("    first", StringComparison.Ordinal);
 
-        vm.ReloadFrom(vm.Document.Text[..body], "Sub Main()\r\n    zeroth = 0\r\n    first = 1\r\n    second = 2\r\nEnd Sub\r\n");
+        vm.Document.Insert(first, "    zeroth = 0\r\n");
         var text = vm.Document.Text;
         var editor = ShowAgain(vm, sameView ? view : null).FindControl<TextEditor>("TextEditor")!;
 

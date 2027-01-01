@@ -1714,6 +1714,50 @@ public class CodeEditorViewModelTests : IDisposable
     }
 
     [Vb6Format]
+    [AvaloniaTheory]
+    [InlineData("\n", "first;second;    Pr|int 1;last", "first;inserted;second;    Pr|int 1;last")]
+    [InlineData("\r\n", "first;second;    Pr|int 1;last", "first;inserted;second;    Pr|int 1;last")]
+    [InlineData("\r\n", "first;    Pr|int 1;last", "first;    Pr|int 1;inserted;last")]
+    [InlineData("\n", "first;    Print 1|23;last", "first;    Say 2|;last")]
+    [InlineData("\n", "first;    Print 1|23;last", "first;    Print|;    123;last")]
+    [InlineData("\n", "first;removed;an|other;next;last", "first;ne|xt;last")]
+    [InlineData("\n", "first;removed;an|other", "fi|rst")]
+    public void ReloadMapsTheCaretByLine(string newline, string before, string after)
+    {
+        before = before.Replace(";", newline);
+        after = after.Replace(";", newline);
+        var module = TestHelpers.CreateModule(name: "Module1");
+        module.UpdateCode(before.Replace("|", ""));
+        var vm = CreateSut().Initialize(module);
+        var prefix = FormCodeText.Prefix(module);
+        vm.CaretOffset = prefix.Length + before.IndexOf('|');
+
+        vm.ReloadFrom(prefix, after.Replace("|", ""));
+
+        vm.CaretOffset.Should().Be(prefix.Length + after.IndexOf('|'));
+    }
+
+    [Vb6Format]
+    [AvaloniaFact]
+    public void ReloadMapsBothSelectionEndsWhenTheHeaderAndBodyGrow()
+    {
+        var module = TestHelpers.CreateModule(name: "Module1");
+        module.UpdateCode("Sub Main()\r\n    First\r\n    Last\r\nEnd Sub\r\n");
+        var vm = CreateSut().Initialize(module);
+        var start = vm.Document.Text.IndexOf("First", StringComparison.Ordinal);
+        var end = vm.Document.Text.IndexOf("Last", StringComparison.Ordinal) + "Last".Length;
+        vm.SelectionStart = start;
+        vm.SelectionLength = end - start;
+        vm.CaretOffset = end;
+        module.RecordOriginalHeader("Attribute VB_Name = \"Module1\"\r\nAttribute VB_Description = \"New\"\r\n");
+
+        vm.ReloadFrom(FormCodeText.Prefix(module), "Sub Main()\r\n    First\r\n    Inserted\r\n    Last\r\nEnd Sub\r\n");
+
+        vm.Document.GetText(vm.SelectionStart, vm.SelectionLength).Should().Be("First\r\n    Inserted\r\n    Last");
+        vm.CaretOffset.Should().Be(vm.SelectionStart + vm.SelectionLength);
+    }
+
+    [Vb6Format]
     [AvaloniaFact]
     public void AReloadThatShrinksTheHeaderKeepsTheCaretInTheCode()
     {
