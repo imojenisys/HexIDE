@@ -45,8 +45,7 @@ internal static class TreeViewPersistence
         var basis = instance.GetPropertyOrDefault(InBoxComponentClass.ExtentBasisProperty);
         Extent("_ExtentX", VBProperties.WidthProperty, basis?.Width);
         Extent("_ExtentY", VBProperties.HeightProperty, basis?.Height);
-        if (raw.ContainsKey("_Version")) Carried("_Version");
-        else vb.WriteProperty("_Version", typeof(int), 393217);
+        ControlVersionPersistence.Write(vb, instance, citations);
         foreach (var (name, defaultValue) in Own)
         {
             if (name == "OLEDropMode" && FormSerializer.WriteExternalDropMode(vb, instance))

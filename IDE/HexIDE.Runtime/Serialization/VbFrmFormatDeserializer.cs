@@ -103,6 +103,8 @@ public partial class VbFrmFormatDeserializer
     /// </summary>
     public List<string> HeaderLines { get; } = new();
 
+    internal Action<VBSerializedComponent, string, int>? OwnPropertyRead { get; init; }
+
     public (VBSerializedComponent, string) Deserialize(string input)
     {
         {
@@ -160,6 +162,7 @@ public partial class VbFrmFormatDeserializer
                         _openBlocks.Peek().Fields[property] = block.Fields;
                     else
                     {
+                        OwnPropertyRead?.Invoke(componentStack.Peek(), property, lineNumber);
                         componentStack.Peek().Properties[property] = block.Fields;
                         componentStack.Peek().PropertyAssignments.Add(new(property, block.Fields));
                         componentStack.Peek().PropertyValueTexts.Add(default);
@@ -325,6 +328,7 @@ public partial class VbFrmFormatDeserializer
             return;
 
         var (propertyName, valueText) = property;
+        OwnPropertyRead?.Invoke(serializedComponent, propertyName, lineNumber);
         if (valueText.Length == 0)
         {
             serializedComponent.OrderedRawProperties.Add((propertyName, new List<string> { rawLine }));

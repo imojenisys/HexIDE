@@ -2480,12 +2480,15 @@ public class ToolbarRuntimeTests
     public async Task An_incomplete_button_bag_does_not_silently_run_as_an_empty_one()
     {
         (await Run("Debug.Print TypeName(Toolbar1)")).Should().Equal("Toolbar");
-        var configured = Form.Replace("Height = 660", "Height = 660\n              BeginProperty Buttons\n                 NumButtons = 1\n              EndProperty", StringComparison.Ordinal);
+        const string buttons = "              BeginProperty Buttons";
+        var configured = Form.Replace("Height = 660", $"Height = 660\n{buttons}\n                 NumButtons = 1\n              EndProperty", StringComparison.Ordinal);
         var definition = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "P"),
             configured, new NullSink())!;
-        var block = definition.UnknownChildSubtreeTexts.Single();
-        new FormSerializer().Serialize(definition, "Form1.frm").Item1.ReplaceLineEndings()
-            .Should().Contain(block.ReplaceLineEndings());
+        // #9248 and the Toolbar oracle's saved-file table put 393216 before Buttons.
+        var expected = definition.UnknownChildSubtreeTexts.Single().ReplaceLineEndings("\n")
+            .Replace(buttons, "      _Version        =   393216\n" + buttons, StringComparison.Ordinal);
+        new FormSerializer().Serialize(definition, "Form1.frm").Item1.ReplaceLineEndings("\n")
+            .Should().Contain(expected);
         var act = () => Run("", configured);
         await act.Should().ThrowAsync<NotImplementedException>()
             .WithMessage("*Toolbar*not implemented*1088*");

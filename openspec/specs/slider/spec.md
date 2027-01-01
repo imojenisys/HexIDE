@@ -67,7 +67,7 @@ until their designer edits can be saved faithfully. A form whose Slider lines ar
 - **WHEN** a form contains a Slider whose own properties have not been edited
 - **THEN** the form can be saved with either LF or CRLF input line endings
 - **AND** saving retains its Slider own property file values and spelling in VB6's order
-- **AND** a code edit is saved without changing the carried Slider lines
+- **AND** a code edit preserves the carried Slider lines with `_Version` following the [control version save rule](../serialization-round-trip/spec.md#requirement-known-add-on-controls-save-their-own-version)
 - **AND** those own properties remain view-only
 
 ### Requirement: Measured input and drawing
