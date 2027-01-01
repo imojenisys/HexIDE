@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -933,20 +934,158 @@ public class ListViewObjectModelTests
         printed.Select(v => v.Value).Should().Equal("d", "b", "a", "c", "a", "b", "c", "d");
     }
 
-    [AvaloniaTheory]
-    [InlineData("")]
-    [InlineData("Debug.Print ListView1.ListItems(1).Text")]
-    public async Task An_item_read_that_causes_a_sort_refuses_unmeasured_punctuation_ties(string betweenAdds)
+    // #8223: in-box-controls-the-listview.md, "Two texts that differ only in their punctuation".
+    public static TheoryData<string, string, int, bool, int> PunctuationPairs()
     {
-        var (_, _, ctx, env) = ContainerRuntimeHarness.Spawn(Form);
-        await ContainerRuntimeHarness.Run(ctx, env, $"""
+        (string Left, string Right, int Order)[] pairs =
+        [
+            ("coop", "co-op", -1),
+            ("co-op", "co'op", 1),
+            ("co-op", "coo-p", 1),
+            ("co'op", "coo'p", 1),
+            ("co-op", "c-o-op", -1),
+            ("co'op", "c'o'op", -1),
+            ("co-op", "Co'op", 1),
+            ("Co-op", "co'op", 1),
+            ("co-op", "CO-OP", 0),
+            ("co-op", "co--op", -1),
+            ("co-'op", "co'-op", 1),
+            ("-coop", "coop-", 1),
+            ("co-op", "co op", 1),
+            ("co-op", "co_op", 1),
+            ("co-op", "co.op", 1),
+            ("co-op", "coop'", 1),
+            ("c-oop", "co'op", 1),
+            ("c'oop", "co-op", 1),
+        ];
+        var rows = new TheoryData<string, string, int, bool, int>();
+        foreach (var (left, right, order) in pairs)
+            for (var direction = 0; direction <= 1; direction++)
+            {
+                rows.Add(left, right, order, false, direction);
+                rows.Add(left, right, order, true, direction);
+            }
+        return rows;
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(PunctuationPairs))]
+    public async Task Sorting_punctuation_pairs_matches_the_measured_order(
+        string left, string right, int order, bool reverseAdds, int direction)
+    {
+        var (first, second) = reverseAdds ? (right, left) : (left, right);
+        var reverseOrder = order * (reverseAdds ? -1 : 1) * (direction == 0 ? 1 : -1) > 0;
+        (await Run($"""
+            ListView1.View = 3
+            ListView1.SortOrder = {direction}
+            ListView1.Sorted = True
+            ListView1.ListItems.Add , , "{first}"
+            ListView1.ListItems.Add , , "{second}"
+            ListView1.Refresh
+            Debug.Print ListView1.ListItems(1).Text, ListView1.ListItems(2).Text
+            """, resumeNext: false)).Should().Equal(reverseOrder ? [second, first] : [first, second]);
+    }
+
+    // #8223: the nine texts measured together, including a stable case-only tie.
+    [AvaloniaFact]
+    public async Task Sorting_nine_punctuated_texts_matches_the_measured_list()
+    {
+        string[] input = ["co-op", "coops", "coop'", "c-o-op", "co'op", "co-o", "Co-op", "coo-p", "coop"];
+        var adds = string.Join("\n", input.Select(text => $"ListView1.ListItems.Add , , \"{text}\""));
+        (await Run($"""
+            ListView1.View = 3
+            {adds}
+            ListView1.Sorted = True
+            For Each item In ListView1.ListItems
+                Debug.Print item.Text
+            Next
+            """, resumeNext: false)).Should().Equal("co-o", "coop", "coop'", "coo-p", "co'op", "co-op", "Co-op", "c-o-op", "coops");
+    }
+
+    // StrComp's table holds the characters VB6 was asked about, and puts every other letter behind the z. A list with one of those goes on by the alphabet,
+    // as before #8223: not measured.
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_list_with_other_letters_is_sorted_by_the_alphabet(int direction)
+    {
+        string[] sorted = ["Čapek", "Cibulka", "co'op", "co-op", "ďáblík", "Dvořák", "Zeman", "Ζωή", "Ирина"];
+        var adds = string.Join("\n", sorted.OrderBy(text => text.Length).ThenBy(text => text[^1]).Select(text => $"ListView1.ListItems.Add , , \"{text}\""));
+        (await Run($"""
+            ListView1.View = 3
+            ListView1.SortOrder = {direction}
+            {adds}
+            ListView1.Sorted = True
+            For Each item In ListView1.ListItems
+                Debug.Print item.Text
+            Next
+            """, resumeNext: false)).Should().Equal(direction == 0 ? sorted : sorted.Reverse());
+    }
+
+    // #8223: co'op precedes co-op, including when an indexed or keyed read settles a pending sort.
+    [AvaloniaTheory]
+    [InlineData("", "Debug.Print ListView1.ListItems(1).Text", "co'op")]
+    [InlineData("Set seen = ListView1.ListItems(1)", "Debug.Print ListView1.ListItems(1).Text", "co'op")]
+    [InlineData("ListView1.Refresh", "Debug.Print ListView1.ListItems(1).Text", "co'op")]
+    [InlineData("", "Debug.Print ListView1.ListItems(\"apostrophe\").Index", "1")]
+    public async Task Sorting_punctuation_ties_works_on_add_and_item_access(string betweenAdds, string firstRead, string expected)
+    {
+        (await Run($"""
             ListView1.Sorted = True
             ListView1.ListItems.Add , , "co-op"
             {betweenAdds}
-            ListView1.ListItems.Add , , "co'op"
-            """);
-        Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print ListView1.ListItems(1).Text");
-        await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*punctuated words*#1085*");
+            ListView1.ListItems.Add , "apostrophe", "co'op"
+            {firstRead}
+            Debug.Print ListView1.ListItems(2).Text
+            """, resumeNext: false)).Should().Equal(expected, "co-op");
+    }
+
+    // The #8223 ListView rows follow StrComp. The whole Text order in
+    // option-compare-text-and-vb6s-text-compare.md puts the full stop before the underscore.
+    [AvaloniaFact]
+    public async Task Sorting_sampled_untied_pairs_keeps_the_old_order_where_it_matches_text_compare()
+    {
+        const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _.-'";
+        var random = new Random(8223);
+        var oldOrder = CultureInfo.GetCultureInfo("en-US").CompareInfo;
+        var list = new VBListView();
+        list.TrySetProperty("View", new Vb6Value(3L));
+
+        string RandomText() => new(Enumerable.Range(0, random.Next(1, 9))
+            .Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray());
+        static string Word(string text) => text.Replace("-", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal);
+
+        var mismatches = new List<string>();
+        for (var checkedPairs = 0; checkedPairs < 5000;)
+        {
+            var a = RandomText();
+            var b = RandomText();
+            if (checkedPairs % 10 == 0)
+                (a, b) = ("_" + a, "." + b);
+            var wordA = Word(a);
+            var wordB = Word(b);
+            var old = oldOrder.Compare(wordA, wordB, CompareOptions.IgnoreCase);
+            if (old == 0)
+                continue;
+
+            var firstDifference = wordA.ToUpperInvariant().Zip(wordB.ToUpperInvariant())
+                .FirstOrDefault(pair => pair.First != pair.Second);
+            var expected = firstDifference switch
+            {
+                ('.', '_') => a,
+                ('_', '.') => b,
+                _ => old < 0 ? a : b,
+            };
+            list.TrySetProperty("Sorted", new Vb6Value(false));
+            await list.Items.CallAsync("Clear", []);
+            await list.Items.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new Vb6Value(a)]);
+            await list.Items.CallAsync("Add", [Vb6Value.Missing, Vb6Value.Missing, new Vb6Value(b)]);
+            list.TrySetProperty("Sorted", new Vb6Value(true));
+            if (list.Items.Entries[0].Caption != expected && mismatches.Count < 10)
+                mismatches.Add($"'{a}' and '{b}': expected '{expected}' first, got '{list.Items.Entries[0].Caption}'");
+            checkedPairs++;
+        }
+        mismatches.Should().BeEmpty();
     }
 
     [AvaloniaFact]
@@ -1286,9 +1425,9 @@ public class ListViewObjectModelTests
         await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*ListSubItems*#9132*");
     }
 
-    // A paint has kept a refusal for the list's next read (#8101). A removed item no longer belongs to that sort.
+    // #9132: the removed item keeps its own members. #8223: the live list sorts co'op before co-op.
     [AvaloniaFact]
-    public async Task A_removed_item_does_not_ask_its_old_list_to_check_the_sort()
+    public async Task A_removed_item_still_has_its_own_values_after_its_old_list_sorts()
     {
         var (_, window, ctx, env) = ContainerRuntimeHarness.Laid(Form);
         try
@@ -1304,10 +1443,11 @@ public class ListViewObjectModelTests
                 a.Bold = True
                 s = a
                 Debug.Print a.Text, s, a.Bold
+                For Each item In ListView1.ListItems
+                    Debug.Print item.Text
+                Next
                 """, new HexIDE.Runtime.EventPump());
-            printed.Select(v => v.Value).Should().Equal("saved", "saved", true);
-            Func<Task> read = () => ContainerRuntimeHarness.Run(ctx, env, "Debug.Print ListView1.ListItems.Count");
-            await read.Should().ThrowAsync<NotImplementedException>().WithMessage("*punctuated words*#1085*");
+            printed.Select(v => v.Value).Should().Equal("saved", "saved", true, "co'op", "co-op");
         }
         finally { window.Close(); }
     }
@@ -1315,7 +1455,6 @@ public class ListViewObjectModelTests
     [AvaloniaTheory]
     [InlineData("item.ListSubItems.Remove 1\nsubitem.ReportIcon = 1.5", "Removed ListSubItem")]
     [InlineData("ListView1.MouseIcon = 1", "MouseIcon")]
-    [InlineData("ListView1.ListItems.Add , , \"co-op\"\nListView1.ListItems.Add , , \"co'op\"\nListView1.Sorted = True", "punctuated words")]
     public async Task Unmeasured_edges_refuse_explicitly(string code, string detail)
     {
         Func<Task> run = async () => await Run("""
