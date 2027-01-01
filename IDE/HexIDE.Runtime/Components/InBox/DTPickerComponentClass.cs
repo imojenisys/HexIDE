@@ -55,8 +55,4 @@ public sealed class DTPickerComponentClass : InBoxComponentClass
     ];
 
     protected override Control InstantiateInternal(ComponentInstance instance) => new VBDTPicker();
-
-    internal override Control InstantiateInternalForRun(ComponentInstance instance) =>
-        instance.GetPropertyOrDefault(VBLoader.DTPickerArrayTemplate) is { } template
-            ? new VBDTPicker(template) : InstantiateInternal(instance);
 }

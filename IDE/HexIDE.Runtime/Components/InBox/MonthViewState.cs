@@ -24,6 +24,19 @@ internal sealed class MonthViewState : ICSharpPropertyBag
 
     public MonthViewState() => selStart = selEnd = value;
 
+    internal void CopyTo(MonthViewState element)
+    {
+        if (selStart != selEnd)
+            throw new NotImplementedException("Load of a MonthView array element with a SelStart and SelEnd range is not implemented (#9032).");
+        (element.minDate, element.maxDate, element.value, element.selStart, element.selEnd) =
+            (minDate, maxDate, value, selStart, selEnd);
+        (element.multiSelect, element.maxSelCount, element.rows, element.columns) = (multiSelect, maxSelCount, rows, columns);
+        (element.startOfWeek, element.showToday, element.showWeekNumbers, element.scrollRate) =
+            (startOfWeek, showToday, showWeekNumbers, scrollRate);
+        (element.appearance, element.borderStyle, element.mousePointer, element.oleDropMode, element.enabled) =
+            (appearance, borderStyle, mousePointer, oleDropMode, enabled);
+    }
+
     public bool TryGetProperty(string name, out Vb6Value result)
     {
         result = name.ToLowerInvariant() switch

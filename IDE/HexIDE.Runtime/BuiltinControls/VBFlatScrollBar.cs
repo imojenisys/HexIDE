@@ -196,6 +196,14 @@ public sealed class VBFlatScrollBar : Control, ICSharpPropertyBag, IHeldControl
 
     public int Value => current;
 
+    internal void CopyTo(VBFlatScrollBar element)
+    {
+        (element.min, element.max, element.current, element.smallChange, element.largeChange) =
+            (min, max, current, smallChange, largeChange);
+        (element.orientation, element.appearance, element.arrows, element.mousePointer) =
+            (orientation, appearance, arrows, mousePointer);
+    }
+
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = name.ToLowerInvariant() switch

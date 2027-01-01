@@ -209,6 +209,16 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
     internal void RememberDesignBounds() =>
         original = (Canvas.GetLeft(this), Canvas.GetTop(this), Width, Height);
 
+    internal void CopyTo(VBUpDown element)
+    {
+        if (buddy is not null)
+            throw new NotImplementedException("Load of an UpDown array element with BuddyControl set is not implemented (#9032).");
+        if (acceleration != 0)
+            throw new NotImplementedException("Load of an UpDown array element with Acceleration set is not implemented (#9032).");
+        (element.min, element.max, element.current, element.increment) = (min, max, current, increment);
+        (element.alignment, element.wrap, element.dropMode, element.Horizontal) = (alignment, wrap, dropMode, Horizontal);
+    }
+
     internal void LoadProperties(List<(string Property, Vb6Value Value)> properties)
     {
         // The saved bag uses main's English coercion, including its group and currency forms (#7644).

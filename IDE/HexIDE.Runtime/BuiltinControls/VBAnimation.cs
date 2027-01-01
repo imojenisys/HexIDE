@@ -338,6 +338,12 @@ public sealed class VBAnimation : Control, ICSharpPropertyBag, ICustomHitTest
         }
     }
 
+    internal void CopyTo(VBAnimation element)
+    {
+        (element.autoPlay, element.center, element.backStyle, element.backColor, element.dropMode) =
+            (autoPlay, center, backStyle, backColor, dropMode);
+    }
+
     public bool TryGetProperty(string name, out Vb6Value value)
     {
         value = name.ToLowerInvariant() switch

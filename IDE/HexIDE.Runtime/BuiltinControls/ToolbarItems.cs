@@ -325,7 +325,11 @@ public sealed class ToolbarItems(VBToolbar toolbar, ToolbarItem? parent = null) 
 
     internal ToolbarItems Menus(ToolbarItem item) => new(toolbar, item);
 
-    internal IEnumerable<ToolbarItem.SavedState> SaveState() => Items.SelectMany(item => item.SaveState());
+    internal void CopyTo(ToolbarItems element, ToolbarItem? parentItem = null)
+    {
+        foreach (var item in Items)
+            element.Items.Add(item.CopyFor(element, parentItem));
+    }
 }
 
 public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag, ITagged
@@ -344,16 +348,17 @@ public sealed class ToolbarItem : ICSharpProxy, ICSharpPropertyBag, ITagged
     private long style, value;
     private bool enabled = true, visible = true, mixedState;
     private float width;
-    internal readonly record struct SavedState(ToolbarItem Item, string Key, string Text, Vb6Value Tag,
-        string Description, string ToolTip, long Style, long Value, bool Enabled, bool Visible, bool MixedState,
-        float Width, Vb6Value Image);
-
-    internal IEnumerable<SavedState> SaveState()
+    internal ToolbarItem CopyFor(ToolbarItems collection, ToolbarItem? parentItem)
     {
-        yield return new SavedState(this, Key, text, tag.Value, description, toolTip, style, value, enabled, visible, mixedState, width, Image);
+        var element = new ToolbarItem(collection, parentItem, Key, text, style)
+        {
+            Image = Image, description = description, toolTip = toolTip, value = value,
+            enabled = enabled, visible = visible, mixedState = mixedState, width = width,
+        };
+        element.tag.Load(ArrayElementState.SavedTag(tag.Value));
         if (menus is not null)
-            foreach (var menu in menus.SaveState())
-                yield return menu;
+            menus.CopyTo(element.menus!, element);
+        return element;
     }
 
     internal bool IsMenu => parent is not null;

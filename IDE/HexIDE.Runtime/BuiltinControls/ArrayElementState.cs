@@ -31,6 +31,12 @@ internal static class ArrayElementState
             case (VBRichTextBox a, VBRichTextBox b): a.CopyTo(b); break;
             case (VBSSTab a, VBSSTab b): a.CopyTo(b); break;
             case (VBCommonDialog a, VBCommonDialog b): a.CopyTo(b); break;
+            case (VBMonthView a, VBMonthView b): a.CopyTo(b); break;
+            case (VBUpDown a, VBUpDown b): a.CopyTo(b); break;
+            case (VBAnimation a, VBAnimation b): a.CopyTo(b); break;
+            case (VBFlatScrollBar a, VBFlatScrollBar b): a.CopyTo(b); break;
+            case (VBDTPicker a, VBDTPicker b): a.CopyTo(b); break;
+            case (VBToolbar a, VBToolbar b): a.CopyTo(b); break;
         }
         if (ControlFont.IsCommonControl(from))
             AttachedProperties.SetFont(element, AttachedProperties.GetFont(from));

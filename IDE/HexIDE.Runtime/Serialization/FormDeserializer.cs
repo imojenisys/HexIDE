@@ -205,15 +205,15 @@ public class FormDeserializer
     /// <summary>
     /// Whether a control the designer carries as a block is one HexIDE runs (#2327): a Toolbar
     /// (#1088), an UpDown (#1093), a DTPicker (#1094), a MonthView (#1095), an Animation (#1096) or a FlatScrollBar (#1097).
-    /// The designer's box says it is view-only. An array element is refused, and only the Toolbar can hold controls.
+    /// The designer's box says it is view-only. Only the Toolbar can hold controls.
     /// A top Toolbar that holds windowed controls runs (#7309). The Boolean cannot tell which held controls refuse.
     /// F5 names the control when it refuses.
     /// A leaf DTPicker can also run as an array element (#1094).
+    /// The other leaf MSComCtl2 controls can now run as array elements too (#9032).
     /// </summary>
     public static bool RunsWhenCarried(string type, bool holdsControls, bool inArray) =>
         !holdsControls && type.Equals("MSComCtl2.DTPicker", StringComparison.OrdinalIgnoreCase)
-            || !inArray
-            && (componentsByTypeNames.TryGetValue(type, out var known) && known is ToolbarComponentClass
+            || (componentsByTypeNames.TryGetValue(type, out var known) && known is ToolbarComponentClass && !inArray
                 || !holdsControls && (known is MonthViewComponentClass
                     || type.Equals("MSComCtl2.UpDown", StringComparison.OrdinalIgnoreCase)
                     || type.Equals("MSComCtl2.Animation", StringComparison.OrdinalIgnoreCase)
@@ -2032,16 +2032,18 @@ public class FormDeserializer
             || componentClass is (Components.InBox.ToolbarComponentClass or Components.InBox.MonthViewComponentClass)
             && (extraComponents is null || !extraComponents.ContainsKey(serializedComponent.Type)
                 || componentClass is Components.InBox.MonthViewComponentClass && serializedComponent.SubComponents.Count != 0
-                || serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))
-                && (componentClass is not ToolbarComponentClass || !CanRunToolbarArrayElement(serializedComponent))))
+                || componentClass is ToolbarComponentClass
+                && serializedComponent.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase))
+                && !CanRunToolbarArrayElement(serializedComponent)))
             return null;
         return componentClass;
     }
 
-    private static bool CanRunToolbarArrayElement(VBSerializedComponent component) =>
+    private static bool CanRunToolbarArrayElement(VBSerializedComponent component, bool allowUnaligned = true) =>
         component.SubComponents.Count == 0
-        && component.PropertyAssignments.FindLast(p => p.Key.Equals("Align", StringComparison.OrdinalIgnoreCase)).Value is 1 or 2
-        && component.PropertyAssignments.FindLast(p => p.Key.Equals("Index", StringComparison.OrdinalIgnoreCase)).Value is int;
+        && (component.PropertyAssignments.FindLast(p => p.Key.Equals("Align", StringComparison.OrdinalIgnoreCase)).Value is 1 or 2
+            || allowUnaligned && component.PropertyAssignments.FindLast(p => p.Key.Equals("Align", StringComparison.OrdinalIgnoreCase)).Value is 0)
+        && component.PropertyAssignments.FindLast(p => p.Key.Equals("Index", StringComparison.OrdinalIgnoreCase)).Value is int and >= 0 and <= short.MaxValue;
 
     private static bool RunsWhenCarried(VBSerializedComponent component, string rootType,
         IReadOnlyDictionary<string, ComponentBaseClass>? extraComponents, bool directlyOnRoot, bool isMdiChild, AlignedControls aligned)
@@ -2049,7 +2051,12 @@ public class FormDeserializer
         var holdsControls = component.SubComponents.Count != 0;
         var inArray = component.Properties.Keys.Any(name => name.Equals("Index", StringComparison.OrdinalIgnoreCase));
         if (inArray && component.Type.Equals(ToolbarComponentClass.Instance.VBTypeName, StringComparison.OrdinalIgnoreCase))
-            return directlyOnRoot && rootType is ("VB.Form" or "VB.MDIForm") && CanRunToolbarArrayElement(component);
+            return rootType switch
+            {
+                "VB.Form" => (directlyOnRoot || !isMdiChild) && CanRunToolbarArrayElement(component, allowUnaligned: !isMdiChild),
+                "VB.MDIForm" => directlyOnRoot && CanRunToolbarArrayElement(component, allowUnaligned: false),
+                _ => false,
+            };
         if (!RunsWhenCarried(component.Type, holdsControls, inArray))
             return false;
         if (!holdsControls)

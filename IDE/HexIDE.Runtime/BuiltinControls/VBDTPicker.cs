@@ -30,25 +30,25 @@ public sealed partial class VBDTPicker : Control, ICSharpPropertyBag, IHeldContr
         AttachedProperties.SetFont(this, VBFont.Default);
     }
 
-    internal VBDTPicker(VBDTPicker template) : this()
+    internal void CopyTo(VBDTPicker element)
     {
         // Load copies the live control's own settings (#9011, the-members-every-control-has.md).
         // Copy the date state together, since putting it through Value can reject or move a date from the file.
-        current = template.current;
-        min = template.min;
-        max = template.max;
-        savedCurrent = template.savedCurrent;
-        savedMin = template.savedMin;
-        savedMax = template.savedMax;
-        checkBox = template.checkBox;
-        isNull = template.isNull;
-        upDown = template.upDown;
-        format = template.format;
-        customFormat = template.customFormat;
-        mousePointer = template.mousePointer;
-        oleDropMode = template.oleDropMode;
-        foreach (var (name, colour) in template.calendarColours)
-            calendarColours[name] = colour;
+        element.current = current;
+        element.min = min;
+        element.max = max;
+        element.savedCurrent = savedCurrent;
+        element.savedMin = savedMin;
+        element.savedMax = savedMax;
+        element.checkBox = checkBox;
+        element.isNull = isNull;
+        element.upDown = upDown;
+        element.format = format;
+        element.customFormat = customFormat;
+        element.mousePointer = mousePointer;
+        element.oleDropMode = oleDropMode;
+        foreach (var (name, colour) in calendarColours)
+            element.calendarColours[name] = colour;
     }
 
     public bool TryGetProperty(string name, out Vb6Value value)

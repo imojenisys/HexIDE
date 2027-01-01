@@ -8704,20 +8704,46 @@ that edge ([#7400](https://github.com/hexide-io/HexIDE/issues/7400)). Separate T
 #### Scenario: Load and unload an aligned Toolbar array element
 
 - **WHEN** the program uses Load to add an element to a supported ordinary-form Toolbar array
-- **THEN** the new element SHALL start hidden with the template's size and saved buttons, at the end of the Controls collection
+- **THEN** the new element SHALL start hidden with the template's size, live settings and buttons, at the end of the Controls collection
 - **AND** every other control's TabIndex SHALL be what it is without the Toolbar, until [#7880](https://github.com/hexide-io/HexIDE/issues/7880) gives a Toolbar its place in the tab order
 - **AND** Unload SHALL remove a loaded element and close the stack, or raise 362 if the element is saved in the .frm
 - **AND** unloading a loaded element SHALL release its ImageList bindings and declaring form event registration, including when its Click handler unloads it
 
 [VB6 SP6 Toolbar array Load](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#load-of-new-elements-into-a-toolbar-array-on-an-ordinary-form-2026-12-22-7400-make-native-and-p-code-sp6).
 
+#### Scenario: Load an unaligned Toolbar array element
+
+- **WHEN** an ordinary form loads a Toolbar array element from an unaligned template on the form or in a Frame or PictureBox
+- **THEN** it SHALL start hidden, with Align 0 and the template's current size, settings, buttons, and container
+
+[VB6 SP6 Toolbar measurements](../../../docs/vb6-fidelity-oracle/in-box-controls-the-toolbar.md#load-of-a-toolbar-element-on-an-mdi-form-at-each-align-and-from-a-template-that-has-been-changed-2026-12-25-8371-make-native-and-p-code-sp6).
+
 #### Scenario: Refuse to load a Toolbar element in an unmeasured configuration
 
-- **WHEN** the program uses Load to add an element to a Toolbar array outside an ordinary form or a supported top or bottom stack
-- **OR** the lowest saved element holds controls, has wrapped buttons or names an ImageList, HotImageList or DisabledImageList
-- **OR** the program has changed that element's properties, size or buttons, or moved a bar on its edge
-- **OR** a button of the template has a saved or assigned image, or its saved ImageList name did not resolve
+- **WHEN** the program uses Load to add an element to a Toolbar array outside the supported ordinary-form placements
+- **OR** the lowest saved element has wrapped buttons, has a changed alignment or has a size that disagrees with its layout
+- **OR** a saved image list is unresolved or a button names an image without a bound list
+- **OR** the program moved a bar on the template's edge
 - **THEN** the runtime SHALL refuse before creating an element or moving any bars, citing #8371
+
+### Requirement: Carried MSComCtl2 controls can form control arrays
+
+The runtime SHALL group saved MonthView, UpDown, Animation, FlatScrollBar and DTPicker elements with the same name into
+one sparse control array, including elements in different containers. The elements SHALL use the usual array indexing,
+Count, bounds, enumeration and event Index. The form writer SHALL preserve their carried blocks. [#9032](https://github.com/hexide-io/HexIDE/issues/9032).
+
+#### Scenario: Load and unload an element of a carried control array
+
+- **WHEN** the program loads an element from a supported saved template
+- **THEN** the new element SHALL start hidden in the template's current container with its current position and measured settings
+- **AND** Unload SHALL remove a loaded element or raise 362 for an element saved in the form
+
+[VB6 SP6 control-array settings](../../../docs/vb6-fidelity-oracle/the-members-every-control-has.md#in-a-forms-file-and-on-a-new-element).
+
+#### Scenario: Load an UpDown whose template has a buddy
+
+- **WHEN** the program loads an UpDown array element whose template has BuddyControl set
+- **THEN** the runtime SHALL name BuddyControl in the refusal and leave the array as it was
 
 ### Requirement: A saved MDI WindowList menu lists shown children
 
