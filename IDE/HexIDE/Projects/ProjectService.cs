@@ -79,7 +79,7 @@ public partial class ProjectService : IProjectService
         this.networkOutput = networkOutput ?? new NetworkOutputConsent();
         places = new ProgramPlaces(this.networkOutput, windowManager, localization, projectManager);
         this.documents = documents;
-        if (documents is DocumentDockService dock) dock.SharedCodeClosing = SaveSharedCodeOnClose;
+        if (documents is DocumentDockService dock) dock.PrepareSharedCodeClose = PrepareSharedCodeClose;
         // A ProjectService made without the IDE's project types, which only a test makes, has what DefaultTypes makes.
         this.contributed = contributed ?? DefaultTypes();
         this.contributed.TypeWithdrawn += OnTypeWithdrawn;

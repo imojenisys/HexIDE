@@ -85,6 +85,7 @@ public partial class MainView : UserControl
             if (_focusOwner != null)
             {
                 _focusOwner.KeyboardFocusRequested -= FocusDockable;
+                _focusOwner.TabbedToolFocusRequested -= QueueDockableFocus;
                 _focusOwner.RunFocusReturning -= ReturnFocusWhenActive;
                 _focusOwner.AddinWindowMoving -= KeepFocusThroughLayout;
                 _focusOwner.PauseFocusRequested -= FocusPausedIde;
@@ -94,6 +95,7 @@ public partial class MainView : UserControl
             if (_focusOwner != null)
             {
                 _focusOwner.KeyboardFocusRequested += FocusDockable;
+                _focusOwner.TabbedToolFocusRequested += QueueDockableFocus;
                 _focusOwner.RunFocusReturning += ReturnFocusWhenActive;
                 _focusOwner.AddinWindowMoving += KeepFocusThroughLayout;
                 _focusOwner.PauseFocusRequested += FocusPausedIde;
@@ -376,7 +378,7 @@ public partial class MainView : UserControl
                 ?? children.OfType<ListBoxItem>().FirstOrDefault(c => c.IsEffectivelyVisible),
             ObjectBrowserToolView => children.OfType<TextBox>().FirstOrDefault(c => c.IsEffectivelyVisible),
             LanguageServersToolView or DiagnosticsToolView or ProtocolInspectorToolView => view,
-            Addins.AddinToolWindowView { DataContext: Addins.AddinToolWindowViewModel { ForDocuments: true, Content: Control { Focusable: true } content } } => content,
+            Addins.AddinToolWindowView { DataContext: Addins.AddinToolWindowViewModel { Owner: IDocumentDock, Content: Control { Focusable: true } content } } => content,
             _ => view,
         };
         // Reactivation focuses the content itself; fresh opens retain their existing focus policy (#3393).
