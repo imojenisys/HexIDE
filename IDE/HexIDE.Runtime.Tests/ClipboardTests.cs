@@ -1,3 +1,6 @@
+using System.Text;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using HexIDE.IDE;
 using HexIDE.Runtime.Interpreter;
 
@@ -32,7 +35,15 @@ public class ClipboardTests : BaseVBTestFixture
     }
 
     private readonly MemoryClipboard clipboard = new();
-    private BasicInterpreter Interpreter(string code) => new(new Host(debug, clipboard), context, rootEnv, code);
+    private BasicInterpreter Interpreter(string code, ITextClipboard? hostClipboard = null) =>
+        new(new Host(debug, hostClipboard ?? clipboard), context, rootEnv, code);
+
+    private static ITextClipboard HostClipboard(IAsyncDataTransfer? transfer)
+    {
+        var host = Substitute.For<IClipboard>();
+        host.TryGetDataAsync().Returns(Task.FromResult(transfer));
+        return new AvaloniaTextClipboard(() => host);
+    }
 
     [Fact]
     public async Task Text_round_trip_distinguishes_empty_text_from_no_text()
@@ -369,14 +380,53 @@ public class ClipboardTests : BaseVBTestFixture
     }
 
     [Theory]
-    [InlineData("Clipboard.GetFormat(2)")]
-    [InlineData("Clipboard.GetText(vbCFLink)")]
-    public async Task External_formats_remain_unmeasured(string expression)
+    [InlineData("Clipboard.GetFormat(2)", false)]
+    [InlineData("Clipboard.GetText(vbCFLink)", "")]
+    public async Task An_unrelated_external_format_does_not_block_queries(string expression, object expected)
     {
-        clipboard.OtherFormats = true;
-        var run = () => Interpreter($"On Error Resume Next\nDebug.Print {expression}\n").Execute();
-        await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*(#5075)");
-        debug.Should().BeEmpty();
+        // The HTML-only reproduction in #5075 and the private-format row of text-clipboard.md.
+        var data = ClipboardFormatRows.Transfer(DataFormat.CreateBytesPlatformFormat("HTML Format"), [1]);
+        await Interpreter($"On Error Resume Next\nDebug.Print {expression}\n", HostClipboard(data)).Execute();
+        debug.Select(value => value.Value).Should().Equal(expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(ClipboardFormatRows.ExternalFormats), MemberType = typeof(ClipboardFormatRows))]
+    [MemberData(nameof(ClipboardFormatRows.PlatformFormats), MemberType = typeof(ClipboardFormatRows))]
+    public async Task External_format_queries_read_only_the_format_list(string row, string[] names, int[] present)
+    {
+        var data = Substitute.For<IAsyncDataTransfer>();
+        data.Formats.Returns(names.Select(ClipboardFormatRows.HostFormat).ToArray());
+        await Interpreter(ClipboardFormatRows.ReadFormats, HostClipboard(names.Length == 0 ? null : data)).Execute();
+        debug.Select(value => (bool)value.Value!).Should().Equal(ClipboardFormatRows.Expected(present), row);
+        _ = data.DidNotReceive().Items;
+    }
+
+    [Fact]
+    public async Task Text_and_rtf_format_queries_do_not_read_payloads()
+    {
+        // Both formats are present in the rtf row of text-clipboard.md (#5075).
+        DataFormat[] formats = [DataFormat.Text, AvaloniaTextClipboard.RtfFormat];
+        var item = Substitute.For<IAsyncDataTransferItem>();
+        item.Formats.Returns(formats);
+        item.TryGetRawAsync(DataFormat.Text).Returns(Task.FromResult<object?>(""));
+        item.TryGetRawAsync(AvaloniaTextClipboard.RtfFormat).Returns(Task.FromResult<object?>(new byte[] { 0 }));
+        var data = Substitute.For<IAsyncDataTransfer>();
+        data.Formats.Returns(formats);
+        data.Items.Returns(new[] { item });
+        await Interpreter("Debug.Print Clipboard.GetFormat(1), Clipboard.GetFormat(vbCFRTF)", HostClipboard(data)).Execute();
+        AssertDebugLog([new(true), new(true)]);
+        _ = item.DidNotReceive().TryGetRawAsync(Arg.Any<DataFormat>());
+    }
+
+    [Theory]
+    [MemberData(nameof(ClipboardFormatRows.Links), MemberType = typeof(ClipboardFormatRows))]
+    public async Task External_links_read_as_text(string row, string name, string payload, string expected)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(Vb6TextEncoding.Ansi.CodePage)!;
+        var data = ClipboardFormatRows.Transfer(DataFormat.CreateBytesPlatformFormat(name), encoding.GetBytes(payload));
+        await Interpreter("Debug.Print Clipboard.GetText(vbCFLink)", HostClipboard(data)).Execute();
+        debug.Select(value => value.Value).Should().Equal([expected], row);
     }
 
     [Fact]
