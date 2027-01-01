@@ -307,8 +307,9 @@ A carried file's editor holds the only copy of an unsaved edit, so the IDE SHALL
 the tab SHALL show the save-changes prompt for that file. Closing the project, reloading it, opening or creating another
 and leaving the IDE SHALL list the file in the prompt they show, beside the project's forms and modules, and its answers
 SHALL mean there what they mean for those. A save that doesn't happen SHALL keep the tab, its text and the project open.
-Where several tabs are closed at once, the IDE SHALL ask about one at a time, the project file's own tab and an archive's
-included, and Cancel SHALL keep that tab and those not yet asked about.
+Where several tabs are closed at once, the IDE SHALL ask about one at a time, including shared code windows,
+project file tabs and archives. Cancel on a carried-file, project-file or archive prompt SHALL keep that tab and those
+still waiting. A shared code window SHALL close after its question and any save follow-up questions finish.
 
 #### Scenario: The tab of an edited carried file is closed
 - **WHEN** the developer closes the tab of an edited README, from its close box, its menu or automation

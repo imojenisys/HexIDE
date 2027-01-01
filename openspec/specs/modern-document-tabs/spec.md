@@ -116,17 +116,20 @@ requires knowing which that is, whereas a control on the tab is unambiguous.
 - **THEN** the tab is removed and the remaining documents are unaffected
 
 ### Requirement: Tool windows SHALL remain distinct from documents
-Tool windows SHALL continue to dock, float and resize independently, and SHALL NOT be presented as document
-tabs.
+Tool windows SHALL continue to dock, float and resize independently. The pane's Dock as Tabbed Document
+command SHALL allow the developer to place a tool among the document tabs.
 
-The distinction is the point of the layout: documents are what is being worked on and tool windows are what
-is being worked with. Collapsing them would mean the project tree competing for space with the file it
-opens, and would lose the arrangement — panels around a central editing area — the developer set up
-deliberately.
+The default layout keeps the tools in panels around the central editing area so they stay visible alongside
+the files they work with.
 
 #### Scenario: Arranging the workspace
 - **WHEN** the developer docks or resizes a tool window
 - **THEN** it behaves as a tool window and does not join the document tabs
+
+#### Scenario: Dock a floating tool as a tabbed document
+- **WHEN** the developer chooses Dock as Tabbed Document from a floating tool pane
+- **THEN** the tool becomes the last tab in the document area that was most recently in use and receives keyboard focus
+- **AND** the floating host stays open for any remaining tools and closes when empty
 
 ### Requirement: Floating tools SHALL have a visible, owned host
 Floating a tool SHALL show its view in a visible window owned by the main window, with the tool's

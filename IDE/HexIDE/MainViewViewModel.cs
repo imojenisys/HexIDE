@@ -362,6 +362,7 @@ public partial class MainViewViewModel : ObservableObject
     internal event Action? PauseFocusRequested;
     internal event Action? DesignersSuspending;
     internal event Action<IDockable, bool>? KeyboardFocusRequested;
+    internal event Action<IDockable>? TabbedToolFocusRequested;
 
     /// <summary>
     /// A run has ended and its hidden tools are back (#8308), Immediate was shown unasked (#8925), or a project was opened again (#8586). Each lays the panes out
@@ -380,6 +381,7 @@ public partial class MainViewViewModel : ObservableObject
     public class DockFactory : Factory
     {
         internal event Action<IDockable, bool>? KeyboardFocusRequested;
+        internal event Action<IDockable>? TabbedToolFocusRequested;
 
         /// <summary>
         /// While tools are shown that nobody asked for: those a run hid are put back (#8308), or Immediate has a line that would go
@@ -444,6 +446,8 @@ public partial class MainViewViewModel : ObservableObject
         internal IRootDock? DocumentLayout => liveLayout;
 
         internal IEnumerable<IDocumentDock> DocumentAreas => Walk(liveLayout).OfType<IDocumentDock>();
+
+        internal Func<IDocumentDock?>? FocusedDocumentArea { get; set; }
 
         private static IEnumerable<IDockable> Walk(IDockable? node)
         {
@@ -833,6 +837,29 @@ public partial class MainViewViewModel : ObservableObject
             base.PinDockable(dockable);
         }
 
+        public override void DockAsDocument(IDockable dockable)
+        {
+            if (dockable is not ITool || dockable.Owner is not IDock source
+                || FindRoot(source, _ => true)?.Window?.Host is not ToolHostWindow host)
+            {
+                base.DockAsDocument(dockable);
+                return;
+            }
+            if (!Dock.Model.DockCapabilityResolver.IsEnabled(dockable, DockCapability.DockAsDocument,
+                    Dock.Model.DockCapabilityResolver.ResolveOperationDock(dockable))
+                || (FocusedDocumentArea?.Invoke() ?? DocumentDock) is not { } target
+                || source.VisibleDockables?.Contains(dockable) != true)
+                return;
+
+            // Dock removes the tool before collapsing an empty source, so host close only sees tools still there.
+            var workspace = host.Owner;
+            MoveDockable(source, target, dockable, target.VisibleDockables?.LastOrDefault());
+            workspace?.Activate();
+            SetFocusedDockable(target, dockable);
+            TabbedToolFocusRequested?.Invoke(dockable);
+            LayoutChanged?.Invoke();
+        }
+
         public override bool OnWindowClosing(IDockWindow? window)
         {
             if (!base.OnWindowClosing(window)) return false;
@@ -866,8 +893,7 @@ public partial class MainViewViewModel : ObservableObject
         /// view's pointer handler instead.</summary>
         public event Action? LayoutChanged;
 
-        internal Func<CodeEditorViewModel, Task>? SharedCodeClosing { get; set; }
-        private readonly HashSet<CodeEditorViewModel> closingCode = [];
+        internal Func<CodeEditorViewModel, Func<Task>?>? PrepareSharedCodeClose { get; set; }
         private bool skipSharedQuestion;
 
         // Service-driven teardown has already resolved unsaved changes. Dock's close command is the
@@ -882,26 +908,33 @@ public partial class MainViewViewModel : ObservableObject
 
         private async Task CloseCode(CodeEditorViewModel editor)
         {
-            if (!closingCode.Add(editor)) return;
-            try
+            if (IsQueuedForClose(editor)) return;
+            if (PrepareSharedCodeClose!(editor) is not { } confirm)
             {
-                await SharedCodeClosing!(editor);
-            }
-            finally
-            {
-                closingCode.Remove(editor);
                 if (editor.IsOpen) CloseWithoutSharedQuestion(editor);
+                return;
             }
+
+            await CloseOnceConfirmed(editor, async () =>
+            {
+                // Shared code closes after either answer, including when a follow-up save fails.
+                var save = confirm();
+                await save.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+                save.ListenErrors();
+                return true;
+            });
         }
 
         private readonly List<(IDockable Tab, Func<Task<bool>> Confirm)> closing = [];
+
+        private bool IsQueuedForClose(IDockable tab) => closing.Exists(waiting => ReferenceEquals(waiting.Tab, tab));
 
         // One question at a time, whichever kind of file it's about (#8413): Close all tabs closes each tab without waiting for
         // the last, and a prompt over a prompt would leave the first to be answered last. Cancel keeps every tab still waiting,
         // as it keeps the one it names.
         private async Task CloseOnceConfirmed(IDockable tab, Func<Task<bool>> confirm)
         {
-            if (closing.Exists(waiting => ReferenceEquals(waiting.Tab, tab))) return;
+            if (IsQueuedForClose(tab)) return;
             closing.Add((tab, confirm));
             if (closing.Count > 1) return;
             try
@@ -933,7 +966,7 @@ public partial class MainViewViewModel : ObservableObject
 
         public override void CloseDockable(IDockable? dockable)
         {
-            if (!skipSharedQuestion && dockable is CodeEditorViewModel code && SharedCodeClosing is not null)
+            if (!skipSharedQuestion && dockable is CodeEditorViewModel code && PrepareSharedCodeClose is not null)
             {
                 CloseCode(code).ListenErrors();
                 return;
@@ -2119,7 +2152,9 @@ public partial class MainViewViewModel : ObservableObject
         this.projectService = projectService;
         this.documentDockService = documentDockService;
         this.dockFactory = dockFactory;
+        dockFactory.FocusedDocumentArea = () => documentDockService.FocusedArea;
         dockFactory.KeyboardFocusRequested += (dockable, reactivating) => KeyboardFocusRequested?.Invoke(dockable, reactivating);
+        dockFactory.TabbedToolFocusRequested += dockable => TabbedToolFocusRequested?.Invoke(dockable);
         this.projectRunnerService = projectRunnerService;
         this.eventBus = eventBus;
         this.recentProjectsService = recentProjectsService;

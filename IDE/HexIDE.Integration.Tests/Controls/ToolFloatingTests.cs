@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.Headless;
 using Avalonia.Automation.Peers;
@@ -18,6 +19,7 @@ using HexIDE.Tools;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Automation;
+using HexIDE.Addins;
 using System.Text.Json;
 
 namespace HexIDE.Integration.Tests.Controls;
@@ -679,6 +681,141 @@ public class ToolFloatingTests : IDisposable
         home.Proportion.Should().BeApproximately(proportion, 0.001);
         host.IsVisible.Should().BeFalse();
     });
+
+    [AvaloniaTheory]
+    [InlineData("single")]
+    [InlineData("group")]
+    [InlineData("addin")]
+    [InlineData("split")]
+    public Task Floating_menu_docks_the_tool_at_the_end_of_the_document_area_in_use(string arrangement) =>
+        WithWorkspace((vm, factory, window, composition) =>
+        {
+            window.DataTemplates.Add(new Avalonia.Controls.Templates.FuncDataTemplate<AddinToolWindowViewModel>(
+                (_, _) => new AddinToolWindowView()));
+            var addins = (AddinToolWindowService)composition.HexIdeHost.ToolWindows;
+            var input = new TextBox();
+            using var handle = arrangement == "addin"
+                ? addins.ForOwner("dock-test").Register("probe", "Probe", null, () => input) : null;
+            handle?.Show();
+            IDockable tool = handle is null ? vm.Immediate : addins.Tools.Single();
+            vm.OpenObjectBrowserTool();
+            var first = factory.DocumentDock!;
+            IDocumentDock target = first;
+            if (arrangement == "split")
+            {
+                vm.OpenLanguageServers();
+                factory.NewVerticalDocumentDock(vm.LanguageServers);
+                target = (IDocumentDock)vm.LanguageServers.Owner!;
+                target.Should().NotBeSameAs(first);
+                composition.DocumentDockService.TryActivateAny(tab => ReferenceEquals(tab, vm.LanguageServers)).Should().BeTrue();
+                vm.OpenImmediateTool();
+            }
+            var previous = target.VisibleDockables!.ToArray();
+            if (arrangement == "group")
+            {
+                vm.OpenLocalsTool();
+                factory.MoveDockable((IDock)vm.Locals.Owner!, (IDock)tool.Owner!, vm.Locals, tool);
+                factory.FloatAllDockables(tool);
+            }
+            else factory.FloatDockable(tool);
+            Dispatcher.UIThread.RunJobs();
+            var host = FloatingHost(vm);
+            var floatingDock = (IDock)tool.Owner!;
+            floatingDock.ActiveDockable = tool;
+            Dispatcher.UIThread.RunJobs();
+
+            ClickFloatingMenu(host, "ToolChromeControlDockAsDocumentString");
+
+            target.VisibleDockables.Should().Equal([.. previous, tool]);
+            target.ActiveDockable.Should().BeSameAs(tool);
+            composition.DocumentDockService.ActiveTab.Should().BeSameAs(tool);
+            if (arrangement == "group")
+            {
+                host.IsVisible.Should().BeTrue();
+                floatingDock.VisibleDockables.Should().Equal(vm.Locals);
+                floatingDock.ActiveDockable.Should().BeSameAs(vm.Locals);
+            }
+            else
+            {
+                host.IsVisible.Should().BeFalse();
+                vm.Layout.Windows.Should().BeNullOrEmpty();
+            }
+            if (handle is null)
+                window.GetVisualDescendants().OfType<ImmediateToolView>().Single(v => v.IsEffectivelyVisible)
+                    .IsKeyboardFocusWithin.Should().BeTrue();
+            else input.IsKeyboardFocusWithin.Should().BeTrue();
+        }, scaling: 1.5, mainView: true);
+
+    [AvaloniaTheory]
+    [InlineData("dock", true)]
+    [InlineData("reopen", true)]
+    [InlineData("restore", true)]
+    [InlineData("dock", false)]
+    [InlineData("reopen", false)]
+    [InlineData("restore", false)]
+    public Task A_tabbed_tool_keeps_the_usual_follow_up(string followUp, bool floating) =>
+        WithWorkspace((vm, factory, window, composition) =>
+        {
+            var addins = (AddinToolWindowService)composition.HexIdeHost.ToolWindows;
+            using var handle = addins.ForOwner("dock-test").Register("probe", "Probe", null, () => new Border());
+            handle.Show();
+            var tool = addins.Tools.Single();
+            var documents = factory.DocumentDock!;
+            if (floating)
+            {
+                factory.FloatDockable(tool);
+                Dispatcher.UIThread.RunJobs();
+                ClickFloatingMenu(FloatingHost(vm), "ToolChromeControlDockAsDocumentString");
+            }
+            else factory.DockAsDocument(tool);
+            documents.VisibleDockables.Should().ContainSingle().Which.Should().BeSameAs(tool);
+
+            switch (followUp)
+            {
+                case "dock":
+                    factory.FloatDockable(tool);
+                    Dispatcher.UIThread.RunJobs();
+                    var host = FloatingHost(vm);
+                    ClickFloatingMenu(host, "ToolChromeControlDockString");
+                    host.IsVisible.Should().BeFalse();
+                    break;
+                case "reopen":
+                    factory.CloseDockable(tool);
+                    documents.VisibleDockables.Should().BeEmpty();
+                    handle.Show();
+                    break;
+                case "restore":
+                    vm.SaveLayout();
+                    var saved = layouts.Service().LoadLayoutManifest()!;
+                    saved.Tools.Single(t => t.Key == HexIDE.Automation.ToolAutomation.KeyOf(tool)).Region.Should().Be(DockRegion.Document);
+                    var restored = factory.ApplyLayout(saved);
+                    factory.InitLayout(restored);
+                    ((MainView)window.Content!).FindControl<DockControl>("DockControl")!.Layout = restored;
+                    restored.Windows.Should().BeNullOrEmpty();
+                    break;
+            }
+            Dispatcher.UIThread.RunJobs();
+            documents.VisibleDockables.Should().ContainSingle().Which.Should().BeSameAs(tool);
+        }, mainView: true);
+
+    private static void ClickFloatingMenu(HostWindow host, string resource)
+    {
+        var chrome = host.GetVisualDescendants().OfType<ToolChromeControl>().Single();
+        var flyout = (MenuFlyout)chrome.ToolFlyout!;
+        flyout.ShowAt(chrome);
+        Dispatcher.UIThread.RunJobs();
+        var item = flyout.Items.OfType<MenuItem>().Single(m => Equals(m.Header, Application.Current!.FindResource(resource)));
+        item.IsVisible.Should().BeTrue();
+        item.IsEnabled.Should().BeTrue();
+        var clicked = false;
+        item.AddHandler(MenuItem.ClickEvent, (_, _) => clicked = true, handledEventsToo: true);
+        var top = TopLevel.GetTopLevel(item)!;
+        var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), top)!.Value;
+        top.MouseDown(point, MouseButton.Left);
+        top.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        clicked.Should().BeTrue();
+    }
 
     [AvaloniaFact]
     public Task Floating_menu_has_no_enabled_Float() => WithWorkspace((vm, factory, _, _) =>

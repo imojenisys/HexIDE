@@ -72,12 +72,21 @@ public partial class ProjectService
         }
     }
 
-    internal async Task SaveSharedCodeOnClose(CodeEditorViewModel editor)
+    internal Func<Task>? PrepareSharedCodeClose(CodeEditorViewModel editor) =>
+        SharedCodeToSave(editor) is null ? null : () => SaveSharedCodeOnClose(editor);
+
+    private object? SharedCodeToSave(CodeEditorViewModel editor)
     {
         var member = (object?)editor.ModuleDefinition ?? editor.FormDefinition;
-        if (member is null || MemberPath(member) is not { } path || SharedCopies(path).Count < 2) return;
+        if (member is null || MemberPath(member) is not { } path || SharedCopies(path).Count < 2) return null;
         eventBus.Publish(new ApplyAllUnsavedChangesEvent());
-        if (!MemberDirty(member)
+        return MemberDirty(member) ? member : null;
+    }
+
+    internal async Task SaveSharedCodeOnClose(CodeEditorViewModel editor)
+    {
+        // An earlier question can leave this copy saved or its project alone with the file.
+        if (SharedCodeToSave(editor) is not { } member
             || await SharedQuestion("Str.Dialog.SharedFile.SaveOnClose", MemberName(member),
                 MemberProject(member).Name) != MessageBoxResult.Yes)
             return;

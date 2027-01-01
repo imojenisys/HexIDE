@@ -15,6 +15,7 @@ using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 using HexIDE.Sidecar;
 using HexIDE.Tests.Infrastructure;
+using HexIDE.Tests.Projects;
 
 namespace HexIDE.Tests.ViewModels;
 
@@ -27,11 +28,13 @@ public class CarriedFileCloseTests : IDisposable
     private enum Answer { Yes, No, Cancel, YesWithNothingTicked }
 
     private readonly string dir = Path.Combine(Path.GetTempPath(), "hexide-carried-close-" + Guid.NewGuid().ToString("N"));
+    private readonly EventBus bus = new();
     private readonly MainViewViewModel.DockFactory factory;
     private readonly DocumentDockService dock;
     private readonly ProjectManager projects;
     private readonly ProjectService service;
     private readonly IWindowManager windows = Substitute.For<IWindowManager>();
+    private readonly ILocalizationService strings = Substitute.For<ILocalizationService>();
     private readonly List<string[]> asked = [];
     private readonly Queue<Answer> answers = new();
     private readonly List<string> messages = [];
@@ -40,7 +43,6 @@ public class CarriedFileCloseTests : IDisposable
     public CarriedFileCloseTests()
     {
         Directory.CreateDirectory(dir);
-        var bus = new EventBus();
         (factory, _) = DockFactoryTests.CreateFactory();
         factory.InitLayout(factory.CreateLayout());
         dock = new DocumentDockService(new DockFactoryReference { Value = factory }, bus);
@@ -66,7 +68,7 @@ public class CarriedFileCloseTests : IDisposable
             });
         service = new ProjectService(() => throw new InvalidOperationException("no new project here"), windows, bus, projects,
             Substitute.For<IRecentProjectsService>(), Substitute.For<IReferenceLibraryService>(),
-            Substitute.For<IUserSidecarService>(), new FileBaselineStore(), Substitute.For<ILocalizationService>(),
+            Substitute.For<IUserSidecarService>(), new FileBaselineStore(), strings,
             Substitute.For<IHeaderRefresher>(), InBoxRegistry.Create(), documents: dock);
         project = AddProject("Notes");
     }
@@ -75,6 +77,8 @@ public class CarriedFileCloseTests : IDisposable
     {
         foreach (var editor in dock.OpenDocuments.ToArray()) editor.Dispose();
         dock.Dispose();
+        // Dirty code windows leave their language-server sessions with the project when they close.
+        projects.UnloadAllProjects();
         try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         GC.SuppressFinalize(this);
     }
@@ -261,6 +265,114 @@ public class CarriedFileCloseTests : IDisposable
 
         factory.CloseDockable(first);
         prompts.Should().HaveCount(3, "a tab kept by Cancel asks again when it is closed again");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("One Two", false, false, false)]
+    [InlineData("One Two a.txt", false, false, false)]
+    [InlineData("a.txt Two One", false, false, false)]
+    [InlineData("One a.txt Two", true, false, false)]
+    [InlineData("One Clean Two", false, false, false)]
+    [InlineData("a.txt Three One Two", false, true, false)]
+    [InlineData("One Two", false, false, true)]
+    public async Task Close_all_queues_shared_code_with_the_other_questions(string order, bool cancel, bool unload, bool save)
+    {
+        var groupPath = Path.Combine(dir, "Together.vbg");
+        var groupText = "VBGROUP 5.0\r\nProject=Notes.vbp\r\nStartupProject=Other.vbp\r\n";
+        var modules = new[] { "One", "Two", "Three", "Clean" };
+        foreach (var name in modules)
+            File.WriteAllText(Path.Combine(dir, name + ".bas"), $"Attribute VB_Name = \"{name}\"\r\n' saved\r\n");
+        foreach (var name in new[] { "Notes", "Other" })
+            File.WriteAllText(Path.Combine(dir, name + ".vbp"), "Type=Exe\r\n"
+                + string.Concat(modules.Select(module => $"Module={module}; {module}.bas\r\n")) + $"Name=\"{name}\"\r\n");
+        File.WriteAllText(groupPath, groupText);
+        projects.UnloadProject(project);
+        await service.OpenProject(groupPath);
+        var group = projects.CurrentGroup!;
+        var loaded = projects.LoadedProjects.ToArray();
+        loaded.Select(p => p.Name).Should().Equal("Notes", "Other");
+        project = loaded[0];
+        var other = loaded[1];
+        projects.StartupProject.Should().BeSameAs(other);
+
+        var tabs = order.Split(' ').ToDictionary(name => name, name => name == "a.txt"
+            ? (BaseEditorWindowViewModel)Open(name) : OpenCode(name, unload && name == "One" ? other : project));
+        strings.GetString("Str.Dialog.SharedFile.SaveOnClose").Returns("{0}");
+        strings.GetString("Str.Dialog.SharedFile.Update").Returns("Update {0}");
+        var prompts = new List<(string Name, Action<MessageBoxResult> Answer)>();
+        windows.MessageBox(Arg.Any<string>(), Arg.Any<string?>(), MessageBoxButtons.YesNo, Arg.Any<MessageBoxIcon>(),
+            Arg.Any<Avalonia.Controls.Window?>(), Arg.Any<MessageBoxLayout>()).Returns(call =>
+        {
+            var answer = new TaskCompletionSource<MessageBoxResult>();
+            prompts.Add((call.ArgAt<string>(0), answer.SetResult));
+            return answer.Task;
+        });
+        windows.ShowDialog(Arg.Any<IDialog>()).Returns(call =>
+        {
+            var prompt = (SaveChangesViewModel)call.Arg<IDialog>();
+            var answer = new TaskCompletionSource<bool>();
+            prompts.Add((prompt.ChangedFiles.Single().Name, result =>
+            {
+                if (result == MessageBoxResult.Cancel) prompt.Cancel();
+                else prompt.No();
+                answer.SetResult(result != MessageBoxResult.Cancel);
+            }));
+            return answer.Task;
+        });
+
+        factory.CloseAllDockables(tabs.Values.First());
+
+        // Dock's Close All walks backwards. A clean tab closes on that call, even while a question is open.
+        prompts.Select(p => p.Name).Should().Equal(tabs.Keys.Last());
+        if (tabs.TryGetValue("Clean", out var clean)) dock.OpenDocuments.Should().NotContain(clean);
+        if (unload)
+        {
+            // Close the project through its confirmed teardown, with another copy still loaded when it starts.
+            projects.UnloadProject(other);
+            dock.OpenDocuments.Should().NotContain(tabs["One"]);
+        }
+
+        var expected = tabs.Keys.Reverse().Where(name => name != "Clean" && !(unload && name is "One" or "Three")).ToArray();
+        var answered = 0;
+        foreach (var name in expected)
+        {
+            await Eventually(() => prompts.Count > answered);
+            prompts.Should().HaveCount(answered + 1);
+            prompts[answered].Name.Should().Be(name);
+            var result = cancel && name == "a.txt" ? MessageBoxResult.Cancel
+                : save && answered == 0 ? MessageBoxResult.Yes : MessageBoxResult.No;
+            prompts[answered++].Answer(result);
+            if (result == MessageBoxResult.Cancel) break;
+            if (result == MessageBoxResult.Yes)
+            {
+                await Eventually(() => prompts.Count > answered);
+                prompts.Should().HaveCount(answered + 1);
+                prompts[answered].Name.Should().Be("Update " + name);
+                dock.OpenDocuments.Should().Contain(tabs[name]);
+                prompts[answered++].Answer(MessageBoxResult.No);
+            }
+            await Eventually(() => !dock.OpenDocuments.Contains(tabs[name]));
+        }
+
+        await Eventually(() => true);
+        prompts.Should().HaveCount(answered);
+        dock.OpenDocuments.Should().Equal(cancel ? [tabs["One"], tabs["a.txt"]] : []);
+        if (!unload)
+        {
+            projects.CurrentGroup.Should().BeSameAs(group);
+            group.Name.Should().Be("Together");
+            projects.LoadedProjects.Should().Equal(loaded);
+            projects.StartupProject.Should().BeSameAs(other);
+            OnDisk("Together.vbg").ReplaceLineEndings().Should().Be(groupText.ReplaceLineEndings());
+        }
+
+        CodeEditorViewModel OpenCode(string name, ProjectDefinition owner)
+        {
+            var code = ExternalFormChangeTests.Editor(service, bus).Initialize(owner.Modules.Single(m => m.Name == name));
+            dock.OpenDocument(code);
+            if (name != "Clean") code.Document.Text += "' typed\r\n";
+            return code;
+        }
     }
 
     // The .vbp's own tab asked at the same moment as a carried file's (#8413).
