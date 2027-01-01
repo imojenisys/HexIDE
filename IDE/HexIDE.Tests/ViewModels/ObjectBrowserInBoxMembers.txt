@@ -33,6 +33,7 @@ VB	CheckBox	MouseUp	Event	Event MouseUp	-
 VB	CheckBox	KeyDown	Event	Event KeyDown	-
 VB	CheckBox	KeyPress	Event	Event KeyPress	-
 VB	CheckBox	KeyUp	Event	Event KeyUp	-
+VB	ComboBox	OLEDropMode	Property	Property OLEDropMode	-
 VB	ComboBox	Text	Property	Property Text	-
 VB	ComboBox	Enabled	Property	Property Enabled	-
 VB	ComboBox	Font	Property	Property Font	-
@@ -64,6 +65,8 @@ VB	ComboBox	LostFocus	Event	Event LostFocus	-
 VB	ComboBox	KeyDown	Event	Event KeyDown	-
 VB	ComboBox	KeyPress	Event	Event KeyPress	-
 VB	ComboBox	KeyUp	Event	Event KeyUp	-
+VB	ComboBox	OLEDragOver	Event	Event OLEDragOver	-
+VB	ComboBox	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	ComboBox	ListIndex	Property	Property ListIndex	-
 VB	ComboBox	ListCount	Property	Property ListCount	-
 VB	ComboBox	NewIndex	Property	Property NewIndex	-
@@ -82,6 +85,7 @@ VB	ComboBox	ZOrder	Method	Method ZOrder	-
 VB	ComboBox	SetFocus	Method	Method SetFocus	-
 VB	ComboBox	FindString	Method	Method FindString	⟦Str.MemberOrigin.HexIde⟧
 VB	ComboBox	FindStringExact	Method	Method FindStringExact	⟦Str.MemberOrigin.HexIde⟧
+VB	CommandButton	OLEDropMode	Property	Property OLEDropMode	-
 VB	CommandButton	Caption	Property	Property Caption	-
 VB	CommandButton	BackColor	Property	Property BackColor	-
 VB	CommandButton	ForeColor	Property	Property ForeColor	-
@@ -116,6 +120,8 @@ VB	CommandButton	MouseUp	Event	Event MouseUp	-
 VB	CommandButton	KeyDown	Event	Event KeyDown	-
 VB	CommandButton	KeyPress	Event	Event KeyPress	-
 VB	CommandButton	KeyUp	Event	Event KeyUp	-
+VB	CommandButton	OLEDragOver	Event	Event OLEDragOver	-
+VB	CommandButton	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	DirListBox	Enabled	Property	Property Enabled	-
 VB	DirListBox	Font	Property	Property Font	-
 VB	DirListBox	ForeColor	Property	Property ForeColor	-
@@ -349,6 +355,7 @@ VB	Form	WhatsThisMode	Method	Method WhatsThisMode	-
 VB	Form	Width	Property	Property Width	-
 VB	Form	WindowState	Property	Property WindowState	-
 VB	Form	ZOrder	Method	Method ZOrder	-
+VB	Frame	OLEDropMode	Property	Property OLEDropMode	-
 VB	Frame	Caption	Property	Property Caption	-
 VB	Frame	Enabled	Property	Property Enabled	-
 VB	Frame	Appearance	Property	Property Appearance	-
@@ -372,6 +379,8 @@ VB	Frame	DragDrop	Event	Event DragDrop	-
 VB	Frame	MouseDown	Event	Event MouseDown	-
 VB	Frame	MouseMove	Event	Event MouseMove	-
 VB	Frame	MouseUp	Event	Event MouseUp	-
+VB	Frame	OLEDragOver	Event	Event OLEDragOver	-
+VB	Frame	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	HScrollBar	CausesValidation	Property	Property CausesValidation	-
 VB	HScrollBar	Enabled	Property	Property Enabled	-
 VB	HScrollBar	SmallChange	Property	Property SmallChange	-
@@ -396,6 +405,7 @@ VB	HScrollBar	LostFocus	Event	Event LostFocus	-
 VB	HScrollBar	KeyDown	Event	Event KeyDown	-
 VB	HScrollBar	KeyPress	Event	Event KeyPress	-
 VB	HScrollBar	KeyUp	Event	Event KeyUp	-
+VB	Image	OLEDropMode	Property	Property OLEDropMode	-
 VB	Image	Picture	Property	Property Picture	-
 VB	Image	Stretch	Property	Property Stretch	-
 VB	Image	BorderStyle	Property	Property BorderStyle	-
@@ -417,6 +427,9 @@ VB	Image	DblClick	Event	Event DblClick	-
 VB	Image	MouseDown	Event	Event MouseDown	-
 VB	Image	MouseMove	Event	Event MouseMove	-
 VB	Image	MouseUp	Event	Event MouseUp	-
+VB	Image	OLEDragOver	Event	Event OLEDragOver	-
+VB	Image	OLEDragDrop	Event	Event OLEDragDrop	-
+VB	Label	OLEDropMode	Property	Property OLEDropMode	-
 VB	Label	Caption	Property	Property Caption	-
 VB	Label	Enabled	Property	Property Enabled	-
 VB	Label	Font	Property	Property Font	-
@@ -447,6 +460,9 @@ VB	Label	MouseDown	Event	Event MouseDown	-
 VB	Label	MouseMove	Event	Event MouseMove	-
 VB	Label	MouseUp	Event	Event MouseUp	-
 VB	Label	Change	Event	Event Change	-
+VB	Label	OLEDragOver	Event	Event OLEDragOver	-
+VB	Label	OLEDragDrop	Event	Event OLEDragDrop	-
+VB	ListBox	OLEDropMode	Property	Property OLEDropMode	-
 VB	ListBox	Enabled	Property	Property Enabled	-
 VB	ListBox	Font	Property	Property Font	-
 VB	ListBox	ForeColor	Property	Property ForeColor	-
@@ -481,6 +497,8 @@ VB	ListBox	MouseUp	Event	Event MouseUp	-
 VB	ListBox	KeyDown	Event	Event KeyDown	-
 VB	ListBox	KeyPress	Event	Event KeyPress	-
 VB	ListBox	KeyUp	Event	Event KeyUp	-
+VB	ListBox	OLEDragOver	Event	Event OLEDragOver	-
+VB	ListBox	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	ListBox	ListIndex	Property	Property ListIndex	-
 VB	ListBox	ListCount	Property	Property ListCount	-
 VB	ListBox	NewIndex	Property	Property NewIndex	-
@@ -541,6 +559,7 @@ VB	OptionButton	MouseUp	Event	Event MouseUp	-
 VB	OptionButton	KeyDown	Event	Event KeyDown	-
 VB	OptionButton	KeyPress	Event	Event KeyPress	-
 VB	OptionButton	KeyUp	Event	Event KeyUp	-
+VB	PictureBox	OLEDropMode	Property	Property OLEDropMode	-
 VB	PictureBox	Align	Property	Property Align	-
 VB	PictureBox	Appearance	Property	Property Appearance	-
 VB	PictureBox	AutoRedraw	Property	Property AutoRedraw	-
@@ -578,6 +597,8 @@ VB	PictureBox	KeyUp	Event	Event KeyUp	-
 VB	PictureBox	Paint	Event	Event Paint	-
 VB	PictureBox	Resize	Event	Event Resize	-
 VB	PictureBox	Change	Event	Event Change	-
+VB	PictureBox	OLEDragOver	Event	Event OLEDragOver	-
+VB	PictureBox	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	Shape	BackColor	Property	Property BackColor	-
 VB	Shape	BackStyle	Property	Property BackStyle	-
 VB	Shape	Shape	Property	Property Shape	-
@@ -593,6 +614,7 @@ VB	Shape	Width	Property	Property Width	-
 VB	Shape	Height	Property	Property Height	-
 VB	Shape	Visible	Property	Property Visible	-
 VB	Shape	Tag	Property	Property Tag	-
+VB	TextBox	OLEDropMode	Property	Property OLEDropMode	-
 VB	TextBox	Text	Property	Property Text	-
 VB	TextBox	Enabled	Property	Property Enabled	-
 VB	TextBox	MultiLine	Property	Property MultiLine	-
@@ -622,6 +644,8 @@ VB	TextBox	LostFocus	Event	Event LostFocus	-
 VB	TextBox	MouseDown	Event	Event MouseDown	-
 VB	TextBox	MouseMove	Event	Event MouseMove	-
 VB	TextBox	MouseUp	Event	Event MouseUp	-
+VB	TextBox	OLEDragOver	Event	Event OLEDragOver	-
+VB	TextBox	OLEDragDrop	Event	Event OLEDragDrop	-
 VB	Timer	Enabled	Property	Property Enabled	-
 VB	Timer	Interval	Property	Property Interval	-
 VB	Timer	(Name)	Property	Property (Name)	-
@@ -908,6 +932,7 @@ MSComctlLib (no type library)	Toolbar	RestoreToolbar	Method	Method RestoreToolba
 MSComctlLib (no type library)	Toolbar	OLEDrag	Method	Method OLEDrag	-
 MSComctlLib (no type library)	TreeView	TabIndex	Property	Property TabIndex	-
 MSComctlLib (no type library)	TreeView	TabStop	Property	Property TabStop	-
+MSComctlLib (no type library)	TreeView	OLEDropMode	Property	Property OLEDropMode	-
 MSComctlLib (no type library)	TreeView	Name	Property	Property Name	-
 MSComctlLib (no type library)	TreeView	Left	Property	Property Left	-
 MSComctlLib (no type library)	TreeView	Top	Property	Property Top	-
@@ -931,6 +956,8 @@ MSComctlLib (no type library)	TreeView	NodeClick	Event	Event NodeClick	-
 MSComctlLib (no type library)	TreeView	NodeCheck	Event	Event NodeCheck	-
 MSComctlLib (no type library)	TreeView	Expand	Event	Event Expand	-
 MSComctlLib (no type library)	TreeView	Collapse	Event	Event Collapse	-
+MSComctlLib (no type library)	TreeView	OLEDragOver	Event	Event OLEDragOver	-
+MSComctlLib (no type library)	TreeView	OLEDragDrop	Event	Event OLEDragDrop	-
 ComctlLib (no type library)	Button	⟦Str.Tool.ObjectBrowser.MembersUnavailable⟧	Status		-
 ComctlLib (no type library)	Buttons	⟦Str.Tool.ObjectBrowser.MembersUnavailable⟧	Status		-
 ComctlLib (no type library)	ColumnHeader	⟦Str.Tool.ObjectBrowser.MembersUnavailable⟧	Status		-
@@ -1011,6 +1038,7 @@ ComctlLib (no type library)	TabStrip	OLEDragDrop	Event	Event OLEDragDrop	-
 ComctlLib (no type library)	Toolbar	⟦Str.Tool.ObjectBrowser.MembersUnavailable⟧	Status		-
 ComctlLib (no type library)	TreeView	TabIndex	Property	Property TabIndex	-
 ComctlLib (no type library)	TreeView	TabStop	Property	Property TabStop	-
+ComctlLib (no type library)	TreeView	OLEDropMode	Property	Property OLEDropMode	-
 ComctlLib (no type library)	TreeView	Name	Property	Property Name	-
 ComctlLib (no type library)	TreeView	Left	Property	Property Left	-
 ComctlLib (no type library)	TreeView	Top	Property	Property Top	-
@@ -1034,6 +1062,8 @@ ComctlLib (no type library)	TreeView	NodeClick	Event	Event NodeClick	-
 ComctlLib (no type library)	TreeView	NodeCheck	Event	Event NodeCheck	-
 ComctlLib (no type library)	TreeView	Expand	Event	Event Expand	-
 ComctlLib (no type library)	TreeView	Collapse	Event	Event Collapse	-
+ComctlLib (no type library)	TreeView	OLEDragOver	Event	Event OLEDragOver	-
+ComctlLib (no type library)	TreeView	OLEDragDrop	Event	Event OLEDragDrop	-
 MSFlexGridLib (no type library)	MSFlexGrid	Rows	Property	Property Rows	-
 MSFlexGridLib (no type library)	MSFlexGrid	Cols	Property	Property Cols	-
 MSFlexGridLib (no type library)	MSFlexGrid	Row	Property	Property Row	-
