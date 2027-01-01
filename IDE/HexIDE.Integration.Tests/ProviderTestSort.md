@@ -174,6 +174,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Views/GuardedEditorInputTests.cs` | split |
 | `Views/HaltOnErrorTests.cs` | split |
 | `Views/HeaderFoldTests.cs` | split |
+| `Views/ImmediateInputTests.cs` | split |
 | `Views/ImmediateShownUnaskedTests.cs` | split |
 | `Views/ImplementationNavigationTests.cs` | split |
 | `Views/InBoxToolboxTests.cs` | split |

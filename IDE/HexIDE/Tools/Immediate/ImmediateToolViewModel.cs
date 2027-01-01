@@ -34,11 +34,13 @@ public partial class ImmediateToolViewModel : EditorToolBase
     public bool IsPaused => externalDebugger?.IsActive == true
         ? externalDebugger.CanEvaluate : _debugController.State == DebugState.Paused;
 
+    internal bool UsesExternalDebugger => externalDebugger?.IsActive == true;
+
     /// <summary>The localized "available only in break mode" note the view prints when Enter is pressed while not paused.</summary>
     public string BreakModeOnlyNote => _localization.GetString("Str.Tool.Immediate.BreakModeOnly");
 
-    /// <summary>Evaluate one Immediate line against the paused frame; returns the formatted result or a VB6-style
-    /// error message (empty for a blank line, null when not in Break mode).</summary>
+    /// <summary>Evaluate one Immediate line in the paused context. Returns output or a diagnostic, an empty
+    /// string for a silent statement, or null when evaluation is unavailable.</summary>
     public async Task<string?> EvaluateAsync(string line)
     {
         if (externalDebugger?.IsActive != true) return await _debugController.EvaluateAsync(line);

@@ -223,6 +223,8 @@ public sealed class VBProgram : IFormProgram
                 form.ModuleEnv.ProjectNames = ProjectNames.For(form, interpreter.Modules.All);
             }
         interpreter.SeedFormNames();
+        if (debugController is Debugging.DebugController debugger)
+            debugger.EvaluateAtIdleBreak = interpreter.EvaluateAtIdleBreakAsync;
         if (startup is null || childStartup)
             return;
         rootContext.Attach(this, interpreter.PrimaryModule, primaryCode);

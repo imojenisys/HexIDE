@@ -1182,6 +1182,7 @@ public class ExternalDebugServiceTests
             await WaitFor(service, () => service.Variables.Count == 1);
             immediate.IsPaused.Should().BeTrue();
             (await immediate.EvaluateAsync("? calleeValue")).Should().Be("frame:0:? calleeValue");
+            (await immediate.EvaluateAsync("a = 1: ?a")).Should().Be("frame:0:a = 1: ?a");
             await service.SelectFrameAsync(service.Stop!, 7);
             var stop = service.Stop;
             (await immediate.EvaluateAsync("callerValue = 99")).Should().Be("frame:7:callerValue = 99");

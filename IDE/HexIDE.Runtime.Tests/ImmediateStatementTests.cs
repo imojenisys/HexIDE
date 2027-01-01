@@ -118,4 +118,97 @@ public class ImmediateStatementTests : BaseVBTestFixture
         dbg.Stop();
         await run.Guarded();
     }
+
+    // SP6 at the first statement of Form_Load: docs/vb6-fidelity-oracle/the-immediate-window-at-a-break.md.
+    [Theory]
+    [InlineData("?qq", "\n", "?qq", "\n")]
+    [InlineData("zz = 3", "", "?zz", " 3 ")]
+    [InlineData("n = 10: zz = 20", "", "?n; zz", " 10  20 ")]
+    public async Task An_undeclared_name_is_empty_and_keeps_what_was_assigned(
+        string input, string reply, string read, string printed)
+    {
+        var (_, dbg, run) = await BreakWithLocals();
+        try
+        {
+            using var assertions = new AwesomeAssertions.Execution.AssertionScope();
+            (await dbg.EvaluateAsync(input)).Should().Be(reply);
+            (await dbg.EvaluateAsync(read)).Should().Be(printed);
+        }
+        finally
+        {
+            dbg.Stop();
+            await run.Guarded();
+        }
+    }
+
+    // #8258 specifies how to run a joined line. The single-line If boundary is measured in
+    // docs/vb6-fidelity-oracle/line-continuations-and-statement-separators.md.
+    // Division by zero comes from docs/vb6-fidelity-oracle/infinity-nan-and-division-by-zero.md.
+    [Theory]
+    [InlineData("count = 7: ?count: count = 8", " 7 ", " 8 ")]
+    [InlineData("count = 7: ? 1 / 0: count = 8", "Division by zero", " 7 ")]
+    [InlineData("count = 7: ? count +: count = 8", "Syntax error", " 7 ")]
+    [InlineData("count = 7: count = ~9: count = 8", "Syntax error", " 7 ")]
+    [InlineData("count = 7: MsgBox \"blocked\": count = 8", "not available in the Immediate window", " 7 ")]
+    [InlineData("If False Then count = 7: count = 8", "", " 42 ")]
+    [InlineData("If True Then count = 7: count = 8", "", " 8 ")]
+    public async Task A_joined_line_runs_in_order_until_its_first_error(string input, string reply, string printed)
+    {
+        var (_, dbg, run) = await BreakWithLocals();
+        try
+        {
+            using var assertions = new AwesomeAssertions.Execution.AssertionScope();
+            var result = await dbg.EvaluateAsync(input);
+            if (reply.Length == 0)
+                result.Should().BeEmpty();
+            else
+                result.Should().Contain(reply);
+            (await dbg.EvaluateAsync("?count")).Should().Be(printed);
+            debug.Should().BeEmpty();
+        }
+        finally
+        {
+            dbg.Stop();
+            await run.Guarded();
+        }
+    }
+
+    [Fact]
+    public async Task Colons_in_print_literals_stay_inside_their_statement()
+    {
+        var (_, dbg, run) = await BreakWithLocals();
+        try
+        {
+            // #8258 keeps literal colons. Compare the date to the same expression on its own, with the same locale.
+            const string time = "? #12:05:00 AM#";
+            var date = await dbg.EvaluateAsync(time);
+            var output = await dbg.EvaluateAsync("? \"a: \"\"b\"\"\": " + time + ": ?count");
+            output!.ReplaceLineEndings("\n").Should().Be($"a: \"b\"\n{date}\n 42 ");
+        }
+        finally
+        {
+            dbg.Stop();
+            await run.Guarded();
+        }
+    }
+
+    [Fact]
+    public async Task Option_Explicit_still_refuses_an_undeclared_name()
+    {
+        var (vb, dbg) = NewDebuggable("Option Explicit\nGo\nSub Go()\nDebug.Print 1\nEnd Sub\n", "Module1");
+        dbg.SetBreakpoints("Module1", [4]);
+        var stop = NextStop(dbg);
+        var run = vb.Execute();
+        try
+        {
+            await stop.Guarded();
+            (await dbg.EvaluateAsync("?qq")).Should().Contain("Variable not defined");
+            (await dbg.EvaluateAsync("qq = 9")).Should().Contain("Variable not defined");
+        }
+        finally
+        {
+            dbg.Stop();
+            await run.Guarded();
+        }
+    }
 }

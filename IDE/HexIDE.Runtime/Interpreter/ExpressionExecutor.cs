@@ -34,6 +34,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
 
     protected override Task<object?> DefaultResult { get; } = Task.FromResult<object?>(null);
 
+    internal bool AllowImmediateImplicitVariants { get; init; }
+
     internal ExpressionExecutor(BasicInterpreter interpreter,
         ExecutionEnvironment env,
         ModuleInfo currentModule,
@@ -2123,8 +2125,17 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
                 // That is not hypothetical: it broke WatchBreakTests, which caught the observer changing
                 // what it observed. The write path allocates; a read only reports.
                 VbIntrinsicNames.RefuseMissingObject(identifier);
-                if (currentModule.PrePass.RequireVariableDefinitions || interpreter.SuppressImplicitDeclaration)
+                if (currentModule.PrePass.RequireVariableDefinitions)
                     throw new VBVariableNotDefinedException(varOrProcCall.ambiguousIdentifier().CachedText());
+                if (interpreter.SuppressImplicitDeclaration)
+                {
+                    // #8258 measured an unclaimed, untyped name in Immediate. A read reports Empty and
+                    // the assignment path allocates the slot. Watches and unmeasured typed names still refuse.
+                    if (AllowImmediateImplicitVariants && proc is null && !VbIntrinsicNames.IsIntrinsic(identifier)
+                        && currentModule.PrePass.DefaultTypeOf(identifier) is null)
+                        return Vb6Value.Variant;
+                    throw new VBVariableNotDefinedException(varOrProcCall.ambiguousIdentifier().CachedText());
+                }
                 // A name VB6 defines as an intrinsic is NOT an undeclared variable, and must not quietly
                 // become one. `s = CurDir` used to reach here and evaluate to Empty, so the program carried
                 // on with a wrong value and nothing said why — the worst failure this interpreter can

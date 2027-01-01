@@ -355,20 +355,29 @@ it is still a leaf labelled Font (#7571; VB6's rows are in D7).
 
 ## Immediate window
 
-### D14. The Immediate window executes assignment / Set, but not other statements (v2·P7c)
+### D14. The Immediate window executes assignments, Print and single-line If (v2·P7c)
 - **VB6:** the Immediate window runs *any* statement — assignment (`x = 5`), `Set`, `Debug.Print`, calling `Sub`s
   (`Foo`), etc.
 - **HexIDE:** (P7c) a **bare assignment or `Set`** (`count = 5`, `Set obj = Nothing`) is now EXECUTED against the
   paused frame and mutates its state — `count = 5` **assigns**, whereas `?count = 5` still **compares** (prints
   `True`/`False`). `?expr` / `Print expr` / `Debug.Print expr` evaluate + print; a bare expression (`count`,
-  `count + 8`) still evaluates. Every OTHER bare statement (a bare intrinsic statement like `Erase`/`Beep`,
-  control-flow, …) falls back to expression evaluation — so a non-let/set statement that isn't also a valid
-  expression is a "Syntax error", not executed. User calls stay rejected (D15).
+  `count + 8`) still evaluates. [#8258's SP6 measurements](vb6-fidelity-oracle/the-immediate-window-at-a-break.md)
+  show that a line can contain several statements, including Print. HexIDE runs the statements in order up to the
+  first error. A single-line If keeps its colon-joined branch together. Other statements, including a statement
+  call to `MsgBox`, are refused. User calls stay rejected (D15).
 - **Why the narrowing:** `letStmt`/`setStmt` are unambiguously statements; a bare identifier parses as an implicit
   call, so restricting execution to let/set keeps a bare `count` **evaluating** to its value (backward-compatible)
   instead of being run as a call. Broader bare-statement execution needs disambiguation not worth its edge value.
-- **Status:** **by design** (P7c scope — decided "assignment now, user calls later"). Whole-input strictness still
-  means an incomplete expression (`count +`) is a syntax error, not a truncated evaluation.
+- **Status:** **by design** (P7c scope — decided "assignment now, user calls later"). An incomplete expression
+  (`count +`) reports a syntax error.
+
+At a break in an idle program, the Immediate window and automation `evaluate` use the scope of the form reported by
+`Screen.ActiveForm`, or the project's public scope when there is no active form. Locals and Call Stack remain empty.
+SP6 was [measured with one open form](vb6-fidelity-oracle/the-immediate-window-at-a-break.md) for
+[#8257](https://github.com/hexide-io/HexIDE/issues/8257). Form selection with several forms open was unmeasured.
+In the measured module without `Option Explicit`, `?qq` prints a blank line and an assignment persists across lines.
+A name made so at an idle break lasts as long as the form, and the program's own code never sees it.
+Implicit reads with a type suffix or a DefType and the behavior under `Option Explicit` were outside that probe.
 
 ### D15. All user-code invocation is rejected in the Immediate window (v1)
 - **VB6:** you can call user procedures (and `New` objects) from the Immediate window, with their side effects.

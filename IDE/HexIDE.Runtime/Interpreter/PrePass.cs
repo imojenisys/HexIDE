@@ -248,7 +248,7 @@ public class PrePass : VB6BaseVisitor<object?>
     /// <summary>Is this declaration <c>Private</c>? Absent visibility means Public for a Type and an Enum.</summary>
     internal static bool IsPrivateVisibility(string? text)
         => text is not null && text.Trim().Equals("Private", StringComparison.OrdinalIgnoreCase);
-    public bool RequireVariableDefinitions { get; private set; }
+    public bool RequireVariableDefinitions { get; internal set; }
 
     // The types DefType gives by first letter (#169), A to Z; null where no DefType covers the letter. DefVar's letters hold
     // EmptyVariant, so a second directive over them is still refused.

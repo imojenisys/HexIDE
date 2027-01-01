@@ -382,7 +382,9 @@ Locals is the primary inspection surface, showing what is in scope where executi
   row per control ends it, in the order the form's file holds them
 
 ### Requirement: The Immediate window SHALL evaluate expressions against the paused frame
-The Immediate window SHALL evaluate expressions and execute assignments against the paused frame, and SHALL reject calls to user procedures.
+The Immediate window SHALL evaluate expressions and execute assignments against the paused frame. At an idle
+break it SHALL use the active form's scope, or the project's public scope when no form is active. It SHALL
+reject calls to user procedures. Automation `evaluate` SHALL use the same evaluation path.
 
 The Immediate window is VB6's primary interactive debugging surface. It is a single editable buffer that also receives `Debug.Print` output.
 
@@ -394,6 +396,23 @@ The Immediate window is VB6's primary interactive debugging surface. It is a sin
 - **WHEN** the developer types an assignment or a `Set` statement and presses Enter while paused
 - **THEN** it is executed and the paused program's state is changed
 - **AND** Locals and Watches show the new values without a step
+
+#### Scenario: An idle program is paused
+- **WHEN** the user pauses an idle program with an active form
+- **THEN** the Immediate window can read that form's private variables, the project's public variables and live controls
+- **AND** Locals and Call Stack stay empty
+
+#### Scenario: A bare undeclared name in a module without Option Explicit
+- **WHEN** the user enters `?qq` at a break and the current module has no `Option Explicit`
+- **THEN** the result for the unclaimed Variant name is a blank line
+- **AND** after `qq = 9`, `?qq` prints ` 9 `
+
+#### Scenario: Several statements on one line
+- **WHEN** the user enters a colon-joined line, with optional Print statements
+- **THEN** the statements run in order up to the first error, which is reported after any earlier output
+- **AND** colons inside a literal or inside a single-line If branch stay with that statement
+
+The stopped and idle examples come from #8257 and #8258. [SP6 Immediate-window measurements](../../../docs/vb6-fidelity-oracle/the-immediate-window-at-a-break.md).
 
 #### Scenario: Opening the window after a run
 - **WHEN** the Immediate window is opened after a program has printed to it

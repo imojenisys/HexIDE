@@ -111,9 +111,9 @@ public interface IDebugController
     /// Locals pane and the MCP <c>get_locals</c> tool on each <see cref="Stopped"/>. Children are lazy per node.</summary>
     DebugScope? GetLocals();
 
-    /// <summary>Evaluate an Immediate-window expression against the paused frame (read-only: variables, operators,
-    /// intrinsics; user-procedure calls + assignment are rejected). Returns the formatted result or a VB6-style
-    /// error message; null when not in Break mode. The IDE strips a leading <c>?</c>/<c>Print</c> before calling.</summary>
+    /// <summary>Evaluate an Immediate-window line in the provider's paused context. Returns formatted output or a
+    /// diagnostic, an empty string for a silent statement, or null when evaluation is unavailable. The provider
+    /// interprets any print prefix in the line.</summary>
     Task<string?> EvaluateAsync(string expression);
 
     /// <summary>Typed evaluation of a Watch expression against the paused frame — display / type / VB6 truthiness /
