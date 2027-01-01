@@ -3996,7 +3996,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             var rightObject = await EvaluateValueFast(context.valueStmt(1));
             leftObject.RefuseOddBytes("Is");
             rightObject.RefuseOddBytes("Is");
-            if (leftObject.Type == Vb6Value.ValueType.Error || rightObject.Type == Vb6Value.ValueType.Error)
+            // #9056: both operands have been evaluated before a Variant without an object raises 424.
+            if (BasicInterpreter.IsVariantWithoutObject(leftObject) || BasicInterpreter.IsVariantWithoutObject(rightObject))
                 throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
             return new Vb6Value(ReferenceEquals(Held(leftObject), Held(rightObject))).AsFixedType();   // typed (measured, #8838)
 
@@ -4246,7 +4247,12 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             if (Outside(context) is VB6Parser.SetStmtContext)
                 throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
             if (Outside(context) is VB6Parser.VsCompareContext compare && compare.IS() is not null)
+            {
+                // Let Is check the result after the other operand has run (#9056).
+                if (BasicInterpreter.IsNoObject(given))
+                    return given.AsVariant();
                 throw new VBRunTimeException(context, VBStandardError.ObjectRequired);
+            }
         }
         return given;
     }
