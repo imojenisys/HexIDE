@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,7 +27,7 @@ public sealed class AvaloniaTextClipboard(Func<IClipboard?> resolve) : ITextClip
         OperatingSystem.IsWindows() ? "Rich Text Format" : OperatingSystem.IsMacOS() ? "public.rtf" : "text/rtf");
 
     // Avalonia Win32 ClipboardFormatRegistry.cs:39-47 names these text companions this way (#5078).
-    // Other platforms have no known companions: extra Linux text targets count as other formats and refuse queries.
+    // Other platforms have no known companions: extra Linux text targets count as other formats when replacing text.
     private static readonly DataFormat[] TextCompanions =
     [
         DataFormat.CreateBytesPlatformFormat("Unknown_Format_1"),
@@ -71,20 +72,82 @@ public sealed class AvaloniaTextClipboard(Func<IClipboard?> resolve) : ITextClip
 
     async Task<bool> ITextClipboard.HasBitmap() => (await Clipboard.GetDataFormatsAsync()).Any(IsBitmap);
 
+    async Task<bool> ITextClipboard.HasFormat(int format)
+    {
+        if (format is not (>= 1 and <= 17 or -16639 or -16640)) return false;
+        var group = FormatGroup(format);
+        return (await Clipboard.GetDataFormatsAsync()).Any(f => FormatGroup(FormatNumber(f)) == group);
+    }
+
+    // text-clipboard.md (#5075): Windows can supply these companion formats even from a single source format.
+    private static int FormatGroup(int format) => format switch
+    {
+        7 or 13 or 16 => 1,
+        8 or 17 => 2,
+        14 => 3,
+        _ => format,
+    };
+
+    private static int FormatNumber(DataFormat format)
+    {
+        if (IsText(format)) return 1;
+        if (IsBitmap(format)) return 2;
+        if (format == DataFormat.File) return 15;
+        if (format.Kind != DataFormatKind.Platform) return 0;
+        if (IsLink(format)) return -16640;
+        if (format.Identifier.Equals("Rich Text Format", StringComparison.OrdinalIgnoreCase)) return -16639;
+
+        // Win32 uses Unknown_Format_<id> for predefined formats absent from Avalonia's ClipboardFormat enum.
+        const string unknownPrefix = "Unknown_Format_";
+        return format.Identifier switch
+        {
+            "CF_TEXT" or "CF_OEMTEXT" or "CF_UNICODETEXT" or "CF_LOCALE" or
+                "text/plain" or "text/plain;charset=utf-8" or "public.utf8-plain-text" => 1,
+            "public.png" => 2,
+            "CF_METAFILEPICT" or "CF_ENHMETAFILE" or "image/wmf" or "image/x-wmf" or "image/emf" or "image/x-emf" => 3,
+            "CF_PALETTE" => 9,
+            "CF_HDROP" or "text/uri-list" or "public.file-url" => 15,
+            "text/rtf" or "public.rtf" => -16639,
+            var name when name.StartsWith(unknownPrefix, StringComparison.Ordinal)
+                && int.TryParse(name.AsSpan(unknownPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                && id is >= 1 and <= 17 => id,
+            _ => 0,
+        };
+    }
+
+    private static bool IsLink(DataFormat format) =>
+        format.Kind == DataFormatKind.Platform && format.Identifier.Equals("Link", StringComparison.OrdinalIgnoreCase);
+
+    async Task<string?> ITextClipboard.GetLink()
+    {
+        using var data = await Clipboard.TryGetDataAsync();
+        if (data is null || data.Formats.FirstOrDefault(IsLink) is not { } format
+            || data.GetItems(format).FirstOrDefault() is not { } item
+            || await item.TryGetRawAsync(format) is not byte[] bytes)
+            return null;
+        return DecodeLink(bytes);
+    }
+
+    private static string? DecodeLink(ReadOnlySpan<byte> bytes)
+    {
+        var parts = new string[3];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var nul = bytes.IndexOf((byte)0);
+            if (nul <= 0) return null;
+            parts[i] = AnsiEncoding.GetString(bytes[..nul]);
+            bytes = bytes[(nul + 1)..];
+        }
+        return parts[0] + "|" + parts[1] + "!" + parts[2];
+    }
+
     async Task<PanelPicture?> ITextClipboard.GetPicture(int format)
     {
         using var data = await Clipboard.TryGetDataAsync();
         if (data is null) return null;
-        // Win32 uses Unknown_Format_<id> for predefined formats absent from Avalonia's ClipboardFormat enum.
-        if (format is 0 or 3 or 14 && data.Formats.Any(f => f.Kind == DataFormatKind.Platform && (f.Identifier switch
-            {
-                "Unknown_Format_14" or "CF_ENHMETAFILE" or "image/emf" or "image/x-emf" => format is 0 or 14,
-                "Unknown_Format_3" or "CF_METAFILEPICT" or "image/wmf" or "image/x-wmf" => format is 0 or 3,
-                _ => false
-            })))
+        if (format is 0 or 3 or 14 && data.Formats.Any(f => FormatGroup(FormatNumber(f)) == 3))
             throw new NotImplementedException("Clipboard.GetData of a metafile is not implemented (#4682)");
-        if (format == 9 && data.Formats.Any(f => f.Kind == DataFormatKind.Platform
-                && f.Identifier is "Unknown_Format_9" or "CF_PALETTE"))
+        if ((format == 9 || format == 0 && !data.Formats.Any(IsBitmap)) && data.Formats.Any(f => FormatNumber(f) == 9))
             throw new NotImplementedException("Clipboard.GetData of a palette is not implemented (#4682)");
         if (format is not (0 or 2 or 8) || data.Items.FirstOrDefault(item => item.Formats.Any(IsBitmap)) is not { } source)
             return null;

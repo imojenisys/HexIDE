@@ -17,6 +17,15 @@ public interface ITextClipboard
     Task SetRtf(string text);
     Task<bool> HasOtherFormats();
     internal Task<bool> HasBitmap() => Task.FromResult(false);
+    // Compatibility for hosts that only implement the original text clipboard contract.
+    internal async Task<bool> HasFormat(int format) => format switch
+    {
+        1 or 7 or 13 or 16 => await GetText() is not null,
+        2 or 8 or 17 => await HasBitmap(),
+        -16639 => await GetRtf() is not null,
+        _ => false,
+    };
+    internal Task<string?> GetLink() => Task.FromResult<string?>(null);
     internal Task<PanelPicture?> GetPicture(int format) => Task.FromResult<PanelPicture?>(null);
     internal Task SetPicture(PanelPicture picture) => throw new NotImplementedException("This host does not implement clipboard pictures (#4682)");
 }
@@ -61,10 +70,7 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
                 Count(args, 0, 1);
                 var readFormat = TextFormat(args, 0);
                 if (readFormat == -16640)
-                {
-                    await RequireOwnFormats("GetText");
-                    return new Vb6Value("");
-                }
+                    return new Vb6Value(await host.Clipboard.GetLink() ?? "");
                 return new Vb6Value(AnsiText((readFormat == -16639
                     ? await host.Clipboard.GetRtf() : await host.Clipboard.GetText()) ?? ""));
             case "settext":
@@ -82,19 +88,7 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
             case "getformat":
                 Count(args, 1, 1);
                 var format = Format(args[0], false);
-                if (format is 1 or 7 or 13 or 16)
-                    return new Vb6Value(await host.Clipboard.GetText() is not null);
-                if (format == -16639)
-                    return new Vb6Value(await host.Clipboard.GetRtf() is not null);
-                if (await host.Clipboard.HasBitmap())
-                {
-                    if (format is 2 or 8)
-                        return new Vb6Value(true);
-                    if (format is not (3 or 9 or 14 or -16640))
-                        throw UnmeasuredHostFormat("GetFormat");
-                }
-                await RequireOwnFormats("GetFormat");
-                return new Vb6Value(false);
+                return new Vb6Value(await host.Clipboard.HasFormat(format));
             case "getdata":
                 // text-clipboard.md: a clipboard with only text and RTF has no picture, even when they hold data.
                 if (args.Count > 1)
@@ -193,15 +187,6 @@ public sealed class VbClipboard(IBasicStandardLibrary host) : ICSharpAsyncProxy,
             throw new VBRunTimeException(VBStandardError.InvalidClipboardFormat);
         return format;
     }
-
-    private async Task RequireOwnFormats(string method)
-    {
-        if (await host.Clipboard.HasOtherFormats())
-            throw UnmeasuredHostFormat(method);
-    }
-
-    private static NotImplementedException UnmeasuredHostFormat(string method) =>
-        new("Clipboard." + method + " of a format another application put on the clipboard is unmeasured (#5075)");
 
     internal static string AnsiText(string text)
     {

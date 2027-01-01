@@ -95,9 +95,10 @@
   (#4955). Bitmap transfer and presence queries are implemented ([#4682](https://github.com/hexide-io/HexIDE/issues/4682)).
   Metafile transfer, palette data reads, bitmap transparency, unhandled packed bitmap layouts and unmeasured picture
   arguments still refuse (#4682). Reads apply the LoadPicture size limit before decoding where the platform exposes
-  the encoded data, and after decoding where the platform supplies a bitmap. Unexplained format
-  queries and Link reads still refuse when the clipboard holds foreign formats (#5075). VB6 preserves formats on
-  SetText and SetData. The Avalonia host snapshots readable formats and writes them back with the replacement
+  the encoded data, and after decoding where the platform supplies a bitmap. Format queries inspect the host's format
+  list, and VB6 programs can read ANSI Link text from another application
+  ([#5075 oracle](vb6-fidelity-oracle/text-clipboard.md#another-applications-data-getformat-gettext-and-getdata-2026-11-21-5075-sp6)).
+  VB6 preserves formats on SetText and SetData. The Avalonia host snapshots readable formats and writes them back with the replacement
   (#1246). Unreadable formats are refused before writing. Clear removes all formats.
 - **`Global`** (`Global x As Integer`) **works** and is correctly *not* a gap — `GLOBAL` is in the grammar's
   `visibility` rule, so it hoists like `Public` (subject to the same cross-module unqualified-variable-read gap in

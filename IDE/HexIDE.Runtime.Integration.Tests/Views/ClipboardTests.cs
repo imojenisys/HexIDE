@@ -9,12 +9,14 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using HexIDE.Integration.Tests;
 using HexIDE.Integration.Tests.Views;
 using HexIDE.IDE;
 using HexIDE.Runtime;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.Tests;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
@@ -286,6 +288,8 @@ public class ClipboardTests
     [InlineData("CF_ENHMETAFILE", "")]
     [InlineData("Unknown_Format_14", "vbCFEMetafile")]
     [InlineData("CF_METAFILEPICT", "vbCFMetafile")]
+    [InlineData("Unknown_Format_14", "vbCFMetafile")]
+    [InlineData("Unknown_Format_3", "vbCFEMetafile")]
     public async Task External_metafiles_name_the_open_issue(string nativeFormat, string requested)
     {
         var window = new Window();
@@ -295,6 +299,66 @@ public class ClipboardTests
             await window.Clipboard!.SetValueAsync(DataFormat.CreateBytesPlatformFormat(nativeFormat), new byte[] { 1 });
             var run = () => RunPictureCode(window, $"Dim p As Picture\nSet p = Clipboard.GetData({requested})");
             await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*metafile*(#4682)");
+        }
+        finally { await window.Clipboard!.ClearAsync(); window.Close(); }
+    }
+
+    // The palette row in text-clipboard.md (#5075) gives a picture for both calls. Its data still needs #4682.
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("vbCFPalette")]
+    public async Task External_palette_data_names_the_open_issue(string requested)
+    {
+        var window = new Window();
+        window.Show();
+        try
+        {
+            await window.Clipboard!.SetValueAsync(DataFormat.CreateBytesPlatformFormat("Unknown_Format_9"), new byte[] { 1 });
+            var run = () => RunPictureCode(window, $"Dim p As Picture\nSet p = Clipboard.GetData({requested})");
+            await run.Should().ThrowAsync<NotImplementedException>().WithMessage("*palette*(#4682)");
+        }
+        finally { await window.Clipboard!.ClearAsync(); window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ClipboardFormatRows.ExternalFormats), MemberType = typeof(ClipboardFormatRows))]
+    [MemberData(nameof(ClipboardFormatRows.PlatformFormats), MemberType = typeof(ClipboardFormatRows))]
+    public async Task External_format_queries_on_the_host_clipboard(string row, string[] names, int[] present)
+    {
+        var window = new Window();
+        window.Show();
+        try
+        {
+            var data = new DataTransfer();
+            var item = new DataTransferItem();
+            foreach (var name in names)
+            {
+                var format = ClipboardFormatRows.HostFormat(name);
+                if (format == DataFormat.Text) item.Set(DataFormat.Text, "");
+                else if (format == DataFormat.File) item.Set(DataFormat.File, Substitute.For<IStorageItem>());
+                else item.Set((DataFormat<byte[]>)format, new byte[] { 1 });
+            }
+            if (names.Length != 0) data.Add(item);
+            await window.Clipboard!.SetDataAsync(data);
+            var values = await RunPictureCode(window, ClipboardFormatRows.ReadFormats);
+            values.Cast<bool>().Should().Equal(ClipboardFormatRows.Expected(present), row);
+        }
+        finally { await window.Clipboard!.ClearAsync(); window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ClipboardFormatRows.Links), MemberType = typeof(ClipboardFormatRows))]
+    public async Task External_links_on_the_host_clipboard(string row, string name, string payload, string expected)
+    {
+        var window = new Window();
+        window.Show();
+        try
+        {
+            var encoding = CodePagesEncodingProvider.Instance.GetEncoding(Vb6TextEncoding.Ansi.CodePage)!;
+            await window.Clipboard!.SetDataAsync(ClipboardFormatRows.Transfer(DataFormat.CreateBytesPlatformFormat(name),
+                encoding.GetBytes(payload)));
+            var values = await RunPictureCode(window, "Debug.Print Clipboard.GetText(vbCFLink)");
+            values.Should().Equal([expected], row);
         }
         finally { await window.Clipboard!.ClearAsync(); window.Close(); }
     }
