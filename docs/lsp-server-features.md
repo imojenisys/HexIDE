@@ -188,8 +188,11 @@ See the [measured edges](vb6-fidelity-oracle/long-lines-line-continuations-and-l
 
 **`textDocument/publishDiagnostics`** (server-push)
 
-The server parses VB6 source with the full ANTLR4 grammar on every change. Syntax errors surface as red
-wavy underlines. Hovering one shows its message, with any other message overlapping it
+The server parses VB6 source with the full ANTLR4 grammar. When a newer full-text change or close is already
+waiting for a document, the server can skip analysing the older text. Queued requests still see the text
+that preceded them. The latest text is analysed without a debounce, and analysis superseded during a parse
+does not publish diagnostics. A publication includes the source document's version when one was supplied (#9433).
+Syntax errors surface as red wavy underlines. Hovering one shows its message, with any other message overlapping it
 ([#451](https://github.com/hexide-io/HexIDE/issues/451)); `get_diagnostics` reads them too.
 
 The server skips a parse when the input, after conditional compilation, exceeds 1,000,000 characters.
@@ -403,8 +406,8 @@ parameters → Variable. Filtered client-side as you type.
 Completion bypasses the analysis worker and reads the last published declaration snapshot (#2434).
 It can therefore return names from the previous revision while a change is being parsed. Once the
 first open starts analysis, completion can return the static keywords and built-ins even before any
-declarations have been parsed. Diagnostics still run and publish for every
-change, and other requests (including formatting) still wait for that change's analysis.
+declarations have been parsed. Other requests (including formatting) stay in order with document
+updates and wait for any analysis of the text that preceded them.
 
 - Comments (apostrophe and Rem, including continued comments and `Rem:`) and string literals, including unfinished strings and doubled quotes, return an empty list (#3577).
   Comment forms follow the measured [Rem rules](vb6-fidelity-oracle/line-continuations-and-statement-separators.md)
@@ -619,10 +622,9 @@ nothing. What only the server process knows is:
 - **Whether the wall-clock budget expired.** When it does, the previously published diagnostics are kept.
   On the wire that is an unchanged diagnostic set, which looks identical to a file nobody edited.
   An abandoned parse runs on because ANTLR can't be stopped mid-parse. The document's next revision
-  waits for it within its own budget, so only one parse per document can run at a time (#6192). A revision
-  that still finds it running at the deadline isn't parsed later, even once typing stops, so its document
-  keeps an older text's diagnostics until the next edit. Parsing the newest revision once the slot frees is
-  [#6193](https://github.com/hexide-io/HexIDE/issues/6193)'s.
+  waits for it within its own budget, so only one parse per document can run at a time (#6192). Once the
+  slot is free, the server finishes analysis for the latest revision if it is still current (#8304). Until
+  then, any cached diagnostics the server re-publishes carry the version of the text that produced them.
 - **A document refused rather than analysed** — a ranged content change against a server advertising Full
   sync is refused and the document evicted. On the wire, an empty diagnostic array; indistinguishable from
   a file with nothing wrong.

@@ -133,12 +133,11 @@ stale squiggles rather than as an obvious protocol fault.
 - **AND** consumers clear the state they were holding for that document
 
 ### Requirement: The server SHALL publish diagnostics on every open and change
-The server SHALL publish diagnostics for every open and change notification it receives, and SHALL NOT
-debounce, coalesce, or suppress a publish because the contents match the previous one.
-
-The publish is used as a signal as well as a payload: a consumer refreshes derived state on its arrival,
-not on its contents. Suppressing an identical publish is a reasonable-looking optimization that silently
-stops that refresh from happening.
+The server SHALL publish diagnostics for an open or full-text change unless a newer change or close for
+the same document has arrived. A publish SHALL carry the client-supplied version of the text that produced
+its diagnostics, when available. The latest text SHALL be analysed and published without a debounce,
+even if the diagnostics are identical. The publish is used as a signal as well as a payload: a consumer
+refreshes derived state on its arrival.
 
 #### Scenario: A change that does not alter the diagnostics
 - **WHEN** a document changes and the resulting diagnostics are identical to the previous set
@@ -181,12 +180,18 @@ turns a normal interaction into a visible failure.
 - **THEN** an empty result is returned rather than an error
 
 ### Requirement: The server SHALL analyse a document once per change
-The server SHALL analyse a changed document once and share the tree that analysis keeps across the features
-that need it, rather than parsing separately per feature. The analysis MAY parse the text again to recover,
-and SHALL keep one tree from those parses for every feature to read.
+The server SHALL analyse a changed document once and share the resulting tree across features. It MAY
+parse the same text again to recover and SHALL keep one tree. Separate parses per feature can disagree
+if the text changes between them.
 
-Separate parses per feature can disagree if the text changes between them. A recovery parse cannot: it reads
-the same text inside the same analysis.
+The server MAY skip analysis of a full-text open or change that a queued change or close for the same
+document supersedes without an intervening request. It SHALL still record that text in order.
+
+#### Scenario: Several changes arrive while a document is being analysed
+- **WHEN** several full-text changes arrive for one document before the worker is free
+- **THEN** the worker records each text in order and only analyses changes that a queued request can observe
+  and the last change
+- **AND** the server publishes diagnostics for the last change with its version, without waiting for another message
 
 #### Scenario: A change requiring diagnostics and symbols
 - **WHEN** a document changes and both diagnostics and symbols are produced

@@ -12,7 +12,7 @@ using StreamJsonRpc;
 
 namespace HexIDE.VbLspServer.Tests;
 
-public class TraceWireTests
+public partial class TraceWireTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
@@ -417,6 +417,13 @@ public class TraceWireTests
 
         public Task<JsonElement> NextDiagnosticsAsync() =>
             _client.Diagnostics.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+
+        public IReadOnlyList<JsonElement> DrainDiagnostics()
+        {
+            var frames = new List<JsonElement>();
+            while (_client.Diagnostics.Reader.TryRead(out var frame)) frames.Add(frame);
+            return frames;
+        }
 
         public Task<JsonElement> NextLogAsync() =>
             _client.Log.Reader.ReadAsync().AsTask().WaitAsync(Timeout);

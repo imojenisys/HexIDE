@@ -40,8 +40,8 @@ internal readonly record struct DocumentUpdate(
 internal sealed record UnfinishedAnalysis(int Revision, Task Finished, Task? Parse);
 
 /// <summary>
-/// Holds per-document analysis results, refreshed once per didOpen/didChange. Request handlers read
-/// from these caches; the notification handlers write via <see cref="UpdateDocumentAsync"/> /
+/// Holds per-document analysis results, refreshed when a didOpen/didChange is analysed. Request handlers read
+/// from these caches; the notification handlers write via <see cref="NoteDocumentText"/> / <see cref="AnalyzeDocumentAsync"/> /
 /// <see cref="RemoveDocument"/>.
 /// </summary>
 internal class DocumentStore
@@ -64,6 +64,9 @@ internal class DocumentStore
     // late can tell whether its text is still the document's (#8304).
     private readonly Dictionary<string, int> revisions = new();
 
+    // A budget-exhausted revision can re-publish cached diagnostics from older text.
+    private readonly Dictionary<string, int?> diagnosticVersions = new();
+
     private static readonly IReadOnlyDictionary<string, VbDeclaration> EmptyTypes =
         new Dictionary<string, VbDeclaration>();
 
@@ -83,14 +86,26 @@ internal class DocumentStore
     /// as it was: no report allocated, the same provider call as before. Debug timing logs do not depend
     /// on protocol tracing.
     /// </param>
-    public Task<DocumentUpdate> UpdateDocumentAsync(string uri, string source, bool collectAnalysis = false)
+    public async Task<DocumentUpdate> UpdateDocumentAsync(string uri, string source, bool collectAnalysis = false)
+    {
+        NoteDocumentText(uri, source);
+        return (await AnalyzeDocumentAsync(uri, collectAnalysis, null, null).ConfigureAwait(false))!.Value;
+    }
+
+    public void NoteDocumentText(string uri, string source)
     {
         Source[uri] = source;
         NextRevision(uri);
+    }
+
+    public Task<DocumentUpdate?> AnalyzeDocumentAsync(string uri, bool collectAnalysis, int? version, Func<bool>? canDiscard)
+    {
         // Keywords need no tree; keep any existing declarations while the new parse runs.
         DeclaredTypes.TryAdd(uri, EmptyTypes);
-        return AnalyzeRevisionAsync(uri, source, collectAnalysis);
+        return AnalyzeRevisionAsync(uri, Source[uri], collectAnalysis, version, canDiscard);
     }
+
+    public int? DiagnosticsVersion(string uri) => diagnosticVersions.GetValueOrDefault(uri);
 
     /// <summary>
     /// Completes an analysis the budget cut short, once its <see cref="UnfinishedAnalysis.Finished"/> has completed
@@ -99,13 +114,13 @@ internal class DocumentStore
     /// </summary>
     /// <returns>What to publish, or null when the document was edited or closed since, or the parse failed.</returns>
     public async Task<DocumentUpdate?> FinishDocumentAsync(string uri, UnfinishedAnalysis unfinished,
-        bool collectAnalysis = false)
+        bool collectAnalysis = false, int? version = null, Func<bool>? canDiscard = null)
     {
         if (revisions.GetValueOrDefault(uri) != unfinished.Revision || !Source.TryGetValue(uri, out var source))
             return null;
 
         if (unfinished.Parse is not { } parse)
-            return await AnalyzeRevisionAsync(uri, source, collectAnalysis).ConfigureAwait(false);
+            return await AnalyzeRevisionAsync(uri, source, collectAnalysis, version, canDiscard).ConfigureAwait(false);
 
         try
         {
@@ -113,12 +128,14 @@ internal class DocumentStore
             {
                 case Task<(List<LspDiagnostic>, VisualBasic6Parser.StartRuleContext?, ParseReport)> traced:
                     var (tracedDiagnostics, tracedTree, report) = await traced.ConfigureAwait(false);
-                    Refresh(uri, source, tracedDiagnostics, tracedTree);
+                    if (canDiscard?.Invoke() == true) return null;
+                    Refresh(uri, source, tracedDiagnostics, tracedTree, version);
                     return new DocumentUpdate(tracedDiagnostics,
                         collectAnalysis ? Describe(uri, source, tracedDiagnostics, report) : null);
                 case Task<(List<LspDiagnostic>, VisualBasic6Parser.StartRuleContext?)> plain:
                     var (diagnostics, tree) = await plain.ConfigureAwait(false);
-                    Refresh(uri, source, diagnostics, tree);
+                    if (canDiscard?.Invoke() == true) return null;
+                    Refresh(uri, source, diagnostics, tree, version);
                     return new DocumentUpdate(diagnostics, null);
                 default:
                     throw new InvalidOperationException($"Not a parse: {parse.GetType()}");
@@ -140,7 +157,8 @@ internal class DocumentStore
         return new UnfinishedAnalysis(revisions[uri], parse ?? slot.LastTask ?? Task.CompletedTask, parse);
     }
 
-    private async Task<DocumentUpdate> AnalyzeRevisionAsync(string uri, string source, bool collectAnalysis)
+    private async Task<DocumentUpdate?> AnalyzeRevisionAsync(string uri, string source, bool collectAnalysis,
+        int? version, Func<bool>? canDiscard)
     {
         // The project that lists the document, for the arguments its #If reads (#1112).
         var compilation = projects.For(uri);
@@ -153,8 +171,9 @@ internal class DocumentStore
             if (plain is null)
                 return new DocumentUpdate(PriorDiagnostics(uri), null, Unfinished(uri, slot)); // keep prior state
 
+            if (canDiscard?.Invoke() == true) return null;
             var (plainDiagnostics, plainTree) = plain.Value;
-            Refresh(uri, source, plainDiagnostics, plainTree);
+            Refresh(uri, source, plainDiagnostics, plainTree, version);
             return new DocumentUpdate(plainDiagnostics, null);
         }
 
@@ -175,8 +194,9 @@ internal class DocumentStore
                 PriorSymbolCount(uri)), Unfinished(uri, slot));
         }
 
+        if (canDiscard?.Invoke() == true) return null;
         var (diagnostics, tree, report) = traced.Value;
-        Refresh(uri, source, diagnostics, tree);
+        Refresh(uri, source, diagnostics, tree, version);
         return new DocumentUpdate(diagnostics, Describe(uri, source, diagnostics, report));
     }
 
@@ -196,6 +216,7 @@ internal class DocumentStore
         NextRevision(uri);
         Source.Remove(uri);
         Diagnostics.Remove(uri);
+        diagnosticVersions.Remove(uri);
         Symbols.Remove(uri);
         Foldings.Remove(uri);
         InlayHints.Remove(uri);
@@ -203,9 +224,10 @@ internal class DocumentStore
     }
 
     private void Refresh(string uri, string source, List<LspDiagnostic> diagnostics,
-                         VisualBasic6Parser.StartRuleContext? tree)
+                         VisualBasic6Parser.StartRuleContext? tree, int? version)
     {
         Diagnostics[uri]   = diagnostics;
+        diagnosticVersions[uri] = version;
         Symbols[uri]       = OrNone(() => VbSymbolProvider.GetSymbols(tree), []);      // shares the tree (no reparse)
         Foldings[uri]      = OrNone(() => VbFoldingProvider.GetFoldings(source), []);  // regex, no parse
         DeclaredTypes[uri] = OrNone(() => tree is not null ? VbScopeAnalyzer.GetDeclaredTypes(tree) : EmptyTypes, EmptyTypes);

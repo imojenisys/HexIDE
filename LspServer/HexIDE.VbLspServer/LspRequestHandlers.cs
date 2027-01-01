@@ -425,12 +425,13 @@ internal static class LspRequestHandlers
     }
 
     // ── publishDiagnostics params (server→client) ───────────────────────────────────────────────
-    public static JsonDocument BuildPublishParams(string uri, IReadOnlyList<LspDiagnostic> diagnostics)
+    public static JsonDocument BuildPublishParams(string uri, IReadOnlyList<LspDiagnostic> diagnostics, int? version = null)
     {
         return LspJson.Doc(w =>
         {
             w.WriteStartObject();
             w.WriteString("uri", uri);
+            if (version is { } number) w.WriteNumber("version", number);
             w.WritePropertyName("diagnostics");
             w.WriteStartArray();
             foreach (var d in diagnostics)
