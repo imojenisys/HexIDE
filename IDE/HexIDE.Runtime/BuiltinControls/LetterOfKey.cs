@@ -91,6 +91,12 @@ internal static class LetterOfKey
     {
         if (e.Handled || pressed is not { } from)
             return;
+        // Its program has ended, and its release may have come to nobody. This is another one's letter (#9370).
+        if (from.Program is { IsClosed: true })
+        {
+            pressed = null;
+            return;
+        }
         // A key gives one text, or two where a dead key came before it that it doesn't go with (measured, #9058).
         if (!DroppedLetters.AnotherFollows)
             pressed = null;
