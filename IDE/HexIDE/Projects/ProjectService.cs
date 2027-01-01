@@ -1178,6 +1178,7 @@ public partial class ProjectService : IProjectService
         var refusedWhere = new List<string>();
         // The same goes for one whose file can't be read as a project, which said so itself (#8508).
         var unreadable = new List<string>();
+        var opened = new List<ProjectDefinition>();
         foreach (var relPath in serializedGroup.ProjectRelativePaths)
         {
             // By text alone until it is judged: GetFullPath expanding a short name would go through any link on the way to
@@ -1196,6 +1197,9 @@ public partial class ProjectService : IProjectService
             try
             {
                 await OpenProjectFile(absPath);
+                if (projectManager.LoadedProjects.FirstOrDefault(p => p.AbsolutePath is { } path
+                    && HexIDE.IO.HostFilePath.Equals(path, absPath)) is { } project)
+                    opened.Add(project);
             }
             catch (OperationCanceledException e) when (e.InnerException is UnreadableProjectFileException)
             {
@@ -1231,6 +1235,7 @@ public partial class ProjectService : IProjectService
         projectManager.CurrentGroup = group;
         RememberGroup(group, groupPath, groupBytes);
         recentProjects.Add(groupPath);
+        eventBus.Publish(new ProjectGroupOpenedEvent(opened));
     }
 
     // VB6 stores project-relative paths with Windows separators (e.g. Form=Forms\Main.frm). On non-Windows

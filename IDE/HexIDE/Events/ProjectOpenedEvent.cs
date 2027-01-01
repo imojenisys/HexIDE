@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HexIDE.IDE;
 
 namespace HexIDE.Events;
@@ -14,3 +15,5 @@ public sealed class ProjectOpenedEvent(ProjectDefinition project) : IEvent
 {
     public ProjectDefinition Project { get; } = project;
 }
+
+internal sealed record ProjectGroupOpenedEvent(IReadOnlyList<ProjectDefinition> Projects) : IEvent;

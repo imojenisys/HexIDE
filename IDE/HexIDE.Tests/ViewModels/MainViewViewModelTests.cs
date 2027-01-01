@@ -1212,6 +1212,92 @@ public partial class MainViewViewModelTests : IDisposable
         captured.Tools.Should().Contain(t => t.Key == "addin:addin:6:second:output" && t.Open);
     }
 
+    [AvaloniaTheory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Windows_session_end_saves_the_addin_panel_as_the_user_left_it(bool open, bool running)
+    {
+        const string key = "addin:addin:5:owner:output";
+        var savedPlace = new ToolLayoutState(key, open, DockRegion.Bottom, 0, 0.36);
+        var state = Substitute.For<IWindowStateService>();
+        state.LoadLayoutManifest().Returns(LayoutManifest.Default with
+        {
+            Tools = LayoutManifest.Default.Tools.Append(savedPlace).ToArray()
+        });
+        var tools = new AddinToolWindowService();
+        var sut = Build(_runnerService, windowState: state, tools: tools);
+        using var panel = tools.ForOwner("owner").Register("output", "Output", null, () => new object());
+        ArrangeDocuments(sut.Layout);
+        if (running)
+        {
+            sut.OpenPropertiesTool();
+            Run(TestHelpers.CreateProject());
+            sut.GetToolWindows().Single(t => t.Name == "Properties").Visible.Should().BeFalse();
+        }
+
+        EndWindowsSession(sut, panel.Dispose);
+
+        var json = state.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(IWindowStateService.SaveLayoutManifestJson))
+            .GetArguments()[0].Should().BeOfType<string>().Subject;
+        var saved = LayoutManifestJson.Deserialize(json)!;
+        saved.Tools.Single(t => t.Key == key).Should().Be(savedPlace);
+        if (running)
+            saved.Tools.Single(t => t.Key == "properties").Open.Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public void A_layout_capture_failure_during_session_end_leaves_the_previous_file_and_allows_shutdown()
+    {
+        var state = Substitute.For<IWindowStateService>();
+        var sut = Build(_runnerService, windowState: state);
+        ArrangeDocuments(sut.Layout);
+        var floating = Substitute.For<Dock.Model.Core.IDockWindow>();
+        floating.Layout.Returns(_ => throw new InvalidOperationException("Floating layout capture failed"));
+        sut.Layout.Windows = [floating];
+
+        EndWindowsSession(sut, () => { });
+
+        state.DidNotReceive().SaveLayoutManifestJson(Arg.Any<string>());
+    }
+
+    private static void EndWindowsSession(MainViewViewModel sut, Action disposeAddins)
+    {
+        using var desktop = new Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime();
+        var window = new Window();
+        desktop.MainWindow = window;
+        typeof(Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime)
+            .GetMethod("BeforeInit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(desktop, null);
+        var loader = Substitute.For<IAddinLoader>();
+        loader.When(addins => addins.Dispose()).Do(_ => disposeAddins());
+        HexIDE.Desktop.DesktopStartup.DisposeOnShutdown(desktop, loader);
+        window.Closing += SaveLayout;
+        void SaveLayout(object? sender, WindowClosingEventArgs e)
+        {
+            sut.SaveLayout();
+            // Leave the test's dispatcher alive after the close handler has saved.
+            e.Cancel = true;
+        }
+        window.Show();
+        var end = new HexIDE.Infrastructure.SessionEnd(() => null, name => name, () => { },
+            () => Task.CompletedTask, HexIDE.Infrastructure.SessionEnd.WaitInNestedFrame,
+            () => App.TryShutdownForSessionEnd(desktop, sut), HexIDE.Infrastructure.SessionEnd.EndBound,
+            () => [], _ => Task.CompletedTask);
+
+        try
+        {
+            end.OnEnd();
+            loader.Received(1).Dispose();
+        }
+        finally
+        {
+            window.Closing -= SaveLayout;
+            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+            window.Close();
+        }
+    }
+
     private static void ArrangeDocuments(Dock.Model.Core.IDock dock)
     {
         if (dock is Dock.Model.Controls.IDocumentDock document)

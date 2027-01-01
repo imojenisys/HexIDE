@@ -85,6 +85,8 @@ public partial class MainViewViewModel : ObservableObject
     private readonly object _layoutWriteLock = new();
     private long _layoutGeneration; // advanced only on the UI thread
     private long _lastWrittenLayoutGeneration;
+    private bool _endingWindowsSession;
+    private string? _sessionEndLayoutJson;
 
     internal Action<Action> QueueLayoutWrite { get; set; } = write => Task.Run(write);
 
@@ -3472,11 +3474,28 @@ public partial class MainViewViewModel : ObservableObject
     private void FlushLayoutSaveDebounced()
     {
         _layoutSaveTimer.Stop();
-        if (!CanSaveLayout()) return;
+        if (_endingWindowsSession || !CanSaveLayout()) return;
         var (json, generation) = (LayoutManifestJson.Serialize(dockFactory.CaptureManifest(Layout)), ++_layoutGeneration);
         if (json == _lastSavedLayoutJson) return; // nothing actually changed since the last write
         _lastSavedLayoutJson = json;
         QueueLayoutWrite(() => WriteLayoutSnapshot(json, generation)); // atomic write off the UI thread
+    }
+
+    internal void CaptureLayoutForSessionEnd()
+    {
+        _endingWindowsSession = true;
+        try
+        {
+            // ShutdownRequested withdraws add-in windows before Closing. A run already has the
+            // layout from before its temporary changes (#8571).
+            var layout = dockFactory.SuspendedLayout ?? (CanSaveLayout() ? dockFactory.CaptureManifest(Layout) : null);
+            if (layout is not null)
+                _sessionEndLayoutJson = LayoutManifestJson.Serialize(layout);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not capture the layout at the end of the Windows session");
+        }
     }
 
     /// <summary>Capture and persist the current dock layout synchronously (called on window close).
@@ -3486,10 +3505,12 @@ public partial class MainViewViewModel : ObservableObject
         foreach (var project in projectManager.LoadedProjects)
             editorService.SaveOpenDocuments(project);
         _layoutSaveTimer.Stop();
-        if (!CanSaveLayout()) return;
-        var (json, generation) = (LayoutManifestJson.Serialize(dockFactory.CaptureManifest(Layout)), ++_layoutGeneration);
+        var json = _sessionEndLayoutJson;
+        if (!_endingWindowsSession && CanSaveLayout())
+            json = LayoutManifestJson.Serialize(dockFactory.CaptureManifest(Layout));
+        if (json is null) return;
         _lastSavedLayoutJson = json;
-        WriteLayoutSnapshot(json, generation);
+        WriteLayoutSnapshot(json, ++_layoutGeneration);
     }
 
     private void WriteLayoutSnapshot(string json, long generation)

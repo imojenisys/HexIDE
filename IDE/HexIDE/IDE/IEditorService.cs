@@ -6,6 +6,7 @@ public interface IEditorService
 {
     void SaveOpenDocuments(ProjectDefinition project);
     void RestoreOpenDocuments(ProjectDefinition project);
+    internal bool TryRestoreActiveDocument(ProjectDefinition project) => false;
 
     /// <summary>Forgets where the carets stood in the projects closed last, which are kept to open one again (#8586).</summary>
     void ForgetPlaces();

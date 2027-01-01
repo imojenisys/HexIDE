@@ -100,8 +100,19 @@ public partial class EditorService
                 carried.CaretOffset = CaretPlace.In(stood.Text, carried.Document.Text, stood.Offset);
         }
         if (active is not null)
-            documentDockService.TryActivateAny(tab => tab is BaseEditorWindowViewModel editor
-                && StateFor(editor, project) is { } state && state.Kind == active.Kind
-                && SessionPathComparer.Equals(state.Path, active.Path));
+            TryActivateSessionTab(project, active);
     }
+
+    bool IEditorService.TryRestoreActiveDocument(ProjectDefinition project)
+    {
+        foreach (var entry in DocumentSessions.Load(project.AbsolutePath).Reverse())
+            if (entry is { Active: true } && TryActivateSessionTab(project, entry))
+                return true;
+        return false;
+    }
+
+    private bool TryActivateSessionTab(ProjectDefinition project, OpenDocumentState entry) =>
+        documentDockService.TryActivateAny(tab => tab is BaseEditorWindowViewModel editor
+            && StateFor(editor, project) is { } state && state.Kind == entry.Kind
+            && SessionPathComparer.Equals(state.Path, entry.Path));
 }

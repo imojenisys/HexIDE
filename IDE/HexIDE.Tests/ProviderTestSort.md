@@ -208,6 +208,7 @@ A test that reaches the provider only at run time, through the application's com
 | `ViewModels/EventStubTests.cs` | split |
 | `ViewModels/FindReplaceViewModelTests.cs` | split |
 | `ViewModels/FormProcedureBoxTests.cs` | split |
+| `ViewModels/GroupDocumentSessionTests.cs` | split |
 | `ViewModels/GuardedFormattingTests.cs` | split |
 | `ViewModels/GuardedWritersTests.cs` | split |
 | `ViewModels/LastPositionTests.cs` | split |
