@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:tools="clr-namespace:HexIDE.Tools"
+             xmlns:controls="clr-namespace:HexIDE.Controls"
              xmlns:commonControls="clr-namespace:Classic.CommonControls;assembly=Classic.CommonControls.Avalonia"
              xmlns:chrome="clr-namespace:HexIDE.Chrome;assembly=HexIDE.Chrome"
              xmlns:converters="clr-namespace:HexIDE.Converters"
@@ -66,7 +67,7 @@
         <ListBox
             VerticalAlignment="Top"
             BorderThickness="1"
-            Width="278"
+            MinWidth="278"
             Padding="1"
             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -112,7 +113,7 @@
             </ListBox.ItemContainerTheme>
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <WrapPanel />
+                    <controls:PaletteWrapPanel Columns="16" />
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
         </ListBox>

@@ -151,7 +151,7 @@
     "Str.Dialog.LineEndsChanged": "O HexIDE salvou estes arquivos com fins de linha CRLF. Eles tinham LF, e o formato do projeto exige CRLF:\n\n{0}\n\nOs outros arquivos deste projeto vão mudar da mesma forma quando você os salvar.",
     "Str.Designer.NestingLimit": "Não é possível colocar {0} aqui: o VB6 permite até 24 níveis de aninhamento de controles abaixo do formulário.",
     "Str.Designer.PasteAddedComponents": "{0} foi adicionado aos componentes do projeto {1}.",
-    "Str.Designer.ReadOnly.Banner": "Só de leitura — o HexIDE ainda não consegue reproduzir este formulário fielmente, pelo que salvá-lo iria alterá-lo. Pode vê-lo e executá-lo, mas as alterações não serão salvas.",
+    "Str.Designer.ReadOnly.Banner": "Só de leitura — o HexIDE ainda não consegue reproduzir este formulário fielmente, pelo que salvá-lo iria alterá-lo. Pode vê-lo, mas as alterações não serão salvas.",
     "Str.ContributedProject.FormReadOnly": "Somente leitura — o suplemento que leu isto não consegue gravá-lo de volta, portanto as alterações não serão salvas.",
     "Str.ContributedProject.DesignerModuleReadOnly": "Somente leitura — {1} listou '{0}' como módulo de código, mas é um arquivo do designer e não pode ser salvo com segurança.",
     "Str.ContributedProject.RenderRefused": "Nada foi gravado. {1} não conseguiu gravar {0}, portanto o salvamento parou antes que qualquer arquivo fosse alterado.",

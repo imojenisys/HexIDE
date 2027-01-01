@@ -19,8 +19,8 @@ namespace HexIDE.Controls;
 
 public class PropertyBox : TemplatedControl
 {
-    private static readonly FuncValueConverter<object?, string?> PictureValueConverter =
-        new(PropertiesToolViewModel.FormatPictureValue);
+    private static readonly FuncMultiValueConverter<object?, string?> PictureValueConverter =
+        new((IReadOnlyList<object?> values) => PropertiesToolViewModel.FormatPictureValue(values[0]) ?? values[1] as string);
 
     private Panel? panel;
     public static readonly StyledProperty<IDataTemplate?> GenericTemplateProperty = AvaloniaProperty.Register<PropertyBox, IDataTemplate?>(nameof(GenericTemplate));
@@ -184,11 +184,15 @@ public class PropertyBox : TemplatedControl
             {
                 // The VB6 value label is display-only. The property still holds the original picture record.
                 textBox.IsReadOnly = true;
-                textBox.Bind(TextBox.TextProperty, new Binding(nameof(Object))
+                textBox.Bind(TextBox.TextProperty, new MultiBinding
                 {
-                    Source = this,
                     Mode = BindingMode.OneWay,
                     Converter = PictureValueConverter,
+                    Bindings =
+                    {
+                        new Binding(nameof(Object)) { Source = this },
+                        textBox.GetResourceObservable("Str.Tool.Properties.UnknownPicture").ToBinding(),
+                    },
                 });
             }
             panel.Children.Add(editor);
