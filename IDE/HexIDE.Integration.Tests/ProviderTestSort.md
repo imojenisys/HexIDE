@@ -28,6 +28,7 @@ A test that reaches the provider only at run time, through the application's com
 | `Automation/BreakpointByNameTests.cs` | split |
 | `Automation/CaretPlacementTests.cs` | split |
 | `Automation/CloseWindowTests.cs` | split |
+| `Automation/CodeEditorPopupTests.cs` | split |
 | `Automation/DeferredAtStartTests.cs` | split |
 | `Automation/DesignerOverlayTreeTests.cs` | split |
 | `Automation/FormMenuBarPathTests.cs` | split |
