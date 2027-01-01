@@ -4342,20 +4342,23 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             (var stored, worked) = await TryLetPicture(context, value);
             if (stored)
                 return default;
-            VBStandardError? containerLetError = value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } ? VBStandardError.InvalidPicture
-                : VbNumeric.IsCoreNumeric(value.Type) ? VBStandardError.TypeMismatch : null;
-            if (containerLetError is { } error && target.iCS_S_MembersCall() is { } containerCall && containerCall.dictionaryCallStmt() is null
+            if (target.iCS_S_MembersCall() is { } containerCall && containerCall.dictionaryCallStmt() is null
                 && containerCall.iCS_S_MemberCall()[^1] is { } containerMember && !MemberHasArgs(containerMember)
-                && UdtFieldName(containerMember).Equals("Container", StringComparison.OrdinalIgnoreCase))
+                && ContainerMembers.IsName(UdtFieldName(containerMember)))
             {
                 worked ??= await ReadLetReceiver(containerCall, context);
-                if (worked.Value.Holder is { Value: Control control } receiver && ExpressionExecutor.IsLateBoundMemberRead(receiver)
-                    && ContainerMembers.HasContainer(control) && !UserControlMembers.IsUserControl(control))
+                if (worked.Value.Holder is { Value: Control control } receiver && ExpressionExecutor.IsLateBoundMemberRead(receiver))
                 {
-                    UserControlContainers.CheckRightBoxContainerChange(control, value);
-                    VBProps.RefuseIfRemoved(control);
-                    // #7857: a late-bound Let takes neither the form object nor a number.
-                    throw new VBRunTimeException(context, error);
+                    ContainerMembers.RefuseAbsent(receiver, "Container");
+                    VBStandardError? containerLetError = value.Value is VbObject { ClassDef.Kind: InterpreterModuleKind.Form } ? VBStandardError.InvalidPicture
+                        : VbNumeric.IsCoreNumeric(value.Type) ? VBStandardError.TypeMismatch : null;
+                    if (containerLetError is { } error && ContainerMembers.HasContainer(control) && !UserControlMembers.IsUserControl(control))
+                    {
+                        UserControlContainers.CheckRightBoxContainerChange(control, value);
+                        VBProps.RefuseIfRemoved(control);
+                        // #7857: a late-bound Let takes neither the form object nor a number.
+                        throw new VBRunTimeException(context, error);
+                    }
                 }
             }
         }
@@ -6156,9 +6159,12 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         var dragIcon = !objectValue && (value.HeldAsVariant || value.Type == Vb6Value.ValueType.EmptyVariant || value.IsNull)
             && assignment.iCS_S_MembersCall()?.iCS_S_MemberCall() is { Length: 1 } dragMembers
             && IsDragIcon(dragMembers[0]);
+        var containerTarget = assignment.iCS_S_MembersCall() is { } containerCall && containerCall.dictionaryCallStmt() is null
+            && containerCall.iCS_S_MemberCall().LastOrDefault() is { } containerMember && !MemberHasArgs(containerMember)
+            && ContainerMembers.IsName(UdtFieldName(containerMember));
         var variantWithoutObject = !objectValue && context.valueStmt() is not VB6Parser.VsStructContext
             && BasicInterpreter.IsVariantWithoutObject(value);
-        if (!objectValue && !dragIcon)
+        if (!objectValue && !dragIcon && !containerTarget)
             throw NonObjectSet(context, variantWithoutObject && SetTargetsVariant(assignment));
 
         if (await TryStoreBareModuleProperty(assignment, value, true, context))
@@ -6261,18 +6267,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             return ControlFlow.Nothing;
         }
 
-        if (assignment.iCS_S_MembersCall() is { } indexedMembers
-            && indexedMembers.iCS_S_ProcedureOrArrayCall() is { } indexedLead
-            && interpreter.ExecutionContext.TryInspectVariable(currentEnv, indexedLead.ambiguousIdentifier().LookupName(), out var indexedValue)
-            && indexedValue.Value is ControlArrayGroup indexedDialogs
-            && indexedDialogs.Elements.Values.All(c => c is VBCommonDialog)
-            && indexedMembers.iCS_S_MemberCall() is { Length: 1 } indexedMember
-            && UdtFieldName(indexedMember[0]).Equals("Container", StringComparison.OrdinalIgnoreCase))
-        {
-            var receiver = (Vb6Value)(await expressionExecutor.EvaluateProcedureOrArrayCall(indexedLead))!;
-            CommonDialogMembers.Check(receiver, "Container");
-        }
-
         // `Set obj.Member = New Foo` — an object-assign to another instance's member. A Property Set accessor
         // wins over a raw object-field write; otherwise store the reference in the field's slot.
         // The receiver may be a name, an indexed read or the innermost With target (#4600, #4602, #4607).
@@ -6345,7 +6339,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // then takes a Set as it does by its own name (measured, #7858).
             var lead = target;
             var chainMembers = membersCall.iCS_S_MemberCall();
-            if (objectValue && chainMembers.Length > 1)
+            if ((objectValue || containerTarget) && chainMembers.Length > 1)
             {
                 if (setLead)
                     (target, chainMembers) = (await expressionExecutor.ResolveMemberChain(target, chainMembers[..^1], 0, context), chainMembers[^1..]);
@@ -6363,8 +6357,11 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // Every member of a removed control is 735, whatever it's given (measured, #1060).
             if (ownMember && target.Value is Control removable and not VBUserControl)
                 VBProps.RefuseIfRemoved(removable);
+            if (ownMember && containerTarget && (objectValue || ExpressionExecutor.IsLateBoundMemberRead(target)))
+                ContainerMembers.RefuseAbsent(target, "Container");
             if (!objectValue)
-                throw NonObjectSet(context, variantWithoutObject && setLead && chainMembers.Length == 1 && SetTargetsVariant(target, chainMembers[0]));
+                throw NonObjectSet(context, variantWithoutObject && (containerTarget ? SetTargetsVariant(assignment)
+                    : setLead && chainMembers.Length == 1 && SetTargetsVariant(target, chainMembers[0])));
             if (setLead && chainMembers.Length == 1)
             {
                 var member = UdtFieldName(chainMembers[0]);
@@ -6463,7 +6460,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 if (target.Value is Control setControl)
                 {
                     // VB6 moves the control. 91 would say there's no control to move.
-                    if (ownMember && setControl is not VBCommonDialog && member.Equals("Container", StringComparison.OrdinalIgnoreCase))
+                    if (ownMember && ContainerMembers.IsName(member))
                     {
                         if (UserControlMembers.IsInvisibleAtRuntime(setControl))
                             UserControlMembers.Check(target, member);
@@ -6525,8 +6522,6 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (setLead && target.Value is (VbPrinter or VbPrinter.PrinterFont) && target.Value is ICSharpPropertyBag printerBag
                 && printerBag.TrySetProperty(UdtFieldName(chainMembers[^1]), value))
                 return default;
-            if (setLead)
-                CommonDialogMembers.Check(target, UdtFieldName(chainMembers[^1]));
             if (setLead && target.Value is VBTimer timer)
             {
                 VBProps.RefuseIfRemoved(timer);

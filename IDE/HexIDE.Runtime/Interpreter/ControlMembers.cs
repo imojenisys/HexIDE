@@ -105,6 +105,7 @@ internal static class ControlMembers
     {
         var memberName = memberIdentifier;
         var hasArgs = args is not null || evaluateArgs is not null;
+        ContainerMembers.RefuseAbsent(variable, propertySpelling ?? memberName);
         if (!hasArgs && LibraryControlObject.HasMember(variable, memberName))
             return LibraryControlObject.Read((Control)variable.Value!);
         // The parse-tree path evaluates indexes only once it reaches the member that consumes them.
@@ -207,8 +208,6 @@ internal static class ControlMembers
         var throughObject = variable.HeldAsVariant || string.Equals(variable.DeclaredAs, "Object", StringComparison.OrdinalIgnoreCase);
         if (variable.Value is VBCommonDialog dialog && dialog.TryGetProperty(memberIdentifier, out var dialogValue, throughObject))
             return dialogValue;
-
-        CommonDialogMembers.Check(variable, memberIdentifier);
 
         if (variable.Value is VBUserControl.RootObject root)
         {
