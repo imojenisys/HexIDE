@@ -461,7 +461,17 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
     }
 
     private void RememberSearchStart(ISearchableDocument editor) =>
-        _searchStart = SearchAnchor(editor.Document, editor.CaretOffset, AnchorMovementType.BeforeInsertion);
+        _searchStart = SearchAnchor(editor.Document,
+            SearchStart(editor.CaretOffset, editor.SelectionStart, editor.SelectionLength, Direction),
+            AnchorMovementType.BeforeInsertion);
+
+    private static int SearchStart(int caretOffset, int selectionStart, int selectionLength, FindDirection direction)
+    {
+        if (selectionLength == 0) return caretOffset;
+        if (direction == FindDirection.Up) return selectionStart;
+        // Resume at the selection end, regardless of which end holds the caret.
+        return selectionStart + selectionLength;
+    }
 
     private static TextAnchor SearchAnchor(TextDocument document, int offset, AnchorMovementType movement)
     {
@@ -634,8 +644,7 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
         var direction = Direction;
         // A selected match isn't replaced before the prompt: Down starts past the selection, whichever end holds the
         // caret (B5, B6). Up starts before it (C1, C3). All four rows are in find-next-where-the-next-search-starts.md.
-        var offset = editor.SelectionLength == 0 ? editor.CaretOffset
-            : editor.SelectionStart + (direction == FindDirection.Down ? editor.SelectionLength : 0);
+        var offset = SearchStart(editor.CaretOffset, editor.SelectionStart, editor.SelectionLength, direction);
         var start = SearchAnchor(doc, offset, AnchorMovementType.BeforeInsertion);
         var regionStart = _bounds is { } bounds
             ? SearchAnchor(doc, bounds.start, AnchorMovementType.BeforeInsertion) : null;
@@ -753,19 +762,18 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
     {
         if (SearchText.Length == 0) return null;
 
+        var searchStart = SearchStart(startOffset, currentSelectionStart, currentSelectionLength, Direction);
+        if (currentSelectionLength > 0)
+            searchStart = Math.Min(searchStart, doc.TextLength);
+
         if (UsePatternMatching)
-            return FindNextRegex(doc, startOffset, currentSelectionStart, currentSelectionLength, allowWrap, isReadOnly);
+            return FindNextRegex(doc, Direction == FindDirection.Up && Scope == FindScope.SelectedText
+                ? startOffset : searchStart, allowWrap, isReadOnly);
 
         var comparison = MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
-        int searchStart;
         if (Direction == FindDirection.Down)
         {
-            // Resume at the selection end, regardless of which end holds the caret.
-            searchStart = startOffset;
-            if (currentSelectionLength > 0)
-                searchStart = Math.Min(currentSelectionStart + currentSelectionLength, doc.TextLength);
-
             // Search forward, skipping matches Accepts refuses
             var pos = searchStart;
             while (pos < doc.TextLength)
@@ -793,13 +801,13 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
         }
         else
         {
-            searchStart = startOffset - 1;
             var text = doc.Text;
-            for (int i = searchStart; i >= 0; i--)
+            // With a selection, resume before it without accepting an overlapping match (#5308).
+            var lastStart = searchStart - SearchText.Length;
+            if (Scope == FindScope.SelectedText)
+                lastStart = currentSelectionLength > 0 ? Math.Min(startOffset - 1, lastStart) : startOffset - 1;
+            for (int i = Math.Min(lastStart, text.Length - SearchText.Length); i >= 0; i--)
             {
-                if (i + SearchText.Length > text.Length) continue;
-                // With a selection, resume before it without accepting an overlapping match (#5308).
-                if (currentSelectionLength > 0 && i + SearchText.Length > currentSelectionStart) continue;
                 var candidate = text.Substring(i, SearchText.Length);
                 if (string.Equals(candidate, SearchText, comparison) && Accepts(doc, i, SearchText.Length, isReadOnly))
                     return (i, SearchText.Length);
@@ -807,7 +815,7 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
             // Wrap around from end
             if (allowWrap)
             {
-                for (int i = text.Length - SearchText.Length; i > searchStart; i--)
+                for (int i = text.Length - SearchText.Length; i >= searchStart; i--)
                 {
                     var candidate = text.Substring(i, SearchText.Length);
                     if (string.Equals(candidate, SearchText, comparison) && Accepts(doc, i, SearchText.Length, isReadOnly))
@@ -832,8 +840,8 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
         }
     }
 
-    private (int offset, int length)? FindNextRegex(TextDocument doc, int startOffset, int currentSelectionStart, int currentSelectionLength,
-        bool allowWrap, Func<int, int, bool> isReadOnly)
+    private (int offset, int length)? FindNextRegex(TextDocument doc, int startOffset, bool allowWrap,
+        Func<int, int, bool> isReadOnly)
     {
         var options = RegexOptions.IgnoreCase;
         Regex regex;
@@ -852,20 +860,16 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
         }
 
         var text = doc.Text;
-        int searchFrom = Direction == FindDirection.Down
-            ? (currentSelectionLength > 0 ? Math.Min(currentSelectionStart + currentSelectionLength, text.Length) : startOffset)
-            : 0;
-
         if (Direction == FindDirection.Down)
         {
-            var match = FirstAccepted(regex, text, searchFrom, doc, isReadOnly, before: text.Length + 1);
+            var match = FirstAccepted(regex, text, startOffset, doc, isReadOnly, before: text.Length + 1);
             if (match.Success)
                 return (match.Index, match.Length);
 
             // Wrap
-            if (allowWrap && searchFrom > 0)
+            if (allowWrap && startOffset > 0)
             {
-                match = FirstAccepted(regex, text, 0, doc, isReadOnly, before: searchFrom);
+                match = FirstAccepted(regex, text, 0, doc, isReadOnly, before: startOffset);
                 if (match.Success)
                     return (match.Index, match.Length);
             }
@@ -876,8 +880,10 @@ public partial class FindReplaceViewModel : ObservableObject, IDialog
             var matches = AcceptedMatches(regex, text, doc, isReadOnly);
             for (int i = matches.Count - 1; i >= 0; i--)
             {
-                if (matches[i].Index < startOffset)
-                    return (matches[i].Index, matches[i].Length);
+                var match = matches[i];
+                if (match.Index < startOffset
+                    && (Scope == FindScope.SelectedText || match.Index + match.Length <= startOffset))
+                    return (match.Index, match.Length);
             }
             // Wrap
             if (allowWrap)

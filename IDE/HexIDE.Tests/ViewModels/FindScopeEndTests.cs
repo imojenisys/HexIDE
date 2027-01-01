@@ -182,7 +182,7 @@ public partial class FindReplaceViewModelTests
 
     // A new search resumes past a selected match, as one going on does. Down starts at the selection's end
     // (find-next-where-the-next-search-starts.md, the first Readings), and Up resumes before it (#5308), whichever
-    // end holds the caret. The search start is still the caret.
+    // end holds the caret. The wrap stops at that same edge (#8600).
     [StandInProjectFormat]
     [AvaloniaTheory]
     [InlineData(FindDirection.Down, 3, 6)]
