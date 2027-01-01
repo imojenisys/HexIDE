@@ -4389,6 +4389,9 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         var targetName = context.typeOfStmt().type().GetText();
 
         operand.RefuseOddBytes("TypeOf");
+        // Whatever it's declared as, and whatever it's asked for (measured, #8878). A Variant that's Empty or holds a number is False.
+        if (IsNothing(operand) || operand.IsNothingOrZero)
+            throw new VBRunTimeException(context, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
         if (operand.Value is PanelPicture { AmbientPalette: true })
             // Measured (#7699, oracle PR #7716): a Picture, a StdPicture, an IPictureDisp and an Object.
             return targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicturedisp" or "object" ? new Vb6Value(true)
@@ -4396,8 +4399,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
         if (operand.Value is PanelPicture && interpreter.ProjectClassFor(targetName) is null)
             return new Vb6Value(targetName.ToLowerInvariant() is "picture" or "stdpicture" or "ipicture" or "ipicturedisp" or "object"
                 or "stdole.picture" or "stdole.stdpicture" or "stdole.ipicture" or "stdole.ipicturedisp");
-        // A live instance matches its own class (or the catch-all `Object`); Nothing / non-object → False.
-        // (VB6 raises an error for TypeOf on a non-object — a documented simplification here.)
+        // A live instance matches its own class (or the catch-all `Object`).
         // A Collection is a Collection, a VBA.Collection and an Object (measured, #1471).
         if (operand.Value is VbCollection)
             return new Vb6Value(IsCollectionType(targetName) || string.Equals(targetName, "Object", StringComparison.OrdinalIgnoreCase));
