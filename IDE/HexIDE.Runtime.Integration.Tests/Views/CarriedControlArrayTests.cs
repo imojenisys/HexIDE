@@ -180,22 +180,31 @@ public class CarriedControlArrayTests
         """);
         var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(source);
         var load = () => ContainerRuntimeHarness.Run(context, environment, "Load Test1(1)\n");
-        await load.Should().ThrowAsync<NotImplementedException>().WithMessage("*UpDown*BuddyControl*#9032*");
+        await load.Should().ThrowAsync<NotImplementedException>().WithMessage("*UpDown*BuddyControl*#9426*");
         var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print CInt(Test1.Count)\n");
         printed.Should().Equal(new Vb6Value(1));
     }
 
     [AvaloniaTheory]
-    [InlineData(UpDown, "Test1(0).Acceleration = 1", "Acceleration")]
-    [InlineData(MonthView, "Test1(0).MultiSelect = True\nTest1(0).Value = #1/2/2000#\nTest1(0).SelEnd = #1/4/2000#", "SelEnd")]
-    public async Task An_unmeasured_setting_refuses_without_adding_an_element(string type, string setup, string member)
+    // VB6 SP6, native and p-code, 2027-01-01 (#9426).
+    [InlineData(UpDown, "x.Acceleration = 7: x.Min = 1: x.Max = 50: x.Increment = 3: x.Wrap = True: x.Value = 9",
+        "x.Acceleration & \" \" & x.Min & \" \" & x.Max & \" \" & x.Increment & \" \" & x.Value & \" \" & x.Wrap", "7 1 50 3 9 True")]
+    [InlineData(MonthView, "x.MultiSelect = True: x.MaxSelCount = 20: x.Value = #3/10/2003#: x.SelStart = #3/10/2003#: x.SelEnd = #3/17/2003#",
+        "x.MultiSelect & \" \" & x.MaxSelCount & \" \" & Day(x.Value) & \" \" & Day(x.SelStart) & \" \" & Day(x.SelEnd)", "True 20 10 10 17")]
+    [InlineData(MonthView, "x.MultiSelect = True: x.MaxSelCount = 20: x.Value = #3/10/2003#: x.SelStart = #3/10/2003#: x.SelEnd = #3/17/2003#: x.MultiSelect = False",
+        "x.MultiSelect & \" \" & x.MaxSelCount & \" \" & Day(x.Value) & \" \" & Day(x.SelStart) & \" \" & Day(x.SelEnd)", "False 20 10 10 10")]
+    public async Task A_new_element_has_these_settings_of_the_first(string type, string setup, string read, string expected)
     {
         var (_, _, context, environment) = ContainerRuntimeHarness.Spawn(Form(Element(type, 0)));
-        await ContainerRuntimeHarness.Run(context, environment, setup + "\n");
-        var load = () => ContainerRuntimeHarness.Run(context, environment, "Load Test1(1)\n");
-        await load.Should().ThrowAsync<NotImplementedException>().WithMessage($"*{member}*#9032*");
-        var printed = await ContainerRuntimeHarness.Run(context, environment, "Debug.Print CInt(Test1.Count)\n");
-        printed.Should().Equal(new Vb6Value(1));
+
+        var printed = await ContainerRuntimeHarness.Run(context, environment, $"""
+            {setup.Replace("x.", "Test1(0).")}
+            Load Test1(1)
+            Debug.Print {read.Replace("x.", "Test1(0).")}
+            Debug.Print {read.Replace("x.", "Test1(1).")}
+            """);
+
+        printed.Should().Equal(new Vb6Value(expected), new Vb6Value(expected));
     }
 
     private static string Indent(string block) =>

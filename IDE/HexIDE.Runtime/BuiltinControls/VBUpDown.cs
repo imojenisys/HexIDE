@@ -212,10 +212,9 @@ public sealed class VBUpDown : Control, ICSharpPropertyBag, IHeldControl
     internal void CopyTo(VBUpDown element)
     {
         if (buddy is not null)
-            throw new NotImplementedException("Load of an UpDown array element with BuddyControl set is not implemented (#9032).");
-        if (acceleration != 0)
-            throw new NotImplementedException("Load of an UpDown array element with Acceleration set is not implemented (#9032).");
-        (element.min, element.max, element.current, element.increment) = (min, max, current, increment);
+            // VB6 copies it, and both share the box then. Where the new one stands hasn't been measured (#9426).
+            throw new NotImplementedException("Load of an UpDown array element with BuddyControl set is not implemented (#9426).");
+        (element.min, element.max, element.current, element.increment, element.acceleration) = (min, max, current, increment, acceleration);
         (element.alignment, element.wrap, element.dropMode, element.Horizontal) = (alignment, wrap, dropMode, Horizontal);
     }
 

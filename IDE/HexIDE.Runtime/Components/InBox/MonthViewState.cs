@@ -26,8 +26,6 @@ internal sealed class MonthViewState : ICSharpPropertyBag
 
     internal void CopyTo(MonthViewState element)
     {
-        if (selStart != selEnd)
-            throw new NotImplementedException("Load of a MonthView array element with a SelStart and SelEnd range is not implemented (#9032).");
         (element.minDate, element.maxDate, element.value, element.selStart, element.selEnd) =
             (minDate, maxDate, value, selStart, selEnd);
         (element.multiSelect, element.maxSelCount, element.rows, element.columns) = (multiSelect, maxSelCount, rows, columns);
