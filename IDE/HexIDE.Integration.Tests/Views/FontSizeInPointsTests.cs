@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -5,6 +7,7 @@ using HexIDE.Controls;
 using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
 using HexIDE.Runtime.BuiltinTypes;
+using SkiaSharp;
 
 namespace HexIDE.Integration.Tests.Views;
 
@@ -19,7 +22,7 @@ public class FontSizeInPointsTests
     {
         var font = new VBFont("Tahoma", 9.6, charset: 128, underline: true, strikethrough: true, weight: 600);
         static FontDialogResult Answer(string family, FontWeight weight, double size) =>
-            new(new FontFamily(family), FontStyle.Normal, weight, size);
+            new(family, FontStyle.Normal, weight, size);
 
         // OK on what it opened with: nothing changes, where the size used to come back 9 and the rest reset.
         PropertyFontBox.Chosen(font, Answer("Tahoma", FontWeight.Normal, 9.6)).Should().Be(font);
@@ -34,12 +37,12 @@ public class FontSizeInPointsTests
     [AvaloniaFact]
     public void The_Font_dialog_offers_the_font_s_own_size_and_draws_its_sample_in_points()
     {
-        var odd = new FontDialogViewModel(new FontDialogResult(new FontFamily("Arial"), FontStyle.Normal, FontWeight.Normal, 8.25));
+        var odd = new FontDialogViewModel(new FontDialogResult("Arial", FontStyle.Normal, FontWeight.Normal, 8.25));
         odd.FontSizes.Should().ContainInOrder(8, 8.25, 9).And.BeInAscendingOrder();
         odd.SelectedSize.Should().Be(8.25);
         odd.PreviewFontSize.Should().Be(11);
 
-        var usual = new FontDialogViewModel(new FontDialogResult(new FontFamily("Arial"), FontStyle.Normal, FontWeight.Normal, 12));
+        var usual = new FontDialogViewModel(new FontDialogResult("Arial", FontStyle.Normal, FontWeight.Normal, 12));
         usual.FontSizes.Should().Equal(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72);
         usual.PreviewFontSize.Should().Be(16);
 
@@ -60,15 +63,17 @@ public class FontSizeInPointsTests
     [AvaloniaFact]
     public void The_Font_dialog_s_sample_draws_in_the_face_chosen()
     {
-        var vm = new FontDialogViewModel(new FontDialogResult(new FontFamily("Arial"), FontStyle.Normal, FontWeight.Normal, 12));
+        var installed = SKFontManager.Default.FontFamilies
+            .Where(name => !string.IsNullOrWhiteSpace(name) && !name.AsSpan().ContainsAny(',', '#')).Take(2).ToArray();
+        var vm = new FontDialogViewModel(new FontDialogResult(installed[0], FontStyle.Normal, FontWeight.Normal, 12));
         var window = new Window { Content = new HexIDE.Forms.Views.FontDialog { DataContext = vm } };
         window.Show();
         try
         {
             var sample = window.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "AaBbCcDdEe 0123");
-            sample.FontFamily.ToString().Should().Be("Arial", "it opened on Arial");
+            sample.FontFamily.ToString().Should().Be(installed[0]);
 
-            var chosen = vm.FontFamilies.First(f => f != "Arial");
+            var chosen = installed[1];
             vm.SelectedFamily = chosen;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             sample.FontFamily.ToString().Should().Be(chosen, "another offered family was chosen");

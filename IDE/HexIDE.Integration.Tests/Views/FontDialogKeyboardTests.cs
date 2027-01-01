@@ -58,10 +58,11 @@ public class FontDialogKeyboardTests
             Dispatcher.UIThread.RunJobs();
             families.SelectedItem.Should().Be(name.Text);
             styles.SelectedItem.Should().Be("Bold");
-            families.SelectedItem = "Arial";
+            var chosen = vm.FontFamilies.First(f => f != name.Text);
+            families.SelectedItem = chosen;
             styles.SelectedItem = "Italic";
             Dispatcher.UIThread.RunJobs();
-            name.Text.Should().Be("Arial");
+            name.Text.Should().Be(chosen);
             style.Text.Should().Be("Italic");
         });
     }
@@ -104,7 +105,7 @@ public class FontDialogKeyboardTests
 
     private static void WithDialog(Action<Window, FontDialog, FontDialogViewModel> check)
     {
-        var vm = new FontDialogViewModel(new FontDialogResult(new FontFamily("Arial"), FontStyle.Normal, FontWeight.Normal, 12, false, false));
+        var vm = new FontDialogViewModel(new FontDialogResult("Arial", FontStyle.Normal, FontWeight.Normal, 12, false, false));
         var view = new FontDialog { DataContext = vm };
         var window = new WindowManager(Substitute.For<ILocalizationService>()).MakeDialogWindow("Font", view);
         ContainerRuntimeHarness.MergeAppResources(window);

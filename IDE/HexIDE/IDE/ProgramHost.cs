@@ -191,15 +191,13 @@ public sealed class ProgramHost(IWindowManager windowManager, ILocalizationServi
     /// <summary>A CommonDialog's ShowFont (#1084), through the IDE's font dialog.</summary>
     public async Task<VbFontChoice?> FontDialog(VbFontChoice initial)
     {
-        var start = initial.Name.Length == 0
-            ? null
-            : new FontDialogResult(new Avalonia.Media.FontFamily(initial.Name),
-                initial.Italic ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal,
-                initial.Bold ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal, initial.Size);
+        var start = new FontDialogResult(initial.Name,
+            initial.Italic ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal,
+            initial.Bold ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal, initial.Size);
         var chosen = await windowManager.ShowFontDialog(start, isProgramDialog: true);
         return chosen is null
             ? null
-            : new VbFontChoice(chosen.Family.Name, (float)chosen.Size, chosen.Weight >= Avalonia.Media.FontWeight.Bold,
+            : new VbFontChoice(chosen.FamilyName, (float)chosen.Size, chosen.Weight >= Avalonia.Media.FontWeight.Bold,
                 chosen.Style != Avalonia.Media.FontStyle.Normal);
     }
 }

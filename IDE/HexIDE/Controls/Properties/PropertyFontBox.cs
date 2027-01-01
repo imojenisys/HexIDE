@@ -34,7 +34,7 @@ public class PropertyFontBox : TemplatedControl
         openFontWindowButton.Click += OnButtonClick;
     }
 
-    internal FontDialogResult InitialFont => new(new FontFamily(Font.FontFamilyName),
+    internal FontDialogResult InitialFont => new(Font.FontFamilyName,
         Font.Italic ? FontStyle.Italic : FontStyle.Normal, Font.Bold ? FontWeight.Bold : FontWeight.Normal, Font.Size,
         Font.Underline, Font.Strikethrough, Font.Charset);
 
@@ -59,7 +59,7 @@ public class PropertyFontBox : TemplatedControl
     internal static VBFont Chosen(VBFont font, FontDialogResult result)
     {
         var bold = result.Weight >= FontWeight.Bold;
-        var family = result.Family.Name;
+        var family = result.FamilyName;
         var sameFamily = string.Equals(family, font.FontFamilyName, System.StringComparison.OrdinalIgnoreCase);
         return new VBFont(family, result.Size,
             italic: result.Style == FontStyle.Italic,
