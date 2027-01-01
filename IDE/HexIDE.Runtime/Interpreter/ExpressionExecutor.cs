@@ -50,7 +50,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     /// <param name="libraryQualified">Written with its library, as <c>VBA.Array(1, 2)</c> is.</param>
     public async Task<Vb6Value?> EvaluateFunction(string name, List<Vb6Value> args, bool libraryQualified = false)
     {
-        if (await interpreter.CallBuiltIn(name, args, currentModule.PrePass.OptionCompareText) is not { } result)
+        if (await interpreter.CallBuiltIn(name, args, currentModule.PrePass.OptionCompareText, stmtFrames) is not { } result)
             return null;
         // Array starts at the Option Base of the module the call is written in, and keeps those bounds wherever it goes.
         // VBA.Array starts at 0 whatever the module says, and so do Split and Filter (measured, #7999).

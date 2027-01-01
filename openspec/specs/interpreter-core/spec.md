@@ -5029,11 +5029,16 @@ to 2 when omitted. Values outside 0–9 SHALL raise 5. These styles and defaults
 [the Shell oracle](../../../docs/vb6-fidelity-oracle/shell.md).
 PathName SHALL convert scalar values through CStr; Empty paths and directories SHALL raise 5,
 Null SHALL raise 94, arrays and Error values SHALL raise 13, Nothing SHALL raise 91, and a
-Collection or form SHALL raise 450. Any other object SHALL refuse explicitly as not implemented,
-without starting a process, until its default member is read
-([#8046](https://github.com/hexide-io/HexIDE/issues/8046), and
-[#790](https://github.com/hexide-io/HexIDE/issues/790) for a control). So SHALL unmeasured PathName
-types, including UDTs and unsigned Automation values. The command SHALL end at the first NUL and
+Collection or form SHALL raise 450. A class, Err or StdFont used as PathName SHALL supply its default
+member. Shell SHALL follow an object returned by that default through its own default and convert the
+result through CStr. A default that raises an error SHALL pass that error to the caller. A late-bound
+default needing an argument SHALL raise 449, and App and a class without a default SHALL raise 438.
+The statement SHALL hold temporary objects returned by defaults until the statement ends.
+The object measurements are in [the Shell oracle](../../../docs/vb6-fidelity-oracle/shell.md#objects-with-a-default-member-and-more-programs-that-cant-start-2026-12-22-7583-make-native-and-p-code-sp6)
+and the lifetime check is in [#8046](https://github.com/hexide-io/HexIDE/issues/8046). Controls and
+UserControls SHALL refuse explicitly as not implemented ([#790](https://github.com/hexide-io/HexIDE/issues/790)),
+as SHALL unmeasured PathName conversions including UDTs, unsigned Automation values and colours.
+The command SHALL end at the first NUL and
 skip leading spaces. A leading Tab, an empty quoted program name, or a command line of 32,767
 characters or more SHALL raise 5 on every platform.
 Windows launch errors 2/3 SHALL raise 53 and 5/87/193/206/216/740 SHALL raise 5 regardless of file content
@@ -5054,6 +5059,10 @@ additional launch measurements are in [#7829](https://github.com/hexide-io/HexID
 #### Scenario: The helper cannot be found
 - **WHEN** code calls `Shell("nosuchprogram_x.exe")`
 - **THEN** the runtime raises error 53
+
+#### Scenario: A default member supplies the program to run
+- **WHEN** code passes a class instance as PathName and its default member returns an object whose default is text
+- **THEN** Shell uses that text as the command and releases the returned temporary at statement end
 
 ### Requirement: Reset and FileAttr
 The interpreter SHALL close all open files and flush buffered writes on `Reset`, unless a module-local
