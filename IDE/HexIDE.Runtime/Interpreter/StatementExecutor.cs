@@ -3410,22 +3410,24 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// String variable or a Variant: "ab" is a Byte() 0 To 3 holding 97 0 98 0, and "" a Byte() 0 To -1 (measured).
     /// </para>
     /// </summary>
-    private Vb6Value ArrayStore(Vb6Value.ValueType declared, Vb6Value value, VB6Parser.LetStmtContext context, string? declaredClass = null, int? fixedStringWidth = null)
+    private Vb6Value ArrayStore(Vb6Value.ValueType declared, Vb6Value value, VB6Parser.LetStmtContext context, VBArray? destination)
     {
         // A String of an odd number of bytes is one byte each as well: `b = StrConv(s, vbFromUnicode)` (measured, #8828).
         if (declared == ByteArray && value.IsOddByteString)
             return VB6BuiltIns.StringBytes(value);
         value.RefuseOddBytes("Array assignment");
-        if (value.Value is VBArray sourceStrings && sourceStrings.FixedStringWidth != fixedStringWidth)
+        if (value.Value is VBArray sourceStrings && sourceStrings.FixedStringWidth != destination?.FixedStringWidth)
         {
             if (IsDeclaredArrayVariable(context.valueStmt()))
                 throw new VBCompileErrorException("Can't assign to array");
             throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
         }
         // Object is not a wildcard in a named array assignment; through a Variant only the array type counts (#999).
+        // The project's Control and VB.Control can have the same stored name but are different classes (#7697).
         if (value.Type == declared && value.Value is VBArray { ElementType: var element } source
             && element == Vb6Value.ValueType.Object && IsDeclaredArrayVariable(context.valueStmt())
-            && !string.Equals(source.DeclaredClass, declaredClass, StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(source.DeclaredClass, destination?.DeclaredClass, StringComparison.OrdinalIgnoreCase)
+                || source.ElementObjectType?.Module != destination?.ElementObjectType?.Module))
             throw new VBCompileErrorException("Can't assign to array");
         if (value.Type == declared)
             return value;
@@ -4441,9 +4443,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             // Whatever takes a plain value from here on gets one: an object stored here wouldn't be counted.
             if (handsOver && IsObjectReference(value))
                 value = await LetValue(context, intoArray, value);
-            VBArray? objectArrayDestination = null;
+            var arrayDestination = oldLet.Value as VBArray;
+            var convertObjectElements = false;
             if (checkedArrayReturn is { } declaredReturn && IsProcedureName(scope, identifier))
-                value = ArrayStore(declaredReturn, value, context, (oldLet.Value as VBArray)?.DeclaredClass);
+                value = ArrayStore(declaredReturn, value, context, arrayDestination);
             else if (scope.TryGetVariableLocation(identifier, out var letLocation)
                      && interpreter.ExecutionContext.State.IsDeclaredArray(letLocation) && oldLet.Type.IsArray)
             {
@@ -4465,12 +4468,10 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 // A dynamic one takes what a Function declared with its type takes. The slot's array carries the declared
                 // type, since nothing else is ever stored there, and a ByRef parameter's is its caller's.
                 // Through a Variant, the object-array declarations suffice, whatever classes the elements hold (#7539).
-                if (oldLet.Value is VBArray destination && (CanCopyObjectArrayFromVariant(destination, value, context)
-                    || destination.ObjectElementView is not null && scope.VariantParameters.Contains(identifier)))
-                    objectArrayDestination = destination;
-                else
-                    value = ArrayStore(oldLet.Type, value, context, (oldLet.Value as VBArray)?.DeclaredClass,
-                        (oldLet.Value as VBArray)?.FixedStringWidth);
+                convertObjectElements = arrayDestination is not null && (CanCopyObjectArrayFromVariant(arrayDestination, value, context)
+                    || arrayDestination.ObjectElementView is not null && scope.VariantParameters.Contains(identifier));
+                if (!convertObjectElements)
+                    value = ArrayStore(oldLet.Type, value, context, arrayDestination);
             }
             if (value.Value is VBArray { FixedStringWidth: not null } && !intoArray)
             {
@@ -4484,17 +4485,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             }
             // Check before copying, since the copy takes references to the objects it holds.
             ModuleExecutionContext.RefuseLockedArrayStore(oldLet, context);
-            var stored = objectArrayDestination is not null ? interpreter.CopyObjectArrayForStore((VBArray)value.Value!, objectArrayDestination)
-                : intoArray ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value);
-            if (objectArrayDestination is null && intoArray && stored.Value is VBArray storedArray)
-            {
-                var previousArray = oldLet.Value as VBArray;
-                if (storedArray.ElementType == Vb6Value.ValueType.Object)
-                    storedArray.DeclaredClass = previousArray?.DeclaredClass;
-                storedArray.ElementObjectType = previousArray?.ElementObjectType;
-                storedArray.DeclaredControlView = previousArray?.DeclaredControlView;
-                storedArray.DeclaredEnum = previousArray?.DeclaredEnum;
-            }
+            var stored = intoArray ? interpreter.CopyDeclaredArrayForStore(value, arrayDestination, convertObjectElements)
+                : interpreter.CopyForStore(value);
             interpreter.ExecutionContext.TryUpdateVariable(scope, identifier, stored);
             // Refcount (Phase 4.2): a Variant slot that held an object and is now overwritten by a scalar drops
             // that reference — release it (no-op unless the old value was an object). The new value is non-object
@@ -8189,20 +8181,18 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                         throw new VBRunTimeException(ctx, VBStandardError.SubscriptOutOfRange);
                 }
                 // A Variant field takes any value whatever array it holds, as a variable does (measured, #8203).
-                if (field.Value is VBArray array && !bag.IsVariantField(fieldName))
+                var array = bag.IsVariantField(fieldName) ? null : field.Value as VBArray;
+                var convertObjectElements = false;
+                if (array is not null)
                 {
                     if (!array.IsDynamic)
                         throw new VBCompileErrorException("Can't assign to array");
                     if (array.IsLocked)
                         throw new VBRunTimeException(ctx, VBStandardError.ThisArrayIsFixedOrTemporarilyLocked);
                     // A Type array field takes the same Variant object-array copy as a variable (#7539, D27).
-                    if (CanCopyObjectArrayFromVariant(array, value, ctx))
-                    {
-                        bag.TrySet(fieldName, interpreter.CopyObjectArrayForStore((VBArray)value.Value!, array), ctx);
-                        await interpreter.ReleaseRef(field);
-                        return;
-                    }
-                    value = ArrayStore(field.Type, value, ctx, fixedStringWidth: array.FixedStringWidth);
+                    convertObjectElements = CanCopyObjectArrayFromVariant(array, value, ctx);
+                    if (!convertObjectElements)
+                        value = ArrayStore(field.Type, value, ctx, array);
                 }
                 if (bag.IsObjectField(fieldName))
                 {
@@ -8221,8 +8211,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 }
                 if (IsObjectReference(value))
                     value = await LetValue(ctx, evaluated: value);
-                bag.TrySet(fieldName, field.Value is VBArray && !bag.IsVariantField(fieldName)
-                    ? interpreter.CopyDeclaredArrayForStore(value) : interpreter.CopyForStore(value), ctx);
+                bag.TrySet(fieldName, array is not null ? interpreter.CopyDeclaredArrayForStore(value, array, convertObjectElements)
+                    : interpreter.CopyForStore(value), ctx);
                 await interpreter.ReleaseRef(field);
                 return;
             }

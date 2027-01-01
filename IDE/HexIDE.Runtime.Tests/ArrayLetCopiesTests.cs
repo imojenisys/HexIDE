@@ -171,6 +171,112 @@ public class ArrayLetCopiesTests : BaseVBTestFixture
 
     private const string Foo = "Public Name As String\nPrivate Sub Class_Terminate()\n    Debug.Print \"  Terminate \" & Name\nEnd Sub\n";
 
+    [Theory]
+    [InlineData("c = n")]
+    [InlineData("v = n: c = v")]
+    public async Task A_plain_array_does_not_take_As_New_from_its_source(string store)
+    {
+        // as-new.md, #7697, "As New on a variable's array after a whole-array copy", rows c = n2 and c = vz.
+        await Run($"""
+            Dim c() As Collection, n() As New Collection, v As Variant
+            ReDim n(1)
+            n(0).Add 1
+            {store}
+            Debug.Print c(0) Is Nothing, c(1) Is Nothing
+            Set c(0) = Nothing
+            Debug.Print c(0) Is Nothing, c(1) Is Nothing
+            On Error Resume Next
+            Debug.Print c(0).Count
+            Debug.Print Err.Number
+            """);
+
+        AssertDebugLog([new(false), new(true), new(true), new(true), new(91L)]);
+    }
+
+    [Fact]
+    public async Task A_Variant_copy_does_not_make_untouched_objects()
+    {
+        // #8185 asks to preserve HexIDE's Variant behavior. The oracle's n2-to-vz-to-c row does not read vz itself.
+        await Run("""
+            Dim n() As New Collection, v As Variant
+            ReDim n(1)
+            n(0).Add 1
+            v = n
+            Debug.Print v(0) Is n(0), v(1) Is Nothing
+            Set v(0) = Nothing
+            Debug.Print v(0) Is Nothing, n(0).Count
+            """);
+
+        AssertDebugLog([new(true), new(true), new(true), new(1L)]);
+    }
+
+    [Fact]
+    public async Task Copying_over_a_populated_As_New_array_shares_objects_without_making_them()
+    {
+        // #970 measures reference identity after a copy. as-new.md (#4150) measures lazy reads and For Each;
+        // #8185 requires the same declaration behavior after a store.
+        await RunClasses("""
+            Public Made As Long, Terms As Long
+            Dim p() As Item, q() As New Item, element As Variant
+            ReDim p(1): ReDim q(2)
+            Set p(0) = New Item
+            q(2).Tag = 7
+            q = p
+            Debug.Print Made, Terms, UBound(q), q(0) Is p(0)
+            For Each element In q
+                Debug.Print element Is Nothing
+            Next
+            Debug.Print Made
+            Debug.Print q(1) Is Nothing, Made
+            Set q(0) = Nothing
+            Debug.Print Made, p(0) Is Nothing
+            Debug.Print q(0) Is p(0), Made
+            """, ("Item", """
+            Public Tag As Long
+            Private Sub Class_Initialize()
+                Made = Made + 1
+            End Sub
+            Private Sub Class_Terminate()
+                Terms = Terms + 1
+            End Sub
+            """));
+
+        AssertDebugLog([new(2L), new(1L), new(1L), new(true), new(false), new(true), new(2L),
+            new(false), new(3L), new(3L), new(false), new(false), new(4L)]);
+    }
+
+    [Fact]
+    public async Task An_As_New_array_field_refuses_a_named_array_of_another_class()
+    {
+        // object-array-fields-in-a-type.md, #7697, "Which arrays a field takes": u1.n = c2().
+        var run = () => RunClasses("""
+            Private Type T
+                n() As New C1
+            End Type
+            Dim u1 As T, c2() As C2
+            ReDim c2(1)
+            u1.n = c2()
+            """, ("C1", "Public X As Long"), ("C2", "Public Y As Long"));
+
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage("*Can't assign to array*");
+    }
+
+    [Fact]
+    public async Task A_project_class_array_field_refuses_the_inbox_class_of_the_same_name()
+    {
+        // object-array-fields-in-a-type.md, #7697, "A project class named Control": k() As Control, c() As VB.Control.
+        var run = () => RunClasses("""
+            Private Type T
+                k() As Control
+            End Type
+            Dim x As T, c() As VB.Control
+            ReDim c(1)
+            x.k = c
+            """, ("Control", "Public V As Long"));
+
+        (await run.Should().ThrowAsync<VBCompileErrorException>()).WithMessage("*Can't assign to array*");
+    }
+
     [Fact]
     public async Task A_copied_array_shares_its_objects_and_each_holder_keeps_them_alive()
     {
