@@ -18,13 +18,33 @@ internal class BatchCommand : IDesignerCommand
 
     public void Execute(FormEditViewModel vm)
     {
-        foreach (var c in _inner)
-            c.Execute(vm);
+        var i = 0;
+        try
+        {
+            for (; i < _inner.Count; i++)
+                _inner[i].Execute(vm);
+        }
+        catch
+        {
+            for (i--; i >= 0; i--)
+                _inner[i].Undo(vm);
+            throw;
+        }
     }
 
     public void Undo(FormEditViewModel vm)
     {
-        for (int i = _inner.Count - 1; i >= 0; i--)
-            _inner[i].Undo(vm);
+        var i = _inner.Count - 1;
+        try
+        {
+            for (; i >= 0; i--)
+                _inner[i].Undo(vm);
+        }
+        catch
+        {
+            for (i++; i < _inner.Count; i++)
+                _inner[i].Execute(vm);
+            throw;
+        }
     }
 }

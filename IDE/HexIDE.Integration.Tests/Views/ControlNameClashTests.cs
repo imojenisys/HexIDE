@@ -2,10 +2,15 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Data;
 using Avalonia.Headless.XUnit;
+using HexIDE.Bookmarks;
+using HexIDE.Debugging;
+using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
 using HexIDE.Localization;
+using HexIDE.Lsp;
 using HexIDE.Projects;
 using HexIDE.Runtime.Components;
+using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 using HexIDE.VisualDesigner;
@@ -83,6 +88,70 @@ public class ControlNameClashTests
         textBox.Instance.SetUntypedProperty(VBProperties.NameProperty, "Text1");
         button.Name.Should().Be("Data1");
         textBox.Name.Should().Be("Text1");
+    }
+
+    // #8380 reproduced the failure through PushSetPropertyCommand and Undo on main.
+    [AvaloniaTheory]
+    [InlineData("DATA1")]
+    [InlineData("Data1")]
+    public void Undo_and_redo_restore_a_repeated_name_through_the_properties_window(string original)
+    {
+        var (designer, form) = Designer($"""
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin VB.CommandButton Data1
+               End
+               Begin VB.TextBox {original}
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """);
+        using var closeDesigner = designer;
+        var bus = new EventBus();
+        using var editor = new CodeEditorViewModel(
+            Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
+            bus, Substitute.For<ILspClient>(), Substitute.For<ISettingsService>(), Substitute.For<IStatusBarService>(),
+            Substitute.For<IBookmarkService>(), Substitute.For<IBreakpointService>(), Substitute.For<IDebugController>(),
+            Substitute.For<IRunScope>(), Naming()).Initialize(form);
+        var dock = Substitute.For<IDocumentDockService>();
+        dock.ActiveDocument.Returns(designer);
+        var properties = new PropertiesToolViewModel(dock, bus, Substitute.For<IWindowManager>(), Naming());
+        var button = designer.Components.Single(c => c.Instance.BaseClass == CommandButtonComponentClass.Instance);
+        var textBox = designer.Components.Single(c => c.Instance.BaseClass == TextBoxComponentClass.Instance);
+        designer.SelectedComponent = textBox;
+        var row = properties.Properties.OfType<PropertyViewModel>().Single(p => p.PropertyClass == VBProperties.NameProperty);
+
+        row.Value = "Text1";
+        CheckName("Text1");
+        editor.SelectedObject = "Text1";
+        editor.ProcedureNames.Should().Contain("Change");
+
+        designer.UndoStack.Undo();
+        CheckName(original);
+        editor.ProcedureNames.Should().NotContain("Change");
+        designer.CanUndo.Should().BeFalse();
+        designer.CanRedo.Should().BeTrue();
+
+        designer.UndoStack.Redo();
+        CheckName("Text1");
+        editor.SelectedObject = "Text1";
+        editor.ProcedureNames.Should().Contain("Change");
+
+        designer.UndoStack.Undo();
+        CheckName(original);
+
+        void CheckName(string expected)
+        {
+            textBox.Name.Should().Be(expected);
+            row.Value.Should().Be(expected);
+            properties.ComponentsProxy!.Select(c => c.AddressedName).Should().Contain(expected);
+            button.Name.Should().Be("Data1");
+            PropertyText.ArrayIndexOf(textBox.Instance).Should().BeNull();
+            if (expected == "Text1")
+                editor.ObjectNames.Should().Contain("Text1");
+            else
+                editor.ObjectNames.Should().Contain("Data1").And.NotContain("Text1");
+        }
     }
 
     private static ComponentInstance Named(FormDefinition form, string name) =>

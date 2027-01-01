@@ -10,6 +10,7 @@ public class DesignerUndoStack(FormEditViewModel vm)
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
+    internal bool IsReplaying { get; private set; }
     public string? UndoDescription => CanUndo ? _undo.Last!.Value.Description : null;
     public string? RedoDescription => CanRedo ? _redo.First!.Value.Description : null;
 
@@ -46,10 +47,10 @@ public class DesignerUndoStack(FormEditViewModel vm)
 
     public void Undo()
     {
-        if (!CanUndo) return;
+        if (IsReplaying || !CanUndo) return;
         var command = _undo.Last!.Value;
+        Replay(command.Undo);
         _undo.RemoveLast();
-        command.Undo(vm);
         _redo.AddFirst(command);
         Changed?.Invoke();
         vm.CommitLayout();
@@ -57,13 +58,26 @@ public class DesignerUndoStack(FormEditViewModel vm)
 
     public void Redo()
     {
-        if (!CanRedo) return;
+        if (IsReplaying || !CanRedo) return;
         var command = _redo.First!.Value;
+        Replay(command.Execute);
         _redo.RemoveFirst();
-        command.Execute(vm);
         _undo.AddLast(command);
         Changed?.Invoke();
         vm.CommitLayout();
+    }
+
+    private void Replay(System.Action<FormEditViewModel> apply)
+    {
+        IsReplaying = true;
+        try
+        {
+            apply(vm);
+        }
+        finally
+        {
+            IsReplaying = false;
+        }
     }
 
     public void Clear()

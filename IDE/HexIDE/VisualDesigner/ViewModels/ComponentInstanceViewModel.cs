@@ -55,6 +55,10 @@ public partial class ComponentInstanceViewModel : ObservableObject
 
     private void InstancePropertyChanging(ComponentInstance _, PropertyClass propertyClass, object? oldvalue, object? newValue)
     {
+        // History already holds the values and their side effects. A fresh edit is what needs these checks (#8380).
+        if (parentViewModel.UndoStack?.IsReplaying == true)
+            return;
+
         if (propertyClass == VBProperties.NameProperty)
             parentViewModel.BeginRename(instance);
         if (propertyClass == VBProperties.DesignIndexProperty
