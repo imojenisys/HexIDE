@@ -3614,8 +3614,18 @@ NOT clear its value.
 - **AND** saving remembers the command identity including arguments and environment
 
 #### Scenario: A hand edit races the form
-- **WHEN** the file changes after the form opens
-- **THEN** saving asks the user to reopen the form and leaves the hand edit untouched
+- **WHEN** the file changes after the form opens, and the user saves
+- **THEN** nothing is written, and the form takes the file's new values over, but for the fields the user has changed, which keep what was typed
+- **AND** it says that the file has changed, names the fields that are different in both, and shows the command it would save
+- **AND** saving again writes the form's changes into the file as it is now (#8844)
+
+#### Scenario: A command comes in with a hand edit
+- **WHEN** the form has taken a launch or connection field over from the changed file, and the user saves without changing that field
+- **THEN** the command isn't recorded as seen, so it's announced at the next start as any hand edit's is
+
+#### Scenario: A hand edit removes the entry
+- **WHEN** the changed file has the entry no longer
+- **THEN** the form says so, and saving puts the whole entry back
 
 ### Requirement: TCP language-server transport
 

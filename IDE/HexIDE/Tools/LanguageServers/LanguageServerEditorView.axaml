@@ -26,7 +26,7 @@
         </ScrollViewer>
         <StackPanel Grid.Row="1" Spacing="4">
             <!-- Capped, so a long command line scrolls here instead of squeezing the fields out of view. -->
-            <ScrollViewer x:Name="Summary" MaxHeight="72" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="Summary" MaxHeight="{CompiledBinding SummaryHeight}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="4">
                     <SelectableTextBlock Text="{CompiledBinding Problems}" TextWrapping="Wrap" />
                     <TextBlock Text="{DynamicResource Str.Tool.LanguageServers.Editor.Command}" FontWeight="Bold" />

@@ -271,19 +271,147 @@ public sealed class LanguageServerEditorTests : IDisposable
         Store().Load().Entries.Single(e => e.Id == "tcp").TcpRole.Should().Be("listen");
     }
 
+    private static string Text(LanguageServerEditorViewModel vm, string name) => vm.Fields.Single(f => f.Name == name).Text;
+
+    private bool IsSeen(string command) => !new LanguageServerCommandStore(Seen).IsNewOrChanged("probe", command);
+
     [Fact]
     public void AConcurrentHandEditIsNeverOverwrittenOrRecordedAsSeen()
     {
         File.WriteAllText(Config, "{\"servers\":[" + Entry + "]}");
-        var form = Form("probe");
+        var closed = false;
+        var form = Form("probe", close: () => closed = true);
         Set(form, "command", "replacement");
         var handEdit = File.ReadAllText(Config) + "\n// hand edit";
         File.WriteAllText(Config, handEdit);
         form.SaveCommand.Execute(null);
         File.ReadAllText(Config).Should().Be(handEdit);
-        form.CanSave.Should().BeFalse();
-        form.Problems.Should().Contain("changed");
+        form.Problems.Should().Contain("The file has changed in the meantime").And.NotContain("different in the file as well");
         File.Exists(Seen).Should().BeFalse();
+        closed.Should().BeFalse();
+
+        // #8844: what was typed is still there, and the next Save goes on from the file as it is now.
+        form.CanSave.Should().BeTrue();
+        form.SaveCommand.Execute(null);
+        closed.Should().BeTrue();
+        File.ReadAllText(Config).Should().Be(handEdit.Replace("\"command\":\"server\"", "\"command\":\"replacement\"", StringComparison.Ordinal));
+        IsSeen("replacement [\"old\"]").Should().BeTrue("the person typed it here");
+    }
+
+    [Fact]
+    public void AChangedFilesOtherValuesComeIntoTheFormAndTheTypedOnesStay()
+    {
+        File.WriteAllText(Config, "{\"servers\":[" + Entry + "]}");
+        var form = Form("probe");
+        Set(form, "displayName", "Typed");
+        Set(form, "languageId", "typed");
+        File.WriteAllText(Config, """{"servers":[{"id":"another"},{"id":"probe","extensions":[".z"],"languageId":"theirs","transport":"stdio","command":"server","arguments":["old"],"later":1}]}""");
+        form.SaveCommand.Execute(null);
+
+        Text(form, "extensions").Should().Be("[\".z\"]");
+        Text(form, "languageId").Should().Be("typed");
+        Text(form, "displayName").Should().Be("Typed");
+        form.Problems.Should().Contain("languageId: theirs").And.NotContain("extensions:").And.NotContain("displayName:");
+        // It stays while they go on typing.
+        Set(form, "displayName", "Typed again");
+        form.Problems.Should().Contain("languageId: theirs");
+
+        form.SaveCommand.Execute(null);
+        File.ReadAllText(Config).Should().Be("""{"servers":[{"id":"another"},{"id":"probe","extensions":[".z"],"languageId":"typed","transport":"stdio","command":"server","displayName": "Typed again","arguments":["old"],"later":1}]}"""
+            .Replace("\"displayName\": \"Typed again\",", "", StringComparison.Ordinal).Replace(",\"later\":1", ",\"later\":1,\n  \"displayName\": \"Typed again\"", StringComparison.Ordinal));
+        IsSeen("server [\"old\"]").Should().BeTrue();
+    }
+
+    /// <summary>A command that another program wrote into the file isn't the person's, and saving something else beside it doesn't make it so.</summary>
+    [Theory]
+    [InlineData("command", "\"command\":\"server\"", "\"command\":\"theirs\"", "theirs [\"old\"]")]
+    [InlineData("arguments", "[\"old\"]", "[\"theirs\"]", "server [\"theirs\"]")]
+    public void ACommandThatCameInWithTheChangeIsNotRecordedAsSeen(string field, string from, string to, string command)
+    {
+        File.WriteAllText(Config, "{\"servers\":[" + Entry + "]}");
+        var form = Form("probe");
+        Set(form, "displayName", "Typed");
+        File.WriteAllText(Config, File.ReadAllText(Config).Replace(from, to, StringComparison.Ordinal));
+        form.SaveCommand.Execute(null);
+        form.Preview.Should().Be(command, "the form shows what it would save");
+        form.SaveCommand.Execute(null);
+
+        File.ReadAllText(Config).Should().Contain("Typed").And.Contain(to);
+        IsSeen(command).Should().BeFalse();
+
+        // Typed over, it's theirs.
+        form = Form("probe");
+        Set(form, field, field == "command" ? "mine" : "[\"mine\"]");
+        form.SaveCommand.Execute(null);
+        IsSeen(command.Replace("theirs", "mine", StringComparison.Ordinal)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AnEntryThatWasTakenOutOfTheFileIsPutBackWhole()
+    {
+        File.WriteAllText(Config, "{\"servers\":[" + Entry + "]}");
+        var form = Form("probe");
+        Set(form, "displayName", "Typed");
+        File.WriteAllText(Config, "{\"servers\":[]}");
+        form.SaveCommand.Execute(null);
+        form.Problems.Should().Contain("no longer in it");
+        form.SaveCommand.Execute(null);
+
+        var entry = Store().Load().Entries.Single(e => e.Id == "probe");
+        (entry.Command, entry.DisplayName, entry.LanguageId).Should().Be(("server", "Typed", "x"));
+        entry.Arguments!.List.Should().Equal("old");
+    }
+
+    [Fact]
+    public void AFileThatCantBeReadKeepsTheFormAndTheSameSaveGoesOnOnceItsMended()
+    {
+        var original = "{\"servers\":[" + Entry + "]}";
+        File.WriteAllText(Config, original);
+        var form = Form("probe");
+        Set(form, "displayName", "Typed");
+        File.WriteAllText(Config, "{ half");
+        form.SaveCommand.Execute(null);
+        File.ReadAllText(Config).Should().Be("{ half");
+        form.Problems.Should().NotBeEmpty();
+        Text(form, "displayName").Should().Be("Typed");
+
+        File.WriteAllText(Config, original);
+        form.SaveCommand.Execute(null);
+        File.ReadAllText(Config).Should().Contain("Typed");
+    }
+
+    /// <summary>Customising a server that comes with HexIDE, while somebody puts an entry of that name into the file: theirs is the one that's edited then.</summary>
+    [Fact]
+    public void AnEntryThatAppearsWhileABundledServerIsCustomisedIsEditedAndNotDoubled()
+    {
+        File.WriteAllText(Config, "{\"servers\":[]}");
+        var form = Form("bundled", customise: true);
+        Set(form, "displayName", "Typed");
+        File.WriteAllText(Config, """{"servers":[{"id":"bundled","languageId":"theirs"}]}""");
+        form.SaveCommand.Execute(null);
+        Text(form, "languageId").Should().Be("theirs");
+        form.SaveCommand.Execute(null);
+
+        var text = File.ReadAllText(Config);
+        text.Split("\"bundled\"").Should().HaveCount(2, "one entry of that name");
+        text.Should().Contain("theirs").And.Contain("Typed");
+    }
+
+    [Fact]
+    public void ANewEntryWhoseNameWasTakenMeanwhileSaysSoAndKeepsWhatWasTyped()
+    {
+        File.WriteAllText(Config, "{\"servers\":[]}");
+        var form = Form();
+        foreach (var (name, value) in new[] { ("id", "probe"), ("extensions", "[\".y\"]"), ("languageId", "y"), ("transport", "stdio"), ("command", "mine") })
+            Set(form, name, value);
+        File.WriteAllText(Config, "{\"servers\":[" + Entry + "]}");
+        form.SaveCommand.Execute(null);
+        form.CanSave.Should().BeFalse();
+        form.Problems.Should().Contain("already exists");
+
+        Set(form, "id", "probe2");
+        form.SaveCommand.Execute(null);
+        Store().Load().Entries.Select(e => e.Id).Should().Contain(["probe", "probe2"]);
     }
 
     [Fact]

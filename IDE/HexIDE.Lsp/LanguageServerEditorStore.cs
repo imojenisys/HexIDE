@@ -149,7 +149,8 @@ public sealed class LanguageServerEditorStore(
         return text.Insert(servers.Start + 1, newline + entryIndent + formatted + suffix);
     }
 
-    public bool Save(string expected, string updated, LanguageServerEntry entry)
+    /// <param name="seenHere">Whether the entry's command counts as one the person has seen. One that another program put into the file doesn't (#8844).</param>
+    public bool Save(string expected, string updated, LanguageServerEntry entry, bool seenHere = true)
     {
         // Do not overwrite a hand edit made while the form was open.
         if (Read() != expected) return false;
@@ -163,7 +164,7 @@ public sealed class LanguageServerEditorStore(
             encoding = reader.CurrentEncoding;
         }
         AtomicFileWriter.WriteAllBytes(filePath, [.. encoding.GetPreamble(), .. encoding.GetBytes(updated)]);
-        if (entry.Id is { } id && LanguageServerConfigLoader.SeenIdentityOf(entry) is { } command)
+        if (seenHere && entry.Id is { } id && LanguageServerConfigLoader.SeenIdentityOf(entry) is { } command)
             seen.Record(id, command);
         Load();
         return true;

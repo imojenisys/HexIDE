@@ -17,9 +17,10 @@ public sealed class LanguageServerFieldViewModel : ObservableObject
     public string Name { get; }
     public bool IsJson { get; }
     public bool IsReadOnly { get; }
-    public string Original { get; }
+    public string Original { get; private set; }
     private readonly string[] _allowed;
-    public IReadOnlyList<string> Choices { get; }
+    private IReadOnlyList<string> _choices = [];
+    public IReadOnlyList<string> Choices { get => _choices; private set => SetProperty(ref _choices, value); }
     public bool IsKnownChoice => _allowed.Length == 0 || _allowed.Contains(Text.Trim(), StringComparer.OrdinalIgnoreCase);
     public IEnumerable<string> AllowedChoices => _allowed.Skip(1);
     public bool HasChoices => Choices.Count > 0;
@@ -41,30 +42,58 @@ public sealed class LanguageServerFieldViewModel : ObservableObject
             _ => [],
         };
         _allowed = choices;
-        Choices = choices.Length > 0 && !choices.Contains(text, StringComparer.Ordinal)
-            ? [.. choices, text] : choices;
+        Choices = ChoicesWith(text);
+    }
+
+    private IReadOnlyList<string> ChoicesWith(string text) =>
+        _allowed.Length > 0 && !_allowed.Contains(text, StringComparer.Ordinal) ? [.. _allowed, text] : _allowed;
+
+    /// <summary>Whether the person has changed it here.</summary>
+    internal bool IsEdited => Text != Original;
+
+    /// <summary>The file has it no longer, so saving writes it whatever it is.</summary>
+    internal void PutBack() => Original = "";
+
+    /// <summary>The file has <paramref name="text"/> now. What the person changed here stays.</summary>
+    internal void TakeFromFile(string text)
+    {
+        var shown = IsEdited ? Text : text;
+        Original = text;
+        if (shown == Text) return;
+        Choices = ChoicesWith(shown);
+        Text = shown;
     }
 }
 
-/// <summary>A field form over a snapshot of the file. Only changed values are written back.</summary>
+/// <summary>A field form over a snapshot of the file. Only changed values are written back. Where the file has changed when they are, the form takes its new
+/// values over and asks to save again (#8844).</summary>
 public sealed partial class LanguageServerEditorViewModel : ObservableObject
 {
     private readonly LanguageServerEditorStore _store;
     private readonly ILocalizationService _localization;
     private readonly ILspWorkspace? _workspace;
-    private readonly string _original;
+    private string _original;
     private readonly string? _id;
-    private readonly bool _customise;
-    private readonly string? _inheritedTransport;
+    private bool _customise;
+    private string? _inheritedTransport;
     private readonly Action _close;
     private string? _updated;
     private LanguageServerEntry? _entry;
     private string _problems = "";
+    private string _fileNotice = "";
     private string _preview = "";
+    private readonly Dictionary<string, string> _takenFromFile = new(StringComparer.Ordinal);
     private bool _canSave;
 
     public ObservableCollection<LanguageServerFieldViewModel> Fields { get; } = [];
-    public string Problems { get => _problems; private set => SetProperty(ref _problems, value); }
+    public string Problems
+    {
+        get => _problems;
+        private set => SetProperty(ref _problems, string.Join(Environment.NewLine, new[] { _fileNotice, value }.Where(part => part.Length > 0)));
+    }
+
+    /// <summary>The place for <see cref="Problems"/> and <see cref="Preview"/>, with room for both while it's said that the file has changed.</summary>
+    public double SummaryHeight => _fileNotice.Length > 0 ? 200 : 72;
     public string Preview { get => _preview; private set => SetProperty(ref _preview, value); }
     public bool CanSave { get => _canSave; private set { SetProperty(ref _canSave, value); SaveCommand.NotifyCanExecuteChanged(); } }
 
@@ -88,9 +117,26 @@ public sealed partial class LanguageServerEditorViewModel : ObservableObject
         var source = id is null ? "{}" : customise
             ? JsonSerializer.Serialize(store.Defaults.Single(e => e.Id == id), LanguageServerConfigJsonContext.Default.LanguageServerEntry)
             : store.UserEntry(_original, id) ?? "{}";
+        _inheritedTransport = InheritedTransport(source);
+        foreach (var (name, text) in ValuesOf(source))
+        {
+            var field = new LanguageServerFieldViewModel(name, text, JsonFields.Contains(name), name == "id" && id is not null);
+            field.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LanguageServerFieldViewModel.Text) && !_taking) Validate(); };
+            Fields.Add(field);
+        }
+        Validate();
+    }
+
+    private string? InheritedTransport(string source)
+    {
         using var document = LanguageServerEditorStore.Parse(source);
-        if (!document.RootElement.TryGetProperty("transport", out _))
-            _inheritedTransport = store.Defaults.FirstOrDefault(e => e.Id == id)?.Transport;
+        return document.RootElement.TryGetProperty("transport", out _) ? null : _store.Defaults.FirstOrDefault(e => e.Id == _id)?.Transport;
+    }
+
+    private static List<(string Name, string Text)> ValuesOf(string source)
+    {
+        using var document = LanguageServerEditorStore.Parse(source);
+        var values = new List<(string, string)>();
         foreach (var name in new[]
         {
             "id", "extensions", "languageId", "transport", "command", "arguments", "environment",
@@ -103,15 +149,67 @@ public sealed partial class LanguageServerEditorViewModel : ObservableObject
             var value = document.RootElement;
             foreach (var part in name.Split('.'))
                 value = value.ValueKind == JsonValueKind.Object && value.TryGetProperty(part, out var nested) ? nested : default;
-            var json = JsonFields.Contains(name);
-            var text = value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? ""
-                : json || value.ValueKind != JsonValueKind.String ? value.GetRawText() : value.GetString() ?? "";
-            var field = new LanguageServerFieldViewModel(name, text, json, name == "id" && id is not null);
-            field.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LanguageServerFieldViewModel.Text)) Validate(); };
-            Fields.Add(field);
+            values.Add((name, value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? ""
+                : JsonFields.Contains(name) || value.ValueKind != JsonValueKind.String ? value.GetRawText() : value.GetString() ?? ""));
         }
+        return values;
+    }
+
+    private bool _taking;
+
+    /// <summary>
+    /// Another program has changed the file. What it did to this entry comes into the form, but for the fields the person has changed here, and the notice names those that
+    /// are different in both. Nothing is written until they save again, and see the command as it is now.
+    /// </summary>
+    private void TakeOver(string text)
+    {
+        if (RejectionOf(text) is { } problem)
+        {
+            // Not a file to put anything in. Once it's mended, the same Save goes on.
+            Problems = problem;
+            return;
+        }
+        var entry = _id is null ? null : _store.UserEntry(text, _id);
+        var notice = _localization.GetString("Str.Tool.LanguageServers.Editor.FileChanged");
+        _taking = true;
+        try
+        {
+            _original = text;
+            if (entry is not null)
+            {
+                _customise = false;
+                _inheritedTransport = InheritedTransport(entry);
+                var different = new List<string>();
+                foreach (var (field, now) in Fields.Zip(ValuesOf(entry).Select(value => value.Text)))
+                {
+                    if (now == field.Original) continue;
+                    if (field.IsEdited && field.Text != now) different.Add($"{field.Name}: {now}");
+                    else if (!field.IsEdited) _takenFromFile[field.Name] = now;
+                    field.TakeFromFile(now);
+                }
+                if (different.Count > 0)
+                    notice += Environment.NewLine + string.Format(_localization.GetString("Str.Tool.LanguageServers.Editor.FileChangedFields"),
+                        string.Join(Environment.NewLine, different));
+            }
+            else if (_id is not null && !_customise)
+            {
+                // Saving puts it back, whole.
+                foreach (var field in Fields) field.PutBack();
+                notice = _localization.GetString("Str.Tool.LanguageServers.Editor.FileLostEntry");
+            }
+        }
+        finally { _taking = false; }
+        _fileNotice = notice;
+        OnPropertyChanged(nameof(SummaryHeight));
         Validate();
     }
+
+    /// <summary>
+    /// Whether the command that's about to be saved may count as one the person has seen. One that came in with the change from outside doesn't: it's told of at the next start,
+    /// as it would have been without this form.
+    /// </summary>
+    private bool IsOwnCommand => !Fields.Any(shown => _takenFromFile.TryGetValue(shown.Name, out var taken) && taken == shown.Text
+        && shown.Name is "transport" or "command" or "arguments" or "pipeName" or "pipeRole" or "endpoint" or "tcpRole" or "websocketRole");
 
     internal void LanguageChanged() => Validate();
 
@@ -198,9 +296,11 @@ public sealed partial class LanguageServerEditorViewModel : ObservableObject
         return Encoding.UTF8.GetCharCount(bytes.AsSpan(start, length)) + 1;
     }
 
-    private string? OriginalFileProblem()
+    private string? OriginalFileProblem() => RejectionOf(_original);
+
+    private string? RejectionOf(string text)
     {
-        var problems = _store.Preview(_original).Problems.Where(p => p.EntryId is null && p.EntryRejected).ToArray();
+        var problems = _store.Preview(text).Problems.Where(p => p.EntryId is null && p.EntryRejected).ToArray();
         return problems.Length == 0 ? null : FormatProblems(problems);
     }
 
@@ -242,10 +342,9 @@ public sealed partial class LanguageServerEditorViewModel : ObservableObject
         if (!CanSave || _updated is null || _entry is null) return;
         try
         {
-            if (!_store.Save(_original, _updated, _entry))
+            if (!_store.Save(_original, _updated, _entry, IsOwnCommand))
             {
-                Problems = _localization.GetString("Str.Tool.LanguageServers.Editor.FileChanged");
-                CanSave = false;
+                TakeOver(_store.Read());
                 return;
             }
             _close();
