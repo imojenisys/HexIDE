@@ -791,6 +791,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "在有快速修正的位置顯示燈泡",
     "Str.Editor.RunCodeLens": "執行程式碼透鏡",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "顯示縮圖",
+    "Str.Options.EditorFormatting.FontUnavailable": "此處未安裝此字型。程式碼視窗會使用 {0}。",
     "Str.Options.EditorFormatting.Indentation.Header": "縮排",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "定位點寬度:",
     "Str.Options.Grid.GroupHeader": "表單格線設定",

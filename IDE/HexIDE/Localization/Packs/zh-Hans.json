@@ -791,6 +791,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "在有快速修复的位置显示灯泡",
     "Str.Editor.RunCodeLens": "运行代码透镜",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "显示缩略图",
+    "Str.Options.EditorFormatting.FontUnavailable": "此处未安装该字体。代码窗口使用 {0}。",
     "Str.Options.EditorFormatting.Indentation.Header": "缩进",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "制表符宽度：",
     "Str.Options.Grid.GroupHeader": "窗体网格设置",

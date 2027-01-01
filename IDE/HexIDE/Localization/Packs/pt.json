@@ -757,6 +757,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Mostrar uma lâmpada onde houver uma correção rápida",
     "Str.Editor.RunCodeLens": "E_xecutar lente de código",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Mostrar Minimapa",
+    "Str.Options.EditorFormatting.FontUnavailable": "O tipo de letra não está instalado neste computador. A janela de código utiliza {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indentação",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Largura do Tabulador:",
     "Str.Options.Grid.GroupHeader": "Definições da Grelha do Formulário",

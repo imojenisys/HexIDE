@@ -830,6 +830,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "クイック修正がある行に電球を表示",
     "Str.Editor.RunCodeLens": "コード レンズを実行",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "ミニマップを表示",
+    "Str.Options.EditorFormatting.FontUnavailable": "このフォントはインストールされていません。コードウィンドウでは {0} を使います。",
     "Str.Options.EditorFormatting.Indentation.Header": "インデント",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "タブ幅:",
     "Str.Options.Grid.GroupHeader": "フォームグリッド設定",

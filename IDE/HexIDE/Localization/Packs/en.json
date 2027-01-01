@@ -808,6 +808,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Show a lightbulb where there is a quick fix",
     "Str.Editor.RunCodeLens": "Run code lens",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Show Minimap",
+    "Str.Options.EditorFormatting.FontUnavailable": "Not installed here. The code window uses {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Indentation",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Tab Width:",
     "Str.Options.Grid.GroupHeader": "Form Grid Settings",

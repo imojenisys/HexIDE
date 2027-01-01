@@ -37,10 +37,13 @@ internal static class CodeFont
         fixedWidth("Monospace") ?? installed.OrderByDescending(name => name.Contains("Mono", StringComparison.Ordinal)).Select(fixedWidth).FirstOrDefault(name => name is not null);
 
     /// <summary>The name of the font that the system answers with, if its letters all have one width.</summary>
-    internal static string? FixedWidth(string name)
+    internal static string? FixedWidth(string name) =>
+        FontManager.Current.SystemFonts.TryGetGlyphTypeface(name, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out var face)
+            && IsFixedWidth(face) ? face.FamilyName : null;
+
+    internal static bool IsFixedWidth(GlyphTypeface face)
     {
-        return FontManager.Current.SystemFonts.TryGetGlyphTypeface(name, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out var face)
-            && Width('i') is { } narrow && narrow == Width('M') && narrow == Width('0') ? face.FamilyName : null;
+        return Width('i') is { } narrow && narrow == Width('M') && narrow == Width('0');
 
         ushort? Width(char letter) =>
             face.CharacterToGlyphMap.TryGetGlyph(letter, out var glyph) && face.TryGetHorizontalGlyphAdvance(glyph, out var width) && width > 0 ? width : null;

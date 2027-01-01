@@ -796,6 +796,7 @@
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Mostrar una bombilla donde haya una corrección rápida",
     "Str.Editor.RunCodeLens": "Ejecutar lente de código",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Mostrar minimapa",
+    "Str.Options.EditorFormatting.FontUnavailable": "La fuente no está instalada aquí. La ventana de código usa {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Sangría",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Ancho de tabulación:",
     "Str.Options.Grid.GroupHeader": "Configuración de la cuadrícula del formulario",

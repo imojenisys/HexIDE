@@ -18,6 +18,8 @@ public partial class EditorFormattingPageViewModel : ObservableObject, IOptionsP
     private readonly ISettingsService _settings;
     private readonly IThemeService? _themes;
     private readonly ILocalizationService? _localization;
+    private string? _previewFontChoice;
+    private IReadOnlyList<string> _fontChoices = [];
     private Dictionary<string, Dictionary<string, EditorTokenColors>> _choices = new();
     private string Theme => _themes?.ActiveTheme ?? _settings.ActiveTheme ?? "Classic";
 
@@ -33,16 +35,45 @@ public partial class EditorFormattingPageViewModel : ObservableObject, IOptionsP
 
     public string Title => "Formatting";
     public ObservableCollection<EditorTokenViewModel> Tokens { get; } = [];
+    internal EditorFontCatalog FontCatalog { private get; set; } = new();
+    public IReadOnlyList<string> FontChoices => _fontChoices;
+
+    internal void LoadFontChoices() => SetProperty(ref _fontChoices, FontCatalog.Choices, nameof(FontChoices));
+
+    internal void PreviewFontChoice(string? family) => SetProperty(ref _previewFontChoice, family, nameof(PreviewFontFamily));
+
     [ObservableProperty] private EditorTokenViewModel? _selectedToken;
     [ObservableProperty] private IHighlightingDefinition? _previewDefinition;
     [ObservableProperty] private int _tabWidth;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewFontFamily))]
+    [NotifyPropertyChangedFor(nameof(FontWarning))]
     private string _fontFamily = SettingsDefaults.EditorFontFamily;
+
+    private FontFamily EditorFontFamily =>
+        CodeFont.Of(string.IsNullOrWhiteSpace(FontFamily) ? SettingsDefaults.EditorFontFamily : FontFamily);
 
     // Built as the code window builds it, so the preview shows the face the code window will use.
     public FontFamily PreviewFontFamily =>
-        CodeFont.Of(string.IsNullOrWhiteSpace(FontFamily) ? SettingsDefaults.EditorFontFamily : FontFamily);
+        _previewFontChoice is null ? EditorFontFamily : CodeFont.Of(_previewFontChoice);
+
+    public string? FontWarning
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(FontFamily))
+                return null;
+
+            var family = EditorFontFamily;
+            if (family.FamilyNames.Any(FontCatalog.Contains))
+                return null;
+
+            var manager = FontManager.Current;
+            var fallback = manager.TryGetGlyphTypeface(new Typeface(family), out var face)
+                ? face.FamilyName : manager.DefaultFontFamily.Name;
+            return string.Format((_localization ?? new LocalizationService()).GetString("Str.Options.EditorFormatting.FontUnavailable"), fallback);
+        }
+    }
 
     [ObservableProperty] private double _fontSize = SettingsDefaults.EditorFontSize;
 
@@ -121,6 +152,7 @@ public partial class EditorFormattingPageViewModel : ObservableObject, IOptionsP
     private void RefreshLabels()
     {
         foreach (var token in Tokens) token.RefreshLabel();
+        OnPropertyChanged(nameof(FontWarning));
     }
 
     public void Dispose()

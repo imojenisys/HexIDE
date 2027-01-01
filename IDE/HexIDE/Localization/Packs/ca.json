@@ -809,6 +809,7 @@
     "Str.Options.EditorGeneral.Display.ShowCodeLenses": "Mostra les lents de codi",
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Mostra una bombeta on hi hagi una correcció ràpida",
     "Str.Editor.RunCodeLens": "Executa la lent de codi",
+    "Str.Options.EditorFormatting.FontUnavailable": "Aquest tipus de lletra no està instal·lat aquí. La finestra de codi fa servir {0}.",
     "Str.Options.EditorFormatting.Indentation.Header": "Sagnat",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Amplada de la tabulació:",
     "Str.Options.Grid.GroupHeader": "Configuració de la quadrícula del formulari",

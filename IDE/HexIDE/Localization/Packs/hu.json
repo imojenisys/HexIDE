@@ -804,6 +804,7 @@
     "Str.Options.EditorGeneral.Display.ShowCodeLenses": "Kódlencsék megjelenítése",
     "Str.Options.EditorGeneral.Display.ShowQuickFixBulb": "Villanykörte megjelenítése, ahol van gyorsjavítás",
     "Str.Editor.RunCodeLens": "K_ódlencse futtatása",
+    "Str.Options.EditorFormatting.FontUnavailable": "A betűtípus itt nincs telepítve. A kódablak a(z) {0} betűtípust használja.",
     "Str.Options.EditorFormatting.Indentation.Header": "Behúzás",
     "Str.Options.EditorFormatting.Indentation.TabWidth": "Tabulátorszélesség:",
     "Str.Options.Grid.GroupHeader": "Űrlaprács beállításai",
