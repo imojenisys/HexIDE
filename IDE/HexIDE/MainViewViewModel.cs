@@ -116,6 +116,7 @@ public partial class MainViewViewModel : ObservableObject
     public IFocusedProjectUtil FocusedProjectUtil { get; }
 
     public IStatusBarService StatusBar { get; }
+    internal SaveFailureNotifications SaveFailureNotifications { get; }
 
     private IRootDock _layout = null!;
     public IRootDock Layout
@@ -2184,6 +2185,7 @@ public partial class MainViewViewModel : ObservableObject
             if (info.HasStatement) RevealBreak(info.Module);
         };
         StatusBar = statusBarService;
+        SaveFailureNotifications = new SaveFailureNotifications(eventBus, windowManager, localization, StatusBar);
         eventBus.Subscribe<DesignerPlacementRefusedEvent>(e =>
             StatusBar.SetTemporaryMessage(e.Message, TimeSpan.FromSeconds(6)));
         debugController.Stopped += _ => Dispatcher.UIThread.Post(UpdateRunState);

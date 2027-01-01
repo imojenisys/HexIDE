@@ -247,6 +247,8 @@
     "Str.Dialog.Save.MarkRefused": "未保存 {0}。它来自此计算机之外，且无法在保存的文件上保留其下载标记：{1}\n\n不带标记保存会让其代码在以后的会话中无需询问即可运行。你的更改仍在此处，尚未保存。请使用“另存为”将其保存到其他位置。",
     "Str.Dialog.Save.OuterLineResizeRefused": "未保存任何内容。请先撤销对 {0} 的大小调整，再保存（#6736）。",
     "Str.Dialog.Save.QuotedTextRefused": "未保存任何内容。{0} 中的换行符或 NUL 字符无法写入窗体文件。请先修改文本，再保存 (#6771)。",
+    "Str.SaveFailure.Options": "无法将选项保存到 {0}。\n{1}\n这些选项在关闭 HexIDE 前仍然有效，下次启动时将丢失。",
+    "Str.SaveFailure.Changes": "无法将更改保存到 {0}。 {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE 未能保存所有内容:\n\n{0}\n\n未保存的内容仍处于打开状态。如果文件是只读的，或已被其他程序打开，请先解决该问题再重新保存，或使用“另存为”。",
     "Str.Dialog.Save.ChangedMeanwhile": "HexIDE 保存时，{0} 被其他程序修改，因此未覆盖该文件。",
     "Str.Dialog.Save.OverAnotherMember": "未写入任何内容。{0} 将被保存到同一项目中 {2} 的文件 {1} 之上。请选择其他文件名。",

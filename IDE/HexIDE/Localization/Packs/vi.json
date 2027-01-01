@@ -208,6 +208,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} chưa được lưu. Tệp này đến từ bên ngoài máy tính này, và không thể giữ dấu tải xuống trên tệp đã lưu: {1}\n\nLưu tệp mà không có dấu sẽ cho phép mã của tệp chạy mà không hỏi trong một phiên sau. Các thay đổi của bạn vẫn còn ở đây, chưa được lưu. Dùng Lưu thành để lưu tệp ở nơi khác.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Chưa lưu nội dung nào. Hãy hoàn tác thay đổi kích thước của {0} trước khi lưu (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Không có gì được lưu. Không thể ghi dấu ngắt dòng hoặc ký tự NUL trong {0} vào tệp biểu mẫu. Hãy thay đổi văn bản trước khi lưu (#6771).",
+    "Str.SaveFailure.Options": "Không thể lưu các tùy chọn của bạn vào {0}.\n{1}\nCác tùy chọn có hiệu lực cho đến khi bạn đóng HexIDE và sẽ mất khi khởi động lại.",
+    "Str.SaveFailure.Changes": "Không thể lưu các thay đổi của bạn vào {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE không thể lưu mọi thứ:\n\n{0}\n\nNhững gì chưa lưu vẫn đang mở. Nếu một tệp là chỉ đọc hoặc đang được chương trình khác mở, hãy khắc phục rồi lưu lại, hoặc dùng Lưu thành.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} đã bị một chương trình khác thay đổi trong khi HexIDE đang lưu, nên không bị ghi đè.",
     "Str.Dialog.Save.OverAnotherMember": "Không có gì được ghi. {0} lẽ ra sẽ được lưu đè lên {1}, tệp của {2} trong cùng dự án. Hãy chọn tên tệp khác.",

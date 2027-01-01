@@ -32,6 +32,7 @@ public partial class OptionsViewModel : ObservableObject, IDialog
     private readonly IDeveloperModeService _devMode;
     private readonly ILocalizationService _localization;
     private readonly IEventBus _eventBus;
+    private readonly IWindowManager? _windows;
     private readonly Func<string, Task<bool>>? _confirmAddinWithdrawal;
     private readonly Func<IReadOnlyList<HexIDE.Lsp.ServerChatToolsCandidate>>? _serverChatTools;
     private readonly Func<IOptionsPage?>? _lookPage;
@@ -85,6 +86,7 @@ public partial class OptionsViewModel : ObservableObject, IDialog
         _devMode = devMode;
         _localization = localization;
         _eventBus = eventBus;
+        _windows = windows;
         _originalTheme = themeService.ActiveTheme;
         _originalLanguage = languageSwitch.ActiveLanguage;
 
@@ -214,6 +216,7 @@ public partial class OptionsViewModel : ObservableObject, IDialog
     /// <summary>
     /// Commits every page and closes. False when the shortcuts can't be written: that page goes first, so nothing has been
     /// committed, and the dialog stays open on it with the reason (#8566).
+    /// Also false if saving the applied settings fails (#8654).
     /// </summary>
     private bool TryCommit()
     {
@@ -227,7 +230,12 @@ public partial class OptionsViewModel : ObservableObject, IDialog
 
         foreach (var page in _pages)
             if (page != keymapPage) page.SaveToSettings();
-        _settings.Save();
+        if (_settings.Save() is { } failure)
+        {
+            _ = SaveFailureNotifications.ShowAsync(_windows, _localization, "Str.SaveFailure.Options",
+                failure.Path, failure.Reason);
+            return false;
+        }
         foreach (var page in _pages.OfType<IDisposable>()) page.Dispose();
         foreach (var page in _addinPages) page.Dispose();
         Log.Debug("OptionsViewModel: OK — settings saved");

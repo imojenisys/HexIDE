@@ -253,6 +253,8 @@
     "Str.Dialog.Save.MarkRefused": "A(z) {0} nem lett mentve. Ezen a számítógépen kívülről származik, és a letöltési jelölését nem sikerült megőrizni a mentett fájlon: {1}\n\nHa jelölés nélkül mentené, a kódja egy későbbi munkamenetben kérdés nélkül futhatna. A módosításai még itt vannak, mentetlenül. A Mentés másként paranccsal mentse máshová.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Semmi sem lett mentve. Mentés előtt vonja vissza a(z) {0} űrlap átméretezését (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "A mentés nem történt meg. Sortörés vagy NUL karakter nem írható az űrlapfájlba. Érintett tulajdonságok: {0}. Mentés előtt módosítsa a szöveget (#6771).",
+    "Str.SaveFailure.Options": "Nem sikerült menteni a beállításokat ide: {0}.\n{1}\nA beállítások a HexIDE bezárásáig érvényesek, és a következő indításkor elvesznek.",
+    "Str.SaveFailure.Changes": "Nem sikerült menteni a módosításokat ide: {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "A HexIDE nem tudott mindent menteni:\n\n{0}\n\nAmi nem lett mentve, még nyitva van. Ha egy fájl csak olvasható, vagy egy másik program nyitva tartja, hárítsa el ezt, és mentsen újra, vagy használja a Mentés másként parancsot.",
     "Str.Dialog.Save.ChangedMeanwhile": "Egy másik program módosította a(z) {0} fájlt, miközben a HexIDE mentett, ezért a fájl nem lett felülírva.",
     "Str.Dialog.Save.OverAnotherMember": "Semmi sem lett kiírva. {0} a(z) {1} fájlra mentődött volna, amely ugyanebben a projektben a(z) {2} fájlja. Válasszon másik fájlnevet.",

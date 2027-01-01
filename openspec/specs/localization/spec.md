@@ -537,6 +537,15 @@ SHALL remove what the Translation Editor shows and SHALL leave the kept override
 - **WHEN** the user resets German while its file holds a kept translation
 - **THEN** the file holds only that translation afterwards
 
+### Requirement: Failed translation saves SHALL be reported
+If writing or removing a user's translation file fails, the editor SHALL keep the new translation state for the
+session and show the file and the system's reason in a message. Further failures for that file SHALL be quiet
+until a save of it succeeds. The editor SHALL show no such message during IDE shutdown or in recovery mode.
+
+#### Scenario: Several edits while the translation file is held
+- **WHEN** the user edits several translations for the same language while its file cannot be written
+- **THEN** the edited cells retain their text and one message names that file and the reason
+
 ### Requirement: The Basic provider owns its language-pack area
 The Basic provider SHALL ship and register its own language-pack area through its host, and SHALL dispose that
 registration with its resources. Moving text between areas SHALL preserve its value, including distribution branding.

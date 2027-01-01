@@ -219,6 +219,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} jäi salvestamata. See pärineb väljastpoolt seda arvutit ja selle allalaadimismärki ei õnnestunud salvestatud failil säilitada: {1}\n\nIlma märgita salvestamine laseks selle koodil hilisemas seansis ilma küsimata käivituda. Teie muudatused on endiselt alles, salvestamata. Salvestage see mujale käsuga Salvesta nimega.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Midagi ei salvestatud. Enne salvestamist võta vormi {0} suuruse muutmine tagasi (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Midagi ei salvestatud. Reavahetust või NUL-märki ei saa vormifaili kirjutada. Mõjutatud omadused: {0}. Muutke teksti enne salvestamist (#6771).",
+    "Str.SaveFailure.Options": "Valikuid ei saanud faili {0} salvestada.\n{1}\nValikud kehtivad kuni HexIDE sulgemiseni ja lähevad järgmisel käivitamisel kaduma.",
+    "Str.SaveFailure.Changes": "Muudatusi ei saanud faili {0} salvestada. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE ei saanud kõike salvestada:\n\n{0}\n\nSalvestamata jäänu on endiselt avatud. Kui fail on kirjutuskaitstud või teises programmis avatud, kõrvaldage takistus ja salvestage uuesti või kasutage käsku Salvesta nimega.",
     "Str.Dialog.Save.ChangedMeanwhile": "Teine programm muutis faili {0} ajal, mil HexIDE salvestas, seega seda üle ei kirjutatud.",
     "Str.Dialog.Save.OverAnotherMember": "Midagi ei kirjutatud. {0} oleks salvestatud üle faili {1}, mis on sama projekti elemendi {2} fail. Valige mõni muu failinimi.",

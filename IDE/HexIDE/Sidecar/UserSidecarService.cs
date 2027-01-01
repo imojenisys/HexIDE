@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
+using HexIDE.Events;
 using HexIDE.IDE;
 using HexIDE.IO;
 using HexIDE.Language;
@@ -112,6 +113,7 @@ public partial class UserSidecarService : IUserSidecarService
     /// person's, and shows in their source control (#8520). Null keeps them beside the sidecar.
     /// </summary>
     internal string? RecoveryRoot { get; init; }
+    internal IEventBus? SaveEvents { get; init; }
 
     /// <summary>How a sidecar is read when its project opens.</summary>
     /// <remarks>Replaced by tests, which hold the read open to close or change projects meanwhile.</remarks>
@@ -181,6 +183,7 @@ public partial class UserSidecarService : IUserSidecarService
 
         /// <summary>The sidecar at <see cref="ReadFrom"/> could not be read or applied when the project opened.</summary>
         public bool ReadFailed;
+        public Exception? ReadError;
 
         /// <summary>Whether that refusal has been logged, so it is logged once rather than per change.</summary>
         public bool RefusalLogged;
@@ -307,6 +310,7 @@ public partial class UserSidecarService : IUserSidecarService
             state.Loading = false;
             state.Read = data;
             state.ReadFailed = data == null;
+            state.ReadError = failure;
             if (data == null)
             {
                 Log.Warning(failure, "Failed to load user sidecar from {Path}; it will not be rewritten", path);
@@ -337,6 +341,7 @@ public partial class UserSidecarService : IUserSidecarService
                 {
                     // Some marks may be in the stores and some not, so a rewrite now would lose the rest.
                     state.ReadFailed = true;
+                    state.ReadError = ex;
                     Log.Warning(ex, "Failed to apply user sidecar from {Path}; it will not be rewritten", path);
                 }
                 finally
@@ -752,7 +757,8 @@ public partial class UserSidecarService : IUserSidecarService
         if (state.Loading) return;
 
         // A project never saved has nowhere to write. What it owes stays owed, and goes when it is closed.
-        var path = SidecarPath(project);
+        if (project.AbsolutePath is not { } projectPath) return;
+        var path = SidecarPath(project, saving: true);
         if (path == null) return;
 
         try
@@ -771,6 +777,8 @@ public partial class UserSidecarService : IUserSidecarService
                                 "breakpoints are not being saved until it is repaired or removed and the project reopened",
                         path);
                 state.RefusalLogged = true;
+                if (state.ReadError is { } failure)
+                    SaveEvents?.Publish(new PersonalSaveEvent(path, failure.Message, projectPath));
                 return;
             }
 
@@ -838,6 +846,7 @@ public partial class UserSidecarService : IUserSidecarService
                 // Nothing lies here, so the place is the project's own from now on: a sidecar that appears here
                 // later is kept as its own, as it is for a project opened where none was.
                 Adopt(state, path, data: null, ours, oursHeader);
+                SaveEvents?.Publish(new PersonalSaveEvent(path, null, projectPath));
                 return;
             }
 
@@ -871,6 +880,7 @@ public partial class UserSidecarService : IUserSidecarService
             }
 
             Adopt(state, path, data, ours, oursHeader);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, null, projectPath));
         }
         catch (Exception ex)
         {
@@ -878,6 +888,7 @@ public partial class UserSidecarService : IUserSidecarService
             // That includes a write to a new place, which no change asked for.
             state.Owed = true;
             Log.Warning(ex, "Failed to save user sidecar to {Path}", path);
+            SaveEvents?.Publish(new PersonalSaveEvent(path, ex.Message, projectPath));
         }
     }
 
@@ -965,6 +976,7 @@ public partial class UserSidecarService : IUserSidecarService
         state.Read = data;
         state.ReadFrom = path;
         state.ReadFailed = false;
+        state.ReadError = null;
         state.RefusalLogged = false;
         state.Owed = false;
         state.Wrote = ours;
@@ -1065,7 +1077,7 @@ public partial class UserSidecarService : IUserSidecarService
         }
     }
 
-    private string? SidecarPath(ProjectDefinition project)
+    private string? SidecarPath(ProjectDefinition project, bool saving = false)
     {
         if (project.AbsolutePath == null) return null;
         var state = StateOf(project);
@@ -1086,8 +1098,13 @@ public partial class UserSidecarService : IUserSidecarService
             Log.Warning(ex, "Project-local sidecar is unavailable for {Path}", project.AbsolutePath);
             // The refusal stands (#5149), but every mark set in this project is now lost unseen, so say so once (#5163).
             // A conflict the person declined to choose is not told again: they were just asked.
-            if (ex is ProjectLocalStatePathException refused && toldUnavailable.Add(Path.GetFullPath(project.AbsolutePath)))
-                Unavailable?.Invoke(project.AbsolutePath, refused.StatePath);
+            if (ex is ProjectLocalStatePathException refused)
+            {
+                if (saving)
+                    SaveEvents?.Publish(new PersonalSaveEvent(refused.StatePath, ex.Message, project.AbsolutePath));
+                else if (toldUnavailable.Add(Path.GetFullPath(project.AbsolutePath)))
+                    Unavailable?.Invoke(project.AbsolutePath, refused.StatePath);
+            }
             return null;
         }
     }

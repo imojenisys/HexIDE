@@ -253,6 +253,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} netika saglabāts. Tas nāk nevis no šī datora, bet no ārpuses, un tā lejupielādes atzīmi neizdevās saglabāt saglabātajā failā: {1}\n\nJa to saglabātu bez atzīmes, tā kods vēlākā sesijā varētu tikt palaists bez jautāšanas. Jūsu izmaiņas joprojām ir šeit, nesaglabātas. Izmantojiet Saglabāt kā, lai to saglabātu citur.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Nekas netika saglabāts. Pirms saglabāšanas atsauciet formas {0} izmēra maiņu (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Nekas netika saglabāts. Rindas pārtraukumu vai NUL rakstzīmi nevar ierakstīt veidlapas failā. Ietekmētie rekvizīti: {0}. Pirms saglabāšanas mainiet tekstu (#6771).",
+    "Str.SaveFailure.Options": "Neizdevās saglabāt opcijas failā {0}.\n{1}\nJūsu izvēles būs spēkā līdz HexIDE aizvēršanai un nākamajā palaišanas reizē būs zudušas.",
+    "Str.SaveFailure.Changes": "Neizdevās saglabāt izmaiņas failā {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE nevarēja saglabāt visu:\n\n{0}\n\nNesaglabātais joprojām ir atvērts. Ja fails ir tikai lasāms vai to ir atvērusi cita programma, novērsiet to un saglabājiet vēlreiz vai izmantojiet Saglabāt kā.",
     "Str.Dialog.Save.ChangedMeanwhile": "Kamēr HexIDE saglabāja, cita programma mainīja {0}, tāpēc fails netika pārrakstīts.",
     "Str.Dialog.Save.OverAnotherMember": "Nekas netika ierakstīts. {0} tiktu saglabāts pāri {1}, tā paša projekta elementa {2} failam. Izvēlieties citu faila nosaukumu.",

@@ -143,9 +143,10 @@ public sealed class AddProjectGroupTests : IDisposable
         var runner = Substitute.For<IProjectRunnerService>();
         runner.CanEndProject.Returns(true);
         var closeWindow = Substitute.For<Action>();
+        var notices = new SaveFailureNotifications(new EventBus(), windows, strings, Substitute.For<IStatusBarService>());
 
         await MainWindowClose.ConfirmThenCloseAsync(runner, service, () => false, () => Task.CompletedTask,
-            forceCloseWithoutPrompt: false, closeWindow);
+            forceCloseWithoutPrompt: false, closeWindow, notices);
 
         Received.InOrder(() =>
         {
@@ -153,6 +154,7 @@ public sealed class AddProjectGroupTests : IDisposable
             _ = windows.ShowDialog(Arg.Any<SaveChangesViewModel>());
         });
         closeWindow.DidNotReceive().Invoke();
+        notices.IsClosing.Should().BeFalse();
         manager.CurrentGroup!.Name.Should().Be("Launch");
         manager.CurrentGroup.AbsolutePath.Should().Be(path);
         manager.LoadedProjects.Select(p => p.Name).Should().Equal("First", "Second");

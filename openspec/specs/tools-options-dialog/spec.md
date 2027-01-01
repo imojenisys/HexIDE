@@ -43,6 +43,18 @@ be back where they started.
 - **THEN** the dialog stays open on the Keymap page and says why, with every edit still in it
 - **AND** none of the changes has been committed
 
+#### Scenario: Confirming when settings can't be written
+- **WHEN** the developer presses OK and writing the settings file fails
+- **THEN** a message names the file and gives the system's reason
+- **AND** Options stays open with the selections intact so OK can retry the save
+- **AND** the message explains that the choices already applied are for this session if the write still fails
+- **WHEN** the developer cancels after the failure
+- **THEN** Options closes and reverts its live previews as on any other Cancel
+
+#### Scenario: Confirming in recovery mode
+- **WHEN** the developer presses OK in recovery mode
+- **THEN** skipping the settings write does not produce a save warning
+
 #### Scenario: Cancelling
 - **WHEN** the developer changes settings and cancels
 - **THEN** none of them take effect, including any that were previewed live

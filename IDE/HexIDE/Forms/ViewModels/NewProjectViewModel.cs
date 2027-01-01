@@ -18,6 +18,7 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
     private readonly IRecentProjectsService _recentProjectsService;
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localization;
+    private readonly IWindowManager _windowManager;
 
     public string Title => _localization.GetString("Str.NewProject.Msg.Title");
     public bool CanResize => false;
@@ -62,6 +63,7 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
         _recentProjectsService = recentProjectsService;
         _settingsService = settingsService;
         _localization = localization;
+        _windowManager = windowManager;
         FileBrowser = fileBrowser;
         HasNoInstalledTemplates = addinProjectTemplateService is { HasTemplates: false };
         DontShowOnStartup = !settingsService.PromptForProjectOnStartup;
@@ -170,6 +172,8 @@ public partial class NewProjectViewModel : ObservableObject, IDialog
     private void OnDontShowOnStartupChanged()
     {
         _settingsService.PromptForProjectOnStartup = !DontShowOnStartup;
-        _settingsService.Save();
+        if (_settingsService.Save() is { } failure)
+            _ = SaveFailureNotifications.ShowAsync(_windowManager, _localization, "Str.SaveFailure.Options",
+                failure.Path, failure.Reason);
     }
 }

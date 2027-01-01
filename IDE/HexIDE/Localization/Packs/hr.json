@@ -292,6 +292,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} nije spremljen. Došao je izvan ovog računala, a njegova oznaka preuzimanja nije se mogla zadržati na spremljenoj datoteci: {1}\n\nSpremanje bez oznake omogućilo bi da se njegov kôd u kasnijoj sesiji pokrene bez pitanja. Vaše su promjene još uvijek ovdje, nespremljene. Upotrijebite Spremi kao da biste ga spremili negdje drugdje.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Ništa nije spremljeno. Prije spremanja poništite promjenu veličine obrasca {0} (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Ništa nije spremljeno. Prijelom retka ili znak NUL u {0} ne može se zapisati u datoteku obrasca. Promijenite tekst prije spremanja (#6771).",
+    "Str.SaveFailure.Options": "Spremanje mogućnosti u {0} nije uspjelo.\n{1}\nVaši odabiri vrijede dok ne zatvorite HexIDE i bit će izgubljeni pri sljedećem pokretanju.",
+    "Str.SaveFailure.Changes": "Promjene nije bilo moguće spremiti u {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE nije mogao spremiti sve:\n\n{0}\n\nOno što nije spremljeno još je otvoreno. Ako je datoteka samo za čitanje ili je otvorena u drugom programu, ispravite to i spremite ponovno ili upotrijebite Spremi kao.",
     "Str.Dialog.Save.ChangedMeanwhile": "Drugi je program izmijenio {0} dok je HexIDE spremao, pa datoteka nije prebrisana.",
     "Str.Dialog.Save.OverAnotherMember": "Ništa nije zapisano. {0} bio bi spremljen preko {1}, datoteke stavke {2} u istom projektu. Odaberite drugi naziv datoteke.",

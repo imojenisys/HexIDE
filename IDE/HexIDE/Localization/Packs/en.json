@@ -253,6 +253,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} wasn't saved. It came from outside this computer, and its download mark couldn't be kept on the saved file: {1}\n\nSaving it without the mark would let its code run without asking in a later session. Your changes are still here, unsaved. Use Save As to save it somewhere else.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Nothing was saved. Undo the size change in {0} before saving (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Nothing was saved. A line break or a NUL character in {0} can't be written to the form file. Change the text before saving (#6771).",
+    "Str.SaveFailure.Options": "Couldn't save your options to {0}.\n{1}\nYour choices apply until you close HexIDE and will be gone at the next start.",
+    "Str.SaveFailure.Changes": "Couldn't save your changes to {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE couldn't save everything:\n\n{0}\n\nWhat wasn't saved is still open. If a file is read-only, or another program has it open, put that right and save again, or use Save As.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} was changed by another program while HexIDE was saving, so it wasn't written over.",
     "Str.Dialog.Save.OverAnotherMember": "Nothing was written. {0} would have been saved over {1}, the file of {2} in the same project. Choose another file name.",

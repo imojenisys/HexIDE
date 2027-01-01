@@ -247,6 +247,8 @@
     "Str.Dialog.Save.MarkRefused": "{0} ble ikke lagret. Den kom utenfra denne datamaskinen, og nedlastingsmerket kunne ikke beholdes på den lagrede filen: {1}\n\nÅ lagre den uten merket ville la koden kjøre uten å spørre i en senere økt. Endringene dine er fortsatt her, ikke lagret. Bruk Lagre som for å lagre den et annet sted.",
     "Str.Dialog.Save.OuterLineResizeRefused": "Ingenting ble lagret. Angre størrelsesendringen i {0} før du lagrer (#6736).",
     "Str.Dialog.Save.QuotedTextRefused": "Ingenting ble lagret. Et linjeskift eller et NUL-tegn i {0} kan ikke skrives til skjemafilen. Endre teksten før du lagrer (#6771).",
+    "Str.SaveFailure.Options": "Kunne ikke lagre alternativene i {0}.\n{1}\nValgene dine gjelder til du lukker HexIDE og går tapt ved neste oppstart.",
+    "Str.SaveFailure.Changes": "Kunne ikke lagre endringene i {0}. {1}",
     "Str.Dialog.Save.WriteFailed": "HexIDE kunne ikke lagre alt:\n\n{0}\n\nDet som ikke ble lagret, er fortsatt åpent. Hvis en fil er skrivebeskyttet, eller et annet program har den åpen, retter du opp det og lagrer på nytt, eller bruker Lagre som.",
     "Str.Dialog.Save.ChangedMeanwhile": "{0} ble endret av et annet program mens HexIDE lagret, så filen ble ikke overskrevet.",
     "Str.Dialog.Save.OverAnotherMember": "Ingenting ble skrevet. {0} ville blitt lagret over {1}, filen til {2} i samme prosjekt. Velg et annet filnavn.",

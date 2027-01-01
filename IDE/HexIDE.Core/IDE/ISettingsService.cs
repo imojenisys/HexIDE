@@ -236,7 +236,8 @@ public interface ISettingsService : INotifyPropertyChanged
     /// <summary>
     /// Persists the current values to disk.
     /// </summary>
-    void Save();
+    /// <returns>The file and reason if saving failed, or null when saved or no write was needed.</returns>
+    (string Path, string Reason)? Save();
 
     /// <summary>
     /// Reloads values from disk, discarding in-memory changes.

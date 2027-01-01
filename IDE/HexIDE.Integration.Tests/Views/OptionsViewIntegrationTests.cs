@@ -1,11 +1,14 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Automation;
@@ -24,6 +27,106 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class OptionsViewIntegrationTests
 {
+    [AvaloniaTheory(Skip = "Root can write into a read-only folder on Unix.", SkipUnless = nameof(CanTestSavePermissions))]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task OptionsSaveFailureKeepsTheDialogAndItsEdits(bool heldOpen, bool retry)
+    {
+        var directory = Directory.CreateTempSubdirectory("hexide-options-8654-");
+        var path = Path.Combine(directory.FullName, "settings.json");
+        File.WriteAllText(path, """{"stickyScrollDepth":4}""");
+        var settings = new SettingsService(path);
+        var (_, theme, keymap, language, registry, addinOptions) = Mocks();
+        var localization = new LocalizationService();
+        var windows = new WindowManager(localization);
+        var vm = new OptionsViewModel(settings, theme, keymap, language, registry, addinOptions,
+            Substitute.For<IDeveloperModeService>(), localization, Substitute.For<IEventBus>(), windows: windows);
+        vm.SelectedNode = vm.RootNodes.SelectMany(node => node.Children)
+            .Single(node => node.Page is EditorGeneralPageViewModel);
+        var page = (EditorGeneralPageViewModel)vm.CurrentPage!;
+        page.StickyScrollDepth = 7;
+
+        var ide = new Window();
+        var desktop = Substitute.For<IClassicDesktopStyleApplicationLifetime>();
+        desktop.MainWindow.Returns(ide);
+        desktop.Windows.Returns(_ => new[] { ide }.Concat(ide.OwnedWindows).ToArray());
+        var app = Application.Current!;
+        var previousLifetime = app.ApplicationLifetime;
+        var lifetimeField = typeof(Application).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(field => field.FieldType == typeof(IApplicationLifetime));
+        var locator = new ViewLocator();
+        app.DataTemplates.Add(locator);
+        lifetimeField.SetValue(app, desktop);
+        try
+        {
+            ide.Show();
+            var pending = windows.ShowDialog(vm);
+            Dispatcher.UIThread.RunJobs();
+            var options = ide.OwnedWindows.Single();
+            IdeDialogOwnershipTests.Activate(options);
+            if (heldOpen)
+            {
+                using var hold = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                ClickButton(options, button => button.IsDefault);
+                CheckFailure();
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                File.SetAttributes(path, FileAttributes.ReadOnly);
+                try { ClickButton(options, button => button.IsDefault); CheckFailure(); }
+                finally { File.SetAttributes(path, FileAttributes.Normal); }
+            }
+            else
+            {
+                var mode = File.GetUnixFileMode(directory.FullName);
+                File.SetUnixFileMode(directory.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                try { ClickButton(options, button => button.IsDefault); CheckFailure(); }
+                finally { File.SetUnixFileMode(directory.FullName, mode); }
+            }
+
+            new SettingsService(path).StickyScrollDepth.Should().Be(4);
+            ClickButton(options, button => retry ? button.IsDefault : button.IsCancel);
+            (await pending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Should().Be(retry);
+            new SettingsService(path).StickyScrollDepth.Should().Be(retry ? 7 : 4);
+
+            void CheckFailure()
+            {
+                pending.IsCompleted.Should().BeFalse("a failed save must leave Options open (#8654)");
+                vm.CurrentPage.Should().BeSameAs(page);
+                page.StickyScrollDepth.Should().Be(7);
+                var box = options.OwnedWindows.Concat(ide.OwnedWindows)
+                    .Single(window => window.Content is HexIDE.Dialogs.MessageBox);
+                ((HexIDE.Dialogs.MessageBox)box.Content!).Text.Should().Contain(path).And.Contain("next start");
+                IdeDialogOwnershipTests.Activate(box);
+                ClickButton(box, button => button.IsDefault);
+                options.IsVisible.Should().BeTrue();
+                IdeDialogOwnershipTests.Activate(options);
+            }
+        }
+        finally
+        {
+            foreach (var child in ide.OwnedWindows.ToArray()) child.Close();
+            ide.Close();
+            lifetimeField.SetValue(app, previousLifetime);
+            app.DataTemplates.Remove(locator);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    public static bool CanTestSavePermissions => OperatingSystem.IsWindows() || Environment.UserName != "root";
+
+    private static void ClickButton(Window window, Func<Button, bool> match)
+    {
+        window.UpdateLayout();
+        var button = window.GetVisualDescendants().OfType<Button>().Single(match);
+        var at = button.TranslatePoint(button.Bounds.Center - button.Bounds.Position, window)!.Value;
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
     [AvaloniaFact]
     [Trait("Issue", "4307")]
     public async Task AddinServerSettingsRenderReadOnlyAndResetThroughTheButton()
