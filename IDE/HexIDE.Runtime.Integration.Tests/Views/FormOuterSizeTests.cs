@@ -65,12 +65,17 @@ public class FormOuterSizeTests : System.IDisposable
     private sealed record Run(List<string> Printed, List<System.Exception> Errors);
 
     /// <summary>Run Form1 as F5 does, with <paramref name="load"/> as its Load, then close it.</summary>
-    private static Run RunLoad(string frm, string load, string extra = "", System.Action<Window>? afterLoad = null)
+    private static Run RunLoad(string frm, string load, string extra = "", System.Action<Window>? afterLoad = null) =>
+        RunLoad(frm, load, extra, afterLoad, secondForm: null);
+
+    private static Run RunLoad(string frm, string load, string extra, System.Action<Window>? afterLoad, string? secondForm)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "P");
         var code = "Private Sub Form_Load()\r\n" + load.ReplaceLineEndings("\r\n") + "\r\nEnd Sub\r\n";
         var form = new FormDeserializer().Deserialize(project, frm + code + extra.ReplaceLineEndings("\r\n"), new NullSink())!;
         project.AddForm(form);
+        if (secondForm is not null)
+            project.AddForm(new FormDeserializer().Deserialize(project, secondForm.ReplaceLineEndings("\r\n"), new NullSink())!);
 
         var run = new Run([], []);
         void OnFaulted(VBWindowContext _, System.Exception e) => run.Errors.Add(e);
@@ -80,9 +85,10 @@ public class FormOuterSizeTests : System.IDisposable
         VBWindowContext.Faulted += OnFaulted;
         VBWindowContext.RunTimeError += OnRunTimeError;
         VBWindowContext.CompileError += OnCompileError;
+        using var cancel = secondForm is null ? null : new CancellationTokenSource();
         try
         {
-            VBLoader.RunForm(form, CancellationToken.None, out var window);
+            VBLoader.RunForm(form, cancel?.Token ?? CancellationToken.None, out var window);
             Dispatcher.UIThread.RunJobs();
             try
             {
@@ -92,12 +98,72 @@ public class FormOuterSizeTests : System.IDisposable
         }
         finally
         {
+            if (cancel is not null)
+            {
+                cancel.Cancel();
+                Dispatcher.UIThread.RunJobs();
+            }
             VBDebugConsole.Output -= run.Printed.Add;
             VBWindowContext.Faulted -= OnFaulted;
             VBWindowContext.RunTimeError -= OnRunTimeError;
             VBWindowContext.CompileError -= OnCompileError;
         }
         return run;
+    }
+
+    private const string HideMenuInLoad = """
+        Private Sub Form_Load()
+            mnuGame.Visible = False
+            Debug.Print "in Load " & ScaleHeight
+        End Sub
+        """;
+
+    private static string FormWithGameMenu(string name) => Form(Style(1), name, menu: true)
+        .Replace("2520", "3420")
+        .Replace("ClientWidth     =   3420", "ClientWidth     =   2940")
+        .Replace("ScaleWidth      =   3420", "ScaleWidth      =   2940")
+        .Replace("mnuFile", "mnuGame")
+        .Replace("Form1", name);
+
+    // #8070 and menus-at-run-time-and-the-menu-bar.md, "When the change lands". The supervisor comment also
+    // applies the Load boundary when a member use or Show loads the form.
+    [AvaloniaTheory]
+    [InlineData("Load Form2")]
+    [InlineData("Form2.Caption = \"x\"")]
+    [InlineData("Form2.Show")]
+    public void A_menu_hidden_in_Load_gives_back_its_client_height_before_the_caller_resumes(string load)
+    {
+        var run = RunLoad(Form(Style(1), "Form1", menu: false), $"""
+            {load}
+            Debug.Print "after Load " & Form2.ScaleHeight
+            DoEvents
+            Debug.Print "after DoEvents " & Form2.ScaleHeight
+            """, "", afterLoad: null, FormWithGameMenu("Form2") + HideMenuInLoad);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("in Load 3420", "after Load 3720", "after DoEvents 3720");
+    }
+
+    // #8070 keeps Resize at its existing message boundary and leaves a different form's pending menu message there.
+    [AvaloniaTheory]
+    [InlineData("Load Form2", 0)]
+    [InlineData("Form2.Caption = \"x\"", 0)]
+    [InlineData("Form2.Show", 1)]
+    public void Load_applies_only_its_own_bar_and_leaves_the_menu_Resize_queued(string load, int beforeDoEvents)
+    {
+        var run = RunLoad(FormWithGameMenu("Form1"), $"""
+            mnuGame.Visible = False
+            {load}
+            Debug.Print "before DoEvents " & ScaleHeight & " " & Form2.ScaleHeight & " " & Form2.ResizeCount
+            DoEvents
+            Debug.Print "after DoEvents " & ScaleHeight & " " & Form2.ScaleHeight & " " & Form2.ResizeCount
+            """, "", afterLoad: null, FormWithGameMenu("Form2") + "Public ResizeCount As Integer\r\n" + HideMenuInLoad + "\r\n" + """
+            Private Sub Form_Resize()
+                ResizeCount = ResizeCount + 1
+            End Sub
+            """);
+        run.Errors.Should().BeEmpty();
+        run.Printed.Should().Equal("in Load 3420", $"before DoEvents 3420 3720 {beforeDoEvents}",
+            $"after DoEvents 3720 3720 {beforeDoEvents + 1}");
     }
 
     // Issue #4995's final supervisor comment specifies these platform read-backs and expectations.

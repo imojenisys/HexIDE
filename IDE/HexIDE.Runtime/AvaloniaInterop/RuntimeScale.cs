@@ -43,9 +43,16 @@ internal sealed class RuntimeScale
         this.singleUnits = singleUnits;
         this.workspace = workspace;
         this.mode = (VBScaleMode)mode;
-        missingMapping = mode == 0 && (width is null or 0 || height is null or 0)
+        // #8341: one omitted axis in an ordinary form or PictureBox takes twips; the other keeps its saved units.
+        var oneExtent = mode == 0 && (owner is VBPictureBox || owner is Window && workspace is null)
+            && (width is null && height is not (null or 0) && clientHeight > 0
+                || height is null && width is not (null or 0) && clientWidth > 0);
+        missingMapping = !oneExtent && mode == 0 && (width is null or 0 || height is null or 0)
             && !(owner is (Window or VBPictureBox or VBUserControl) && width is null && height is null && left == 0 && top == 0);
-        mapping = DesignPositions.Scale.Of(mode, left, top, width, height, clientWidth, clientHeight);
+        mapping = oneExtent
+            ? new DesignPositions.Scale("user units", DesignPositions.Scale.UserUnit(clientWidth, width),
+                DesignPositions.Scale.UserUnit(clientHeight, height), left, top)
+            : DesignPositions.Scale.Of(mode, left, top, width, height, clientWidth, clientHeight);
         if (host is not null) VBProps.SetScaleMode(host, this.mode);
         scales.Add(owner, this);
         if (host is not null) scales.Add(host, this);

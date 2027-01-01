@@ -128,6 +128,9 @@ public static class DesignPositions
 
         public double Origin(bool vertical) => vertical ? Top : Left;
 
+        internal static double UserUnit(double clientTwips, double? extent, bool singlePrecision = false) =>
+            extent is not { } size ? 1 : singlePrecision ? (float)clientTwips / (float)size : clientTwips / size;
+
         // A User scale with no ScaleWidth or ScaleHeight to map, or a ScaleMode VB6 doesn't have, is shown in twips: there
         // is nothing to divide by.
         public static Scale Of(int mode, double left, double top, double? width, double? height, double clientWidth,

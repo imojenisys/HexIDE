@@ -74,6 +74,9 @@ public sealed class EventPump : HexIDE.IDE.IProgramActivity
         // The root event's instance, retained through its calls and isolated from nested walks (#4744).
         public Interpreter.VbObject? EventInstance;
 
+        // The innermost Load in this walk. Events dispatched at DoEvents have their own walks.
+        internal VBWindowContext? LoadingForm;
+
         /// <summary>What runs on when this walk stops running: its raiser's walk, or null for the dispatcher. Set when the
         /// walk starts, and again each time it resumes.</summary>
         public Walk? ReturnsTo;

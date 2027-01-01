@@ -114,12 +114,9 @@ public class LineComponentClass : ComponentBaseClass
             // A border can leave no client area, which would be no twips to a unit.
             if (width is not null && clientWidth <= 0 || height is not null && clientHeight <= 0)
                 throw new NotImplementedException("A Line in a saved User scale with no client area is not implemented (#7556)");
-            return (Unit(clientWidth, width), Unit(clientHeight, height));
+            return (DesignPositions.Scale.UserUnit(clientWidth * VBScaleModeExtensions.PixelToTwips, width, singlePrecision: true),
+                DesignPositions.Scale.UserUnit(clientHeight * VBScaleModeExtensions.PixelToTwips, height, singlePrecision: true));
         }
-
-        static double Unit(double pixels, double? extent) => extent is { } value
-            ? (float)(pixels * VBScaleModeExtensions.PixelToTwips) / (float)value
-            : 1;
 
         static (double X, double Y) Known(VBScaleMode mode) => mode switch
         {
