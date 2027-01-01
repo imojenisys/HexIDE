@@ -52,8 +52,7 @@ public partial class CodeEditorView
 
     private void ScheduleConditionalCompilation(object? sender, EventArgs e)
     {
-        _inactiveLines = [];
-        TextEditor.TextArea.TextView.Redraw();
+        Grey([]);
         Reschedule();
     }
 
@@ -82,7 +81,7 @@ public partial class CodeEditorView
         var target = vm.ConditionalTargetId;
         // A CondComp line vb6.exe refuses stops the program before it runs, so no line can be said to be left out.
         var arguments = project is null ? ConditionalConstants.NoArguments : project.ConditionalArguments();
-        _inactiveLines = reader is not null && !serverGreys && arguments is not null
+        Grey(reader is not null && !serverGreys && arguments is not null
             ? reader.InactiveLines(source, new ConditionalConstants(arguments)
             {
                 BuiltIns = twinBasic ? TwinBasicBuiltIns(vm.ConditionalTargetIndex == 4, project?.ProjectType) : null,
@@ -91,8 +90,15 @@ public partial class CodeEditorView
                 CallsReadZero = twinBasic,
                 NullIsUndetermined = twinBasic,
             })
-            : [];
-        TextEditor.TextArea.TextView.Redraw();
+            : []);
+    }
+
+    // A module without #If has nothing greyed before or after, and needs no line drawn anew (#8672).
+    private void Grey(IReadOnlyList<LineRange> lines)
+    {
+        var none = _inactiveLines.Count == 0 && lines.Count == 0;
+        _inactiveLines = lines;
+        if (!none) TextEditor.TextArea.TextView.Redraw();
     }
 
     private static IReadOnlyDictionary<string, object?> TwinBasicBuiltIns(bool win64, VBProjectType? projectType)

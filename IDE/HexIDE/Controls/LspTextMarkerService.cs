@@ -123,19 +123,24 @@ public sealed class LspDiagnosticsColorizer : DocumentColorizingTransformer
 
     public void SetMarkers(IEnumerable<LspMarker> markers)
     {
+        var before = Coloured();
         _markers.Clear();
         foreach (var marker in markers)
             _markers.Add(new AnchoredLspMarker(marker));
+        // A server reports after every letter, and mostly the same. Drawing every line anew for that is what made typing slow (#8672).
+        if (Coloured().SequenceEqual(before)) return;
         // Redraw() clears the visual line cache so ColorizeLine is re-invoked.
         // InvalidateLayer() alone only repaints background renderers and is not enough.
         _textView.Redraw();
     }
 
-    public void Clear()
-    {
-        _markers.Clear();
-        _textView.Redraw();
-    }
+    public void Clear() => SetMarkers([]);
+
+    // What ColorizeLine makes of the markers, where they stand now.
+    private List<(int Start, int End, bool IsError, bool Faded, bool Struck)> Coloured() => _markers.Select(segment => segment.Marker)
+        .Where(marker => marker.IsError || marker.Tags is { Length: > 0 })
+        .Select(marker => (marker.StartOffset, marker.EndOffset, marker.IsError, marker.Tags?.Contains(1) == true, marker.Tags?.Contains(2) == true))
+        .Order().ToList();
 
     protected override void ColorizeLine(DocumentLine line)
     {

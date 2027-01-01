@@ -72,7 +72,7 @@ public class CodeEditorPopupTests : IDisposable
     }
 
     private (Window Window, CodeEditorView View, TextEditor Editor) Show(ILspClient? client = null, bool lettersOpenCompletion = true,
-        HexIDE.Language.ILanguageEditing? languageEditing = null)
+        HexIDE.Language.ILanguageEditing? languageEditing = null, bool colourBrackets = false)
     {
         var eventBus = Substitute.For<IEventBus>();
         eventBus.Subscribe<CreateOrNavigateToSubEvent>(Arg.Any<Action<CreateOrNavigateToSubEvent>>()).Returns(Substitute.For<IDisposable>());
@@ -83,6 +83,7 @@ public class CodeEditorPopupTests : IDisposable
         settings.TabWidth.Returns(4);
         settings.AutoListMembers.Returns(true);
         settings.ListMembersAsYouType.Returns(lettersOpenCompletion);
+        settings.ColorBracketsByDepth.Returns(colourBrackets);
 
         var vm = new CodeEditorViewModel(
             Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
@@ -627,6 +628,89 @@ public class CodeEditorPopupTests : IDisposable
         }
 
         Lists(editor).Should().HaveCount(lists);
+    }
+
+    // #8672: the list was closed and opened again for each letter, with the same items in it.
+    [AvaloniaFact]
+    public void A_letter_more_leaves_the_open_list_where_it_is_while_the_server_sends_the_same()
+    {
+        var extra = new List<CompletionItem>();
+        lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(_ =>
+            new[] { new CompletionItem("MsgBox", CompletionItemKind.Function), new CompletionItem("Middle", CompletionItemKind.Variable, "As Long") }
+                .Select(item => item with { Data = JsonSerializer.SerializeToElement(new { id = item.Label }) }).Concat(extra).ToArray());
+        var (window, _, editor) = ShowWord("M");
+        var first = Lists(editor).Single();
+
+        window.KeyTextInput("i");
+        Pump();
+        Lists(editor).Single().Should().BeSameAs(first);
+
+        extra.Add(new CompletionItem("Midnight", CompletionItemKind.Constant));
+        window.KeyTextInput("d");
+        Pump();
+        var second = Lists(editor).Single();
+        second.Should().NotBeSameAs(first);
+        second.CompletionList.CompletionData.Select(data => data.Text).Should().Equal("Middle", "Midnight", "MsgBox");
+
+        window.KeyTextInput("n");
+        Pump();
+        Lists(editor).Single().Should().BeSameAs(second);
+        Press(window, Key.Tab);
+        LineOf(editor, "Midnight").Should().Be("    x = Abs(Midnight)");
+        Lists(editor).Should().BeEmpty();
+    }
+
+    // An item that names the range it replaces has another range a letter later.
+    [AvaloniaFact]
+    public void A_list_with_ranges_is_taken_anew()
+    {
+        var typed = 0;
+        lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            // VB asks at the word's start.
+            var at = call.Arg<Position>();
+            var range = new HexIDE.Lsp.Messages.Range(at, at with { Character = at.Character + ++typed });
+            return new[] { new CompletionItem("Middle", CompletionItemKind.Variable, TextEdit: new CompletionTextEdit("Middle", range)) };
+        });
+        var (window, _, editor) = ShowWord("M");
+        var first = Lists(editor).Single();
+
+        window.KeyTextInput("i");
+        Pump();
+
+        Lists(editor).Single().Should().NotBeSameAs(first);
+    }
+
+    private sealed class DrawnLines : AvaloniaEdit.Rendering.DocumentColorizingTransformer
+    {
+        public SortedSet<int> Numbers { get; } = [];
+        protected override void ColorizeLine(AvaloniaEdit.Document.DocumentLine line) => Numbers.Add(line.LineNumber);
+    }
+
+    // #8672: six places had every line drawn anew for each letter, though nothing of theirs had changed.
+    [AvaloniaTheory]
+    [InlineData("a")]
+    [InlineData(" ")]
+    [InlineData("\"")]
+    [InlineData("()")]
+    public void What_is_typed_draws_its_own_line_anew_and_no_other(string typed)
+    {
+        var (window, _, editor) = Show(lettersOpenCompletion: false, languageEditing: InBoxRegistry.LanguageEditing(), colourBrackets: true);
+        editor.Document.Insert(editor.Document.TextLength, "Sub Bar()\r\n    Foo (1) + (2)\r\nEnd Sub\r\n");
+        var drawn = new DrawnLines();
+        editor.TextArea.TextView.LineTransformers.Add(drawn);
+        Pump();
+        var line = editor.TextArea.Caret.Line;
+
+        drawn.Numbers.Clear();
+        window.KeyTextInput(typed);
+        Pump();
+        editor.UpdateLayout();
+        Thread.Sleep(250);   // The #If blocks are read 200 ms after the last letter.
+        Pump();
+        editor.UpdateLayout();
+
+        drawn.Numbers.Should().Equal(line);
     }
 
     private void Offer(params string[] labels) =>

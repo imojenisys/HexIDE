@@ -1123,12 +1123,16 @@ public partial class CodeEditorView : UserControl
         if (!OwnFoldsAreCurrent(vm))
             ApplyFolds(vm, null);
         _semanticVersion++;
-        if (_semanticColorizer is { } semantic)
-        {
-            semantic.Tokens = [];
-            TextEditor.TextArea.TextView.Redraw();
-        }
+        if (_semanticColorizer is { } semantic) ShowTokens(semantic, []);
         ScheduleFolding(vm);
+    }
+
+    // Without any before or after, as with a server that has none to give, no line needs drawing anew (#8672).
+    private void ShowTokens(SemanticTokensColorizer semantic, IReadOnlyList<SemanticTokensColorizer.Token> tokens)
+    {
+        var none = semantic.Tokens.Count == 0 && tokens.Count == 0;
+        semantic.Tokens = tokens;
+        if (!none) TextEditor.TextArea.TextView.Redraw();
     }
 
     /// <summary>
@@ -1606,8 +1610,7 @@ public partial class CodeEditorView : UserControl
             {
                 if (token.IsCancellationRequested || version != _semanticVersion
                     || !ReferenceEquals(colorizer, _semanticColorizer) || !ReferenceEquals(DataContext, vm)) return;
-                colorizer.Tokens = SemanticTokensColorizer.Decode(vm.Document, result);
-                TextEditor.TextArea.TextView.Redraw();
+                ShowTokens(colorizer, SemanticTokensColorizer.Decode(vm.Document, result));
             });
         }
         catch (OperationCanceledException) { }

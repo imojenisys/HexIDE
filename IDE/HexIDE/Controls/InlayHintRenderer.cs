@@ -18,14 +18,20 @@ internal sealed class InlayHintRenderer(TextEditor editor) : VisualLineElementGe
 
     public void SetHints(InlayHint[] value)
     {
-        hints = value;
-        editor.TextArea.TextView.Redraw();
+        Show(ref hints, value);
     }
 
     public void SetInlineValues(InlayHint[] value)
     {
-        inlineValues = value;
-        editor.TextArea.TextView.Redraw();
+        Show(ref inlineValues, value);
+    }
+
+    // None before and none now is the usual case, at every letter typed, and needs no line drawn anew (#8672).
+    private void Show(ref InlayHint[] shown, InlayHint[] value)
+    {
+        var none = shown.Length == 0 && value.Length == 0;
+        shown = value;
+        if (!none) editor.TextArea.TextView.Redraw();
     }
 
     private IEnumerable<InlayHint> At(int offset) => Labels.Where(h => Offset(h) == offset && h.Text.Length > 0);

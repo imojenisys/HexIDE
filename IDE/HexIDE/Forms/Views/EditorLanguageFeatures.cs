@@ -84,6 +84,7 @@ internal sealed class EditorLanguageFeatures : IDisposable
     private readonly Action? dismissHover;
     private readonly Action<CompletionWindow?>? completionChanged;
     private CompletionWindow? _completionWindow;
+    private (CompletionWindow Window, CompletionItem[] Items, bool SelectsMatch, bool ByLetter)? _shown;   // What the last list was opened with.
     private ICompletionData? _outlinedItem;
     private bool _selectCompletionMatch;
     // A letter opened the list, or asked for the one that's on its way. Nobody asked for it, so it goes when the word is finished.
@@ -477,6 +478,12 @@ internal sealed class EditorLanguageFeatures : IDisposable
                 // The caret has gone on to another word or line meanwhile, and the list was for the one it left (#8317).
                 if (CompletionWord(area).Start != wordStart) return;
 
+                // The server has sent the list that's open once more: a letter has only moved the choice in it, as the caret's move has done
+                // by now. A window closed and opened again for every letter was the biggest part of what typing cost (#8672).
+                if (_completionWindow is { } open && ReferenceEquals(_shown?.Window, open) && !completeWord && triggerCharacter is null
+                    && _shown.Value.SelectsMatch == selectMatch && _shown.Value.ByLetter == openedByLetter && SameItems(_shown.Value.Items, items))
+                    return;
+
                 // If a window is already open, close it first. It goes to make room, so the request that replaces it stands.
                 var replaced = _completionWindow;
                 _completionWindow = null;
@@ -499,6 +506,7 @@ internal sealed class EditorLanguageFeatures : IDisposable
                     }
                 }
                 var window = _completionWindow = new CompletionWindow(area);
+                _shown = (window, items, selectMatch, openedByLetter);
                 TakeWhatIsClicked(window);
                 completionChanged?.Invoke(window);
                 FillCompletionList(window, items, rules.RefusesTyping, () => queries.DocumentUri, position,
@@ -515,6 +523,7 @@ internal sealed class EditorLanguageFeatures : IDisposable
                     document.Changed -= CloseWhenNotTyped;
                     _outlinedItem = null;
                     completionChanged?.Invoke(null);
+                    if (ReferenceEquals(_shown?.Window, window)) _shown = null;
                     if (!ReferenceEquals(_completionWindow, window)) return;
                     // Somebody closed it, with Esc or by going elsewhere, so the one that a letter has asked for since doesn't open either (#8317).
                     _completionWindow = null;
@@ -540,6 +549,21 @@ internal sealed class EditorLanguageFeatures : IDisposable
         {
             Log.Debug("[completion] {ErrorMessage}", ex.Message);
         }
+    }
+
+    // An item with a range of its own isn't the same a letter later: the range goes with the place that was asked about.
+    private static bool SameItems(CompletionItem[] shown, CompletionItem[] items)
+    {
+        if (shown.Length != items.Length) return false;
+        for (var i = 0; i < items.Length; i++)
+        {
+            var (a, b) = (shown[i], items[i]);
+            if (a.TextEdit is not null || a with { AdditionalTextEdits = null, Data = null } != b with { AdditionalTextEdits = null, Data = null }
+                || !(a.AdditionalTextEdits ?? []).SequenceEqual(b.AdditionalTextEdits ?? [])
+                || (a.Data is { } one && b.Data is { } other ? !System.Text.Json.JsonElement.DeepEquals(one, other) : a.Data is not null || b.Data is not null))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>Whether a list that a letter opened has something for the word at the caret: an item it can lead to, and not that very word (#8317, #8707).</summary>

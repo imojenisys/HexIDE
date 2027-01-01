@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Reactive;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using Avalonia.Threading;
 using HexIDE.IDE;
 using HexIDE.Language;
 
@@ -20,6 +22,10 @@ internal sealed class BracketDepthColorizer : DocumentColorizingTransformer, IDi
     private readonly List<IDisposable> _subscriptions = [];
     private readonly IBrush?[] _brushes = new IBrush?[4];
     private IReadOnlyList<BracketMark>? _marks;
+    private List<BracketMark>? _carried;   // What the lines are coloured by that the edit didn't touch. Null when that isn't known.
+    private int _insertedFrom, _insertedTo;
+    private bool _checking;
+    private bool _disposed;
 
     public BracketDepthColorizer(TextEditor editor, Control owner, ISettingsService settings, IBracketReader reader)
     {
@@ -27,7 +33,7 @@ internal sealed class BracketDepthColorizer : DocumentColorizingTransformer, IDi
         _settings = settings;
         _reader = reader;
         _document = editor.Document;
-        _document.TextChanged += OnTextChanged;
+        _document.Changed += OnChanged;
         settings.PropertyChanged += OnSettingsChanged;
         string[] keys = ["BracketDepth1Brush", "BracketDepth2Brush", "BracketDepth3Brush", "BracketUnmatchedBrush"];
         for (var i = 0; i < keys.Length; i++)
@@ -41,15 +47,53 @@ internal sealed class BracketDepthColorizer : DocumentColorizingTransformer, IDi
         }
     }
 
-    private void OnTextChanged(object? sender, EventArgs e) => Invalidate();
+    // An edit can change the pairing on lines that AvaloniaEdit keeps as they were drawn. It seldom does, and drawing every line anew
+    // for each letter was a good part of what typing cost (#8672). So the brackets are read before the next draw, and only a change
+    // beside the edit itself has every line drawn again.
+    private void OnChanged(object? sender, DocumentChangeEventArgs e)
+    {
+        var marks = _marks;
+        _marks = null;
+        _carried = marks is null || _checking ? null : Moved(marks, e);
+        _insertedFrom = e.Offset;
+        _insertedTo = e.Offset + e.InsertionLength;
+        if (_checking) return;
+        _checking = true;
+        Dispatcher.UIThread.Post(RedrawIfPairedAnew, DispatcherPriority.Normal);
+    }
+
+    private static List<BracketMark> Moved(IReadOnlyList<BracketMark> marks, DocumentChangeEventArgs e)
+    {
+        var moved = new List<BracketMark>(marks.Count);
+        foreach (var mark in marks)
+        {
+            if (mark.Offset < e.Offset) moved.Add(mark);
+            else if (mark.Offset >= e.Offset + e.RemovalLength) moved.Add(mark with { Offset = mark.Offset + e.InsertionLength - e.RemovalLength });
+        }
+        return moved;
+    }
+
+    private void RedrawIfPairedAnew()
+    {
+        _checking = false;
+        var carried = _carried;
+        _carried = null;
+        if (_disposed || !_settings.ColorBracketsByDepth) return;
+        if (carried is not null)
+        {
+            _marks ??= _reader.Brackets(_document.Text);
+            if (_marks.Where(mark => mark.Offset < _insertedFrom || mark.Offset >= _insertedTo).SequenceEqual(carried)) return;
+        }
+        _editor.TextArea.TextView.Redraw();
+    }
 
     /// <summary>
-    /// Reads the brackets again at the next draw: after an edit, which can change pairing on lines AvaloniaEdit would otherwise
-    /// retain, and after the reader's language gains or loses its registered helper (#5403).
+    /// Reads the brackets again at the next draw, after the reader's language gains or loses its registered helper (#5403).
     /// </summary>
     internal void Invalidate()
     {
         _marks = null;
+        _carried = null;
         _editor.TextArea.TextView.Redraw();
     }
 
@@ -75,7 +119,8 @@ internal sealed class BracketDepthColorizer : DocumentColorizingTransformer, IDi
 
     public void Dispose()
     {
-        _document.TextChanged -= OnTextChanged;
+        _disposed = true;
+        _document.Changed -= OnChanged;
         _settings.PropertyChanged -= OnSettingsChanged;
         foreach (var subscription in _subscriptions) subscription.Dispose();
     }

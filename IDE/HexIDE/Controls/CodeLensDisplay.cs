@@ -50,9 +50,10 @@ internal sealed class CodeLensDisplay : VisualLineElementGenerator, IDisposable
     private void OnChanged(object? sender, EventArgs args) => uiThread.Post(() =>
     {
         if (disposed) return;
+        var none = lenses.Length == 0 && session.Lenses.Length == 0;
         lenses = session.Lenses;
         Avalonia.Labs.Input.CommandManager.InvalidateRequerySuggested();
-        editor.TextArea.TextView.Redraw();
+        if (!none) editor.TextArea.TextView.Redraw();   // Asked anew at every letter (#8672).
     });
 
     private void OnVisualLinesChanged(object? sender, EventArgs args)
