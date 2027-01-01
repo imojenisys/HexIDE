@@ -94,7 +94,7 @@ public partial class ProjectService : IVb6BuildSources
         if (unsaved.Where(RefusesUnfaithful).ToList() is { Count: > 0 })
         {
             refused(Unfaithful(), true);
-            await ReportRefusedSaves();
+            await ReportRefusedSaves(making: true);
             return null;
         }
 

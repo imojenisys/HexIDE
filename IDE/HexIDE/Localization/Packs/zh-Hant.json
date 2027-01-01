@@ -614,6 +614,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "無法完成搜尋。如需詳細資訊，請參閱記錄。",
     "Str.Dialog.UnfaithfulSave.Body.One": "此表單未儲存，因為 HexIDE 目前尚無法忠實地重現它：\n\n{0}\n\n它在磁碟上的檔案並未變更。儲存會悄悄改變該表單，而 Visual Basic 6 開啟改動後的檔案時不會有任何錯誤，這正是損壞容易被忽略的原因，因此 HexIDE 選擇保持原樣，而不是破壞它。",
     "Str.Dialog.UnfaithfulSave.Body.Many": "這些表單未儲存，因為 HexIDE 目前尚無法忠實地重現它們：\n\n{0}\n\n它們在磁碟上的檔案並未變更。儲存會悄悄改變這些表單，而 Visual Basic 6 開啟改動後的檔案時不會有任何錯誤，這正是損壞容易被忽略的原因，因此 HexIDE 選擇保持原樣，而不是破壞它們。",
+    "Str.Dialog.UnfaithfulMake.Body.One": "未產生程式。HexIDE 目前還無法如實寫入此檔案：\n\n{0}\n\n磁碟上的檔案未變更。",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "未產生程式。HexIDE 目前還無法如實寫入這些檔案：\n\n{0}\n\n磁碟上的這些檔案均未變更。",
     "Str.Dialog.LineEndsChanged": "HexIDE 已將這些檔案以 CRLF 換行符號儲存。它們原本使用 LF，而專案的格式需要 CRLF：\n\n{0}\n\n此專案中的其他檔案在儲存時也會有同樣的變化。",
     "Str.Designer.NestingLimit": "無法在此放置 {0}：VB6 允許控制項在表單下最多巢狀排列 24 層。",
     "Str.Designer.PasteAddedComponents": "已將 {0} 新增至專案 {1} 的元件。",

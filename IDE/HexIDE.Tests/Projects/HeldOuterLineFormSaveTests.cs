@@ -242,7 +242,7 @@ public sealed class HeldOuterLineFormSaveTests : IDisposable
         Directory.CreateDirectory(standalone);
         File.WriteAllText(Path.Join(standalone, Vb6ProjectMaker.StandaloneRunnerName()!), "runner");
         var output = Path.Join(directory, "Made.exe");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(output);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(output);
         using var designer = OpenDesigner(service, form);
         Resize(designer);
 

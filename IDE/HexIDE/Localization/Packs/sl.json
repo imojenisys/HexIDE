@@ -533,6 +533,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Iskanja ni bilo mogoče dokončati. Podrobnosti so v dnevniku.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Ta obrazec ni bil shranjen, ker ga HexIDE še ne more zvesto poustvariti:\n\n{0}\n\nNjegova datoteka na disku je nespremenjena. Shranjevanje bi obrazec tiho spremenilo — Visual Basic 6 odpre rezultat brez opozorila, zato škodo zlahka spregledamo — zato ga HexIDE pusti nedotaknjenega.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Ti obrazci niso bili shranjeni, ker jih HexIDE še ne more zvesto poustvariti:\n\n{0}\n\nNjihove datoteke na disku so nespremenjene. Shranjevanje bi obrazce tiho spremenilo — Visual Basic 6 odpre rezultate brez opozorila, zato škodo zlahka spregledamo — zato jih HexIDE pusti nedotaknjene.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Program ni bil ustvarjen. HexIDE te datoteke še ne more zapisati v izvirni obliki:\n\n{0}\n\nDatoteka na disku je nespremenjena.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Program ni bil ustvarjen. HexIDE teh datotek še ne more zapisati v izvirni obliki:\n\n{0}\n\nDatoteke na disku so nespremenjene.",
     "Str.Dialog.LineEndsChanged": "HexIDE je te datoteke shranil s konci vrstic CRLF. Imele so LF, oblika projekta pa zahteva CRLF:\n\n{0}\n\nDruge datoteke tega projekta se bodo ob shranjevanju spremenile enako.",
     "Str.Designer.NestingLimit": "{0} ni mogoče postaviti sem: VB6 dovoljuje največ 24 ravni gnezdenja kontrolnikov pod obrazcem.",
     "Str.Designer.PasteAddedComponents": "Med komponente projekta {1} je bilo dodano {0}.",

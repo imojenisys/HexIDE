@@ -533,6 +533,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Căutarea nu a putut fi finalizată. Consultă jurnalul pentru detalii.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Acest formular nu a fost salvat, deoarece HexIDE nu îl poate reproduce încă fidel:\n\n{0}\n\nFișierul său de pe disc este nemodificat. Salvarea l-ar modifica fără avertizare — Visual Basic 6 deschide rezultatul fără obiecții, ceea ce face ca deteriorarea să treacă ușor neobservată — așa că HexIDE îl lasă neatins pentru a nu-l deteriora.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Aceste formulare nu au fost salvate, deoarece HexIDE nu le poate reproduce încă fidel:\n\n{0}\n\nFișierele lor de pe disc sunt nemodificate. Salvarea le-ar modifica fără avertizare — Visual Basic 6 deschide rezultatele fără obiecții, ceea ce face ca deteriorarea să treacă ușor neobservată — așa că HexIDE le lasă neatinse pentru a nu le deteriora.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Nu a fost creat niciun program. HexIDE nu poate încă scrie fidel acest fișier:\n\n{0}\n\nFișierul de pe disc a rămas neschimbat.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Nu a fost creat niciun program. HexIDE nu poate încă scrie fidel aceste fișiere:\n\n{0}\n\nFișierele de pe disc au rămas neschimbate.",
     "Str.Dialog.LineEndsChanged": "HexIDE a salvat aceste fișiere cu sfârșituri de linie CRLF. Aveau LF, iar formatul proiectului cere CRLF:\n\n{0}\n\nCelelalte fișiere din acest proiect se vor schimba la fel când le salvați.",
     "Str.Designer.NestingLimit": "{0} nu poate fi plasat aici: VB6 permite cel mult 24 de niveluri de imbricare a controalelor sub formular.",
     "Str.Designer.PasteAddedComponents": "S-a adăugat {0} la componentele proiectului {1}.",

@@ -577,6 +577,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Non se puido completar a busca. Consulte o rexistro para máis información.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Non se gardou este formulario porque HexIDE aínda non pode reproducilo fielmente:\n\n{0}\n\nO seu ficheiro no disco non se modificou. Gardalo alteraría o formulario sen aviso: Visual Basic 6 abre o resultado sen queixas, polo que os danos poden pasar desapercibidos. Así, HexIDE déixao intacto para non danalo.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Non se gardaron estes formularios porque HexIDE aínda non pode reproducilos fielmente:\n\n{0}\n\nOs seus ficheiros no disco non se modificaron. Gardalos alteraría os formularios sen aviso: Visual Basic 6 abre os resultados sen queixas, polo que os danos poden pasar desapercibidos. Así, HexIDE déixaos intactos para non danalos.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Non se creou ningún programa. HexIDE aínda non pode escribir este ficheiro con fidelidade:\n\n{0}\n\nO ficheiro no disco non cambiou.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Non se creou ningún programa. HexIDE aínda non pode escribir estes ficheiros con fidelidade:\n\n{0}\n\nOs ficheiros no disco non cambiaron.",
     "Str.Dialog.LineEndsChanged": "HexIDE gardou estes ficheiros con finais de liña CRLF. Tiñan LF, e o formato do proxecto necesita CRLF:\n\n{0}\n\nOs demais ficheiros deste proxecto cambiarán do mesmo xeito cando os gardes.",
     "Str.Designer.NestingLimit": "Non se pode colocar {0} aquí: VB6 admite como máximo 24 niveis de aniñamento de controis dentro do formulario.",
     "Str.Designer.PasteAddedComponents": "Engadiuse {0} aos compoñentes do proxecto {1}.",

@@ -575,6 +575,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Arama tamamlanamadı. Ayrıntılar için günlüğe bakın.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Bu form kaydedilmedi, çünkü HexIDE onu henüz aslına sadık biçimde yeniden üretemiyor:\n\n{0}\n\nDiskteki dosyası değişmedi. Kaydedilmesi formu sessizce değiştirirdi; Visual Basic 6 sonucu hiçbir hata vermeden açar, hasarın kolayca gözden kaçmasının nedeni de budur. Bu yüzden HexIDE, forma zarar vermek yerine onu olduğu gibi bırakıyor.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Bu formlar kaydedilmedi, çünkü HexIDE onları henüz aslına sadık biçimde yeniden üretemiyor:\n\n{0}\n\nDiskteki dosyaları değişmedi. Kaydedilmeleri formları sessizce değiştirirdi; Visual Basic 6 sonuçları hiçbir hata vermeden açar, hasarın kolayca gözden kaçmasının nedeni de budur. Bu yüzden HexIDE, formlara zarar vermek yerine onları olduğu gibi bırakıyor.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Program oluşturulmadı. HexIDE bu dosyayı henüz aslına uygun biçimde yazamıyor:\n\n{0}\n\nDiskteki dosya değişmedi.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Program oluşturulmadı. HexIDE bu dosyaları henüz aslına uygun biçimde yazamıyor:\n\n{0}\n\nDiskteki dosyalar değişmedi.",
     "Str.Dialog.LineEndsChanged": "HexIDE bu dosyaları CRLF satır sonlarıyla kaydetti. LF kullanıyorlardı ve projenin biçimi CRLF gerektiriyor:\n\n{0}\n\nBu projedeki diğer dosyalar da kaydettiğinizde aynı şekilde değişir.",
     "Str.Designer.NestingLimit": "{0} buraya yerleştirilemez: VB6, form altında denetimlerin en fazla 24 düzey iç içe yerleştirilmesine izin verir.",
     "Str.Designer.PasteAddedComponents": "{0}, {1} projesinin bileşenlerine eklendi.",

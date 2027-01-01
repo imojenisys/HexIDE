@@ -161,6 +161,14 @@ SHALL remain unchanged (#4505).
 - **WHEN** an item already has a file and Save does not open a picker
 - **THEN** the IDE does not ask this replacement question
 
+### Requirement: The Make save picker SHALL start in the project folder
+When File > Make or Make With asks where to put the program, the picker SHALL start in the saved
+project's folder by default. A folder supplied by the caller SHALL take precedence (#8653).
+
+#### Scenario: A project without a saved location
+- **WHEN** Make opens its picker for an unsaved project or one that exists only in its scratch folder
+- **THEN** the picker chooses its own starting folder unless the caller supplied one
+
 ### Requirement: Companion writes SHALL respect replacement consent
 A render with companion content SHALL replace an existing designer file's companion after the designer's one
 confirmation. An orphan companion SHALL be confirmed only when companion content will be written, and otherwise

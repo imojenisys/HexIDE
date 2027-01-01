@@ -53,7 +53,7 @@ public class MadeProgramTests : IDisposable
 
         var service = Service();
         service.WithMaker(MadeProgramFactAttribute.MakeRuntime);
-        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(exe);
+        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(exe);
         await service.OpenProject(vbp);
         await service.MakeProject(loaded.Single());
 
@@ -90,7 +90,7 @@ public class MadeProgramTests : IDisposable
 
         var service = Service();
         service.WithMaker(MadeProgramFactAttribute.MakeRuntime);
-        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(exe);
+        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(exe);
         await service.OpenProject(vbp);
         await service.MakeProject(loaded.Single(p => p.Name == "Made"));
 
@@ -136,7 +136,7 @@ public class MadeProgramTests : IDisposable
 
         var service = Service();
         service.WithMaker(MadeProgramFactAttribute.MakeRuntime);
-        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(exe);
+        windowManager.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(exe);
         await service.OpenProject(vbp);
         await service.MakeProject(loaded.Single());
         Directory.Delete(source, recursive: true);

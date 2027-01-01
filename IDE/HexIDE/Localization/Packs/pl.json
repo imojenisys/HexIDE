@@ -614,6 +614,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Nie udało się ukończyć wyszukiwania. Szczegóły znajdziesz w dzienniku.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Ten formularz nie został zapisany, ponieważ HexIDE nie potrafi go jeszcze wiernie odtworzyć:\n\n{0}\n\nJego plik na dysku pozostaje niezmieniony. Zapisanie go po cichu zmieniłoby formularz — Visual Basic 6 otworzy wynik bez żadnego ostrzeżenia i właśnie dlatego takie uszkodzenie łatwo przeoczyć — dlatego HexIDE woli go nie ruszać, niż go uszkodzić.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Te formularze nie zostały zapisane, ponieważ HexIDE nie potrafi ich jeszcze wiernie odtworzyć:\n\n{0}\n\nIch pliki na dysku pozostają niezmienione. Zapisanie ich po cichu zmieniłoby formularze — Visual Basic 6 otworzy wyniki bez żadnego ostrzeżenia i właśnie dlatego takie uszkodzenia łatwo przeoczyć — dlatego HexIDE woli ich nie ruszać, niż je uszkodzić.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Program nie został utworzony. HexIDE nie potrafi jeszcze wiernie zapisać tego pliku:\n\n{0}\n\nPlik na dysku pozostał bez zmian.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Program nie został utworzony. HexIDE nie potrafi jeszcze wiernie zapisać tych plików:\n\n{0}\n\nPliki na dysku pozostały bez zmian.",
     "Str.Dialog.LineEndsChanged": "HexIDE zapisał te pliki z końcami wierszy CRLF. Miały LF, a format projektu wymaga CRLF:\n\n{0}\n\nInne pliki tego projektu zmienią się tak samo, gdy je zapiszesz.",
     "Str.Designer.NestingLimit": "Nie można tutaj umieścić kontrolki {0}: VB6 dopuszcza najwyżej 24 poziomy zagnieżdżenia kontrolek pod formularzem.",
     "Str.Designer.PasteAddedComponents": "Dodano {0} do składników projektu {1}.",

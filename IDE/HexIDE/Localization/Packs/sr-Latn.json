@@ -533,6 +533,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Pretragu nije moguće završiti. Pogledajte dnevnik za detalje.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Ovaj obrazac nije sačuvan jer HexIDE još ne može verno da ga reprodukuje:\n\n{0}\n\nNjegova datoteka na disku nije izmenjena. Čuvanje bi neprimetno promenilo obrazac — Visual Basic 6 otvara rezultat bez prigovora, pa se oštećenje lako previdi — zato ga HexIDE ostavlja netaknutog da ga ne bi oštetio.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Ovi obrasci nisu sačuvani jer HexIDE još ne može verno da ih reprodukuje:\n\n{0}\n\nNjihove datoteke na disku nisu izmenjene. Čuvanje bi neprimetno promenilo obrasce — Visual Basic 6 otvara rezultate bez prigovora, pa se oštećenje lako previdi — zato ih HexIDE ostavlja netaknute da ih ne bi oštetio.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Program nije napravljen. HexIDE još ne može verno da upiše ovu datoteku:\n\n{0}\n\nDatoteka na disku nije promenjena.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Program nije napravljen. HexIDE još ne može verno da upiše ove datoteke:\n\n{0}\n\nDatoteke na disku nisu promenjene.",
     "Str.Dialog.LineEndsChanged": "HexIDE je sačuvao ove datoteke sa završecima redova CRLF. Imale su LF, a format projekta zahteva CRLF:\n\n{0}\n\nOstale datoteke ovog projekta promeniće se na isti način kada ih sačuvate.",
     "Str.Designer.NestingLimit": "{0} ne može da se postavi ovde: VB6 dozvoljava najviše 24 nivoa ugnežđivanja kontrola ispod obrasca.",
     "Str.Designer.PasteAddedComponents": "U komponente projekta {1} dodato je {0}.",

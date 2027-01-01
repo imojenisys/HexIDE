@@ -750,6 +750,11 @@ file that looks correct and is not.
 - **WHEN** the developer saves such a file to a new location
 - **THEN** it is refused there too, and no destination is asked for, because the copy would carry the loss
 
+#### Scenario: Make cannot copy a read-only form or designer module
+- **WHEN** Make's faithful-save gate refuses a read-only form or designer module needed for the build
+- **THEN** the warning SHALL say no program was made before giving the names and reasons
+- **AND** it SHALL say the files on disk are unchanged (#9329)
+
 ### Requirement: A file the IDE will not save SHALL be presented as read-only
 Where the IDE would refuse to save a file, its editing surfaces SHALL be read-only and SHALL state the
 reason, while remaining open for viewing. It SHALL remain runnable unless it holds a control the engine

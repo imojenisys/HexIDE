@@ -580,6 +580,8 @@
     "Str.Tool.ObjectBrowser.Search.Failed": "Hakua ei voitu suorittaa loppuun. Katso lisätietoja lokista.",
     "Str.Dialog.UnfaithfulSave.Body.One": "Tätä lomaketta ei tallennettu, koska HexIDE ei vielä pysty toistamaan sitä uskollisesti:\n\n{0}\n\nLevyllä oleva tiedosto on ennallaan. Tallentaminen muuttaisi lomaketta huomaamattomasti — Visual Basic 6 avaa tuloksen valittamatta, ja juuri siksi vahinko jää helposti huomaamatta — joten HexIDE jättää sen mieluummin rauhaan kuin vahingoittaa sitä.",
     "Str.Dialog.UnfaithfulSave.Body.Many": "Näitä lomakkeita ei tallennettu, koska HexIDE ei vielä pysty toistamaan niitä uskollisesti:\n\n{0}\n\nLevyllä olevat tiedostot ovat ennallaan. Tallentaminen muuttaisi lomakkeita huomaamattomasti — Visual Basic 6 avaa tulokset valittamatta, ja juuri siksi vahinko jää helposti huomaamatta — joten HexIDE jättää ne mieluummin rauhaan kuin vahingoittaa niitä.",
+    "Str.Dialog.UnfaithfulMake.Body.One": "Ohjelmaa ei luotu. HexIDE ei voi vielä kirjoittaa tätä tiedostoa alkuperäistä vastaavassa muodossa:\n\n{0}\n\nLevyllä oleva tiedosto on ennallaan.",
+    "Str.Dialog.UnfaithfulMake.Body.Many": "Ohjelmaa ei luotu. HexIDE ei voi vielä kirjoittaa näitä tiedostoja alkuperäisiä vastaavassa muodossa:\n\n{0}\n\nLevyllä olevat tiedostot ovat ennallaan.",
     "Str.Dialog.LineEndsChanged": "HexIDE tallensi nämä tiedostot CRLF-rivinvaihdoin. Niissä oli LF, mutta projektin tiedostomuoto vaatii CRLF:n:\n\n{0}\n\nTämän projektin muut tiedostot muuttuvat samalla tavalla, kun tallennat ne.",
     "Str.Designer.NestingLimit": "Komponenttia {0} ei voi sijoittaa tähän: VB6 sallii lomakkeen alla enintään 24 sisäkkäistä komponenttitasoa.",
     "Str.Designer.PasteAddedComponents": "{0} lisättiin projektin {1} komponentteihin.",

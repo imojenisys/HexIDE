@@ -32,7 +32,7 @@ public sealed class MakeBuildsWithToolchainTests : IDisposable
     public MakeBuildsWithToolchainTests()
     {
         localization.GetString(Arg.Any<string>()).Returns(call => call.Arg<string>());
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(Program);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(Program);
         // The maker's runner is there, so the maker answers that this machine can make a program.
         var standalone = Directory.CreateDirectory(Path.Join(ide, "standalone")).FullName;
         File.WriteAllText(Path.Join(standalone, Vb6ProjectMaker.StandaloneRunnerName()!), "the runner");

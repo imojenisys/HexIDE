@@ -33,6 +33,7 @@ public sealed class MakeWithMenuTests : IDisposable
         Makers = new ProjectMakers { Grants = [Grant] },
     };
     private readonly MakeChoiceStore choices;
+    private readonly ProjectService packaged;
     private readonly Vb6ToolchainService inPlace;
     private readonly ProjectToolchainMakes makes;
     private readonly MakeWithMenuViewModel menu;
@@ -62,7 +63,7 @@ public sealed class MakeWithMenuTests : IDisposable
         strings.GetString("Str.Menu.File.MakeWith.NotInstalled").Returns("Cannot make {0} with {1} because it is not installed. Choose a toolchain under File > Make With.");
         strings.GetString("Str.Menu.File.MakeWith.UnsupportedPlatform").Returns("Cannot make {0} with {1} because it does not support this platform. Choose a toolchain under File > Make With.");
         strings.GetString("Str.Menu.File.MakeWith.NoLongerOffered").Returns("Cannot make {0} with {1} because it is no longer offered for this project. Choose a toolchain under File > Make With.");
-        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>()).Returns(PackagedOutput);
+        windows.SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), Arg.Any<string?>()).Returns(PackagedOutput);
         var focus = Substitute.For<IFocusedProjectUtil>();
         focus.FocusedOrStartupProject.Returns(project);
         var maker = Substitute.For<IProjectMaker>();
@@ -72,7 +73,7 @@ public sealed class MakeWithMenuTests : IDisposable
         var projects = Substitute.For<IProjectManager>();
         var events = Substitute.For<IEventBus>();
         var trust = new CodeTrust(windows, strings, _ => false);
-        var packaged = new ProjectService(null!, windows, events, projects, Substitute.For<IRecentProjectsService>(),
+        packaged = new ProjectService(null!, windows, events, projects, Substitute.For<IRecentProjectsService>(),
             Substitute.For<IReferenceLibraryService>(), Substitute.For<IUserSidecarService>(), new FileBaselineStore(),
             strings, Substitute.For<IHeaderRefresher>(), Substitute.For<IComponentRegistry>(), contributed: types, trust: trust);
         inPlace = new Vb6ToolchainService(Substitute.For<ILspClient>(), events, windows, strings, trust, records,
@@ -124,6 +125,53 @@ public sealed class MakeWithMenuTests : IDisposable
     private Toolchain Packager(string id = "package") => Register(id, ToolchainBuildInput.PackagedCopy, Architecture.X64);
     private Toolchain Compiler(ToolchainAvailability availability = ToolchainAvailability.Installed) =>
         Register("compile", ToolchainBuildInput.ProjectInPlace, Architecture.X86, availability);
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_saved_projects_make_picker_starts_in_its_folder(bool makeWith)
+    {
+        Packager();
+
+        if (makeWith)
+        {
+            menu.Refresh();
+            var once = (DelegateCommand)menu.Makes.Single().Command;
+            once.Execute(null);
+            await once.ExecutionTask!;
+        }
+        else
+            await makes.MakeAsync(project);
+
+        await windows.Received(1).SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), directory);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Make_has_no_starting_folder_for_an_unsaved_or_scratch_project(bool scratch)
+    {
+        Packager();
+        if (scratch)
+            project.WorkingDirectory = directory;
+        else
+            project.AbsolutePath = null;
+
+        await makes.MakeAsync(project);
+
+        await windows.Received(1).SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), null);
+    }
+
+    [AvaloniaFact]
+    public async Task Make_uses_the_callers_starting_folder_when_given()
+    {
+        Packager();
+        var other = Directory.CreateDirectory(Path.Join(directory, "other")).FullName;
+
+        await packaged.MakeProject(project, startIn: other);
+
+        await windows.Received(1).SaveFilePickerAsync(Arg.Any<FilePickerSaveOptions>(), other);
+    }
 
     [AvaloniaTheory]
     [InlineData(false)]

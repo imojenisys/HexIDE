@@ -3371,7 +3371,7 @@ public partial class ProjectService : IProjectService
             is { Count: > 0 })
         {
             make.NotMade(Unfaithful(), true);
-            await ReportRefusedSaves();
+            await ReportRefusedSaves(making: true);
             throw new OperationCanceledException();
         }
 
@@ -3403,7 +3403,7 @@ public partial class ProjectService : IProjectService
                 DefaultExtension = OperatingSystem.IsWindows() ? "exe" : null,
                 SuggestedFileName = Suggest(projectDefinition.Name + (OperatingSystem.IsWindows() ? ".exe" : "")),
                 FileTypeChoices = OperatingSystem.IsWindows() ? [new("Windows EXE") { Patterns = ["*.exe"] }] : [new(localization.GetString("Str.FilePicker.AllFiles")) { Patterns = ["*.*"] }]
-            }, directory: startIn, make: make);
+            }, directory: startIn ?? PickerDirectory(projectDefinition, previousDirectory: null), make: make);
         }
 
         if (exePath == null)
@@ -3532,7 +3532,7 @@ public partial class ProjectService : IProjectService
                 foreach (var name in refused)
                     RecordRefusal(name);
                 make.NotMade(Unfaithful(), true);
-                await ReportRefusedSaves();
+                await ReportRefusedSaves(making: true);
                 throw new OperationCanceledException();
             }
 
@@ -4225,7 +4225,8 @@ public partial class ProjectService : IProjectService
     /// save's result instead. The list is still cleared, so the next save does not report it.</param>
     /// <param name="leaving">True where a close follows the save. Changed line ends are only a notice, which nobody should have
     /// to press OK on to get out, so they wait for another save (#8336).</param>
-    private async Task ReportRefusedSaves(bool interactive = true, bool leaving = false)
+    /// <param name="making">True when the refusal prevented a program from being made.</param>
+    private async Task ReportRefusedSaves(bool interactive = true, bool leaving = false, bool making = false)
     {
         if (interactive && !leaving)
             await SayLineEndsChanged();
@@ -4245,14 +4246,19 @@ public partial class ProjectService : IProjectService
         var moduleWords = refusedDesignerModules.Values.ToList();
         refusedDesignerModules.Clear();
         if (interactive && moduleWords.Count > 0)
-            await windowManager.MessageBox(string.Join("\n\n", moduleWords),
+        {
+            var details = string.Join("\n\n", moduleWords);
+            await windowManager.MessageBox(making ? MakeRefusal(details, moduleWords.Count) : details,
                 HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        }
 
         if (interactive && byAddin.Count > 0)
-            await windowManager.MessageBox(
-                localization.GetString("Str.ContributedProject.FormReadOnly") + "\n\n" + string.Join("\n", byAddin.Select(n =>
-                    addinWords[n] is { Length: > 0 } words ? $"  • {n}: {words}" : $"  • {n}")),
+        {
+            var details = localization.GetString("Str.ContributedProject.FormReadOnly") + "\n\n" + string.Join("\n", byAddin.Select(n =>
+                addinWords[n] is { Length: > 0 } words ? $"  • {n}: {words}" : $"  • {n}"));
+            await windowManager.MessageBox(making ? MakeRefusal(details, byAddin.Count) : details,
                 HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        }
         if (others.Count == 0)
             return;
 
@@ -4264,14 +4270,17 @@ public partial class ProjectService : IProjectService
         // phrased for one form and the frame for many — and worse, that reason was a hardcoded English
         // literal from FormDeserializer appearing verbatim in a user-facing dialog in every language.
         // UnfaithfulSaveReason stays as-is for the log, which is developer-facing.
-        var body = localization.GetString(singular
-            ? "Str.Dialog.UnfaithfulSave.Body.One"
-            : "Str.Dialog.UnfaithfulSave.Body.Many");
-
         if (interactive)
-            await windowManager.MessageBox(
-                string.Format(body, names),
-                HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        {
+            var body = making ? MakeRefusal(names, others.Count) : string.Format(localization.GetString(singular
+                ? "Str.Dialog.UnfaithfulSave.Body.One"
+                : "Str.Dialog.UnfaithfulSave.Body.Many"), names);
+            await windowManager.MessageBox(body, HexIDE.IDE.Distribution.DisplayName, MessageBoxButtons.Ok, MessageBoxIcon.Warning);
+        }
+
+        string MakeRefusal(string details, int count) => string.Format(localization.GetString(count == 1
+            ? "Str.Dialog.UnfaithfulMake.Body.One"
+            : "Str.Dialog.UnfaithfulMake.Body.Many"), details);
     }
 
     public async Task SaveAllProjects(bool saveAs)
