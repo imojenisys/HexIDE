@@ -3,6 +3,7 @@ using System.Text.Json;
 using HexIDE.Addins;
 using HexIDE.IDE;
 using Microsoft.Extensions.Logging;
+using StreamJsonRpc;
 
 namespace HexIDE.Lsp;
 
@@ -456,7 +457,15 @@ public sealed class AddinServerConnection : IAddinServerConnection, IAsyncDispos
     public async Task ResetSettingsAsync()
     {
         _settings.RemoveLanguageServerSettings(Id);
-        await _router.UpdateServerSettingsAsync(Id, GetSettings(), forceNotification: true);
+        var fallback = GetSettings();
+        try
+        {
+            await _router.UpdateServerSettingsAsync(Id, fallback, forceNotification: true);
+        }
+        catch (Exception ex) when (ex is IOException or ConnectionLostException or ObjectDisposedException or OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not notify {Server} of the settings reset before it disconnected", Id);
+        }
     }
 
     public string Id => _contribution.Id;

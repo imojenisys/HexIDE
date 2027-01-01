@@ -511,6 +511,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Spalvų paletė",
     "Str.Options.Addin.ServerSettingsDefault": "(Numatytoji)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Nepavyko atkurti numatytųjų „{0}“ parametrų: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Numatytoji",
     "Str.Tool.ColorPalette.Button.DefineColors": "Apibrėžti spalvas",
     "Str.Tool.Locals.ContextReady": "<Parengta>",

@@ -105,6 +105,18 @@ public sealed class ArchiveProjectService
         finally { gate.Release(); }
     }
 
+    internal async Task ReloadFromProjectWindow(string path)
+    {
+        try { await Reload(path); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Couldn't reload archive {Path}", path);
+            await windows.MessageBox(string.Format(localization.GetString("Str.Archive.OpenErrorFormat"), path, ex.Message),
+                icon: MessageBoxIcon.Error);
+        }
+    }
+
     public async Task Close(string? path = null)
     {
         if (path != null) path = Path.GetFullPath(path);

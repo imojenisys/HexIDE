@@ -5307,7 +5307,8 @@ public partial class ProjectService : IProjectService
                             }))
                             return false;
                 }
-                catch (Exception ex) when (ex is RenderRefusal or SourceEncodingRefusal or UnsavedMemberRefusal or OperationCanceledException)
+                catch (Exception ex) when (ex is RenderRefusal or SourceEncodingRefusal or UnsavedMemberRefusal or OperationCanceledException
+                                            or IOException or UnauthorizedAccessException)
                 {
                     return false;
                 }

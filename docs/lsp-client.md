@@ -1364,6 +1364,8 @@ Tools → Options → Add-Ins → the add-in lists its servers by display name w
 Settings from the add-in or a profile are labelled **(default)** and absent ones **(none)**. **Reset** is enabled
 only with a user object: it removes that object immediately, independently of Options' OK/Cancel,
 and notifies a running server with its fallback (the entry's settings with the profile's values, or `{}` when there are none).
+If the server disconnects during notification, the saved reset still applies. If the reset cannot be written,
+the server's row explains why and lets the user retry (#8588).
 Scripted peers in `AddinServerRegistrationTests` check configuration answers and received notifications;
 `OptionsViewIntegrationTests` checks the rendered JSON and Reset button. The live RDCore add-in check
 follows once it calls `SetSettingsAsync`.

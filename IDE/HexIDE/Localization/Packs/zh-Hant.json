@@ -553,6 +553,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "調色盤",
     "Str.Options.Addin.ServerSettingsDefault": "(預設值)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "無法重設 {0} 的設定：{1}",
     "Str.Tool.ColorPalette.Button.Default": "預設值",
     "Str.Tool.ColorPalette.Button.DefineColors": "定義色彩",
     "Str.Tool.Locals.ContextReady": "<就緒>",

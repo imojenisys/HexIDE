@@ -516,6 +516,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Цветова палитра",
     "Str.Options.Addin.ServerSettingsDefault": "(По подразбиране)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Настройките на {0} не можаха да бъдат върнати към стандартните: {1}",
     "Str.Tool.ColorPalette.Button.Default": "По подразбиране",
     "Str.Tool.ColorPalette.Button.DefineColors": "Определяне на цветове",
     "Str.Tool.Locals.ContextReady": "<Готово>",

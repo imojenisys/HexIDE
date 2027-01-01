@@ -82,10 +82,18 @@ public partial class SettingsService : ObservableObject, ISettingsService
 
     public void RemoveLanguageServerSettings(string id)
     {
+        var key = JsonNamingPolicy.CamelCase.ConvertName(nameof(SettingsData.LanguageServerSettings));
         lock (_settingsGate)
         {
-            if (!_languageServerSettings.Remove(id)) return;
-            MarkChangedAndSave(nameof(SettingsData.LanguageServerSettings));
+            if (!_languageServerSettings.Remove(id, out var previous)) return;
+            var wasPending = _changedProperties.Contains(key);
+            if (!_loading) _changedProperties.Add(key);
+            if (SaveCore() is { } failure)
+            {
+                _languageServerSettings[id] = previous;
+                if (!wasPending) _changedProperties.Remove(key);
+                throw new IOException(failure.Reason);
+            }
         }
         RaiseLanguageServerSettingsChanged();
     }

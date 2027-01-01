@@ -592,6 +592,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "לוח צבעים",
     "Str.Options.Addin.ServerSettingsDefault": "(ברירת מחדל)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "לא ניתן היה לאפס את ההגדרות של {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "ברירת מחדל",
     "Str.Tool.ColorPalette.Button.DefineColors": "הגדר צבעים",
     "Str.Tool.Locals.ContextReady": "<מוכן>",

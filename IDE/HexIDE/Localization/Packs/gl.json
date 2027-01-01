@@ -516,6 +516,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Formulario1",
     "Str.Tool.ColorPalette.Title": "Paleta de cores",
     "Str.Options.Addin.ServerSettingsDefault": "(Predeterminado)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Non se puido restablecer a configuración de {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Predeterminado",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definir cores",
     "Str.Tool.Locals.ContextReady": "<Preparado>",

@@ -4,7 +4,9 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HexIDE.IDE;
+using HexIDE.Localization;
 using HexIDE.Lsp;
+using Serilog;
 
 namespace HexIDE.Forms.ViewModels.Options;
 
@@ -12,16 +14,24 @@ public sealed partial class AddinServerSettingsViewModel : ObservableObject, IDi
 {
     private readonly AddinServerConnection _connection;
     private readonly ISettingsService _settings;
+    private readonly ILocalizationService _localization;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private bool _disposed;
     private readonly Dispatcher _dispatcher;
 
     public AddinServerSettingsViewModel(string name, AddinServerConnection connection, ISettingsService settings)
+        : this(name, connection, settings, new LocalizationService())
+    {
+    }
+
+    internal AddinServerSettingsViewModel(string name, AddinServerConnection connection, ISettingsService settings,
+        ILocalizationService localization)
     {
         _dispatcher = Dispatcher.UIThread;
         Name = name;
         _connection = connection;
         _settings = settings;
+        _localization = localization;
         _settings.PropertyChanged += OnSettingsChanged;
     }
 
@@ -30,6 +40,7 @@ public sealed partial class AddinServerSettingsViewModel : ObservableObject, IDi
     public bool IsNone => _connection.GetSettings() is null;
     public bool IsDefault => !CanReset && !IsNone;
     public bool CanReset => _settings.HasLanguageServerSettings(_connection.Id);
+    [ObservableProperty] private string? _resetError;
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -49,7 +60,16 @@ public sealed partial class AddinServerSettingsViewModel : ObservableObject, IDi
     }
 
     [RelayCommand(CanExecute = nameof(CanReset))]
-    private Task Reset() => _connection.ResetSettingsAsync();
+    private async Task Reset()
+    {
+        ResetError = null;
+        try { await _connection.ResetSettingsAsync(); }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not reset the settings for {Server}", _connection.Id);
+            ResetError = string.Format(_localization.GetString("Str.Options.Addin.ServerSettingsResetFailed"), Name, ex.Message);
+        }
+    }
 
     public void Dispose()
     {

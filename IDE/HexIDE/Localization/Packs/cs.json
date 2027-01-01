@@ -558,6 +558,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Paleta barev",
     "Str.Options.Addin.ServerSettingsDefault": "(Výchozí)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Nastavení serveru {0} se nepodařilo obnovit: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Výchozí",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definovat barvy",
     "Str.Tool.Locals.ContextReady": "<Připraveno>",

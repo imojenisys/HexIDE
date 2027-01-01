@@ -538,11 +538,17 @@ public sealed partial class ExternalDebugService(ConversationLog capture, ILocal
                 if (session == current && current.Snapshot.State is not (DapSessionState.Ended or DapSessionState.Faulted))
                     await current.WaitForDeliveryAsync();
             }
-            catch (System.IO.IOException) when (!IsSelected()) { }
+            catch (System.IO.IOException)
+            {
+                // The wire can close before the session has read and published its final state.
+                await current.Completion;
+            }
             // REPL statements can mutate variables even when they ultimately fail. Refresh whichever
             // frame is now selected, but never publish the old reply as that frame's evaluation.
             if (session == current && current.IsCurrent(stop) && SelectedFrame is { } selected)
                 await RefreshSelectedFrameAsync(current, stop, selected.GetProperty("id").GetInt32());
+            // The session's failure is already printed in Immediate through Failed.
+            if (current.Snapshot.State == DapSessionState.Faulted) return new("");
             return IsSelected() ? new(text, Error: error, PrintedOutput: printed.ToString()) : new("", Expired: true);
         }
         finally

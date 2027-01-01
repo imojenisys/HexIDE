@@ -553,6 +553,7 @@
     "Str.Tool.FormLayout.Preview.FormName": "Form1",
     "Str.Tool.ColorPalette.Title": "Tavolozza dei colori",
     "Str.Options.Addin.ServerSettingsDefault": "(Predefinito)",
+    "Str.Options.Addin.ServerSettingsResetFailed": "Impossibile ripristinare le impostazioni di {0}: {1}",
     "Str.Tool.ColorPalette.Button.Default": "Predefinito",
     "Str.Tool.ColorPalette.Button.DefineColors": "Definisci colori",
     "Str.Tool.Locals.ContextReady": "<Pronto>",

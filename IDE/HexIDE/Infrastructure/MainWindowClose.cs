@@ -31,7 +31,6 @@ internal static class MainWindowClose
             // Raises the save-changes prompt for anything dirty, saves what the user ticks,
             // and throws OperationCanceledException if they choose Cancel.
             if (!forceCloseWithoutPrompt) await projects.UnloadAllProjects(closingIde: true);
-            await stopExternalDebugger();
         }
         catch (OperationCanceledException)
         {
@@ -46,6 +45,8 @@ internal static class MainWindowClose
             return;
         }
 
+        try { await stopExternalDebugger(); }
+        catch (Exception ex) { Log.Warning(ex, "Could not stop the external debugger on exit"); }
         closeWindow();
     }
 }

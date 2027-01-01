@@ -3,10 +3,14 @@ using Avalonia.Headless.XUnit;
 using System.Text.Json;
 using HexIDE.Addins;
 using HexIDE.Conversations;
+using HexIDE.Forms.ViewModels.Options;
+using HexIDE.Localization;
 using HexIDE.Lsp;
 using HexIDE.Lsp.Messages;
 using Microsoft.Extensions.Logging;
+using Nerdbank.Streams;
 using StreamJsonRpc;
+using StreamJsonRpc.Protocol;
 
 // NB: namespace deliberately avoids a `Lsp` segment — see VBLspClientTests.
 namespace HexIDE.Tests.LspClient;
@@ -59,6 +63,105 @@ public class AddinServerRegistrationTests : IDisposable
 
     /// <summary>A pipe of a test's own, named to fit every host's budget.</summary>
     internal static string PipeName() => "hexide-addin-" + Guid.NewGuid().ToString("N")[..8];
+
+    [AvaloniaFact]
+    public async Task ServerSettings_reset_finishes_if_the_server_disconnects_at_the_notification()
+    {
+        var (clientStream, serverStream) = FullDuplexStream.CreatePair();
+        var transport = Substitute.For<ILspTransport>();
+        transport.IsAlive.Returns(true);
+        transport.LeaveServerRunning.Returns(true);
+        var server = new ProbeServer();
+        using var serverRpc = new JsonRpc(new LspMessageHandler(serverStream, serverStream, new SystemTextJsonFormatter()), server);
+        server.Rpc = serverRpc;
+        serverRpc.StartListening();
+        var disconnected = false;
+        transport.ConnectAsync(Arg.Any<IJsonRpcMessageFormatter>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var formatter = call.Arg<IJsonRpcMessageFormatter>();
+            var wire = new LspMessageHandler(clientStream, clientStream, formatter);
+            var handler = Substitute.For<IJsonRpcMessageHandler, IDisposable>();
+            ((IDisposable)handler).When(h => h.Dispose()).Do(_ => ((IDisposable)wire).Dispose());
+            handler.Formatter.Returns(formatter);
+            handler.CanRead.Returns(true);
+            handler.CanWrite.Returns(true);
+            handler.ReadAsync(Arg.Any<CancellationToken>()).Returns(read => wire.ReadAsync(read.Arg<CancellationToken>()));
+            handler.WriteAsync(Arg.Any<JsonRpcMessage>(), Arg.Any<CancellationToken>()).Returns(write =>
+            {
+                var message = write.Arg<JsonRpcMessage>();
+                if (message is JsonRpcRequest { Method: "workspace/didChangeConfiguration" })
+                {
+                    disconnected = true;
+                    transport.IsAlive.Returns(false);
+                    serverRpc.Dispose();
+                    return ValueTask.FromException(new IOException("server closed its connection"));
+                }
+                return wire.WriteAsync(message, write.Arg<CancellationToken>());
+            });
+            return Task.FromResult<IJsonRpcMessageHandler?>(handler);
+        });
+        var directory = Directory.CreateTempSubdirectory("hexide-server-settings-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var settings = new SettingsService(path);
+            using var value = JsonDocument.Parse("""{"enabled":true}""");
+            settings.SetLanguageServerSettings("md", value.RootElement);
+            await using var router = Router();
+            await using var connection = new AddinServerConnection(router.Add(Markdown(() =>
+                new VBLspClient(transport, _loggerFactory.CreateLogger<VBLspClient>(), "markdown"))),
+                null, _loggerFactory.CreateLogger<AddinServerConnection>(), settings, router, null);
+            await router.OpenDocumentAsync("file:///c:/p/README.md", "# hi", Token);
+            connection.IsRunning.Should().BeTrue();
+            using var row = new AddinServerSettingsViewModel("Markdown", connection, settings);
+
+            await row.ResetCommand.ExecuteAsync(null);
+
+            disconnected.Should().BeTrue();
+            row.ResetError.Should().BeNull();
+            row.CanReset.Should().BeFalse();
+            new SettingsService(path).HasLanguageServerSettings("md").Should().BeFalse();
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [AvaloniaFact]
+    public async Task ServerSettings_reset_reports_a_disk_failure_and_can_be_retried()
+    {
+        var directory = Directory.CreateTempSubdirectory("hexide-server-settings-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var settings = new SettingsService(path);
+            using var value = JsonDocument.Parse("""{"enabled":true}""");
+            settings.SetLanguageServerSettings("one", value.RootElement);
+            await using var router = Router();
+            var contributions = new LanguageServerContributions(settings, router,
+                new LanguageServerRegistrationFactory(_loggerFactory),
+                new LanguageServerConfigLoader(_loggerFactory.CreateLogger<LanguageServerConfigLoader>()),
+                new HashSet<string>(StringComparer.Ordinal), _loggerFactory.CreateLogger<LanguageServerContributions>(), null);
+            await using var connection = contributions.Register(new AddinLanguageServer(PipeEntry("one", PipeName())), "Owner");
+            var localization = Substitute.For<ILocalizationService>();
+            localization.GetString("Str.Options.Addin.ServerSettingsResetFailed").Returns("Could not reset {0}: {1}");
+            using var page = new AddinOptionsPageViewModel(Substitute.For<IAddinRegistry>(),
+                new AddinInfo("/addin", "Owner", "", "1", "", Id: "owner"),
+                localization: localization, settings: settings, servers: [("Probe", connection)]);
+            var row = page.Servers.Single();
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+
+            await row.ResetCommand.ExecuteAsync(null);
+
+            row.CanReset.Should().BeTrue();
+            row.ResetError.Should().StartWith("Could not reset Probe: ").And.Contain(path);
+            Directory.Delete(path);
+            await row.ResetCommand.ExecuteAsync(null);
+            row.CanReset.Should().BeFalse();
+            row.ResetError.Should().BeNull();
+            new SettingsService(path).HasLanguageServerSettings("one").Should().BeFalse();
+        }
+        finally { directory.Delete(recursive: true); }
+    }
 
     [AvaloniaTheory]
     [InlineData(false, false, true)]

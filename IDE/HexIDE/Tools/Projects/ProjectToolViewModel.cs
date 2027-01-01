@@ -429,7 +429,7 @@ public partial class ProjectToolViewModel : Tool
 
     public void ReloadArchive()
     {
-        if (selectedItem is ArchiveTreeNode node) archives?.Reload(node.Entry.Identity.ContainerPath).ListenErrors();
+        if (selectedItem is ArchiveTreeNode node) archives?.ReloadFromProjectWindow(node.Entry.Identity.ContainerPath).ListenErrors();
     }
 
     public void CloseArchive()

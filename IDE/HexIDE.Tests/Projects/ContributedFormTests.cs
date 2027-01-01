@@ -207,6 +207,7 @@ public sealed class ContributedFormTests : IDisposable
             "Str.ContributedProject.WithdrawnWithChanges" => "{0} has gone, and these weren't saved: {1}",
             "Str.ContributedProject.MemberRefused" => "Not opened: {0}",
             "Str.ContributedProject.NotARegularFile" => "Str.ContributedProject.NotARegularFile {0}",
+            "Str.Dialog.Save.WriteFailed" => "Could not write: {0}",
             var key => key + " {0} {1}",
         });
         var dock = Substitute.For<IDocumentDockService>();
@@ -1448,6 +1449,34 @@ public sealed class ContributedFormTests : IDisposable
         (await _service.ConfirmAddinWithdrawal(Provider.Id)).Should().BeFalse("its edit would otherwise be lost with it");
 
         File.ReadAllText(FormFile).Should().Be("Main\nfirst");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Withdrawal_cancelled_by_a_disk_write_failure_shows_the_save_warning_once(bool module)
+    {
+        var path = FormFile;
+        using var type = Contribute(_format, new AddinProjectMember(path, module ? AddinMemberKind.UserControl : AddinMemberKind.Form));
+        var project = await Opened();
+        if (module) project.Modules.Single().UpdateCode("changed");
+        else project.Forms.Single().UpdateCode("changed");
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        Answer(MessageBoxResult.Yes);
+        var registry = Substitute.For<IAddinRegistry>();
+        registry.GetStatus(path).Returns(AddinStatus.Loaded);
+        using var page = new HexIDE.Forms.ViewModels.Options.AddinOptionsPageViewModel(registry,
+            new AddinInfo(path, "A provider", "", "1", "", Id: Provider.Id), confirmWithdrawal: _service.ConfirmAddinWithdrawal);
+
+        await page.ToggleEnabledCommand.ExecuteAsync(null);
+
+        page.IsAddinEnabled.Should().BeTrue();
+        registry.DidNotReceive().SetEnabled(path, false);
+        (module ? _service.HasUnsavedChanges(project.Modules.Single()) : _service.HasUnsavedChanges(project.Forms.Single()))
+            .Should().BeTrue();
+        await _windows.Received(1).MessageBox(Arg.Is<string>(said => said.StartsWith("Could not write:") && said.Contains(path)),
+            Arg.Any<string?>(), MessageBoxButtons.Ok, MessageBoxIcon.Warning, Arg.Any<Avalonia.Controls.Window?>());
     }
 
     [AvaloniaFact]

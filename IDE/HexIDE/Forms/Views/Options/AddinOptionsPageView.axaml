@@ -91,6 +91,8 @@
                         </StackPanel>
                         <TextBox Text="{CompiledBinding Json, Mode=OneWay}" IsReadOnly="True"
                                  IsVisible="{CompiledBinding !IsNone}" TextWrapping="Wrap" MaxHeight="220" />
+                        <TextBlock Text="{CompiledBinding ResetError}" TextWrapping="Wrap"
+                                   IsVisible="{CompiledBinding ResetError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -288,6 +288,8 @@ public static class Program
                             command, success = true, body = new { result = expression == "? both" ? "response" : "", variablesReference = 0 } });
                         continue;
                     }
+                    if (mode == "evaluate" && expression == "exit-before-reply")
+                        return 37;
                     if (expression == "wait")
                     {
                         heldEvaluation = request.RootElement.GetProperty("seq").GetInt32();
