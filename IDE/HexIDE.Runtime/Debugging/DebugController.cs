@@ -183,6 +183,18 @@ public sealed class DebugController : IDebugGate
         return OnBreakpointPositionAsync(line, module, frame);
     }
 
+    ValueTask IDebugGate.OnRaisedEventEntryAsync(int line, string module, IDebugFrame frame)
+    {
+        if (_state != DebugState.Running || _stepMode != StepMode.Into || _stepAtNextEvent || MatchesBreakpoint(line, module))
+            return OnProcedureEntryAsync(line, module, frame);
+
+        // The new F8 stop leaves Run To Cursor targets and watch evaluation at their existing positions.
+        if (_isAborting)
+            throw new StopExecutionSignal();
+        _stepMode = StepMode.None;
+        return SuspendAtBreakAsync(StopReason.Step, line, module, frame);
+    }
+
     public ValueTask OnDeclarationAsync(int line, string module, IDebugFrame frame)
         => MatchesBreakpoint(line, module) || MatchesRunTo(line, module)
             ? OnStatementAsync(line, module, frame) : ValueTask.CompletedTask;

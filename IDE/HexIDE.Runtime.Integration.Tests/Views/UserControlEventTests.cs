@@ -1,8 +1,12 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Debugging;
 using HexIDE.Runtime.Interpreter;
+using HexIDE.Runtime.ProjectElements;
 
 namespace HexIDE.Runtime.Integration.Tests.Views;
 
@@ -91,6 +95,76 @@ public partial class UserControlKeyTests
         ((VBUserControl)run.Named("uc1")).ExecuteSub("FireNow", [new Vb6Value(11)]);
 
         run.Lib.Printed.Select(v => v.Value).Should().Equal("before11", "uc1_Changed 11", "after11");
+    }
+
+    [AvaloniaFact]
+    public async Task StepInto_a_UserControls_raise_to_its_form_keeps_the_existing_stops()
+    {
+        // #8471: the oracle's "Not measured" list includes events a UserControl raises to its form.
+        using var run = new Run("", formCode: SingleUserControlHandler + """
+            Private Sub Form_Click()
+                uc1.FireNow 11
+            End Sub
+            """, controlCode: UserControlEventCode);
+        var form = run.Context.FormInstance!.ClassDef;
+        var control = ((VBUserControl)run.Named("uc1")).Context!.FormInstance!.ClassDef;
+        var click = form.PrePass.Procedures["Form_Click"].Declaration!.Start.Line;
+        var handler = form.PrePass.Procedures["uc1_Changed"].Declaration!.Start.Line;
+        var fire = control.PrePass.Procedures["FireNow"].Declaration!.Start.Line;
+        var dbg = new DebugController { TimeSliceMs = null };
+        run.Context.Interpreter!.DebugController = dbg;
+        var stops = new List<(string Module, int Line)>();
+        dbg.SetBreakpoints(control.Name, [fire + 2]);
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+
+        await run.Context.ControlEvent("Form_Click").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        stops.Should().Equal((control.Name, fire + 2), (form.Name, handler + 1), (form.Name, handler + 2),
+            (control.Name, fire + 3), (control.Name, fire + 4), (form.Name, click + 2));
+        run.Lib.Printed.Select(v => v.Value).Should().Equal("before11", "uc1_Changed 11", "after11");
+    }
+
+    [AvaloniaFact]
+    public async Task StepInto_a_class_raise_reaches_its_UserControl_listeners_declaration()
+    {
+        // #8471's class RaiseEvent path, with the handler in a placed UserControl.
+        var form = Run.BuildForm("", """
+            Private Sub Form_Click()
+                uc1.FireFromClass
+            End Sub
+            """, """
+            Private WithEvents c As Source
+            Public Sub FireFromClass()
+                Set c = New Source
+                c.Fire
+            End Sub
+            Private Sub c_Hit(ByVal n As Long)
+                Debug.Print n
+            End Sub
+            """, "", false, null, "", null, "Dial", null, "VB.Form");
+        var source = new ModuleDefinition(form.Owner, "Source", ModuleKind.ClassModule);
+        source.UpdateCode("Public Event Hit(ByVal n As Long)\nPublic Sub Fire()\nRaiseEvent Hit(5)\nEnd Sub\n");
+        form.Owner.AddModule(source);
+        using var run = new Run(form);
+        var control = ((VBUserControl)run.Named("uc1")).Context!.FormInstance!.ClassDef;
+        var handler = control.PrePass.Procedures["c_Hit"].Declaration!.Start.Line;
+        var call = control.PrePass.Procedures["FireFromClass"].Declaration!.Start.Line;
+        var formModule = run.Context.FormInstance!.ClassDef;
+        var click = formModule.PrePass.Procedures["Form_Click"].Declaration!.Start.Line;
+        var interpreter = run.Context.Interpreter!;
+        interpreter.Modules.TryGet("Source", out var sourceModule).Should().BeTrue();
+        var fire = sourceModule.PrePass.Procedures["Fire"].Declaration!.Start.Line;
+        var dbg = new DebugController { TimeSliceMs = null };
+        interpreter.DebugController = dbg;
+        var stops = new List<(string Module, int Line)>();
+        dbg.SetBreakpoints(sourceModule.Name, [fire + 1]);
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+
+        await run.Context.ControlEvent("Form_Click").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        run.Lib.Printed.Select(v => v.Value).Should().Equal(5L);
+        stops.Should().Equal((sourceModule.Name, fire + 1), (control.Name, handler), (control.Name, handler + 1),
+            (control.Name, handler + 2), (sourceModule.Name, fire + 2), (control.Name, call + 3), (formModule.Name, click + 2));
     }
 
     [AvaloniaFact]

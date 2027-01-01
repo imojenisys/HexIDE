@@ -868,6 +868,13 @@ SHALL reach the caller's next line. These positions retain the callee's frame un
 
 Event handlers SHALL also stop on their End Sub when stepping (#4619, measured in
 [the idle-break oracle](../../../docs/vb6-fidelity-oracle/break-on-an-idle-program-and-a-step-off-an-event-handler.md)).
+For a class's `RaiseEvent`, Step Into SHALL stop at the handler's declaration
+([measured `c.Fire` row](../../../docs/vb6-fidelity-oracle/where-step-into-stops-around-dim-static-const-and-redim.md#step-into-for-every-kind-of-procedure-in-a-form-and-a-class-2026-12-24-5295-ide-sp6), #8471).
+
+#### Scenario: Step Into a class event raised by code
+- **WHEN** Step Into runs a class's `RaiseEvent` statement with a listener
+- **THEN** the debugger SHALL stop on the listener's handler declaration, then its statements and natural End line
+- **AND** the debugger SHALL visit each handler in dispatch order before returning to the raiser
 
 #### Scenario: Step off an event handler
 - **WHEN** Step Over runs Form_Click's last statement

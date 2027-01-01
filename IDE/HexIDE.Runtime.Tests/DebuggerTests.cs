@@ -612,6 +612,204 @@ public class DebuggerTests : BaseVBTestFixture
         await run.Guarded();
     }
 
+    private const string RaiseHit = """
+        Public Event Hit(ByVal n As Long)
+        Public Sub Fire()
+            RaiseEvent Hit(5)
+        End Sub
+        """;
+
+    private const string ListenForHit = """
+        Private WithEvents c As Source
+        Public Sub Attach(ByVal sender As Source)
+            Set c = sender
+        End Sub
+        Private Sub c_Hit(ByVal n As Long)
+            Debug.Print n
+        End Sub
+        """;
+
+    private const string FireWithListener = """
+        Dim c As New Source
+        Dim a As New Listener
+        a.Attach c
+        c.Fire
+        """;
+
+    [Fact]
+    public async Task RaiseEvent_StepInto_matches_the_measured_form_handler()
+    {
+        // #8471, the c.Fire row in the second run of
+        // docs/vb6-fidelity-oracle/where-step-into-stops-around-dim-static-const-and-redim.md.
+        var dbg = new DebugController();
+        var vb = new BasicInterpreter(new MockStdLib(debug), context, rootEnv, """
+            Private WithEvents c As Source
+            Public Tag As String
+            Private Sub Form_Load()
+                Set c = New Source
+                c.Fire
+            End Sub
+            Private Sub c_Hit(ByVal n As Long)
+                Me.Tag = n
+            End Sub
+            """, primaryName: "Form1", classModules: [("Source", RaiseHit)],
+            primaryKind: InterpreterModuleKind.Form) { DebugController = dbg };
+        var form = vb.NewFormInstance(vb.PrimaryModule);
+        await vb.RunFormDeclarations(form);
+
+        var stops = new List<(string Module, int Line)>();
+        dbg.SetBreakpoints("Form1", [5]);
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+        await vb.RaiseFormEvent(form, "Form_Load").Guarded();
+
+        stops.Should().Equal(("Form1", 5), ("Source", 2), ("Source", 3),
+            ("Form1", 7), ("Form1", 8), ("Form1", 9), ("Source", 4), ("Form1", 6));
+    }
+
+    [Fact]
+    public async Task RaiseEvent_StepInto_visits_each_listener_in_attach_order()
+    {
+        // #8471's declaration stop, once per listener in the existing dispatch order.
+        var (vb, dbg) = NewDebuggable("""
+            Dim c As New Source
+            Dim a As New FirstListener
+            Dim b As New SecondListener
+            a.Attach c
+            b.Attach c
+            c.Fire
+            """, "M", ("Source", RaiseHit), ("FirstListener", ListenForHit), ("SecondListener", ListenForHit));
+        var stops = new List<(string Module, int Line)>();
+        dbg.SetBreakpoints("Source", [3]);
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+        await vb.Execute().Guarded();
+
+        stops.Should().Equal(("Source", 3), ("FirstListener", 5), ("FirstListener", 6), ("FirstListener", 7),
+            ("SecondListener", 5), ("SecondListener", 6), ("SecondListener", 7), ("Source", 4));
+    }
+
+    [Fact]
+    public async Task RaiseEvent_StepInto_visits_a_nested_handler_before_returning()
+    {
+        // #8471's declaration stop applies to each explicit raise in the chain.
+        var (vb, dbg) = NewDebuggable("""
+            Dim c As New Source
+            Dim a As New Listener
+            Dim b As New NextListener
+            a.Attach c
+            b.Attach a
+            c.Fire
+            """, "M", ("Source", RaiseHit),
+            ("Listener", "Public Event Hit(ByVal n As Long)\n" +
+                ListenForHit.Replace("Debug.Print n", "RaiseEvent Hit(n)", StringComparison.Ordinal)),
+            ("NextListener", ListenForHit.Replace(" As Source", " As Listener", StringComparison.Ordinal)));
+        var stops = new List<(string Module, int Line)>();
+        dbg.SetBreakpoints("Source", [3]);
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+        await vb.Execute().Guarded();
+
+        stops.Should().Equal(("Source", 3), ("Listener", 6), ("Listener", 7),
+            ("NextListener", 5), ("NextListener", 6), ("NextListener", 7), ("Listener", 8), ("Source", 4));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RaiseEvent_Halts_at_the_sink_with_or_without_a_trap_in_the_raiser(bool trap)
+    {
+        // #8471 preserves the measured error boundary (#1011, rows b2 and b3).
+        var source = trap ? RaiseHit.Replace("    RaiseEvent", "    On Error Resume Next\n    RaiseEvent",
+            StringComparison.Ordinal) : RaiseHit;
+        var (vb, dbg) = NewDebuggable(FireWithListener, "M", ("Source", source),
+            ("Listener", ListenForHit.Replace("Debug.Print n", "Err.Raise 5", StringComparison.Ordinal)));
+        var errors = new List<int>();
+        dbg.HaltHost = error => { errors.Add(error.Error.ErrNo); return Task.FromResult(true); };
+        var stops = new List<StoppedInfo>();
+        dbg.Stopped += info => { stops.Add(info); dbg.Stop(); };
+        await vb.Execute().Guarded();
+
+        errors.Should().Equal(5);
+        stops.Should().ContainSingle().Which.Should().Be(new StoppedInfo(StopReason.RuntimeError, "Listener", 6));
+    }
+
+    [Theory]
+    [InlineData("Source", 3, true, "Source", 4)]
+    [InlineData("Listener", 6, false, "Source", 4)]
+    [InlineData("Source", 3, false, "M", 5)]
+    public async Task RaiseEvent_StepOver_and_StepOut_keep_their_current_stops(
+        string module, int line, bool stepOver, string nextModule, int nextLine)
+    {
+        // #8471 preserves HexIDE's existing depth steps. The VB6 probe pressed F8 only.
+        var (vb, dbg) = NewDebuggable(FireWithListener + "\nDebug.Print 99", "M", ("Source", RaiseHit),
+            ("Listener", ListenForHit));
+        dbg.SetBreakpoints(module, [line]);
+        var stops = new List<StoppedInfo>();
+        dbg.Stopped += info =>
+        {
+            stops.Add(info);
+            if (stops.Count > 1) dbg.Continue();
+            else if (stepOver) dbg.StepOver();
+            else dbg.StepOut();
+        };
+        await vb.Execute().Guarded();
+
+        stops.Select(info => (info.Reason, info.Module, info.Line)).Should().Equal(
+            (StopReason.Breakpoint, module, line), (StopReason.Step, nextModule, nextLine));
+        AssertDebugLog([new Vb6Value(5L), 99]);
+    }
+
+    [Fact]
+    public async Task RaiseEvent_StepInto_without_a_listener_goes_to_the_next_statement()
+    {
+        var source = RaiseHit.Replace("RaiseEvent Hit(5)", "RaiseEvent Hit(5)\n    Debug.Print 99", StringComparison.Ordinal);
+        var (vb, dbg) = NewDebuggable("Dim c As New Source\nc.Fire\n", "M", ("Source", source));
+        dbg.SetBreakpoints("Source", [3]);
+        var stops = new List<(string Module, int Line)>();
+        dbg.Stopped += info => { stops.Add((info.Module, info.Line)); dbg.StepInto(); };
+        await vb.Execute().Guarded();
+
+        stops.Should().Equal(("Source", 3), ("Source", 4), ("Source", 5));
+        AssertDebugLog([99]);
+    }
+
+    [Theory]
+    [InlineData(false, 5, true)]
+    [InlineData(false, 6, true)]
+    [InlineData(true, 5, false)]
+    [InlineData(true, 6, true)]
+    public async Task RaiseEvent_explicit_targets_keep_their_current_stops(bool runToCursor, int line, bool stopsThere)
+    {
+        // #8471 changes F8 only. Run To Cursor in a handler's body works, and a breakpoint can also reach its header.
+        var (vb, dbg) = NewDebuggable(FireWithListener, "M", ("Source", RaiseHit), ("Listener", ListenForHit));
+        if (runToCursor)
+            dbg.RunToCursor("Listener", line);
+        else
+            dbg.SetBreakpoints("Listener", [line]);
+        var stops = new List<StoppedInfo>();
+        dbg.Stopped += info => { stops.Add(info); dbg.Continue(); };
+        await vb.Execute().Guarded();
+
+        stops.Select(info => (info.Reason, info.Module, info.Line)).Should().Equal(
+            stopsThere ? [(StopReason.Breakpoint, "Listener", line)] : []);
+    }
+
+    [Fact]
+    public async Task RaiseEvent_BreakWhenChanged_stops_on_the_handler_statement()
+    {
+        var (vb, dbg) = NewDebuggable(FireWithListener, "M", ("Source", "Private n As Long\n" + RaiseHit),
+            ("Listener", ListenForHit));
+        dbg.SetWatchBreaks([new WatchBreakSpec("n", BreakOnChange: true)]);
+        var stops = new List<StoppedInfo>();
+        dbg.Stopped += info =>
+        {
+            stops.Add(info);
+            dbg.SetWatchBreaks([]);
+            dbg.Continue();
+        };
+        await vb.Execute().Guarded();
+
+        stops.Select(info => (info.Reason, info.Module, info.Line)).Should().Equal((StopReason.Watch, "Listener", 6));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

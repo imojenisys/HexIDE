@@ -494,8 +494,10 @@ position, and so does a refused step. What VB6 does with the caret there hasn't 
   `IdleBreakTests`. Module-level variable declarations still run without a step stop. Direct calls to standard-module Subs now stop
   at their declarations before their first statements on Step Into ([#5295](https://github.com/hexide-io/HexIDE/issues/5295),
   [measured stops](vb6-fidelity-oracle/where-step-into-stops-around-dim-static-const-and-redim.md)).
-  Functions, Properties and class/form Subs (including Class_Initialize and Class_Terminate) retain their existing
-  direct-entry handling, unmeasured. Step Over and Step Out retain their existing depth rules. Step Out from such a
+  The later [procedure probe](vb6-fidelity-oracle/where-step-into-stops-around-dim-static-const-and-redim.md#step-into-for-every-kind-of-procedure-in-a-form-and-a-class-2026-12-24-5295-ide-sp6)
+  measured declaration and End stops for Functions, Properties, class/form Subs, Class_Initialize and Class_Terminate,
+  which HexIDE also matches (#8442). Its `c.Fire` row measures the same stops for a class's `RaiseEvent` handler (#8471).
+  Step Over and Step Out retain their existing depth rules. Step Out from such a
   declaration stops on the caller's next statement in VB6 ([measured on 2026-12-22](vb6-fidelity-oracle/break-on-an-idle-program-and-a-step-off-an-event-handler.md#stepping-from-a-ctrlbreak-in-a-modal-wait-nested-modal-waits-and-an-ordinary-step-out-2026-12-22-7552-ide-sp6));
   Step Over from one is unmeasured here.
 - **History:** #1010 fixed a startup split across dispatches that disarmed the starting step before Load. Its
