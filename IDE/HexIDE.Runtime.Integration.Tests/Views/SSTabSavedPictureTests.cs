@@ -353,6 +353,91 @@ public class SSTabSavedPictureTests : WindowTestFixture
         }
     }
 
+    // #8073: assigning a saved tab picture carries the same refusal to the control that draws it.
+    [AvaloniaTheory]
+    [InlineData("Image", false, false, false)]
+    [InlineData("Image", true, false, false)]
+    [InlineData("PictureBox", false, false, false)]
+    [InlineData("PictureBox", true, false, false)]
+    [InlineData("Image", true, true, false)]
+    [InlineData("PictureBox", true, true, false)]
+    [InlineData("Image", true, false, true)]
+    [InlineData("PictureBox", true, false, true)]
+    public void A_saved_picture_refuses_where_the_copy_is_drawn(string control, bool hidden, bool copyBack, bool inFrame)
+    {
+        var copy = copyBack ? """
+            Dim picture As Object
+            Set picture = Destination.Picture
+            Set SSTab1.TabPicture(2) = picture
+            """ : "";
+        var destination = $$"""
+            Begin VB.{{control}} Destination
+               Left = {{(inFrame ? 120 : 6000)}}
+               Top = {{(inFrame ? 360 : 0)}}
+               Width = 600
+               Height = 600
+               Visible = {{(hidden && !inFrame ? 0 : -1)}}
+            End
+            """;
+        if (inFrame)
+            destination = $$"""
+                Begin VB.Frame Frame1
+                   Left = 6000
+                   Width = 1500
+                   Height = 1500
+                   Visible = 0
+                   {{destination}}
+                End
+                """;
+        var reveal = copyBack ? "SSTab1.TabVisible(2) = True" : $"{(inFrame ? "Frame1" : "Destination")}.Visible = True";
+        var source = Form(PictureLine, destination) + "\n" + $$"""
+            Private Sub Form_Load()
+                SSTab1.TabVisible(1) = False
+                SSTab1.TabVisible(2) = False
+                Set Destination.Picture = SSTab1.TabPicture(1)
+                {{copy}}
+            End Sub
+
+            Private Sub Reveal()
+                {{reveal}}
+            End Sub
+            """;
+        var project = new ProjectDefinition(VBProjectType.EXE, "Probe");
+        var form = new FormDeserializer().Deserialize(project, source, new Sink(),
+            FrxDeserializer.Read(Record("BM"u8.ToArray()), source))!;
+        project.AddForm(form);
+        using var cancellation = new CancellationTokenSource();
+        var faults = new List<Exception>();
+        void RecordFault(VBWindowContext context, Exception fault)
+        {
+            if (ReferenceEquals(context.FormDefinition, form))
+                faults.Add(fault);
+        }
+
+        VBWindowContext.Faulted += RecordFault;
+        try
+        {
+            VBLoader.RunForm(form, cancellation.Token, out var window);
+            faults.Should().BeEmpty("assigning the picture does not draw it");
+            Capture(window);
+            Dispatcher.UIThread.RunJobs();
+            if (hidden)
+            {
+                faults.Should().BeEmpty("both the source and the destination are hidden");
+                window.Context.ExecuteSub("Reveal");
+                Capture(window);
+                Dispatcher.UIThread.RunJobs();
+            }
+            faults.Should().ContainSingle().Which.Should().BeOfType<NotImplementedException>()
+                .Which.Message.Should().Be("HexIDE can't read this picture's file (#4882)");
+        }
+        finally
+        {
+            VBWindowContext.Faulted -= RecordFault;
+            cancellation.Cancel();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false, false, "(#4882)")]
     [InlineData(true, false, "(#4882)")]

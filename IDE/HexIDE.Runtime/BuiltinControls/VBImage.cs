@@ -28,7 +28,7 @@ public class VBImage : Control, ICustomHitTest
 
     static VBImage()
     {
-        AffectsRender<VBImage>(PictureProperty, StretchProperty, VBProps.PictureLimitProperty);
+        AffectsRender<VBImage>(PictureProperty, StretchProperty, VBProps.PictureLimitProperty, IsVisibleProperty, PictureDrawingRefusal.Property);
         // Before Click, so MouseUp comes first, as for a Label (#974, #861).
         AttachedEvents.AttachMouse<VBImage>(AttachedEvents.DblClick.InPlaceOfMouseDown);
         AttachedEvents.AttachClick<VBImage>(AttachedEvents.ClickRelease.OverTheControl);
@@ -45,7 +45,13 @@ public class VBImage : Control, ICustomHitTest
     public byte[]? Picture
     {
         get => GetValue(PictureProperty);
-        set => SetValue(PictureProperty, value);
+        set => SetPictureData(value, null);
+    }
+
+    private void SetPictureData(byte[]? bytes, NotImplementedException? refusal)
+    {
+        PictureDrawingRefusal.Set(this, refusal);
+        SetValue(PictureProperty, bytes);
     }
 
     /// <summary>
@@ -86,7 +92,7 @@ public class VBImage : Control, ICustomHitTest
     {
         var bytes = picture?.DrawingBytes;
         runtimePictureSize = picture?.PixelSize;
-        Picture = bytes;
+        SetPictureData(bytes, picture?.SavedTabDrawRefusal);
         FitRuntimePicture();
     }
 
@@ -177,6 +183,7 @@ public class VBImage : Control, ICustomHitTest
         base.Render(context);
         if (Inset > 0)
             FrameEdge.Border(context, new Rect(Bounds.Size), isSunken: Inset == 2);
+        PictureDrawingRefusal.Report(this);
         if (Decode() is not { } bitmap)
         {
             if (PictureOutcome == PictureDecodeOutcome.TooLarge)
