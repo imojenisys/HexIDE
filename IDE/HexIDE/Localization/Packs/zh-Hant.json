@@ -738,6 +738,7 @@
     "Str.Options.Theme.GroupHeader": "IDE 佈景主題",
     "Str.Theme.HighContrastLight": "高對比淺色",
     "Str.Theme.HighContrastDark": "高對比深色",
+    "Str.Theme.ProfileThemeName": "{0}（來自設定檔）",
     "Str.Options.Theme.ThemeLabel": "佈景主題:",
     "Str.Options.Look.GroupHeader": "IDE 外觀",
     "Str.Options.Look.LookLabel": "外觀:",

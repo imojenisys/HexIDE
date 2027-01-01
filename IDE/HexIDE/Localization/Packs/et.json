@@ -673,6 +673,7 @@
     "Str.Options.Theme.GroupHeader": "IDE kujundus",
     "Str.Theme.HighContrastLight": "Suure kontrastsusega hele",
     "Str.Theme.HighContrastDark": "Suure kontrastsusega tume",
+    "Str.Theme.ProfileThemeName": "{0} (profiilist)",
     "Str.Options.Theme.ThemeLabel": "Kujundus:",
     "Str.Options.Look.GroupHeader": "IDE välimus",
     "Str.Options.Look.LookLabel": "Välimus:",

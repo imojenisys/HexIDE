@@ -673,6 +673,7 @@
     "Str.Options.Theme.GroupHeader": "IDEaren gaia",
     "Str.Theme.HighContrastLight": "Kontraste handiko argia",
     "Str.Theme.HighContrastDark": "Kontraste handiko iluna",
+    "Str.Theme.ProfileThemeName": "{0} (profilekoa)",
     "Str.Options.Theme.ThemeLabel": "Gaia:",
     "Str.Options.Look.GroupHeader": "IDEaren itxura",
     "Str.Options.Look.LookLabel": "Itxura:",

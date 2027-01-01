@@ -704,6 +704,7 @@
     "Str.Options.Theme.GroupHeader": "IDE:n teema",
     "Str.Theme.HighContrastLight": "Suuri kontrasti vaalea",
     "Str.Theme.HighContrastDark": "Suuri kontrasti tumma",
+    "Str.Theme.ProfileThemeName": "{0} (profiilista)",
     "Str.Options.Theme.ThemeLabel": "Teema:",
     "Str.Options.Look.GroupHeader": "IDE:n ulkoasu",
     "Str.Options.Look.LookLabel": "Ulkoasu:",

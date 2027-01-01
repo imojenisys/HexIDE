@@ -699,6 +699,7 @@
     "Str.Options.Theme.GroupHeader": "Giao diện IDE",
     "Str.Theme.HighContrastLight": "Tương phản cao sáng",
     "Str.Theme.HighContrastDark": "Tương phản cao tối",
+    "Str.Theme.ProfileThemeName": "{0} (từ hồ sơ)",
     "Str.Options.Theme.ThemeLabel": "Giao diện:",
     "Str.Options.Look.GroupHeader": "Diện mạo IDE",
     "Str.Options.Look.LookLabel": "Diện mạo:",

@@ -777,6 +777,7 @@
     "Str.Options.Theme.GroupHeader": "ערכת נושא של ה-IDE",
     "Str.Theme.HighContrastLight": "ניגודיות גבוהה בהירה",
     "Str.Theme.HighContrastDark": "ניגודיות גבוהה כהה",
+    "Str.Theme.ProfileThemeName": "{0} (מהפרופיל)",
     "Str.Options.Theme.ThemeLabel": "ערכת נושא:",
     "Str.Options.Look.GroupHeader": "המראה של ה-IDE",
     "Str.Options.Look.LookLabel": "מראה:",

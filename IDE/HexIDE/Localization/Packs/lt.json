@@ -707,6 +707,7 @@
     "Str.Options.Theme.GroupHeader": "IDE apipavidalinimas",
     "Str.Theme.HighContrastLight": "Didelis kontrastas šviesus",
     "Str.Theme.HighContrastDark": "Didelis kontrastas tamsus",
+    "Str.Theme.ProfileThemeName": "{0} (iš profilio)",
     "Str.Options.Theme.ThemeLabel": "Apipavidalinimas:",
     "Str.Options.Look.GroupHeader": "IDE išvaizda",
     "Str.Options.Look.LookLabel": "Išvaizda:",

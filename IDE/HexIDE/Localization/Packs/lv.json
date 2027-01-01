@@ -707,6 +707,7 @@
     "Str.Options.Theme.GroupHeader": "IDE motīvs",
     "Str.Theme.HighContrastLight": "Augsts kontrasts gaišs",
     "Str.Theme.HighContrastDark": "Augsts kontrasts tumšs",
+    "Str.Theme.ProfileThemeName": "{0} (no profila)",
     "Str.Options.Theme.ThemeLabel": "Motīvs:",
     "Str.Options.Look.GroupHeader": "IDE izskats",
     "Str.Options.Look.LookLabel": "Izskats:",

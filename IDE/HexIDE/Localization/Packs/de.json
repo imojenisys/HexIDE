@@ -743,6 +743,7 @@
     "Str.Options.Theme.GroupHeader": "IDE-Design",
     "Str.Theme.HighContrastLight": "Hoher Kontrast hell",
     "Str.Theme.HighContrastDark": "Hoher Kontrast dunkel",
+    "Str.Theme.ProfileThemeName": "{0} (aus dem Profil)",
     "Str.Options.Theme.ThemeLabel": "Design:",
     "Str.Options.Look.GroupHeader": "IDE-Aussehen",
     "Str.Options.Look.LookLabel": "Aussehen:",

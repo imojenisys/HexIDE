@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using HexIDE.Forms.ViewModels.Options;
 using HexIDE.Forms.Views.Options;
 using HexIDE.IDE;
@@ -11,6 +13,34 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class EnvironmentGeneralPageViewIntegrationTests
 {
+    [AvaloniaTheory]
+    [InlineData(340)]
+    [InlineData(700)]
+    public void LastCheckBoxAlignsWithGroupedCheckBoxes(double width)
+    {
+        new HexIDE.Localization.LocalizationService().Apply("en");
+        var view = new EnvironmentGeneralPageView
+        {
+            DataContext = new EnvironmentGeneralPageViewModel(Substitute.For<ISettingsService>()),
+        };
+        var window = new Window { Content = view, Width = width, Height = 600 };
+        window.Show();
+        try
+        {
+            window.SetRenderScaling(1.5);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var boxes = view.GetLogicalDescendants().OfType<CheckBox>().ToArray();
+            boxes.Should().HaveCount(4);
+            var last = boxes[^1];
+            last.Content.Should().Be("RDCore projects: set Win64 only on Windows");
+            var left = last.TranslatePoint(default, view)!.Value.X;
+            foreach (var box in boxes[..^1])
+                left.Should().Be(box.TranslatePoint(default, view)!.Value.X);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void Page_RendersBothGroups_AndLoadsReloadSetting()
     {

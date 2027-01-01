@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using Avalonia;
 using HexIDE.Addins;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
@@ -7,6 +9,8 @@ using HexIDE.Forms.ViewModels.Options;
 using HexIDE.IDE;
 using HexIDE.Keymaps;
 using HexIDE.Localization;
+using HexIDE.Profiles;
+using HexIDE.Tests.Infrastructure;
 using HexIDE.Themes;
 
 namespace HexIDE.Tests.ViewModels;
@@ -430,6 +434,151 @@ public class OptionsViewModelTests
     }
 
     // ── Theme live preview ──────────────────────────────────────
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancelRestoresTheProfileTheme(bool previewAnotherTheme)
+    {
+        WithProfileTheme((_, path, settings, themes, open) =>
+        {
+            var original = Application.Current!.Resources.MergedDictionaries.Last();
+            var contents = File.ReadAllBytes(path);
+            var options = open();
+            if (previewAnotherTheme) Page<ThemePageViewModel>(options).SelectedTheme = "Classic";
+            options.CancelCommand.Execute(null);
+
+            themes.ActiveTheme.Should().Be("Custom");
+            Application.Current.Resources.MergedDictionaries.Last().Should().BeSameAs(original);
+            File.ReadAllBytes(path).Should().Equal(contents);
+            settings.HasExplicitThemeChoice.Should().BeFalse();
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UntouchedThemeLeavesScreenAndSettingsFileAlone(bool savedChoice)
+    {
+        WithProfileTheme((_, path, settings, themes, open) =>
+        {
+            if (savedChoice)
+            {
+                settings.ActiveTheme = "Dark";
+                settings.Save();
+                themes.Apply("Dark");
+            }
+            var original = Application.Current!.Resources.MergedDictionaries.Last();
+            var contents = File.ReadAllBytes(path);
+            var options = open();
+            options.OkCommand.Execute(null);
+
+            File.ReadAllBytes(path).Should().Equal(contents);
+            Application.Current.Resources.MergedDictionaries.Last().Should().BeSameAs(original);
+            themes.ActiveTheme.Should().Be(savedChoice ? "Dark" : "Custom");
+            new SettingsService(path).HasExplicitThemeChoice.Should().Be(savedChoice);
+        });
+    }
+
+    [AvaloniaFact]
+    public void PickingTheProfileThemeClearsTheSavedChoiceAcrossStarts()
+    {
+        WithProfileTheme((profile, path, settings, themes, open) =>
+        {
+            var options = open();
+            Page<ThemePageViewModel>(options).SelectedTheme = "Classic 95";
+            themes.ActiveTheme.Should().Be("Classic 95");
+            options.OkCommand.Execute(null);
+            var restarted = new SettingsService(path, profile);
+            restarted.HasExplicitThemeChoice.Should().BeTrue();
+            themes.Apply(profile, restarted);
+            themes.ActiveTheme.Should().Be("Classic 95");
+
+            options = open();
+            var page = Page<ThemePageViewModel>(options);
+            page.SelectedTheme = page.AvailableThemes.Single(theme => theme.ToString() == "Custom");
+            themes.ActiveTheme.Should().Be("Custom");
+            settings.HasExplicitThemeChoice.Should().BeTrue("preview must not change the saved choice");
+            options.OkCommand.Execute(null);
+
+            settings.HasExplicitThemeChoice.Should().BeFalse();
+            using var disk = JsonDocument.Parse(File.ReadAllText(path));
+            disk.RootElement.TryGetProperty("activeTheme", out _).Should().BeFalse();
+            disk.RootElement.GetProperty("futureSetting").GetBoolean().Should().BeTrue();
+
+            restarted = new SettingsService(path, profile);
+            restarted.HasExplicitThemeChoice.Should().BeFalse();
+            themes.Apply(profile, restarted);
+            themes.ActiveTheme.Should().Be("Custom");
+
+            var noProfile = new SettingsService(path);
+            noProfile.HasExplicitThemeChoice.Should().BeFalse();
+            themes.Apply(noProfile.ActiveTheme);
+            themes.ActiveTheme.Should().Be("Classic");
+
+            // A different profile can still supply its own settings default.
+            var other = profile with { Theme = null };
+            themes.Apply(other, new SettingsService(path, other));
+            themes.ActiveTheme.Should().Be("Abyss");
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoreDefaultsPreviewsAndCommitsTheProfileTheme(bool resetAll)
+    {
+        WithProfileTheme((profile, path, settings, themes, open) =>
+        {
+            settings.ActiveTheme = "Dark";
+            settings.Save();
+            themes.Apply(profile, settings);
+            var options = open();
+            if (resetAll) options.ResetAllCommand.Execute(null);
+            else options.RestorePageDefaultsCommand.Execute(null);
+
+            themes.ActiveTheme.Should().Be("Custom");
+            settings.HasExplicitThemeChoice.Should().BeTrue();
+            options.OkCommand.Execute(null);
+            new SettingsService(path, profile).HasExplicitThemeChoice.Should().BeFalse();
+        });
+    }
+
+    private void WithProfileTheme(Action<ProfileSnapshot, string, SettingsService, ThemeService, Func<OptionsViewModel>> check)
+    {
+        var root = ResolvedTemp.CreateDirectory("hexide-options-profile-");
+        var themes = new ThemeService(root);
+        try
+        {
+            var path = Path.Combine(root, "settings.json");
+            File.WriteAllText(path, """{ "futureSetting" : true }""");
+            File.WriteAllText(Path.Combine(root, "profile.json"),
+                """{"schemaVersion":1,"id":"custom","theme":"theme.json","settingsDefaults":"defaults.json"}""");
+            File.WriteAllText(Path.Combine(root, "defaults.json"), """{"activeTheme":"Abyss"}""");
+            File.WriteAllText(Path.Combine(root, "theme.json"),
+                """{"name":"Custom","themeVariant":"Dark","colors":{"ReadOnlyText":"#123456"}}""");
+            var profile = new ProfileResolver(root, root).Resolve(root)!;
+            var settings = new SettingsService(path, profile);
+            _languageSwitch.AvailableLanguages.Returns([new LanguageInfo("system", "System default", "ltr")]);
+            _languageSwitch.ActiveLanguage.Returns("system");
+            themes.Apply(profile, settings);
+
+            OptionsViewModel Open()
+            {
+                var options = new OptionsViewModel(settings, themes, _keymapService, _languageSwitch, _addinRegistry,
+                    _addinOptions, _devMode, _localization, _eventBus);
+                options.SelectedNode = Flatten(options.RootNodes).Single(node => node.Page is ThemePageViewModel);
+                return options;
+            }
+
+            check(profile, path, settings, themes, Open);
+        }
+        finally
+        {
+            themes.Apply("Classic");
+            Directory.Delete(root, true);
+        }
+    }
 
     [AvaloniaFact]
     public void ThemePage_AppliesThemeLiveOnChange()

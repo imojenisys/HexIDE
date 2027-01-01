@@ -711,6 +711,7 @@
     "Str.Options.Theme.GroupHeader": "IDE Theme",
     "Str.Theme.HighContrastLight": "High contrast light",
     "Str.Theme.HighContrastDark": "High contrast dark",
+    "Str.Theme.ProfileThemeName": "{0} (from profile)",
     "Str.Options.Theme.ThemeLabel": "Theme:",
     "Str.Options.Look.GroupHeader": "IDE Look",
     "Str.Options.Look.LookLabel": "Look:",

@@ -170,6 +170,18 @@ that belongs to the UI thread, because the profile is read before that thread st
 - **THEN** Classic is applied instead of the profile theme
 - **AND** an omitted saved theme choice would allow the profile payload to override the profile default
 
+#### Scenario: Opening Options with a profile theme
+- **WHEN** the active profile supplies a theme
+- **THEN** the Theme page offers it once by name and distinguishes it from any same-named theme
+- **AND** it is selected when it is the applied theme
+- **AND** confirming an untouched Options dialog leaves the theme and settings file unchanged
+
+#### Scenario: Returning to a profile's theme
+- **WHEN** the developer selects the profile theme, restores the Theme page's defaults, or resets all Options pages
+- **THEN** the IDE previews the prepared profile theme without loading its file again
+- **AND** Cancel restores the theme applied when Options opened
+- **AND** OK removes the explicit saved theme choice so subsequent launches use their profile's defaults
+
 #### Scenario: A known colour is invalid
 - **WHEN** a theme payload contains a valid colour followed by an invalid known colour
 - **THEN** the loader refuses the bundle with source and file attribution

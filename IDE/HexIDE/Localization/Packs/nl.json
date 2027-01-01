@@ -738,6 +738,7 @@
     "Str.Options.Theme.GroupHeader": "IDE-thema",
     "Str.Theme.HighContrastLight": "Hoog contrast licht",
     "Str.Theme.HighContrastDark": "Hoog contrast donker",
+    "Str.Theme.ProfileThemeName": "{0} (uit het profiel)",
     "Str.Options.Theme.ThemeLabel": "Thema:",
     "Str.Options.Look.GroupHeader": "IDE-uiterlijk",
     "Str.Options.Look.LookLabel": "Uiterlijk:",

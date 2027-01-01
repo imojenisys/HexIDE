@@ -777,6 +777,7 @@
     "Str.Options.Theme.GroupHeader": "IDE テーマ",
     "Str.Theme.HighContrastLight": "ハイコントラスト（ライト）",
     "Str.Theme.HighContrastDark": "ハイコントラスト（ダーク）",
+    "Str.Theme.ProfileThemeName": "{0}（プロファイルから）",
     "Str.Options.Theme.ThemeLabel": "テーマ:",
     "Str.Options.Look.GroupHeader": "IDE の外観",
     "Str.Options.Look.LookLabel": "外観:",

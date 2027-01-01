@@ -35,7 +35,7 @@ public partial class OptionsViewModel : ObservableObject, IDialog
     private readonly Func<string, Task<bool>>? _confirmAddinWithdrawal;
     private readonly Func<IReadOnlyList<HexIDE.Lsp.ServerChatToolsCandidate>>? _serverChatTools;
     private readonly Func<IOptionsPage?>? _lookPage;
-    private readonly string _originalTheme;
+    private readonly Action _restoreTheme;
     private readonly string _originalLanguage;
     private readonly List<IOptionsPage> _pages = [];
     private readonly List<AddinOptionsPageViewModel> _addinPages = [];
@@ -85,7 +85,10 @@ public partial class OptionsViewModel : ObservableObject, IDialog
         _devMode = devMode;
         _localization = localization;
         _eventBus = eventBus;
-        _originalTheme = themeService.ActiveTheme;
+        var originalTheme = themeService.ActiveTheme;
+        _restoreTheme = themeService is ThemeService { IsProfileThemeActive: true } themes
+            ? themes.ApplyProfileTheme
+            : () => themeService.Apply(originalTheme);
         _originalLanguage = languageSwitch.ActiveLanguage;
 
         BuildTree(windows);
@@ -244,7 +247,7 @@ public partial class OptionsViewModel : ObservableObject, IDialog
         _localization.LanguageChanged -= OnLanguageChanged;
         foreach (var page in _pages.OfType<IDisposable>()) page.Dispose();
         foreach (var page in _addinPages) page.Dispose();
-        _themeService.Apply(_originalTheme);
+        _restoreTheme();
         _languageSwitch.Apply(_originalLanguage);
         Log.Debug("OptionsViewModel: Cancel — changes discarded");
         CloseRequested?.Invoke(false);

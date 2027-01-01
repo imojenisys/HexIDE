@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
@@ -33,6 +35,44 @@ public partial class SettingsService : ObservableObject, ISettingsService
     private const string KeymapMigrationNoticesKey = "keymapMigrationNotices";
     private readonly HashSet<string> _keymapMigrationNotices = new(StringComparer.Ordinal);
     private Dictionary<string, JsonElement> _languageServerSettings = new(StringComparer.Ordinal);
+
+    internal bool TryClearExplicitThemeChoice()
+    {
+        bool changed;
+        lock (_settingsGate)
+        {
+            try
+            {
+                if (!_recoveryMode && File.Exists(_filePath))
+                {
+                    var before = HexIDE.IO.RegularFile.ReadAllBytes(_filePath);
+                    using var reader = new StreamReader(new MemoryStream(before));
+                    if (JsonNode.Parse(reader.ReadToEnd()) is not JsonObject latest)
+                        throw new JsonException("Expected the settings to be a JSON object.");
+                    if (latest.Remove("activeTheme") && !AtomicFileWriter.WriteRecoverableBytes(_filePath,
+                            Encoding.UTF8.GetBytes(latest.ToJsonString(s_jsonOptions)), null, current => current.AsSpan().SequenceEqual(before)))
+                    {
+                        Log.Warning("SettingsService: The settings changed while clearing the theme choice in {Path}", _filePath);
+                        return false;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                Log.Warning(ex, "SettingsService: Failed to clear the theme choice in {Path}", _filePath);
+                return false;
+            }
+
+            var fallback = _profileDefaults is { } defaults && defaults.Content.TryGetProperty("activeTheme", out var value)
+                && value.ValueKind == JsonValueKind.String ? value.GetString()! : SettingsDefaults.ActiveTheme;
+            changed = _activeTheme != fallback;
+            _activeTheme = fallback;
+            _hasSavedTheme = false;
+            _changedProperties.Remove("activeTheme");
+        }
+        if (changed) base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(ActiveTheme)));
+        return true;
+    }
 
     internal bool HasKeymapMigrationNotice(string id)
     {
@@ -161,7 +201,15 @@ public partial class SettingsService : ObservableObject, ISettingsService
     public Dictionary<string, Dictionary<string, EditorTokenColors>> EditorColorOverrides
     {
         get => CopyEditorColors(_editorColorOverrides);
-        set => SetProperty(ref _editorColorOverrides, CopyEditorColors(value));
+        set
+        {
+            var copy = CopyEditorColors(value);
+            if (copy.Count == _editorColorOverrides.Count && copy.All(theme =>
+                    _editorColorOverrides.TryGetValue(theme.Key, out var tokens) && tokens.Count == theme.Value.Count
+                    && theme.Value.All(token => tokens.TryGetValue(token.Key, out var colour) && colour == token.Value)))
+                return;
+            SetProperty(ref _editorColorOverrides, copy);
+        }
     }
 
     private static Dictionary<string, Dictionary<string, EditorTokenColors>> CopyEditorColors(

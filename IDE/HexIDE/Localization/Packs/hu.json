@@ -707,6 +707,7 @@
     "Str.Options.Theme.GroupHeader": "IDE-téma",
     "Str.Theme.HighContrastLight": "Kontrasztos világos",
     "Str.Theme.HighContrastDark": "Kontrasztos sötét",
+    "Str.Theme.ProfileThemeName": "{0} (a profilból)",
     "Str.Options.Theme.ThemeLabel": "Téma:",
     "Str.Options.Look.GroupHeader": "IDE-megjelenés",
     "Str.Options.Look.LookLabel": "Megjelenés:",

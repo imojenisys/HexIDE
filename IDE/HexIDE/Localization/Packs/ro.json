@@ -668,6 +668,7 @@
     "Str.Options.Theme.GroupHeader": "Tema IDE-ului",
     "Str.Theme.HighContrastLight": "Contrast ridicat luminos",
     "Str.Theme.HighContrastDark": "Contrast ridicat întunecat",
+    "Str.Theme.ProfileThemeName": "{0} (din profil)",
     "Str.Options.Theme.ThemeLabel": "Temă:",
     "Str.Options.Look.GroupHeader": "Aspectul IDE-ului",
     "Str.Options.Look.LookLabel": "Aspect:",
