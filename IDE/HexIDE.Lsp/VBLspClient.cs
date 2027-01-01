@@ -1997,6 +1997,22 @@ public sealed class VBLspClient : ILspClient
         }
     }
 
+    public async Task<DocumentLink?> ResolveDocumentLinkAsync(DocumentLink link, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested || _rpc is null || !_initialized) return null;
+        if (link.Target is { Length: > 0 }) return link;
+        if (!CanServe("documentLinkProvider") || !ServerCapabilities.ResolvesDocumentLinks(AdvertisedCapabilities)) return null;
+        try
+        {
+            return await InvokeRequestAsync<DocumentLink?>(_rpc, "documentLink/resolve", link, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            WarnRequestFailedOnce("documentLink/resolve", ex, cancellationToken);
+            return null;
+        }
+    }
+
     public async Task<FoldingRange[]> RequestFoldingRangesAsync(string uri, CancellationToken cancellationToken = default)
     {
         if (_rpc is null || !_initialized || !CanServe("foldingRangeProvider")) return [];

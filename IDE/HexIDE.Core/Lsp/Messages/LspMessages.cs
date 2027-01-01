@@ -674,6 +674,13 @@ public record ServerCapabilities(
         && provider.TryGetProperty("resolveProvider", out var resolve)
         && resolve.ValueKind == System.Text.Json.JsonValueKind.True;
 
+    public static bool ResolvesDocumentLinks(JsonElement? capabilities) =>
+        capabilities is { ValueKind: JsonValueKind.Object } caps
+        && caps.TryGetProperty("documentLinkProvider", out var provider)
+        && provider.ValueKind == JsonValueKind.Object
+        && provider.TryGetProperty("resolveProvider", out var resolve)
+        && resolve.ValueKind == JsonValueKind.True;
+
     /// <summary>
     /// What the server calls its own diagnostic reports, or null if it named nothing.
     /// </summary>
@@ -1452,4 +1459,9 @@ public record DocumentLinkParams([property: JsonPropertyName("textDocument")] Te
 public record DocumentLink(
     [property: JsonPropertyName("range")] Range Range,
     [property: JsonPropertyName("target"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Target = null,
-    [property: JsonPropertyName("tooltip"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tooltip = null);
+    [property: JsonPropertyName("tooltip"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tooltip = null)
+{
+    // An undefined element omits the member; an explicit JSON null belongs to the server's data.
+    [JsonPropertyName("data"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement Data { get; init; }
+}

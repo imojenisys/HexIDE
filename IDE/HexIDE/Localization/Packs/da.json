@@ -73,6 +73,7 @@
     "Str.Menu.Edit.CallHierarchy": "Kal_dhierarki",
     "Str.CodeEditor.Context.CallHierarchy": "Kal_dhierarki",
     "Str.Lsp.LinkTargetNotOpen": "Linkmålet er ikke åbent i HexIDE: {0}",
+    "Str.Lsp.LinkTargetUnavailable": "Sprogserveren kunne ikke angive et mål for dette link.",
     "Str.Lsp.OpenExternalUri": "Åbn denne URI uden for HexIDE?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Kaldhierarki",
     "Str.Menu.Edit.TypeHierarchy": "_Typehierarki",

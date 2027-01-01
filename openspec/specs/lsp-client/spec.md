@@ -22,6 +22,7 @@ HexIDE SHALL declare document-link tooltip support and request links only from c
 using the highest-priority claimant that answers. The code window and carried-file editor SHALL cache
 links per document version, flush pending edits before each request, and invalidate them on analysis refresh. With the platform command modifier
 held over a link, the editor SHALL underline its range, show its tooltip or target and use a hand cursor.
+The editor SHALL follow links with known targets directly.
 
 #### Scenario: Follow a loaded target
 
@@ -29,13 +30,28 @@ held over a link, the editor SHALL underline its range, show its tooltip or targ
 - **THEN** HexIDE opens it through its show-document navigation path without moving the source caret
 - **AND** a `#L<n>` or `#<n>` fragment places the target caret on the one-based line
 
-#### Scenario: External or unresolved target
+#### Scenario: External target
 
 - **WHEN** a user command-clicks a link to a target no loaded document holds
 - **THEN** the existing external-document policy applies unchanged, asking for web and mail links and refusing other schemes
-- **AND** the status bar identifies the target as not open in HexIDE
-- **WHEN** the link has no target
-- **THEN** nothing is followed and no resolve request is sent
+- **AND** the status bar identifies the target if it could not be opened
+
+#### Scenario: Resolve a link on command-click
+
+- **WHEN** a user command-clicks a link without a target and the server that supplied it advertised `documentLinkProvider.resolveProvider: true`
+- **THEN** HexIDE sends that server `documentLink/resolve` with the link's original data
+- **AND** a returned target follows the same navigation policy and is reused until links are requested again
+
+#### Scenario: The server cannot supply a target
+
+- **WHEN** resolution is unsupported, returns no target, fails or times out
+- **THEN** a localized status message explains that the server could not supply a target
+- **AND** the source caret stays in place
+
+#### Scenario: The link click is superseded
+
+- **WHEN** the text changes, the editor closes, or a second link is clicked before the answer arrives
+- **THEN** HexIDE discards the late answer
 
 #### Scenario: Ordinary pointer use
 

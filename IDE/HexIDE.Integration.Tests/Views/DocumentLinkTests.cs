@@ -28,6 +28,7 @@ namespace HexIDE.Integration.Tests.Views;
 
 public sealed class DocumentLinkTests : IDisposable
 {
+    private const string LinkTargetUnavailable = "The language server could not provide a target for this link.";
     private readonly string directory = Path.Combine(Path.GetTempPath(), "hexide-document-links-" + Guid.NewGuid().ToString("N"));
     private readonly ILspClient client = Substitute.For<ILspClient>();
     private readonly IStatusBarService status = Substitute.For<IStatusBarService>();
@@ -67,7 +68,8 @@ public sealed class DocumentLinkTests : IDisposable
             () => editors!).Initialize(member);
     }
 
-    private async Task<TextEditor> Show(string? target, bool codeWindow = false, string? tooltip = "Server tooltip")
+    private async Task<TextEditor> Show(string? target, bool codeWindow = false, string? tooltip = "Server tooltip",
+        DocumentLink? secondLink = null)
     {
         var prompts = new ServerMessagePrompt((_, request, _, _) =>
         {
@@ -86,8 +88,9 @@ public sealed class DocumentLinkTests : IDisposable
             followExternalLink: uri => external.ShowExternalAsync("Server", uri, default), linkStatus: status);
         destination = Carried("other.txt", "first\nsecond\nthird");
         dock.OpenDocuments.Returns([destination]);
+        var link = new DocumentLink(new(new(0, 1), new(0, 5)), target, tooltip);
         client.RequestDocumentLinksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns([new DocumentLink(new(new(0, 1), new(0, 5)), target, tooltip)]);
+            .Returns(secondLink is null ? [link] : [link, secondLink]);
         Control view;
         if (codeWindow)
         {
@@ -116,16 +119,17 @@ public sealed class DocumentLinkTests : IDisposable
         return editor;
     }
 
-    private void Click(TextEditor editor, bool command = true)
+    private void Click(TextEditor editor, bool command = true, int column = 3)
     {
+        var host = (Window)TopLevel.GetTopLevel(editor)!;
         var view = editor.TextArea.TextView;
-        var point = view.GetVisualPosition(new TextViewPosition(1, 3), VisualYPosition.TextMiddle) - view.ScrollOffset;
-        var screen = view.TranslatePoint(point, window!)!.Value;
+        var point = view.GetVisualPosition(new TextViewPosition(1, column), VisualYPosition.TextMiddle) - view.ScrollOffset;
+        var screen = view.TranslatePoint(point, host)!.Value;
         var modifiers = command ? (RawInputModifiers)Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers
             : RawInputModifiers.None;
-        window!.MouseMove(screen, modifiers);
-        window!.MouseDown(screen, MouseButton.Left, modifiers);
-        window!.MouseUp(screen, MouseButton.Left, modifiers);
+        host.MouseMove(screen, modifiers);
+        host.MouseDown(screen, MouseButton.Left, modifiers);
+        host.MouseUp(screen, MouseButton.Left, modifiers);
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -144,6 +148,7 @@ public sealed class DocumentLinkTests : IDisposable
         destination!.CaretOffset.Should().Be(6);
         editor.CaretOffset.Should().Be(8);
         dock.Received().TryActivate(Arg.Any<Func<RelatedDocumentEditorViewModel, bool>>());
+        await client.DidNotReceive().ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
         questions.Should().Be(0);
         launches.Should().Be(0);
     }
@@ -232,14 +237,129 @@ public sealed class DocumentLinkTests : IDisposable
         status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
     }
 
-    [AvaloniaFact]
-    public async Task TargetlessLinkDoesNothingAndPreservesCaret()
+    [AvaloniaTheory]
+    [InlineData("unsupported")]
+    [InlineData("targetless reply")]
+    [InlineData("error")]
+    [InlineData("timeout")]
+    public async Task UnresolvedLinkReportsTheMissingTargetAndPreservesCaret(string failure)
     {
+        client.ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>())
+            .Returns(call => failure switch
+            {
+                "targetless reply" => Task.FromResult<DocumentLink?>(call.Arg<DocumentLink>() with { }),
+                "error" => Task.FromException<DocumentLink?>(new InvalidOperationException("Server refused the request.")),
+                "timeout" => Task.FromException<DocumentLink?>(new TimeoutException()),
+                _ => Task.FromResult<DocumentLink?>(null)
+            });
         var editor = await Show(null);
         Click(editor);
+        status.Received(1).SetTemporaryMessage(LinkTargetUnavailable, Arg.Any<TimeSpan>());
         editor.CaretOffset.Should().Be(8);
         questions.Should().Be(0);
         launches.Should().Be(0);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolvedTargetIsFollowedAndReusedUntilLinksAreRequestedAgain(bool codeWindow)
+    {
+        var target = new Uri(Path.Combine(directory, "other.txt")).AbsoluteUri + "#L2";
+        client.ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<DocumentLink>() with { Target = target });
+        var editor = await Show(null, codeWindow);
+        Click(editor);
+        destination!.CaretOffset.Should().Be(6);
+        editor.CaretOffset.Should().Be(8);
+        destination.CaretOffset = 0;
+        Click(editor);
+        destination.CaretOffset.Should().Be(6);
+        await client.Received(1).ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+
+        var view = window!.Content;
+        window.Content = null;
+        window.Content = view;
+        await Task.Delay(450, TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        destination.CaretOffset = 0;
+        Click(editor);
+        destination.CaretOffset.Should().Be(6);
+        await client.Received(1).ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+
+        editor.Document.Insert(editor.Document.TextLength, "more");
+        await Task.Delay(450, TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        Click(editor);
+        await client.Received(2).ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+        status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+    }
+
+    [AvaloniaTheory]
+    [InlineData("edit", false)]
+    [InlineData("close", false)]
+    [InlineData("second link", false)]
+    [InlineData("second link", true)]
+    [InlineData("other editor", false)]
+    public async Task LateResolutionDoesNothing(string supersededBy, bool noTarget)
+    {
+        var target = new Uri(Path.Combine(directory, "other.txt")).AbsoluteUri;
+        var pending = new TaskCompletionSource<DocumentLink?>();
+        CancellationToken resolution = default;
+        client.ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                resolution = call.Arg<CancellationToken>();
+                return pending.Task;
+            });
+        var second = new DocumentLink(new(new(0, 6), new(0, 10)), target + "#L2");
+        var editor = await Show(null, codeWindow: supersededBy == "other editor", secondLink: second);
+        Click(editor);
+        await client.Received(1).ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>());
+        editor.CaretOffset.Should().Be(8);
+
+        if (supersededBy == "edit") editor.Document.Insert(editor.Document.TextLength, "more");
+        else if (supersededBy == "close") window!.Close();
+        else if (supersededBy == "other editor")
+        {
+            using var other = Carried("second.txt", "aLINK text\n");
+            client.RequestDocumentLinksAsync(new Uri(Path.Combine(directory, "second.txt")).AbsoluteUri, Arg.Any<CancellationToken>())
+                .Returns([second]);
+            var otherView = new RelatedDocumentEditorView { DataContext = other };
+            var otherWindow = new Window { Content = otherView, Width = 850, Height = 600 };
+            try
+            {
+                otherWindow.Show();
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(450, TestContext.Current.CancellationToken);
+                Dispatcher.UIThread.RunJobs();
+                Click(otherView.FindControl<TextEditor>("TextEditor")!, column: 8);
+            }
+            finally { otherWindow.Close(); }
+        }
+        else Click(editor, column: 8);
+
+        resolution.IsCancellationRequested.Should().BeTrue();
+        var caret = editor.CaretOffset;
+        pending.SetResult(noTarget ? null : new DocumentLink(second.Range, target + "#L3"));
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        destination!.CaretOffset.Should().Be(supersededBy is "second link" or "other editor" ? 6 : 0);
+        editor.CaretOffset.Should().Be(caret);
+        status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+    }
+
+    [AvaloniaFact]
+    public async Task ResolvedUnloadedFileUsesTheSameRefusalAsAnImmediateTarget()
+    {
+        const string target = "file:///unloaded.txt";
+        client.ResolveDocumentLinkAsync(Arg.Any<DocumentLink>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<DocumentLink>() with { Target = target });
+        var editor = await Show(null);
+        Click(editor);
+        status.Received(1).SetTemporaryMessage("The link target is not open in HexIDE: " + target, Arg.Any<TimeSpan>());
+        questions.Should().Be(0);
+        launches.Should().Be(0);
+        editor.CaretOffset.Should().Be(8);
     }
 
     [AvaloniaTheory]

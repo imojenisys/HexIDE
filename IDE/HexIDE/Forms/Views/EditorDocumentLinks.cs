@@ -19,7 +19,7 @@ internal sealed class EditorDocumentLinks : DocumentColorizingTransformer, IDisp
 {
     private readonly TextEditor editor;
     private readonly Func<CancellationToken, Task<DocumentLink[]>> request;
-    private readonly Func<string, Task> follow;
+    private readonly Func<DocumentLink, CancellationToken, Task> follow;
     private readonly Action? dismissHover;
     private readonly Action<Position>? configurePlacement;
     private CancellationTokenSource pending = new();
@@ -31,7 +31,7 @@ internal sealed class EditorDocumentLinks : DocumentColorizingTransformer, IDisp
     internal Task PendingRequest { get; private set; } = Task.CompletedTask;
 
     internal EditorDocumentLinks(TextEditor editor, Func<CancellationToken, Task<DocumentLink[]>> request,
-        Func<string, Task> follow, Action? dismissHover = null, Action<Position>? configurePlacement = null)
+        Func<DocumentLink, CancellationToken, Task> follow, Action? dismissHover = null, Action<Position>? configurePlacement = null)
     {
         this.editor = editor;
         this.request = request;
@@ -152,13 +152,8 @@ internal sealed class EditorDocumentLinks : DocumentColorizingTransformer, IDisp
         UpdateHovered();
         if (hovered is not { } link) return;
         args.Handled = true;
-        if (link.Target is { Length: > 0 } target) FollowAsync(target).ListenErrors();
-    }
-
-    private async Task FollowAsync(string target)
-    {
         SetHovered(null);
-        await follow(target);
+        follow(link, pending.Token).ListenErrors();
     }
 
     protected override void ColorizeLine(DocumentLine line)

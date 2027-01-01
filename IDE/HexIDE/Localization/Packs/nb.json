@@ -107,6 +107,7 @@
     "Str.Menu.Edit.CallHierarchy": "Kallhie_rarki",
     "Str.CodeEditor.Context.CallHierarchy": "K_allhierarki",
     "Str.Lsp.LinkTargetNotOpen": "Lenkemålet er ikke åpent i HexIDE: {0}",
+    "Str.Lsp.LinkTargetUnavailable": "Språkserveren kunne ikke oppgi et mål for denne lenken.",
     "Str.Lsp.OpenExternalUri": "Åpne denne URI-en utenfor HexIDE?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Kallhierarki",
     "Str.Menu.Edit.TypeHierarchy": "_Typehierarki",

@@ -660,9 +660,25 @@ public sealed class LspClientRegistry : ILspClient, ILanguageConnectionRegistry
     // ── First-answer features ───────────────────────────────────────────────────────────────────────
     // Nothing here can usefully merge two answers into one, but any claimant may legitimately have it, so
     // the highest-priority server that actually answers wins rather than the highest-priority server alone.
+    private readonly ConditionalWeakTable<DocumentLink, ILspClient> _documentLinkOwners = new();
+
     public async Task<DocumentLink[]?> RequestDocumentLinksAsync(string uri, CancellationToken ct = default) =>
-        await FirstAnswerAsync<DocumentLink[]>(uri, async c => c.SupportsCapability(uri, "documentLinkProvider")
-            ? await c.RequestDocumentLinksAsync(uri, ct) : null, ct);
+        await FirstAnswerAsync(uri, async client =>
+        {
+            if (!client.SupportsCapability(uri, "documentLinkProvider")
+                || await client.RequestDocumentLinksAsync(uri, ct) is not { } links) return null;
+            foreach (var link in links)
+                _documentLinkOwners.GetValue(link, _ => client);
+            return links;
+        }, ct);
+
+    public async Task<DocumentLink?> ResolveDocumentLinkAsync(DocumentLink link, CancellationToken ct = default)
+    {
+        if (ct.IsCancellationRequested || !_documentLinkOwners.TryGetValue(link, out var client)
+            || !client.IsRunning || !_entries.Any(e => ReferenceEquals(e.Client, client))) return null;
+        if (link.Target is { Length: > 0 }) return link;
+        return await client.ResolveDocumentLinkAsync(link, ct);
+    }
 
     public Task<HoverResult?> RequestHoverAsync(string uri, Position position, CancellationToken ct = default) =>
         FirstAnswerAsync(uri, c => c.RequestHoverAsync(uri, position, ct), ct);

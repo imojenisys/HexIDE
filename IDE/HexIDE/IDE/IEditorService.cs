@@ -63,5 +63,10 @@ public interface IEditorService
     /// <summary>Follows a server link through loaded-document navigation or the external-document gate.</summary>
     System.Threading.Tasks.Task FollowDocumentLinkAsync(string target);
 
+    /// <summary>Follows a clicked server link, asking its document analysis for a missing target.</summary>
+    System.Threading.Tasks.Task FollowDocumentLinkAsync(HexIDE.Lsp.Messages.DocumentLink link,
+        System.Func<HexIDE.Lsp.Messages.DocumentLink, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>> resolve,
+        System.Threading.CancellationToken cancellationToken);
+
     bool ShowDocument(HexIDE.Lsp.Messages.ShowDocumentParams request);
 }

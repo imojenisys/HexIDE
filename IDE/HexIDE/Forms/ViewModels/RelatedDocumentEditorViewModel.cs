@@ -43,6 +43,10 @@ public partial class RelatedDocumentEditorViewModel(ILspClient lspClient, IWindo
     internal event EventHandler? LinksRefreshed;
 
     internal Task FollowDocumentLinkAsync(string target) => editors?.Invoke().FollowDocumentLinkAsync(target) ?? Task.CompletedTask;
+    internal Task FollowDocumentLinkAsync(DocumentLink link, CancellationToken ct) =>
+        editors?.Invoke().FollowDocumentLinkAsync(link, (item, token) => links.ResolveTargetAsync(item, lspClient, token), ct)
+        ?? Task.CompletedTask;
+
     private readonly DocumentLinkAnalysis links = new();
     internal Task<DocumentLink[]> RequestDocumentLinksAsync(CancellationToken ct) => links.GetAsync(Document,
         DocumentUri, async token =>

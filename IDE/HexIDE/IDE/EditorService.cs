@@ -29,6 +29,8 @@ public partial class EditorService : IEditorService
     private readonly Func<IProjectService>? projects;
     private readonly Func<string, Task<bool>>? followExternalLink;
     private readonly IStatusBarService? linkStatus;
+    // A click in either editor supersedes a target still pending in any other editor.
+    private CancellationTokenSource? pendingDocumentLink;
 
     /// <summary>Where a carried file's editor keeps the versions its saves replace. Null keeps them beside the file.</summary>
     internal string? CarriedFileRecoveryRoot { get; init; }
@@ -249,6 +251,7 @@ public partial class EditorService : IEditorService
 
     public async Task FollowDocumentLinkAsync(string target)
     {
+        CancelPendingDocumentLink();
         var uri = target;
         int line = 0, character = 0;
         if (Uri.TryCreate(target, UriKind.Absolute, out var parsed) && parsed.Fragment is { Length: > 0 } fragment)
@@ -268,6 +271,41 @@ public partial class EditorService : IEditorService
         if (followExternalLink is not null && await followExternalLink(target)) return;
         linkStatus?.SetTemporaryMessage(string.Format(localization.GetString("Str.Lsp.LinkTargetNotOpen"), target),
             TimeSpan.FromSeconds(6));
+    }
+
+    public async Task FollowDocumentLinkAsync(DocumentLink link, Func<DocumentLink, CancellationToken, Task<string?>> resolve,
+        CancellationToken cancellationToken)
+    {
+        if (link.Target is { Length: > 0 } knownTarget)
+        {
+            await FollowDocumentLinkAsync(knownTarget);
+            return;
+        }
+
+        CancelPendingDocumentLink();
+        using var click = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        pendingDocumentLink = click;
+        string? target;
+        try { target = await resolve(link, click.Token); }
+        catch (Exception error)
+        {
+            Log.Debug(error, "The document link was not resolved.");
+            target = null;
+        }
+        finally
+        {
+            if (ReferenceEquals(pendingDocumentLink, click)) pendingDocumentLink = null;
+        }
+        if (click.IsCancellationRequested) return;
+        if (target is not null) await FollowDocumentLinkAsync(target);
+        else linkStatus?.SetTemporaryMessage(localization.GetString("Str.Lsp.LinkTargetUnavailable"), TimeSpan.FromSeconds(6));
+    }
+
+    private void CancelPendingDocumentLink()
+    {
+        var previous = pendingDocumentLink;
+        pendingDocumentLink = null;
+        previous?.Cancel();
     }
 
     public bool ShowDocument(ShowDocumentParams request)

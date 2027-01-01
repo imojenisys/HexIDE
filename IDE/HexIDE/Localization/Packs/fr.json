@@ -112,6 +112,7 @@
     "Str.Menu.Edit.CallHierarchy": "_Hiérarchie des appels",
     "Str.CodeEditor.Context.CallHierarchy": "_Hiérarchie des appels",
     "Str.Lsp.LinkTargetNotOpen": "La cible du lien n’est pas ouverte dans HexIDE : {0}",
+    "Str.Lsp.LinkTargetUnavailable": "Le serveur de langage n’a pas pu fournir de cible pour ce lien.",
     "Str.Lsp.OpenExternalUri": "Ouvrir cet URI en dehors de HexIDE ?\n\n{0}",
     "Str.Tool.CallHierarchy.Title": "Hiérarchie des appels",
     "Str.Menu.Edit.TypeHierarchy": "Hiérarchie _des types",

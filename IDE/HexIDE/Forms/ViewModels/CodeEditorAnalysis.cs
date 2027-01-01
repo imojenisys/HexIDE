@@ -42,7 +42,7 @@ internal sealed class CodeEditorAnalysis : IDisposable
     private CancellationTokenSource lifetime = new();
     private Task<SemanticTokenResult?>? tokens;
     private Task<FoldingRange[]>? folds;
-    private Task<DocumentLink[]>? links;
+    private readonly DocumentLinkAnalysis links = new();
     private Task<InlayHint[]>? hints;
     private CodeLensSession? lenses;
 
@@ -66,8 +66,11 @@ internal sealed class CodeEditorAnalysis : IDisposable
     public Task<DocumentLink[]> Links(CancellationToken token)
     {
         CheckDocument();
-        return (links ??= owner.RequestDocumentLinksAsync(lifetime.Token)).WaitAsync(token);
+        return links.GetAsync(owner.Document, uri, owner.RequestDocumentLinksAsync, token);
     }
+
+    internal Task<string?> ResolveLinkTargetAsync(DocumentLink link, CancellationToken token) =>
+        links.ResolveTargetAsync(link, client, token);
 
     public Task<FoldingRange[]> Folds(CancellationToken token)
     {
@@ -117,7 +120,7 @@ internal sealed class CodeEditorAnalysis : IDisposable
         lifetime = new();
         tokens = null;
         folds = null;
-        links = null;
+        links.Invalidate();
         hints = null;
         if (resetLenses)
         {
@@ -134,6 +137,7 @@ internal sealed class CodeEditorAnalysis : IDisposable
         owner.Settings.PropertyChanged -= OnSettingsChanged;
         lifetime.Cancel();
         lifetime.Dispose();
+        links.Dispose();
         lenses?.Dispose();
     }
 }
