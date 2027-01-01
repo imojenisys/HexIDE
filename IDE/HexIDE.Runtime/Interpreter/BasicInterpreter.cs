@@ -2084,17 +2084,47 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// yields null. NB a bare identifier parses as an <c>implicitCallStmt</c> (a no-arg call) — the caller only
     /// executes <c>letStmt</c>/<c>setStmt</c>, so `count` still falls back to being evaluated.</summary>
     public VB6Parser.BlockStmtContext? TryParseStatement(string input)
+        => TryParseImmediateStatement(input, allowFollowing: false, out _);
+
+    internal VB6Parser.BlockStmtContext? TryParseImmediateStatement(string input, bool allowFollowing, out int next)
     {
+        next = input.Length;
         var lexer = new VB6Lexer(new AntlrInputStream(new StringReader(input)) { name = SourceLiteralText.TypedInput });
-        var parser = new VB6Parser(new CommonTokenStream(lexer));
+        var tokens = new CommonTokenStream(lexer);
+        var parser = new VB6Parser(tokens);
         lexer.RemoveErrorListeners();
         parser.RemoveErrorListeners();
         parser.ErrorHandler = new Antlr4.Runtime.BailErrorStrategy();   // any syntax error → bail; we return null
         try
         {
-            var stmt = ParseWithFallback(parser, p => p.blockStmt(), bailOnError: true, requireEnd: true);
+            var stmt = ParseWithFallback(parser, p =>
+            {
+                var statement = p.blockStmt();
+                if (allowFollowing && p.CurrentToken.Type == VB6Lexer.WS)
+                    p.TokenStream.Consume();
+                if (p.CurrentToken.Type != TokenConstants.EOF && !(allowFollowing && p.CurrentToken.Type == VB6Lexer.COLON))
+                    throw new Antlr4.Runtime.Misc.ParseCanceledException();
+                return statement;
+            }, bailOnError: true);
             // Require the WHOLE line to be one statement — trailing tokens (`count + `) mean it isn't a clean one.
-            return parser.CurrentToken.Type == Antlr4.Runtime.TokenConstants.EOF ? stmt : null;
+            // In a joined line a colon still ends the statement, unless the parser consumed it in a branch.
+            if (allowFollowing)
+            {
+                // A lexer gap is an invalid character. Check only through this statement's delimiter,
+                // so an error in a later statement doesn't prevent this one from running.
+                var tokenStart = 0;
+                foreach (var token in tokens.GetTokens())
+                {
+                    if (token.StartIndex != tokenStart)
+                        return null;
+                    if (token == parser.CurrentToken)
+                        break;
+                    tokenStart = token.StopIndex + 1;
+                }
+                if (parser.CurrentToken.Type == VB6Lexer.COLON)
+                    next = parser.CurrentToken.StopIndex + 1;
+            }
+            return stmt;
         }
         catch (Exception)   // ParseCanceledException (bail) / ParseDepthGuard / etc. — not a parseable statement
         {
@@ -2141,6 +2171,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         foreach (var (name, slot) in programGlobals)
             env.DefineVariable(name, slot);
         return env;
+    }
+
+    internal Task<string> EvaluateAtIdleBreakAsync(string input)
+    {
+        // With one form, VB6's idle Immediate scope includes its private fields (SP6, #8257).
+        if (Forms?.ScreenActiveForm is { } form)
+            return ((Debugging.IDebugFrame)new StatementExecutor(this, form.InstanceEnv, form.ClassDef)).EvaluateAsync(input);
+
+        var scope = ProjectScope();
+        var declarations = new PrePass(scope, ExecutionContext.State) { RequireVariableDefinitions = true };
+        var project = new ModuleInfo(string.Empty, InterpreterModuleKind.Standard, declarations, scope);
+        return ((Debugging.IDebugFrame)new StatementExecutor(this, scope, project)).EvaluateAsync(input);
     }
 
     private readonly List<int> predeclaredSlots = new();
@@ -2872,7 +2914,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         // Property Get, and Module-qualified calls (intrinsics never reach here). Scoped to State==Paused so the
         // flag can never affect the RESUMED program walk if it leaks across an async intrinsic's UI-thread yield.
         if (SuppressUserProcedureCalls && DebugController?.State == Debugging.DebugState.Paused)
-            throw new Debugging.ImmediateEvalException("Sub or Function calls are not available in the Immediate window.");
+            throw new Debugging.ImmediateEvalException(Debugging.ImmediateEvalException.ProcedureCallsUnavailable);
 
         // VB6's Error 28, raised while there is still stack left to raise it with.
         //

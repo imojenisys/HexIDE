@@ -78,6 +78,7 @@ public sealed class DebugController : IDebugGate
     private bool _sessionActive;   // true from a run's Reset() until its Stop() — i.e. running OR paused
     private StoppedInfo? _currentStop;
     private IDebugFrame? _currentFrame;   // the paused activation (captured at break, read for Locals; null unless Paused)
+    internal Func<string, Task<string>>? EvaluateAtIdleBreak { get; set; }
 
     private TaskCompletionSource? _breakTcs;    // the deciding activation suspends here (non-null while Paused)
     private TaskCompletionSource? _resumeGate;  // newcomers freeze here while Paused
@@ -118,6 +119,7 @@ public sealed class DebugController : IDebugGate
         _sessionActive = true;   // a run is now active (running/paused) until Stop()
         _currentStop = null;
         _currentFrame = null;
+        EvaluateAtIdleBreak = null;
         _breakTcs = null;
         _resumeGate = null;
         _lastYieldTick = Environment.TickCount64;
@@ -279,16 +281,24 @@ public sealed class DebugController : IDebugGate
     public DebugScope? GetLocals()
         => _state == DebugState.Paused && _currentFrame is { } f ? f.GetLocals() : null;
 
-    /// <summary>Evaluate an Immediate expression against the paused frame (null when not in Break mode). Runs on the
+    /// <summary>Evaluate an Immediate expression at a statement or idle break (null when not in Break mode). Runs on the
     /// caller's (UI) thread while the walk is frozen; the frame rejects user-procedure calls so this can't re-enter
     /// the gate.</summary>
     public async Task<string?> EvaluateAsync(string expression)
     {
-        if (_state != DebugState.Paused || _currentFrame is not { } f)
+        if (_state != DebugState.Paused)
             return null;
-        var reply = await f.EvaluateAsync(expression);
+        var frame = _currentFrame;
+        var gate = _resumeGate;
+        string? reply;
+        if (frame is not null)
+            reply = await frame.EvaluateAsync(expression);
+        else if (_currentStop is { Reason: StopReason.Pause, HasStatement: false } && EvaluateAtIdleBreak is { } evaluate)
+            reply = await evaluate(expression);
+        else
+            return null;
         // Whatever the line was: an assignment changes a value, and so can a property it only reads.
-        if (_state == DebugState.Paused && ReferenceEquals(_currentFrame, f))
+        if (_state == DebugState.Paused && ReferenceEquals(_resumeGate, gate) && ReferenceEquals(_currentFrame, frame))
             ValuesChanged?.Invoke();
         return reply;
     }
@@ -705,6 +715,7 @@ public sealed class DebugController : IDebugGate
         _sessionActive = false;   // the run has ended
         _currentStop = null;
         _currentFrame = null;
+        EvaluateAtIdleBreak = null;
         _breakTcs = null;
         _resumeGate = null;
         // Leaving break mode (ended): tell subscribers so the editor clears the current-statement bar and the run

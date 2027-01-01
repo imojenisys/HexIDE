@@ -81,11 +81,13 @@ public partial class ImmediateToolView : UserControl
             // across await: it may have been deleted, and its old offset can split newer output.
             doc.Insert(doc.TextLength, "\n");
             Editor.CaretOffset = doc.TextLength;
+            bool fromAdapter = vm.UsesExternalDebugger;
             string output = vm.IsPaused
                 ? (await vm.EvaluateAsync(lineText) ?? vm.BreakModeOnlyNote)
                 : vm.BreakModeOnlyNote;
             if (output.Length > 0)
-                doc.Insert(doc.TextLength, (doc.TextLength > 0 && doc.GetCharAt(doc.TextLength - 1) != '\n' ? "\n" : "") + output + "\n");
+                doc.Insert(doc.TextLength, (doc.TextLength > 0 && doc.GetCharAt(doc.TextLength - 1) != '\n' ? "\n" : "")
+                    + output + (fromAdapter || !output.EndsWith('\n') ? "\n" : ""));
             Editor.CaretOffset = doc.TextLength;
             Editor.TextArea.Caret.BringCaretToView();
         }

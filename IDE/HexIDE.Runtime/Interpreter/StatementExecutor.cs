@@ -132,7 +132,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     /// <summary>Whether this runs a Function or Property Get that returns an array, whose own name <c>ReDim</c> then sizes.</summary>
     internal bool ArrayReturn { get; init; }
 
-    private ExpressionExecutor expressionExecutor => new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets, stmtFrames);
+    private bool evaluatingImmediate;
+    private ExpressionExecutor expressionExecutor => new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets, stmtFrames)
+        { AllowImmediateImplicitVariants = evaluatingImmediate };
 
     public StatementExecutor(BasicInterpreter interpreter,
         ExecutionEnvironment currentEnv,
@@ -171,63 +173,166 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     async Task<string> Debugging.IDebugFrame.EvaluateAsync(string input)
     {
         string raw = (input ?? string.Empty).TrimStart();
+        var output = new List<string>();
+        var wasSuppressingCalls = interpreter.SuppressUserProcedureCalls;
+        var wasSuppressingDeclarations = interpreter.SuppressImplicitDeclaration;
+        var wasEvaluatingImmediate = evaluatingImmediate;
+        interpreter.SuppressUserProcedureCalls = true;   // reject user Sub/Function calls in break mode (D14–D15)
+        interpreter.SuppressImplicitDeclaration = true;  // an out-of-scope name is unevaluable, not Empty
+        evaluatingImmediate = true;
+        try
+        {
+            if (JoinedImmediateText(raw) is not { } joined)
+                await EvaluateImmediateItem(raw, null, output);
+            else
+            {
+                // Parse only the next statement. Even a syntax error later in the line leaves the earlier work done.
+                while (joined.Length > 0)
+                {
+                    if (joined[0] == ':')
+                    {
+                        joined = joined[1..].TrimStart();
+                        continue;
+                    }
+                    if (interpreter.TryParseImmediateStatement(joined, allowFollowing: true, out var next) is not { } statement)
+                        throw new ImmediateEvalException("Syntax error");
+                    await EvaluateImmediateItem(statement.GetText(), statement, output);
+                    if (interpreter.DebugController?.State != DebugState.Paused)
+                        break;
+                    joined = joined[next..].TrimStart();
+                }
+            }
+        }
+        catch (Debugging.ImmediateEvalException ex) { output.Add(ex.Message); }        // user-call / New rejection
+        catch (VBRunTimeException ex) { output.Add(FlattenError(ex.Message)); }        // VB6 runtime error (e.g. Error 91)
+        // A compile error raised while evaluating, "Method or data member not found" among them, says so: answered as a
+        // syntax error, it sent #1386 to look at the parser.
+        catch (VBCompileErrorException ex) { output.Add(FlattenError(ex.Message)); }
+        catch (Exception ex) { output.Add(FlattenError(ex.Message)); }               // defensive (e.g. unsupported expr)
+        finally
+        {
+            evaluatingImmediate = wasEvaluatingImmediate;
+            interpreter.SuppressUserProcedureCalls = wasSuppressingCalls;
+            interpreter.SuppressImplicitDeclaration = wasSuppressingDeclarations;
+        }
+        // An empty print is an output line. An assignment doesn't produce an output line at all.
+        return string.Join('\n', output) + (output.Count > 0 && output[^1].Length == 0 ? "\n" : "");
+    }
+
+    private async Task EvaluateImmediateItem(string raw, VB6Parser.BlockStmtContext? statement, List<string> output)
+    {
         // ?/Print/Debug.Print → EXPRESSION context; bare input → STATEMENT context (VB6 semantics).
         bool forcedExpression = raw.StartsWith("?", StringComparison.Ordinal)
             || raw.StartsWith("Print ", StringComparison.OrdinalIgnoreCase)
             || raw.StartsWith("Debug.Print ", StringComparison.OrdinalIgnoreCase);
-        string expr = StripImmediatePrefix(input ?? string.Empty);
+        string expr = StripImmediatePrefix(raw).TrimStart();
         if (string.IsNullOrWhiteSpace(expr))
-            return string.Empty;
+            return;
 
-        interpreter.SuppressUserProcedureCalls = true;   // reject user Sub/Function calls in break mode (D14–D15)
-        interpreter.SuppressImplicitDeclaration = true;  // an out-of-scope name is unevaluable, not Empty
-        try
+        if (statement?.ifThenElseStmt() is VB6Parser.InlineIfThenElseContext { thenTarget: null, elseTarget: null } conditional)
         {
-            // Bare assignment / Set → EXECUTE against the paused frame (mutates currentEnv). A user call in the RHS
-            // hits the wall and is rejected (nothing mutated). Everything else bare falls through to expression eval,
-            // so `count` still prints its value and `Foo` (a user Sub) is rejected there.
-            if (!forcedExpression && interpreter.TryParseStatement(expr) is { } stmt
-                && ((Antlr4.Runtime.ParserRuleContext?)stmt.letStmt() ?? stmt.setStmt()) is { } assign)
-            {
-                // Bracket with its own statement-temp frame like the statement loop does (the pause-gate runs BEFORE
-                // that push, so the paused statement has no temp frame open here to clobber).
-                stmtFrames.Push(new List<Vb6Value>());
-                try { await Visit(assign); }
-                catch (Exception ex) when (interpreter.MarkUnimplementedFault(ex)) { throw; }
-                finally { await interpreter.FlushFrame(stmtFrames.Pop()); }
-                return string.Empty;
-            }
-
-            // Several items, `? a; b`, are Print's output list, which no expression parses as (#1386).
-            if (forcedExpression && PrintListOf(expr) is { } printList)
-                return await PrintToText(printList);
-
-            VB6Parser.ValueStmtContext tree;
-            try { tree = interpreter.ParseValueStmt(expr); }
-            catch (VBCompileErrorException) { return "Syntax error"; }             // the line doesn't parse
-            // A FRESH statement-temp frame (omit stmtFrames — it defaults to a new stack), so an eval temp is never
-            // adopted into / terminated by the PAUSED statement's frame.
-            var evaluator = new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets);
-            var result = ImmediateValue(await evaluator.EvaluateValue(tree));
-            if (forcedExpression)
-                result = await ControlMembers.ReadDefaultValue(result, "?");
-            return forcedExpression && IsPrintable(result) ? VbPrint.ItemText(result) : FormatEvalResult(result);
+            // The grammar keeps the colon-joined tail inside the If. Run only its chosen branch,
+            // through the Immediate evaluator so it can't reach the suspended program's statement gate.
+            var taken = await InImmediateStatement(() => ConditionHolds(conditional.ifConditionStmt(), conditional));
+            var branch = taken ? conditional.thenBody : conditional.elseBody;
+            if (branch is not null)
+                foreach (var nested in branch.blockStmt())
+                {
+                    if (interpreter.DebugController?.State != DebugState.Paused)
+                        break;
+                    await EvaluateImmediateItem(nested.GetText(), nested, output);
+                }
+            return;
         }
-        catch (Debugging.ImmediateEvalException ex) { return ex.Message; }        // user-call / New rejection
-        catch (VBRunTimeException ex) { return FlattenError(ex.Message); }        // VB6 runtime error (e.g. Error 91)
-        // A compile error raised while evaluating, "Method or data member not found" among them, says so: answered as a
-        // syntax error, it sent #1386 to look at the parser.
-        catch (VBCompileErrorException ex) { return FlattenError(ex.Message); }
-        catch (Exception ex) { return FlattenError(ex.Message); }               // defensive (e.g. unsupported expr)
-        finally
+
+        // Bare assignment / Set → EXECUTE against the paused frame (mutates currentEnv). A user call in the RHS
+        // hits the wall and is rejected (nothing mutated). Everything else bare falls through to expression eval,
+        // so `count` still prints its value and `Foo` (a user Sub) is rejected there.
+        if (!forcedExpression)
         {
-            interpreter.SuppressUserProcedureCalls = false;
-            interpreter.SuppressImplicitDeclaration = false;
+            statement ??= interpreter.TryParseStatement(expr);
+            if (((ParserRuleContext?)statement?.letStmt() ?? statement?.setStmt()) is { } assign)
+            {
+                await InImmediateStatement(() => Visit(assign));
+                return;
+            }
+        }
+
+        // Several items, `? a; b`, are Print's output list, which no expression parses as (#1386).
+        if (forcedExpression && PrintListOf(expr) is { } printList)
+        {
+            output.Add(await PrintToText(printList));
+            return;
+        }
+
+        VB6Parser.ValueStmtContext tree;
+        try { tree = interpreter.ParseValueStmt(expr); }
+        catch (VBCompileErrorException)
+        {
+            if (!forcedExpression && (statement?.implicitCallStmt_InBlock() is not null || statement?.explicitCallStmt() is not null))
+                throw new ImmediateEvalException(ImmediateEvalException.ProcedureCallsUnavailable);
+            throw new ImmediateEvalException("Syntax error");             // the line doesn't parse
+        }
+        // A FRESH statement-temp frame (omit stmtFrames — it defaults to a new stack), so an eval temp is never
+        // adopted into / terminated by the PAUSED statement's frame.
+        var evaluator = new ExpressionExecutor(interpreter, currentEnv, currentModule, withTargets)
+            { AllowImmediateImplicitVariants = true };
+        var result = ImmediateValue(await evaluator.EvaluateValue(tree));
+        if (forcedExpression)
+            result = await ControlMembers.ReadDefaultValue(result, "?");
+        output.Add(forcedExpression && IsPrintable(result) ? VbPrint.ItemText(result) : FormatEvalResult(result));
+    }
+
+    private async Task<T> InImmediateStatement<T>(Func<Task<T>> run)
+    {
+        // Bracket with its own statement-temp frame like the statement loop does (the pause-gate runs BEFORE
+        // that push, so the paused statement has no temp frame open here to clobber).
+        stmtFrames.Push(new List<Vb6Value>());
+        try { return await run(); }
+        catch (Exception ex) when (interpreter.MarkUnimplementedFault(ex)) { throw; }
+        finally { await interpreter.FlushFrame(stmtFrames.Pop()); }
+    }
+
+    private static string? JoinedImmediateText(string input)
+    {
+        if (!input.Contains(':'))
+            return null;
+        var lexer = new VB6Lexer(new AntlrInputStream(input));
+        lexer.RemoveErrorListeners();
+        var tokens = lexer.GetAllTokens();
+        if (!tokens.Any(t => t.Type == VB6Lexer.COLON))
+            return null;
+
+        // The language lexer skips the pane's '?' shorthand. Expand it only in gaps between tokens,
+        // so punctuation inside a literal or comment is left to the language lexer.
+        var text = new System.Text.StringBuilder(input.Length);
+        var start = 0;
+        bool statementStart = true;
+        foreach (var token in tokens)
+        {
+            AppendGap(token.StartIndex);
+            start = token.StopIndex + 1;
+            text.Append(input.AsSpan(token.StartIndex, start - token.StartIndex));
+            if (token.Channel == TokenConstants.DefaultChannel && token.Type != VB6Lexer.WS)
+                statementStart = token.Type is VB6Lexer.COLON or VB6Lexer.THEN or VB6Lexer.ELSE;
+        }
+        AppendGap(input.Length);
+        return text.ToString();
+
+        void AppendGap(int end)
+        {
+            if (statementStart && start < end && input[start] == '?')
+            {
+                text.Append("Debug.Print ");
+                start++;
+                statementStart = false;
+            }
+            text.Append(input.AsSpan(start, end - start));
         }
     }
 
-    /// <summary>Typed Watch evaluation against THIS frame — same read-only rules as <see cref="EvaluateAsync"/>, but
-    /// returns display / type / VB6 truthiness / an expandable node (for the Watches tree), or <c>Ok = false</c> with
+    /// <summary>Typed Watch evaluation against THIS frame requires a resolvable name and returns
+    /// display / type / VB6 truthiness / an expandable node (for the Watches tree), or <c>Ok = false</c> with
     /// a VB6-style error message.</summary>
     async Task<Debugging.DebugEvalResult> Debugging.IDebugFrame.EvaluateTypedAsync(string expression)
     {

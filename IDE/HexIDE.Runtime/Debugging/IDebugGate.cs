@@ -131,5 +131,7 @@ public sealed class StopExecutionSignal : Exception
 /// the message as the printed result — it is NOT a program runtime error.</summary>
 public sealed class ImmediateEvalException : Exception
 {
+    internal const string ProcedureCallsUnavailable = "Sub or Function calls are not available in the Immediate window.";
+
     public ImmediateEvalException(string message) : base(message) { }
 }

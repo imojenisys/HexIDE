@@ -27,6 +27,115 @@ public class IdleBreakTests
         debug.State.Should().Be(DebugState.Paused);
     }
 
+    // SP6, docs/vb6-fidelity-oracle/the-immediate-window-at-a-break.md. With several open forms,
+    // which one supplies the scope was not measured. #8257 specifies Screen.ActiveForm.
+    [AvaloniaTheory]
+    [InlineData("?1 + 1", " 2 ", null, null)]
+    [InlineData("?Form1.Text1.Text", "hello", null, null)]
+    [InlineData("?Form1.p", " 6 ", null, null)]
+    [InlineData("?g", " 7 ", null, null)]
+    [InlineData("?m", " 5 ", null, null)]
+    [InlineData("?h", "\n", null, null)]
+    [InlineData("?qq", "\n", null, null)]
+    [InlineData("Form1.Command1.Enabled = False", "", "?Form1.Command1.Enabled", "False")]
+    [InlineData("Form1.p = 60: g = 70", "", "?Form1.p; g", " 60  70 ")]
+    [InlineData("a = 1: b = 2: ?a + b", " 3 ", "?a", " 1 ")]
+    public async Task Immediate_evaluates_in_an_idle_break(string input, string answer, string? read, string? printed)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var form = new FormDeserializer().Deserialize(project, """
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin VB.TextBox Text1
+                  Text = "hello"
+               End
+               Begin VB.CommandButton Command1
+               End
+            End
+            Attribute VB_Name = "Form1"
+            Private m As Integer
+            Public p As Integer
+            Private Sub Form_Load()
+                m = 5
+                p = 6
+                g = 7
+            End Sub
+            """.ReplaceLineEndings("\r\n"), new Sink())!;
+        project.AddForm(form);
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        module.UpdateCode("Public g As Integer\r\nPrivate h As Integer\r\n");
+        project.AddModule(module);
+        var debug = new DebugController { TimeSliceMs = null };
+        debug.Reset();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = VBLoader.RunForm(form, cancellation.Token, out var window, debug);
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            (await debug.EvaluateAsync(input)).Should().BeNull();
+            await Dispatcher.UIThread.InvokeAsync(debug.Pause);
+            debug.CurrentStop.Should().Be(new StoppedInfo(StopReason.Pause, "", 0));
+
+            using var assertions = new AwesomeAssertions.Execution.AssertionScope();
+            (await debug.EvaluateAsync(input)).Should().Be(answer);
+            if (read is not null)
+                (await debug.EvaluateAsync(read)).Should().Be(printed);
+            debug.GetLocals().Should().BeNull();
+            debug.GetCallStack().Should().BeEmpty();
+        }
+        finally
+        {
+            debug.Stop();
+            cancellation.Cancel();
+            Dispatcher.UIThread.RunJobs();
+            window.Close();
+            await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Immediate_uses_public_scope_at_an_idle_break_without_an_active_form()
+    {
+        // #8257 specifies the public fallback. Load alone leaves Screen.ActiveForm Nothing
+        // (docs/vb6-fidelity-oracle/the-screen-object.md).
+        var project = new ProjectDefinition(VBProjectType.EXE, "P") { StartsAtSubMain = true };
+        var form = new FormDeserializer().Deserialize(project, """
+            VERSION 5.00
+            Begin VB.Form Form1
+            End
+            Attribute VB_Name = "Form1"
+            """.ReplaceLineEndings("\r\n"), new Sink())!;
+        project.AddForm(form);
+        var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+        module.UpdateCode("Public g As Integer\r\nPrivate h As Integer\r\nSub Main()\r\n    Load Form1\r\nEnd Sub\r\n");
+        project.AddModule(module);
+        var debug = new DebugController { TimeSliceMs = null };
+        debug.Reset();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = VBLoader.RunMadeProgram(project, cancellation.Token, out _, debug);
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            run.IsCompleted.Should().BeFalse();
+            await Dispatcher.UIThread.InvokeAsync(debug.Pause);
+            debug.CurrentStop.Should().Be(new StoppedInfo(StopReason.Pause, "", 0));
+
+            using var assertions = new AwesomeAssertions.Execution.AssertionScope();
+            (await debug.EvaluateAsync("?Screen.ActiveForm Is Nothing")).Should().Be("True");
+            (await debug.EvaluateAsync("g = 7")).Should().BeEmpty();
+            (await debug.EvaluateAsync("?g")).Should().Be(" 7 ");
+            (await debug.EvaluateAsync("?h")).Should().Contain("Variable not defined");
+            (await debug.EvaluateAsync("h = 6")).Should().Contain("Variable not defined");
+        }
+        finally
+        {
+            debug.Stop();
+            cancellation.Cancel();
+            Dispatcher.UIThread.RunJobs();
+            await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Step_Out_from_Stop_carries_to_the_next_Timer_declaration_and_Continue_clears_it()
     {
