@@ -6264,7 +6264,8 @@ it was already unselected. [VB6 SP6 measurements and December 26 correction](htt
 #### Scenario: Code hides or disables the selected option
 - **GIVEN** the middle option is selected
 - **WHEN** code sets its `Visible` or `Enabled` to False
-- **THEN** its stop reads False, the next visible and enabled option's reads True, and Tab goes there and selects it
+- **THEN** its stop reads False, that of the next visible and enabled option behind it in the ZOrder reads True, or of the one in front after
+  the last, and Tab goes there and selects it
 - **AND** the selected one has its stop back once it's shown or enabled again
 
 #### Scenario: Load copies a selected option

@@ -123,7 +123,8 @@ public class LoadedOptionTests
     /// <summary>
     /// Who has a TabStop after a program set Visible or Enabled, and where the Tab key goes then (#8226). Each row of stops.txt is VB6's log of one program, with real keys: the form,
     /// its steps, the state after each, the way that Tab takes from the text box back to it, the Clicks on it, and the state after. h and v set Visible to False and True, d and e
-    /// Enabled, l is Load alone, p Top, c Caption, r Refresh, x ZOrder, i TabIndex to what it is, k BackColor, and H hides and shows the form.
+    /// Enabled, l is Load alone, L shows it as well, A is Controls.Add, R Controls.Remove, t selects that one, M moves it into the Frame, B back, p Top, c Caption, r Refresh, x ZOrder, i TabIndex to what it is,
+    /// j another one, k BackColor, and H hides and shows the form.
     /// </summary>
     [AvaloniaTheory]
     [MemberData(nameof(Stops))]
@@ -197,12 +198,19 @@ public class LoadedOptionTests
                 Next
             End Function
             Public Sub Steps()
-                Dim a, n As Integer, All As String
+                Dim a, n As Integer, All As String, o As Object
                 All = "loaded" & State
                 For Each a In Split("{parts[1]}", " ")
-                    n = Val(Mid(a, 2))
+                    n = Val(Mid(a, 2, 1))
                     Select Case Left(a, 1)
+                        Case "M": Set Opt(n).Container = Fr: Opt(n).Move 100, 700
+                        Case "B": Set Opt(n).Container = Me
                         Case "l": Load Opt(n)
+                        Case "L": Load Opt(n): Opt(n).Top = 500 + 300 * n: Opt(n).Visible = True
+                        Case "A": Set o = Controls.Add("VB.OptionButton", "X" & n): o.Move 100, 1700 + 300 * n, 1200, 250: o.Visible = True
+                        Case "R": Controls.Remove "X" & n
+                        Case "t": Controls("X" & n).Value = True
+                        Case "j": Opt(n).TabIndex = Val(Mid(a, 3))
                         Case "U": Unload Opt(n)
                         Case "T": Opt(n).Value = True
                         Case "F": Opt(n).Value = False

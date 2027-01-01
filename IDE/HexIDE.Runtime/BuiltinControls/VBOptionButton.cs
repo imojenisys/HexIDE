@@ -174,7 +174,13 @@ public class VBOptionButton : RadioButton, IPictureButton
         // Also where nothing changes: False clears the stop of an option that isn't selected, and True gives it back to the one that is (measured, #8226).
         KeyboardNavigation.SetIsTabStop(this, value);
         if (value)
+        {
+            // An option that was selected as it was moved into this container left two (measured).
+            if (IsChecked == true)
+                foreach (var other in Siblings)
+                    other.IsChecked = false;
             ClearSiblingTabStops();
+        }
         Value = value;
     }
 
@@ -220,9 +226,8 @@ public class VBOptionButton : RadioButton, IPictureButton
         KeyboardNavigation.SetIsTabStop(this, false);
         if (taken)
             return;
-        // To the next one in the tab order. That the first one follows the last is reasoned.
-        var index = KeyboardNavigation.GetTabIndex(this);
-        if (others.OrderBy(other => KeyboardNavigation.GetTabIndex(other) < index).ThenBy(KeyboardNavigation.GetTabIndex).FirstOrDefault() is { } next)
+        // To the next one behind it, and from the last one round to the front, whatever the tab order is.
+        if (others.OrderBy(other => other.ZIndex > ZIndex).ThenByDescending(other => other.ZIndex).FirstOrDefault() is { } next)
             KeyboardNavigation.SetIsTabStop(next, true);
     }
 
