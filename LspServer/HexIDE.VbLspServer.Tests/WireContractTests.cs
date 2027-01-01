@@ -713,24 +713,26 @@ public class WireContractTests
     }
 
     [Fact]
-    public async Task Every_didChange_publishes_exactly_once_no_coalescing()
+    public async Task A_separate_didChange_publishes_even_when_the_text_matches()
     {
+        const string source = "Sub A()\nEnd Sub\n";
         await using var h = await StartAsync();
-        await OpenAsync(h, Uri, "Sub A()\nEnd Sub\n");
+        await OpenAsync(h, Uri, source);
         await h.NextDiagnosticsAsync(); // drain the didOpen publish
 
-        const int n = 4;
-        for (int i = 0; i < n; i++)
+        for (var version = 2; version <= 5; version++)
+        {
             await h.Rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new
             {
-                textDocument = new { uri = Uri, version = i + 2 },
-                contentChanges = new[] { new { text = $"Sub A{i}()\nEnd Sub\n" } }
+                textDocument = new { uri = Uri, version },
+                contentChanges = new[] { new { text = source } }
             });
 
-        // Exactly N publishes must arrive (no server-side debounce/coalescing — the IDE's symbol-dropdown
-        // refresh piggybacks on each publish's arrival).
-        for (int i = 0; i < n; i++)
-            (await h.NextDiagnosticsAsync()).GetProperty("uri").GetString().Should().Be(Uri);
+            // The IDE's symbol-dropdown refresh piggybacks on each publish's arrival.
+            var publish = await h.NextDiagnosticsAsync();
+            publish.GetProperty("uri").GetString().Should().Be(Uri);
+            publish.GetProperty("version").GetInt32().Should().Be(version);
+        }
     }
 
     // ── a whole file: the header is the IDE's (#273 task 3.10) ─────────────────────────────────

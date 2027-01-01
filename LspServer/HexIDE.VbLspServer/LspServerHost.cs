@@ -5,7 +5,6 @@
 using System.Text.Json;
 using EmmyLua.LanguageServer.Framework.Protocol.JsonRpc;
 using EmmyLua.LanguageServer.Framework.Server;
-using EmmyLua.LanguageServer.Framework.Server.Scheduler;
 using Serilog;
 
 namespace HexIDE.VbLspServer;
@@ -30,7 +29,7 @@ public static class LspServerHost
 
         // Keep didChange-before-next-request ordering (especially format-on-save), except completion,
         // which can answer from the last published declaration snapshot during a parse (#2434).
-        var scheduler = new TimingScheduler();
+        var scheduler = new TimingScheduler(ReadDocumentSync);
         ls.SetScheduler(scheduler);
 
         // The server's own trace channel. Off until a client asks for it, at which point it carries what
@@ -73,61 +72,12 @@ public static class LspServerHost
             trace.ApplySetTraceAsync(m.Params?.RootElement));
 
         // ── Document sync ───────────────────────────────────────────────────────────────────────
-        // Publish diagnostics on EVERY didOpen/didChange (no debounce — the IDE's procedure-dropdown
+        // Always analyse and publish the latest text (no debounce — the IDE's procedure-dropdown
         // refresh piggybacks on the publish arrival). didClose evicts caches and publishes an EMPTY
         // diagnostics array (three cache-eviction consumers depend on it).
-        ls.AddNotificationHandler("textDocument/didOpen", async (NotificationMessage m, CancellationToken _) =>
-        {
-            var p = m.Params!.RootElement;
-            if (TryReadDoc(p, out var uri, out var text) && text is not null)
-                await PublishAsync(ls, scheduler, store, trace, uri, text);
-        });
-
-        ls.AddNotificationHandler("textDocument/didChange", async (NotificationMessage m, CancellationToken _) =>
-        {
-            var p = m.Params!.RootElement;
-            var uri = ReadUri(p);
-            if (uri is null) return;
-
-            switch (ReadContentChange(p, out var text))
-            {
-                case ContentChange.Full when text is not null:
-                    await PublishAsync(ls, scheduler, store, trace, uri, text);
-                    break;
-
-                case ContentChange.Ranged:
-                    // We advertise Full sync, so a ranged change means the client ignored us or something
-                    // is confused about who it is talking to. Applying it would take the replacement text
-                    // for a few characters as the WHOLE document — after which formatting answers with
-                    // edits computed from the fragment, and a client applies them to the user's real file.
-                    // (It was once a single edit spanning the file, which replaced the source with the
-                    // fragment outright.) That is a destructive write, not a degraded feature.
-                    //
-                    // So refuse, and evict. Eviction is what closes the path structurally: with no source
-                    // entry, formatting physically cannot emit an edit. Logging and ignoring would leave the
-                    // stale buffer in place and the hazard live.
-                    Log.Error("Ranged contentChange for {Uri}; Full sync was advertised. Document evicted "
-                            + "rather than mis-applied.", uri);
-                    store.RemoveDocument(uri);
-                    await ls.SendNotification(new NotificationMessage("textDocument/publishDiagnostics",
-                        LspRequestHandlers.BuildPublishParams(uri, [])));
-                    // On the wire this refusal is indistinguishable from a file with nothing wrong: an
-                    // empty diagnostics array either way. Say what actually happened.
-                    await trace.ReportDocumentRefusedAsync(uri,
-                        "ranged contentChange refused (this server advertises Full sync); document evicted "
-                      + "rather than mis-applied");
-                    break;
-            }
-        });
-
-        ls.AddNotificationHandler("textDocument/didClose", async (NotificationMessage m, CancellationToken _) =>
-        {
-            var uri = ReadUri(m.Params!.RootElement);
-            if (uri is null) return;
-            store.RemoveDocument(uri);
-            await ls.SendNotification(new NotificationMessage("textDocument/publishDiagnostics",
-                LspRequestHandlers.BuildPublishParams(uri, [])));
-        });
+        ls.AddNotificationHandler("textDocument/didOpen", SyncDocumentAsync);
+        ls.AddNotificationHandler("textDocument/didChange", SyncDocumentAsync);
+        ls.AddNotificationHandler("textDocument/didClose", SyncDocumentAsync);
 
         // ── Request handlers (all 17-method contract; result:null over errors for "nothing found") ─
         Request(ls, "textDocument/inlayHint",         (s, p) => LspRequestHandlers.InlayHint(s, p));
@@ -142,6 +92,46 @@ public static class LspServerHost
         Request(ls, "vb/builtinSymbols",              (_, _) => LspRequestHandlers.BuiltinSymbols());
 
         return ls;
+
+        async Task SyncDocumentAsync(NotificationMessage message, CancellationToken _)
+        {
+            if (scheduler.TakeDocumentSync(message) is not { } sync) return;
+            var uri = sync.Uri;
+            if (sync.Text is { } text)
+            {
+                store.NoteDocumentText(uri, text);
+                if (!sync.CanSkip)
+                    await AnalyzeAndPublishAsync(ls, scheduler, store, trace, sync);
+                return;
+            }
+
+            if (sync.RefusedRange)
+            {
+                // We advertise Full sync, so a ranged change means the client ignored us or something
+                // is confused about who it is talking to. Applying it would take the replacement text
+                // for a few characters as the WHOLE document — after which formatting answers with
+                // edits computed from the fragment, and a client applies them to the user's real file.
+                // (It was once a single edit spanning the file, which replaced the source with the
+                // fragment outright.) That is a destructive write, not a degraded feature.
+                //
+                // So refuse, and evict. Eviction is what closes the path structurally: with no source
+                // entry, formatting physically cannot emit an edit. Logging and ignoring would leave the
+                // stale buffer in place and the hazard live.
+                Log.Error("Ranged contentChange for {Uri}; Full sync was advertised. Document evicted "
+                        + "rather than mis-applied.", uri);
+            }
+            store.RemoveDocument(uri);
+            await ls.SendNotification(new NotificationMessage("textDocument/publishDiagnostics",
+                LspRequestHandlers.BuildPublishParams(uri, [])));
+            if (sync.RefusedRange)
+            {
+                // On the wire this refusal is indistinguishable from a file with nothing wrong: an
+                // empty diagnostics array either way. Say what actually happened.
+                await trace.ReportDocumentRefusedAsync(uri,
+                    "ranged contentChange refused (this server advertises Full sync); document evicted "
+                  + "rather than mis-applied");
+            }
+        }
 
         void Request(LanguageServer server, string method, Func<DocumentStore, JsonElement, JsonDocument> handler)
         {
@@ -158,22 +148,28 @@ public static class LspServerHost
     /// ordering it had before tracing existed. <c>trace.IsEnabled</c> is read before the analysis, not
     /// after: with tracing off no analysis report is allocated or sent. Debug timings are independent.
     /// </remarks>
-    private static async Task PublishAsync(LanguageServer ls, IScheduler scheduler, DocumentStore store,
-        TraceReporter trace, string uri, string text)
+    private static async Task AnalyzeAndPublishAsync(LanguageServer ls, TimingScheduler scheduler, DocumentStore store,
+        TraceReporter trace, TimingScheduler.DocumentSync sync)
     {
+        var uri = sync.Uri;
         using var uriContext = Serilog.Context.LogContext.PushProperty("Uri", uri);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var update = await store.UpdateDocumentAsync(uri, text, trace.IsEnabled);
+        var update = await store.AnalyzeDocumentAsync(uri, trace.IsEnabled, sync.Version, () => sync.CanSkip);
         Log.Debug("Diagnostics {Uri} elapsed {ElapsedMs} ms", uri,
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        await PublishAsync(ls, scheduler, store, trace, uri, update);
+        if (update is { } analyzed)
+            await PublishAsync(ls, scheduler, store, trace, sync, analyzed);
     }
 
-    private static async Task PublishAsync(LanguageServer ls, IScheduler scheduler, DocumentStore store,
-        TraceReporter trace, string uri, DocumentUpdate update)
+    private static async Task PublishAsync(LanguageServer ls, TimingScheduler scheduler, DocumentStore store,
+        TraceReporter trace, TimingScheduler.DocumentSync sync, DocumentUpdate update)
     {
+        if (sync.IsSuperseded) return;
+        var uri = sync.Uri;
+        using var parameters = LspRequestHandlers.BuildPublishParams(uri, update.Diagnostics, store.DiagnosticsVersion(uri));
+        if (sync.IsSuperseded) return;
         await ls.SendNotification(new NotificationMessage("textDocument/publishDiagnostics",
-            LspRequestHandlers.BuildPublishParams(uri, update.Diagnostics)));
+            parameters));
         if (update.Analysis is { } analysis)
             await trace.ReportAnalysisAsync(uri, analysis);
         if (update.Unfinished is not { } unfinished)
@@ -183,8 +179,9 @@ public static class LspServerHost
         // of the work behind whatever has arrived by then; the store drops it if the document has changed (#8304).
         _ = unfinished.Finished.ContinueWith(_ => scheduler.Schedule(async _ =>
         {
-            if (await store.FinishDocumentAsync(uri, unfinished, trace.IsEnabled) is { } late)
-                await PublishAsync(ls, scheduler, store, trace, uri, late);
+            if (!sync.IsSuperseded && await store.FinishDocumentAsync(
+                    uri, unfinished, trace.IsEnabled, sync.Version, () => sync.IsSuperseded) is { } late)
+                await PublishAsync(ls, scheduler, store, trace, sync, late);
         }, new NotificationMessage(FinishAnalysis, null)), CancellationToken.None, TaskContinuationOptions.None,
             TaskScheduler.Default);
     }
@@ -192,18 +189,30 @@ public static class LspServerHost
     /// <summary>What the log calls the server's own work of finishing an analysis. It never goes on the wire.</summary>
     private const string FinishAnalysis = "finish analysis";
 
-    private static string? ReadUri(JsonElement p) =>
-        p.TryGetProperty("textDocument", out var td) && td.TryGetProperty("uri", out var u)
-            ? u.GetString()
-            : null;
-
-    private static bool TryReadDoc(JsonElement p, out string uri, out string? text)
+    private static TimingScheduler.DocumentSync? ReadDocumentSync(NotificationMessage message)
     {
-        uri = ""; text = null;
-        if (!p.TryGetProperty("textDocument", out var td)) return false;
-        if (td.TryGetProperty("uri", out var u) && u.GetString() is { } s) uri = s; else return false;
-        if (td.TryGetProperty("text", out var t)) text = t.GetString();
-        return true;
+        if (message.Method is not ("textDocument/didOpen" or "textDocument/didChange" or "textDocument/didClose") ||
+            message.Params?.RootElement is not { ValueKind: JsonValueKind.Object } p ||
+            !p.TryGetProperty("textDocument", out var document) || document.ValueKind != JsonValueKind.Object ||
+            !document.TryGetProperty("uri", out var u) || u.ValueKind != JsonValueKind.String ||
+            u.GetString() is not { } uri)
+            return null;
+
+        if (message.Method == "textDocument/didClose")
+            return new(uri, null);
+
+        var version = document.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.Number &&
+            v.TryGetInt32(out var number) ? number : (int?)null;
+        if (message.Method == "textDocument/didOpen")
+            return document.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String
+                ? new(uri, t.GetString(), version) : null;
+
+        return ReadContentChange(p, out var text) switch
+        {
+            ContentChange.Full => new(uri, text, version),
+            ContentChange.Ranged => new(uri, null, refusedRange: true),
+            _ => null,
+        };
     }
 
     /// <summary>What a didChange payload turned out to be.</summary>
@@ -231,8 +240,14 @@ public static class LspServerHost
         if (!p.TryGetProperty("contentChanges", out var changes) || changes.ValueKind != JsonValueKind.Array)
             return ContentChange.None;
 
+        var malformed = false;
         foreach (var change in changes.EnumerateArray())
         {
+            if (change.ValueKind != JsonValueKind.Object)
+            {
+                malformed = true;
+                continue;
+            }
             // Checked for every element, not just the last: a batch mixing a full replacement with a ranged
             // edit cannot be applied by taking the final text, whichever order they arrive in.
             if (change.TryGetProperty("range", out var range) && range.ValueKind != JsonValueKind.Null)
@@ -240,9 +255,15 @@ public static class LspServerHost
                 text = null;
                 return ContentChange.Ranged;
             }
-            if (change.TryGetProperty("text", out var t)) text = t.GetString();
+            if (change.TryGetProperty("text", out var t))
+            {
+                if (t.ValueKind is JsonValueKind.String or JsonValueKind.Null)
+                    text = t.GetString();
+                else
+                    malformed = true;
+            }
         }
 
-        return text is null ? ContentChange.None : ContentChange.Full;
+        return malformed || text is null ? ContentChange.None : ContentChange.Full;
     }
 }

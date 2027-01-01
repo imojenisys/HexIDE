@@ -102,6 +102,25 @@ public class ShowMessageRequestWireTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task PublishDiagnosticsAcceptsAnOptionalDocumentVersion()
+    {
+        await ConnectAsync();
+        var received = new TaskCompletionSource<HexIDE.Lsp.Messages.PublishDiagnosticsParams>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _client!.DiagnosticsPublished += (_, diagnostics) => received.TrySetResult(diagnostics);
+        await WriteFrameAsync(_peer!, """
+            {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{
+              "uri":"untitled:P/M.bas","version":23,"diagnostics":[
+                {"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":2}},"message":"Expected statement"}
+              ]}}
+            """, Token);
+
+        var publish = await received.Task.WaitAsync(Token);
+        publish.Uri.Should().Be("untitled:P/M.bas");
+        publish.Diagnostics.Should().ContainSingle().Which.Message.Should().Be("Expected statement");
+    }
+
+    [Fact]
     public async Task CancellationClosesPromptAndAnswersRequestCancelled()
     {
         var entered = new TaskCompletionSource();
