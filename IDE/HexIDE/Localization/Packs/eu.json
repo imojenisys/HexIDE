@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Onartu",
     "Str.AIChat.Reject": "Baztertu",
     "Str.AIChat.Apply": "Aplikatu",
+    "Str.AIChat.CopyReply": "Kopiatu erantzun osoa",
     "Str.AIChat.Send": "Bidali",
     "Str.AIChat.EgressConfirm": "Oraindik ez da ezer bidali. Mezu hau bidali nahi duzu?",
     "Str.AIChat.EgressCancel": "Utzi",

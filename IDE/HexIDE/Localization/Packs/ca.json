@@ -77,6 +77,7 @@
     "Str.AIChat.Approve": "Aprova",
     "Str.AIChat.Reject": "Rebutja",
     "Str.AIChat.Apply": "Aplica",
+    "Str.AIChat.CopyReply": "Copia tota la resposta",
     "Str.AIChat.Send": "Envia",
     "Str.AIChat.EgressConfirm": "Encara no s’ha enviat res. Voleu enviar aquest missatge?",
     "Str.AIChat.EgressCancel": "Cancel·la",

@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Aprobă",
     "Str.AIChat.Reject": "Respinge",
     "Str.AIChat.Apply": "Aplică",
+    "Str.AIChat.CopyReply": "Copiază întregul răspuns",
     "Str.AIChat.Send": "Trimite",
     "Str.AIChat.EgressConfirm": "Încă nu s-a trimis nimic. Trimiteți acest mesaj?",
     "Str.AIChat.EgressCancel": "Anulare",

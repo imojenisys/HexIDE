@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Odobri",
     "Str.AIChat.Reject": "Odbij",
     "Str.AIChat.Apply": "Primeni",
+    "Str.AIChat.CopyReply": "Kopiraj ceo odgovor",
     "Str.AIChat.Send": "Pošalji",
     "Str.AIChat.EgressConfirm": "Još ništa nije poslato. Poslati ovu poruku?",
     "Str.AIChat.EgressCancel": "Otkaži",

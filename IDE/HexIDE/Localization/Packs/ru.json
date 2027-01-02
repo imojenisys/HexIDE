@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Одобрить",
     "Str.AIChat.Reject": "Отклонить",
     "Str.AIChat.Apply": "Применить",
+    "Str.AIChat.CopyReply": "Копировать весь ответ",
     "Str.AIChat.Send": "Отправить",
     "Str.AIChat.EgressConfirm": "Пока ничего не отправлено. Отправить это сообщение?",
     "Str.AIChat.EgressCancel": "Отмена",

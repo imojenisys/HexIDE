@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Godkänn",
     "Str.AIChat.Reject": "Avvisa",
     "Str.AIChat.Apply": "Tillämpa",
+    "Str.AIChat.CopyReply": "Kopiera hela svaret",
     "Str.AIChat.Send": "Skicka",
     "Str.AIChat.EgressConfirm": "Inget har skickats än. Vill du skicka det här meddelandet?",
     "Str.AIChat.EgressCancel": "Avbryt",

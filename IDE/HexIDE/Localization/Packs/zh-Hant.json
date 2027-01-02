@@ -74,6 +74,7 @@
     "Str.AIChat.Approve": "核准",
     "Str.AIChat.Reject": "拒絕",
     "Str.AIChat.Apply": "套用",
+    "Str.AIChat.CopyReply": "複製整則回覆",
     "Str.AIChat.Send": "傳送",
     "Str.AIChat.EgressConfirm": "尚未傳送任何內容。要傳送這則訊息嗎？",
     "Str.AIChat.EgressCancel": "取消",

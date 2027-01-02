@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "승인",
     "Str.AIChat.Reject": "거부",
     "Str.AIChat.Apply": "적용",
+    "Str.AIChat.CopyReply": "답변 전체 복사",
     "Str.AIChat.Send": "보내기",
     "Str.AIChat.EgressConfirm": "아직 아무것도 보내지 않았습니다. 이 메시지를 보내시겠습니까?",
     "Str.AIChat.EgressCancel": "취소",

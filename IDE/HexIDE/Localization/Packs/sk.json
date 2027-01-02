@@ -1640,6 +1640,7 @@
     "Str.AIChat.Approve": "Schváliť",
     "Str.AIChat.Reject": "Zamietnuť",
     "Str.AIChat.Apply": "Použiť",
+    "Str.AIChat.CopyReply": "Skopírovať celú odpoveď",
     "Str.AIChat.Send": "Odoslať",
     "Str.AIChat.EgressConfirm": "Zatiaľ sa nič neodoslalo. Odoslať túto správu?",
     "Str.AIChat.EgressCancel": "Zrušiť",

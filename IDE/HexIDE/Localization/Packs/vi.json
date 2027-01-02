@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Chấp thuận",
     "Str.AIChat.Reject": "Từ chối",
     "Str.AIChat.Apply": "Áp dụng",
+    "Str.AIChat.CopyReply": "Sao chép toàn bộ câu trả lời",
     "Str.AIChat.Send": "Gửi",
     "Str.AIChat.EgressConfirm": "Chưa có gì được gửi. Gửi tin nhắn này?",
     "Str.AIChat.EgressCancel": "Hủy",

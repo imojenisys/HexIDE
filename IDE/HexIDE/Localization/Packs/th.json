@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "อนุมัติ",
     "Str.AIChat.Reject": "ปฏิเสธ",
     "Str.AIChat.Apply": "ใช้",
+    "Str.AIChat.CopyReply": "คัดลอกคำตอบทั้งหมด",
     "Str.AIChat.Send": "ส่ง",
     "Str.AIChat.EgressConfirm": "ยังไม่มีการส่งสิ่งใด ส่งข้อความนี้หรือไม่",
     "Str.AIChat.EgressCancel": "ยกเลิก",

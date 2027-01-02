@@ -113,6 +113,8 @@ public sealed class ChatMessageViewModel : INotifyPropertyChanged, ISecurityProm
     private void FinaliseContent()
     {
         Parts.Clear();
+        if (IsUser)
+            return;
         foreach (var part in MessagePart.Parse(_rawContent))
             Parts.Add(part);
     }

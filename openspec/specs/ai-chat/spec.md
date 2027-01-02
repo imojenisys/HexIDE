@@ -43,6 +43,36 @@ the pane at widths of 212 and 254 logical pixels.
 - **WHEN** the panel is allocated 212 or 254 logical pixels of width
 - **THEN** the prompt box has positive width and both buttons fit within the panel
 
+### Requirement: The transcript SHALL follow new output while at the end
+The chat SHALL keep the end in view when a reply grows, its final formatting changes its height, or a
+prompt appears below it, as long as the developer is following the end.
+
+#### Scenario: Reading earlier text while a reply arrives
+- **WHEN** the developer scrolls up while output is arriving
+- **THEN** the transcript keeps the reading position
+- **AND** returning to the end resumes following
+- **AND** sending a message brings the end back into view
+
+### Requirement: Chat text SHALL be selectable and copyable
+The chat SHALL let the developer select and copy text within a paragraph or a code block using the
+platform copy shortcut or the context menu. The context menu for a reply SHALL offer to copy its
+original text, including its Markdown. A code block SHALL offer a keyboard-reachable Copy button
+beside Apply that copies the same text Apply uses.
+
+#### Scenario: Copying code with a final blank line
+- **WHEN** the developer copies a fenced code block with a final blank line
+- **THEN** the copied code retains that blank line and the block's original line endings
+
+### Requirement: Finished replies SHALL render simple Markdown
+The chat SHALL render emphasis, inline code, headings, bulleted and numbered lists with indentation,
+and standalone `---` rules in finished replies. User messages and streaming replies SHALL show their
+original text. Tables, quotes and HTML SHALL show as literal text.
+
+#### Scenario: A reply contains a link and a picture
+- **WHEN** a finished reply contains Markdown links or picture syntax
+- **THEN** links show their label and full address in plain text, and picture syntax stays literal
+- **AND** the transcript provides no way to open or fetch either address from the reply
+
 ### Requirement: The model provider SHALL be chosen by the developer
 The assistant SHALL take its endpoint, model and credential from the developer's own configuration, and
 SHALL NOT require any particular provider.

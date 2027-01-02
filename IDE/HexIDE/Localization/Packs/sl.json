@@ -1640,6 +1640,7 @@
     "Str.AIChat.Approve": "Odobri",
     "Str.AIChat.Reject": "Zavrni",
     "Str.AIChat.Apply": "Uporabi",
+    "Str.AIChat.CopyReply": "Kopiraj celoten odgovor",
     "Str.AIChat.Send": "Pošlji",
     "Str.AIChat.EgressConfirm": "Nič še ni bilo poslano. Želite poslati to sporočilo?",
     "Str.AIChat.EgressCancel": "Prekliči",

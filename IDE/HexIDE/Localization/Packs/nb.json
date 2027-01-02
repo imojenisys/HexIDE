@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Godkjenn",
     "Str.AIChat.Reject": "Avvis",
     "Str.AIChat.Apply": "Bruk",
+    "Str.AIChat.CopyReply": "Kopier hele svaret",
     "Str.AIChat.Send": "Send",
     "Str.AIChat.EgressConfirm": "Ingenting er sendt ennå. Vil du sende denne meldingen?",
     "Str.AIChat.EgressCancel": "Avbryt",

@@ -1605,6 +1605,7 @@
     "Str.AIChat.Approve": "Onayla",
     "Str.AIChat.Reject": "Reddet",
     "Str.AIChat.Apply": "Uygula",
+    "Str.AIChat.CopyReply": "Yanıtın tamamını kopyala",
     "Str.AIChat.Send": "Gönder",
     "Str.AIChat.EgressConfirm": "Henüz hiçbir şey gönderilmedi. Bu mesaj gönderilsin mi?",
     "Str.AIChat.EgressCancel": "İptal",

@@ -1645,6 +1645,7 @@
     "Str.AIChat.Approve": "Hyväksy",
     "Str.AIChat.Reject": "Hylkää",
     "Str.AIChat.Apply": "Käytä",
+    "Str.AIChat.CopyReply": "Kopioi koko vastaus",
     "Str.AIChat.Send": "Lähetä",
     "Str.AIChat.EgressConfirm": "Mitään ei ole vielä lähetetty. Lähetetäänkö tämä viesti?",
     "Str.AIChat.EgressCancel": "Peruuta",

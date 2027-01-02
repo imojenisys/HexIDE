@@ -77,6 +77,7 @@
     "Str.AIChat.Approve": "Genehmigen",
     "Str.AIChat.Reject": "Ablehnen",
     "Str.AIChat.Apply": "Anwenden",
+    "Str.AIChat.CopyReply": "Ganze Antwort kopieren",
     "Str.AIChat.Send": "Senden",
     "Str.AIChat.EgressConfirm": "Es wurde noch nichts gesendet. Diese Nachricht senden?",
     "Str.AIChat.EgressCancel": "Abbrechen",

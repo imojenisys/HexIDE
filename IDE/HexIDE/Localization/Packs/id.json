@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Setujui",
     "Str.AIChat.Reject": "Tolak",
     "Str.AIChat.Apply": "Terapkan",
+    "Str.AIChat.CopyReply": "Salin seluruh balasan",
     "Str.AIChat.Send": "Kirim",
     "Str.AIChat.EgressConfirm": "Belum ada yang dikirim. Kirim pesan ini?",
     "Str.AIChat.EgressCancel": "Batal",

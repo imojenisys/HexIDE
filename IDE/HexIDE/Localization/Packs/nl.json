@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Goedkeuren",
     "Str.AIChat.Reject": "Afwijzen",
     "Str.AIChat.Apply": "Toepassen",
+    "Str.AIChat.CopyReply": "Hele antwoord kopiëren",
     "Str.AIChat.Send": "Verzenden",
     "Str.AIChat.EgressConfirm": "Er is nog niets verzonden. Dit bericht verzenden?",
     "Str.AIChat.EgressCancel": "Annuleren",

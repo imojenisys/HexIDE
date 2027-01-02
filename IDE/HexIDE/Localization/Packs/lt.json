@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Patvirtinti",
     "Str.AIChat.Reject": "Atmesti",
     "Str.AIChat.Apply": "Taikyti",
+    "Str.AIChat.CopyReply": "Kopijuoti visą atsakymą",
     "Str.AIChat.Send": "Siųsti",
     "Str.AIChat.EgressConfirm": "Dar niekas neišsiųsta. Siųsti šį pranešimą?",
     "Str.AIChat.EgressCancel": "Atsisakyti",

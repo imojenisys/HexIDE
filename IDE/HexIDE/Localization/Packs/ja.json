@@ -77,6 +77,7 @@
     "Str.AIChat.Approve": "承認",
     "Str.AIChat.Reject": "拒否",
     "Str.AIChat.Apply": "適用",
+    "Str.AIChat.CopyReply": "返信全体をコピー",
     "Str.AIChat.Send": "送信",
     "Str.AIChat.EgressConfirm": "まだ何も送信されていません。このメッセージを送信しますか？",
     "Str.AIChat.EgressCancel": "キャンセル",

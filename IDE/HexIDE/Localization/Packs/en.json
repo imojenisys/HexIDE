@@ -86,6 +86,7 @@
     "Str.AIChat.Approve": "Approve",
     "Str.AIChat.Reject": "Reject",
     "Str.AIChat.Apply": "Apply",
+    "Str.AIChat.CopyReply": "Copy whole reply",
     "Str.AIChat.Send": "Send",
     "Str.AIChat.EgressConfirm": "Nothing has been sent yet. Send this message?",
     "Str.AIChat.EgressCancel": "Cancel",

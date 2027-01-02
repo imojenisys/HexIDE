@@ -51,6 +51,10 @@ With [`--user-data-dir`](command-line.md), it's in that directory instead. The k
 **To see that it works,** open **Tools → AI Chat**, type a question and press **Send**. AI Chat first tells you what it will send
 and where: press **Send** there too. If a reply comes, you're done.
 
+AI Chat follows a growing reply whenever you're at the bottom and formats simple Markdown when it finishes.
+Select text to copy it, use **Copy** beside **Apply** for the code alone, or right-click a reply and choose
+**Copy whole reply** to keep its original Markdown.
+
 ## Choose the service
 
 `chat-settings.json` also says which service to use. Every line is optional, and these are the defaults:

@@ -1610,6 +1610,7 @@
     "Str.AIChat.Approve": "Aprovar",
     "Str.AIChat.Reject": "Rejeitar",
     "Str.AIChat.Apply": "Aplicar",
+    "Str.AIChat.CopyReply": "Copiar a resposta completa",
     "Str.AIChat.Send": "Enviar",
     "Str.AIChat.EgressConfirm": "Ainda não foi enviado nada. Enviar esta mensagem?",
     "Str.AIChat.EgressCancel": "Cancelar",

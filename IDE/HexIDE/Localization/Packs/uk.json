@@ -1640,6 +1640,7 @@
     "Str.AIChat.Approve": "Схвалити",
     "Str.AIChat.Reject": "Відхилити",
     "Str.AIChat.Apply": "Застосувати",
+    "Str.AIChat.CopyReply": "Копіювати всю відповідь",
     "Str.AIChat.Send": "Надіслати",
     "Str.AIChat.EgressConfirm": "Ще нічого не надіслано. Надіслати це повідомлення?",
     "Str.AIChat.EgressCancel": "Скасувати",
