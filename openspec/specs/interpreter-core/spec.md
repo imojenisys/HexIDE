@@ -7757,6 +7757,42 @@ measurements in [#7994](https://github.com/hexide-io/HexIDE/issues/7994).
 - **AND** the existing `Dim` reference check SHALL refuse `OLE_COLOR` and `OLE_HANDLE` and accept
   `OLE_XPOS_PIXELS`. VB6 refuses all three names without the reference.
 
+### Requirement: Enum declarations from unread type libraries
+
+An otherwise unknown type name ending in `Enum` or `Constants` SHALL declare Enum storage when
+qualified by an unread library or written bare in a project with an unread library reference.
+Known project, in-box and control library types SHALL use their own declarations. The rule
+applies at execution when allocating variables, arrays and record fields or binding procedure
+parameters and results, including event handlers.
+
+#### Scenario: A variable or field is declared as an unread library Enum
+
+- **WHEN** a program declares a variable or record field as `ADODB.CursorTypeEnum`, as measured in [#9175](https://github.com/hexide-io/HexIDE/issues/9175)
+- **THEN** it SHALL start at Long 0 and use the same conversions as a project Enum
+- **AND** `Set` and `Is` on a variable SHALL follow the project Enum variable's behavior
+- **AND** array elements SHALL use Long storage before and after `ReDim`
+- **AND** `Len`, `Put` and `Get` SHALL use the corresponding Long record layout
+
+#### Scenario: An Optional enum parameter is left out
+
+- **WHEN** an omitted parameter is declared `Optional v As ADODB.CursorTypeEnum`
+- **THEN** its value SHALL be Long 0 as measured in [#9175](https://github.com/hexide-io/HexIDE/issues/9175)
+
+#### Scenario: An unread library type has no enum suffix
+
+- **WHEN** a field is declared as `ADODB.Connection`
+- **THEN** the field SHALL retain its object behavior
+
+#### Scenario: An enum member's value is unavailable
+
+- **WHEN** a program with `Option Explicit` reads an unknown constant such as `adOpenStatic`
+- **THEN** the interpreter SHALL retain the existing unknown-name error
+
+#### Scenario: A Const declaration names an unread library Enum
+
+- **WHEN** a `Const` is declared `As` an Enum from an unread library
+- **THEN** the interpreter SHALL retain its unsupported declaration error pending measurement
+
 ### Requirement: DefObj variables read members late-bound
 
 An object variable typed by `DefObj` SHALL use the `As Object` member-read view, whether it is
