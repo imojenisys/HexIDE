@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace HexIDE.Runtime.Interpreter;
@@ -12,11 +13,70 @@ public partial class VB6BuiltIns
     /// <summary>The Err object that Error, given no number, reads. Set by the interpreter that owns these builtins.</summary>
     internal Func<VbErr>? ErrObject { get; set; }
 
+    internal Func<Vb6Value, Vb6Value?>? CreateObjectByClass { get; init; }
+
     private static void RegisterInteraction(Dictionary<string, BuiltinFn> d)
     {
         d["Shell"] = (_, a, _) => Shell(a);
         d["Environ"] = (_, a, _) => new Vb6Value(Environ(a[0]));
         d["Error"] = (self, a, _) => new Vb6Value(ErrorText(self, a));
+        d["GetObject"] = (self, a, _) => self.GetObject(a);
+    }
+
+    // #9416, VB6 SP6 native and p-code. Omitted and empty paths differ: look up a running object or make a new one.
+    private Vb6Value GetObject(IReadOnlyList<Vb6Value> args)
+    {
+        var hasClass = Supplied(args, 1);
+        if (!Supplied(args, 0))
+        {
+            if (!hasClass)
+                throw new VBCompileErrorException("Argument not optional");
+            throw new VBRunTimeException(VBStandardError.ComponentCantCreateObjectOrReturnReferenceToThisObject);
+        }
+
+        var pathname = args[0];
+        if (!hasClass)
+        {
+            if (pathname.IsNull)
+                throw InvalidUseOfNull();
+            if (pathname.Type == Vb6Value.ValueType.EmptyVariant)
+                throw InvalidCall();
+            if (pathname.Value is byte or int or long or float or double or decimal)
+                throw new VBRunTimeException(new VBStandardError(-2147221020, VBStandardError.AutomationError.Description));
+        }
+        if (pathname.Type != Vb6Value.ValueType.String || (hasClass && args[1].Type != Vb6Value.ValueType.String))
+            throw new NotImplementedException("GetObject argument conversion is unmeasured (#9416)");
+
+        var path = AsStr(pathname);
+        var progId = hasClass ? AsStr(args[1]) : "";
+        var library = progId.IndexOf('.') is >= 0 and var dot ? progId[..dot] : null;
+        if (path.Length == 0)
+        {
+            if (!hasClass)
+                throw InvalidCall();
+            if (CreateObjectByClass?.Invoke(args[1]) is { } created)
+                return created;
+            if (library is not null)
+                throw BasicInterpreter.LibraryClassUnavailable(progId, library);
+            throw new VBRunTimeException(VBStandardError.ComponentCantCreateObjectOrReturnReferenceToThisObject);
+        }
+
+        if (!HasMonikerColon(path) && GetObjectFileIsMissing(path))
+            throw new VBRunTimeException(VBStandardError.FileNameOrClassNameNotFoundDuringAutomationOperation);
+        throw BasicInterpreter.LibraryClassUnavailable(path, library);
+    }
+
+    private static bool HasMonikerColon(string path) =>
+        path.IndexOf(':') is >= 0 and var colon
+        && (colon != 1 || !char.IsAsciiLetter(path[0]) || path.IndexOf(':', 2) >= 0);
+
+    private bool GetObjectFileIsMissing(string path)
+    {
+        try { _ = File.GetAttributes(Files.FullPath(UntilNul(path))); }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        // An inconclusive lookup takes the activation refusal, just like a file that exists.
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        return false;
     }
 
     /// <summary>

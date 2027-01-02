@@ -3604,6 +3604,31 @@ the [measured As New timing](../../../docs/vb6-fidelity-oracle/as-new.md).
 - **THEN** its IDisposable host, when supplied, is disposed unless End has ended the run
 - **AND** the implicit instance remains held until Sub Main returns
 
+### Requirement: GetObject reports trappable errors
+
+`GetObject` SHALL use the intrinsic argument rules and raise the run-time errors measured in
+[#9416](https://github.com/hexide-io/HexIDE/issues/9416). Code can handle these errors through
+`On Error GoTo` and `On Error Resume Next`, including when it discards the result.
+
+#### Scenario: A program looks for a running object
+- **WHEN** the class is supplied and the pathname is omitted
+- **THEN** HexIDE raises 429, since it cannot attach to a running COM object
+
+#### Scenario: The pathname is an empty string and a class is supplied
+- **WHEN** the program supplies an empty string and a class
+- **THEN** the interpreter uses the same managed class lookup and factory as `CreateObject`
+- **AND** a class name without a ProgID raises 429, while an unavailable ProgID retains the untrappable refusal naming #7120
+
+#### Scenario: A file or moniker names an object
+- **WHEN** the pathname is a nonempty file path
+- **THEN** the interpreter resolves it against the program's file-system state and checks whether it exists
+- **AND** a confirmed missing file raises 432 with or without a class
+- **AND** an existing file, an inconclusive check or a moniker gets the untrappable activation refusal naming #7120
+
+#### Scenario: An empty, Null or numeric pathname
+- **WHEN** only the pathname is supplied
+- **THEN** an empty string or Empty raises 5, Null raises 94, and a number raises -2147221020
+
 ### Requirement: Interpreter parsing uses SLL with an LL fallback
 Module, syntax-check, standalone expression and standalone statement parsing SHALL first try SLL prediction with a
 bailing error strategy, then retry from the beginning with LL on a cancelled parse or an incomplete standalone entry. Each pass SHALL use

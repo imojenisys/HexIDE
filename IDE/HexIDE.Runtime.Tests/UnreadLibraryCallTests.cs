@@ -39,10 +39,10 @@ public class UnreadLibraryCallTests : BaseVBTestFixture
     [Fact]
     public async Task KnownIntrinsic_WithDaoReference_KeepsItsOwnDiagnostic()
     {
-        var run = () => RunProject(Dao, "Set db = GetObject(\"x\")");
+        var run = () => RunProject(Dao, "Debug.Print Len(Spc(1))");
 
         await run.Should().ThrowAsync<VBSubOrFunctionNotDefinedException>()
-            .WithMessage("*Sub or Function not defined (GetObject)*");
+            .WithMessage("*Sub or Function not defined (Spc)*");
     }
 
     private async Task RunProject(string reference, string call)

@@ -300,6 +300,7 @@ public class CorpusSyntaxTests : BaseVBTestFixture
     [Theory]
     [InlineData("Date$", "")]
     [InlineData("Time$", "")]
+    [InlineData("GetObject% Empty", "")]
     [InlineData("UserSub% (1, 2)", "Private Sub UserSub(a As Integer, b As Integer)\nEnd Sub")]
     [InlineData("UCase$", "Private Property Get UCase() As String\nEnd Property")]
     [InlineData("UCase$ \"a\"", "Private Declare Function UCase Lib \"example.dll\" (ByVal s As String) As String")]

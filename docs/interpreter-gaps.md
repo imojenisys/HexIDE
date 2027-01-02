@@ -389,7 +389,9 @@ made them look permanent in a way they are not.
 - **Referenced library classes** ([#7120](https://github.com/hexide-io/HexIDE/issues/7120)) — an `As New` declaration
   delays construction until first read ([measured timing](vb6-fidelity-oracle/as-new.md)). That read, qualified
   `New` and `CreateObject` use a supplied factory or refuse with the unavailable class named. COM activation
-  awaits the Windows runner ([#6805](https://github.com/hexide-io/HexIDE/issues/6805)). `GetObject` also needs COM support.
+  awaits the Windows runner ([#6805](https://github.com/hexide-io/HexIDE/issues/6805)). `GetObject` raises the
+  measured trappable errors and can construct a managed class for an empty pathname
+  ([#9416](https://github.com/hexide-io/HexIDE/issues/9416)). Binding to an existing file or moniker still needs COM.
 - **`ListImage.Draw` into an `hDC` the program's forms and pictures didn't give out**
   ([#4849](https://github.com/hexide-io/HexIDE/issues/4849)). A Form's and a PictureBox's `hDC` is a value from a table
   of the run's own, naming that object's drawing surface; there is no Win32 device context behind it. VB6 measured

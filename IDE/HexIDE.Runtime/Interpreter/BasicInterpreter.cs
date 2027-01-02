@@ -506,18 +506,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     /// </summary>
     internal async Task<Vb6Value?> CallBuiltIn(string name, List<Vb6Value> args, bool compareText)
     {
-        if (name.Equals("CreateObject", StringComparison.OrdinalIgnoreCase) && args.Count is 1 or 2)
-        {
-            var classArg = args[0];
-            if (args.Count == 1)
-                classArg.RefuseOddBytes("CreateObject");
-            if (classArg.Value is string progId && progId.IndexOf('.') is >= 0 and var dot)
-            {
-                var cls = LibraryClassFor(progId) ?? throw LibraryClassUnavailable(progId, progId[..dot]);
-                if (args.Count == 1)
-                    return NewLibraryObject(cls);
-            }
-        }
+        if (name.Equals("CreateObject", StringComparison.OrdinalIgnoreCase) && args.Count is 1 or 2
+            && CreateObject(args[0], hasServerName: args.Count == 2) is { } created)
+            return created;
         if (Events is not { } events)
             return await BuiltIns.EvaluateBuiltInFunction(name, args, compareText);
         if (args.Count == 0 && string.Equals(name, "DoEvents", StringComparison.OrdinalIgnoreCase))
@@ -532,6 +523,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         if (!window.IsCompleted)
             walkSuspensions++;
         return await window;
+    }
+
+    private Vb6Value? CreateObject(Vb6Value classArg, bool hasServerName)
+    {
+        if (!hasServerName)
+            classArg.RefuseOddBytes("CreateObject");
+        if (classArg.Value is string progId && progId.IndexOf('.') is >= 0 and var dot)
+        {
+            var cls = LibraryClassFor(progId) ?? throw LibraryClassUnavailable(progId, progId[..dot]);
+            if (!hasServerName)
+                return NewLibraryObject(cls);
+        }
+        return null;
     }
 
     internal Task<Vb6Value?> CallProxy(ICSharpProxy proxy, string name, List<Vb6Value> args) =>
@@ -1557,6 +1561,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             VbaBitness = VbaBitness,
             RDCoreAdditions = RDCoreAdditions,
             ResolveDefaultForUse = (value, use) => ResolveDefaultMember(value, use).AsTask(),
+            CreateObjectByClass = value => CreateObject(value, hasServerName: false),
             AppTitle = () => App.TitleOrNull,
             ProjectResources = () => Resources,
             ErrObject = () => Err,

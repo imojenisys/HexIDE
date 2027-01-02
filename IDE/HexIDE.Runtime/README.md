@@ -78,8 +78,10 @@ For contrast, this is ordinary language surface that isn't implemented yet, or n
   characters (#742).
 - **Missing objects and statements:** the `Printer` object.
 - **What needs the platform:** COM activation (`New Excel.Application`, `CreateObject` of anything but a known,
-  referenced library), `GetObject`, `AppActivate`, `SendKeys` and actually *calling* a `Declare … Lib` function. COM is
-  in scope but Windows-gated.
+  referenced library and `GetObject` of a file or moniker), `AppActivate`, `SendKeys` and actually *calling*
+  a `Declare … Lib` function. COM is in scope but Windows-gated. Code can handle the measured `GetObject`
+  errors, including 429 when it looks for a running object, and can create known managed classes through an
+  empty pathname ([#9416](https://github.com/hexide-io/HexIDE/issues/9416)).
 
 [`docs/MISSING_LANGUAGE.md`](../../docs/MISSING_LANGUAGE.md) says what runs, name by name.
 [`docs/interpreter-gaps.md`](../../docs/interpreter-gaps.md) says why something is missing, and

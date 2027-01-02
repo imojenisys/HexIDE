@@ -165,6 +165,7 @@ public class LibraryReferenceTests
     [InlineData("New Counter")]
     [InlineData("New LibA.Counter")]
     [InlineData("CreateObject(\"LibA.Counter\")")]
+    [InlineData("GetObject(\"\", \"LibA.Counter\")")] // #9416: an empty path uses CreateObject's class factory.
     public async Task Explicit_construction_is_separate_from_the_implicit_instance(string construction)
     {
         var log = new List<string>();

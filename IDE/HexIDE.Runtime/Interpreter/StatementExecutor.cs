@@ -8676,6 +8676,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
 
         if (name.Equals("Date", StringComparison.OrdinalIgnoreCase) || name.Equals("Time", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("GetObject", StringComparison.OrdinalIgnoreCase)
             || interpreter.TryResolveProperty(name, currentModule, out _, out _)
             || interpreter.GlobalMember(name) is not null
             || !VB6BuiltIns.IsBuiltInFunction(name) && !name.Equals("CreateObject", StringComparison.OrdinalIgnoreCase)
