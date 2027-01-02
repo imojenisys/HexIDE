@@ -71,6 +71,8 @@ internal static class HoverQuickInfoNote
         var where = "at line " + line + ", column " + column + (at.Word is { } w ? " on '" + w + "'" : " on no word");
         return "quick info: " + where + ", " + at.Route switch
         {
+            CodeEditorView.HoverRoute.HeaderTip =>
+                "where the code window explains the folded header without asking a language server",
             CodeEditorView.HoverRoute.ExternalDataTip => at.Word is null
                 ? "with the program stopped in an external debugger, which is asked for a word's value instead of a "
                   + "language server, and there is no word there to ask about"

@@ -441,7 +441,7 @@ public class ReadOnlyRegionReaderSeamTests : IDisposable
     {
         var vm = OpenTopAndEpsilon(this);
 
-        var fold = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow);
+        var fold = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow, "Header");
 
         fold.Should().NotBeNull();
         fold!.StartOffset.Should().Be(0);

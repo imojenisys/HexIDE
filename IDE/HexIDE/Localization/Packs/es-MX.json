@@ -2,6 +2,7 @@
   "name": "Spanish (Mexico)",
   "direction": "ltr",
   "strings": {
+    "Str.CodeEditor.HeaderFold.DesignerTip": "El diseñador de formularios escribió estas líneas. No se pueden modificar aquí.",
     "Str.Designer.PasteAddedComponents": "Se agregó {0} a los componentes del proyecto {1}.",
     "Str.Menu.File.MakeWith.NotInstalled": "No se puede generar {0} con {1} porque la cadena de herramientas no está instalada. Elige una cadena de herramientas en Archivo > Generar con.",
     "Str.Menu.File.MakeWith.UnsupportedPlatform": "No se puede generar {0} con {1} porque la cadena de herramientas no es compatible con esta plataforma. Elige una cadena de herramientas en Archivo > Generar con.",

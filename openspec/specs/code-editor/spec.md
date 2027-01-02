@@ -401,9 +401,15 @@ reloaded would put a designer block of hundreds of lines back in front of them a
 
 The fold SHALL NOT depend on any language server, and SHALL be present when none is attached.
 
-A header of a single line SHALL NOT be folded. A fold shows its first line in place of the lines it hides, so on
-one line it would hide nothing. A standard module's header, which is its `Attribute VB_Name` line alone, is that
-case: it is still shown greyed out, and is still read-only.
+A header of a single line SHALL NOT be folded. A standard module's header, which is its `Attribute VB_Name`
+line alone, is that case. It is still shown greyed out and is still read-only.
+
+A folded header SHALL be labelled with the document's name and its contents in the IDE's language (#9428).
+For a document with a designer, the label names properties and controls, and the tooltip explains that the
+form designer writes the header. For other documents, the label names properties, and the tooltip explains
+that HexIDE keeps these lines. Both tooltips explain that the header cannot be changed here. The label SHALL
+follow renames and language changes in an open window. Hovering the folded header SHALL show this tooltip
+without asking a language server.
 
 A code window opened with no place asked for SHALL put its caret on the first line below the header, where typing is
 allowed. VB6's code window had no header, so its View Code put the caret in the code, and a caret left at the top of

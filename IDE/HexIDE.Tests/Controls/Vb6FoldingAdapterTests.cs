@@ -32,8 +32,8 @@ public class Vb6FoldingAdapterTests
     /// <summary>Where the designer half ends and the code section starts, as the model splits them.</summary>
     private static readonly int FrmPrefix = Frm.IndexOf("Attribute VB_Name", StringComparison.Ordinal);
 
-    private static NewFolding? HeaderOf(string text, int prefixLength) =>
-        Vb6FoldingAdapter.Header(new TextDocument(text), ReadOnlyRegions.Of(text, prefixLength));
+    private static NewFolding? HeaderOf(string text, int prefixLength, string title = "Header") =>
+        Vb6FoldingAdapter.Header(new TextDocument(text), ReadOnlyRegions.Of(text, prefixLength), title);
 
     private static NewFolding Fold(int start, int end) => new(start, end);
 
@@ -52,9 +52,13 @@ public class Vb6FoldingAdapterTests
     }
 
     [AvaloniaFact]
-    public void TheHeaderFoldIsLabelledWithItsFirstLine()
+    public void TheHeaderFoldUsesTheTitleItIsGiven()
     {
-        HeaderOf(Frm, FrmPrefix)!.Name.Should().Be("VERSION 5.00");
+        const string title = "frmOrders: properties and controls";
+
+        var fold = HeaderOf(Frm, FrmPrefix, title);
+
+        fold!.Name.Should().Be(title);
     }
 
     [AvaloniaFact]
@@ -92,7 +96,7 @@ public class Vb6FoldingAdapterTests
         regions.Should().NotBeEmpty();
         regions[0].Anchor.Should().NotBeNull("the test needs a member's run first");
 
-        Vb6FoldingAdapter.Header(new TextDocument(text), regions).Should().BeNull();
+        Vb6FoldingAdapter.Header(new TextDocument(text), regions, "Header").Should().BeNull();
     }
 
     [Theory]
@@ -115,7 +119,7 @@ public class Vb6FoldingAdapterTests
     [InlineData("VERSION 1.0 CLASS\r\nBEGIN\r\nEND\r\n", 31, 29)]
     public void AHeaderLongerThanTheFileEndsWithTheFile(string text, int headerLength, int? foldEnd)
     {
-        var fold = Vb6FoldingAdapter.Header(new TextDocument(text), [new TextRegion(0, headerLength)]);
+        var fold = Vb6FoldingAdapter.Header(new TextDocument(text), [new TextRegion(0, headerLength)], "Header");
 
         (fold?.StartOffset, fold?.EndOffset).Should().Be((foldEnd is null ? null : 0, foldEnd));
     }

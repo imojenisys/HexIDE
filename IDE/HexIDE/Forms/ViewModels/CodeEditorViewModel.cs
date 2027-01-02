@@ -47,14 +47,24 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     private readonly HexIDE.Runtime.Debugging.IDebugController debugController;
     public HexIDE.Debugging.ExternalDebugService? ExternalDebugger { get; }
     private readonly ILocalizationService localization;
+    private string? DocumentName => moduleDefinition?.Name ?? formDefinition?.Name;
+
     protected override string ComputeTitle()
     {
         var code = localization.GetString("Str.Document.CodeSuffix");
-        return moduleDefinition is not null
-            ? $"{moduleDefinition.Owner.Name} - {moduleDefinition.Name} ({code})"
-            : $"{formDefinition?.Owner.Name} - {formDefinition?.Name} ({code})";
+        return $"{(moduleDefinition?.Owner ?? formDefinition?.Owner)?.Name} - {DocumentName} ({code})";
     }
     public override object? Icon { get; } = HexIDE.Utils.IconFactory.Themed("Geo.Code");
+
+    internal event Action? HeaderPresentationChanged;
+
+    internal string HeaderFoldTitle => string.Format(formDefinition is not null
+        ? localization.GetString("Str.CodeEditor.HeaderFold.DesignerTitle")
+        : localization.GetString("Str.CodeEditor.HeaderFold.PropertiesTitle"), DocumentName);
+
+    internal string HeaderFoldTip => formDefinition is not null
+        ? localization.GetString("Str.CodeEditor.HeaderFold.DesignerTip")
+        : localization.GetString("Str.CodeEditor.HeaderFold.PropertiesTip");
 
     private readonly TextDocument document = new TextDocument();
     private FormDefinition? formDefinition;
@@ -357,6 +367,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         Action onLanguageChanged = () =>
         {
             Title = ComputeTitle();
+            HeaderPresentationChanged?.Invoke();
             OnPropertyChanged(new PropertyChangedEventArgs(nameof(ReadOnlyReason)));
             generalObject.Text = localization.GetString("Str.CodeEditor.General");
             declarationsProc.Text = localization.GetString("Str.CodeEditor.Declarations");
@@ -1126,7 +1137,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         // document rather than a corner case. A document that HAS a file is unaffected: its name is its
         // path, RenameAsync compares before acting, and a no-op rename costs one comparison.
         AutoDispose(formElement.ObservePropertyChanged(x => x.Name)
-            .Subscribe(_ => { Title = ComputeTitle(); ReconcileWireName(); }));
+            .Subscribe(_ => OnDocumentRenamed()));
         AutoDispose(formElement.Owner.ObservePropertyChanged(x => x.Name)
             .Subscribe(_ => { Title = ComputeTitle(); ReconcileWireName(); RefreshModelModified(); }));
         // The whole file, not the code section (#273 task 3.2). One line number now means the same
@@ -1170,7 +1181,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         // document rather than a corner case. A document that HAS a file is unaffected: its name is its
         // path, RenameAsync compares before acting, and a no-op rename costs one comparison.
         AutoDispose(moduleElement.ObservePropertyChanged(x => x.Name)
-            .Subscribe(_ => { Title = ComputeTitle(); ReconcileWireName(); }));
+            .Subscribe(_ => OnDocumentRenamed()));
         AutoDispose(moduleElement.Owner.ObservePropertyChanged(x => x.Name)
             .Subscribe(_ => { Title = ComputeTitle(); ReconcileWireName(); RefreshModelModified(); }));
         // As above. For a .ctl/.pag the prefix comes from the FormPart's designer half, and the body is
@@ -1190,6 +1201,13 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
 
         Title = ComputeTitle();
         return this;
+    }
+
+    private void OnDocumentRenamed()
+    {
+        Title = ComputeTitle();
+        ReconcileWireName();
+        HeaderPresentationChanged?.Invoke();
     }
 
     /// <summary>

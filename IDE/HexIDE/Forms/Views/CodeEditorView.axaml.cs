@@ -50,6 +50,7 @@ public partial class CodeEditorView : UserControl
     private ReadOnlyRegionRedraw? _readOnlyRedraw;
     private IDisposable? _readOnlyTextSub;
     private CancellationTokenSource? _hoverCts;
+    private bool _hoveringHeader;
     private BookmarkMargin? _bookmarkMargin;
     private Point _lastHoverPoint;
     private FoldingManager? _foldingManager;
@@ -665,6 +666,7 @@ public partial class CodeEditorView : UserControl
                 () => _foldingManager?.AllFoldings.Where(f =>
                     !ReferenceEquals(f.Tag, HeaderFoldTag) && !ReferenceEquals(f.Tag, RunFoldTag)) ?? []);
             ApplyFolds(vm, []);
+            vm.HeaderPresentationChanged += OnHeaderPresentationChanged;
             _semanticColorizer = new SemanticTokensColorizer();
             TextEditor.TextArea.TextView.LineTransformers.Insert(
                 TextEditor.TextArea.TextView.LineTransformers.IndexOf(_readOnlyColorizer), _semanticColorizer);
@@ -950,6 +952,7 @@ public partial class CodeEditorView : UserControl
                 _watchedDocument = null;
             }
             vm.LanguageServerStateChanged -= OnLanguageServerStateChanged;
+            vm.HeaderPresentationChanged -= OnHeaderPresentationChanged;
             vm.Analysis.Refreshed -= OnAnalysisRefreshed;
             _documentLinks?.Dispose();
             _documentLinks = null;
@@ -1085,10 +1088,7 @@ public partial class CodeEditorView : UserControl
         TextEditor.RemoveHandler(KeyDownEvent, OnEditorKeyHandled);
         _stepRightFrom = -1;
         _onTypeGeneration++;
-        _hoverCts?.Cancel();
-        _hoverCts?.Dispose();
-        _hoverCts = null;
-        CloseTip();
+        DismissHover();
 
         _languageFeatures?.Dispose();
         _languageFeatures = null;
@@ -1132,6 +1132,15 @@ public partial class CodeEditorView : UserControl
         _semanticVersion++;
         if (_semanticColorizer is { } semantic) ShowTokens(semantic, []);
         ScheduleFolding(vm);
+    }
+
+    private void OnHeaderPresentationChanged()
+    {
+        if (DataContext is not CodeEditorViewModel vm) return;
+        if (!OwnFoldsAreCurrent(vm))
+            ApplyFolds(vm, null);
+        if (_hoveringHeader && ToolTip.GetIsOpen(TextEditor))
+            ToolTip.SetTip(TextEditor, vm.HeaderFoldTip);
     }
 
     // Without any before or after, as with a server that has none to give, no line needs drawing anew (#8672).
@@ -1222,9 +1231,10 @@ public partial class CodeEditorView : UserControl
         }
 
         var previousHeader = HeaderSection();
-        var header = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow);
+        var header = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow, vm.HeaderFoldTitle);
         var freshHeader = previousHeader is null || header is null
                           || previousHeader.StartOffset != header.StartOffset || previousHeader.EndOffset != header.EndOffset;
+        var headerTitleChanged = previousHeader?.Title != header?.Name;
         var runs = vm.HangingRegionsNow;
         var own = Vb6FoldingAdapter.HangingRegions(runs);
         if (header is not null)
@@ -1249,6 +1259,8 @@ public partial class CodeEditorView : UserControl
                 section.Tag = HeaderFoldTag;
                 section.IsFolded = !vm.HeaderFoldExpanded
                                    && !(freshHeader && section.StartOffset < caret && caret <= section.EndOffset);
+                if (headerTitleChanged && section.IsFolded)
+                    TextEditor.TextArea.TextView.Redraw(section);
             }
         }
 
@@ -1380,12 +1392,12 @@ public partial class CodeEditorView : UserControl
     private bool OwnFoldsAreCurrent(CodeEditorViewModel vm)
     {
         if (_foldingManager is null) return true;
-        var header = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow);
+        var header = Vb6FoldingAdapter.Header(vm.Document, vm.ReadOnlyRegionsNow, vm.HeaderFoldTitle);
         var headerSection = HeaderSection();
         var headerIsCurrent = header is null
             ? headerSection is null
             : headerSection is not null && headerSection.StartOffset == header.StartOffset
-              && headerSection.EndOffset == header.EndOffset;
+              && headerSection.EndOffset == header.EndOffset && headerSection.Title == header.Name;
         if (!headerIsCurrent) return false;
 
         var runs = vm.HangingRegionsNow;
@@ -1679,17 +1691,26 @@ public partial class CodeEditorView : UserControl
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         var point = e.GetPosition(TextEditor.TextArea.TextView);
+        var overHeader = IsOverFoldedHeader(point);
 
         // Ignore sub-pixel jitter — only reset when the pointer moves > 4px
         var dx = Math.Abs(point.X - _lastHoverPoint.X);
         var dy = Math.Abs(point.Y - _lastHoverPoint.Y);
-        if (_hoverCts != null && dx < 4 && dy < 4) return;
+        if (_hoverCts != null && overHeader == _hoveringHeader && dx < 4 && dy < 4) return;
 
         _lastHoverPoint = point;
+        _hoveringHeader = overHeader;
         _hoverCts?.Cancel();
         _hoverCts?.Dispose();
         _hoverCts = new CancellationTokenSource();
         var token = _hoverCts.Token;
+
+        if (overHeader && DataContext is CodeEditorViewModel headerOwner)
+        {
+            CloseTip();
+            _ = ShowHeaderTipAsync(headerOwner, token);
+            return;
+        }
 
         if (ToolTip.GetTip(TextEditor) is not ToolTip) CloseTip();
 
@@ -1722,6 +1743,30 @@ public partial class CodeEditorView : UserControl
         _ = HoverAfterDelayAsync(vm, lspPos, token);
     }
 
+    private bool IsOverFoldedHeader(Point point)
+    {
+        if (HeaderSection() is not { IsFolded: true } header) return false;
+        var view = TextEditor.TextArea.TextView;
+        if (!new Rect(view.Bounds.Size).Contains(point)
+            || view.GetVisualLineFromVisualTop(point.Y + view.ScrollOffset.Y)?.FirstDocumentLine.LineNumber != 1)
+            return false;
+
+        return !_foldingManager!.GetFoldingsAt(header.StartOffset).Any(f => f.IsFolded && f.EndOffset > header.EndOffset);
+    }
+
+    private async Task ShowHeaderTipAsync(CodeEditorViewModel vm, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(400, token);
+            if (token.IsCancellationRequested || !IsOverFoldedHeader(_lastHoverPoint)) return;
+            _languageFeatures?.Hover?.ConfigurePlacement(new Position(0, 0));
+            ToolTip.SetTip(TextEditor, vm.HeaderFoldTip);
+            ToolTip.SetIsOpen(TextEditor, true);
+        }
+        catch (OperationCanceledException) { }
+    }
+
     /// <summary>Which tip a pointer resting on the text asks for.</summary>
     /// <remarks>
     /// One decision, read by the pointer handler that acts on it and by the automation's <c>hover</c>, which reports it
@@ -1730,6 +1775,9 @@ public partial class CodeEditorView : UserControl
     /// </remarks>
     internal enum HoverRoute
     {
+        /// <summary>The code window explains its folded header.</summary>
+        HeaderTip,
+
         /// <summary>The point is past the last line, so nothing is asked.</summary>
         NotOverText,
 
@@ -1776,8 +1824,10 @@ public partial class CodeEditorView : UserControl
         if (view is null) return null;
         var textView = view.TextEditor.TextArea.TextView;
         if (receiver.TranslatePoint(point, textView) is not { } local) return null;
-        var position = textView.GetPosition(local + textView.ScrollOffset);
         var uri = (view.DataContext as CodeEditorViewModel)?.LiveDocumentUri;
+        if (view.IsOverFoldedHeader(local))
+            return new HoverRouteAt(HoverRoute.HeaderTip, 1, 1, null, uri, false);
+        var position = textView.GetPosition(local + textView.ScrollOffset);
         var route = view.CurrentRoute(position is not null);
         if (position is not { } at)
             return new HoverRouteAt(route, null, null, null, uri, false);
@@ -1817,7 +1867,8 @@ public partial class CodeEditorView : UserControl
             var result = await dc.EvaluateWatchAsync(word);
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
             {
-                var tip = token.IsCancellationRequested ? null : DataTipText(word, result);
+                if (token.IsCancellationRequested) return;
+                var tip = DataTipText(word, result);
                 if (tip is null)
                 {
                     CloseTip();
@@ -1860,6 +1911,7 @@ public partial class CodeEditorView : UserControl
 
     private void DismissHover()
     {
+        _hoveringHeader = false;
         _hoverCts?.Cancel();
         _hoverCts?.Dispose();
         _hoverCts = null;
@@ -1870,6 +1922,7 @@ public partial class CodeEditorView : UserControl
     {
         // Forgotten, not just cancelled: a pointer coming back to the same point is a new hover, not jitter in the last one,
         // which the move handler took it for, so it opened no tip (#1265 review).
+        _hoveringHeader = false;
         _hoverCts?.Cancel();
         _hoverCts?.Dispose();
         _hoverCts = null;
@@ -1886,6 +1939,7 @@ public partial class CodeEditorView : UserControl
         if (DataContext is not CodeEditorViewModel vm) return;
         var caret = TextEditor.TextArea.Caret.Position;
         var lspPos = new Position(caret.Line - 1, caret.Column - 1);
+        _hoveringHeader = false;
         _hoverCts?.Cancel();
         _hoverCts?.Dispose();
         _hoverCts = new CancellationTokenSource();

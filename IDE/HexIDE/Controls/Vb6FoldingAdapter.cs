@@ -12,7 +12,7 @@ namespace HexIDE.Controls;
 /// the editor makes itself, merged into one list a <see cref="FoldingManager"/> accepts.
 /// </summary>
 /// <remarks>
-/// The header's label is its first line's trimmed text. Server folds and member attribute runs have no title.
+/// The caller supplies the header's label. Server folds and member attribute runs have no title.
 /// </remarks>
 public static class Vb6FoldingAdapter
 {
@@ -69,18 +69,18 @@ public static class Vb6FoldingAdapter
     /// header is shorter than two lines.
     /// </summary>
     /// <param name="regions">The buffer's read-only regions, header first, as returned by the reader.</param>
+    /// <param name="title">The label the code window displays when the header is folded.</param>
     /// <remarks>
     /// <para>
     /// <b>The fold stops before the header's last line break</b>, so the line after the header, the first line
     /// of code, stays a line of its own and folded the header reads as one line above the code.
     /// </para>
     /// <para>
-    /// <b>A one-line header is not folded.</b> A fold hides text inside the lines it spans and leaves the first
-    /// line's label in their place; on one line that label is the line itself, so folding it changes nothing a
-    /// developer can see. A <c>.bas</c> whose header is its <c>Attribute VB_Name</c> line is that case.
+    /// <b>A one-line header is not folded.</b> A <c>.bas</c> whose header is its <c>Attribute VB_Name</c> line
+    /// is that case: it already takes up only one line.
     /// </para>
     /// </remarks>
-    public static NewFolding? Header(TextDocument document, IReadOnlyList<TextRegion> regions)
+    public static NewFolding? Header(TextDocument document, IReadOnlyList<TextRegion> regions, string title)
     {
         // The header is the region nothing anchors, and is always first; a member's run is anchored to the line above.
         if (regions.Count == 0 || regions[0].Anchor is not null)
@@ -92,7 +92,7 @@ public static class Vb6FoldingAdapter
         var last = document.GetLineByOffset(end > header.Start ? end - 1 : Math.Min(header.Start, end));
         if (last.LineNumber < 2)
             return null;
-        return Spanning(document, 1, last.Offset + last.Length);
+        return new NewFolding(0, last.Offset + last.Length) { Name = title };
     }
 
     /// <summary>
@@ -195,13 +195,4 @@ public static class Vb6FoldingAdapter
         a.StartOffset < b.EndOffset && b.StartOffset < a.EndOffset
         && !(a.StartOffset <= b.StartOffset && a.EndOffset >= b.EndOffset)
         && !(b.StartOffset <= a.StartOffset && b.EndOffset >= a.EndOffset);
-
-    private static NewFolding Spanning(TextDocument document, int startLine, int endOffset)
-    {
-        var firstLine = document.GetLineByNumber(startLine);
-        var label = document.GetText(firstLine.Offset, firstLine.Length).Trim();
-        if (string.IsNullOrEmpty(label))
-            label = "...";
-        return new NewFolding(firstLine.Offset, endOffset) { Name = label };
-    }
 }

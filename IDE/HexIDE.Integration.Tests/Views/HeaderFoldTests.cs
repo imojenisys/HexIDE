@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Folding;
+using AvaloniaEdit.Rendering;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
 using HexIDE.Events;
@@ -47,6 +50,8 @@ public class HeaderFoldTests : IDisposable
     private readonly List<Window> windows = [];
     private readonly List<CodeEditorViewModel> made = [];
     private readonly ILspClient lsp = Substitute.For<ILspClient>();
+    private readonly IDebugController debug = Substitute.For<IDebugController>();
+    private readonly LocalizationService localization = new();
 
     /// <summary>What the server answers a folding request with.</summary>
     private FoldingRange[] folds = [];
@@ -103,11 +108,12 @@ public class HeaderFoldTests : IDisposable
 
         var settings = Substitute.For<ISettingsService>();
         settings.TabWidth.Returns(4);
+        settings.AutoQuickInfo.Returns(true);
 
         var vm = new CodeEditorViewModel(
             Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(), Substitute.For<IProjectService>(),
             eventBus, lsp, settings, Substitute.For<IStatusBarService>(), new BookmarkService(), new BreakpointService(),
-            Substitute.For<IDebugController>(), new RunScope(), Substitute.For<ILocalizationService>());
+            debug, new RunScope(), localization);
         made.Add(vm);
         return vm;
     }
@@ -199,6 +205,154 @@ public class HeaderFoldTests : IDisposable
         editor.TextArea.TextView.EnsureVisualLines();
         editor.TextArea.TextView.VisualLines.Select(v => v.FirstDocumentLine.LineNumber).Take(2)
             .Should().Equal([1, HeaderLines + 1], "folded, the header is one row and the code starts on the next");
+    }
+
+    [AvaloniaFact]
+    public void AFormHeaderNamesTheFormAndItsContents()
+    {
+        var (_, editor) = Show(OpenForm());
+
+        HeaderSection(editor)!.Title.Should().Be("frmOrders: properties and controls");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ModuleKind.UserControl, "VB.UserControl", "Dial")]
+    [InlineData(ModuleKind.PropertyPage, "VB.PropertyPage", "Display")]
+    public void ADesignerModuleHeaderNamesTheModuleAndItsContents(ModuleKind kind, string root, string name)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "P");
+        var module = ModuleDefinition.NewDesigner(project, name, kind, FormComponentClass.ForRoot(root));
+        var (_, editor) = Show(MakeViewModel().Initialize(module));
+
+        HeaderSection(editor)!.Title.Should().Be($"{name}: properties and controls");
+    }
+
+    [AvaloniaFact]
+    public void AClassHeaderNamesTheClassAndItsContents()
+    {
+        var (_, editor) = Show(OpenModule(ModuleKind.ClassModule, "Order"));
+
+        HeaderSection(editor)!.Title.Should().Be("Order: properties");
+    }
+
+    [AvaloniaFact]
+    public void RenamingAFormRefreshesTheFoldInPlace()
+    {
+        var vm = OpenForm();
+        var (_, editor) = Show(vm);
+
+        var form = vm.FormDefinition!;
+        form.Components[0].SetProperty(VBProperties.NameProperty, "frmStock");
+        form.NotifyRootPropertiesChanged();
+        Dispatcher.UIThread.RunJobs();
+
+        vm.Title.Should().Contain("frmStock");
+        HeaderSection(editor)!.Title.Should().Be("frmStock: properties and controls");
+        HeaderSection(editor)!.IsFolded.Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public async Task ChangingLanguageRefreshesTheDisplayedFoldEvenWhenTheTabTitleIsTheSame()
+    {
+        folds = [SubFold];
+        var vm = OpenForm();
+        var (_, editor) = Show(vm);
+        await SettleFolding();
+        var textView = editor.TextArea.TextView;
+        textView.EnsureVisualLines();
+        var oldWidth = textView.GetVisualLine(1)!.TextLines[0].Width;
+        var tabTitle = vm.Title;
+        var previousLanguage = localization.ActiveLanguage;
+        var server = Folding(editor).AllFoldings.Single(f => f.StartOffset != 0);
+        server.Title = "Procedure";
+
+        try
+        {
+            localization.Apply("fr");
+            Dispatcher.UIThread.RunJobs();
+            textView.EnsureVisualLines();
+
+            vm.Title.Should().Be(tabTitle, "both packs use Code in the tab title");
+            HeaderSection(editor)!.Title.Should().Be("frmOrders : propriétés et contrôles");
+            HeaderSection(editor)!.IsFolded.Should().BeTrue();
+            textView.GetVisualLine(1)!.TextLines[0].Width.Should().NotBe(oldWidth, "the visible label must be drawn again");
+            Folding(editor).AllFoldings.Single(f => f.StartOffset != 0).Title.Should().Be("Procedure");
+        }
+        finally { localization.Apply(previousLanguage); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, 1, "Written by the form designer. It can't be changed here.")]
+    [InlineData(false, 1.5, "HexIDE keeps these lines. They can't be changed here.")]
+    public async Task HoveringTheFoldAndTheCodeBelowShowsEachLinesOwnTip(bool form, double scaling, string expected)
+    {
+        lsp.RequestHoverAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>())
+            .Returns(new HoverResult(new MarkupContent("markdown", "**Code hover**")));
+        var vm = form ? OpenForm() : OpenModule(ModuleKind.ClassModule, "Order");
+        var (window, editor) = Show(vm);
+        window.SetRenderScaling(scaling);
+        Dispatcher.UIThread.RunJobs();
+        var codeLine = editor.Document.GetLineByOffset(HeaderSection(editor)!.EndOffset).LineNumber + 1;
+
+        Hover(window, editor, codeLine);
+        await WaitForTip(editor);
+        ToolTip.GetTip(editor).Should().BeOfType<ToolTip>();
+        lsp.ClearReceivedCalls();
+
+        Hover(window, editor, 1);
+        await WaitForTip(editor);
+        ToolTip.GetTip(editor).Should().Be(expected);
+        await lsp.DidNotReceive().RequestHoverAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>());
+
+        Hover(window, editor, codeLine);
+        ToolTip.GetTip(editor).Should().BeNull();
+        await WaitForTip(editor);
+        ToolTip.GetTip(editor).Should().BeOfType<ToolTip>();
+        await lsp.Received(1).RequestHoverAsync(Arg.Any<string>(), Arg.Is<Position>(p => p.Line == codeLine - 1),
+            Arg.Any<CancellationToken>());
+    }
+
+    [AvaloniaFact]
+    public async Task ALateDataTipDoesNotCloseTheHeaderTip()
+    {
+        debug.State.Returns(DebugState.Paused);
+        var requested = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<DebugEvalResult?>();
+        debug.EvaluateWatchAsync("Option").Returns(_ =>
+        {
+            requested.SetResult();
+            return answer.Task;
+        });
+        var (window, editor) = Show(OpenForm());
+
+        Hover(window, editor, HeaderLines + 1);
+        await requested.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Hover(window, editor, 1);
+        await WaitForTip(editor);
+
+        answer.SetResult(new DebugEvalResult(true, "42", "Long", true, new DebugNode("Option", "42", "Long")));
+        Dispatcher.UIThread.RunJobs();
+
+        ToolTip.GetTip(editor).Should().Be("Written by the form designer. It can't be changed here.");
+        ToolTip.GetIsOpen(editor).Should().BeTrue();
+        await debug.Received(1).EvaluateWatchAsync(Arg.Any<string>());
+    }
+
+    private static void Hover(Window window, TextEditor editor, int line)
+    {
+        var view = editor.TextArea.TextView;
+        view.EnsureVisualLines();
+        var point = view.GetVisualPosition(new TextViewPosition(line, 1), VisualYPosition.TextMiddle) - view.ScrollOffset;
+        window.MouseMove(view.TranslatePoint(point, window)!.Value);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static async Task WaitForTip(TextEditor editor)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!ToolTip.GetIsOpen(editor) && DateTime.UtcNow < deadline)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        ToolTip.GetIsOpen(editor).Should().BeTrue();
     }
 
     [AvaloniaFact]
