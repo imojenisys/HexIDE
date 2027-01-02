@@ -39,11 +39,12 @@ public class FormComponentClass : ComponentBaseClass, IComponentMemberTable, IDe
     MaxButtonProperty,
     MinButtonProperty], RootEvents)
     {
-        Members = CreateMembers();
+        Members = CreateMembers().Select(DesignerRootBrowserMembers.AddFormSignature).ToArray();
     }
 
     // VB6 SP6, #5293: docs/vb6-fidelity-oracle/the-object-browsers-library-list.md.
     // Only the Form constructor fills this: UserControl and PropertyPage were not measured.
+    // Those roots now override the table with their own readings (#7573).
     public override IReadOnlyList<InBox.InBoxMember> Members { get; } = [];
 
     // Implemented records today's FormMembers, drawing/scale, Avalonia bindings and event dispatch.

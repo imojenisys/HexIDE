@@ -14,7 +14,11 @@ public enum ComponentMemberKind
 /// <param name="Name">The member's name.</param>
 /// <param name="Kind">Whether it's a property, a method or an event.</param>
 /// <param name="HexIdeOnly">Whether it's HexIDE's own, which no VB6 library has, so a program using it won't run in VB6.</param>
-public sealed record ComponentMember(string Name, ComponentMemberKind Kind, bool HexIdeOnly);
+public sealed record ComponentMember(string Name, ComponentMemberKind Kind, bool HexIdeOnly)
+{
+    /// <summary>The declaration shown when this member belongs to a project's designer root.</summary>
+    public string? ProjectSignature { get; init; }
+}
 
 /// <summary>
 /// The members a component class declares, for a class that keeps a table of them (#5610). Optional: a class without one is

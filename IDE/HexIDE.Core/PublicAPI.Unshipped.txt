@@ -646,6 +646,8 @@ HexIDE.Runtime.Components.ComponentMember.Kind.get -> HexIDE.Runtime.Components.
 HexIDE.Runtime.Components.ComponentMember.Kind.init -> void
 HexIDE.Runtime.Components.ComponentMember.Name.get -> string!
 HexIDE.Runtime.Components.ComponentMember.Name.init -> void
+HexIDE.Runtime.Components.ComponentMember.ProjectSignature.get -> string?
+HexIDE.Runtime.Components.ComponentMember.ProjectSignature.init -> void
 HexIDE.Runtime.Components.ComponentMemberKind
 HexIDE.Runtime.Components.ComponentMemberKind.Event = 2 -> HexIDE.Runtime.Components.ComponentMemberKind
 HexIDE.Runtime.Components.ComponentMemberKind.Method = 1 -> HexIDE.Runtime.Components.ComponentMemberKind

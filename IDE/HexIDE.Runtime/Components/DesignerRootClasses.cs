@@ -83,6 +83,7 @@ public sealed class UserControlRootClass : FormComponentClass
 
     public override string Name => "UserControl";
     public override string VBTypeName => "VB.UserControl";
+    public override IReadOnlyList<InBox.InBoxMember> Members => DesignerRootBrowserMembers.UserControl;
 
     public static new UserControlRootClass Instance { get; } = new();
 }
@@ -109,6 +110,7 @@ public sealed class PropertyPageRootClass : FormComponentClass
 
     public override string Name => "PropertyPage";
     public override string VBTypeName => "VB.PropertyPage";
+    public override IReadOnlyList<InBox.InBoxMember> Members => DesignerRootBrowserMembers.PropertyPage;
 
     public static new PropertyPageRootClass Instance { get; } = new();
 }
@@ -145,6 +147,7 @@ internal sealed class MDIFormRootClass : FormComponentClass
 
     public override string Name => "MDIForm";
     public override string VBTypeName => "VB.MDIForm";
+    public override IReadOnlyList<InBox.InBoxMember> Members => DesignerRootBrowserMembers.MdiForm;
 
     public static new MDIFormRootClass Instance { get; } = new();
 }

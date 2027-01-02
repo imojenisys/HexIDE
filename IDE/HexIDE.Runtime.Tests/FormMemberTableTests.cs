@@ -35,9 +35,10 @@ public class FormMemberTableTests
     }
 
     [Fact]
-    public void OtherDesignerRoots_KeepTheirEmptyTables()
+    public void OtherDesignerRoots_HaveMeasuredMemberCounts()
     {
-        UserControlRootClass.Instance.Members.Should().BeEmpty();
-        PropertyPageRootClass.Instance.Members.Should().BeEmpty();
+        // The Object Browser oracle's UserControl and PropertyPage rows (#1968, #7573).
+        UserControlRootClass.Instance.Members.Should().HaveCount(84);
+        PropertyPageRootClass.Instance.Members.Should().HaveCount(64);
     }
 }

@@ -144,7 +144,7 @@ public partial class ObjectBrowserToolViewModel : Document
         ClearSearchCommand = new DelegateCommand(() =>
         {
             SearchText = string.Empty;
-            RebuildFilteredClasses();
+            ApplySearchFilter();
             ClearSearchResults();
         });
         GoToSearchResultCommand = new DelegateCommand(GoToSearchResult, () => SelectedSearchResult != null);
@@ -658,13 +658,19 @@ public partial class ObjectBrowserToolViewModel : Document
         var filter = searchText.Trim();
         foreach (var cls in source)
         {
-            if (filter.Length == 0 || cls.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            if (filter.Length == 0 || cls.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || ProjectDesignerOf(cls)?.Components.FirstOrDefault()?.BaseClass is IComponentMemberTable table
+                && table.MembersIn(null).Any(member => member.Kind == ComponentMemberKind.Method
+                    && member.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
                 FilteredClasses.Add(cls);
         }
 
         if (SelectedClass != null && !FilteredClasses.Contains(SelectedClass))
             SelectedClass = null;
     }
+
+    private static FormDefinition? ProjectDesignerOf(OBClassViewModel cls) =>
+        cls.FormDefinition ?? cls.ModuleDefinition?.FormPart;
 
     private int memberRequestVersion;
 
@@ -727,9 +733,9 @@ public partial class ObjectBrowserToolViewModel : Document
                     declarationPosition: sym.SelectionRange.Start));
             }
 
-            if ((classVm.FormDefinition ?? classVm.ModuleDefinition?.FormPart) is { } form)
+            if (ProjectDesignerOf(classVm) is { } form)
             {
-                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var names = new HashSet<string>(classVm.Members.Select(member => member.Name), StringComparer.OrdinalIgnoreCase);
                 foreach (var component in form.Components.Skip(1))
                 {
                     var name = component.GetPropertyOrDefault(VBProperties.NameProperty);
@@ -737,13 +743,25 @@ public partial class ObjectBrowserToolViewModel : Document
                         classVm.Members.Add(new OBMemberViewModel(name, OBMemberKind.Property,
                             $"WithEvents {name} As {component.BaseClass.ClassName}"));
                 }
-                // Code names, as the in-box classes list them (#4029): VB6 lists Name, not the Properties window's (Name).
-                foreach (var prop in form.Components[0].BaseClass.Properties)
+                var root = form.Components[0].BaseClass;
+                var rootMembers = (root as IComponentMemberTable)?.MembersIn(null) ?? [];
+                foreach (var member in rootMembers)
                 {
-                    var propertyName = prop == VBProperties.NameProperty ? "Name" : prop.Name;
-                    if (prop.Category == PropertyCategory.Internal || propertyName.Contains('(') || propertyName.Contains(')'))
-                        continue;
-                    classVm.Members.Add(new OBMemberViewModel(propertyName, OBMemberKind.Property, $"Property {propertyName}"));
+                    if (member.Kind != ComponentMemberKind.Event && names.Add(member.Name))
+                        classVm.Members.Add(CreateMember(member, member.ProjectSignature));
+                }
+
+                // Code names, as the in-box classes list them (#4029): VB6 lists Name, not the Properties window's (Name).
+                if (!rootMembers.Any(member => member.Kind == ComponentMemberKind.Property))
+                {
+                    foreach (var prop in root.Properties)
+                    {
+                        var propertyName = prop == VBProperties.NameProperty ? "Name" : prop.Name;
+                        if (prop.Category == PropertyCategory.Internal || propertyName.Contains('(') || propertyName.Contains(')'))
+                            continue;
+                        if (names.Add(propertyName))
+                            classVm.Members.Add(new OBMemberViewModel(propertyName, OBMemberKind.Property, $"Property {propertyName}"));
+                    }
                 }
                 classVm.Members.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             }
@@ -924,13 +942,15 @@ public partial class ObjectBrowserToolViewModel : Document
     }
 
     // A member from a class's table (#5610), with HexIDE's note on one no VB6 library has.
-    private OBMemberViewModel CreateMember(ComponentMember member) => new(member.Name,
+    private OBMemberViewModel CreateMember(ComponentMember member) => CreateMember(member, null);
+
+    private OBMemberViewModel CreateMember(ComponentMember member, string? signature) => new(member.Name,
         member.Kind switch
         {
             ComponentMemberKind.Property => OBMemberKind.Property,
             ComponentMemberKind.Event => OBMemberKind.Event,
             _ => OBMemberKind.Method,
-        }, $"{member.Kind} {member.Name}",
+        }, signature ?? $"{member.Kind} {member.Name}",
         member.HexIdeOnly ? localization.GetString("Str.MemberOrigin.HexIde") : null)
         {
             DescriptionKey = member.HexIdeOnly ? "Str.MemberOrigin.HexIde" : null
@@ -1011,8 +1031,15 @@ public partial class ObjectBrowserToolViewModel : Document
     /// </remarks>
     private void Search()
     {
-        RebuildFilteredClasses();
+        ApplySearchFilter();
         SearchWorkspaceAsync(SearchText.Trim()).ListenErrors();
+    }
+
+    private void ApplySearchFilter()
+    {
+        RebuildFilteredClasses();
+        if (!IsLoadingMembers && SelectedClass is { } selected)
+            PopulateFilteredMembers(selected);
     }
 
     private CancellationTokenSource? searchInFlight;

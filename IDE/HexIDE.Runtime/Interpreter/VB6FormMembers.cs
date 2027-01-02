@@ -23,7 +23,12 @@ internal static class VB6FormMembers
     /// assigned. <see cref="RequiredArgs"/> and <see cref="MaxArgs"/> count what goes in the parentheses: a method's
     /// arguments, or a property's index arguments, which no Form property has.
     /// </summary>
-    internal sealed record Member(string Name, bool IsMethod, bool CanGet, bool CanLet, bool CanSet, int RequiredArgs, int MaxArgs);
+    internal sealed record Member(string Name, bool IsMethod, bool CanGet, bool CanLet, bool CanSet, int RequiredArgs, int MaxArgs)
+    {
+        internal IReadOnlyList<Parameter> Parameters { get; init; } = [];
+    }
+
+    internal sealed record Parameter(string Name, bool IsOptional);
 
     private static readonly Lazy<IReadOnlyDictionary<string, Member>> members = new(() => Build("Form"), isThreadSafe: true);
     private static readonly Lazy<IReadOnlyDictionary<string, Member>> mdiFormMembers = new(() => Build("MDIForm"), isThreadSafe: true);
@@ -36,6 +41,8 @@ internal static class VB6FormMembers
     internal static IReadOnlyList<Member> All => members.Value.Values.ToList();
 
     internal static bool TryGetUserControl(string name, out Member member) => userControlMembers.Value.TryGetValue(name, out member!);
+
+    internal static IEnumerable<Member> AllUserControl => userControlMembers.Value.Values;
 
     internal static bool TryGetMdiForm(string name, out Member member) => mdiFormMembers.Value.TryGetValue(name, out member!);
 
@@ -53,16 +60,18 @@ internal static class VB6FormMembers
         {
             var name = entry.GetProperty("name").GetString()!;
             var invoke = entry.GetProperty("invoke").GetString()!;
-            var parameters = entry.GetProperty("params").EnumerateArray().ToList();
-            var required = parameters.Count(p => !p.GetProperty("optional").GetBoolean());
+            var parameters = entry.GetProperty("params").EnumerateArray()
+                .Select(p => new Parameter(p.GetProperty("name").GetString()!, p.GetProperty("optional").GetBoolean()))
+                .ToArray();
+            var required = parameters.Count(p => !p.IsOptional);
             byName.TryGetValue(name, out var known);
-            var member = known ?? new Member(name, invoke == "method", false, false, false, required, parameters.Count);
+            var member = known ?? new Member(name, invoke == "method", false, false, false, required, parameters.Length);
             byName[name] = invoke switch
             {
                 "get" => member with { CanGet = true },
                 "let" => member with { CanLet = true },
                 "set" => member with { CanSet = true },
-                _ => member with { IsMethod = true, RequiredArgs = required, MaxArgs = parameters.Count },
+                _ => member with { IsMethod = true, RequiredArgs = required, MaxArgs = parameters.Length, Parameters = parameters },
             };
         }
         return byName;

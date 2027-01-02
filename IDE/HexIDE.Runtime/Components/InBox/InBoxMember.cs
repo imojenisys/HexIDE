@@ -35,6 +35,9 @@ public enum MemberKind
 /// control lacks is VB6's own error.</param>
 public sealed record InBoxMember(string Name, MemberKind Kind, MemberOrigin Origin, bool IsFrmProperty, bool Implemented)
 {
+    internal string? ProjectSignature { get; init; }
+    internal bool BrowserOnly { get; init; }
+
     /// <summary>Whether a control of <paramref name="library"/> has the member.</summary>
     public bool IsIn(IControlLibrary library) =>
         (Origin & MemberOrigin.HexIde) != 0 ||

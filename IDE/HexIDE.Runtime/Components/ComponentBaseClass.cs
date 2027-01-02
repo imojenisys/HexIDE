@@ -67,7 +67,10 @@ public abstract class ComponentBaseClass : IDesignerComponentClass, ILanguagePro
                 InBox.MemberKind.Event => ComponentMemberKind.Event,
                 _ => ComponentMemberKind.Method,
             };
-            members.Add(new ComponentMember(member.Name, kind, (member.Origin & InBox.MemberOrigin.HexIde) != 0));
+            members.Add(new ComponentMember(member.Name, kind, (member.Origin & InBox.MemberOrigin.HexIde) != 0)
+            {
+                ProjectSignature = member.ProjectSignature
+            });
         }
         return members;
     }
@@ -79,7 +82,7 @@ public abstract class ComponentBaseClass : IDesignerComponentClass, ILanguagePro
     /// <inheritdoc/>
     /// <remarks>From the class's own member table where it has one, or the measured list of the intrinsic controls (#1433).</remarks>
     public bool HasLanguageProperty(string name) =>
-        Members.Any(member => member.Kind == InBox.MemberKind.Property && (member.Origin & InBox.MemberOrigin.HexIde) == 0
+        Members.Any(member => !member.BrowserOnly && member.Kind == InBox.MemberKind.Property && (member.Origin & InBox.MemberOrigin.HexIde) == 0
             && member.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
         || Interpreter.VB6ControlMembers.KindOf(ClassName, name) is { } kind && kind != Interpreter.VB6ControlMembers.MemberKind.Method;
 

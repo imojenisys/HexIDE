@@ -9,6 +9,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Dock.Model.Core;
+using HexIDE.Forms.ViewModels;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Lsp;
@@ -23,11 +24,12 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class ObjectBrowserBehaviourTests
 {
-    private static (ObjectBrowserToolViewModel Vm, ILspClient Client, IEditorService Editor, string Uri) Create(bool form, ModuleKind moduleKind = ModuleKind.StandardModule)
+    private static (ObjectBrowserToolViewModel Vm, ILspClient Client, IEditorService Editor, string Uri) Create(bool form,
+        ModuleKind moduleKind = ModuleKind.StandardModule, IComponentClass? formRoot = null)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "TestProject");
         var module = new ModuleDefinition(project, "Module1", moduleKind);
-        var definition = new FormDefinition(project, FormComponentClass.Instance, "Form1");
+        var definition = new FormDefinition(project, formRoot ?? FormComponentClass.Instance, "Form1");
         if (form) project.AddForm(definition);
         else project.AddModule(module);
         var pm = Substitute.For<IProjectManager>();
@@ -166,7 +168,7 @@ public class ObjectBrowserBehaviourTests
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FormListsControlsAndPropertiesAlongsideCodeInNameOrder(bool withCode)
+    public void FormListsControlsAndRootMembersAlongsideCodeInNameOrder(bool withCode)
     {
         var (vm, client, _, uri) = Create(true);
         var type = vm.FilteredClasses.Single();
@@ -174,7 +176,10 @@ public class ObjectBrowserBehaviourTests
         form.UpdateComponents([..form.Components,
             new ComponentInstance(CommandButtonComponentClass.Instance, "Command1")]);
         client.RequestDocumentSymbolsAsync(uri, Arg.Any<CancellationToken>())
-            .Returns(withCode ? [Symbol("NewThing"), Symbol("aaa"), Symbol("Caption")] : []);
+            .Returns(withCode
+                ? [Symbol("NewThing"), Symbol("aaa"), Symbol("Caption"),
+                    Symbol("refresh") with { Detail = "Public Sub refresh()" }]
+                : []);
 
         vm.SelectedClass = type;
 
@@ -182,16 +187,39 @@ public class ObjectBrowserBehaviourTests
         control.Kind.Should().Be(OBMemberKind.Property);
         control.Signature.Should().Be("WithEvents Command1 As CommandButton");
         control.DeclarationPosition.Should().BeNull();
-        vm.FilteredMembers.Should().Contain(m => m.Name == "Caption" && m.Signature == "Property Caption");
+        if (!withCode)
+            vm.FilteredMembers.Should().Contain(m => m.Name == "Caption" && m.Signature == "Property Caption");
         // VB6 lists the form's Name, not the Properties window's (Name) (oracle, "A form with no code").
         vm.FilteredMembers.Should().Contain(m => m.Name == "Name" && m.Signature == "Property Name");
-        vm.FilteredMembers.Should().NotContain(m => m.Name.Contains('('));
+        vm.FilteredMembers.Should().Contain(m => m.Name == "Move" && m.Signature == "Sub Move(Left, [Top], [Width], [Height])");
+        vm.FilteredMembers.Should().Contain(m => m.Name == "PrintForm" && m.Signature == "Sub PrintForm()");
+        vm.FilteredMembers.Should().Contain(m => m.Name == "Point" && m.Signature.StartsWith("Function Point("));
+        vm.FilteredMembers.Should().NotContain(m => m.Name.Contains('(') || m.Kind == OBMemberKind.Event);
         vm.FilteredMembers.Should().NotContain(m => m.Name == "Load" || m.Name == "Click" || m.Name == "Form1");
         vm.FilteredMembers.Select(m => m.Name).Should().BeInAscendingOrder(StringComparer.OrdinalIgnoreCase);
         if (withCode)
         {
             vm.FilteredMembers.Should().Contain(m => m.Name == "NewThing");
-            vm.FilteredMembers.Count(m => m.Name == "Caption").Should().Be(2);
+            vm.FilteredMembers.Should().ContainSingle(m => m.Name.Equals("refresh", StringComparison.OrdinalIgnoreCase))
+                .Which.DeclarationPosition.Should().Be(Symbol("refresh").SelectionRange.Start);
+            vm.FilteredMembers.Should().ContainSingle(m => m.Name == "Caption")
+                .Which.DeclarationPosition.Should().Be(Symbol("Caption").SelectionRange.Start);
+        }
+        else
+        {
+            vm.FilteredMembers.Should().HaveCount(87);
+            var properties = vm.FilteredMembers.Where(m => m.Kind == OBMemberKind.Property && m != control)
+                .Select(m => m.Name).ToArray();
+            string[] readOnly =
+            [
+                "ActiveControl", "ControlBox", "Controls", "Count", "HasDC", "hDC", "hWnd", "Image",
+                "MaxButton", "MDIChild", "MinButton", "Moveable", "Name", "ShowInTaskbar", "StartUpPosition",
+                "WhatsThisButton", "WhatsThisHelp"
+            ];
+            properties.Should().Contain(readOnly);
+            properties.Except(readOnly).Should().HaveCount(47);
+            vm.FilteredMembers.Count(m => m.Kind == OBMemberKind.Method && m.Signature.StartsWith("Sub ")).Should().Be(17);
+            vm.FilteredMembers.Count(m => m.Kind == OBMemberKind.Method && m.Signature.StartsWith("Function ")).Should().Be(5);
         }
     }
 
@@ -221,9 +249,9 @@ public class ObjectBrowserBehaviourTests
     }
 
     [AvaloniaTheory]
-    [InlineData(ModuleKind.UserControl)]
-    [InlineData(ModuleKind.PropertyPage)]
-    public void DesignerModuleUsesItsOwnRootProperties(ModuleKind kind)
+    [InlineData(ModuleKind.UserControl, 62, 16, 6)]
+    [InlineData(ModuleKind.PropertyPage, 48, 11, 5)]
+    public void DesignerModuleUsesItsOwnRootMembers(ModuleKind kind, int properties, int subs, int functions)
     {
         var (vm, client, _, _) = Create(false, kind);
         var type = vm.FilteredClasses.Single();
@@ -237,16 +265,96 @@ public class ObjectBrowserBehaviourTests
 
         vm.SelectedClass = type;
 
-        // Code names, as VB6 lists them: Name rather than (Name), and no Properties-window pseudo-rows.
-        var rootNames = root.Properties
-            .Where(p => p.Category != PropertyCategory.Internal)
-            .Select(p => p == VBProperties.NameProperty ? "Name" : p.Name)
-            .Where(n => !n.Contains('(') && !n.Contains(')'));
-        vm.FilteredMembers.Select(m => m.Name).Should().BeEquivalentTo(rootNames.Concat(["Text1", "Ping"]));
+        // VB6 SP6, the-object-browsers-library-list.md, the 84 UserControl and 64 PropertyPage root members.
+        vm.FilteredMembers.Should().HaveCount(properties + subs + functions + 2);
+        vm.FilteredMembers.Count(m => m.Kind == OBMemberKind.Property).Should().Be(properties + 1);
+        vm.FilteredMembers.Count(m => m.Kind == OBMemberKind.Method && m.Signature.StartsWith("Sub ")).Should().Be(subs);
+        vm.FilteredMembers.Count(m => m.Kind == OBMemberKind.Method && m.Signature.StartsWith("Function ")).Should().Be(functions);
         vm.FilteredMembers.Should().Contain(m => m.Name == "Name");
         vm.FilteredMembers.Should().Contain(m => m.Signature == "WithEvents Text1 As TextBox");
-        vm.FilteredMembers.Should().NotContain(m => m.Name == "Initialize" || m.Name == "ControlBox");
+        vm.FilteredMembers.Should().Contain(m => m.Name == "Ping" && m.DeclarationPosition != null);
+        vm.FilteredMembers.Should().NotContain(m => m.Name == "Initialize" || m.Name == "ControlBox" || m.Kind == OBMemberKind.Event);
+        if (kind == ModuleKind.UserControl)
+        {
+            vm.FilteredMembers.Should().Contain(m => m.Signature == "Sub AsyncRead(Target, AsyncType, [PropertyName], [AsyncReadOptions])");
+            vm.FilteredMembers.Should().Contain(m => m.Signature == "Property PropertyPages(Integer) As String");
+        }
+        else
+        {
+            vm.FilteredMembers.Should().Contain(m => m.Name == "SelectedControls");
+            vm.FilteredMembers.Should().NotContain(m => m.Name == "Move" || m.Name == "Show");
+        }
         vm.FilteredMembers.Select(m => m.Name).Should().BeInAscendingOrder(StringComparer.OrdinalIgnoreCase);
+    }
+
+    [AvaloniaFact]
+    public void MdiFormOffersItsOwnRunningMethods()
+    {
+        var (vm, _, _, _) = Create(true, formRoot: MDIFormRootClass.Instance);
+        vm.SelectedClass = vm.FilteredClasses.Single();
+
+        // The runtime surface is measured in which-of-a-forms-members-an-mdi-form-has.md.
+        vm.FilteredMembers.Should().Contain(m => m.Signature == "Sub Arrange(Arrangement)");
+        vm.FilteredMembers.Should().Contain(m => m.Name == "Show" && m.Kind == OBMemberKind.Method);
+        vm.FilteredMembers.Should().NotContain(m => m.Name == "Cls" || m.Name == "ZOrder" || m.Kind == OBMemberKind.Event);
+    }
+
+    [AvaloniaFact]
+    public async Task SearchFindsRootMethodsAndDefinitionOpensTheSelectedForm()
+    {
+        await using var owned = new RealComposition();
+        var composition = owned.Composition;
+        var editor = composition.EditorService;
+        var dock = composition.DocumentDockService;
+        var projects = composition.ProjectManager;
+        _ = composition.Root;
+        var project = new ProjectDefinition(VBProjectType.EXE, "TestProject");
+        var form = FormDefinition.NewForm(project, FormComponentClass.Instance, "Form1");
+        var other = FormDefinition.NewForm(project, FormComponentClass.Instance, "OtherForm");
+        project.AddForm(form);
+        project.AddForm(other);
+        projects.AddProject(project);
+        var vm = new ObjectBrowserToolViewModel(projects, Substitute.For<ILspClient>(), editor, Substitute.For<IComponentRegistry>(),
+            Substitute.For<ITypeLibraryService>(), Substitute.For<IFocusedProjectUtil>(),
+            Substitute.For<ILocalizationService>(), Substitute.For<ILanguageConnectionRegistry>());
+        var view = new ObjectBrowserToolView { DataContext = vm };
+        var window = new Window { Content = view };
+        try
+        {
+            window.Show();
+            var first = vm.FilteredClasses.Single(c => c.FormDefinition == form);
+            editor.EditCode(form);
+            var openForm = dock.ActiveDocument.Should().BeOfType<CodeEditorViewModel>().Which;
+            openForm.FormDefinition.Should().BeSameAs(form);
+            vm.SelectedClass = first;
+
+            vm.SearchText = "show";
+            vm.SearchCommand.Execute(null);
+
+            vm.FilteredClasses.Select(c => c.Name).Should().Equal("Form1", "OtherForm");
+            vm.SelectedClass = first;
+            vm.FilteredMembers.Select(m => m.Name).Should().Equal("Show", "ShowInTaskbar");
+            vm.SelectedClass = vm.FilteredClasses.Single(c => c.FormDefinition == other);
+            vm.SelectedMember = vm.FilteredMembers.Single(m => m.Name == "Show");
+            vm.SelectedMember.DeclarationPosition.Should().BeNull();
+            vm.GoToDefinitionCommand.Execute(null);
+            var opened = dock.ActiveDocument.Should().BeOfType<CodeEditorViewModel>().Which;
+            opened.FormDefinition.Should().BeSameAs(other);
+            editor.EditCode(form);
+
+            var members = view.GetVisualDescendants().OfType<ListBox>()
+                .Single(list => ReferenceEquals(list.ItemsSource, vm.FilteredMembers));
+            members.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent,
+                new PointerEventArgs(InputElement.PointerPressedEvent, members, new Pointer(1, PointerType.Mouse, true),
+                    members, default, 0, default, KeyModifiers.None)));
+            dock.ActiveDocument.Should().BeSameAs(opened);
+            dock.OpenDocuments.Should().Contain(openForm);
+        }
+        finally
+        {
+            projects.UnloadProject(project);
+            window.Close();
+        }
     }
 
     [AvaloniaTheory]
