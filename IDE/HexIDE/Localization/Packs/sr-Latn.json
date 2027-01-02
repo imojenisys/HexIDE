@@ -102,6 +102,8 @@
     "Str.Debug.External.BreakpointOptionNotText": "Unos tačke prekida {2} u '{1}': '{0}' mora biti niska.",
     "Str.Debug.RunWith.Unavailable": "F5 je podešen da ovaj projekat pokreće sa {0}, koji sada nije dostupan, pa se pokreće u IDE-u. Da biste ga odsad pokretali u IDE-u, izaberite U IDE-u pod Pokretanje > F5 pokreće.",
     "Str.Debug.RunWith.Default": "F5 pokreće {0}. Promenite to u Pokretanje > F5 pokreće.",
+    "Str.Debug.RunWith.EngineCannotRun": "Ugrađeni mehanizam HexIDE-a ne može da pokrene ovaj projekat.",
+    "Str.Debug.RunWith.EngineCannotRunWithAlternatives": "Ugrađeni mehanizam HexIDE-a ne može da pokrene ovaj projekat. Dostupne pokretače potražite u meniju {0} > {1}.",
     "Str.Debug.RunWith.ProfileRunnerUnavailable": "Pokretač {0} naveden u profilu nije dostupan za ovaj projekat.",
     "Str.Debug.ChooseRunner.Title": "Izaberite šta F5 pokreće",
     "Str.Debug.ChooseRunner.Prompt": "F5 može da pokrene {0} na više načina. Koji da koristi? Vaš odgovor se čuva za ovaj projekat, a možete ga promeniti u Pokretanje > F5 pokreće.",

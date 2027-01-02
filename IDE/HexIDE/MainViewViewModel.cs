@@ -140,6 +140,19 @@ public partial class MainViewViewModel : ObservableObject
     public DelegateCommand SaveProjectAsCommand { get; }
 
     public DelegateCommand StartDefaultProjectCommand { get; }
+    private string? startUnavailableReason;
+    internal string? StartUnavailableReason => startUnavailableReason;
+    internal bool ReportUnavailableStart() => projectRunnerService.ReportUnavailableStart();
+
+    internal void RefreshStartUnavailableReason()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RefreshStartUnavailableReason);
+            return;
+        }
+        SetProperty(ref startUnavailableReason, projectRunnerService.StartUnavailableReason, nameof(StartUnavailableReason));
+    }
     public DelegateCommand StartExternalDebugCommand { get; }
     internal DelegateCommand<bool> ViewCodeCommand { get; }
     public DelegateCommand ViewObjectCommand { get; }
@@ -2582,6 +2595,12 @@ public partial class MainViewViewModel : ObservableObject
                     projectRunnerService.StartDefaultProject();
             },
             () => projectRunnerService.CanStartDefaultProject || projectRunnerService.CanContinueProject);
+        projectManager.ObservePropertyChanged(x => x.StartupProject).Subscribe(_ => RefreshStartUnavailableReason());
+        projectRunnerService.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(IProjectRunnerService.CanStartDefaultProject) or nameof(IProjectRunnerService.IsRunning))
+                RefreshStartUnavailableReason();
+        };
         StartDefaultProjectWithFullCompileCommand = new DelegateCommand(() => projectRunnerService.RunStartupProject(fullCompile: true),
             () => projectRunnerService.CanStartDefaultProjectWithFullCompile);
         StepIntoProjectCommand = new DelegateCommand(StepInto, () => projectRunnerService.CanStepIntoProject);
@@ -2821,6 +2840,7 @@ public partial class MainViewViewModel : ObservableObject
             RaiseDynamicMenuHeaders();
             UpdateUndoHeaders();
             UpdateRunState();
+            RefreshStartUnavailableReason();
         };
 
         // Options → Language → Customize commits-and-closes the modal dialog, then publishes this event so

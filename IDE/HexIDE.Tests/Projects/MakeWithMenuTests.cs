@@ -94,7 +94,7 @@ public sealed class MakeWithMenuTests : IDisposable
             get
             {
                 AvailabilityReads++;
-                return availability;
+                return CurrentAvailability;
             }
         }
 
@@ -102,6 +102,7 @@ public sealed class MakeWithMenuTests : IDisposable
         public ToolchainBuildInput BuildInput => input;
         public BuildRunsProjectCode RunsProjectCode => BuildRunsProjectCode.RunsNone;
         public bool CanStartWhatItMade => input == ToolchainBuildInput.PackagedCopy;
+        public ToolchainAvailability CurrentAvailability { get; set; } = availability;
         public int AvailabilityReads { get; private set; }
         public List<ToolchainBuildRequest> Builds { get; } = [];
 
@@ -125,6 +126,40 @@ public sealed class MakeWithMenuTests : IDisposable
     private Toolchain Packager(string id = "package") => Register(id, ToolchainBuildInput.PackagedCopy, Architecture.X64);
     private Toolchain Compiler(ToolchainAvailability availability = ToolchainAvailability.Installed) =>
         Register("compile", ToolchainBuildInput.ProjectInPlace, Architecture.X86, availability);
+
+    [AvaloniaTheory]
+    [InlineData(ToolchainAvailability.Installed, true)]
+    [InlineData(ToolchainAvailability.NotInstalled, false)]
+    [InlineData(ToolchainAvailability.UnsupportedPlatform, false)]
+    public void Make_With_requires_an_installed_toolchain_but_Make_Uses_can_choose_it(
+        ToolchainAvailability availability, bool enabled)
+    {
+        Compiler(availability);
+        menu.Refresh();
+
+        menu.Makes.Should().ContainSingle().Which.Command.CanExecute(null).Should().Be(enabled);
+        var choice = menu.Choices.Should().ContainSingle().Which;
+        choice.Command.CanExecute(null).Should().BeTrue();
+        choice.Command.Execute(null);
+        choices.Get(project).Should().Be((Owner.Id, "compile"));
+    }
+
+    [AvaloniaFact]
+    public void Refreshing_Make_With_reads_whether_the_toolchain_was_found_or_lost()
+    {
+        var compiler = Compiler(ToolchainAvailability.NotInstalled);
+        menu.Refresh();
+        menu.Makes.Single().Command.CanExecute(null).Should().BeFalse();
+
+        compiler.CurrentAvailability = ToolchainAvailability.Installed;
+        menu.Refresh();
+        menu.Makes.Single().Command.CanExecute(null).Should().BeTrue();
+
+        compiler.CurrentAvailability = ToolchainAvailability.NotInstalled;
+        menu.Refresh();
+        menu.Makes.Single().Command.CanExecute(null).Should().BeFalse();
+        menu.Choices.Single().Command.CanExecute(null).Should().BeTrue();
+    }
 
     [AvaloniaTheory]
     [InlineData(false)]

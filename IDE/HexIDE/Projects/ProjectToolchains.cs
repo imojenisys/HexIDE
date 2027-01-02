@@ -180,6 +180,9 @@ internal sealed class ProjectToolchains
 
     internal static AddinOrigin? OwnerOf(IProjectToolchain toolchain) => (toolchain as ContainedToolchain)?.Owner;
 
+    internal static bool IsInstalled(IProjectToolchain toolchain) =>
+        toolchain.Availability == ToolchainAvailability.Installed;
+
     /// <summary>
     /// The first toolchain for <paramref name="project"/>'s type that builds the project in place, can start what it made and is
     /// installed here, or null. Make with VB6 and Run with VB6 build with it until Make With replaces them (#6812). They build
@@ -187,7 +190,7 @@ internal sealed class ProjectToolchains
     /// </summary>
     internal IProjectToolchain? StartingToolchainFor(ProjectDefinition? project) => For(project).FirstOrDefault(toolchain =>
         !BuildsPackagedCopy(toolchain) && toolchain.CanStartWhatItMade
-        && toolchain.Availability == ToolchainAvailability.Installed);
+        && IsInstalled(toolchain));
 
     /// <summary>
     /// The first toolchain for <paramref name="project"/>'s type that builds from a copy the IDE packages, or null. File > Make

@@ -15,7 +15,7 @@ internal static class MakeAndStartToolchains
         toolchain.CanStartWhatItMade && !ProjectToolchains.BuildsPackagedCopy(toolchain);
 
     internal static bool IsInstalled(IProjectToolchain toolchain) =>
-        CanMakeAndStart(toolchain) && toolchain.Availability == ToolchainAvailability.Installed;
+        CanMakeAndStart(toolchain) && ProjectToolchains.IsInstalled(toolchain);
 
     internal static string Header(ILocalizationService localization, string captionKey) =>
         string.Format(localization.GetString("Str.Menu.Run.RunWith.MakeAndStart"), localization.GetString(captionKey));

@@ -144,6 +144,8 @@
     "Str.Debug.External.BreakpointOptionNotText": "Položka zarážky {2} v '{1}': '{0}' musí být řetězec.",
     "Str.Debug.RunWith.Unavailable": "F5 je nastaveno spouštět tento projekt pomocí {0}, které teď není k dispozici, takže se spustí v IDE. Chcete-li ho od teď spouštět v IDE, zvolte V IDE v nabídce Spustit > F5 spouští.",
     "Str.Debug.RunWith.Default": "F5 spustí {0}. Změňte to v nabídce Spustit > F5 spouští.",
+    "Str.Debug.RunWith.EngineCannotRun": "Vestavěný běhový modul HexIDE nemůže tento projekt spustit.",
+    "Str.Debug.RunWith.EngineCannotRunWithAlternatives": "Vestavěný běhový modul HexIDE nemůže tento projekt spustit. Dostupné spouštěče najdete v nabídce {0} > {1}.",
     "Str.Debug.RunWith.ProfileRunnerUnavailable": "Spouštěč {0} určený v profilu není pro tento projekt dostupný.",
     "Str.Debug.ChooseRunner.Title": "Zvolte, co spouští F5",
     "Str.Debug.ChooseRunner.Prompt": "F5 může spustit {0} více způsoby. Který má použít? Vaše volba se pro tento projekt uloží a můžete ji změnit v nabídce Spustit > F5 spouští.",

@@ -110,6 +110,20 @@ public class RunWithMenuTests : IdeCompositionTestBase
         public ValueTask DisposeAsync() => Log.DisposeAsync();
     }
 
+    [AvaloniaTheory]
+    [InlineData(ToolchainAvailability.Installed, true)]
+    [InlineData(ToolchainAvailability.NotInstalled, false)]
+    [InlineData(ToolchainAvailability.UnsupportedPlatform, false)]
+    public async Task Start_Once_With_requires_an_installed_toolchain(ToolchainAvailability availability, bool enabled)
+    {
+        await using var fixture = new Fixture();
+        using var registration = fixture.Register(availability: availability);
+        fixture.Menu.Refresh();
+
+        fixture.Menu.Starts.Should().ContainSingle().Which.Command.CanExecute(null).Should().Be(enabled);
+        fixture.Menu.Choices.Last().Command.CanExecute(null).Should().Be(enabled);
+    }
+
     [AvaloniaFact]
     public async Task Start_Once_With_and_F5_Runs_distinguish_toolchains_with_the_same_caption()
     {

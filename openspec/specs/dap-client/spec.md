@@ -548,6 +548,23 @@ from idle SHALL follow the choice. Run To Cursor, Restart and Start With Full Co
 - **WHEN** the user selects a contributed launch under Run > Start Once With
 - **THEN** Run > Start Once With runs that launch once without changing what F5 runs
 
+### Requirement: Start explains an unsupported In the IDE choice
+
+While the IDE is idle and the stored F5 choice is In the IDE, if its own engine cannot run the project,
+the disabled Start menu item and toolbar buttons SHALL explain that in a tooltip. The F5 shortcut
+SHALL show the same explanation in the status bar. When a launch or an installed make-and-start
+toolchain can run the project, the explanation SHALL point to Run > F5 Runs.
+
+#### Scenario: An add-in launch can run the project
+- **GIVEN** the startup project's stored choice is In the IDE and only an add-in launch can run it
+- **WHEN** the user hovers over Start or presses F5
+- **THEN** the tooltip or status bar says the IDE's engine cannot run the project and points to Run > F5 Runs
+
+#### Scenario: No runner can run the project
+- **GIVEN** the startup project's stored choice is In the IDE and no runner can run it
+- **WHEN** the user hovers over Start or presses F5
+- **THEN** the tooltip or status bar says the IDE's engine cannot run the project
+
 ### Requirement: Stepping from idle with a contributed launch
 A contributed launch SHALL be able to say which launch arguments make its debugger stop where the program's code begins. With
 nothing running, Step Into, Step Over and Step Out SHALL start the launch F5 would start, after F5's questions, with those

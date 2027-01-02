@@ -141,6 +141,8 @@
     "Str.Debug.External.BreakpointOptionNotText": "'{1}' 中的断点条目 {2}：'{0}' 必须是字符串。",
     "Str.Debug.RunWith.Unavailable": "F5 设置为使用 {0} 运行此项目，但它现在不可用，因此在 IDE 中运行。若今后要在 IDE 中运行，请选择“运行”>“F5 运行方式”>“在 IDE 中”。",
     "Str.Debug.RunWith.Default": "F5 运行 {0}。可在“运行 > F5 运行方式”中更改。",
+    "Str.Debug.RunWith.EngineCannotRun": "HexIDE 的内置引擎无法运行此项目。",
+    "Str.Debug.RunWith.EngineCannotRunWithAlternatives": "HexIDE 的内置引擎无法运行此项目。请在“{0} > {1}”中查看可用的运行器。",
     "Str.Debug.RunWith.ProfileRunnerUnavailable": "此项目无法使用配置文件中指定的运行器 {0}。",
     "Str.Debug.ChooseRunner.Title": "选择 F5 运行方式",
     "Str.Debug.ChooseRunner.Prompt": "F5 可通过多种方式运行 {0}。应使用哪一种？你的选择会为此项目保留，可在“运行 > F5 运行方式”中更改。",

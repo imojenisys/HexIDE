@@ -2,6 +2,8 @@
   "name": "Portuguese (Brazil)",
   "direction": "ltr",
   "strings": {
+    "Str.Debug.RunWith.EngineCannotRun": "O mecanismo de execução integrado do HexIDE não consegue executar este projeto.",
+    "Str.Debug.RunWith.EngineCannotRunWithAlternatives": "O mecanismo de execução integrado do HexIDE não consegue executar este projeto. Veja as opções de execução disponíveis em {0} > {1}.",
     "Str.Options.Addin.ServerSettingsResetFailed": "Não foi possível redefinir as configurações de {0}: {1}",
     "Str.Options.EditorFormatting.FontUnavailable": "A fonte não está instalada neste computador. A janela de código usa {0}.",
     "Str.Tool.Properties.LoadIconPng": "Não é possível carregar o arquivo “{0}”. A imagem selecionada do ícone está no formato PNG. Salve o ícone com imagens de mapa de bits.",

@@ -34,6 +34,9 @@ public interface IProjectRunnerService : INotifyPropertyChanged
     /// </summary>
     void StartDefaultProject();
 
+    internal string? StartUnavailableReason => null;
+    internal bool ReportUnavailableStart() => false;
+
     /// <summary>The startup project's runner names in chooser order and whether F5 would ask, or null when a start is blocked.</summary>
     (ProjectDefinition Project, IReadOnlyList<(string Name, ContributedDebugLaunch? Launch)> Runners, bool Asks)? GetStartupRunners();
 

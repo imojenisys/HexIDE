@@ -38,8 +38,10 @@ internal sealed class MakeWithMenuViewModel(ProjectToolchainMakes makes, IMakeCh
             foreach (var (toolchain, header) in ToolchainMenuHeaders.MakeWith(offered, project, localization))
             {
                 var id = ContributedDebugLaunch.KeyOf(ProjectToolchains.OwnerOf(toolchain)?.Id ?? "", toolchain.Id);
+                var installed = ProjectToolchains.IsInstalled(toolchain);
                 Makes.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>
-                    ReferenceEquals(focus.FocusedOrStartupProject, project) ? makes.MakeOnceAsync(project, toolchain) : Task.CompletedTask))
+                    ReferenceEquals(focus.FocusedOrStartupProject, project) ? makes.MakeOnceAsync(project, toolchain) : Task.CompletedTask,
+                    () => installed))
                 { Id = id });
                 Choices.Add(new MakeMenuItemViewModel(header, new DelegateCommand(() =>
                 {

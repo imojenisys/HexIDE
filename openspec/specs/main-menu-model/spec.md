@@ -64,6 +64,18 @@ Save Project Group header, and stop following a project or group when it is repl
 - **WHEN** the current group's name changes
 - **THEN** the window title and Save Project Group header show the new group name immediately
 
+### Requirement: Make With offers installed toolchains for a one-off build
+
+File > Make With SHALL show every offered toolchain and enable only those that are installed on this
+machine. The File menu SHALL check availability each time it opens. File > Make Uses SHALL let the
+user choose any offered toolchain for future builds.
+
+#### Scenario: The offered compiler is unavailable
+
+- **WHEN** the File menu opens for a project whose toolchain is unavailable
+- **THEN** Make With shows the toolchain disabled
+- **AND** Make Uses shows it enabled and can store it as the project's choice
+
 ### Requirement: Toolchains with colliding captions have distinct menu headers
 
 File > Make With, File > Make Uses, Run > Start Once With and Run > F5 Runs SHALL distinguish toolchain

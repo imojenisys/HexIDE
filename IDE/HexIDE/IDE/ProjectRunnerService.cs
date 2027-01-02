@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Labs.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using HexIDE.Automation;
 using HexIDE.Controls;
 using HexIDE.Debugging;
 using HexIDE.Events;
@@ -595,6 +596,7 @@ public partial class ProjectRunnerService : IProjectRunnerService
         if (archives?.IsActive == true) return;
         if (projectManager.StartupProject is not { } startupProject) return;
         var engineRuns = runEngine.Runs(startupProject);
+        if (!engineRuns && ReportUnavailableStart(DescribeUnavailableStart(startupProject, engineRuns))) return;
         // One set of answers for this F5: whether to ask, and which launch is the default, both go by it.
         var claims = debugLaunches?.AskOnce(startupProject);
         if (AsksForRunner(startupProject, engineRuns, claims, StartDefaultProject)) return;
@@ -1049,17 +1051,46 @@ public partial class ProjectRunnerService : IProjectRunnerService
 
     /// <inheritdoc />
     public NoEngineStartup? StartupWithNoEngine =>
-        !IsRunning && projectManager.StartupProject is { } project && !runEngine.Runs(project)
-            ? DescribeNoEngineStartup(project)
+        projectManager.StartupProject is { } project ? DescribeNoEngineStartup(project) : null;
+
+    private string? StartUnavailableReason =>
+        archives?.IsActive != true && projectManager.StartupProject is { } project
+            ? DescribeUnavailableStart(project)
             : null;
 
-    private NoEngineStartup DescribeNoEngineStartup(ProjectDefinition project)
+    string? IProjectRunnerService.StartUnavailableReason => StartUnavailableReason;
+
+    bool IProjectRunnerService.ReportUnavailableStart() => ReportUnavailableStart(StartUnavailableReason);
+
+    private bool ReportUnavailableStart(string? reason)
     {
+        if (reason is null) return false;
+        statusBar?.SetTemporaryMessage(reason, RunNoticeDuration);
+        return true;
+    }
+
+    private string? DescribeUnavailableStart(ProjectDefinition project, bool? engineRuns = null)
+    {
+        if (runChoices?.HasChoice(project) != true || runChoices.Get(project) is not null ||
+            runChoices.GetMakeAndStart(project) is not null ||
+            DescribeNoEngineStartup(project, engineRuns) is not { } none)
+            return null;
+
+        return none.Launches.Count == 0 && none.MakeAndStartHeaders.Count == 0
+            ? localization.GetString("Str.Debug.RunWith.EngineCannotRun")
+            : string.Format(localization.GetString("Str.Debug.RunWith.EngineCannotRunWithAlternatives"),
+                MenuPath.StripAccessKey(localization.GetString("Str.Menu.Run")),
+                MenuPath.StripAccessKey(localization.GetString("Str.Menu.Run.RunWith")));
+    }
+
+    private NoEngineStartup? DescribeNoEngineStartup(ProjectDefinition project, bool? engineRuns = null)
+    {
+        if (IsRunning || (engineRuns ?? runEngine.Runs(project))) return null;
         return new NoEngineStartup(project, debugLaunches?.For(project) ?? [])
         {
             NamesIn = strings => NamesFor(project, strings),
             MakeAndStartHeaders = MakeAndStartToolchains.MenuEntries(toolchains?.For(project) ?? [], localization, debugLaunches?.Launches ?? [])
-                .Where(entry => entry.Toolchain.Availability == ToolchainAvailability.Installed)
+                .Where(entry => ProjectToolchains.IsInstalled(entry.Toolchain))
                 .Select(entry => entry.Header).ToArray(),
         };
     }

@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Diagnostics;
 using Avalonia.Data;
 using Avalonia.Data.Core;
 using Avalonia.Headless;
@@ -36,6 +37,142 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class MenuRendererTests
 {
+    private const string NoEngine = "HexIDE's own engine can't run this project.";
+    private const string WithAlternatives = NoEngine + " See Run > F5 Runs for available runners.";
+
+    [AvaloniaTheory]
+    [InlineData("add-in", WithAlternatives)]
+    [InlineData("toolchain", WithAlternatives)]
+    [InlineData("nobody", NoEngine)]
+    [InlineData("IDE", null)]
+    [InlineData("no choice", null)]
+    public async Task F5_reports_the_explicit_IDE_choice_when_the_engine_cannot_run_it(string runner, string? notice)
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        setup.LocalizationService.Apply("en");
+        using var launch = SetUpStart(setup, runner);
+        var view = new MainView { DataContext = setup.Root, Focusable = true };
+        var window = new Window { Content = view, Width = 1200, Height = 800 };
+        var starts = 0;
+        setup.ProjectRunnerService.RunStarting += () => starts++;
+        try
+        {
+            window.Show();
+            view.Focus().Should().BeTrue();
+            window.KeyPress(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            window.KeyRelease(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            starts.Should().Be(runner == "IDE" ? 1 : 0);
+            if (notice is not null)
+                setup.Root.StatusBar.Message.Should().Be(notice);
+            else
+                (setup.Root.StatusBar.Message ?? "").Should().NotContain(NoEngine);
+        }
+        finally
+        {
+            setup.ProjectRunnerService.EndProject();
+            window.Close();
+            view.DataContext = null;
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("add-in", "menu", WithAlternatives)]
+    [InlineData("nobody", "menu", NoEngine)]
+    [InlineData("IDE", "menu", null)]
+    [InlineData("no choice", "menu", null)]
+    [InlineData("add-in", "Standard.Start", WithAlternatives)]
+    [InlineData("nobody", "Debug.Start", NoEngine)]
+    [InlineData("IDE", "Standard.Start", null)]
+    [InlineData("no choice", "Standard.Start", null)]
+    public async Task Hovering_Start_shows_why_the_explicit_IDE_choice_cannot_run(string runner, string target, string? notice)
+    {
+        await using var owned = new RealComposition();
+        var setup = owned.Composition;
+        setup.LocalizationService.Apply("en");
+        var window = ToolbarAutomationNameTests.ShowMainView();
+        var view = (MainView)window.Content!;
+        try
+        {
+            view.Focusable = true;
+            view.DataContext = setup.Root;
+            using var launch = SetUpStart(setup, runner);
+            view.Focus().Should().BeTrue();
+            Control start;
+            if (target == "menu")
+            {
+                var menu = view.GetLogicalDescendants().OfType<Menu>().Single();
+                var run = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, setup.LocalizationService.GetString("Str.Menu.Run")));
+                run.Open();
+                start = run.Items.OfType<MenuItem>().Single(item => item.Command == ApplicationCommands.StartDefaultProjectCommand);
+            }
+            else
+            {
+                foreach (var toolbar in view.GetVisualDescendants().OfType<HexIDE.Chrome.Bevel>().Where(d => d.Classes.Contains("toolbar")))
+                    toolbar.IsVisible = true;
+                start = view.GetVisualDescendants().OfType<Button>()
+                    .Single(item => Avalonia.Automation.AutomationProperties.GetAutomationId(item) == target);
+            }
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+
+            start.IsEffectivelyEnabled.Should().Be(runner == "IDE");
+            ToolTip.SetShowDelay(start, 0);
+            var outcome = UiAutomationDriver.Hover(start, null, null, null, out var landing);
+            outcome.Success.Should().BeTrue(outcome.Error);
+            landing!.Value.ThroughWindowInput.Should().BeTrue();
+            if (notice is not null)
+                ToolTip.GetShowOnDisabled(start).Should().BeTrue();
+            if (notice is not null || runner == "IDE" && target != "menu")
+            {
+                await HoverThroughWindowInputTests.WaitForTip(start);
+                start.GetValue(ToolTipDiagnostics.ToolTipProperty).Should().BeOfType<ToolTip>().Which.Content
+                    .Should().Be(notice ?? "Start");
+            }
+            else
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                ToolTip.GetIsOpen(start).Should().BeFalse();
+            }
+        }
+        finally { window.Close(); view.DataContext = null; }
+    }
+
+    private static IDisposable? SetUpStart(DISetup setup, string runner)
+    {
+        var project = new ProjectDefinition(VBProjectType.EXE, "StartProject") { StartsAtSubMain = true };
+        if (runner == "IDE")
+        {
+            var module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
+            module.UpdateCode("Sub Main()\r\nEnd Sub");
+            project.AddModule(module);
+        }
+        else
+            project.Offers = ProjectOffers.Nothing;
+        setup.ProjectManager.AddProject(project);
+        if (runner != "no choice")
+            setup.RunChoices.Set(project, null);
+        if (runner == "toolchain")
+        {
+            var toolchain = Substitute.For<IProjectToolchain>();
+            toolchain.Id.Returns("start-toolchain");
+            toolchain.CaptionKey.Returns("Str.MakeProject.RunnerToolchainCaption");
+            toolchain.Availability.Returns(ToolchainAvailability.Installed);
+            toolchain.CanStartWhatItMade.Returns(true);
+            var owner = HexIDE.Desktop.BasicProviderComposition.Origin;
+            return setup.ContributedProjects.Toolchains.Register(toolchain, Vb6ProjectType.Id, owner, owner.Id);
+        }
+        return runner == "add-in"
+            ? setup.HexIdeHost.RegisterDebugLaunch(new AddinDebugLaunch("Other runner")
+            {
+                CreateConfigurationAsync = (_, _) => throw new InvalidOperationException("the stored choice is In the IDE"),
+            })
+            : null;
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -206,8 +343,9 @@ public class MenuRendererTests
     [InlineData("MakeWithVb6Command", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", false)]
     [InlineData("SelectAllCommand", "Alt+F5", Key.F5, RawInputModifiers.Alt, PhysicalKey.F5, "some code", "some code", true)]
     // Bound to the submenu itself, which main doesn't have: with no choice that can run it refuses the key, and Delete
-    // deletes. Make With has no row with the toolchain, since it enables one that isn't installed (#7693).
+    // deletes. This includes Make With when the only toolchain isn't installed (#7693).
     [InlineData("OpenMakeWithCommand", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", false)]
+    [InlineData("OpenMakeWithCommand", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", true)]
     [InlineData("OpenStartOnceWithCommand", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", true)]
     [InlineData("RunWithVb6Command", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", true)]
     [InlineData("MakeWithVb6Command", "Delete", Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, "ome code", "", true)]

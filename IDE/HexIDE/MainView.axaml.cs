@@ -19,9 +19,11 @@ using HexIDE.Tools.Diagnostics;
 using HexIDE.Tools.ProtocolInspector;
 using HexIDE.VisualDesigner.Views;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Labs.Input;
@@ -61,6 +63,8 @@ public partial class MainView : UserControl
         // Register shortcut tracking before markup or the renderer assigns its first command.
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MenuUtils).TypeHandle);
         InitializeComponent();
+        SetUpStartToolTip(StandardStartButton, toolbar: true);
+        SetUpStartToolTip(DebugStartButton, toolbar: true);
         DockControl.AttachedToVisualTree += (_, _) => PresentRestoredWindows();
         DockControl.PropertyChanged += (_, e) =>
         {
@@ -132,6 +136,25 @@ public partial class MainView : UserControl
 
     private void OpenStartOnceWithSubmenu(object? sender, ExecutedRoutedEventArgs e) =>
         _menuRenderer?.OpenSubmenu("StartOnceWithMenuItem");
+
+    internal static void SetUpStartToolTip(Control start, bool toolbar = false)
+    {
+        var reason = CompiledBinding.Create((MainViewViewModel vm) => vm.StartUnavailableReason);
+        start.Bind(ToolTip.ShowOnDisabledProperty, CompiledBinding.Create((MainViewViewModel vm) => vm.StartUnavailableReason,
+            converter: StringConverters.IsNotNullOrEmpty));
+        if (!toolbar)
+        {
+            start.Bind(ToolTip.TipProperty, reason);
+            return;
+        }
+        var caption = start.GetResourceObservable("Str.Toolbar.Tip.Start");
+        start.Bind(AutomationProperties.NameProperty, caption);
+        start.Bind(ToolTip.TipProperty, new MultiBinding
+        {
+            Bindings = { reason, caption.ToBinding() },
+            Converter = new FuncMultiValueConverter<object?, string?>(values => values.OfType<string>().FirstOrDefault()),
+        });
+    }
 
     private void CanOpenStartOnceWithSubmenu(object? sender, CanExecuteRoutedEventArgs e)
     {

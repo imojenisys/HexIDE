@@ -111,7 +111,7 @@ public sealed class RunWithMenuViewModel : INotifyPropertyChanged
                 foreach (var (toolchain, header) in buildOptions)
                 {
                     var owner = toolchains.OwnerIdOf(toolchain)!;
-                    var installed = toolchain.Availability == ToolchainAvailability.Installed;
+                    var installed = ProjectToolchains.IsInstalled(toolchain);
                     var isChosen = ReferenceEquals(toolchain, chosenToolchain);
                     if (!isChosen || installed)
                     {

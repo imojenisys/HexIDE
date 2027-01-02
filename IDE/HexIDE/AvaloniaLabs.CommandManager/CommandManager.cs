@@ -326,6 +326,8 @@ public sealed class CommandManager : AvaloniaObject
 
                     routedCommand.ExecuteCore(parameter, target);
                 }
+                else if (routedCommand.HandleDisabledGesture?.Invoke(target) == true)
+                    continueRouting = false;
             }
             else
             {

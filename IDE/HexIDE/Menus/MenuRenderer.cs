@@ -141,7 +141,11 @@ internal sealed class MenuRenderer : IDisposable
                 item.Name = name;
                 NamedItems.Add(name, item);
             }
-            if (declaration.Id == "run.start") item.Classes.Add("play");
+            if (declaration.Id == "run.start")
+            {
+                item.Classes.Add("play");
+                MainView.SetUpStartToolTip(item);
+            }
             // What ends automation looks the same whatever look the menus have (#7491).
             if (declaration.Id == "tools.stopautomation") HexIDE.Looks.CoreLook.SetIndicator(item);
             control = item;
@@ -168,7 +172,12 @@ internal sealed class MenuRenderer : IDisposable
             foreach (var child in declaration.Children ?? []) item.Items.Add(Build(child, vm));
             if (declaration.Provider is { } provider) Populate(item, provider, vm);
             if (declaration.Id == "run")
-                item.SubmenuOpened += (_, e) => { if (ReferenceEquals(e.Source, item)) vm.RunWith?.Refresh(); };
+                item.SubmenuOpened += (_, e) =>
+                {
+                    if (!ReferenceEquals(e.Source, item)) return;
+                    vm.RunWith?.Refresh();
+                    vm.RefreshStartUnavailableReason();
+                };
             if (declaration.Id == "file")
                 item.SubmenuOpened += (_, e) => { if (ReferenceEquals(e.Source, item)) vm.MakeWith?.Refresh(); };
         }

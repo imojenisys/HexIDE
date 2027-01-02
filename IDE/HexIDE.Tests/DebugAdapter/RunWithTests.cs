@@ -56,6 +56,11 @@ public class RunWithTests : IdeCompositionTestBase
         strings.GetString("Str.Debug.RunWith.Default").Returns("F5 runs {0}. Change it under Run > F5 Runs.");
         strings.GetString("Str.Debug.RunWith.Unavailable").Returns("{0} isn't available");
         strings.GetString("Str.Debug.RunWith.ProfileRunnerUnavailable").Returns("The profile's runner {0} isn't available for this project.");
+        strings.GetString("Str.Debug.RunWith.EngineCannotRun").Returns("HexIDE's own engine can't run this project.");
+        strings.GetString("Str.Debug.RunWith.EngineCannotRunWithAlternatives")
+            .Returns("HexIDE's own engine can't run this project. See {0} > {1} for available runners.");
+        strings.GetString("Str.Menu.Run").Returns("_Run");
+        strings.GetString("Str.Menu.Run.RunWith").Returns("F5 R_uns");
         var runner = TestRunners.WithEngine(_engine, Substitute.For<IEventBus>(), _projects, strings,
             Substitute.For<IDebugController>(), Substitute.For<IBreakpointService>(), new WatchService(), new RunScope(), debugger,
             debugLaunches: launches, runChoices: _choices, statusBar: _status);
@@ -1530,22 +1535,26 @@ public class RunWithTests : IdeCompositionTestBase
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void An_add_in_project_without_a_launch_or_with_an_explicit_IDE_choice_stays_disabled(bool chooseIde)
+    [InlineData(false, false, null)]
+    [InlineData(true, false, "HexIDE's own engine can't run this project.")]
+    [InlineData(true, true, "HexIDE's own engine can't run this project. See Run > F5 Runs for available runners.")]
+    public void An_add_in_project_without_a_launch_or_with_an_explicit_IDE_choice_stays_disabled(
+        bool chooseIde, bool offerLaunch, string? notice)
     {
         var project = new ProjectDefinition(VBProjectType.EXE, "Ledger")
             { ContributedBy = "com.rdcore.hexide", Offers = ProjectOffers.Nothing };
         _projects.StartupProject.Returns(project);
-        if (chooseIde)
-        {
+        if (offerLaunch)
             Contribute();
+        if (chooseIde)
             _choices.Set(project, null);
-        }
         _runner.CanStartDefaultProject.Should().BeFalse();
         _runner.StartDefaultProject();
         _asked.Task.IsCompleted.Should().BeFalse();
-        _status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        if (notice is null)
+            _status.DidNotReceive().SetTemporaryMessage(Arg.Any<string>(), Arg.Any<TimeSpan>());
+        else
+            _status.Received(1).SetTemporaryMessage(notice, Arg.Any<TimeSpan>());
     }
 
     // A project an add-in read, with a module, as the startup project, its user's choice the launch, which counts the times

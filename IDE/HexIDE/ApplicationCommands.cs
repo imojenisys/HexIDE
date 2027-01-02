@@ -45,7 +45,10 @@ public class ApplicationCommands
     public static readonly RoutedCommand OpenColorPaletteCommand = new RoutedCommand(nameof(OpenColorPaletteCommand));
     public static readonly RoutedCommand ReopenClosedDocumentCommand = new RoutedCommand(nameof(ReopenClosedDocumentCommand), new KeyGesture(Key.T, GetPlatformCommandKey() | KeyModifiers.Shift));
     public static readonly RoutedCommand ResetWindowLayoutCommand = new RoutedCommand(nameof(ResetWindowLayoutCommand));
-    public static readonly RoutedCommand StartDefaultProjectCommand = new RoutedCommand(nameof(StartDefaultProjectCommand), new KeyGesture(Key.F5));
+    public static readonly RoutedCommand StartDefaultProjectCommand = new RoutedCommand(nameof(StartDefaultProjectCommand), new KeyGesture(Key.F5))
+    {
+        HandleDisabledGesture = target => target is MainView { DataContext: MainViewViewModel vm } && vm.ReportUnavailableStart()
+    };
     public static readonly RoutedCommand StartDefaultProjectWithFullCompileCommand = new RoutedCommand(nameof(StartDefaultProjectWithFullCompileCommand), new KeyGesture(Key.F5, GetPlatformCommandKey()));
     public static readonly RoutedCommand BreakProjectCommand = new RoutedCommand(nameof(BreakProjectCommand), new KeyGesture(Key.Pause, GetPlatformCommandKey()));
     public static readonly RoutedCommand EndProjectCommand = new RoutedCommand(nameof(EndProjectCommand));
