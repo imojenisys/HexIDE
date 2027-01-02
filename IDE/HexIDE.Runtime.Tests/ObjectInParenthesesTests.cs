@@ -45,7 +45,7 @@ public class ObjectInParenthesesTests : BaseVBTestFixture
         Sub UV(ByVal a)
         Debug.Print TypeName(a)
         End Sub
-        Sub V(a As Variant)
+        Sub PassVariantByRef(a As Variant)
         Debug.Print TypeName(a)
         End Sub
         Sub O(a As Object)
@@ -202,7 +202,7 @@ public class ObjectInParenthesesTests : BaseVBTestFixture
     [Theory]
     [InlineData("U (c)")]
     [InlineData("UV (c)")]
-    [InlineData("V (c)")]
+    [InlineData("PassVariantByRef (c)")]
     [InlineData("O (c)")]
     [InlineData("T (c)")]
     [InlineData("TV (c)")]
@@ -266,9 +266,9 @@ public class ObjectInParenthesesTests : BaseVBTestFixture
     [InlineData("OV (GetN())", "Nothing")]
     // And a call's Variant to a ByRef parameter, untyped or As Variant.
     [InlineData("U (GetV())", "Impl")]
-    [InlineData("V (GetV())", "Impl")]
+    [InlineData("PassVariantByRef (GetV())", "Impl")]
     [InlineData("U (col(1))", "Impl")]
-    [InlineData("V (col.Item(1))", "Impl")]
+    [InlineData("PassVariantByRef (col.Item(1))", "Impl")]
     // Reasoned, not measured: an item of a Collection that a Function As Object gives is a Variant too.
     [InlineData("UV (GetCol()(1))", "Impl")]
     [InlineData("UV (GetCol(1))", "Impl")]

@@ -1327,10 +1327,9 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     // A Property Get named as a statement, `PG`, `Call PG` or `PG 5`, in a standard module or a class's own, is VB6's compile
     // error, given here as the statement runs (measured, #977).
-    private void RefuseModulePropertyStatement(string name)
+    private static void RefuseModulePropertyStatement(ProcedureInfo? procedure)
     {
-        if (interpreter.TryResolveProcedure(name, currentModule, out _, out var procedure)
-            && procedure.Declaration is VB6Parser.PropertyGetStmtContext)
+        if (procedure?.Declaration is VB6Parser.PropertyGetStmtContext)
             throw new VBCompileErrorException("Invalid use of property");
     }
 
@@ -1506,20 +1505,25 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
     public override async Task<ControlFlow> VisitECS_ProcedureCall(VB6Parser.ECS_ProcedureCallContext context)
     {
-        var subName = context.ambiguousIdentifier().LookupName();
-        RefuseModulePropertyStatement(subName);
+        var target = ResolveStatementCall(context);
+        RefuseModulePropertyStatement(target.Procedure);
         ThrowIfTypeHint(context.typeHint());
-        if (await TryUserControlPropertyChanged(subName, context.argsCall()))
+        var (subName, arguments, _, _, _) = target;
+        if (await TryUserControlPropertyChanged(subName, arguments))
             return ControlFlow.Nothing;
-        var parameters = interpreter.TryResolveProcedure(subName, currentModule, out _, out var procedure) ? procedure.Parameters : null;
-        if (parameters is null && LibraryStatements.ContainsKey(subName))
+        if (target.Local && await TryCallLocalDefault(subName, arguments, context))
+            return ControlFlow.Nothing;
+        if (target.Procedure is null && LibraryStatements.ContainsKey(subName))
         {
             RefuseAnotherMeaning(subName);
-            if (await CallLibraryStatement(subName, context.argsCall(), context))
+            if (await CallLibraryStatement(subName, arguments, context))
                 return ControlFlow.Nothing;
         }
-        var callArgs = await expressionExecutor.ResolveCallArgs(context.argsCall(), parameters: parameters);
-        await interpreter.CallProcedure(subName, callArgs, currentModule, callerEnv: currentEnv, callerFrames: stmtFrames);
+        var callArgs = await expressionExecutor.ResolveCallArgs(arguments, parameters: target.Procedure?.Parameters);
+        if (target.Procedure is { } procedure)
+            await interpreter.RunNamed(target.Owner!, procedure, callArgs, currentEnv, stmtFrames);
+        else
+            await interpreter.CallProcedure(subName, callArgs, currentModule, callerEnv: currentEnv, callerFrames: stmtFrames);
         return ControlFlow.Nothing;
     }
 
@@ -8598,22 +8602,101 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             $"{module.Name}.{memberName}");
     }
 
-    public override async Task<ControlFlow> VisitICS_B_ProcedureCall(VB6Parser.ICS_B_ProcedureCallContext context)
+    public override Task<ControlFlow> VisitICS_B_ProcedureCall(VB6Parser.ICS_B_ProcedureCallContext context)
     {
-        var subName = context.keyword?.Text ?? context.suffixedKeyword?.Text ?? context.certainIdentifier().LookupName();
         if (context.typeHint() is { } hint)
         {
             // These statement forms were measured in oracle PR #7206. A program's procedure can shadow the intrinsic.
-            await CallWithTypeCharacter(subName, hint, context.argsCall());
-            return ControlFlow.Nothing;
+            return CallWithTypeCharacter(ImplicitCallName(context), hint, context.argsCall());
         }
-        return await CallByStatement(subName, context.argsCall());
+        return CallByStatement(ResolveStatementCall(context), context);
+    }
+
+    private static string ImplicitCallName(VB6Parser.ICS_B_ProcedureCallContext context) =>
+        context.keyword?.Text ?? context.suffixedKeyword?.Text ?? context.certainIdentifier().LookupName();
+
+    private sealed record StatementCallTarget(string Name, VB6Parser.ArgsCallContext? Arguments,
+        ModuleInfo? Owner, ProcedureInfo? Procedure, bool Local);
+
+    // A site belongs to one procedure body. Cache its declared binding, never an activation's slot or object.
+    private static readonly ConditionalWeakTable<ParserRuleContext, StatementCallTarget> StatementCallTargets = new();
+
+    private StatementCallTarget ResolveStatementCall(ParserRuleContext site)
+    {
+        if (StatementCallTargets.TryGetValue(site, out var target))
+            return target;
+        var (name, arguments) = site switch
+        {
+            VB6Parser.ICS_B_ProcedureCallContext bare => (ImplicitCallName(bare), bare.argsCall()),
+            VB6Parser.ECS_ProcedureCallContext explicitCall => (explicitCall.ambiguousIdentifier().LookupName(), explicitCall.argsCall()),
+            _ => (site.Start.Text, StatementArguments.GetValue(site, ReadStatementArguments).Arguments)
+        };
+        var found = interpreter.TryResolveProcedure(name, currentModule, out var owner, out var procedure);
+        // The return slot is a call of the Function itself in statement position (#7996).
+        var local = found && procedure is { Accessor: null, DeclareLibrary: null }
+            && !name.Equals(currentEnv.ReturnName, StringComparison.OrdinalIgnoreCase)
+            && (declaredLocalNames?.Contains(name) == true || currentEnv.Parameters.Contains(name));
+        return StatementCallTargets.GetOrAdd(site, new StatementCallTarget(name, arguments, owner, procedure, local));
+    }
+
+    private async ValueTask<bool> TryCallLocalDefault(string name, VB6Parser.ArgsCallContext? arguments, ParserRuleContext site)
+    {
+        if (!interpreter.ExecutionContext.TryInspectVariable(currentEnv, name, out var held))
+            return false;
+        // A UDT local was outside the #7996 probes.
+        if (held.Type == Vb6Value.ValueType.UserDefinedType && !held.HeldAsVariant)
+            return false;
+        if (!held.IsObject || held.HeldAsVariant && held.DeclaredAs is null)
+            throw new VBCompileErrorException("Expected Sub, Function, or Property");
+
+        var declared = held.DeclaredAs;
+        var collection = declared is not null && ExpressionExecutor.IsCollectionType(declared);
+        var late = string.Equals(declared, "Object", StringComparison.OrdinalIgnoreCase);
+        var view = late || declared is null ? null : interpreter.ProjectClassFor(declared);
+        // The #7996 probes covered project classes, Object holding a class, and Collection.
+        if (!collection && (late
+            ? held.Value is not (null or VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false } })
+            : view is not { Kind: InterpreterModuleKind.Class, HostedControl: false }))
+            return false;
+
+        var written = ExpressionExecutor.ArgSlots(arguments);
+        if (collection)
+        {
+            if (written.Count == 0)
+                throw new VBCompileErrorException("Argument not optional");
+            if (written.Count > 1)
+                throw new NotImplementedException("A statement call through a Collection with multiple arguments is not implemented (#7996)");
+        }
+        else if (view?.PrePass.DefaultMember is { } member)
+        {
+            if (member.Kind == PrePass.DefaultMemberKind.Property)
+                throw new VBCompileErrorException("Invalid use of property");
+            if (view.PrePass.Procedures.TryGetValue(member.Name, out var procedure)
+                && !written.Any(arg => arg?.valueStmt() is VB6Parser.VsAssignContext))
+            {
+                if (written.Count > procedure.Parameters.Count && procedure.Parameters is not [.., { ParamArray: true }])
+                    throw new VBCompileErrorException("Wrong number of arguments or invalid property assignment");
+                for (var i = 0; i < procedure.Parameters.Count; i++)
+                    if (procedure.Parameters[i] is { Optional: false, ParamArray: false } && (i >= written.Count || written[i] is null))
+                        throw new VBCompileErrorException("Argument not optional");
+            }
+        }
+
+        (_, held) = await interpreter.ReadVariable(currentEnv, name);
+        var executor = expressionExecutor;
+        if (held.Value is VbCollection items)
+            items.Default(await executor.EvaluateMemberArgs(held, "Item", arguments));
+        else
+            await interpreter.CallDefaultMember(held, await executor.ResolveDefaultIndex(arguments, held, let: false),
+                site, stmtFrames, executor, asStatement: true);
+        return true;
     }
 
     // `Foo 1, 2` as a statement: the program's own procedure, then a member of a library, then a function of VB6's.
-    private async Task<ControlFlow> CallByStatement(string subName, VB6Parser.ArgsCallContext? arguments)
+    private async Task<ControlFlow> CallByStatement(StatementCallTarget target, ParserRuleContext site)
     {
-        RefuseModulePropertyStatement(subName);
+        var (subName, arguments, _, _, _) = target;
+        RefuseModulePropertyStatement(target.Procedure);
         if (await TryUserControlPropertyChanged(subName, arguments))
             return ControlFlow.Nothing;
         // In a form's code, a method of the form: `Cls`, `Hide`, `Move 0, 0` (#995). Before another module's Public Sub of
@@ -8634,12 +8717,14 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             await window!.CallAsync(subName, callArgs, ModalOwner());
             return ControlFlow.Nothing;
         }
+        if (target.Local && await TryCallLocalDefault(subName, arguments, site))
+            return ControlFlow.Nothing;
         // A bare procedure statement (Foo a, b): a user Sub/Function (this module, or another module's Public)
         // takes precedence over a builtin.
-        if (interpreter.TryResolveProcedure(subName, currentModule, out _, out var called))
+        if (target.Procedure is { } called)
         {
             var callArgs = await expressionExecutor.ResolveCallArgs(arguments, parameters: called.Parameters);
-            await interpreter.CallProcedure(subName, callArgs, currentModule, callerEnv: currentEnv, callerFrames: stmtFrames);
+            await interpreter.RunNamed(target.Owner!, called, callArgs, currentEnv, stmtFrames);
         }
         else if (interpreter.GlobalMember(subName) is { } global)
             await interpreter.CallLibraryMember(global, subName, await expressionExecutor.EvaluateCallArgs(arguments));
@@ -8659,7 +8744,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         return ControlFlow.Nothing;
     }
 
-    private async Task CallWithTypeCharacter(string name, VB6Parser.TypeHintContext hint, VB6Parser.ArgsCallContext? args)
+    private async Task<ControlFlow> CallWithTypeCharacter(string name, VB6Parser.TypeHintContext hint, VB6Parser.ArgsCallContext? args)
     {
         NotImplementedException Unmeasured() =>
             new($"Call statement `{name}{hint.GetText()}` is not implemented (#7209)");
@@ -8672,7 +8757,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             if (!owner.PrePass.Procedures.ContainsKey(name) || groupedArguments)
                 throw Unmeasured();
             await interpreter.RunNamed(owner, procedure, await expressionExecutor.ResolveCallArgs(args, parameters: procedure.Parameters), currentEnv, stmtFrames);
-            return;
+            return ControlFlow.Nothing;
         }
 
         if (name.Equals("Date", StringComparison.OrdinalIgnoreCase) || name.Equals("Time", StringComparison.OrdinalIgnoreCase)
@@ -8688,6 +8773,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             throw new VBCompileErrorException("Syntax error");
         if (await expressionExecutor.EvaluateFunction(name, await expressionExecutor.EvaluateIntrinsicArgs(name, args)) is null)
             throw Unmeasured();
+        return ControlFlow.Nothing;
     }
 
     public override async Task<ControlFlow> VisitImplicitCallStmt_InBlock(VB6Parser.ImplicitCallStmt_InBlockContext context) => await base.VisitImplicitCallStmt_InBlock(context);

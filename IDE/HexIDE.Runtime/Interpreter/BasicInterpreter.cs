@@ -283,7 +283,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
 
     // Giving a class instance arguments calls its default member (#4606, #4747).
     internal async Task<Vb6Value> CallDefaultMember(Vb6Value value, List<CallArg> args,
-        ParserRuleContext ctx, Stack<List<Vb6Value>>? frames, ExpressionExecutor indexer, bool fromVariable = false)
+        ParserRuleContext ctx, Stack<List<Vb6Value>>? frames, ExpressionExecutor indexer, bool fromVariable = false, bool asStatement = false)
     {
         if (value.Value is null)
             throw new VBRunTimeException(ctx, VBStandardError.ObjectVariableOrWithBlockVariableNotSet);
@@ -295,6 +295,21 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             throw new NotImplementedException("Arguments on a class without a default member are unmeasured (#4906)");
         if (DefaultMemberOf(value, obj) is not { } member)
             throw new VBRunTimeException(ctx, VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
+        if (asStatement)
+        {
+            // #7996: a statement can call either default method. It cannot read a default Property or index a Function result.
+            var late = IsLateBound(value);
+            if (member.Kind == PrePass.DefaultMemberKind.Property)
+                throw late ? new VBRunTimeException(ctx, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment)
+                    : new VBCompileErrorException("Invalid use of property");
+            if (member.Kind == PrePass.DefaultMemberKind.Variable)
+                throw new NotImplementedException("A statement call through a default variable is not implemented (#7996)");
+            var method = obj.ClassDef.PrePass.Procedures[member.Name];
+            if (method.Parameters.Count == 0 && args.Count > 0 && !NamedArguments.Any(args))
+                throw late ? new VBRunTimeException(ctx, VBStandardError.WrongNumberOfArgumentsOrInvalidPropertyAssignment)
+                    : new VBCompileErrorException("Wrong number of arguments or invalid property assignment");
+            return await RunProcedure(obj.ClassDef, method, args, obj.InstanceEnv, value, frames) ?? Vb6Value.Variant;
+        }
         if (member.Kind == PrePass.DefaultMemberKind.Sub)
         {
             if (!IsLateBound(value))

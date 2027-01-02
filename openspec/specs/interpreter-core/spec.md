@@ -2318,6 +2318,30 @@ different result rather than reporting a problem.
 - **THEN** it takes the narrowest VB6 type that holds it
 - **AND** an unsuffixed literal with a decimal point is a double-precision value
 
+### Requirement: A procedure-local declaration hides an unqualified statement call
+A local Dim, Static, Const or parameter SHALL take precedence over a same-named project Sub or Function in
+both bare and explicit `Call` statements in the measured cases, including before the declaration line.
+A Function's statement call to its own name SHALL recurse, and a module-qualified call SHALL reach the named procedure. See the
+[VB6 SP6 measurements for #7996](https://github.com/hexide-io/HexIDE/issues/7996).
+
+#### Scenario: An object variable stands in for the procedure
+- **WHEN** a class-typed local or an `As Object` local hides a procedure and receives a statement call
+- **THEN** its default Sub or Function receives the arguments and any result is discarded
+- **AND** a missing default member raises 438 and a Nothing receiver raises 91 when the call is otherwise valid
+
+#### Scenario: A late-bound call cannot run the default method
+- **WHEN** an `As Object` local receives too few arguments for its default method
+- **THEN** it raises 449, which `On Error Resume Next` can trap
+- **AND** too many arguments or a default property raises 450
+
+#### Scenario: A typed call would not compile
+- **WHEN** execution reaches a measured invalid call through a scalar, Variant, array, Const or class-typed local
+- **THEN** it raises the measured compile error at that statement and does not run the hidden procedure
+
+#### Scenario: A Collection item is called as a statement
+- **WHEN** a local declared `As Collection` hides a procedure and the call names an existing item
+- **THEN** the interpreter looks up the item and discards the result
+
 ### Requirement: Procedure calls SHALL bind parameters as VB6 does
 User-defined procedures SHALL be callable, SHALL pass parameters by reference unless declared otherwise, and
 SHALL support by-value, optional, named and ParamArray arguments. Each call SHALL keep only its own bindings
