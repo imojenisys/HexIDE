@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -9,11 +13,14 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Runtime;
 using HexIDE.Runtime.BuiltinControls;
+using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Dialogs;
 using HexIDE.Runtime.Debugging;
 using HexIDE.Integration.Tests;
@@ -92,7 +99,7 @@ public class ExternalOleDropTests
     }
 
     [AvaloniaTheory]
-    [InlineData(3, DragDropEffects.Copy | DragDropEffects.Move)]
+    [InlineData(3, DragDropEffects.Copy)]
     [InlineData(2, DragDropEffects.Move)]
     [InlineData(1, DragDropEffects.Copy)]
     [InlineData(0, DragDropEffects.None)]
@@ -187,14 +194,90 @@ public class ExternalOleDropTests
             "-2147352565|Subscript out of range", "a", "0", "-2147352565|Subscript out of range", "5", "461", "425", "425", "425", "425");
     }
 
+    // #9435 measured the source's response in WordPad. HexIDE deliberately copies when Effect stays at 3.
     [AvaloniaTheory]
-    [InlineData(2, DragDropEffects.Copy)]
-    [InlineData(0, DragDropEffects.None)]
-    public void A_drop_that_yields_to_DoEvents_returns_without_move(int effect, DragDropEffects expected)
+    [InlineData("", DragDropEffects.Copy)]
+    [InlineData("Effect = 3", DragDropEffects.Copy)]
+    [InlineData("Effect = 2", DragDropEffects.Move)]
+    [InlineData("Effect = 1", DragDropEffects.Copy)]
+    [InlineData("Effect = 0", DragDropEffects.None)]
+    public void Text_drop_answers_the_same_before_the_source_regains_control(string statement, DragDropEffects expected)
     {
         using var run = new Running($$"""
             Private Sub Form_OLEDragDrop({{Drop}})
-                Effect = {{effect}}
+                {{statement}}
+            End Sub
+            """);
+        using var data = TextData();
+        run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
+        run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false).Should().Be(expected);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("", DragDropEffects.Copy)]
+    [InlineData("Effect = 3", DragDropEffects.Copy)]
+    [InlineData("Effect = 2", DragDropEffects.Move)]
+    [InlineData("Effect = 1", DragDropEffects.Copy)]
+    [InlineData("Effect = 0", DragDropEffects.None)]
+    public void Text_drop_answers_after_writing_to_a_file(string statement, DragDropEffects expected)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var debugger = new DebugController { TimeSliceMs = -1 };
+            debugger.Reset();
+            using var run = new Running($$"""
+                Private Sub Form_OLEDragDrop({{Drop}})
+                    Open "{{path}}" For Output As #1
+                    Print #1, Data.GetData(1)
+                    Close #1
+                    {{statement}}
+                End Sub
+                """, debugger: debugger);
+            using var data = TextData();
+            run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
+            var effect = run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false);
+            var written = File.ReadAllText(path);
+            Dispatcher.UIThread.RunJobs();
+
+            effect.Should().Be(expected);
+            written.ReplaceLineEndings().Should().Be("hello" + Environment.NewLine);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("", DragDropEffects.Copy)]
+    [InlineData("Effect = 3", DragDropEffects.Copy)]
+    [InlineData("Effect = 2", DragDropEffects.Move)]
+    [InlineData("Effect = 1", DragDropEffects.Copy)]
+    [InlineData("Effect = 0", DragDropEffects.None)]
+    public void Text_drop_answers_after_the_dispatcher_resumes_its_handler(string statement, DragDropEffects expected)
+    {
+        var debugger = Substitute.For<IDebugGate>();
+        using var run = new Running($$"""
+            Private Sub Form_OLEDragDrop({{Drop}})
+                Debug.Print Data.GetData(1)
+                {{statement}}
+            End Sub
+            """, debugger: debugger);
+        using var data = TextData();
+        run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
+        HoldNextStatement(debugger);
+        var effect = run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false);
+        var printed = run.Printed.ToArray();
+        Dispatcher.UIThread.RunJobs();
+
+        effect.Should().Be(expected);
+        printed.Should().Equal("hello");
+    }
+
+    [AvaloniaFact]
+    public void A_drop_that_yields_to_DoEvents_returns_its_final_effect()
+    {
+        using var run = new Running($$"""
+            Private Sub Form_OLEDragDrop({{Drop}})
+                Effect = 0
                 DoEvents
                 Debug.Print Data.GetData(1)
                 Effect = 2
@@ -202,10 +285,90 @@ public class ExternalOleDropTests
             """);
         using var data = TextData();
         run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
-        run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false).Should().Be(expected);
-        run.Send(RawDragEventType.DragOver, OnForm, data, TextOffer, pump: false).Should().Be(DragDropEffects.None);
+        var answer = run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false);
         Dispatcher.UIThread.RunJobs();
+        answer.Should().Be(DragDropEffects.Move);
         run.Printed.Should().Equal("hello");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("", DragDropEffects.Copy)]
+    [InlineData("Effect = 2", DragDropEffects.Move)]
+    public void A_move_only_offer_needs_an_explicit_move_request(string statement, DragDropEffects expected)
+    {
+        using var run = new Running($$"""
+            Private Sub Form_OLEDragDrop({{Drop}})
+                Debug.Print CStr(Effect)
+                {{statement}}
+            End Sub
+            """);
+        using var data = TextData();
+        run.Send(RawDragEventType.DragEnter, OnForm, data, DragDropEffects.Move).Should().Be(DragDropEffects.Move);
+        run.Send(RawDragEventType.Drop, OnForm, data, DragDropEffects.Move).Should().Be(expected);
+        run.Printed.Should().Equal("2");
+    }
+
+    [AvaloniaFact]
+    public void A_timer_and_close_request_wait_behind_the_drop_and_other_drags_are_refused()
+    {
+        var debugger = Substitute.For<IDebugGate>();
+        using var run = new Running($$"""
+            Private Sub Form_OLEDragOver({{Over}})
+                Debug.Print "over"
+            End Sub
+            Private Sub Form_OLEDragDrop({{Drop}})
+                Debug.Print "drop|" & Data.GetData(1)
+                Effect = 2
+            End Sub
+            Private Sub Timer1_Timer()
+                Debug.Print "tick"
+            End Sub
+            Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+                Debug.Print "query"
+            End Sub
+            Private Sub Form_Unload(Cancel As Integer)
+                Debug.Print "unload"
+            End Sub
+            """, "   Begin VB.Timer Timer1\r\n      Interval = 60000\r\n   End\r\n", debugger);
+        using var data = TextData();
+        using var second = TextData();
+        run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
+        var timer = run.Window.GetLogicalDescendants().OfType<VBTimer>().Single();
+        var closing = typeof(IWindowImpl).GetProperty("Closing", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+        var close = (Func<WindowCloseReason, bool>)closing.GetValue(run.Window.PlatformImpl)!;
+        HoldNextStatement(debugger, () =>
+        {
+            run.Send(RawDragEventType.DragOver, OnForm, second, TextOffer, pump: false).Should().Be(DragDropEffects.None);
+            run.Send(RawDragEventType.Drop, OnForm, second, TextOffer, pump: false).Should().Be(DragDropEffects.None);
+            // Deliver the timer's event on this dispatcher turn without waiting for its interval.
+            timer.ExecuteSub(TimerComponentClass.TimerEvent);
+            close(WindowCloseReason.WindowClosing).Should().BeTrue();
+            run.Window.IsVisible.Should().BeTrue();
+            run.Printed.Should().Equal("over");
+        });
+
+        var effect = run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false);
+        Dispatcher.UIThread.RunJobs();
+        effect.Should().Be(DragDropEffects.Move);
+        run.Printed.Should().Equal("over", "drop|hello", "tick", "query", "unload");
+        run.Window.IsVisible.Should().BeFalse();
+    }
+
+    private static void HoldNextStatement(IDebugGate debugger, Action? whileHeld = null)
+    {
+        var held = false;
+        debugger.OnStatementAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IDebugFrame?>()).Returns(_ =>
+        {
+            if (held) return ValueTask.CompletedTask;
+            held = true;
+            var resume = new TaskCompletionSource();
+            Dispatcher.UIThread.Post(() =>
+            {
+                try { whileHeld?.Invoke(); }
+                finally { resume.SetResult(); }
+            }, DispatcherPriority.Input);
+            return new ValueTask(resume.Task);
+        });
     }
 
     [AvaloniaTheory]
@@ -312,13 +475,11 @@ public class ExternalOleDropTests
         run.Printed.Should().Equal("True", "True", "hellohello", "True");
     }
 
-    [AvaloniaTheory]
-    [InlineData("OLEDragOver", Over, RawDragEventType.DragOver)]
-    [InlineData("OLEDragDrop", Drop, RawDragEventType.Drop)]
-    public void A_handler_that_waits_still_has_the_data_once_the_source_has_let_go_of_it(string name, string arguments, RawDragEventType type)
+    [AvaloniaFact]
+    public void An_over_handler_that_waits_still_has_the_data_once_the_source_has_let_go_of_it()
     {
         using var run = new Running($$"""
-            Private Sub Form_{{name}}({{arguments}})
+            Private Sub Form_OLEDragOver({{Over}})
                 DoEvents
                 Debug.Print Data.GetData(1)
             End Sub
@@ -331,7 +492,7 @@ public class ExternalOleDropTests
         run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
         run.Printed.Clear();
 
-        run.Send(type, OnForm, data, TextOffer, pump: false);
+        run.Send(RawDragEventType.DragOver, OnForm, data, TextOffer, pump: false);
         run.Window.Events.IsInDoEvents.Should().BeTrue("the premise");
         released = true;
         Dispatcher.UIThread.RunJobs();
@@ -368,16 +529,26 @@ public class ExternalOleDropTests
         {
             if (window.Content is MessageBox) boxes.Add(window);
         });
-        using var data = TextData();
+        var released = false;
+        var item = new DataTransferItem();
+        item.Set(DataFormat.Text, () => released ? null : "hello");
+        using var data = new DataTransfer();
+        data.Add(item);
         run.Send(RawDragEventType.DragEnter, OnForm, data, TextOffer);
-        run.Send(RawDragEventType.Drop, OnForm, data, TextOffer).Should().Be(expected);
+        var wait = Stopwatch.StartNew();
+        var answer = run.Send(RawDragEventType.Drop, OnForm, data, TextOffer, pump: false);
+        wait.Stop();
         boxes.Should().ContainSingle();
         run.Send(RawDragEventType.DragOver, OnForm, data, TextOffer).Should().Be(DragDropEffects.None);
+        released = true;
         ((Control)boxes[0].Content!).GetVisualDescendants().OfType<Button>().First()
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
         run.Send(RawDragEventType.DragOver, OnForm, data, TextOffer).Should().Be(TextOffer);
         run.Printed.Should().Equal("0", "hello", "0");
+        answer.Should().Be(expected);
+        wait.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(1.9));
+        wait.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [AvaloniaTheory]
@@ -464,7 +635,7 @@ public class ExternalOleDropTests
             """);
         using var data = TextData();
         run.Send(RawDragEventType.DragEnter, OnForm, data, offer).Should().Be(result);
-        run.Send(RawDragEventType.Drop, OnForm, data, offer).Should().Be(result);
+        run.Send(RawDragEventType.Drop, OnForm, data, offer).Should().Be(DragDropEffects.Copy);
         run.Printed.Should().Equal(((int)offer).ToString());
     }
 

@@ -23,8 +23,6 @@ internal sealed class OleDragData : ICSharpAsyncProxy
         hasFiles = formats.Contains(DataFormat.File);
     }
 
-    internal bool HoldsFiles => hasFiles;
-
     /// <summary>
     /// Takes over what hasn't been read yet, and lets go of the source: it can release its data as soon as the native callback returns. Before a drop's event, and for
     /// a handler on the way that hasn't ended by then. Otherwise only what the program asks for is read, since a move comes many times a second.

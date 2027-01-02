@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -187,6 +188,9 @@ internal sealed class ExternalOleDrop
         ];
         if (state.HasValue) values.Add(new Vb6Value(state.Value));
 
+        var effect = state is null ? new ControlEvents.EventArgument(values, 1) : null;
+        var waitForEffect = state is null && CanReturnDropEffect;
+        var started = waitForEffect ? Stopwatch.GetTimestamp() : 0;
         var finished = false;
         OleDragData? lent = null;
         var dispatch = context.DispatchExternalDrop(name, async () =>
@@ -196,23 +200,45 @@ internal sealed class ExternalOleDrop
             try
             {
                 values[0] = new Vb6Value(data);
-                await ControlEvents.Invoke(handlers, index, values, writableFrom: 1);
+                await ControlEvents.Invoke(handlers, index, values, writableFrom: 1, changed: null, tracked: effect);
                 finished = true;
             }
             finally { data.Expire(); }
         });
         dispatch.ListenErrors();
+        // The dispatcher may deliver input while this walk is suspended. The program's event pump still owns the walk
+        // and keeps other events in order, and CanReceive refuses another native drag while the program is busy (#9435).
+        var inTime = !waitForEffect || WaitForDrop(dispatch, started);
         if (!finished && !dispatch.IsCompleted) lent?.ReadAll();
 
         var requested = (long)values[1].Value!;
         if (requested == 0) return DragDropEffects.None;
+        if (!inTime) return DragDropEffects.Copy;
         if (!finished) return dispatch.IsCompleted ? DragDropEffects.None : DragDropEffects.Copy;
         var allowed = (DragDropEffects)requested & offer;
         // Effect comes in as everything the source offers, and most programs leave it so. A source that takes that for a move deletes the files. So that is
         // answered only where the program asks for a move and nothing else. VB6 hands on what it's left with.
-        if (state is null && allowed != DragDropEffects.Move && lent?.HoldsFiles == true)
+        // The same applies to text. A move-only offer starts at 2, so require an actual write to Effect (#9435).
+        if (effect is not null && (requested != (long)DragDropEffects.Move || !effect.WasWritten))
             allowed &= ~DragDropEffects.Move;
         return allowed == DragDropEffects.None ? DragDropEffects.Copy : allowed;
+    }
+
+    private static bool WaitForDrop(Task dispatch, long started)
+    {
+        var remaining = TimeSpan.FromSeconds(2) - Stopwatch.GetElapsedTime(started);
+        if (remaining <= TimeSpan.Zero) return false;
+        if (dispatch.IsCompleted) return true;
+
+        var dispatcher = Dispatcher.UIThread;
+        var frame = new DispatcherFrame();
+        using var stopDelay = new CancellationTokenSource();
+        var ended = Task.WhenAny(dispatch, Task.Delay(remaining, stopDelay.Token));
+        _ = ended.ContinueWith(_ => dispatcher.Post(() => frame.Continue = false, DispatcherPriority.Send),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try { dispatcher.PushFrame(frame); }
+        finally { stopDelay.Cancel(); }
+        return ended.IsCompletedSuccessfully && ended.Result == dispatch;
     }
 
     private DragDropEffects SendAutomatic(DragEventArgs e, Control target, DragDropEffects offer)

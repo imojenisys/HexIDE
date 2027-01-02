@@ -190,13 +190,17 @@ internal static class ControlEvents
     }
 
     /// <summary>Run the handlers inside the dispatch that owns this event (#8405).</summary>
+    internal static Task Invoke(IReadOnlyList<Handler> handlers, int? index, IList<Vb6Value> values,
+        int writableFrom = int.MaxValue, Action<Vb6Value, Vb6Value>? changed = null) =>
+        Invoke(handlers, index, values, writableFrom, changed, tracked: null);
+
     internal static async Task Invoke(IReadOnlyList<Handler> handlers, int? index, IList<Vb6Value> values,
-        int writableFrom = int.MaxValue, Action<Vb6Value, Vb6Value>? changed = null)
+        int writableFrom, Action<Vb6Value, Vb6Value>? changed, EventArgument? tracked)
     {
         var writable = writableFrom < values.Count ? new EventArgument?[values.Count] : null;
         if (writable is not null)
             for (var i = writableFrom; i < values.Count; i++)
-                writable[i] = new EventArgument(values, i);
+                writable[i] = i == tracked?.Index ? tracked : new EventArgument(values, i);
         foreach (var handler in handlers)
         {
             if (!handler.Root.Handles(handler.Name))
@@ -219,7 +223,12 @@ internal static class ControlEvents
     {
         public Vb6Value.ValueType? DeclaredType => Arguments[Index].Type;
         public bool IsVariant => false;
+        internal bool WasWritten { get; private set; }
         public Vb6Value Read() => Arguments[Index];
-        public void Write(Vb6Value value) => Arguments[Index] = value;
+        public void Write(Vb6Value value)
+        {
+            Arguments[Index] = value;
+            WasWritten = true;
+        }
     }
 }
