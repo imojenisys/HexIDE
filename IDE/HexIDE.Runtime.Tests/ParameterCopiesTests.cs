@@ -21,14 +21,14 @@ public class ParameterCopiesTests : BaseVBTestFixture
 
     private static string Body(string what, string kind, string variable, string other) => what switch
     {
-        "Gone" => $"On Error Resume Next\nSet {variable} = Nothing\nP \"in \" & TypeName(p) & \" \" & TypeName({variable}): P \"e\" & Err.Number: Err.Clear",
-        "Anew" => $"On Error Resume Next\nSet {variable} = {other}\nP \"in \" & (p Is {variable}): P \"e\" & Err.Number: Err.Clear",
-        "Mine" => $"On Error Resume Next\nSet p = Nothing\nP \"in \" & TypeName(p) & \" \" & TypeName({variable}): P \"e\" & Err.Number: Err.Clear",
-        "Late" => $"On Error Resume Next\nSet p = {other}\nP \"in \" & (p Is {variable}): P \"e\" & Err.Number: Err.Clear",
-        "Hand" => $"On Error Resume Next\nMine{(kind == "O" ? "O" : "V")}{Name(variable)} p\nP \"after \" & TypeName(p) & \" \" & TypeName({variable}): P \"e\" & Err.Number: Err.Clear",
-        "Fail" => $"Set p = {other}\nP \"in \" & (p Is {variable})\nErr.Raise 77",
+        "Gone" => $"On Error Resume Next\nSet {variable} = Nothing\nTraceValue \"in \" & TypeName(p) & \" \" & TypeName({variable}): TraceValue \"e\" & Err.Number: Err.Clear",
+        "Anew" => $"On Error Resume Next\nSet {variable} = {other}\nTraceValue \"in \" & (p Is {variable}): TraceValue \"e\" & Err.Number: Err.Clear",
+        "Mine" => $"On Error Resume Next\nSet p = Nothing\nTraceValue \"in \" & TypeName(p) & \" \" & TypeName({variable}): TraceValue \"e\" & Err.Number: Err.Clear",
+        "Late" => $"On Error Resume Next\nSet p = {other}\nTraceValue \"in \" & (p Is {variable}): TraceValue \"e\" & Err.Number: Err.Clear",
+        "Hand" => $"On Error Resume Next\nMine{(kind == "O" ? "O" : "V")}{Name(variable)} p\nTraceValue \"after \" & TypeName(p) & \" \" & TypeName({variable}): TraceValue \"e\" & Err.Number: Err.Clear",
+        "Fail" => $"Set p = {other}\nTraceValue \"in \" & (p Is {variable})\nErr.Raise 77",
         "FailN" => "Set p = Nothing\nErr.Raise 77",
-        "Wrong" => "On Error Resume Next\nSet p = New Class2\nP \"in\" & Err.Number & \" \" & TypeName(p): Err.Clear",
+        "Wrong" => "On Error Resume Next\nSet p = New Class2\nTraceValue \"in\" & Err.Number & \" \" & TypeName(p): Err.Clear",
         _ => throw new ArgumentOutOfRangeException(nameof(what)),
     };
 
@@ -45,8 +45,8 @@ public class ParameterCopiesTests : BaseVBTestFixture
             var (x, kind, what, _) = rows[i];
             var (first, other) = Variables[x];
             program.Append($"Sub {what}{kind}{Name(x)}({Parameters[kind]})\n{Body(what, kind, x, other)}\nEnd Sub\n")
-                .Append($"Sub T{i}()\nOn Error Resume Next\nDim was As Object\nSet {x} = {first}\nSet was = {x}\nErr.Clear\n{what}{kind}{Name(x)} {x}\nP \"e\" & Err.Number: Err.Clear\n")
-                .Append($"P TypeName({x}) & \" \" & (was Is {x})\nSet {x} = Nothing\nDebug.Print tr: tr = \"\"\nEnd Sub\n");
+                .Append($"Sub T{i}()\nOn Error Resume Next\nDim was As Object\nSet {x} = {first}\nSet was = {x}\nErr.Clear\n{what}{kind}{Name(x)} {x}\nTraceValue \"e\" & Err.Number: Err.Clear\n")
+                .Append($"TraceValue TypeName({x}) & \" \" & (was Is {x})\nSet {x} = Nothing\nDebug.Print tr: tr = \"\"\nEnd Sub\n");
         }
 
         await RunModulesAndClasses(program + "\nReDim d(2)\n" + string.Join("\n", rows.Select((_, i) => $"T{i}")) + "\n", [],
@@ -208,5 +208,5 @@ public class ParameterCopiesTests : BaseVBTestFixture
     private const string Refused = "in0 Class2 e13 Class1 True";
 
     private const string Start = "Type Rec\nc As Class1\no As Object\nEnd Type\nDim c As Class1, i As IShape, o As Object, v As Variant, cl As Collection, nw As New Class1, t As Rec\n"
-        + "Dim a(2) As Class1, ao(2) As Object, av(2) As Variant, d() As Class1\nDim tr As String\nSub P(ByVal s As String)\ntr = tr & \" \" & s\nEnd Sub\n";
+        + "Dim a(2) As Class1, ao(2) As Object, av(2) As Variant, d() As Class1\nDim tr As String\nSub TraceValue(ByVal s As String)\ntr = tr & \" \" & s\nEnd Sub\n";
 }

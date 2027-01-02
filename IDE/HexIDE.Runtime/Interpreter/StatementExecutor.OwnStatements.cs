@@ -62,7 +62,7 @@ public partial class StatementExecutor
         if (LibraryStatementRules[context.Start.Type] is not -1 and var rule && context.GetChild(0) is ParserRuleContext statement && statement.RuleIndex == rule)
         {
             if (interpreter.TryResolveProcedure(context.Start.Text, currentModule, out _, out _))
-                return CallByStatement(context.Start.Text, StatementArguments.GetValue(statement, ReadStatementArguments).Arguments);
+                return CallByStatement(ResolveStatementCall(statement), statement);
             RefuseAnotherMeaning(context.Start.Text);
         }
         return base.VisitBlockStmt(context);
