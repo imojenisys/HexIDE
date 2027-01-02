@@ -1873,7 +1873,8 @@ types — which is the coupling the configurable server list removed.
 A document that has a file SHALL be identified to servers by that file's `file:` URI — a form, module or
 class of the project exactly as much as a file the project carries. A form, module or class that has no file
 yet SHALL be identified as `untitled:<project>/<name>.<ext>`: the project's name, the document's own name,
-and the extension its kind will be saved with.
+and the extension the project's format uses to save that kind of document. A designer backed by a module
+SHALL use its owning module's kind.
 
 Routing keys on the extension, so an identifier that discards it cannot be routed. The two schemes are not
 a preference: a document with no file cannot have a `file:` URI, and a document with a file must not be
@@ -1900,8 +1901,8 @@ current path: a build repoints every path into a temporary folder and back, and 
 
 #### Scenario: A document with no file behind it
 - **WHEN** a form or module the IDE holds only in memory is offered to the language layer
-- **THEN** it is identified as `untitled:` followed by its project's name, its own name and the extension of
-  its kind
+- **THEN** it is identified as `untitled:` followed by its project's name, its own name and the extension
+  its project's format gives its kind
 - **AND** it is routed by that extension
 
 #### Scenario: A saved module is opened
@@ -1909,7 +1910,7 @@ current path: a build repoints every path into a temporary folder and back, and 
 - **THEN** it is identified by the `file:` URI of its file, and a server may read that file
 
 #### Scenario: A module in a project not yet saved
-- **WHEN** a module has been added to a project that has never been saved, which writes no file for it (#500)
+- **WHEN** a standard module has been added to a VB6 project that has never been saved, which writes no file for it (#500)
 - **THEN** it is identified as `untitled:` followed by its project's name, its own name and `.bas`
 
 #### Scenario: Building the project

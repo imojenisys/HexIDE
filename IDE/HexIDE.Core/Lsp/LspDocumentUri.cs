@@ -57,8 +57,8 @@ public static class LspDocumentUri
     /// <remarks>
     /// <para>
     /// <b>There is no leading slash</b>, and both spellings normalise differently, so one is chosen here and
-    /// never mixed. The extension is what routing reads, so it is appended outside the escaping — it is
-    /// already a literal drawn from a closed set, and escaping the dot would route it nowhere.
+    /// never mixed. The extension is escaped with the rest of the filename segment. Its dot stays literal
+    /// for routing.
     /// </para>
     /// <para>
     /// <b>Each segment is escaped, not interpolated raw.</b> texlab silently drops a notification whose URI
@@ -69,7 +69,7 @@ public static class LspDocumentUri
     /// </para>
     /// </remarks>
     public static string ForUntitled(string projectName, string documentName, string extension) =>
-        $"untitled:{Uri.EscapeDataString(projectName)}/{Uri.EscapeDataString(documentName)}{extension}";
+        $"untitled:{Uri.EscapeDataString(projectName)}/{Uri.EscapeDataString(documentName + extension)}";
 
     /// <summary>True when both URIs identify the same document.</summary>
     public static bool AreSame(string? a, string? b)

@@ -2134,7 +2134,7 @@ public partial class ProjectService : IProjectService
 
     private async Task<string> ChooseFormPath(FormDefinition form, string? directory)
     {
-        var ext = ProjectFormats.Of(form.Owner).FormExtension;
+        var ext = ExtensionOf(form);
         return await ChooseSavePath(new FilePickerSaveOptions
         {
             DefaultExtension = ext,
@@ -3625,15 +3625,19 @@ public partial class ProjectService : IProjectService
     private static string MemberFile(string name, string extension) =>
         (ConfinedPath.IsDeviceName(name) ? "_" : "") + name + "." + extension;
 
-    private static string MemberFile(FormDefinition form) => MemberFile(form.Name, ProjectFormats.Of(form.Owner).FormExtension);
+    private static string MemberFile(FormDefinition form) => MemberFile(form.Name, ExtensionOf(form));
 
     private static string MemberFile(ModuleDefinition module) =>
         module is { IsPlainText: true, AbsolutePath: { } path } ? Path.GetFileName(path) : MemberFile(module.Name, ExtensionOf(module));
 
-    // A plain module's file has the extension it came with, since nothing else says what its language's files are called (#7797).
-    private static string ExtensionOf(ModuleDefinition module) =>
-        module is { IsPlainText: true, AbsolutePath: { } path } ? Path.GetExtension(path).TrimStart('.')
-            : ProjectFormats.Of(module.Owner, module).MemberExtension(module.Kind);
+    private static string ExtensionOf(FormDefinition form) =>
+        ProjectFormats.ExtensionOf(form.Owner, null, requireFormat: true)![1..];
+
+    private static string ExtensionOf(ModuleDefinition module)
+    {
+        var extension = ProjectFormats.ExtensionOf(module.Owner, module, requireFormat: true)!;
+        return extension.Length == 0 ? extension : extension[1..];
+    }
 
     /// <summary>
     /// The name of the first form or module of <paramref name="project"/> whose file, named after it, would land outside

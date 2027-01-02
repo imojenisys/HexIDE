@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using HexIDE.IDE;
 
 namespace HexIDE.Runtime.ProjectElements;
 
@@ -133,16 +134,15 @@ public sealed class DocumentIdentity : IEquatable<DocumentIdentity>
     public string? AbsolutePath => module is not null ? module.AbsolutePath : form!.AbsolutePath;
 
     /// <summary>
-    /// The extension this document is saved with, dot included — <c>.frm</c>, <c>.bas</c>, <c>.cls</c>,
-    /// <c>.ctl</c> or <c>.pag</c>.
+    /// The extension for this document's kind in its project's file format, dot included. When there is
+    /// no format, the kind's default extension stands in. A plain-text module with a file keeps its extension.
     /// </summary>
     /// <remarks>
-    /// The extension a document <em>will</em> take, not one read off <see cref="AbsolutePath"/>, because a
-    /// document with no file still has a kind and the wire name of one is built from it. A UserControl
-    /// answers <c>.ctl</c> rather than its designer half's <c>.frm</c>, for the same reason
-    /// <see cref="For(FormDefinition)"/> resolves to the module: one file, one identity.
+    /// A document with no file still has a kind, and its wire name uses the extension a first save will give it.
+    /// A designer backed by a module uses the module's kind for the same reason <see cref="For(FormDefinition)"/>
+    /// resolves to the module: one file, one identity.
     /// </remarks>
-    public string Extension => module is null
+    public string Extension => ProjectFormats.ExtensionOf(Project, module, requireFormat: false) ?? (module is null
         ? ".frm"
         : module.Kind switch
         {
@@ -151,7 +151,7 @@ public sealed class DocumentIdentity : IEquatable<DocumentIdentity>
             ModuleKind.PropertyPage => ".pag",
             ModuleKind.StandardModule => ".bas",
             _ => ".bas",
-        };
+        });
 
     /// <summary>
     /// What this document is written as for a human or an automation client: <c>&lt;Project&gt;/&lt;Name&gt;</c>.

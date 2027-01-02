@@ -137,6 +137,54 @@ public class ProjectFileFormatSeamTests : IdeCompositionTestBase
         File.ReadAllText(Path.Join(_dir, "Logic.xcls")).Should().Contain("as Logic.xcls");
     }
 
+    [Theory]
+    [InlineData(null, "xfrm")]
+    [InlineData(ModuleKind.StandardModule, "xbas")]
+    [InlineData(ModuleKind.ClassModule, "xcls")]
+    [InlineData(ModuleKind.UserControl, "xctl")]
+    [InlineData(ModuleKind.PropertyPage, "xpag")]
+    public async Task An_unsaved_members_extension_matches_its_first_save(ModuleKind? kind, string extension)
+    {
+        _format.FormExtension = "xfrm";
+        _format.StandardExtension = "xbas";
+        _format.ClassExtension = "xcls";
+        _format.UserControlExtension = "xctl";
+        _format.PropertyPageExtension = "xpag";
+        var project = Under(new ProjectDefinition(VBProjectType.EXE, "Ledger"));
+        _loaded.Add(project);
+        var designer = kind is null or ModuleKind.UserControl or ModuleKind.PropertyPage
+            ? new FormDefinition(project, StandInFormClass.Instance, "Item")
+            : null;
+        var module = kind is { } moduleKind ? new ModuleDefinition(project, "Item", moduleKind) : null;
+        if (module is not null)
+        {
+            project.AddModule(module);
+            module.UpdateFormPart(designer);
+        }
+        else
+            project.AddForm(designer!);
+
+        var identity = module is null ? DocumentIdentity.For(designer!) : DocumentIdentity.For(module);
+        var untitledExtension = identity.Extension;
+        if (designer is not null)
+        {
+            var dock = Substitute.For<IDocumentDockService>();
+            dock.OpenDocuments.Returns(new List<BaseEditorWindowViewModel>());
+            using var refresher = new HeaderRefresher(new EventBus(), dock, new BreakpointService(), new BookmarkService());
+            refresher.LayoutChanged(designer);
+        }
+        var header = designer?.DesignerText;
+
+        await Service().SaveProjectToDirectory(project, _dir);
+
+        var fileName = $"Item.{extension}";
+        identity.AbsolutePath.Should().Be(Path.Join(_dir, fileName));
+        File.ReadAllText(identity.AbsolutePath!).Should().Contain($"as {fileName}");
+        if (designer is not null)
+            header.Should().Be($"header as {fileName}: one");
+        untitledExtension.Should().Be($".{extension}");
+    }
+
     [Fact]
     public async Task A_project_is_what_the_format_read()
     {

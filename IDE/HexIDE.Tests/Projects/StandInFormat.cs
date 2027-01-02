@@ -8,15 +8,17 @@ namespace HexIDE.Tests.Projects;
 internal sealed class StandInFormat : IProjectFileFormat
 {
     public string FormExtension { get; set; } = "frm";
+    public string StandardExtension { get; set; } = "bas";
     public string? ClassExtension { get; set; }
-    public string MemberExtension(ModuleKind kind) => kind == ModuleKind.ClassModule && ClassExtension is not null
-        ? ClassExtension : kind switch
-        {
-            ModuleKind.ClassModule  => "cls",
-            ModuleKind.UserControl  => "ctl",
-            ModuleKind.PropertyPage => "pag",
-            _                       => "bas"
-        };
+    public string UserControlExtension { get; set; } = "ctl";
+    public string PropertyPageExtension { get; set; } = "pag";
+    public string MemberExtension(ModuleKind kind) => kind switch
+    {
+        ModuleKind.ClassModule  => ClassExtension ?? "cls",
+        ModuleKind.UserControl  => UserControlExtension,
+        ModuleKind.PropertyPage => PropertyPageExtension,
+        _                       => StandardExtension
+    };
     public FormatRegions? Regions { get; set; }
 
     /// <summary>

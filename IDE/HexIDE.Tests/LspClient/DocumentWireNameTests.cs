@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HexIDE.Lsp;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Events;
@@ -5,6 +6,9 @@ using HexIDE.IDE;
 using HexIDE.Projects;
 using HexIDE.Sidecar;
 using HexIDE.Tests.Projects;
+using Microsoft.Extensions.Logging;
+using Nerdbank.Streams;
+using StreamJsonRpc;
 
 // NB: namespace deliberately avoids a `Lsp` segment — see VBLspClientTests.
 namespace HexIDE.Tests.LspClient;
@@ -52,6 +56,76 @@ public class DocumentWireNameTests
         var project = Project();
         DocumentWireName.For(Module(project, "Thing", kind))
             .Should().Be($"untitled:Project1/Thing{extension}");
+    }
+
+    [Theory]
+    [InlineData(null, "xfrm")]
+    [InlineData(ModuleKind.StandardModule, "xbas")]
+    [InlineData(ModuleKind.ClassModule, "x%23cls")]
+    [InlineData(ModuleKind.UserControl, "xctl")]
+    [InlineData(ModuleKind.PropertyPage, "xpag")]
+    public async Task DidOpenUsesTheFormatsExtensionForAnUnsavedMember(ModuleKind? kind, string extension)
+    {
+        var project = Project();
+        project.Format = new StandInFormat
+        {
+            FormExtension = "xfrm", StandardExtension = "xbas", ClassExtension = "x#cls",
+            UserControlExtension = "xctl", PropertyPageExtension = "xpag"
+        };
+        var document = kind is { } moduleKind
+            ? DocumentIdentity.For(Module(project, "Thing", moduleKind))
+            : DocumentIdentity.For(StandInForms.CreateForm(project, "Thing"));
+
+        var server = new OpenRecordingServer();
+        var (clientSide, serverSide) = FullDuplexStream.CreatePair();
+        using var rpc = new JsonRpc(new LspMessageHandler(serverSide, serverSide, new SystemTextJsonFormatter()), server);
+        rpc.StartListening();
+        var transport = Substitute.For<ILspTransport>();
+        transport.IsAlive.Returns(true);
+        transport.ConnectAsync(Arg.Any<IJsonRpcMessageFormatter>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IJsonRpcMessageHandler?>(new LspMessageHandler(
+                clientSide, clientSide, call.Arg<IJsonRpcMessageFormatter>())));
+        await using var client = new VBLspClient(transport, Substitute.For<ILogger<VBLspClient>>(), "standin");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await client.StartAsync(cancellationToken);
+        await client.OpenDocumentAsync(DocumentWireName.For(document), "", cancellationToken);
+
+        var uri = await server.Opened.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+        uri.Should().Be($"untitled:Project1/Thing.{extension}");
+    }
+
+    private sealed class OpenRecordingServer
+    {
+        public TaskCompletionSource<string?> Opened { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        [JsonRpcMethod("initialize", UseSingleObjectParameterDeserialization = true)]
+        public JsonElement Initialize(JsonElement _)
+        {
+            using var result = JsonDocument.Parse("""{"capabilities":{"textDocumentSync":{"openClose":true,"change":1}}}""");
+            return result.RootElement.Clone();
+        }
+
+        [JsonRpcMethod("textDocument/didOpen", UseSingleObjectParameterDeserialization = true)]
+        public void DidOpen(JsonElement p) => Opened.TrySetResult(p.GetProperty("textDocument").GetProperty("uri").GetString());
+
+        [JsonRpcMethod("shutdown")]
+        public object? Shutdown() => null;
+    }
+
+    [Theory]
+    [InlineData("Tool.twin", ".twin")]
+    [InlineData("Tool", "")]
+    public void APlainTextModuleKeepsItsFileExtension(string fileName, string extension)
+    {
+        var project = Project();
+        project.Format = new StandInFormat { StandardExtension = "xbas" };
+        var path = Path.Combine(Path.GetTempPath(), fileName);
+        var module = Module(project, "Tool", path: path);
+        module.IsPlainText = true;
+
+        DocumentIdentity.For(module).Extension.Should().Be(extension);
+        DocumentWireName.For(module).Should().Be(LspDocumentUri.ForFile(path));
     }
 
     [Fact]

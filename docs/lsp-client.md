@@ -823,8 +823,9 @@ and `didClose` on tab/container close or reload. Locked projects expose no modul
 Copying entries to files for servers that need them remains outside this change. See [Office containers](office-containers.md).
 
 **A document of the project with no file yet is named `untitled:<Project>/<Name>.<ext>`** — the
-project's name, the document's own name, and the extension its kind will be saved with: `.frm`, `.bas`, `.cls`,
-`.ctl` or `.pag`. The extension is there because routing reads it. Three rules:
+project's name, the document's own name, and the extension the project's format uses to save that kind
+of document. A designer backed by a module uses its module's extension. The extension is there because
+routing reads it. Three rules:
 
 - **No leading slash.** `untitled:/Project1/Form1.frm` and `untitled:Project1/Form1.frm` normalise
   differently, so one spelling is chosen and never mixed. Two spellings of one name are two documents to a
@@ -839,8 +840,8 @@ project's name, the document's own name, and the extension its kind will be save
   against a server that echoes the name back: a pushing server returns it byte for byte, while a pulled
   report carries no URI at all, so the client files the answer under the name it asked about.
 
-The rule reads the path and nothing else: a document whose path is unset is named `untitled:`, and any
-other is named by its path. A newly added form or module has no file until the project is saved, as in VB6
+The path decides the scheme: a document whose path is unset is named `untitled:`, and any other is named
+by its path. A newly added form or module has no file until the project is saved, as in VB6
 ([#500](https://github.com/hexide-io/HexIDE/issues/500)), so `untitled:` is the ordinary name of every new
 document. Its first save writes the file and renames it to its `file:` name, as a close of the `untitled:`
 name and an open of the file. A file in a folder the IDE chose, such as the temporary folder the

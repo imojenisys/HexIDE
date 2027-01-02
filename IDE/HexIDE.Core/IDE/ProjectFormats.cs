@@ -42,6 +42,17 @@ public static class ProjectFormats
 
     internal static IProjectFileFormat? Find(ProjectDefinition project) => project.Format ?? TestFixturesOnlyFallback;
 
+    // The save requires a format, while a document with no format can still be named.
+    internal static string? ExtensionOf(ProjectDefinition project, ModuleDefinition? module, bool requireFormat)
+    {
+        // A plain module's file has the extension it came with, since nothing else says what its language's files are called (#7797).
+        if (module is { IsPlainText: true, AbsolutePath: { } path })
+            return System.IO.Path.GetExtension(path);
+
+        var format = requireFormat || module is { IsPlainText: true } ? Of(project, module) : Find(project);
+        return format is null ? null : "." + (module is null ? format.FormExtension : format.MemberExtension(module.Kind));
+    }
+
     // The format of the project, or for no project, the test fixtures' fallback: in the product every code window shows a
     // document a project owns, and only a test's bare window has none.
     private static IProjectFileFormat? GuardOf(ProjectDefinition? project, ModuleDefinition? module) =>
