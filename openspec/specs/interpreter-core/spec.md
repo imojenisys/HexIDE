@@ -2370,12 +2370,33 @@ by value will run such a program to completion while producing the wrong answer.
 - **AND** that binding is not copied into the procedure's own names
 
 #### Scenario: A procedure modifying its parameter
-- **WHEN** a procedure assigns to a parameter that was not declared by value
+- **WHEN** a procedure assigns to a ByRef parameter that shares a caller variable
 - **THEN** the caller's variable is modified
 
 #### Scenario: A parameter declared by value
 - **WHEN** a parameter is declared by value and the procedure assigns to it
 - **THEN** the caller's variable is unchanged
+
+#### Scenario: A typed ByRef parameter in a late-bound call
+
+- **WHEN** a call through `Object`, a Variant, or `CallByName` supplies a variable, array element or Type field to a
+  `ByRef` Byte, Integer, Long, Single, Double, Currency, Date, Boolean or String parameter
+- **THEN** a matching declaration SHALL share the caller's storage, and a different declaration, including Variant,
+  SHALL raise trappable error 13 after argument evaluation and before the callee's locals or body run
+- **AND** a parenthesized variable, literal, constant, class field or computed argument SHALL be converted into a copy
+- **AND** a Variant variable holding an object SHALL raise 13 for a ByRef object parameter, and a Variant parameter SHALL
+  accept it. Object variables follow the measured [object copy and write-back rules](../../../docs/vb6-fidelity-oracle/an-object-given-byref-shared-or-a-copy.md).
+  [SP6 measurements (#8370)](https://github.com/hexide-io/HexIDE/issues/8370)
+
+#### Scenario: A typed ByVal parameter in a late-bound call
+
+- **WHEN** a call through `Object`, a Variant, or `CallByName` supplies a value to a typed `ByVal` parameter
+- **THEN** a Boolean True supplied to a Byte parameter SHALL convert to 255
+- **AND** Null, a text of `"7"` supplied to Date, and a class instance that exposes no default member supplied to a scalar
+  parameter SHALL raise 13 before the procedure runs
+- **AND** an Object or Collection parameter SHALL refuse a number, string, or a variable holding Empty with 13.
+  [SP6 measurements (#8370)](https://github.com/hexide-io/HexIDE/issues/8370),
+  [True in a Byte](../../../docs/vb6-fidelity-oracle/true-in-a-byte-and-the-words-cbool-reads.md)
 
 #### Scenario: An object parameter given another object, or none
 - **WHEN** a parameter declared as a class, an interface, a form, a control, `Collection` or `Object` is given a value it can't hold, by
@@ -2798,8 +2819,9 @@ check visibility as the statement executes. The rules follow the [SP6 native and
 - **AND** a Friend member is accessible within the same project through the class's own type
 
 ### Requirement: A ByRef parameter SHALL share a variable and copy a value
-A ByRef parameter given a variable SHALL share it. One given a control by its name on its form, or `Me`, SHALL hold a copy, since
-neither is a variable (measured, native and p-code, #8106). So SHALL an element of a ParamArray. A member set through the parameter SHALL still reach
+A ByRef parameter SHALL share a variable where the parameter and the caller's declaration allow aliasing. One given a control by its
+name on its form, or `Me`, SHALL hold a copy, since neither is a variable (measured, native and p-code, #8106). So SHALL an element of a
+ParamArray. A member set through the parameter SHALL still reach
 the control or the form. The copy SHALL be of the parameter's own type, so a parameter of a class refuses an object of another with 13, and an object the
 procedure puts in it SHALL be released when the call ends, by an error too.
 

@@ -3802,6 +3802,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             args = [.. indexes.Take(proc.Parameters.Count - 2), new CallArg(Vb6Value.Missing, null, Omitted: true), args[^1]];
         }
         List<ConvertedCopy>? objectCopies = null;
+        var lateObjectCall = throughObject && !isEntry;
 
         // A String or a Variant parameter takes such a String whole, and so does a ParamArray (measured, #8828). One of another scalar
         // type reads it as a number (#8860).
@@ -3939,6 +3940,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 // `x() As Variant` and to `v As Variant`), raised here as the call runs. A ByVal parameter takes a copy.
                 if (p.ByRef && arg.Location is { } argSlot && ExecutionContext.State.IsParamArray(argSlot))
                     throw new VBCompileErrorException("Invalid ParamArray use");
+                if (lateObjectCall && p.ByRef)
+                    CheckLateBoundByRefArgument(p, arg, owner);
                 // Late-bound, an Empty given by value is Nothing to an object parameter, and one in a variable is 13 (measured, #8155).
                 if (lateBound && arg is { Location: null, Ref: null } && arg.Value.Type == Vb6Value.ValueType.EmptyVariant && ObjectTypeOf(p, owner) is not null)
                     arg = arg with { Value = Vb6Value.Nothing };
@@ -3989,6 +3992,11 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     // A UDT arg is deep-copied so the callee's mutations don't touch the caller's value. An object
                     // passed to a declared scalar parameter stands for its default member (ObjectAsValue); a Variant
                     // or object parameter takes the object itself (measured).
+                    // In a late-bound ByVal call, a class without a default member can't supply a scalar (#8370).
+                    if (lateObjectCall && !p.ByRef && IsMeasuredArgumentScalar(p)
+                        && arg.Value.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false,
+                            PrePass.DeclaresDefaultMember: false } } obj && DefaultMemberOf(arg.Value, obj) is null)
+                        throw new VBRunTimeException(VBStandardError.TypeMismatch);
                     var passed = p.DeclaredType is { } declared && VbNumeric.IsDeclarableScalar(declared)
                         ? ObjectAsValue.Scalar(await ResolveDefaultMember(arg.Value), proc.Body as Antlr4.Runtime.ParserRuleContext)
                         : arg.Value;
@@ -4158,6 +4166,30 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     internal static bool IsVariantWithoutObject(Vb6Value value) => !value.IsNothingOrZero
         && (value.HeldAsVariant && IsNoObject(value) || value.Type == Vb6Value.ValueType.EmptyVariant
             || value.IsNull || value.Type == Vb6Value.ValueType.Error);
+
+    // Through Object, a Variant or CallByName, it is the variable's declaration that must match, whatever it holds
+    // (measured, #8370). Expressions have no storage to check. Object-to-object copies still use their own rules (#8429).
+    private void CheckLateBoundByRefArgument(ParamInfo p, CallArg arg, ModuleInfo owner)
+    {
+        var state = ExecutionContext.State;
+        var slot = arg.Location ?? (arg.Ref as SlotRef)?.Location;
+        if (slot is { } at ? state.IsValue(at) : arg.Ref is null)
+            return;
+
+        var (declared, variant) = slot is { } location
+            ? (state.DeclaredTypeOf(location), state.IsVariant(location))
+            : (arg.Ref!.DeclaredType, arg.Ref.IsVariant);
+        if (IsMeasuredArgumentScalar(p)
+            && (variant || !arg.Value.Type.IsArray && arg.Value.Type != Vb6Value.ValueType.UserDefinedType
+                && declared != p.DeclaredType && declared != Vb6Value.ValueType.LongLong && declared != Vb6Value.ValueType.Decimal))
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+        if (variant && ObjectTypeOf(p, owner) is not null)
+            throw new VBRunTimeException(VBStandardError.TypeMismatch);
+    }
+
+    private static bool IsMeasuredArgumentScalar(ParamInfo p) =>
+        p.TypeName is null && p.DeclaredType is { } scalar && VbNumeric.IsDeclarableScalar(scalar)
+        && scalar != Vb6Value.ValueType.LongLong && scalar != Vb6Value.ValueType.Decimal;
 
     private static VBCompileErrorException ArgumentLeftOut(ParamInfo parameter, ProcedureInfo proc) =>
         new($"Argument not optional: '{parameter.Name}' in '{proc.Name}'");
