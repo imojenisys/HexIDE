@@ -89,7 +89,7 @@ handing `p` on to a procedure don't compile at all: "Invalid ParamArray use". In
 
 - **A With on a Variant follows the Variant,** in every form it was asked in: `.X` belongs to what it holds at that moment. A number or Empty in there raises 424, and Nothing 91.
 - **A With on anything else stays on the object it began with.** That goes for an object variable, a public Variant of another object, an item of a Collection, and an element of an array that sits in a Variant.
-- **The old object ends as the Variant lets go of it,** at the `Set`. One that isn't followed ends at `End With`, or with the procedure where it came as a Variant. HexIDE lets go of that one at the `Set` too ([#8274](https://github.com/hexide-io/HexIDE/issues/8274)).
+- **The old object ends as the Variant lets go of it,** at the `Set`. One that isn't followed ends at `End With`, or with the procedure where it came as a Variant. Before [#8274](https://github.com/hexide-io/HexIDE/issues/8274), HexIDE let the captured object go early when its storage released it.
 
 ## Erase of a fixed array that a call or a With is in (2026-12-24, #7944, `/make`, native and p-code, SP6)
 

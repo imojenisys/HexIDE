@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Antlr4.Runtime;
@@ -39,6 +40,7 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
     // The arrays that each With in this procedure holds, until its End With, until it's entered again, or until the procedure ends.
     // Jumping out of it, with GoTo, Exit For or an error, lets go of nothing (measured, #7944).
     private Dictionary<VB6Parser.WithStmtContext, IReadOnlyList<VBArray>>? heldByWith;
+    private Dictionary<VB6Parser.WithStmtContext, VbObject>? objectsHeldByWith;
 
     // Each For statement's limit and step as this activation last evaluated them: VB6's loop state, kept per call and zero
     // at its start. Only a For whose header raised under Resume Next ever reads them (see RunUninitialisedFor).
@@ -8011,6 +8013,30 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             interpreter.AddRef(target);
             stmtFrames.Peek().Add(target);
         }
+        return await RunWithTarget(context, target, held, variant);
+    }
+
+    private Task<ControlFlow> RunWithTarget(VB6Parser.WithStmtContext context, Vb6Value target, IReadOnlyList<VBArray> held, Func<Vb6Value>? variant)
+    {
+        // A captured class instance has a reference of its own (#8274). Its lifetime on a jump out
+        // follows the array-element measurements in docs/vb6-fidelity-oracle/what-a-with-holds.md.
+        Task update;
+        if (variant is null && target.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, HostedControl: false }, Terminated: false } instance
+            && context.NEW() is null && !string.Equals(context.implicitCallStmt_InStmt().iCS_S_VariableOrProcedureCall()
+                ?.ambiguousIdentifier()?.LookupName(), "Me", StringComparison.OrdinalIgnoreCase))
+            update = HoldObjectForWith(context, instance);
+        else if (objectsHeldByWith is not null)
+            update = LetGoOfWithObject(context);
+        else
+            return RunWithBody(context, target, held, variant);
+        return update.IsCompletedSuccessfully ? RunWithBody(context, target, held, variant)
+            : RunWithUpdatedHold(update, context, target, held, variant);
+    }
+
+    private async Task<ControlFlow> RunWithUpdatedHold(Task update, VB6Parser.WithStmtContext context, Vb6Value target,
+        IReadOnlyList<VBArray> held, Func<Vb6Value>? variant)
+    {
+        await update;
         return await RunWithBody(context, target, held, variant);
     }
 
@@ -8028,13 +8054,48 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             ByRefArrayLocks.Change(arrays, -1);
     }
 
-    /// <summary>The procedure has ended, and with it every With that was jumped out of.</summary>
-    internal void LetGoOfWiths()
+    private Task HoldObjectForWith(VB6Parser.WithStmtContext context, VbObject instance)
     {
-        if (heldByWith is null) return;
-        foreach (var arrays in heldByWith.Values)
-            ByRefArrayLocks.Change(arrays, -1);
-        heldByWith = null;
+        var holds = objectsHeldByWith ??= [];
+        if (holds.TryGetValue(context, out var previous) && ReferenceEquals(previous, instance))
+            return Task.CompletedTask;
+        interpreter.AddRef(Vb6Value.NewObject(instance));
+        holds[context] = instance;
+        return previous is not null ? interpreter.ReleaseClassReference(previous) : Task.CompletedTask;
+    }
+
+    private Task LetGoOfWithObject(VB6Parser.WithStmtContext context) =>
+        objectsHeldByWith is not null && objectsHeldByWith.Remove(context, out var target)
+            ? interpreter.ReleaseClassReference(target) : Task.CompletedTask;
+
+    /// <summary>The procedure has ended, and with it every With that was jumped out of.</summary>
+    internal Task LetGoOfWiths()
+    {
+        if (heldByWith is { } heldArrays)
+        {
+            foreach (var arrays in heldArrays.Values)
+                ByRefArrayLocks.Change(arrays, -1);
+            heldByWith = null;
+        }
+        if (objectsHeldByWith is not { Count: > 0 } heldObjects)
+            return Task.CompletedTask;
+        objectsHeldByWith = null;
+        return ReleaseWithObjects(heldObjects);
+    }
+
+    private async Task ReleaseWithObjects(Dictionary<VB6Parser.WithStmtContext, VbObject> heldObjects)
+    {
+        ExceptionDispatchInfo? error = null;
+        foreach (var target in heldObjects.Values)
+            try
+            {
+                await interpreter.ReleaseClassReference(target);
+            }
+            catch (Exception ex)
+            {
+                error ??= ExceptionDispatchInfo.Capture(ex);
+            }
+        error?.Throw();
     }
 
     private async Task<ControlFlow> RunWithBody(VB6Parser.WithStmtContext context, Vb6Value target, IReadOnlyList<VBArray> held, Func<Vb6Value>? variant)
@@ -8053,7 +8114,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         }
         catch (VBRunTimeException ex) when (HasResumeFrames(ex))
         {
-            await SuspendConstruct(ex, () => RunWithBody(context, target, held, variant), variant is null ? target : default);
+            await SuspendConstruct(ex, () => RunWithBody(context, target, held, variant),
+                variant is null && objectsHeldByWith?.ContainsKey(context) != true ? target : default);
             throw;
         }
         finally
@@ -8061,6 +8123,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
             withTargets.Pop();
         }
         LetGoOfWith(context);
+        if (objectsHeldByWith is not null)
+            await LetGoOfWithObject(context);
         return ControlFlow.Nothing;
     }
 

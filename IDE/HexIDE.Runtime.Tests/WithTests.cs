@@ -800,4 +800,341 @@ public class WithTests : BaseVBTestFixture
             ("K1", "Public Ix As Long"));
         AssertDebugLog([new Vb6Value(2L)]);
     }
+
+    private const string WithLifetimeClass = """
+        Public Ix As Long
+        Private Sub Class_Terminate()
+            Say "gone" & Ix
+        End Sub
+        """;
+
+    private const string WithLifetimeModule = """
+        Public Sub Say(ByVal s As String)
+            Debug.Print s
+        End Sub
+        Public Function Mk(ByVal n As Long) As K1
+            Set Mk = New K1
+            Mk.Ix = n
+        End Function
+        """;
+
+    private Task RunWithLifetime(string code) =>
+        RunClasses(WithLifetimeModule + "\n" + code, ("K1", WithLifetimeClass));
+
+    // #8274 (SP6, native and p-code), with the Variant's error measured in what-a-with-holds.md.
+    [Theory]
+    [InlineData("Object", "i1 gone1")]
+    [InlineData("K1", "i1 gone1")]
+    [InlineData("Variant", "gone1 e91")]
+    public async Task Clearing_the_With_variable(string type, string log)
+    {
+        await RunWithLifetime($"""
+            Sub Test()
+                Dim v As {type}, x As Long
+                On Error Resume Next
+                Set v = Mk(1)
+                With v
+                    Set v = Nothing
+                    x = .Ix
+                    If Err.Number = 0 Then Say "i" & x Else Say "e" & Err.Number
+                End With
+                Say "after"
+            End Sub
+            Test
+            """);
+        AssertDebugLog([.. log.Split(' ').Select(s => new Vb6Value(s)), "after"]);
+    }
+
+    // what-a-with-holds.md, rows w(0), l.V and c(1): these Variant-valued reads take a snapshot.
+    [Theory]
+    [InlineData("w = Array(Mk(1))\nWith w(0)\nSet w(0) = Mk(2)\nSay \"i\" & .Ix & \" e\" & Err.Number\nEnd With", "i1_e0 gone1 after gone2")]
+    [InlineData("Set l = New Holder\nSet l.V = Mk(3)\nWith l.V\nSet l.V = Mk(4)\nSay \"i\" & .Ix\nEnd With", "i3 gone3 after goneL gone4")]
+    [InlineData("Set c = New Collection\nc.Add Mk(1)\nc.Add Mk(2)\nWith c(1)\nc.Remove 1\nSay \"i\" & .Ix\nEnd With", "i1 gone1 after gone2")]
+    public async Task Snapshot_lives_through_End_With(string lines, string log)
+    {
+        await RunClasses(WithLifetimeModule + "\n" + $"""
+            Sub Test()
+                Dim w As Variant, l As Holder, c As Collection
+                On Error Resume Next
+                {lines}
+                Say "after"
+            End Sub
+            Test
+            """, ("K1", WithLifetimeClass),
+            ("Holder", "Public V As Variant\nPrivate Sub Class_Terminate()\nSay \"goneL\"\nEnd Sub"));
+        AssertDebugLog([.. log.Split(' ').Select(s => new Vb6Value(s.Replace('_', ' ')))]);
+    }
+
+    // #8274's parameter measurements. Clear the caller's reference as well, so the With can
+    // be the last holder even in the ByVal case.
+    [Theory]
+    [InlineData("ByRef", "Object")]
+    [InlineData("ByRef", "K1")]
+    [InlineData("ByVal", "Object")]
+    [InlineData("ByVal", "K1")]
+    public async Task Clearing_the_With_parameter(string passing, string type)
+    {
+        await RunWithLifetime($"""
+            Dim v As {type}
+            Sub Test({passing} p As {type})
+                With p
+                    Set p = Nothing
+                    Set v = Nothing
+                    Say "i" & .Ix
+                End With
+                Say "after"
+            End Sub
+            Set v = Mk(1)
+            Test v
+            """);
+        AssertDebugLog(["i1", "gone1", "after"]);
+    }
+
+    // what-a-with-holds.md, the two ByV rows with a non-Variant argument.
+    [Theory]
+    [InlineData("ByRef", "Object", "gone1 i2 after gone2")]
+    [InlineData("ByRef", "K1", "i2 gone1 after gone2")]
+    [InlineData("ByVal", "Variant", "i2 gone2 after gone1")]
+    public async Task Variant_parameter_follows_its_own_value(string passing, string type, string log)
+    {
+        await RunWithLifetime($"""
+            Sub Change({passing} p As Variant)
+                With p
+                    Set p = Mk(2)
+                    Say "i" & .Ix
+                End With
+            End Sub
+            Sub Test()
+                Dim v As {type}
+                Set v = Mk(1)
+                Change v
+                Say "after"
+            End Sub
+            Test
+            """);
+        AssertDebugLog([.. log.Split(' ').Select(s => new Vb6Value(s))]);
+    }
+
+    // The exit rules for array elements in what-a-with-holds.md also apply to class objects (#8274).
+    [Theory]
+    [InlineData("", "Exit Sub", "", "gone1 caller")]
+    [InlineData("", "GoTo Done", "", "after gone1 caller")]
+    [InlineData("For n = 1 To 2", "Exit For", "Next", "after gone1 caller")]
+    [InlineData("Do", "Exit Do", "Loop", "after gone1 caller")]
+    [InlineData("On Error GoTo Handler", "Err.Raise 5", "", "e5 after gone1 caller")]
+    [InlineData("", "Err.Raise 5", "", "gone1 caller")]
+    [InlineData("", "End", "", "")]
+    public async Task Leaving_Without_End_With(string before, string leave, string after, string log)
+    {
+        await RunWithLifetime($"""
+            Sub Test()
+                Dim v As K1, n As Long
+                Set v = Mk(1)
+                {before}
+                With v
+                    Set v = Nothing
+                    Say "i" & .Ix
+                    {leave}
+                End With
+                {after}
+            Done:
+                Say "after"
+                Exit Sub
+            Handler:
+                Say "e" & Err.Number
+                Resume Done
+            End Sub
+            On Error Resume Next
+            Test
+            Say "caller"
+            """);
+        AssertDebugLog(["i1", .. log.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => new Vb6Value(s))]);
+    }
+
+    [Fact]
+    public async Task Exit_Function_releases_its_With_target()
+    {
+        await RunWithLifetime("""
+            Function Test() As Long
+                Dim v As K1
+                Set v = Mk(1)
+                With v
+                    Set v = Nothing
+                    Say "i" & .Ix
+                    Test = .Ix
+                    Exit Function
+                End With
+            End Function
+            Say "caller" & Test()
+            """);
+        AssertDebugLog(["i1", "gone1", "caller1"]);
+    }
+
+    [Fact]
+    public async Task A_second_With_leaves_the_first_Withs_hold_in_place()
+    {
+        await RunWithLifetime("""
+            Sub Test()
+                Dim v As K1
+                Set v = Mk(1)
+                With v
+                    GoTo Again
+                End With
+            Again:
+                With v
+                    Set v = Nothing
+                    Say "i" & .Ix
+                End With
+                Say "after"
+            End Sub
+            Test
+            Say "caller"
+            """);
+        AssertDebugLog(["i1", "after", "gone1", "caller"]);
+    }
+
+    [Fact]
+    public async Task Reentering_the_same_With_reuses_its_hold()
+    {
+        await RunWithLifetime("""
+            Sub Test()
+                Dim v As K1, keep As K1, n As Long
+                Set v = Mk(1)
+                Set keep = v
+                For n = 1 To 1000
+                    With v
+                        If n < 1000 Then GoTo Again
+                        Set keep = Nothing
+                        Set v = Nothing
+                        Say "i" & .Ix
+                    End With
+            Again:
+                Next
+                Say "after"
+            End Sub
+            Test
+            """);
+        AssertDebugLog(["i1", "gone1", "after"]);
+    }
+
+    [Fact]
+    public async Task Reentering_the_same_With_releases_its_previous_target()
+    {
+        await RunWithLifetime("""
+            Sub Test()
+                Dim v As K1, n As Long
+                For n = 1 To 2
+                    Set v = Mk(n)
+                    With v
+                        Set v = Nothing
+                        Say "i" & .Ix
+                        If n = 1 Then GoTo Again
+                    End With
+            Again:
+                    Say "after" & n
+                Next
+            End Sub
+            Test
+            """);
+        AssertDebugLog(["i1", "after1", "gone1", "i2", "gone2", "after2"]);
+    }
+
+    // A debugger reset releases the hold without running Class_Terminate, as End does.
+    [Fact]
+    public async Task Stopping_inside_With_releases_its_target_without_terminating_it()
+    {
+        var (vb, debugger) = NewDebuggable("""
+            Dim v As K1
+            Set v = New K1
+            v.Ix = 1
+            Sub Test()
+                With v
+                    Set v = Nothing
+                    Debug.Print "i" & .Ix
+                    Debug.Print "unreached"
+                End With
+            End Sub
+            Public Sub Say(ByVal s As String)
+                Debug.Print s
+            End Sub
+            """, "Module1", ("K1", WithLifetimeClass));
+        await vb.Execute();
+        context.TryInspectVariable(rootEnv, "v", out var value).Should().BeTrue();
+        var instance = value.Value.Should().BeOfType<VbObject>().Which;
+        debugger.SetBreakpoints("Module1", [8]);
+        var stopped = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        debugger.Stopped += info => stopped.TrySetResult(info.Line);
+        var run = vb.ExecuteSub("Test");
+        try
+        {
+            (await stopped.Task.Guarded()).Should().Be(8);
+        }
+        finally
+        {
+            debugger.Stop();
+            await run.Guarded();
+        }
+        instance.RefCount.Should().Be(0);
+        instance.Terminated.Should().BeFalse();
+        AssertDebugLog(["i1"]);
+    }
+
+    [Fact]
+    public async Task A_resumed_With_releases_its_target_at_End_With()
+    {
+        await RunWithLifetime("""
+            Sub Test()
+                Dim v As K1
+                Set v = Mk(1)
+                On Error GoTo Handler
+                With v
+                    Set v = Nothing
+                    Err.Raise 5
+                    Say "i" & .Ix
+                End With
+                Say "after"
+                Exit Sub
+            Handler:
+                Say "e" & Err.Number
+                Resume Next
+            End Sub
+            Test
+            """);
+        AssertDebugLog(["e5", "i1", "gone1", "after"]);
+    }
+
+    [Fact]
+    public async Task A_terminating_With_target_can_use_its_own_With()
+    {
+        await RunClasses("""
+            Sub Test()
+                Dim outer As K1, inner As K1
+                Set outer = New K1
+                outer.Ix = 1
+                Set inner = New K1
+                inner.Ix = 2
+                With outer
+                    With inner
+                        Set inner = Nothing
+                        Debug.Print "inner" & .Ix
+                    End With
+                    Debug.Print "outer" & .Ix
+                End With
+                Set outer = Nothing
+            End Sub
+            Test
+            """, ("K1", """
+                Public Ix As Long
+                Private Sub Class_Terminate()
+                    Dim n As Long
+                    On Error Resume Next
+                    With Me
+                        Err.Raise 5
+                        n = Err.Number
+                        Debug.Print "gone" & .Ix & " e" & n
+                    End With
+                End Sub
+                """));
+        AssertDebugLog(["inner2", "gone2 e5", "outer1", "gone1 e5"]);
+    }
 }

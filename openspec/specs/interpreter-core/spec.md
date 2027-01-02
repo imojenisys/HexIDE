@@ -5324,6 +5324,27 @@ the object it began with (#9065, [measured](../../../docs/vb6-fidelity-oracle/wh
 - **WHEN** it runs `v = Empty` or `Set v = Nothing`, and the next statement reads `.X`
 - **THEN** that raises 424 or 91
 
+### Requirement: With keeps its captured class instance alive
+
+A With on an object variable SHALL hold its captured class instance through `End With`, even if the
+variable is cleared or reassigned. The same hold applies to a Collection item, another object's public
+Variant and an element of an array stored in a Variant when they supply a class instance. See
+[#8274](https://github.com/hexide-io/HexIDE/issues/8274) and the
+[VB6 measurements](../../../docs/vb6-fidelity-oracle/what-a-with-holds.md).
+
+#### Scenario: End With releases the last reference
+
+- **WHEN** code clears the only other reference to the instance inside the With
+- **THEN** leading-dot reads still reach that instance
+- **AND** `Class_Terminate` runs as `End With` releases it, before the next statement
+
+#### Scenario: Control leaves the With early
+
+- **WHEN** a jump or a handler in the same procedure leaves the With before `End With`
+- **THEN** the hold survives until the same With is entered again or the procedure ends
+- **AND** a With at a different source statement has its own hold
+- **AND** ending or stopping the run releases the hold with the usual suppression of `Class_Terminate`
+
 ### Requirement: With New holds an ordinary form through the block
 
 `With New Form1` SHALL create a separate instance through the `New` expression path. The With statement

@@ -1358,12 +1358,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ReleaseLibraryObject(host);
             return;
         }
-        if (v.Value is VbObject o && !o.Terminated)
-        {
-            o.RefCount--;
-            if (o.RefCount <= 0)
-                await FireTerminate(o);
-        }
+        if (v.Value is VbObject o)
+            await ReleaseClassReference(o);
         else if (v.Value is VbUdt bag)
         {
             foreach (var field in bag.EnumerateFields())
@@ -1386,6 +1382,9 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         else if (v.Value is ITagged item && item.Tag.Drop() is { } held)
             await ReleaseRef(held);
     }
+
+    internal Task ReleaseClassReference(VbObject instance) =>
+        !instance.Terminated && --instance.RefCount <= 0 ? FireTerminate(instance) : Task.CompletedTask;
 
     /// <summary>Run the instance's <c>Private Sub Class_Terminate</c> (if any), one-shot. Sets <see
     /// cref="VbObject.Terminated"/> BEFORE dispatching so the hook's own <c>Me</c> AddRef/Release are no-ops and
@@ -2180,10 +2179,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         }
         finally
         {
-            topLevelExecutor?.LetGoOfWiths();
+            var executor = topLevelExecutor;
             topLevelExecutor = null;
-            if (Forms is null)
-                await ReleasePredeclaredInstances();
+            try
+            {
+                if (executor is not null)
+                    await executor.LetGoOfWiths();
+            }
+            finally
+            {
+                if (Forms is null)
+                    await ReleasePredeclaredInstances();
+            }
         }
     }
 
@@ -3061,10 +3068,16 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 // return N calls deep cost N (#3250).
                 finally
                 {
-                    executor.LetGoOfWiths();
-                    var at = activationStack.LastIndexOf(executor);
-                    if (at >= 0)
-                        activationStack.RemoveAt(at);
+                    try
+                    {
+                        await executor.LetGoOfWiths();
+                    }
+                    finally
+                    {
+                        var at = activationStack.LastIndexOf(executor);
+                        if (at >= 0)
+                            activationStack.RemoveAt(at);
+                    }
                 }
             }
             if (proc.IsFunction)
