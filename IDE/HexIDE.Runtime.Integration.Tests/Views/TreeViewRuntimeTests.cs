@@ -305,6 +305,48 @@ public class TreeViewRuntimeTests
         float.Parse(printed[13], CultureInfo.InvariantCulture).Should().BeApproximately(99.77953f, 0.00001f);
     }
 
+    // #9434, Tv.SelectedItem.
+    [AvaloniaTheory]
+    [InlineData("Nothing", "")]
+    [InlineData("n", "")]
+    [InlineData("w", "")]
+    [InlineData("Nothing", "Set ")]
+    [InlineData("n", "Set ")]
+    [InlineData("w", "Set ")]
+    public async Task Late_bound_Nothing_clears_the_selection(string operand, string keyword)
+    {
+        (await Run($$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = TreeView1
+            Set w = Nothing
+            Set TreeView1.SelectedItem = TreeView1.Nodes.Add(, , , "node")
+            Debug.Print TreeView1.SelectedItem Is Nothing
+            On Error Resume Next
+            {{keyword}}o.SelectedItem = {{operand}}
+            Debug.Print Err.Number, TreeView1.SelectedItem Is Nothing
+            """)).Should().Equal("False", "0", "True");
+    }
+
+    // #9434, Tv.Font.
+    [AvaloniaTheory]
+    [InlineData("Nothing", "")]
+    [InlineData("n", "")]
+    [InlineData("w", "")]
+    [InlineData("Nothing", "Set ")]
+    [InlineData("n", "Set ")]
+    [InlineData("w", "Set ")]
+    public async Task Late_bound_Nothing_keeps_the_font(string operand, string keyword)
+    {
+        (await Run($$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = TreeView1
+            Set w = Nothing
+            On Error Resume Next
+            {{keyword}}o.Font = {{operand}}
+            Debug.Print Err.Number, TreeView1.Font.Name, TreeView1.Font.Size
+            """)).Should().Equal("0", "MS Sans Serif", "8.25");
+    }
+
     [AvaloniaFact]
     public async Task Selection_checkbox_reset_path_and_root_sort_reach_the_owned_model()
     {

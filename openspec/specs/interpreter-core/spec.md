@@ -700,7 +700,7 @@ Something declared as a class or an interface SHALL ask the object for its own t
 declared as a Variant or as any type of object SHALL get the object, Nothing included, and an object of another class is 13. One of a
 plain type SHALL get the value of the object's default member. The same goes for a property with an index, a default property reached
 through a variable, an array's element or a Property Get's result, a form's property, and one reached through an interface. A Let into a
-class's Public variable reads the default member first, whatever the variable holds.
+class's Public variable reads the default member first, whatever the variable holds, except for the measured late-bound refusals below.
 
 #### Scenario: A Variant parameter
 - **GIVEN** a class with `Property Let P(ByVal v As Variant)`, and `h` holding an object whose default member is 5
@@ -729,6 +729,22 @@ Measurements: [#8176](https://github.com/hexide-io/HexIDE/issues/8176) and [the 
 #### Scenario: Nothing
 - **WHEN** `h` is Nothing
 - **THEN** a Variant or object parameter gets Nothing, and a Long one is 91, or 13 where `x` is an object variable
+
+#### Scenario: The literal Nothing is given to a late-bound member
+- **WHEN** the program runs `o.P = Nothing` with the receiver held as Object or Variant
+- **THEN** the measured ByVal and ByRef Property Lets that take Variant or Object SHALL get Nothing
+- **AND** the measured Long Property Let SHALL raise 13, and the property with Get and Set only SHALL raise 438
+
+#### Scenario: An object without a value is given to a late-bound scalar field
+- **WHEN** the program assigns Nothing or an instance of a class with no default member to a Public Long or String field of a class through Object or Variant
+- **THEN** Let SHALL raise 13 and Set SHALL raise 451, and the field SHALL retain its value
+
+#### Scenario: Nothing is given to a late-bound common-control property
+- **WHEN** the program assigns Nothing by literal, Object variable or Variant, with or without Set, through an Object receiver
+- **THEN** the Toolbar's ImageList, the TreeView's, ListView's or TabStrip's SelectedItem, and the ListView's Picture SHALL clear
+- **AND** the TreeView's Font SHALL keep its name and size
+
+Measurements for these assignments are in [#9434](https://github.com/hexide-io/HexIDE/issues/9434).
 
 #### Scenario: A default property with an index, at the first use of a variable declared As New
 - **GIVEN** `Dim b As New Bag`, whose default property is `Property Let Item(ByVal k As Variant, ByVal v As Held)`

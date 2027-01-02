@@ -21,7 +21,18 @@ public partial class StatementExecutor
     private async ValueTask<(bool, LetReceiver?)> HandsOver(VB6Parser.LetStmtContext context, Vb6Value value, LetReceiver? worked)
     {
         if (!IsGivenWhole(context, value))
-            return (HandsOverBareControlExpression(context, value), null);
+        {
+            var bareControl = HandsOverBareControlExpression(context, value);
+            // #9434: the literal takes the variable's path for these measured late-bound puts.
+            if (bareControl || value != Vb6Value.Nothing || context.valueStmt() is not VB6Parser.VsLiteralContext
+                || context.implicitCallStmt_InStmt().iCS_S_MembersCall() is not { } literalTarget
+                || literalTarget.dictionaryCallStmt() is not null
+                || literalTarget.iCS_S_MemberCall() is not [var literalMember] || MemberHasArgs(literalMember)
+                || !ReceiverIsLateBound(literalTarget, context, out var holder))
+                return (bareControl, null);
+            var member = UdtFieldName(literalMember);
+            return (ControlMembers.TakesNothingByLet(holder, member) || ClassTakesNothingLiteral(holder, member), null);
+        }
         var target = context.implicitCallStmt_InStmt();
         if (EndsInBang(target))
             return (false, null);
@@ -279,7 +290,8 @@ public partial class StatementExecutor
         if (!indexed && holder.Value is { } builtIn)
         {
             var memberKind = BuiltInObjectLetFor(name, builtIn);
-            if (memberKind is BuiltInObjectLet.ImageList or BuiltInObjectLet.Selector
+            if (given == Vb6Value.Nothing && ControlMembers.TakesNothingByLet(holder, name)
+                || memberKind is BuiltInObjectLet.ImageList or BuiltInObjectLet.Selector
                 || memberKind == BuiltInObjectLet.Font && given.Value is ControlFont
                 || memberKind == BuiltInObjectLet.BuddyControl && (given.Value is Control
                     || given == Vb6Value.Nothing && !ExpressionExecutor.IsLateBoundMemberRead(holder)))
@@ -307,6 +319,8 @@ public partial class StatementExecutor
         // An index goes to what a public variable holds.
         if (indexed && obj.ClassDef.PrePass.PublicVariables.Contains(name))
             return late ? FoundByName(holder, obj, name) : HandsOverAtIndex(obj.InstanceEnv, name, given);
+        if (!indexed && IsNothingOrClassWithoutDefault(given) && IsLateBoundLongOrStringField(holder, obj, name))
+            return true;
         if (VbInterface.ResolveMember(holder, obj, name) is not { } own)
             return false;
         // What a Function returns takes the value as what a Property Get returns does (measured).

@@ -349,6 +349,27 @@ public class TabStripRuntimeTests
         printed.Should().Equal("TabStrip", "1", "", "Second", "True", "1");
     }
 
+    // #9434, Ts.SelectedItem.
+    [AvaloniaTheory]
+    [InlineData("o.SelectedItem = Nothing")]
+    [InlineData("o.SelectedItem = n")]
+    [InlineData("o.SelectedItem = w")]
+    [InlineData("Set o.SelectedItem = Nothing")]
+    [InlineData("Set o.SelectedItem = n")]
+    [InlineData("Set o.SelectedItem = w")]
+    public async Task Late_bound_Nothing_clears_the_selection(string statement)
+    {
+        (await Run($$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = TabStrip1
+            Set w = Nothing
+            Set TabStrip1.SelectedItem = TabStrip1.Tabs(1)
+            Debug.Print TabStrip1.SelectedItem Is Nothing
+            {{statement}}
+            Debug.Print Err.Number, TabStrip1.SelectedItem Is Nothing
+            """)).Should().Equal("False", "0", "True");
+    }
+
     [AvaloniaFact]
     public async Task Keys_indexes_and_collection_mutations_keep_the_measured_rules()
     {

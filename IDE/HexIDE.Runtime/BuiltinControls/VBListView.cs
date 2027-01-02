@@ -544,6 +544,8 @@ public sealed partial class VBListView : Decorator, ICSharpPropertyBag, INamedPa
         return false;
     }
 
+    internal void ClearPicture() => properties["Picture"] = Vb6Value.Nothing;
+
     private static void RefusePending(string name)
     {
         if (Components.InBox.ListViewComponentClass.Instance.Member(name) is not null)

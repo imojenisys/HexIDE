@@ -98,6 +98,33 @@ public class ToolbarImageListTests
         Read(bar, member).Value.Should().BeSameAs(images);
     }
 
+    // #9434, Tb.ImageList.
+    [AvaloniaTheory]
+    [InlineData("o.ImageList = Nothing")]
+    [InlineData("o.ImageList = n")]
+    [InlineData("o.ImageList = w")]
+    [InlineData("Set o.ImageList = Nothing")]
+    [InlineData("Set o.ImageList = n")]
+    [InlineData("Set o.ImageList = w")]
+    public async Task Late_bound_Nothing_unbinds_the_ImageList(string statement)
+    {
+        var context = new ModuleExecutionContext();
+        var environment = new ExecutionEnvironment();
+        var bar = new VBToolbar();
+        bar.TrySetProperty("ImageList", new Vb6Value((Control)Images()));
+        context.AllocVariable(environment, "bar", new Vb6Value(bar));
+        var printed = await ContainerRuntimeHarness.Run(context, environment, $$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = bar
+            Set w = Nothing
+            Debug.Print bar.ImageList Is Nothing
+            On Error Resume Next
+            {{statement}}
+            Debug.Print Err.Number, bar.ImageList Is Nothing
+            """);
+        printed.Select(v => v.Value).Should().Equal(false, 0L, true);
+    }
+
     [AvaloniaTheory]
     [InlineData("ImageList", "text")]
     [InlineData("ImageList", "other")]

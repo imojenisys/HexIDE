@@ -354,6 +354,23 @@ internal static class ControlMembers
         throw new VBMethodOrDataMemberNotFoundException(memberIdentifier, variable.Type);
     }
 
+    // Measured with the literal, an Object and a Variant, #9434.
+    internal static bool TakesNothingByLet(Vb6Value receiver, string name) =>
+        ExpressionExecutor.IsLateBoundMemberRead(receiver) && (receiver.Value, name.ToLowerInvariant()) is
+            (VBToolbar, "imagelist")
+            or (VBTreeView or VBListView or VBTabStrip, "selecteditem")
+            or (VBTreeView, "font") or (VBListView, "picture");
+
+    internal static bool TryClearListViewPicture(Vb6Value receiver, string name, Vb6Value value)
+    {
+        if (value != Vb6Value.Nothing || receiver.Value is not VBListView list
+            || !name.Equals("Picture", StringComparison.OrdinalIgnoreCase) || !ExpressionExecutor.IsLateBoundMemberRead(receiver))
+            return false;
+        VBProps.RefuseIfRemoved(list);
+        list.ClearPicture();
+        return true;
+    }
+
     internal static ValueTask<bool> TryWriteAsync(Vb6Value variable, string memberIdentifier, IReadOnlyList<Vb6Value>? args, Vb6Value value)
     {
         if (args is null && variable.Value is VBListView { HasLabelEdit: true } or VBTreeView { HasLabelEdit: true })
@@ -484,7 +501,10 @@ internal static class ControlMembers
             VBProps.RefuseIfRemoved(control);
             if (memberIdentifier.Equals("Font", StringComparison.OrdinalIgnoreCase))
             {
-                ControlFont.Let(control, value);
+                if (control is VBTreeView && value == Vb6Value.Nothing && ExpressionExecutor.IsLateBoundMemberRead(variable))
+                    ControlFont.Set(control, value);
+                else
+                    ControlFont.Let(control, value);
                 return true;
             }
             throw new VBRunTimeException(VBStandardError.ObjectDoesntSupportThisPropertyOrMethod);
@@ -493,6 +513,14 @@ internal static class ControlMembers
             && memberIdentifier.Equals("Font", StringComparison.OrdinalIgnoreCase)
             && ControlFont.TryLetReference(control, value, ExpressionExecutor.IsLateBoundMemberRead(variable)))
             return true;
+        if (args is null && value == Vb6Value.Nothing && ExpressionExecutor.IsLateBoundMemberRead(variable)
+            && control is VBTreeView tree && memberIdentifier.Equals("SelectedItem", StringComparison.OrdinalIgnoreCase))
+        {
+            VBProps.RefuseIfRemoved(tree);
+            tree.SetObjectProperty(memberIdentifier, value);
+            return true;
+        }
+        if (args is null && TryClearListViewPicture(variable, memberIdentifier, value)) return true;
         if (control is ICSharpPropertyBag bag && bag.TrySetProperty(memberIdentifier, value)) return true;
         VBProps.RefuseIfRemoved(control);
         VB6ControlMembers.RefuseUnlisted(variable, memberIdentifier, VB6ControlMembers.Access.Write);

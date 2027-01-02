@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using HexIDE.Integration.Tests.Views;
+using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
@@ -94,6 +95,52 @@ public class ListViewRuntimeTests
             ListView1.MultiSelect = False
             Debug.Print a.Selected, b.Selected
             """)).Should().Equal("True", "False", "1", "False", "True", "False", "2", "True", "True", "True", "True");
+    }
+
+    // #9434, Lv.SelectedItem.
+    [AvaloniaTheory]
+    [InlineData("Nothing", "")]
+    [InlineData("n", "")]
+    [InlineData("w", "")]
+    [InlineData("Nothing", "Set ")]
+    [InlineData("n", "Set ")]
+    [InlineData("w", "Set ")]
+    public async Task Late_bound_Nothing_clears_the_selection(string operand, string keyword)
+    {
+        (await Run($$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = ListView1
+            Set w = Nothing
+            Set ListView1.SelectedItem = ListView1.ListItems.Add(, , "item")
+            Debug.Print ListView1.SelectedItem Is Nothing
+            {{keyword}}o.SelectedItem = {{operand}}
+            Debug.Print Err.Number, ListView1.SelectedItem Is Nothing
+            """)).Should().Equal("False", "0", "True");
+    }
+
+    // #9434, Lv.Picture.
+    [AvaloniaTheory]
+    [InlineData("Nothing", "")]
+    [InlineData("n", "")]
+    [InlineData("w", "")]
+    [InlineData("Nothing", "Set ")]
+    [InlineData("n", "Set ")]
+    [InlineData("w", "Set ")]
+    public async Task Late_bound_Nothing_clears_the_picture(string operand, string keyword)
+    {
+        var (_, canvas, context, environment) = ContainerRuntimeHarness.Spawn(Form);
+        var list = (VBListView)ContainerRuntimeHarness.Child(canvas, "ListView1");
+        list.TrySetProperty("Picture", new Vb6Value(PanelPicture.FromFile(SSTabPictureTests.RedBitmap()))).Should().BeTrue();
+        var printed = await ContainerRuntimeHarness.Run(context, environment, $$"""
+            Dim o As Object, n As Object, w As Variant
+            Set o = ListView1
+            Set w = Nothing
+            Debug.Print ListView1.Picture Is Nothing
+            On Error Resume Next
+            {{keyword}}o.Picture = {{operand}}
+            Debug.Print Err.Number, ListView1.Picture Is Nothing
+            """);
+        printed.Select(v => v.Value).Should().Equal(false, 0L, true);
     }
 
     // #4414, oracle PR #4413: Removing the SelectedItem, native and p-code (R1–R10).

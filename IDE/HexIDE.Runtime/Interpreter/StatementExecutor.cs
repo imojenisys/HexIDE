@@ -6421,6 +6421,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 ControlFont.Set(fontControl, value);
                 return default;
             }
+            if (ownMember && ControlMembers.TryClearListViewPicture(target, UdtFieldName(chainMembers[0]), value))
+                return default;
             if (setLead && target.Value is VBListView or ListViewItem or ListViewTextObject
                 && chainMembers.Length == 1
                 && !MemberHasArgs(chainMembers[0])
@@ -6704,6 +6706,8 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
                 }
                 throw BasicInterpreter.NoSuchMember(target, targetObj, fieldName, context);
             }
+            if (IsNothingOrClassWithoutDefault(value) && IsLateBoundLongOrStringField(target, targetObj, fieldName))
+                throw new VBRunTimeException(context, VBStandardError.ObjectNotACollection);
             await interpreter.StoreField(targetObj, fieldName, oldField, value, context);
             return ControlFlow.Nothing;
         }

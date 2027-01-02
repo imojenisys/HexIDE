@@ -43,6 +43,8 @@ public partial class StatementExecutor
             return false;
         if (through is null && obj.ClassDef.PrePass.PublicVariables.Contains(name))
         {
+            if (!MemberHasArgs(member) && IsNothingOrClassWithoutDefault(value) && IsLateBoundLongOrStringField(receiver, obj, name))
+                throw new VBRunTimeException(context, VBStandardError.TypeMismatch);
             // An index goes to the object the variable holds, as one given to a Get's result does (measured, #8230).
             if (!MemberHasArgs(member) || member.iCS_S_ProcedureOrArrayCall().argsCall() is not [var fieldIndex]
                 || await interpreter.ReadVariable(obj.InstanceEnv, name) is not (true, var kept))
@@ -83,6 +85,31 @@ public partial class StatementExecutor
         Task<Vb6Value?> Run() =>
             interpreter.RunProcedure(obj.ClassDef, getter, takesIndex ? args : [], obj.InstanceEnv, receiver, stmtFrames);
     }
+
+    private bool ClassTakesNothingLiteral(Vb6Value receiver, string name)
+    {
+        if (receiver.Value is not VbObject obj || !PlacedUserControlMembers.IsLateBoundClass(receiver, obj)
+            || !FoundByName(receiver, obj, name))
+            return false;
+        if (IsLateBoundLongOrStringField(receiver, obj, name))
+            return true;
+        var property = obj.ClassDef.PrePass.Properties.GetValueOrDefault(name);
+        if (property?.Let is { } letter && PlacedUserControlMembers.IsPublic(letter))
+            return letter.Parameters is [{ IsArray: false } parameter]
+                && (parameter.ReadsAsVariant || !parameter.ByRef && parameter.DeclaredType == Vb6Value.ValueType.Long);
+        return PlacedUserControlMembers.IsPublic(property?.Set) && PlacedUserControlMembers.IsPublic(property?.Get);
+    }
+
+    // #9434 measured these two scalar field types on the program's own classes.
+    private bool IsLateBoundLongOrStringField(Vb6Value receiver, VbObject obj, string name) =>
+        PlacedUserControlMembers.IsLateBoundClass(receiver, obj) && VbInterface.LateView(receiver) is null
+        && obj.ClassDef.PrePass.PublicVariables.Contains(name)
+        && obj.InstanceEnv.TryGetVariableLocation(name, out var slot)
+        && interpreter.ExecutionContext.State.DeclaredTypeOf(slot) is { } type
+        && (type == Vb6Value.ValueType.Long || type == Vb6Value.ValueType.String);
+
+    private static bool IsNothingOrClassWithoutDefault(Vb6Value value) =>
+        value == Vb6Value.Nothing || value.Value is VbObject { ClassDef: { Kind: InterpreterModuleKind.Class, PrePass.DeclaresDefaultMember: false } };
 
     /// <summary>
     /// The same through a variable of the class's own type, or of an interface it implements. False where the ordinary store does
