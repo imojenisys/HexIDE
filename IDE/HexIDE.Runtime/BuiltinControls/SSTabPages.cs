@@ -93,6 +93,14 @@ internal sealed class SSTabPages
 
     internal IEnumerable<Control> RecordedChildren => pages.SelectMany(p => p.Select(c => c.Child)).Distinct();
 
+    internal bool IsOnHiddenPage(Control child)
+    {
+        for (var tab = 0; tab < pages.Count; tab++)
+            if (tab != Tab && pages[tab].Exists(member => member.Child == child))
+                return true;
+        return false;
+    }
+
     /// <summary>Whether no tab from <paramref name="tabs"/> on has a control on it.</summary>
     internal bool CanDrop(int tabs) =>
         pages.Where((_, tab) => tab >= tabs && tab != Tab).All(page => page.Count == 0) && !(Tab >= tabs && host.Children.Any(InView));

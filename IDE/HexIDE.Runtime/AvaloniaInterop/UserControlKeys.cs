@@ -126,7 +126,14 @@ internal static class UserControlKeys
                     return false;
                 var answering = order.Where(c => c.IsEffectivelyEnabled && Shows(c) && Answers(c, letter)).ToList();
                 if (answering.Count == 0)
-                    return false;
+                {
+                    // #8036: the form's route sees loaded controls and gives menus and existing caption keys first refusal.
+                    // Two SSTabs sharing a letter were unmeasured. Use the first in tab order.
+                    var view = FocusMoves.ViewOf(root);
+                    return VBMenuBar.InUse is not { IsOpen: true }
+                        && ((e.Source as Visual)?.FindAncestorOfType<IFormView>(includeSelf: true) ?? view) == view
+                        && order.OfType<VBSSTab>().Any(tab => tab.TryMnemonic(letter, e.Key));
+                }
                 // A letter two or more share goes to the next of them after the focus, round and round, and never clicks.
                 var shared = answering.Count > 1;
                 var at = focused is null ? -1 : order.IndexOf(focused);

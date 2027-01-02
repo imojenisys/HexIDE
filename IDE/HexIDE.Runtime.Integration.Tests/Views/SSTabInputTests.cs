@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Integration.Tests;
 using HexIDE.Runtime;
+using HexIDE.Runtime.AvaloniaInterop;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Interpreter;
 
@@ -28,6 +29,7 @@ public class SSTabInputTests : WindowTestFixture
         var tab = new VBSSTab(new Canvas());
         VBProps.SetName(tab, "SSTab1");
         var root = new InputRoot(tab) { Child = tab };
+        UserControlKeys.Attach(root, new FormControls([tab], new Dictionary<string, ControlArrayGroup>()));
         var window = new Window { Content = root, Width = 360, Height = 240 };
         window.Show();
         Dispatcher.UIThread.RunJobs();

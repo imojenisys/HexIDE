@@ -175,6 +175,7 @@ public class LeavingAControlForOthersTests
 
     [AvaloniaTheory]
     [InlineData("Text1", PhysicalKey.N, "Text1 Validate", "TabStrip1 Click", "0 2 2026-06")]
+    [InlineData("Text1", PhysicalKey.W, "Text1 Validate", "SSTab1 Click", "1 1 2026-06")]
     [InlineData("TextIn", PhysicalKey.W, "TextIn Validate", "SSTab1 Click", "1 1 2026-06")]
     public void A_tabs_access_key(string from, PhysicalKey key, string asked, string raised, string state)
     {

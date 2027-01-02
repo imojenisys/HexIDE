@@ -2,11 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HexIDE.Imaging;
@@ -15,6 +19,7 @@ using HexIDE.Integration.Tests.Views;
 using HexIDE.Runtime.BuiltinControls;
 using HexIDE.Runtime.Components;
 using HexIDE.Runtime.Components.InBox;
+using HexIDE.Runtime.Interpreter;
 using HexIDE.Runtime.ProjectElements;
 using HexIDE.Runtime.Serialization;
 
@@ -60,6 +65,124 @@ public class SSTabSavedPictureTests : WindowTestFixture
     {
         var empty = Convert.FromHexString(EmptyRecordHex);
         return [.. BitConverter.GetBytes(24 + file.Length), .. empty[4..24], .. BitConverter.GetBytes(file.Length), .. file];
+    }
+
+    private static byte[] BorderedBitmap(int size)
+    {
+        var file = BitmapFile(size);
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var edge = x == 0 || x == size - 1 || y == 0 || y == size - 1;
+            var corner = x == 0 && y == 0;
+            var at = 54 + ((size - 1 - y) * size + x) * 3;
+            file[at] = corner ? (byte)0 : (byte)255;
+            file[at + 1] = corner ? (byte)255 : (byte)0;
+            file[at + 2] = edge ? (byte)0 : (byte)255;
+        }
+        return file;
+    }
+
+    public static TheoryData<int, double, bool, bool> CroppedPictures()
+    {
+        var rows = new TheoryData<int, double, bool, bool>();
+        foreach (var showing in new[] { 1, 2 })
+        foreach (var scaling in new[] { 1d, 1.5d })
+        foreach (var designer in new[] { false, true })
+        foreach (var saved in new[] { false, true })
+            rows.Add(showing, scaling, designer, saved);
+        return rows;
+    }
+
+    // #7940, in-box-controls-the-sstab.md, "A tab's picture saved in the form's .frx": the counts
+    // are for both pictures together at 96 dpi. At 150% sample the same logical pixels.
+    [AvaloniaTheory]
+    [MemberData(nameof(CroppedPictures))]
+    public async Task TallPicturesShowTheirMiddleRows(int showing, double scaling, bool designer, bool saved)
+    {
+        var small = BorderedBitmap(16);
+        var large = BorderedBitmap(24);
+        var record = Record(small);
+        var source = Form($"Tab = {showing}\n" + (saved ? PictureLine + $"\nTabPicture(2) = \"Form1.frx\":{record.Length:X4}" : ""))
+            .Replace("TabHeight = 1000", "TabHeight = 520", StringComparison.Ordinal)
+            .Replace("Width = 4995", "Width = 4500", StringComparison.Ordinal);
+        var frx = saved ? FrxDeserializer.Read([.. record, .. Record(large)], source) : null;
+
+        Control content;
+        VBSSTab tab;
+        if (designer)
+        {
+            var definition = new FormDeserializer().Deserialize(new ProjectDefinition(VBProjectType.EXE, "Probe"),
+                source, new Sink(), frxBlobs: frx)!;
+            tab = (VBSSTab)SSTabComponentClass.Instance.InstantiateForDesigner(
+                definition.Components.Single(c => c.BaseClass is SSTabComponentClass));
+            tab.Width = 300;
+            tab.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            if (!saved)
+            {
+                tab.TabPicture(1, PanelPicture.FromFile(small));
+                tab.TabPicture(2, PanelPicture.FromFile(large));
+            }
+            content = tab;
+        }
+        else
+        {
+            var (root, canvas, ctx, env) = ContainerRuntimeHarness.Spawn(source, frx);
+            tab = (VBSSTab)ContainerRuntimeHarness.Child(canvas, "SSTab1");
+            if (!saved)
+            {
+                using var files = new LoadPictureFileTests.Pictures();
+                var smallPath = files.Write("small.bmp", small);
+                var largePath = files.Write("large.bmp", large);
+                await ContainerRuntimeHarness.Run(ctx, env, $"""
+                    Set SSTab1.TabPicture(1) = LoadPicture("{smallPath}")
+                    Set SSTab1.TabPicture(2) = LoadPicture("{largePath}")
+                    """);
+            }
+            content = root;
+        }
+        tab.Tab.Should().Be(showing);
+        var window = new Window { Width = 400, Height = 300, Content = content };
+        try
+        {
+            window.SetRenderScaling(scaling);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var images = tab.GetVisualDescendants().OfType<Image>().ToArray();
+            images.Should().HaveCount(2);
+            foreach (var image in images)
+                RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.None);
+            using var frame = window.CaptureRenderedFrame()!;
+            using var buffer = frame.Lock();
+            var bytes = new byte[buffer.RowBytes * buffer.Size.Height];
+            Marshal.Copy(buffer.Address, bytes, 0, bytes.Length);
+            var bgra = buffer.Format == PixelFormat.Bgra8888;
+            var (magenta, blue, green) = (0, 0, 0);
+            foreach (var image in images)
+            {
+                var origin = image.TranslatePoint(default, window)!.Value;
+                for (var y = 0; y < image.Height; y++)
+                {
+                    var screenY = (int)Math.Floor((origin.Y + y + 0.5) * scaling);
+                    if (screenY < 0)
+                        continue;
+                    for (var x = 0; x < image.Width; x++)
+                    {
+                        var screenX = (int)Math.Floor((origin.X + x + 0.5) * scaling);
+                        var at = screenY * buffer.RowBytes + screenX * 4;
+                        var colors = (bytes[at + (bgra ? 2 : 0)], bytes[at + 1], bytes[at + (bgra ? 0 : 2)]);
+                        switch (colors)
+                        {
+                            case (255, 0, 255): magenta++; break;
+                            case (0, 0, 255): blue++; break;
+                            case (0, 255, 0): green++; break;
+                        }
+                    }
+                }
+            }
+            (magenta, blue, green).Should().Be((592, 95, 1));
+        }
+        finally { window.Close(); }
     }
 
     private static byte[] Capture(Window window)
