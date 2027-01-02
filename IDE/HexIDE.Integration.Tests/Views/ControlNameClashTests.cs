@@ -90,6 +90,49 @@ public class ControlNameClashTests
         textBox.Name.Should().Be("Text1");
     }
 
+    // #8099: diagnose the saved collision, then run the same form after repairing it in Properties.
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Properties_can_repair_a_repeated_control_index(bool rename)
+    {
+        var (designer, form) = Designer("""
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin VB.CommandButton Command1
+                  Index = 0
+                  Caption = "First"
+               End
+               Begin VB.CommandButton Command1
+                  Index = 0
+                  Caption = "Second"
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """);
+        using var closeDesigner = designer;
+        var dock = Substitute.For<IDocumentDockService>();
+        dock.ActiveDocument.Returns(designer);
+        var properties = new PropertiesToolViewModel(dock, new EventBus(), Substitute.For<IWindowManager>(), Naming());
+        var buttons = designer.Components.Where(c => c.Name == "Command1").OrderBy(c => c.Caption).ToArray();
+        buttons.Select(c => c.Caption).Should().Equal("First", "Second");
+        designer.SelectedComponent = buttons[1];
+        var row = properties.Properties.OfType<PropertyViewModel>().Single(p => p.PropertyClass ==
+            (rename ? VBProperties.NameProperty : VBProperties.DesignIndexProperty));
+
+        var run = () => HexIDE.Runtime.VBLoader.SpawnComponents(form, new HexIDE.Runtime.Interpreter.ModuleExecutionContext(),
+            new HexIDE.Runtime.Interpreter.ExecutionEnvironment());
+        run.Should().Throw<HexIDE.Runtime.Interpreter.VBCompileErrorException>()
+            .WithMessage("*Form1.frm*Line 8: Property Index in Command1 could not be set.");
+
+        row.Value = rename ? "Command2" : "1";
+
+        buttons.Select(c => c.AddressedName).Should().Equal("Command1(0)", rename ? "Command2(0)" : "Command1(1)");
+        run.Should().NotThrow();
+        designer.UndoStack.Undo();
+        run.Should().Throw<HexIDE.Runtime.Interpreter.VBCompileErrorException>();
+    }
+
     // #8380 reproduced the failure through PushSetPropertyCommand and Undo on main.
     [AvaloniaTheory]
     [InlineData("DATA1")]

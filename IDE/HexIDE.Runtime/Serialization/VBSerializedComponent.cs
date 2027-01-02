@@ -7,6 +7,7 @@ public class VBSerializedComponent
     public int BeginLine { get; set; }
     internal int PropertiesEndLine { get; set; }
     internal int EndLine { get; set; }
+    internal int IndexPropertyLine { get; set; }
     public string Type { get; set; } = "";
     public string Name { get; set; } = "";
     public Dictionary<string, object> Properties { get; } = new Dictionary<string, object>();

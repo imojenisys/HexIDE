@@ -10,6 +10,36 @@ public sealed class RootedProjectCheckTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]
+    public void Check_names_the_form_and_the_second_index_line()
+    {
+        // #8099, docs/vb6-fidelity-oracle/control-arrays.md.
+        var path = Path.Join(directory, "P.vbp");
+        File.WriteAllText(path, "Type=Exe\r\nForm=Buttons.frm\r\n");
+        File.WriteAllText(Path.Join(directory, "Buttons.frm"), """
+            VERSION 5.00
+            Begin VB.Form Form1
+               Begin VB.CommandButton Command1
+                  Index = 0
+               End
+               Begin VB.CommandButton Command1
+                  Index = 0
+               End
+            End
+            Attribute VB_Name = "Form1"
+            """.ReplaceLineEndings("\r\n"));
+        var check = typeof(HexIDE.Standalone.Program).GetMethod("RunCheck", BindingFlags.NonPublic | BindingFlags.Static)!;
+        using var output = new StringWriter();
+        var previous = Console.Out;
+        try
+        {
+            Console.SetOut(output);
+            check.Invoke(null, [path]).Should().Be(1);
+            output.ToString().Should().Contain("Buttons.frm(7): Line 7: Property Index in Command1 could not be set.");
+        }
+        finally { Console.SetOut(previous); }
+    }
+
+    [Fact]
     public void Check_refuses_network_forms_and_modules_and_counts_them_separately()
     {
         var path = Path.Join(directory, "P.vbp");

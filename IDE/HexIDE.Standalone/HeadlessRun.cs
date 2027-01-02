@@ -50,9 +50,13 @@ internal static class HeadlessRun
                     + $"run with {Program.AllowDownloaded} to run it anyway");
         }
         if (!project.StartsAtSubMain)
+        {
+            if (project.StartupForm is { } form && RepeatedControlIndexes.Refusal(form, VBLoader.FormComponentOf(form)) is { } clash)
+                return Report(clash);
             return project.StartupFormName is { Length: > 0 } startup && !startup.Equals("(None)", StringComparison.OrdinalIgnoreCase)
                 ? Report(4, $"window: startup form {startup}")
                 : Report(new VBCompileErrorException(BasicInterpreter.NoStartupObject));
+        }
 
         try
         {
@@ -177,6 +181,8 @@ internal static class HeadlessRun
         public void LogError(string key, string fallback, params object[] arguments)
         {
             var message = string.Format(fallback, arguments);
+            if (RepeatedControlIndexes.DiagnosticLine(key, arguments) is not null)
+                return; // Report the refusal when the program actually enters the form.
             if (key is RepeatedControlNames.OmittedDiagnostic or RepeatedControlNames.RetainedDiagnostic)
                 Console.Error.WriteLine($"load warning: {message.ReplaceLineEndings(" ")}");
             else

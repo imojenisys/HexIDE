@@ -82,6 +82,21 @@ public sealed class HeadlessRunTests : IDisposable
         File.ReadAllText(Path.Combine(directory, "count.txt")).Should().Be("1");
     }
 
+    // #8099 and docs/vb6-fidelity-oracle/control-arrays.md: the form cannot load with two saved elements at index 0.
+    [Theory]
+    [InlineData("Sub Main")]
+    [InlineData("Form1")]
+    public async Task A_repeated_control_index_names_the_form_file_and_stops_its_load(string startup)
+    {
+        const string button = "   Begin VB.CommandButton Command1\r\n      Index = 0\r\n   End\r\n";
+        WriteProject("Load Form1", startup, formCode: "", controls: button + button);
+        File.Move(Path.Combine(directory, "Source", "Form1.frm"), Path.Combine(directory, "Source", "Buttons.frm"));
+        File.WriteAllText(ProjectPath, File.ReadAllText(ProjectPath).Replace("Form1.frm", "Buttons.frm", StringComparison.Ordinal));
+
+        await CheckStop(2, "compile: Buttons.frm: Line 8: Property Index in Command1 could not be set.",
+            "module Form1, outside any procedure, line 8");
+    }
+
     // VB6's figures (#8123): docs/vb6-fidelity-oracle/an-images-size-when-its-picture-is-set.md. The 40 x 30 picture's own size is by the same
     // rule, 2540 to the inch of 96 pixels, and not measured.
     [Theory]

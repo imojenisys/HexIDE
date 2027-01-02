@@ -329,6 +329,9 @@ public partial class VbFrmFormatDeserializer
 
         var (propertyName, valueText) = property;
         OwnPropertyRead?.Invoke(serializedComponent, propertyName, lineNumber);
+        // A repeated property inside one block has no measured Index-line diagnostic.
+        if (propertyName.Equals("Index", StringComparison.OrdinalIgnoreCase))
+            serializedComponent.IndexPropertyLine = serializedComponent.IndexPropertyLine == 0 ? lineNumber : -1;
         if (valueText.Length == 0)
         {
             serializedComponent.OrderedRawProperties.Add((propertyName, new List<string> { rawLine }));
