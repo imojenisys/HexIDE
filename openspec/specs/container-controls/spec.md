@@ -554,7 +554,7 @@ not raise Click. Mouse coordinates SHALL be in twips.
 While the SSTab itself has focus, Left/Right and Ctrl+Tab/Ctrl+Shift+Tab SHALL select the adjacent tab,
 wrapping at the ends, and SHALL stop at a disabled tab without skipping it. Home, End, Up, Down and
 plain letters SHALL not select tabs. Ctrl+Tab SHALL not switch pages from a child control. An Alt
-caption mnemonic from a child SHALL switch to its enabled visible tab and then focus the SSTab.
+caption mnemonic on the form SHALL switch to its enabled visible tab and focus the SSTab.
 
 #### Scenario: Keyboard selects an adjacent tab
 - **GIVEN** the SSTab itself has focus
@@ -580,6 +580,18 @@ caption mnemonic from a child SHALL switch to its enabled visible tab and then f
 - **WHEN** Alt+T is pressed
 - **THEN** tab two is selected and the SSTab receives focus
 
+#### Scenario: Mnemonic from another control on the form
+- **GIVEN** a TextBox outside the SSTab has focus and tab one has caption T&wo
+- **WHEN** Alt+W is pressed
+- **THEN** the TextBox's Validate runs first
+- **AND** if it allows the move, the SSTab switches to tab one and has focus in Click(PreviousTab), followed by the TextBox's LostFocus and the SSTab's GotFocus
+- **AND** the TextBox retains focus and the tab stays selected as before if Validate cancels
+  ([VB6 SP6](../../../docs/vb6-fidelity-oracle/validate-and-leaving-a-control.md#tabs-by-click-and-by-key-a-monthviews-arrow-and-a-control-made-with-controlsadd), [#8036](https://github.com/hexide-io/HexIDE/issues/8036))
+
+#### Scenario: The form routes a caption mnemonic
+- **WHEN** a caption mnemonic is pressed on the form
+- **THEN** an open menu keeps the keyboard, and the menu bar and existing caption access keys take precedence over an SSTab
+- **AND** only enabled SSTabs showing on that form can answer
 
 ### Requirement: SSTab runtime pictures belong to each tab
 As measured in [#3426](https://github.com/hexide-io/HexIDE/issues/3426) (including the corrected control rows,
@@ -621,6 +633,12 @@ a tab without a picture SHALL retain its existing rendering.
 #### Scenario: A tab has a picture
 - **WHEN** the runtime SSTab draws a tab with a picture
 - **THEN** the picture draws at its own pixel size left of its caption, with both centred together
+
+#### Scenario: A tall bitmap in a top tab
+- **GIVEN** a 24 × 24 bitmap on a Style 0 top tab with saved TabHeight 520
+- **WHEN** the running form or designer draws the strip at 96 dpi
+- **THEN** the picture SHALL show its middle 18 rows, at its original width
+  ([VB6 SP6](../../../docs/vb6-fidelity-oracle/in-box-controls-the-sstab.md#a-tabs-picture-saved-in-the-forms-frx-2026-12-22-7566-ide-and-make-native-and-p-code-sp6), [#7940](https://github.com/hexide-io/HexIDE/issues/7940))
 
 ### Requirement: SSTab loads saved tab bitmaps
 As measured in [#7566](https://github.com/hexide-io/HexIDE/issues/7566), a Style 0 SSTab SHALL bind each

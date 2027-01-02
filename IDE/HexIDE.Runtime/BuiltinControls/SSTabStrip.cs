@@ -114,17 +114,22 @@ internal sealed class SSTabStrip(VBSSTab owner) : Panel
                 content = new Panel { Children = { caption, new RefusedPicture(refusal) } };
             else if (picture.Bitmap is { } bitmap)
             {
+                var image = new Image { Source = bitmap, Width = bitmap.PixelSize.Width, Height = bitmap.PixelSize.Height,
+                    Stretch = Stretch.Fill };
+                if (owner.VbStyle == 0 && owner.TabOrientation == 0)
+                {
+                    // #7940 measured 18 middle rows at TabHeight 520. At other heights use the space inside
+                    // the two header edges by inference. Clip the image alone to keep caption layout and fitting pictures.
+                    var room = Math.Max(0, Math.Round(owner.TabHeight) - 2);
+                    if (image.Height > room)
+                        image.Clip = new RectangleGeometry(new Rect(0, (image.Height - room) / 2, image.Width, room));
+                }
                 content = new StackPanel
                 {
                     Orientation = Avalonia.Layout.Orientation.Horizontal,
                     HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Children =
-                    {
-                        new Image { Source = bitmap, Width = bitmap.PixelSize.Width, Height = bitmap.PixelSize.Height,
-                            Stretch = Stretch.Fill },
-                        caption,
-                    },
+                    Children = { image, caption },
                 };
             }
             var header = new Border

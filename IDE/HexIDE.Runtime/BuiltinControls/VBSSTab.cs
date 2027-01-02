@@ -93,32 +93,6 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
         // A held key belongs to a control on the page, whose KeyDown may have given the focus to the tabs.
         if (e.Handled || HeldKey.IsGoing(e))
             return;
-        if (e.KeyModifiers == KeyModifiers.Alt)
-        {
-            for (var i = 0; i < Tabs; i++)
-            {
-                var caption = Caption(i);
-                for (var c = 0; c + 1 < caption.Length; c++)
-                {
-                    if (caption[c] != '&') continue;
-                    if (caption[c + 1] == '&') { c++; continue; }
-                    if (string.Equals(caption[c + 1].ToString(), e.Key.ToString(), StringComparison.OrdinalIgnoreCase)
-                        && TabVisible(i) && TabEnabled(i))
-                    {
-                        var chosen = i;
-                        keys.Mnemonic(e.Key);
-                        AvaloniaInterop.FocusMoves.ByUser(this, () =>
-                        {
-                            Tab = chosen;
-                            Focus();
-                        });
-                        e.Handled = true;
-                        return;
-                    }
-                    break;
-                }
-            }
-        }
         var command = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
         if (!IsFocused)
         {
@@ -137,6 +111,53 @@ public sealed class VBSSTab : Decorator, IVBContainerControl
             SwitchTab(e.KeyModifiers == command ? 1 : -1);
             e.Handled = true;
         }
+    }
+
+    internal bool TryMnemonic(char letter, Key key)
+    {
+        if (!CanTakeMnemonic())
+            return false;
+        for (var i = 0; i < Tabs; i++)
+        {
+            if (!TabVisible(i) || !TabEnabled(i)
+                || VBCaption.Parse(Caption(i), VBCaption.KeyChoice.First) is not { AccessKey: { } at } caption
+                || char.ToLowerInvariant(caption.Shown[at]) != letter)
+                continue;
+            var chosen = i;
+            FocusMoves.ByUser(this, () =>
+            {
+                if (!CanTakeMnemonic() || chosen >= Tabs || !TabVisible(chosen) || !TabEnabled(chosen))
+                    return;
+                keys.Mnemonic(key);
+                if (IsKeyboardFocusWithin)
+                {
+                    Tab = chosen;
+                    Focus();
+                    return;
+                }
+
+                // #8036: the SSTab is already ActiveControl in Click, and both focus events follow it (VB6 SP6, #7948).
+                using (PressOrder.Hold())
+                {
+                    Focus();
+                    Tab = chosen;
+                }
+            });
+            return true;
+        }
+        return false;
+    }
+
+    private bool CanTakeMnemonic()
+    {
+        if (!FocusMoves.CanTake(this) || !UserControlKeys.Shows(this) || FocusMoves.IsInputTaken(this))
+            return false;
+        // A child on another page stays visible in the tree and is moved out of sight.
+        for (Control child = this; VBEnabled.ContainerOrParent(child) is { } parent; child = parent)
+            if (parent is Canvas host && host.Parent?.Parent is VBSSTab outer && outer.ChildHost == host
+                && outer.pages?.IsOnHiddenPage(child) == true)
+                return false;
+        return true;
     }
 
     private void MoveFromKey(Key key, KeyModifiers modifiers)
