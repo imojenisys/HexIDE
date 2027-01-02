@@ -19,6 +19,10 @@ public class VBRunTimeException : Exception
     /// passes skip the scan for it (#3250).</summary>
     internal StatementExecutor? TrappedBy { get; set; }
 
+    // A measured selector start value from the arithmetic operation that raised (#8952). The evaluating
+    // activation owns it: an error from a recursive call can have the same parse context as its caller.
+    internal (ExpressionExecutor Evaluator, Vb6Value Value)? SelectCaseStart { get; set; }
+
     public ParserRuleContext? Context { get; }
     private readonly VBStandardError stdError;
 

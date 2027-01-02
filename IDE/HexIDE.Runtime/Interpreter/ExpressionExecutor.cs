@@ -3974,7 +3974,8 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public override async Task<object?> VisitVsMult(VB6Parser.VsMultContext context)
     {
         var (leftValue, rightValue) = await GetOperandsFast(context.CachedValues(), nullAnswers: true);
-        return MultiplyOrDivide(leftValue, rightValue, context.DIV() != null, context);
+        return context.DIV() != null ? DivideWithSelectCaseStart(leftValue, rightValue, '/', context)
+            : MultiplyOrDivide(leftValue, rightValue, false, context);
     }
 
     /// <summary><c>*</c> or <c>/</c> on two values, as <see cref="VisitVsMult"/> and an <c>#If</c>'s expression apply them.</summary>
@@ -3996,7 +3997,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public override async Task<object?> VisitVsMod(VB6Parser.VsModContext context)
     {
         var (leftValue, rightValue) = await GetOperandsFast(context.CachedValues());
-        return Modulo(leftValue, rightValue, context);
+        return DivideWithSelectCaseStart(leftValue, rightValue, '%', context);
     }
 
     internal static Vb6Value Modulo(Vb6Value leftValue, Vb6Value rightValue, Antlr4.Runtime.ParserRuleContext context)
@@ -4013,7 +4014,7 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
     public async override Task<object?> VisitVsDiv(VB6Parser.VsDivContext context)
     {
         var (leftValue, rightValue) = await GetOperandsFast(context.CachedValues());
-        return IntegerDivide(leftValue, rightValue, context);
+        return DivideWithSelectCaseStart(leftValue, rightValue, '\\', context);
     }
 
     internal static Vb6Value IntegerDivide(Vb6Value leftValue, Vb6Value rightValue, Antlr4.Runtime.ParserRuleContext context)
@@ -4025,6 +4026,69 @@ public partial class ExpressionExecutor : VB6Visitor<Task<object?>>
             return Vb6Value.Null;
         }
         return Typed(leftValue, rightValue, VbNumeric.IntDivide(leftValue, rightValue, context));
+    }
+
+    // The operation has both operands now. Keep the measured start value on the error so a Select can use it
+    // without reading an operand twice, or treating an operand's own error as an error in the division.
+    private Vb6Value DivideWithSelectCaseStart(Vb6Value left, Vb6Value right, char op, VB6Parser.ValueStmtContext context)
+    {
+        try
+        {
+            return op switch
+            {
+                '/' => MultiplyOrDivide(left, right, true, context),
+                '%' => Modulo(left, right, context),
+                _ => IntegerDivide(left, right, context),
+            };
+        }
+        catch (VBRunTimeException error) when (ReferenceEquals(error.Context, context))
+        {
+            if (SelectCaseStartAfterDivision(left, right, op, error.Error.ErrNo) is { } start)
+                error.SelectCaseStart = (this, start);
+            throw;
+        }
+    }
+
+    // #8952, select-case-matching--the-coercion-rule.md: a typed integer quotient or remainder starts at zero,
+    // a Variant's at Empty. For / the page records text conversion faults and the infinite Double from 1 / z.
+    private static Vb6Value? SelectCaseStartAfterDivision(Vb6Value left, Vb6Value right, char op, int error)
+    {
+        var variant = left.HeldAsVariant || right.HeldAsVariant;
+        var fixedType = left.HasFixedType && right.HasFixedType;
+        if (op != '/' && error == VBStandardError.DivisionByZero.ErrNo)
+        {
+            var type = VbNumeric.IntResultType(left.Type, right.Type);
+            if (type != Vb6Value.ValueType.LongLong && (variant || fixedType && !(left.Value is bool && right.IsText)))
+                return variant ? new Vb6Value(Vb6Value.ValueType.EmptyVariant).AsVariant() : new Vb6Value(type).AsFixedType();
+        }
+        if (op == '/' && error == VBStandardError.TypeMismatch.ErrNo && left.Type == Vb6Value.ValueType.String)
+        {
+            if (variant && Vb6Value.TryNumericToDouble(right, out _))
+                return new Vb6Value(Vb6Value.ValueType.EmptyVariant).AsVariant();
+            if (fixedType && right.Type == Vb6Value.ValueType.Double)
+                return new Vb6Value(0.0).AsFixedType();
+        }
+        if (op == '/' && error == VBStandardError.DivisionByZero.ErrNo && fixedType && left.Value is 1 && right.Value is 0L
+            && right.Type == Vb6Value.ValueType.Long)
+            return new Vb6Value(double.PositiveInfinity).AsFixedType();
+        return null;
+    }
+
+    internal Vb6Value? SelectCaseStartAfterError(VB6Parser.ValueStmtContext selector, VBRunTimeException error)
+    {
+        if (error.SelectCaseStart is not { } start || start.Evaluator != this)
+            return null;
+        for (var node = error.Context; node is not null; node = node.Parent as Antlr4.Runtime.ParserRuleContext)
+        {
+            if (node == selector)
+                return start.Value;
+            // Parentheses preserve the value's provenance. In (vc Mod 0.1) * d the Variant operand also makes
+            // the product a Variant. Neither needs to evaluate anything after the error.
+            if (node.Parent is not VB6Parser.VsStructContext
+                && !(node.Parent is VB6Parser.VsMultContext product && product.MULT() != null && start.Value.HeldAsVariant))
+                break;
+        }
+        return null;
     }
 
     public override async Task<object?> VisitVsPow(VB6Parser.VsPowContext context)

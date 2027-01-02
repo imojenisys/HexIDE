@@ -318,6 +318,146 @@ public class ResumeNextIntoABlockTests : BaseVBTestFixture
         AssertLog(expected);
     }
 
+    // #8952, select-case-matching--the-coercion-rule.md, "On one line it's different".
+    // The oracle names these selectors and describes seven layouts. The p-code rule decides the result in each layout.
+    public static TheoryData<string, string, string, int, int> FaultingSelectorLayouts
+    {
+        get
+        {
+            (string Selector, string Case, string Arm, int Error)[] rows =
+            [
+                (@"1 \ z", "0.1", "case", 11),
+                ("1 / z", "0", "else", 11),
+                (@"CSng(0.1) \ 0.1", "0.1", "case", 11),
+                (@"""10"" \ CVar(s)", "Is < 5.00004", "case", 11),
+                ("(vc Mod 0.1) * d", "Is < 5.00004", "case", 11),
+                ("(b & 0.1) / 5.5", "Is < 0.1", "case", 13),
+                (@"vd \ 0.1", "0.1", "else", 11),
+                (@"vb \ s", "True", "else", 11),
+                (@"vc \ s", "0.1", "else", 11),
+                ("s Mod ve", "vs", "else", 11),
+                ("(vb & 5.5) / Abs(vi)", "True", "else", 13),
+            ];
+            var data = new TheoryData<string, string, string, int, int>();
+            foreach (var (selector, test, arm, error) in rows)
+                for (var layout = 0; layout < 7; layout++)
+                    data.Add(selector, test, layout < 4 ? "none" : arm, error, layout);
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FaultingSelectorLayouts))]
+    public async Task A_faulting_selector_continues_only_when_the_whole_Select_is_on_one_line(
+        string selector, string test, string arm, int error, int layout)
+    {
+        var header = $"Select Case {selector}";
+        var first = $"Case {test}";
+        const string match = "r = \"case\"";
+        const string other = "r = \"else\"";
+        var statement = layout switch
+        {
+            0 => $"{header}\n{first}\n{match}\nCase Else\n{other}\nEnd Select",
+            1 => $"{header}\n{first}: {match}\nCase Else: {other}\nEnd Select",
+            2 => $"{header}: {first}: {match}\nCase Else: {other}\nEnd Select",
+            3 => $"{header}: {first}: {match}: Case Else: {other}\nEnd Select",
+            4 => $"{header}: {first}: {match}: Case Else: {other}: End Select",
+            5 => $"Debug.Print \"before\": {header}: {first}: {match}: Case Else: {other}: End Select",
+            _ => $"{header}: {first}: {match}: Case Else: {other}: End Select: Debug.Print \"behind\"",
+        };
+        await Run($"""
+            Dim z As Long, s As Single, d As Double, b As Boolean, r As String
+            Dim vd As Variant, vb As Variant, vc As Variant, ve As Variant, vs As Variant, vi As Variant
+            s = 0.1: d = 5.5: b = True
+            vd = 5.5: vb = True: vc = CCur(1): vs = "10": vi = 1
+            r = "none"
+            On Error Resume Next
+            {statement}
+            Debug.Print r & "|" & Err.Number
+            """);
+        var result = $"{arm}|{error}";
+        AssertLog(layout switch { 5 => ["before", result], 6 => ["behind", result], _ => [result] });
+    }
+
+    [Fact]
+    public async Task The_issue_example_runs_Case_zero_and_keeps_the_selector_error()
+    {
+        await Run("""
+            Dim z As Long, r As String
+            On Error Resume Next
+            Select Case 1 \ z: Case 0: r = "zero": Case Else: r = "else": End Select
+            Debug.Print r & "|" & Err.Number
+            """);
+        AssertLog(["zero|11"]);
+    }
+
+    [Theory]
+    [InlineData(@"1 \ z", "Empty")]
+    [InlineData(@"vd \ 0.1", "0")]
+    public async Task The_selectors_starting_value_matches_the_measured_Case(string selector, string test)
+    {
+        // #8952's p-code row complements the fractional Case above for a Long and a Variant.
+        await Run($"""
+            Dim z As Long, vd As Variant
+            vd = 5.5
+            On Error Resume Next
+            Select Case {selector}: Case {test}: Debug.Print "case|" & Err.Number: End Select
+            """);
+        AssertLog(["case|11"]);
+    }
+
+    [Fact]
+    public async Task A_faulting_selector_runs_once_on_each_pass_of_a_one_line_loop()
+    {
+        // #8952's integer division with a counted left operand. The matching arm still uses the normal per-statement trap.
+        await Run("""
+            Dim i As Long, z As Long
+            On Error Resume Next
+            For i = 1 To 2: Select Case Counted() \ z: Case 0: Debug.Print "case|" & Err.Number: Err.Raise 5: Debug.Print "body|" & Err.Number: End Select: Next
+            Function Counted() As Long
+                Debug.Print "selector"
+                Counted = 1
+            End Function
+            """);
+        AssertLog(["selector", "case|11", "body|5", "selector", "case|11", "body|5"]);
+    }
+
+    // The selector fault in these shapes is outside #8952's measurements. Keep the existing interpreter behavior.
+    [Theory]
+    [InlineData("Select Case 1 \\ _\n z: Case 0: Debug.Print \"case\": End Select")]
+    [InlineData("Select Case 1 \\ z: Case 0: Debug.Print \"case\": End _\n Select")]
+    [InlineData("If True Then Select Case 1 \\ z: Case 0: Debug.Print \"case\": End Select")]
+    public async Task A_continued_Select_or_one_inside_an_inline_If_keeps_skipping_the_Cases(string statement)
+    {
+        await Run($"Dim z As Long\nOn Error Resume Next\n{statement}\nDebug.Print \"behind|\" & Err.Number");
+        AssertLog(["behind|11"]);
+    }
+
+    [Fact]
+    public async Task Resume_Next_from_a_handler_still_continues_after_the_Select()
+    {
+        await Run("""
+            Dim z As Long
+            On Error GoTo Handler
+            Select Case 1 \ z: Case 0: Debug.Print "case": End Select: Debug.Print "behind"
+            Exit Sub
+            Handler:
+                Debug.Print "handler|" & Err.Number
+                Resume Next
+            """);
+        AssertLog(["handler|11", "behind"]);
+    }
+
+    [Fact]
+    public async Task A_faulting_selector_without_a_handler_still_raises()
+    {
+        var run = () => Run("""
+            Dim z As Long
+            Select Case 1 \ z: Case 0: Debug.Print "case": End Select
+            """);
+        (await run.Should().ThrowAsync<VBRunTimeException>()).Which.Error.ErrNo.Should().Be(11);
+    }
+
     public static TheoryData<string, string, string[]> Loops => new()
     {
         {

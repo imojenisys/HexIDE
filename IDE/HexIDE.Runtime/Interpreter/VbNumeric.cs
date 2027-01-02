@@ -814,7 +814,7 @@ public static class VbNumeric
 
     // ===== helpers =====
 
-    private static VT IntResultType(VT l, VT r)
+    internal static VT IntResultType(VT l, VT r)
     {
         if (l == VT.LongLong || r == VT.LongLong) return VT.LongLong;
         int li = CoreRank(l), ri = CoreRank(r);

@@ -5775,11 +5775,25 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
         Task<ControlFlow> RunCaseBody(VB6Parser.SC_CaseContext matching) => RunBranch(matching.block(), context.END_SELECT());
         if (ResumedBlock(context) is { } resumed)
             return await RunBranch(resumed, context.END_SELECT());
-        // A selector that raises under Resume Next skips the whole statement, through the per-statement trap. That is
-        // what p-code does every time, and what native code does for a numeric selector whose Cases are constants. Native
-        // code otherwise goes on to test the Cases against a selector it never computed, or reaches Case Else for an
+        // A selector that raises under Resume Next skips the whole statement, through the per-statement trap, when
+        // there is any line break inside it. P-code goes on to the Cases if the whole block fits on one line (#8952).
+        // The #839 native probe also skipped a numeric selector with constant Cases. Native code otherwise
+        // goes on to test the Cases against a selector it never computed, or reaches Case Else for an
         // object selector (measured, #839), which is not something to reproduce.
-        var value = await expressionExecutor.EvaluateScalarFast(context.valueStmt());
+        var selector = context.valueStmt();
+        var evaluator = expressionExecutor;
+        Vb6Value value;
+        try
+        {
+            value = await evaluator.EvaluateScalarFast(selector);
+        }
+        catch (VBRunTimeException error) when (ResumesNext
+            && evaluator.SelectCaseStartAfterError(selector, error) is { } start && IsSingleLineSelect(context))
+        {
+            Locate(error, context);
+            CaptureError(error);
+            value = start;
+        }
         // The literals are Variants too, as beside an operator: `Select Case Null` matches nothing, `Case Null` included, and Empty matches Empty (measured).
         if (value.IsNull || value.Type == Vb6Value.ValueType.EmptyVariant)
             value = value.AsVariant();
@@ -5842,6 +5856,20 @@ public partial class StatementExecutor : VB6Visitor<Task<ControlFlow>>, Debuggin
 
         await LineGate(context.END_SELECT());
         return ControlFlow.Nothing;
+    }
+
+    private static bool IsSingleLineSelect(VB6Parser.SelectCaseStmtContext context)
+    {
+        var opener = context.Start;
+        var closer = context.END_SELECT().Symbol;
+        if (opener.Line != closer.Line)
+            return false;
+        for (var parent = context.Parent; parent is not null; parent = parent.Parent)
+            if (parent is VB6Parser.InlineIfBodyContext)
+                return false;
+        // A continuation in End Select itself is inside the block even though the token starts on the opener's line.
+        var text = opener.InputStream.GetText(Antlr4.Runtime.Misc.Interval.Of(opener.StartIndex, closer.StopIndex));
+        return text.AsSpan().IndexOfAny('\r', '\n') < 0;
     }
 
     /// <summary>
