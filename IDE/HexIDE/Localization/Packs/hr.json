@@ -845,6 +845,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Povezano uređivanje (preimenovanje drugih upotreba varijable tijekom pisanja)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatske brze informacije",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatsko uvlačenje",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Prilagodi razmake pri napuštanju retka prema pravilima njegova jezika",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Oblikuj pri spremanju",
     "Str.Options.EditorGeneral.Display.Header": "Prikaz",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Prikaži minikartu",

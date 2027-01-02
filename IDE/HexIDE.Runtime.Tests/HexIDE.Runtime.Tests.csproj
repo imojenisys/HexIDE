@@ -51,6 +51,7 @@
     <ItemGroup>
         <Compile Include="..\HexIDE.Tests\Pdf\PdfTestStreams.cs" Link="Pdf\PdfTestStreams.cs" />
         <None Include="..\HexIDE.Tests\Pdf\Fixtures\HexPrintTest.ttf" Link="Pdf\HexPrintTest.ttf" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="..\HexIDE.Tests\TestData\LineSpacing\as-vb6-writes-it.tsv" Link="TestData\LineSpacing\as-vb6-writes-it.tsv" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <!-- Redirect before any test can read or write the contributor's IDE profile (#3805). -->

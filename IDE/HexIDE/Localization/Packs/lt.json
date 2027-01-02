@@ -806,6 +806,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Susietasis redagavimas (kitų kintamojo naudojimo vietų pervardijimas rašant)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatiškai rodyti trumpąją informaciją",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatinė įtrauka",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Paliekant eilutę sutvarkyti tarpus pagal jos kalbos taisykles",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formatuoti įrašant",
     "Str.Options.EditorGeneral.Display.Header": "Rodymas",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Rodyti miniatiūrinį žemėlapį",

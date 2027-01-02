@@ -2044,6 +2044,57 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
         return edits;
     }
 
+    internal bool ContinuesForSpacing(string text)
+    {
+        if (!settingsService.SpaceCommittedLine || OwnerProject is null || Format is not ILineSpacingFormatter formatter)
+            return false;
+        try { return formatter.Continues(text); }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "The project format could not check whether the committed line continues");
+            return false;
+        }
+    }
+
+    internal TextChange[] SpaceCommittedLine(IReadOnlyList<string> statement, int index, DocumentLine line)
+    {
+        if (!settingsService.SpaceCommittedLine || IsReadOnly || SupportsOnTypeFormatting("\n")
+            || OwnerProject is not { } project || Format is not ILineSpacingFormatter formatter)
+            return [];
+
+        var regions = typedLine == line
+            ? RegionReader.Regions(Document.Text, bufferPrefix.Length, PrefixIsEntireHeader)
+            : ReadOnlyRegionsNow;
+        if (ReadOnlyRegions.Changes(regions, line.Offset, line.Length))
+            return [];
+
+        try
+        {
+            var isClass = formDefinition is not null || moduleDefinition is { Kind: not ModuleKind.StandardModule };
+            var edits = formatter.SpaceLine(statement, index, isClass, project).ToArray();
+            var text = statement[index];
+            var end = 0;
+            var start = -1;
+            foreach (var edit in edits)
+            {
+                if (edit.Offset < end || edit.Offset == start || edit.Offset > text.Length
+                    || edit.Length < 0 || edit.Length > text.Length - edit.Offset
+                    || edit.Text is null || edit.Text.AsSpan().ContainsAnyExcept(' ', '\t')
+                    || text.AsSpan(edit.Offset, edit.Length).ContainsAnyExcept(' ', '\t')
+                    || ReadOnlyRegions.Changes(regions, line.Offset + edit.Offset, edit.Length))
+                    return [];
+                start = edit.Offset;
+                end = edit.Offset + edit.Length;
+            }
+            return edits;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "The project format could not space the committed line");
+            return [];
+        }
+    }
+
     private string TextForRegions(string text, int prefixLength)
     {
         if (typedLine is not { IsDeleted: false } line || line.EndOffset > text.Length)

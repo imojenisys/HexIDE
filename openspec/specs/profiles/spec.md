@@ -105,7 +105,7 @@ or explicitly excluded with a reason next to the loader's allowlist.
 - `activeLook`, the id of the look the IDE starts with, or empty for none, which selects nothing unless something trusted offers it;
 - the number `editorFontSize` (6–72) and the integer `stickyScrollDepth` (1–10), matching Options;
 - `true` or `false` for `requireVariableDeclaration`, `autoListMembers`, `listMembersAsYouType`, `autoQuickInfo`, `autoIndent`,
-  `formatOnSave`, `showGrid`, `alignToGrid`, `promptForProjectOnStartup`, `isStandardToolbarVisible`,
+  `spaceCommittedLine`, `formatOnSave`, `showGrid`, `alignToGrid`, `promptForProjectOnStartup`, `isStandardToolbarVisible`,
   `isEditToolbarVisible`, `isDebugToolbarVisible`, `isFormEditorToolbarVisible`, `isMinimapVisible`,
   `showInlayHints`, `showCodeLenses`, `showQuickFixBulb`, `colorBracketsByDepth`, `showIndentGuides` and `isStickyScrollEnabled`;
 - `languageServerSettings`, an object keyed by server id whose values are JSON objects.

@@ -798,6 +798,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Modification liée (renommer les autres occurrences d’une variable pendant la saisie)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Info rapide automatique",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Indentation automatique",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Ajuster les espaces en quittant une ligne selon les règles de son langage",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Mettre en forme à l'enregistrement",
     "Str.Options.EditorGeneral.Display.Header": "Affichage",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Afficher les indications intégrées",

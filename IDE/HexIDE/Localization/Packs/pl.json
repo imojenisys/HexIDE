@@ -793,6 +793,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Edycja powiązana (zmiana nazwy w pozostałych użyciach zmiennej podczas pisania)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatyczne szybkie informacje",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatyczne wcięcia",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Dostosuj odstępy przy opuszczaniu wiersza zgodnie z regułami jego języka",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formatuj przy zapisie",
     "Str.Options.EditorGeneral.Display.Header": "Wyświetlanie",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Pokaż wskazówki w kodzie",

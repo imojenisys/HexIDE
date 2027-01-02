@@ -1259,9 +1259,9 @@ closer at the opener's indentation (#2669).
 
 The code editor SHALL apply its project format's local line correction to the physical line typed in
 when the caret of the typing pane moves to another line. It SHALL preserve the destination caret and
-selection through the edit, without scrolling to the corrected line, changing its indentation or
-adding a block closer. The correction SHALL join the typing's undo group when it is still the last
-group and SHALL be skipped while redo is available. A pane switch, a save or a run without caret
+selection through the edit, without scrolling to the corrected line or adding a block closer.
+Case and literal correction SHALL preserve indentation. The correction SHALL join the typing's undo
+group when it is still the last group and SHALL be skipped while redo is available. A pane switch, a save or a run without caret
 movement SHALL leave the line as typed. A correction SHALL skip read-only regions, read-only
 documents and documents whose language server claims newline on-type formatting.
 
@@ -1271,6 +1271,29 @@ documents and documents whose language server claims newline on-type formatting.
 - **WHEN** they leave the line with Down or press Enter at its end
 - **THEN** the line reads `MsgBox "abc" _`
 - **AND** on Down, one undo restores the line as it was before typing
+
+### Requirement: Space the typed line on commit
+
+With the Editor spacing option enabled by default, the editor SHALL ask its project format for
+gap edits after local case and literal correction. It SHALL accept only ordered, non-overlapping
+edits of spaces and tabs on the committed physical line. Spacing SHALL follow the same caret,
+undo, protection and language-server rules as line correction.
+
+#### Scenario: A typed assignment is spaced on departure
+
+- **GIVEN** the user types `n=1+2` in a Basic code window
+- **WHEN** the user leaves the line with Enter, an arrow key, Page Down or a click on another line
+- **THEN** the line reads `n = 1 + 2`
+- **AND** the editor SHALL keep existing spacing on lines the user passed through without editing
+
+#### Scenario: A continued statement is committed with Enter
+
+- **GIVEN** the user types a continued statement
+- **WHEN** the user presses Enter at the end of a physical line
+- **THEN** spacing SHALL wait until the statement is finished
+- **AND** the Basic provider SHALL space each changed physical line the editor commits, following
+  the [#8329 measurements](https://github.com/hexide-io/HexIDE/issues/8329) wherever the interpreter's
+  token kinds and text outside blank gaps are preserved
 
 ### Requirement: Auto-close preserves existing block closers
 

@@ -811,6 +811,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Edició vinculada (canviar el nom dels altres usos d’una variable mentre escriviu)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Informació ràpida automàtica",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Sagnat automàtic",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Ajusta els espais de la línia en sortir-ne segons les regles del seu llenguatge",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Dona format en desar",
     "Str.Options.EditorGeneral.Display.Header": "Visualització",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Mostra el minimapa",

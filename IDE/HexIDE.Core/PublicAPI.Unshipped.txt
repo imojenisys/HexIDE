@@ -518,6 +518,9 @@ HexIDE.Language.IDeclarationReader
 HexIDE.Language.IDeclarationReader.Declarations(string! source) -> System.Collections.Generic.IReadOnlyList<HexIDE.Lsp.Messages.DocumentSymbol!>!
 HexIDE.Language.ILineCommitFormatter
 HexIDE.Language.ILineCommitFormatter.NormalizeLine(string! line, bool closeLiteral) -> (string? CasedText, HexIDE.Language.TextChange? Insertion)
+HexIDE.Language.ILineSpacingFormatter
+HexIDE.Language.ILineSpacingFormatter.Continues(string! line) -> bool
+HexIDE.Language.ILineSpacingFormatter.SpaceLine(System.Collections.Generic.IReadOnlyList<string!>! statement, int line, bool isClass, HexIDE.Runtime.ProjectElements.ProjectDefinition! project) -> System.Collections.Generic.IReadOnlyList<HexIDE.Language.TextChange>!
 HexIDE.Language.INewNameReader
 HexIDE.Language.INewNameReader.IsNewName(string! source, int offset) -> bool
 HexIDE.Language.LanguageEditing

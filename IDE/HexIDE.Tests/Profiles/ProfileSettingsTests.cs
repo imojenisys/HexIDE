@@ -180,6 +180,16 @@ public sealed class ProfileSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AProfileCanTurnCommittedLineSpacingOffAndTheUserCanTurnItOn()
+    {
+        Create("{}").SpaceCommittedLine.Should().BeTrue();
+        Create("""{"spaceCommittedLine":false}""").SpaceCommittedLine.Should().BeFalse();
+
+        File.WriteAllText(SettingsPath, """{"spaceCommittedLine":true}""");
+        Create("""{"spaceCommittedLine":false}""").SpaceCommittedLine.Should().BeTrue();
+    }
+
+    [Fact]
     public void ExplicitSavedHostDefaultWinsWithoutPersistingProfileValues()
     {
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new { tabWidth = SettingsDefaults.TabWidth }));

@@ -832,6 +832,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "עריכה מקושרת (שינוי שם בשימושים האחרים של משתנה תוך כדי הקלדה)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "מידע מהיר אוטומטי",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "הזחה אוטומטית",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "התאמת הרווחים בעת יציאה משורה לפי כללי השפה שלה",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "עיצוב בעת שמירה",
     "Str.Options.EditorGeneral.Display.Header": "תצוגה",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "הצגת רמזים בתוך הקוד",

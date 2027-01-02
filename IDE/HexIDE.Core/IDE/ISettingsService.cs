@@ -47,6 +47,7 @@ public interface ISettingsService : INotifyPropertyChanged
     /// Automatically indent new lines to match the previous line.
     /// </summary>
     bool AutoIndent { get; set; }
+    bool SpaceCommittedLine { get; set; }
 
     /// <summary>
     /// Number of spaces per indentation level (1–32).

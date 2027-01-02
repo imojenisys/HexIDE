@@ -5,6 +5,9 @@ using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using HexIDE.Forms.ViewModels;
 using HexIDE.Forms.Views;
@@ -72,6 +75,41 @@ public sealed class ArchiveProjectSavingTests : IDisposable
         {
             window.Close();
             c.ProjectManager.UnloadAllProjects();
+            await c.ArchiveProjects.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LeavingATwinBasicLineKeepsItsSpacing()
+    {
+        await using var owned = new RealComposition();
+        var c = owned.Composition;
+        _ = c.Root;
+        c.SettingsService.SpaceCommittedLine = true;
+        await c.ArchiveProjects.Open(Write("Main.twin"));
+        c.ArchiveProjects.OpenDocument(c.ArchiveProjects.Projects.Single().Root.Children.Single());
+        var tab = c.DocumentDockService.OpenDocuments.OfType<ArchiveDocumentViewModel>().Single();
+        var view = new ArchiveDocumentView { DataContext = tab };
+        var window = new Window { Content = view, Width = 600, Height = 400 };
+        window.Show();
+        try
+        {
+            var editor = view.FindControl<TextEditor>("Editor")!;
+            editor.TextArea.Focus().Should().BeTrue();
+            editor.CaretOffset = tab.Document.TextLength;
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyTextInput("n=1+2");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+            editor.TextArea.Caret.Line.Should().Be(3);
+            tab.Document.GetText(tab.Document.GetLineByNumber(2)).Should().Be("n=1+2");
+        }
+        finally
+        {
+            window.Close();
+            tab.IsModified = false;
             await c.ArchiveProjects.Close();
         }
     }

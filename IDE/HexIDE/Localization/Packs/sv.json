@@ -754,6 +754,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Länkad redigering (byt namn på andra användningar av en variabel medan du skriver)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatisk snabbinfo",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatiskt indrag",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Justera mellanrum enligt språkets regler när du lämnar en rad",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formatera vid spara",
     "Str.Options.EditorGeneral.Display.Header": "Visning",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Visa infogade tips",

@@ -98,6 +98,9 @@ dotnet_diagnostic.RS0016.severity = error
 [Language/ILineCommitFormatter.cs]
 dotnet_diagnostic.RS0016.severity = error
 
+[Language/ILineSpacingFormatter.cs]
+dotnet_diagnostic.RS0016.severity = error
+
 [Language/INewNameReader.cs]
 dotnet_diagnostic.RS0016.severity = error
 

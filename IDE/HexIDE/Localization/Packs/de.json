@@ -798,6 +798,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Verknüpftes Bearbeiten (andere Verwendungen einer Variablen beim Tippen umbenennen)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatische Kurzinfo",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatischer Einzug",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Beim Verlassen einer Zeile die Leerzeichen nach den Regeln ihrer Sprache setzen",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Beim Speichern formatieren",
     "Str.Options.EditorGeneral.Display.Header": "Anzeige",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Inline-Hinweise anzeigen",

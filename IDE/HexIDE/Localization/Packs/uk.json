@@ -754,6 +754,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Пов’язане редагування (перейменування інших використань змінної під час введення)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Автоматичні короткі відомості",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Автоматичний відступ",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Розставляти пробіли під час виходу з рядка за правилами його мови",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Форматувати під час збереження",
     "Str.Options.EditorGeneral.Display.Header": "Відображення",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Показувати вбудовані підказки",

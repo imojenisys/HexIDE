@@ -759,6 +759,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Sammenkædet redigering (omdøb andre anvendelser af en variabel, mens du skriver)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatisk hurtig info",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatisk indrykning",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Tilpas mellemrum på linjen, når du forlader den, efter sprogets regler",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formatér ved gem",
     "Str.Options.EditorGeneral.Display.Header": "Visning",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Vis indlejrede tip",

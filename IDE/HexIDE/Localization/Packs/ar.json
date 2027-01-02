@@ -798,6 +798,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "تحرير مرتبط (إعادة تسمية استخدامات المتغير الأخرى أثناء الكتابة)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "المعلومات السريعة التلقائية",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "المسافة البادئة التلقائية",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "ضبط المسافات في السطر عند مغادرته وفقًا لقواعد لغته",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "التنسيق عند الحفظ",
     "Str.Options.EditorGeneral.Display.Header": "العرض",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "إظهار تلميحات التعليمات البرمجية",

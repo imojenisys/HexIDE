@@ -141,6 +141,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
     private bool _linkedEditing = SettingsDefaults.LinkedEditing;
     private bool _autoQuickInfo = SettingsDefaults.AutoQuickInfo;
     private bool _autoIndent = SettingsDefaults.AutoIndent;
+    private bool _spaceCommittedLine = SettingsDefaults.SpaceCommittedLine;
     private string _editorFontFamily = SettingsDefaults.EditorFontFamily;
     private double _editorFontSize = SettingsDefaults.EditorFontSize;
     private int _tabWidth = SettingsDefaults.TabWidth;
@@ -263,6 +264,12 @@ public partial class SettingsService : ObservableObject, ISettingsService
     {
         get => _autoIndent;
         set => SetProperty(ref _autoIndent, value);
+    }
+
+    public bool SpaceCommittedLine
+    {
+        get => _spaceCommittedLine;
+        set => SetProperty(ref _spaceCommittedLine, value);
     }
 
     public string EditorFontFamily
@@ -568,6 +575,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
                 LinkedEditing = _linkedEditing,
                 AutoQuickInfo = _autoQuickInfo,
                 AutoIndent = _autoIndent,
+                SpaceCommittedLine = _spaceCommittedLine,
                 TabWidth = _tabWidth,
                 EditorFontFamily = _editorFontFamily,
                 EditorFontSize = _editorFontSize,
@@ -709,6 +717,7 @@ public partial class SettingsService : ObservableObject, ISettingsService
             LinkedEditing = data.LinkedEditing;
             AutoQuickInfo = data.AutoQuickInfo;
             AutoIndent = data.AutoIndent;
+            SpaceCommittedLine = data.SpaceCommittedLine;
             TabWidth = data.TabWidth;
             EditorFontFamily = data.EditorFontFamily;
             EditorFontSize = data.EditorFontSize;
@@ -784,6 +793,9 @@ public partial class SettingsService : ObservableObject, ISettingsService
 
         [JsonPropertyName("autoIndent")]
         public bool AutoIndent { get; set; } = SettingsDefaults.AutoIndent;
+
+        [JsonPropertyName("spaceCommittedLine")]
+        public bool SpaceCommittedLine { get; set; } = SettingsDefaults.SpaceCommittedLine;
 
         [JsonPropertyName("editorColorOverrides")]
         public Dictionary<string, Dictionary<string, EditorTokenColors>> EditorColorOverrides { get; set; } = new();

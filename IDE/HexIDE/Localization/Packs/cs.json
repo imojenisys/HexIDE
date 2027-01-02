@@ -798,6 +798,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Propojené úpravy (při psaní přejmenovat i ostatní výskyty proměnné)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatické rychlé informace",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatické odsazení",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Upravit mezery při opuštění řádku podle pravidel jeho jazyka",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formátovat při uložení",
     "Str.Options.EditorGeneral.Display.Header": "Zobrazení",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Zobrazit vložené nápovědy",

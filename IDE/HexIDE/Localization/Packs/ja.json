@@ -832,6 +832,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "連動編集（入力中に変数の他の使用箇所の名前も変更する）",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "クイックヒントを自動的に表示",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "自動インデント",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "行から移動するときに言語の規則に従って空白を調整する",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "保存時に整形",
     "Str.Options.EditorGeneral.Display.Header": "表示",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "インレイヒントを表示",

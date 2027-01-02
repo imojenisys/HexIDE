@@ -754,6 +754,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Chỉnh sửa liên kết (đổi tên các chỗ dùng khác của biến khi nhập)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Tự động thông tin nhanh",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Tự động thụt lề",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Điều chỉnh khoảng trắng theo quy tắc của ngôn ngữ khi rời khỏi dòng",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Định dạng khi lưu",
     "Str.Options.EditorGeneral.Display.Header": "Hiển thị",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Hiện gợi ý nội tuyến",

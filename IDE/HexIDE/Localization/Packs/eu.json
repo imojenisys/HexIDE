@@ -772,6 +772,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Lotutako edizioa (aldagaiaren beste erabilerak berrizendatu idatzi ahala)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Informazio azkar automatikoa",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Koskatu automatikoki",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Doitu lerroko zuriuneak lerrotik irtetean, haren lengoaiaren arauen arabera",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Eman formatua gordetzean",
     "Str.Options.EditorGeneral.Display.Header": "Bistaratzea",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Erakutsi minimapa",

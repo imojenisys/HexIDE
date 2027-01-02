@@ -24,6 +24,7 @@ public static class SettingsDefaults
     public const bool LinkedEditing = false;
     public const bool AutoQuickInfo = true;
     public const bool AutoIndent = true;
+    public const bool SpaceCommittedLine = true;
     public const int TabWidth = 4;
     // Off, as VB6 saves only what was edited: formatting re-indents the rest of the file on the first save (#8260).
     public const bool FormatOnSave = false;

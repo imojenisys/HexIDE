@@ -810,6 +810,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Linked editing (rename a variable's other uses as you type)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Auto Quick Info",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Auto Indent",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Space a line when you leave it, as its language does",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Format on Save",
     "Str.Options.EditorGeneral.Display.Header": "Display",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Show inlay hints",

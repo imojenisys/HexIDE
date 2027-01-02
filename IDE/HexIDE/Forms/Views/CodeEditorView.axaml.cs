@@ -2231,6 +2231,7 @@ public partial class CodeEditorView : UserControl
     // Attribute ownership is shared and can outlast the caret while a selection still touches the line.
     // Correction follows the caret of the pane that typed the line, including when that caret extends a selection.
     private (DocumentLine Line, string Text, ITextSourceVersion Version, object? Group)? _lineToCommit;
+    private readonly Dictionary<DocumentLine, (string Before, string After)> _spacingLines = [];
     private int _lineCommitGeneration;
     private bool _applyingLineCommit;
 
@@ -2260,6 +2261,7 @@ public partial class CodeEditorView : UserControl
     private void ClearLineCommit()
     {
         _lineToCommit = null;
+        _spacingLines.Clear();
         _lineCommitGeneration++;
     }
 
@@ -2269,6 +2271,7 @@ public partial class CodeEditorView : UserControl
         if (!doc.UndoStack.AcceptChanges)
         {
             _lineCommitGeneration++;
+            _spacingLines.Clear();
             if (_lineToCommit is { } pending && (pending.Line.IsDeleted
                 || doc.GetText(pending.Line.Offset, pending.Line.Length) != pending.Text))
                 _lineToCommit = null;
@@ -2283,7 +2286,16 @@ public partial class CodeEditorView : UserControl
         if (_normalizeTypedEdit)
         {
             var line = doc.GetLineByOffset(end);
-            _lineToCommit = (line, doc.GetText(line.Offset, line.Length), doc.Version, doc.UndoStack.LastGroupDescriptor);
+            var text = doc.GetText(line.Offset, line.Length);
+            _lineToCommit = (line, text, doc.Version, doc.UndoStack.LastGroupDescriptor);
+            if (_spacingLines.TryGetValue(line, out var typed))
+            {
+                _spacingLines[line] = (typed.Before, text);
+                var first = FirstLineForSpacing(vm, line);
+                foreach (var previous in _spacingLines.Keys.ToArray())
+                    if (previous.IsDeleted || previous.LineNumber < first || previous.LineNumber > line.LineNumber)
+                        _spacingLines.Remove(previous);
+            }
         }
     }
 
@@ -2301,6 +2313,9 @@ public partial class CodeEditorView : UserControl
         }
         if (doc.GetLineByOffset(TextEditor.CaretOffset) == line) return;
         _lineToCommit = null;
+        var finished = !vm.ContinuesForSpacing(pending.Text);
+        var space = finished && WasTyped(line, pending.Text);
+        if (finished) _spacingLines.Clear();
         if (!doc.UndoStack.AcceptChanges || doc.UndoStack.CanRedo) return;
 
         // Key and pointer handlers can still be extending the selection. Let them finish and let the
@@ -2313,7 +2328,12 @@ public partial class CodeEditorView : UserControl
                 || doc.GetText(line.Offset, line.Length) != pending.Text) return;
 
             var edits = vm.NormalizeCommittedLine(line, pending.Text, closeLiteral: true);
-            if (edits == default) return;
+            var first = space ? FirstLineForSpacing(vm, line) : line.LineNumber;
+            if (edits == default && !space) return;
+
+            // With casing or a quote pending, the provider needs to see that text before choosing its gaps.
+            var gaps = edits == default ? SpacingEdits(vm, first, line) : [];
+            if (edits == default && gaps.Length == 0) return;
 
             if (doc.UndoStack.CanUndo && ReferenceEquals(doc.Version, pending.Version)
                 && ReferenceEquals(doc.UndoStack.LastGroupDescriptor, pending.Group))
@@ -2324,9 +2344,50 @@ public partial class CodeEditorView : UserControl
             {
                 using var update = doc.RunUpdate();
                 ApplyLineCommit(doc, line, edits);
+                if (space)
+                    ApplySpacing(doc, line, edits == default ? gaps : SpacingEdits(vm, first, line));
             }
             finally { doc.UndoStack.EndUndoGroup(); }
         }, Avalonia.Threading.DispatcherPriority.Input);
+    }
+
+    private bool WasTyped(DocumentLine line, string text) =>
+        _spacingLines.TryGetValue(line, out var typed) && typed.After == text && typed.Before != text;
+
+    private static int FirstLineForSpacing(CodeEditorViewModel vm, DocumentLine line)
+    {
+        while (line.PreviousLine is { } previous
+               && vm.ContinuesForSpacing(vm.Document.GetText(previous.Offset, previous.Length)))
+            line = previous;
+        return line.LineNumber;
+    }
+
+    private static TextChange[] SpacingEdits(CodeEditorViewModel vm, int first, DocumentLine line, int? last = null)
+    {
+        var doc = vm.Document;
+        var statement = new string[(last ?? line.LineNumber) - first + 1];
+        for (var i = 0; i < statement.Length; i++)
+        {
+            var physical = doc.GetLineByNumber(first + i);
+            statement[i] = doc.GetText(physical.Offset, physical.Length);
+        }
+        return vm.SpaceCommittedLine(statement, line.LineNumber - first, line);
+    }
+
+    private void ApplySpacing(TextDocument doc, DocumentLine line, TextChange[] edits)
+    {
+        if (edits.Length == 0) return;
+        var owner = _splitOwner ?? this;
+        owner._applyingLineCommit = true;
+        try
+        {
+            for (var i = edits.Length - 1; i >= 0; i--)
+            {
+                var edit = edits[i];
+                doc.Replace(line.Offset + edit.Offset, edit.Length, edit.Text);
+            }
+        }
+        finally { owner._applyingLineCommit = false; }
     }
 
     private int ApplyLineCommit(TextDocument doc, DocumentLine line, (string? CasedText, TextChange? Insertion) edits)
@@ -2353,6 +2414,18 @@ public partial class CodeEditorView : UserControl
 
     private void OnDocumentChangingForResetPrompt(object? sender, DocumentChangeEventArgs e)
     {
+        if (sender is TextDocument doc && doc.UndoStack.AcceptChanges && IsActivePane && _normalizeTypedEdit
+            && DataContext is CodeEditorViewModel { Settings.SpaceCommittedLine: true }
+            && !(_splitOwner ?? this)._applyingLineCommit)
+        {
+            var line = doc.GetLineByOffset(e.Offset);
+            if (e.Offset + e.RemovalLength <= line.EndOffset && !e.InsertedText.Text.AsSpan().ContainsAny('\r', '\n'))
+            {
+                var text = doc.GetText(line.Offset, line.Length);
+                if (!_spacingLines.TryGetValue(line, out var typed) || typed.After != text)
+                    _spacingLines[line] = (text, text);
+            }
+        }
         if (!_resetPromptArmed || (_splitOwner ?? this)._applyingLineCommit)
             return;
         // One key can make several changes. Leave the arm set until a change needs the prompt.
@@ -2962,12 +3035,14 @@ public partial class CodeEditorView : UserControl
             {
                 // 1. Case-correct all physical lines of the committed logical line
                 var offsetAdjustment = 0;
+                var typedLines = new List<DocumentLine>();
                 for (var lineNum = startLineNumber; normalize && vm is not null && lineNum <= currentLineNumber; lineNum++)
                 {
                     var dl = doc.GetLineByNumber(lineNum);
                     // A committed line inside a region keeps its casing: re-casing it is a rewrite of text
                     // only the IDE may change, and the insert rule does not cover rewriting a line.
                     var lineText = doc.GetText(dl.Offset, dl.Length);
+                    if (WasTyped(dl, lineText)) typedLines.Add(dl);
                     var edits = vm.NormalizeCommittedLine(dl, lineText,
                         closeLiteral: lineNum == currentLineNumber && caretOffset == dl.EndOffset);
                     offsetAdjustment += ApplyLineCommit(doc, dl, edits);
@@ -2975,6 +3050,17 @@ public partial class CodeEditorView : UserControl
 
                 // Recalculate caret offset after normalization (line lengths may change)
                 var adjustedCaretOffset = caretOffset + offsetAdjustment;
+                _spacingLines.Clear();
+                if (vm is not null && vm.Settings.SpaceCommittedLine && typedLines.Count > 0)
+                {
+                    var anchor = doc.CreateAnchor(adjustedCaretOffset);
+                    anchor.SurviveDeletion = true;
+                    anchor.MovementType = AnchorMovementType.AfterInsertion;
+                    var first = Math.Max(startLineNumber, FirstLineForSpacing(vm, currentDocLine));
+                    foreach (var line in typedLines.Where(line => line.LineNumber >= first))
+                        ApplySpacing(doc, line, SpacingEdits(vm, first, line, currentLineNumber));
+                    adjustedCaretOffset = anchor.Offset;
+                }
 
                 var updatedLine = doc.GetLineByNumber(currentLineNumber);
                 var updatedLineText = doc.GetText(updatedLine.Offset, updatedLine.Length);

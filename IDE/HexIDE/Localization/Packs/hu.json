@@ -806,6 +806,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Összekapcsolt szerkesztés (a változó többi előfordulásának átnevezése gépelés közben)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatikus gyorsinformáció",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatikus behúzás",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "A szóközök igazítása a sor elhagyásakor a nyelv szabályai szerint",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formázás mentéskor",
     "Str.Options.EditorGeneral.Display.Header": "Megjelenítés",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Minitérkép megjelenítése",

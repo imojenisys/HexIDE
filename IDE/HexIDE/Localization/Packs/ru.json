@@ -754,6 +754,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Связанное редактирование (переименование других использований переменной при вводе)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Автоматическая краткая справка",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Автоотступ",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Расставлять пробелы при выходе из строки по правилам её языка",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Форматировать при сохранении",
     "Str.Options.EditorGeneral.Display.Header": "Отображение",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Показывать встроенные подсказки",

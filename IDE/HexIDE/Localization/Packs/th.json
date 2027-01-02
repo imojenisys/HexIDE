@@ -767,6 +767,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "การแก้ไขแบบเชื่อมโยง (เปลี่ยนชื่อการใช้ตัวแปรในตำแหน่งอื่นขณะพิมพ์)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "แสดงข้อมูลด่วนอัตโนมัติ",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "เยื้องอัตโนมัติ",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "จัดช่องว่างตามกฎของภาษาเมื่อออกจากบรรทัด",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "จัดรูปแบบเมื่อบันทึก",
     "Str.Options.EditorGeneral.Display.Header": "การแสดงผล",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "แสดงแผนที่ย่อ",

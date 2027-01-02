@@ -759,6 +759,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Edição ligada (mudar o nome nas outras utilizações de uma variável ao escrever)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Informação Rápida Automática",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Indentação Automática",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Ajustar os espaços ao sair de uma linha de acordo com as regras da sua linguagem",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formatar ao Guardar",
     "Str.Options.EditorGeneral.Display.Header": "Apresentação",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Mostrar dicas no código",

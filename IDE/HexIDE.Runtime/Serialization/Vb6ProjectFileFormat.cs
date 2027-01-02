@@ -15,7 +15,7 @@ namespace HexIDE.Runtime.Serialization;
 /// provider registers it with VB6's project type (#5625).
 /// </summary>
 public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerText, IUnreadableDesignerProperties, IDesignerIconImport,
-    ILineCommitFormatter
+    ILineCommitFormatter, ILineSpacingFormatter
 {
     /// <summary>
     /// VB6's project type: <c>.vbp</c> projects and <c>.vbg</c> groups, exactly the files the Basic provider's grant reserves
@@ -45,6 +45,11 @@ public sealed class Vb6ProjectFileFormat : IProjectFileFormat, IQuotedDesignerTe
 
     (string? CasedText, TextChange? Insertion) ILineCommitFormatter.NormalizeLine(string line, bool closeLiteral) =>
         VbKeywordNormalizer.NormalizeLine(line, closeLiteral);
+
+    bool ILineSpacingFormatter.Continues(string line) => ReadOnlyRegions.EndsWithContinuation(line);
+
+    IReadOnlyList<TextChange> ILineSpacingFormatter.SpaceLine(IReadOnlyList<string> statement, int line, bool isClass, ProjectDefinition project) =>
+        VbLineSpacing.SpaceLine(statement, line, isClass, project.VbaBitness == VbaBitness.Bit64);
 
     /// <summary>
     /// VB6's three designer roots, by the type name a designer file gives each, and null for any other name. Not

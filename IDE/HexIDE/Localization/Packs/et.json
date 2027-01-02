@@ -772,6 +772,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Seotud redigeerimine (muutuja teiste kasutuskohtade ümbernimetamine tippimisel)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automaatne kiirteave",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automaatne taane",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Kohanda realt lahkudes tühikuid keele reeglite järgi",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Vorminda salvestamisel",
     "Str.Options.EditorGeneral.Display.Header": "Kuvamine",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Näita miniülevaadet",

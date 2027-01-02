@@ -297,6 +297,29 @@ public class SettingsServiceTests : IDisposable
     }
 
     [Fact]
+    public void SpacingToggleIsStagedPersistedAndRestored()
+    {
+        var setting = typeof(SettingsService).GetProperty("SpaceCommittedLine");
+        var option = typeof(HexIDE.Forms.ViewModels.Options.EditorGeneralPageViewModel).GetProperty("SpaceCommittedLine");
+        setting.Should().NotBeNull();
+        option.Should().NotBeNull();
+        var settings = CreateSut();
+        setting!.GetValue(settings).Should().Be(true);
+        var page = new HexIDE.Forms.ViewModels.Options.EditorGeneralPageViewModel(settings);
+        option!.GetValue(page).Should().Be(true);
+        option.SetValue(page, false);
+        setting.GetValue(settings).Should().Be(true);
+        page.SaveToSettings();
+        setting.GetValue(settings).Should().Be(false);
+        settings.Save().Should().BeNull();
+        setting.GetValue(CreateSut()).Should().Be(false);
+        page.RestoreDefaults();
+        page.SaveToSettings();
+        settings.Save().Should().BeNull();
+        setting.GetValue(CreateSut()).Should().Be(true);
+    }
+
+    [Fact]
     public void SavingPreservesFileAtOldStagingName()
     {
         var settings = CreateSut();

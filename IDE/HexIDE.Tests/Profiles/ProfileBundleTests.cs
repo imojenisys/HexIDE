@@ -79,6 +79,7 @@ public class ProfileBundleTests
     [InlineData("stickyScrollDepth", "0")]
     [InlineData("stickyScrollDepth", "11")]
     [InlineData("stickyScrollDepth", "1.5")]
+    [InlineData("spaceCommittedLine", "\"false\"")]
     [InlineData("showInlayHints", "\"false\"")]
     [InlineData("showCodeLenses", "0")]
     [InlineData("showQuickFixBulb", "\"yes\"")]

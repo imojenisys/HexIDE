@@ -26,6 +26,7 @@
                           Content="{DynamicResource Str.Options.EditorGeneral.CodeSettings.LinkedEditing}" />
                 <CheckBox IsChecked="{CompiledBinding AutoQuickInfo}" Content="{DynamicResource Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo}" />
                 <CheckBox IsChecked="{CompiledBinding AutoIndent}" Content="{DynamicResource Str.Options.EditorGeneral.CodeSettings.AutoIndent}" />
+                <CheckBox IsChecked="{CompiledBinding SpaceCommittedLine}" Content="{DynamicResource Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine}" />
                 <CheckBox IsChecked="{CompiledBinding FormatOnSave}" Content="{DynamicResource Str.Options.EditorGeneral.CodeSettings.FormatOnSave}" />
             </StackPanel>
         </HeaderedContentControl>

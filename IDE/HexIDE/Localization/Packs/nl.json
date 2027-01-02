@@ -793,6 +793,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Gekoppeld bewerken (andere toepassingen van een variabele tijdens het typen hernoemen)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automatische snelinfo",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatisch inspringen",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Spaties aanpassen bij het verlaten van een regel volgens de regels van de taal",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Opmaken bij opslaan",
     "Str.Options.EditorGeneral.Display.Header": "Weergave",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Inline-hints tonen",

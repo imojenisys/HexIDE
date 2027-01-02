@@ -22,6 +22,7 @@ public partial class EditorGeneralPageViewModel : ObservableObject, IOptionsPage
     [ObservableProperty] private bool _linkedEditing;
     [ObservableProperty] private bool _autoQuickInfo;
     [ObservableProperty] private bool _autoIndent;
+    [ObservableProperty] private bool _spaceCommittedLine;
     [ObservableProperty] private bool _formatOnSave;
     [ObservableProperty] private bool _isMinimapVisible;
     [ObservableProperty] private bool _showInlayHints;
@@ -41,6 +42,7 @@ public partial class EditorGeneralPageViewModel : ObservableObject, IOptionsPage
         LinkedEditing = _settings.LinkedEditing;
         AutoQuickInfo = _settings.AutoQuickInfo;
         AutoIndent = _settings.AutoIndent;
+        SpaceCommittedLine = _settings.SpaceCommittedLine;
         FormatOnSave = _settings.FormatOnSave;
         IsMinimapVisible = _settings.IsMinimapVisible;
         ShowInlayHints = _settings.ShowInlayHints;
@@ -61,6 +63,7 @@ public partial class EditorGeneralPageViewModel : ObservableObject, IOptionsPage
         _settings.LinkedEditing = LinkedEditing;
         _settings.AutoQuickInfo = AutoQuickInfo;
         _settings.AutoIndent = AutoIndent;
+        _settings.SpaceCommittedLine = SpaceCommittedLine;
         _settings.FormatOnSave = FormatOnSave;
         _settings.IsMinimapVisible = IsMinimapVisible;
         _settings.ShowInlayHints = ShowInlayHints;
@@ -81,6 +84,7 @@ public partial class EditorGeneralPageViewModel : ObservableObject, IOptionsPage
         LinkedEditing = SettingsDefaults.LinkedEditing;
         AutoQuickInfo = SettingsDefaults.AutoQuickInfo;
         AutoIndent = SettingsDefaults.AutoIndent;
+        SpaceCommittedLine = SettingsDefaults.SpaceCommittedLine;
         FormatOnSave = SettingsDefaults.FormatOnSave;
         IsMinimapVisible = SettingsDefaults.IsMinimapVisible;
         ShowInlayHints = SettingsDefaults.ShowInlayHints;

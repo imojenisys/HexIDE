@@ -11,6 +11,8 @@ using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Folding;
 using AvaloniaEdit.Rendering;
 using HexIDE.Bookmarks;
 using HexIDE.Integration.Tests.Automation;
@@ -19,6 +21,7 @@ using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
 using HexIDE.Forms.Views;
 using HexIDE.IDE;
+using HexIDE.Language;
 using HexIDE.Localization;
 using HexIDE.Lsp;
 using HexIDE.Projects;
@@ -32,6 +35,210 @@ namespace HexIDE.Integration.Tests.Views;
 
 public class CodeEditorLineCommitTests
 {
+    public static TheoryData<string, string, string> SpacingRows
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string>();
+            foreach (var route in new[] { "enter", "down", "click", "page" })
+            {
+                rows.Add(route, "dim n as long,s as string", "Dim n As Long, s As String");
+                rows.Add(route, "n=n*3-4/2", "n = n * 3 - 4 / 2");
+                rows.Add(route, "s=\"a\"&\"b\"", "s = \"a\" & \"b\"");
+                rows.Add(route, "if n>1 then n=2", "If n > 1 Then n = 2");
+                rows.Add(route, "n=-n", "n = -n");
+                rows.Add(route, "call foo(n,s)", "Call foo(n, s)");
+                rows.Add(route, "for n=1 to 3:next n", "For n = 1 To 3: Next n");
+                rows.Add(route, "print #1,n;s", "Print #1, n; s");
+                rows.Add(route, "x.y=a.b+1", "x.y = a.b + 1");
+                rows.Add(route, "n = 1   +   2", "n = 1 + 2");
+                rows.Add(route, "if n<>1 and not(n>=2) then", "If n <> 1 And Not (n >= 2) Then");
+            }
+            return rows;
+        }
+    }
+
+    // The spacing rows are from #8329. Identifier casing is still the provider's separate correction.
+    [AvaloniaTheory]
+    [MemberData(nameof(SpacingRows))]
+    public void LeavingSpacesTheTypedLine(string route, string typed, string expected)
+    {
+        using var scene = new EditorScene();
+        scene.Type(typed);
+        scene.Leave(route);
+
+        scene.LineText(scene.TypedLine).Should().Be(expected);
+        scene.Editor.TextArea.Caret.Line.Should().NotBe(scene.TypedLine);
+        if (route == "click") scene.Editor.TextArea.Caret.Column.Should().Be(5);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("enter")]
+    [InlineData("down")]
+    public void WalkingPastOldSpacingKeepsIt(string route)
+    {
+        using var scene = new EditorScene(code: "Private Sub Go()\n    n=1  +  2\n    Debug.Print 1\nEnd Sub\n");
+        scene.Editor.CaretOffset = scene.Vm.Document.GetLineByNumber(scene.TypedLine).EndOffset;
+        scene.Leave(route);
+
+        scene.LineText(scene.TypedLine).Should().Be("    n=1  +  2");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("enter")]
+    [InlineData("down")]
+    public void UndoAndRedoKeepSpacingWithTheCommit(string route)
+    {
+        using var scene = new EditorScene();
+        var before = scene.Vm.Document.Text;
+        scene.Type("n=1+2");
+        var typed = scene.Vm.Document.Text;
+        scene.Leave(route);
+        scene.LineText(scene.TypedLine).Should().Be("n = 1 + 2");
+        var committed = scene.Vm.Document.Text;
+
+        scene.Undo();
+        scene.Vm.Document.Text.Should().Be(route == "enter" ? typed : before);
+        var redo = ApplicationCommands.RedoCommand.Gestures[0];
+        scene.Press(redo.Key, (RawInputModifiers)redo.KeyModifiers);
+        scene.Vm.Document.Text.Should().Be(committed);
+    }
+
+    [AvaloniaFact]
+    public void SpacingWhilePausedDoesNotAskToReset()
+    {
+        using var scene = new EditorScene();
+        scene.Type("n=1+2");
+        scene.Debugger.State.Returns(DebugState.Paused);
+        scene.Debugger.IsSessionActive.Returns(true);
+        scene.Leave("down");
+
+        scene.LineText(scene.TypedLine).Should().Be("n = 1 + 2");
+        scene.WindowManager.DidNotReceiveWithAnyArgs().TaskModalMessageBox(default!, default, default, default, default);
+    }
+
+    [AvaloniaFact]
+    public void SpacingKeepsMarksAndAnchorsAboveAFold()
+    {
+        using var scene = new EditorScene();
+        scene.Type("n=1+2");
+        scene.Vm.ToggleBreakpoint(scene.TypedLine).Should().BeTrue();
+        scene.Vm.ToggleBookmark(scene.TypedLine).Should().BeTrue();
+        var word = scene.Vm.Document.CreateAnchor(scene.TypedOffset + 4);
+        word.MovementType = AnchorMovementType.AfterInsertion;
+        var next = scene.Vm.Document.GetLineByNumber(scene.TypedLine + 1);
+        var folds = (FoldingManager)scene.Editor.TextArea.TextView.GetService(typeof(FoldingManager))!;
+        var fold = folds.CreateFolding(next.Offset + 4, next.EndOffset);
+        fold.IsFolded = true;
+        scene.Leave("down");
+
+        scene.LineText(scene.TypedLine).Should().Be("n = 1 + 2");
+        scene.Vm.HasBreakpoint(scene.TypedLine).Should().BeTrue();
+        scene.Vm.BookmarkService.IsBookmarked(scene.Vm.Identity, scene.TypedLine - 1).Should().BeTrue();
+        word.Offset.Should().Be(scene.TypedOffset + 8);
+        scene.Vm.Document.GetCharAt(word.Offset).Should().Be('2');
+        fold.IsFolded.Should().BeTrue();
+        fold.StartOffset.Should().Be(next.Offset + 4);
+    }
+
+    [AvaloniaFact]
+    public void CompletingAContinuedStatementSpacesItsTypedLinesWithEnter()
+    {
+        using var scene = new EditorScene();
+        scene.Type("n=1+ _");
+        scene.Leave("enter");
+        scene.LineText(scene.TypedLine).Should().Be("n=1+ _");
+        scene.Type("2*3");
+        scene.Leave("enter");
+
+        scene.LineText(scene.TypedLine).Should().Be("n = 1 + _");
+        scene.LineText(scene.TypedLine + 1).Should().Be("2 * 3");
+        scene.Undo();
+        scene.LineText(scene.TypedLine).Should().Be("n=1+ _");
+        scene.LineText(scene.TypedLine + 1).Should().Be("2*3");
+    }
+
+    [AvaloniaFact]
+    public void DownCommitsTheLastPhysicalLineOfAContinuedStatement()
+    {
+        using var scene = new EditorScene();
+        scene.Type("n=1+ _");
+        scene.Leave("enter");
+        scene.Type("2*3");
+        scene.Leave("down");
+
+        scene.LineText(scene.TypedLine).Should().Be("n=1+ _");
+        scene.LineText(scene.TypedLine + 1).Should().Be("2 * 3");
+    }
+
+    [AvaloniaFact]
+    public void EnterUndoesSpacingWithItsBlockCloser()
+    {
+        using var scene = new EditorScene();
+        scene.Type("if n<>1 and not(n>=2) then");
+        var typed = scene.Vm.Document.Text;
+        scene.Leave("enter");
+
+        scene.LineText(scene.TypedLine).Should().Be("If n <> 1 And Not (n >= 2) Then");
+        scene.LineText(scene.TypedLine + 2).Should().Be("End If");
+        scene.Undo();
+        scene.Vm.Document.Text.Should().Be(typed);
+    }
+
+    [AvaloniaFact]
+    public void EnterInsideATypedLineJustSplitsIt()
+    {
+        using var scene = new EditorScene();
+        scene.Type("n=1+2");
+        scene.Editor.CaretOffset -= 2;
+        scene.Leave("enter");
+
+        scene.LineText(scene.TypedLine).Should().Be("n=1");
+        scene.LineText(scene.TypedLine + 1).Should().Be("+2");
+    }
+
+    [AvaloniaFact]
+    public void SpacingOffStillCorrectsCaseAndQuotes()
+    {
+        using var scene = new EditorScene(space: false);
+        scene.Type("if n>1 then s=\"abc");
+        scene.Leave("down");
+        scene.LineText(scene.TypedLine).Should().Be("If n>1 Then s=\"abc\"");
+    }
+
+    [AvaloniaFact]
+    public void TypingBackToTheOriginalLineKeepsItsOldSpacing()
+    {
+        using var scene = new EditorScene(code: "Private Sub Go()\n    n=1  +  2\n    Debug.Print 1\nEnd Sub\n");
+        scene.Editor.CaretOffset = scene.Vm.Document.GetLineByNumber(scene.TypedLine).EndOffset;
+        scene.Type("0");
+        scene.Press(Key.Back);
+        scene.Leave("down");
+        scene.LineText(scene.TypedLine).Should().Be("    n=1  +  2");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("", true)]
+    [InlineData(" ", false)]
+    [InlineData("x", false)]
+    [InlineData("\n", false)]
+    public void ProviderSpacingIsAppliedOnlyIfEveryEditTouchesOnlyBlanks(string invalid, bool accepted)
+    {
+        var format = Substitute.For<IProjectFileFormat, ILineSpacingFormatter>();
+        ((ILineSpacingFormatter)format).SpaceLine(Arg.Any<IReadOnlyList<string>>(), 0, false, Arg.Any<ProjectDefinition>())
+            .Returns(accepted
+                ? [new TextChange(1, 0, " "), new TextChange(2, 0, " ")]
+                : [new TextChange(1, 0, " "), new TextChange(2, invalid == " " ? 1 : 0, invalid)]);
+        using var scene = new EditorScene(format: format);
+        scene.Type("n=1");
+        scene.Leave("down");
+
+        scene.LineText(scene.TypedLine).Should().Be(accepted ? "n = 1" : "n=1");
+        ((ILineSpacingFormatter)format).Received(1)
+            .SpaceLine(Arg.Is<IReadOnlyList<string>>(lines => lines.SequenceEqual(new[] { "n=1" })),
+                0, false, scene.Module.Owner);
+    }
+
     // VB6 SP6 measurements for the text and the keyboard/pointer routes are in #9420 and its last comment.
     [AvaloniaTheory]
     [InlineData("down")]
@@ -386,13 +593,15 @@ public class CodeEditorLineCommitTests
         public int TypedLine { get; }
         public int TypedOffset => Vm.Document.GetLineByNumber(TypedLine).Offset;
 
-        public EditorScene(bool newlineFormatter = false, bool languageServer = false, string code = Code)
+        public EditorScene(bool newlineFormatter = false, bool languageServer = false, string code = Code,
+            bool space = true, IProjectFileFormat? format = null)
         {
             var settings = Substitute.For<ISettingsService>();
             settings.TabWidth.Returns(4);
+            settings.SpaceCommittedLine.Returns(space);
             Server.IsRunning.Returns(languageServer || newlineFormatter);
             Server.SupportsOnTypeFormatting(Arg.Any<string>(), "\n").Returns(newlineFormatter);
-            var project = new ProjectDefinition(VBProjectType.EXE, "P");
+            var project = new ProjectDefinition(VBProjectType.EXE, "P") { Format = format };
             Module = new ModuleDefinition(project, "Module1", ModuleKind.StandardModule);
             Module.UpdateCode(code);
             Vm = new CodeEditorViewModel(WindowManager, Editors,

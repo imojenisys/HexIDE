@@ -767,6 +767,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Povezano urejanje (preimenovanje drugih uporab spremenljivke med tipkanjem)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Samodejne hitre informacije",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Samodejni zamik",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Ob premiku iz vrstice prilagodi presledke po pravilih njenega jezika",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Oblikuj ob shranjevanju",
     "Str.Options.EditorGeneral.Display.Header": "Prikaz",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Prikaži pomanjšan pregled",

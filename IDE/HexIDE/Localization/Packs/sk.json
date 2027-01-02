@@ -767,6 +767,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Prepojené úpravy (pri písaní premenovať aj ostatné výskyty premennej)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Automaticky zobrazovať rýchle informácie",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Automatické odsadenie",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Upraviť medzery pri opustení riadka podľa pravidiel jeho jazyka",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Formátovať pri ukladaní",
     "Str.Options.EditorGeneral.Display.Header": "Zobrazenie",
     "Str.Options.EditorGeneral.Display.ShowMinimap": "Zobraziť minimapu",

@@ -793,6 +793,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "連動編輯（輸入時重新命名變數的其他參照）",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "自動快速諮詢",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "自動縮排",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "離開一行時，依該語言的規則調整空格",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "儲存時格式化",
     "Str.Options.EditorGeneral.Display.Header": "顯示",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "顯示內嵌提示",

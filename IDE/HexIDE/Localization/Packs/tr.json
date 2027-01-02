@@ -754,6 +754,7 @@
     "Str.Options.EditorGeneral.CodeSettings.LinkedEditing": "Bağlantılı düzenleme (yazarken değişkenin diğer kullanımlarını yeniden adlandır)",
     "Str.Options.EditorGeneral.CodeSettings.AutoQuickInfo": "Otomatik Hızlı Bilgi",
     "Str.Options.EditorGeneral.CodeSettings.AutoIndent": "Otomatik Girinti",
+    "Str.Options.EditorGeneral.CodeSettings.SpaceCommittedLine": "Satırdan ayrılırken boşlukları dilin kurallarına göre düzenle",
     "Str.Options.EditorGeneral.CodeSettings.FormatOnSave": "Kaydederken Biçimlendir",
     "Str.Options.EditorGeneral.Display.Header": "Görüntü",
     "Str.Options.EditorGeneral.Display.ShowInlayHints": "Satır içi ipuçlarını göster",
