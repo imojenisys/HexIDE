@@ -297,7 +297,7 @@ public class ArgumentLeftOutTests : BaseVBTestFixture
     [InlineData("SomeLib.WhateverConstants")]
     public async Task An_Enum_of_an_unread_library_is_0(string type)
     {
-        await Run($"""
+        var vb = new BasicInterpreter(new MockStdLib(debug), context, rootEnv, $"""
             T
             Sub T(Optional m As {type}, Optional ByVal n As {type})
                 Debug.Print IsMissing(m) & TypeName(m) & VarType(m) & "x" & m & (m = 0) & IsObject(m)
@@ -310,7 +310,8 @@ public class ArgumentLeftOutTests : BaseVBTestFixture
             Sub Pass(Optional m As {type})
                 Debug.Print TypeName(m) & m + 1
             End Sub
-            """);
+            """) { ReferencesOtherLibraries = true };
+        await vb.Execute();
 
         AssertDebugLog(["FalseLong3x0TrueFalse", "Long1", "3Long4LongFalse"]);
     }

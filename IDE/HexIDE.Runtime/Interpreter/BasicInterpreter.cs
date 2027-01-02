@@ -778,6 +778,18 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             ? VB6InBoxLibraries.TryEnumType(typeName, out container)
             : VB6InBoxLibraries.TryEnumType(qualifier, typeName, out container);
 
+    internal string? ResolveControlLibraryEnumName(string? qualifier, string typeName)
+    {
+        // A referenced control library's enum is a type as well (#1082): `Dim s As ScrollingConstants`, and
+        // `As MSComctlLib.ScrollingConstants`. Without this the first was an object of a referenced library's
+        // type, Nothing, where VB6's is a Long.
+        foreach (var library in BuiltIns.ControlLibraries)
+            if ((qualifier is null || library.Name.Equals(qualifier, StringComparison.OrdinalIgnoreCase))
+                && library.ContainerName(typeName) is { } name)
+                return $"{library.Name}.{name}";
+        return null;
+    }
+
     // #6864, oracle PR #7009: these names require OLE Automation in the measured variable declarations.
     private static readonly HashSet<string> StdoleVariableTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -812,6 +824,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             return Vb6Value.ValueType.Long;
         if (ControlClassFor(typeText) is not null)
             return null;
+        if (ResolveControlLibraryEnumName(qualifier, typeName) is not null)
+            return Vb6Value.ValueType.Long;
         // An object's name too, as a Dim of it is refused.
         if (MissingStdoleType(typeText))
             throw new VBCompileErrorException("User-defined type not defined: " + typeName);
@@ -1057,16 +1071,8 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                     // parameter (#8198). One that isn't known for an Enum raises 91 where it's used, and no wrong number comes out of it.
                     if (MayBeFromUnreadLibrary(qualifier) && !VB6InBoxTypes.TryResolve(qualifier, name, out _))
                     {
-                        if (NamedLikeAnEnum(name))
-                        {
-                            typedFields[f.Name] = Vb6Value.ValueType.Long;
-                            fields[f.Name] = new Vb6Value(0L);
-                        }
-                        else
-                        {
-                            fields[f.Name] = Vb6Value.Nothing;
-                            objectFields[f.Name] = objectName;
-                        }
+                        fields[f.Name] = Vb6Value.Nothing;
+                        objectFields[f.Name] = objectName;
                         continue;
                     }
                     throw new NotImplementedException($"Object field '{f.Name}' inside Type '{typeName}' is not implemented (#3924): its VB6 behaviour is unmeasured");
@@ -1106,8 +1112,19 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
         };
     }
 
-    private static bool NamedLikeAnEnum(string type) =>
-        type.EndsWith("Enum", StringComparison.OrdinalIgnoreCase) || type.EndsWith("Constants", StringComparison.OrdinalIgnoreCase);
+    // ADODB.CursorTypeEnum, ListArrangeConstants: that's how the libraries name their Enums.
+    // #9175 applies the same rule after normal type lookup in each declaration.
+    internal bool IsUnreadLibraryEnum(string? qualifier, string name)
+    {
+        if (!(name.EndsWith("Enum", StringComparison.OrdinalIgnoreCase) || name.EndsWith("Constants", StringComparison.OrdinalIgnoreCase))
+            || !MayBeFromUnreadLibrary(qualifier))
+            return false;
+        if (qualifier is not null)
+            return !BuiltIns.ControlLibraries.Any(library => library.Name.Equals(qualifier, StringComparison.OrdinalIgnoreCase));
+        return !IsProjectObjectType(name) && !VB6InBoxTypes.TryResolve(null, name, out _)
+            && !VB6InBoxLibraries.TryContainer(name, out _)
+            && ControlClassFor(name) is null && LibraryClassFor(name) is null;
+    }
 
     private static bool IsMeasuredUnreadFieldClass(string name) =>
         name.Equals("ADODB.Recordset", StringComparison.OrdinalIgnoreCase)
@@ -3429,10 +3446,13 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
     private bool IsEnumType(string name, ModuleInfo from)
     {
         (var qualifier, name) = SplitTypeName(name);
-        if (qualifier is not null)
-            return VB6InBoxLibraries.TryEnumType(qualifier, name, out _);
-        return TryResolveEnum(name, from, out _)
-            || !Modules.TryGet(name, out _) && !IsProjectObjectType(name) && VB6InBoxLibraries.TryEnumType(name, out _);
+        if (qualifier is null && TryResolveEnum(name, from, out _))
+            return true;
+        if (qualifier is null && (Modules.Contains(name) || IsProjectObjectType(name)))
+            return false;
+        return TryResolveInBoxEnum(qualifier, name, out _)
+            || ResolveControlLibraryEnumName(qualifier, name) is not null
+            || IsUnreadLibraryEnum(qualifier, name);
     }
 
     /// <summary>Whether a declaration in <paramref name="from"/> <c>As</c> <paramref name="name"/> declares an object: a class, a form, a control or a
@@ -3722,6 +3742,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
             }
             // Preserve the ByRef alias rules for variables of another type (#7994).
             var byRefType = p.DeclaredType;
+            var unreadEnum = false;
             if (p is { DeclaredType: null, IsArray: false, TypeName: { } libraryType }
                 && ResolveProcedureLibraryScalar(libraryType, owner) is { } libraryScalar)
             {
@@ -3729,6 +3750,15 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 if (libraryScalar == Vb6Value.ValueType.Long && SplitTypeName(libraryType) is (null, var enumName)
                     && EnumDeclarationOf(enumName, owner) is { } qualifiedEnum)
                     callee.SetParameterEnum(p.Name, qualifiedEnum);
+            }
+            else if (p is { DeclaredType: null, IsArray: false, TypeName: { } unreadType }
+                && SplitTypeName(unreadType) is var named
+                && IsUnreadLibraryEnum(named.Qualifier, named.Name)
+                && !TryResolveType(named.Name, owner, named.Qualifier, out _))
+            {
+                p = p with { DeclaredType = Vb6Value.ValueType.Long };
+                byRefType = Vb6Value.ValueType.Long;
+                unreadEnum = true;
             }
             callee.Parameters.Add(p.Name);
             if (!p.ByRef)
@@ -3911,10 +3941,7 @@ public partial class BasicInterpreter : IAntlrErrorListener<IToken>, IAntlrError
                 //   read may be a class or an Enum: by its name, or else as Vb6Value.UnreadType says
                 //   an untyped or As Variant parameter → left out, an Error value (#866, #7995)
                 var unread = p is { IsArray: false, Default: null, TypeName: not null, DeclaredType: null } && ObjectTypeOf(p, owner) is null;
-                var view = unread ? Vb6Value.UnreadType : ParameterView(p);
-                // ADODB.CursorTypeEnum, ListArrangeConstants: that's how the libraries name their Enums.
-                if (unread && NamedLikeAnEnum(p.TypeName!))
-                    p = p with { DeclaredType = Vb6Value.ValueType.Long };
+                var view = unread || unreadEnum && p.Default is null ? Vb6Value.UnreadType : ParameterView(p);
                 var value = p.Default != null
                     ? await new ExpressionExecutor(this, callee, owner, new WithTargets()).EvaluateValue(p.Default.valueStmt())
                     : p.DeclaredType is { } declared && declared != Vb6Value.ValueType.EmptyVariant ? new Vb6Value(declared)
