@@ -231,6 +231,41 @@ public class OnTypeFormattingTests
     }
 
     [AvaloniaFact]
+    public async Task OnTypeFormattingUndoesWithTheWholeTypingRun()
+    {
+        await using var f = await Fixture.Open(trigger: "(");
+        foreach (var character in "abc(")
+            f.Window.KeyTextInput(character.ToString());
+        var request = await f.Request();
+        var p = request.GetProperty("position");
+        var at = new Position(p.GetProperty("line").GetInt32(), p.GetProperty("character").GetInt32());
+        f.Server.Answer.TrySetResult(JsonSerializer.SerializeToElement(new[] { new TextEdit(new(at, at), ")") }));
+        await f.Settled();
+        var formatted = f.Before.Insert(f.Start, "abc()");
+        f.Vm.Document.Text.Should().Be(formatted);
+
+        f.View.Undo.Execute(null);
+        f.Vm.Document.Text.Should().Be(f.Before);
+        f.Editor.CaretOffset.Should().Be(f.Start);
+        f.View.Redo.Execute(null);
+        f.Vm.Document.Text.Should().Be(formatted);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveEndsTheStepWhileOnTypeFormattingIsPending()
+    {
+        await using var f = await Fixture.Open();
+        f.Enter();
+        var request = await f.Request();
+        var saved = f.Vm.Document.Text;
+        f.Bus.Publish(new DocumentSavedEvent(f.Form, null));
+        f.Answer(request);
+        await f.Settled();
+
+        f.Vm.Document.Text.Should().Be(saved);
+    }
+
+    [AvaloniaFact]
     public async Task EnterReplacesSelectionAndUndoesItWithTheReply()
     {
         await using var f = await Fixture.Open();
@@ -419,6 +454,8 @@ public class OnTypeFormattingTests
         public required VBLspClient Client;
         public required JsonRpc Rpc;
         public required CodeEditorViewModel Vm;
+        public required EventBus Bus;
+        public required FormDefinition Form;
         public required Window Window;
         public required TextEditor Editor;
         public required CodeEditorView View;
@@ -449,8 +486,9 @@ public class OnTypeFormattingTests
             localization.Apply("en");
             var settings = Substitute.For<ISettingsService>();
             settings.TabWidth.Returns(4);
+            var bus = new EventBus();
             var vm = new CodeEditorViewModel(Substitute.For<IWindowManager>(), Substitute.For<IEditorService>(),
-                Substitute.For<IProjectService>(), Substitute.For<IEventBus>(), client, settings,
+                Substitute.For<IProjectService>(), bus, client, settings,
                 Substitute.For<IStatusBarService>(), new BookmarkService(), new BreakpointService(),
                 Substitute.For<IDebugController>(), new RunScope(), localization);
             var module = new FormDefinition(new ProjectDefinition(VBProjectType.EXE, "P"),
@@ -472,7 +510,7 @@ public class OnTypeFormattingTests
             editor.CaretOffset = start;
             editor.TextArea.Focus();
             vm.Document.UndoStack.ClearAll();
-            return new Fixture { Server = server, Client = client, Rpc = rpc, Vm = vm, Window = window,
+            return new Fixture { Server = server, Client = client, Rpc = rpc, Vm = vm, Bus = bus, Form = module, Window = window,
                 Editor = editor, View = view, Before = vm.Document.Text, Newline = newline, Start = start };
         }
 

@@ -429,6 +429,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
             {
                 EndTypedLine();
                 RefreshModelModified();
+                Saved?.Invoke();
             }
 
             // A save is also the commonest way a document's NAME changes: a first save gives it a file,
@@ -1960,6 +1961,7 @@ public partial class CodeEditorViewModel : BaseEditorWindowViewModel, ISearchabl
     // Only an accepted input edit starts ownership; navigating onto a file's attributes never does (#3819).
     private DocumentLine? typedLine;
     internal event Action? RegionOwnershipChanged;
+    internal event Action? Saved;
 
     internal void AcceptTypedEdit(int offset)
     {

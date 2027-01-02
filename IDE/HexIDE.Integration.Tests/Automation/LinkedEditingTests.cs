@@ -109,6 +109,24 @@ public sealed class LinkedEditingTests : IDisposable
         editor.Text.ReplaceLineEndings("\n").Should().Be(Code);
     }
 
+    [AvaloniaFact]
+    public async Task OneTypingRunUndoesEveryLetterAndItsMirrors()
+    {
+        var editor = Show();
+        await WaitUntil(() => SegmentCount(editor) == 3, "the three linked ranges should be marked");
+        var start = editor.CaretOffset;
+        window!.KeyTextInput("y");
+        window!.KeyTextInput("z");
+        var typed = Code.Replace("x", "xyz", StringComparison.Ordinal);
+        editor.Text.ReplaceLineEndings("\n").Should().Be(typed);
+
+        editor.Undo();
+        editor.Text.ReplaceLineEndings("\n").Should().Be(Code);
+        editor.CaretOffset.Should().Be(start);
+        editor.Redo();
+        editor.Text.ReplaceLineEndings("\n").Should().Be(typed);
+    }
+
     [AvaloniaTheory]
     [InlineData("caret")]
     [InlineData("outside")]

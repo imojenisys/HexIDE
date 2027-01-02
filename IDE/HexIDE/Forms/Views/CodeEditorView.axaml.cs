@@ -149,6 +149,8 @@ public partial class CodeEditorView : UserControl
     /// </summary>
     internal AvaloniaEdit.Editing.TextArea ActiveTextArea => ((_splitOwner ?? this)._activePane ?? this).TextEditor.TextArea;
 
+    private Controls.TextEditing.TextArea UndoInputArea => (Controls.TextEditing.TextArea)TextEditor.TextArea;
+
     public CodeEditorView() : this(null) { }
 
     private CodeEditorView(CodeEditorView? splitOwner)
@@ -175,6 +177,7 @@ public partial class CodeEditorView : UserControl
             TextEditor?.CanRedo ?? false);
         DeleteLine = new DelegateCommand(() =>
         {
+            UndoInputArea.EndInputUndoRun();
             if (RefuseProtectedLineDeletion()) return;
             using var input = TrackTypedEdits();
             ArmResetPrompt();
@@ -189,6 +192,7 @@ public partial class CodeEditorView : UserControl
         // widens the selection first (#273 task 4.5a); a cut with nothing selected takes the caret's line.
         Cut = new DelegateCommand(() =>
         {
+            UndoInputArea.EndInputUndoRun();
             if (TextEditor.TextArea.Selection.IsEmpty && TextEditor.Options.CutCopyWholeLine
                 && RefuseProtectedLineDeletion()) return;
             using var input = TrackTypedEdits();
@@ -207,9 +211,12 @@ public partial class CodeEditorView : UserControl
             WithTheFoldsUnderItsBoxOpen(TextEditor.TextArea, () =>
             {
                 if (TextEditor.TextArea.Selection.IsEmpty)
-                    EditingCommands.Delete.Execute(null, TextEditor.TextArea);
+                    UndoInputArea.DeleteCharacter(backwards: false);
                 else
+                {
+                    UndoInputArea.EndInputUndoRun();
                     TextEditor.Delete();
+                }
             });
         }, () => true);
         // A paste at the end of a described line is the window's own, so a line break in it can go past the run
@@ -217,13 +224,18 @@ public partial class CodeEditorView : UserControl
         // A paste over a box is the window's own too, written as typing over it is, because the library's hangs (#1251).
         Paste = new DelegateCommand(() =>
         {
+            UndoInputArea.EndInputUndoRun();
             AskBeforeClipboardEdit(paste: true);
             if (BoxToWriteOver(TextEditor.TextArea) is not null)
                 _ = PasteOverBoxAsync();
             else
                 _ = PasteAtTheEndOfADescribedLineAsync();
         }, () => true);
-        PasteAsComment = new DelegateCommand(() => { _ = PasteAsCommentAsync(); }, () => true);
+        PasteAsComment = new DelegateCommand(() =>
+        {
+            UndoInputArea.EndInputUndoRun();
+            _ = PasteAsCommentAsync();
+        }, () => true);
         SelectAll = new DelegateCommand(() => TextEditor.SelectAll(), () => true);
         Find = new DelegateCommand(() =>
         {
@@ -235,6 +247,7 @@ public partial class CodeEditorView : UserControl
         }, () => true);
 
         InitializeComponent();
+        UndoInputArea.GroupTypingUndo = true;
         ObjectCombo.AddHandler(KeyDownEvent, OnNavigationComboKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ProcedureCombo.AddHandler(KeyDownEvent, OnNavigationComboKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ObjectCombo.AddHandler(PointerWheelChangedEvent, OnNavigationComboWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -333,6 +346,7 @@ public partial class CodeEditorView : UserControl
 
     private void ReplayUndo(bool redo)
     {
+        UndoInputArea.EndInputUndoRun();
         if (DataContext is CodeEditorViewModel vm && vm.RefuseWholeFileWrite()) return;
         var owner = _splitOwner ?? this;
         if (owner._secondPane is null)
@@ -581,6 +595,7 @@ public partial class CodeEditorView : UserControl
             _watchedDocument = vm.Document;
             _watchedDocument.Changed += OnDocumentChangedForTypedLine;
             vm.RegionOwnershipChanged += OnRegionOwnershipChanged;
+            vm.Saved += OnSaved;
             _watchedDocument.Changing += OnDocumentChangingForResetPrompt;
             _watchedDocument.UpdateStarted += OnDocumentUpdateStartedForFolding;
             _watchedDocument.Changing += OnDocumentChangingForFolding;
@@ -938,6 +953,7 @@ public partial class CodeEditorView : UserControl
         if (DataContext is CodeEditorViewModel vm)
         {
             vm.RegionOwnershipChanged -= OnRegionOwnershipChanged;
+            vm.Saved -= OnSaved;
             vm.FocusWindowRequest -= VmOnFocusWindowRequest;
             vm.MarkersChanged -= OnMarkersChanged;
             if (_watchedDocument is not null)
@@ -2224,6 +2240,12 @@ public partial class CodeEditorView : UserControl
         if (DataContext is CodeEditorViewModel vm) ScheduleFolding(vm);
     }
 
+    private void OnSaved()
+    {
+        UndoInputArea.EndInputUndoRun();
+        _onTypeGeneration++;
+    }
+
     private void OnDocumentChangingForResetPrompt(object? sender, DocumentChangeEventArgs e)
     {
         if (!_resetPromptArmed)
@@ -2509,7 +2531,10 @@ public partial class CodeEditorView : UserControl
         // The keymap's Paste and Cut keys normally never get here, because the code window's command bindings take
         // them; this is for a key the keymap leaves on AvaloniaEdit's own Paste or Cut, wherever the platform puts it.
         if (ClipboardEditOf(e) is { } paste)
+        {
+            UndoInputArea.EndInputUndoRun();
             AskBeforeClipboardEdit(paste);
+        }
         else if (IsDocumentEditKey(e))
             ArmResetPrompt();
         // A key that deletes the selection, ahead of the library that deletes it: a deletion of a described line
@@ -2525,9 +2550,17 @@ public partial class CodeEditorView : UserControl
         _languageFeatures?.OnKeyDown(sender, e);
         if (e.Handled) return;
         // Backspace and the like delete on each line of a box, also of one that a write has left without width (#8632).
-        if (TextEditor.TextArea.Selection is RectangleSelection && DeletionOf(e) is { } deletion)
+        if (DeletionOf(e) is { } deletion)
         {
-            WithTheFoldsUnderItsBoxOpen(TextEditor.TextArea, () => deletion.Execute(null, TextEditor.TextArea));
+            if (TextEditor.TextArea.Selection is RectangleSelection)
+                WithTheFoldsUnderItsBoxOpen(TextEditor.TextArea, () => deletion.Execute(null, TextEditor.TextArea));
+            else if (deletion == EditingCommands.Backspace || deletion == EditingCommands.Delete)
+                UndoInputArea.DeleteCharacter(backwards: deletion == EditingCommands.Backspace);
+            else
+            {
+                UndoInputArea.EndInputUndoRun();
+                return;
+            }
             e.Handled = true;
             return;
         }
@@ -2718,15 +2751,8 @@ public partial class CodeEditorView : UserControl
             if (edits is not { Length: > 0 }) return;
 
             // No group spans an await: typing, undo and unrelated edits stay usable while the server answers.
-            doc.UndoStack.StartContinuedUndoGroup();
-            try
-            {
-                TextEditor.CaretOffset = vm.ApplyOnTypeFormatting(edits, TextEditor.CaretOffset);
-            }
-            finally
-            {
-                doc.UndoStack.EndUndoGroup();
-            }
+            UndoInputArea.ContinueOnTypeUndoGroup(() =>
+                TextEditor.CaretOffset = vm.ApplyOnTypeFormatting(edits, TextEditor.CaretOffset));
         }
         catch (Exception ex)
         {

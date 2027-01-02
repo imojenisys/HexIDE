@@ -1,9 +1,16 @@
 using System.IO;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using AvaloniaEdit;
 using HexIDE.Bookmarks;
 using HexIDE.Debugging;
 using HexIDE.Events;
 using HexIDE.Forms.ViewModels;
+using HexIDE.Forms.Views;
 using HexIDE.IDE;
 using HexIDE.Localization;
 using HexIDE.Lsp;
@@ -237,6 +244,53 @@ public class DesignerCommitTests
         editor.BufferBody.Should().Be(asOpened, "undo in the code window still undoes the developer's last code edit");
         editor.Document.Text.Should().Be(headerAfter + asOpened, "and does not undo the move");
         form.DesignerText.Should().Be(headerAfter);
+    }
+
+    [AvaloniaFact]
+    public void UndoTakesBackTypingOnEitherSideOfAControlAddedInTheDesigner()
+    {
+        var bus = new EventBus();
+        var form = Deserialize(OneLabel);
+        form.AbsolutePath = Path.Combine(Path.GetTempPath(), "hexide-designer-commit", "Form1.frm");
+        form.UpdateCode("' anchor\n");
+        var open = new List<BaseEditorWindowViewModel>();
+        var dock = Substitute.For<IDocumentDockService>();
+        dock.OpenDocuments.Returns(_ => open);
+        using var refresher = new HeaderRefresher(bus, dock, new BreakpointService(), new BookmarkService());
+        refresher.LayoutChanged(form);
+        using var vm = NewCodeEditor().Initialize(form);
+        vm.Settings.TabWidth.Returns(4);
+        open.Add(vm);
+        var view = new CodeEditorView { DataContext = vm };
+        var window = new Window { Content = view, Width = 900, Height = 600 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var editor = view.FindControl<TextEditor>("TextEditor")!;
+            editor.CaretOffset = editor.Document.TextLength;
+            editor.TextArea.Focus().Should().BeTrue();
+            foreach (var character in "' one")
+                window.KeyTextInput(character.ToString());
+
+            var toolbox = new ToolBoxToolViewModel(dock, InBoxRegistry.Create(), Substitute.For<ILocalizationService>());
+            var designer = new FormEditViewModel(toolbox, bus, null!, null!, null!, null!,
+                Substitute.For<ILocalizationService>()).Initialize(form);
+            designer.SpawnControlAt(CommandButtonComponentClass.Instance, new Rect(10, 10, 80, 25));
+            var header = form.DesignerText!;
+            header.Should().Contain("Begin VB.CommandButton Command1");
+            editor.CaretOffset.Should().Be(editor.Document.TextLength);
+            foreach (var character in " two")
+                window.KeyTextInput(character.ToString());
+
+            view.Undo.Execute(null);
+            vm.BufferBody.ReplaceLineEndings("\n").Should().Be("' anchor\n' one");
+            vm.Document.Text.Should().StartWith(header);
+            view.Undo.Execute(null);
+            vm.BufferBody.ReplaceLineEndings("\n").Should().Be("' anchor\n");
+            vm.Document.Text.Should().StartWith(header);
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]

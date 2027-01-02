@@ -1455,6 +1455,50 @@ public class CodeEditorPopupTests : IDisposable
         return (window, editor);
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompletionAndSnippetInsertionSeparateTypingRuns(bool snippet)
+    {
+        var insertion = snippet ? "MsgBox ${1:arg}$0" : "MsgBox";
+        lsp.RequestCompletionAsync(Arg.Any<string>(), Arg.Any<Position>(), Arg.Any<CancellationToken>()).Returns(
+            [new CompletionItem("MsgBox", CompletionItemKind.Text, InsertTextFormat: snippet ? 2 : 1,
+                TextEdit: new TextEdit(new HexIDE.Lsp.Messages.Range(new Position(4, 4), new Position(4, 7)), insertion))]);
+        var (window, view, editor) = Show(lettersOpenCompletion: false);
+        var before = editor.Text;
+        window.KeyTextInput("s");
+        window.KeyTextInput("g");
+        var prefix = editor.Text;
+        view.TriggerCompletion();
+        Pump();
+        var list = CodeEditorView.OpenPopupsOf(editor).OfType<CompletionWindow>().Single();
+        list.CompletionList.SelectedItem = list.CompletionList.CompletionData.Single();
+        Tab();
+        editor.Text.Should().Contain(snippet ? "MsgBox arg" : "MsgBox");
+        if (snippet)
+        {
+            editor.SelectedText.Should().Be("arg");
+            Tab();
+        }
+        var completed = editor.Text;
+        window.KeyTextInput("x");
+        window.KeyTextInput("y");
+
+        view.Undo.Execute(null);
+        editor.Text.Should().Be(completed);
+        view.Undo.Execute(null);
+        editor.Text.Should().Be(prefix);
+        view.Undo.Execute(null);
+        editor.Text.Should().Be(before);
+
+        void Tab()
+        {
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Pump();
+        }
+    }
+
     [AvaloniaFact]
     public void Snippet_choice_picker_opens_under_its_editor_and_choosing_updates_linked_occurrences()
     {
